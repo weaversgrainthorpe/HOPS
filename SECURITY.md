@@ -231,6 +231,25 @@ per-client sign-in limit and for marking cookies `Secure`. Left empty (the
 default), HOPS ignores those headers, so they can't be faked to get round
 the sign-in limit. See [Reverse proxy](DEPLOY.md#reverse-proxy).
 
+HOPS also opens only by names it knows. A web page on the internet can point
+its own name at HOPS's address on your home network (DNS rebinding) and then
+use your browser to read what a signed-out visitor can, or to try passwords.
+So HOPS turns away every visit whose name isn't one it knows, before
+anything else runs: it always knows its own addresses, `localhost`, its
+computer's name, and the name in **Address computers use for HOPS**. Add a
+proxy's name, or any other name you open HOPS by, under **Settings › Global
+settings › Sign-in & security › Other names for HOPS**. See
+[The name you open HOPS by](DEPLOY.md#the-name-you-open-hops-by).
+
+The page HOPS shows for a name it doesn't know can add that name after you
+sign in there, for setups with no address you can open. It adds only the
+name the page was opened by, never one sent with the form; it uses HOPS's
+own sign-in and its limit on wrong passwords, counted together with HOPS's
+sign-in box; and it never works while HOPS still has no password of its
+own, so a page from another website can't use the password every new
+install starts with. A web page that points its name at HOPS can at most
+spend the tries that limit allows.
+
 ## Security testing
 
 HOPS is reviewed regularly for the common classes of web-application

@@ -443,8 +443,10 @@ in the database, so they survive upgrades.
 The groups are:
 
 - **Sign-in & security:** **Stay signed in for**, **Sign out when unused
-  for**, **Failed sign-ins allowed per minute**, and **Trusted proxy
-  addresses** (applies after restart; see [Reverse proxy](#reverse-proxy)).
+  for**, **Failed sign-ins allowed per minute**, **Trusted proxy
+  addresses** (applies after restart; see [Reverse proxy](#reverse-proxy)),
+  and **Other names for HOPS** (applies at once; see
+  [The name you open HOPS by](#the-name-you-open-hops-by)).
 - **Look & motion:** **Animations**, **Moving folder backgrounds**, **Show
   the edit and Settings buttons to visitors**, **Keep the tabs and Recently
   used at the top while scrolling**, **Date and time style**.
@@ -559,9 +561,11 @@ with `--data` and restarts it if it exits.
 
 ## Reverse proxy
 
-HOPS has no special reverse-proxy needs. Proxy everything at the root of a
-host name (HOPS does not support being served from a sub-path such as
-`/hops/`) to the HOPS port, 8080 by default.
+Proxy everything at the root of a host name (HOPS does not support being
+served from a sub-path such as `/hops/`) to the HOPS port, 8080 by default.
+Pass the name you open HOPS by on to HOPS unchanged (Caddy, Nginx Proxy
+Manager and Traefik do this by default; the nginx example below does it with
+`proxy_set_header Host $host`).
 
 Then tell HOPS about the proxy: add its address under **Settings › Global
 settings › Sign-in & security › Trusted proxy addresses** (for example
@@ -580,6 +584,31 @@ proxy running in a Docker container on the same machine usually can't reach
 HOPS this way (to the container, 127.0.0.1 is the container itself): keep
 **Every network connection** for it, and add the proxy under **Trusted proxy
 addresses** instead.
+
+### The name you open HOPS by
+
+HOPS opens only by names it knows, so a website you visit can't use your
+browser to reach HOPS. It always knows its own addresses (such as
+`http://192.168.1.10:8080`), `localhost`, the name of the computer it runs
+on (with and without `.local`), and the name in **Address computers use for
+HOPS** on **Settings › HOPS helpers**. Add any other name you open HOPS by,
+such as the proxy's `hops.example.lan` in the examples below, under
+**Settings › Global settings › Sign-in & security › Other names for HOPS**:
+type the name alone (no `https://`, no port), click **Add**, then **Save**.
+It works at once, with no restart. To add every name in a domain, type
+`*.example.lan`.
+
+If you open HOPS by a name it doesn't know yet, it shows a page titled
+**HOPS didn't open** instead. That page gives HOPS's own address to open,
+with the steps to add the name. If there is no address you can open (HOPS
+in Docker reached only through a proxy container, or **This computer only**
+on a computer with no screen), sign in on that page instead: check that the
+name it shows large is your own name for HOPS, type your HOPS password and
+click **Add *name* and open HOPS**. HOPS adds that name, signs you in and
+opens. The page adds only the name you opened it by, and it uses the same
+sign-in, with the same limit on wrong passwords, as HOPS's own. A HOPS that
+has no password yet (just installed) can't add a name this way: open it by
+its address first and set a password.
 
 **SSH script tiles.** The HOPS helper on each computer, and the run window
 in the browser, keep a connection open to HOPS and stream over it. HOPS

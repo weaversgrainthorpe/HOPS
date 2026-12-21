@@ -2639,7 +2639,8 @@ The code holds the address you are using HOPS on right now plus the
 dashboard's path. So it works whether you reach HOPS by IP address, a
 `.local` name or a reverse proxy, but make the code from an address the
 phone can reach too: an address on your home network only works on your
-home network.
+home network. A reverse proxy's name works because HOPS already opened by
+it, so it is in [Other names for HOPS](#other-names-for-hops).
 
 ---
 
@@ -4230,6 +4231,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, per device. Behind a reverse proxy, add it under **Trusted proxy addresses**, or every device shares one allowance. |
 | | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS, e.g. `192.168.1.5/32`. **Applies after restart.** See [Reverse Proxy](DEPLOY.md#reverse-proxy). |
+| | **Other names for HOPS** | none | Names you open HOPS by besides its addresses, `localhost` and its computer's name, e.g. `hops.example.lan`. Applies at once. See [Other names for HOPS](#other-names-for-hops). |
 | **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
 | | **Moving folder backgrounds** | On | A dashboard can choose differently in its settings. See [Folder backgrounds](#folder-backgrounds). |
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
@@ -4313,6 +4315,31 @@ HOPS directly:
 It applies after a restart. If HOPS was started with `--host` (an older
 service file, see [DEPLOY.md](DEPLOY.md#command-line-options)), that decides
 instead: the row says so and can't be changed until you remove `--host`.
+
+### Other names for HOPS
+
+HOPS opens only when you reach it by a name it knows, so a website you visit
+can't use your browser to reach HOPS. It always knows its own addresses (like
+`http://192.168.1.10:8080`), `localhost`, the name of the computer it runs on
+(with and without `.local`), and the name in **Address computers use for
+HOPS** on **Settings › HOPS helpers**. If you open HOPS by any other name,
+such as a reverse proxy's name like `hops.example.lan`, add it in
+**Settings › Global settings › Sign-in & security › Other names for HOPS**:
+type the name alone, click **Add**, then **Save**. To add every name in a
+domain, type `*.example.lan`. A name you add works at once.
+
+When HOPS turns a visit away, it shows a page titled **HOPS didn't open**
+instead, and lists the name under **Names HOPS turned away** on that
+setting, with an **Add** button. The page gives HOPS's own address to open,
+with the steps. If you can't open HOPS by an address (for example, HOPS runs
+in Docker and you reach it only through a proxy container), sign in on the
+page itself: check that the name shown large is your own name for HOPS,
+type your HOPS password and click **Add *name* and open HOPS**. HOPS adds
+that name and opens, signed in. If you didn't type that name, or don't know
+it, close the page instead. The page adds only the name you opened it by;
+a wrong password counts toward **Failed sign-ins allowed per minute**, as
+at HOPS's own sign-in. A HOPS that has no password yet (just installed)
+can't add a name there: open it by its address first and set a password.
 
 ### Logs
 
