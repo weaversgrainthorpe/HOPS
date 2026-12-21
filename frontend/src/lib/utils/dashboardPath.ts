@@ -1,33 +1,58 @@
-// A new dashboard's URL path, suggested from its name ("Media Room" → /media-room). The server
-// still checks every path it is given; this only makes the suggestion one it will accept.
+// A new dashboard's address, suggested from its name ("Media Room" → /media-room) by the same rule the server uses
+// when it makes one. The server still checks every address it is given.
+import { ADDRESS_LETTER_FOLDS, ADDRESS_FROM_NAME_MAX_CHARS } from '$lib/generated/addresses';
 
 /** First path segments HOPS serves itself. Mirrors reservedDashboardSegments in
  * backend/internal/configdoc/rename.go (ReservedDashboardSegments) — keep the two in step. */
 export const RESERVED = new Set(['add', 'admin', 'settings', 'api', 'icons', 'backgrounds', 'presets', '_app']);
 
-/** "Media Room!" → "media-room"; accents folded, anything else becomes a single hyphen. */
-export function slugify(name: string): string {
-	return name
-		.normalize('NFKD')
-		.replace(/[̀-ͯ]/g, '')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '')
-		.slice(0, 60)
-		.replace(/-+$/, '');
+/** Each accented letter of the one table (generated from configdoc.AddressLetterFolds), by letter. */
+const FOLDS = new Map<string, string>(
+	Object.entries(ADDRESS_LETTER_FOLDS).flatMap(([to, letters]) => [...letters].map((ch) => [ch, to] as [string, string]))
+);
+
+/**
+ * The address HOPS makes from a new dashboard's name ("Media Room!" → "/media-room", "Café" → "/cafe"): plain
+ * letters in lower case and digits; an accented Latin letter as the generated table spells it; an accent typed apart
+ * from its letter left out; every run of anything else one "-", none at either end; at most
+ * ADDRESS_FROM_NAME_MAX_CHARS characters, a "-" the cut leaves at the end dropped; "/dashboard" when nothing is left.
+ * It doesn't move one of HOPS's own pages: suggestDashboardPath numbers those, as the server's clash rule does.
+ * Twin of the server's configdoc.AddressFromName; shared cases:
+ * backend/internal/configdoc/testdata/address_from_name_cases.json.
+ */
+export function addressFromName(name: string): string {
+	let out = '';
+	let dash = false; // a "-" is owed before the next letter (never at the start)
+	for (const ch of name) {
+		const c = ch.codePointAt(0)!;
+		let s: string;
+		if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) s = ch;
+		else if (ch >= 'A' && ch <= 'Z') s = ch.toLowerCase();
+		else if (c >= 0x300 && c <= 0x36f) continue; // an accent typed apart from its letter: the letter is kept as it is
+		else s = FOLDS.get(ch) ?? '';
+		if (!s) {
+			dash = out.length > 0;
+			continue;
+		}
+		if (dash) {
+			out += '-';
+			dash = false;
+		}
+		out += s;
+	}
+	if (out.length > ADDRESS_FROM_NAME_MAX_CHARS) out = out.slice(0, ADDRESS_FROM_NAME_MAX_CHARS).replace(/-+$/, '');
+	return '/' + (out || 'dashboard');
 }
 
-/** The path to suggest for a new dashboard called `name`, avoiding `taken` paths and reserved
- * segments by adding -2, -3, … (as imports do). A name with no usable letters falls back to a
- * timestamped path. */
-export function suggestDashboardPath(name: string, taken: Iterable<string>, now = Date.now()): string {
-	const base = slugify(name);
-	if (!base) return `/dashboard-${now}`;
+/** The path to suggest for a new dashboard called `name` (addressFromName), avoiding `taken` paths and HOPS's own
+ * pages by adding -2, -3, … (as the server's clash rule does). */
+export function suggestDashboardPath(name: string, taken: Iterable<string>): string {
+	const base = addressFromName(name);
 	const used = new Set([...taken].map((p) => p.toLowerCase()));
 	const free = (p: string) => !used.has(p) && !RESERVED.has(p.slice(1));
-	if (free(`/${base}`)) return `/${base}`;
+	if (free(base)) return base;
 	for (let n = 2; ; n++) {
-		if (free(`/${base}-${n}`)) return `/${base}-${n}`;
+		if (free(`${base}-${n}`)) return `${base}-${n}`;
 	}
 }
 

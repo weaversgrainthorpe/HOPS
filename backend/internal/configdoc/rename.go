@@ -115,37 +115,105 @@ func OnePartAddress(p string) string {
 	return "/" + strings.Join(strings.FieldsFunc(inner, func(r rune) bool { return r == '/' }), "-")
 }
 
-// AddressFromName is the address HOPS makes from a dashboard's name for a new dashboard it names itself (Duplicate's
-// copy, Discovery's new dashboard, a Homer or Dashy import): its letters and digits in lower case, every run of
-// anything else one "-". Examples:
+// AddressFromName is the address HOPS makes from a dashboard's name for a new dashboard: the New dashboard dialog's
+// suggestion (the browser's twin), Duplicate's copy, Discovery's new dashboard and a Homer or Dashy import. Its plain
+// letters in lower case and its digits; an accented Latin letter as the plain letters AddressLetterFolds gives it
+// ("é" is "e", "ß" is "ss"); an accent typed apart from its letter (U+0300–U+036F) left out; every run of anything
+// else (spaces, punctuation, emoji, other alphabets) one "-", none at either end; at most AddressFromNameMaxChars
+// characters, with a "-" the cut leaves at the end dropped. Examples:
 //
 //	"Home"          → "/home"
 //	"Network Tools" → "/network-tools"
 //	"Pi-hole + DNS" → "/pi-hole-dns"
+//	"Café Été"      → "/cafe-ete"
 //
-// A name with no letters or digits is "/dashboard". Whether the address is free is the caller's: each numbers a taken
-// one by the one clash rule (sampleplace).
+// A name with none of those letters or digits is "/dashboard". It doesn't move one of HOPS's own pages ("Settings" is
+// "/settings") or check the address is free: each caller numbers a taken one, or a HOPS page, by the one clash rule
+// (sampleplace; the browser's suggestDashboardPath). An existing dashboard's address is never made again by it.
+// Twin of the browser's addressFromName (frontend/src/lib/utils/dashboardPath.ts); shared cases: backend/internal/configdoc/testdata/address_from_name_cases.json.
 func AddressFromName(name string) string {
 	var b strings.Builder
-	prevDash := true // suppress leading '-'
-	for _, r := range strings.ToLower(name) {
+	dash := false // a "-" is owed before the next letter (never at the start)
+	for _, r := range name {
+		var s string
 		switch {
 		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
-			b.WriteRune(r)
-			prevDash = false
+			s = string(r)
+		case r >= 'A' && r <= 'Z':
+			s = string(r + ('a' - 'A'))
+		case r >= 0x300 && r <= 0x36f:
+			continue // an accent typed apart from its letter ("e" then U+0301): the letter is kept as it is
 		default:
-			if !prevDash {
-				b.WriteByte('-')
-				prevDash = true
-			}
+			s = addressFolds[r]
+		}
+		if s == "" {
+			dash = b.Len() > 0
+			continue
+		}
+		if dash {
+			b.WriteByte('-')
+			dash = false
+		}
+		b.WriteString(s)
+	}
+	out := b.String() // ASCII only, so a byte is a character
+	if len(out) > AddressFromNameMaxChars {
+		out = strings.TrimRight(out[:AddressFromNameMaxChars], "-")
+	}
+	if out == "" {
+		out = "dashboard"
+	}
+	return "/" + out
+}
+
+// AddressFromNameMaxChars is the most characters AddressFromName keeps after the "/": a long name still gives an
+// address that can be read and typed. A save takes a longer address you type yourself; this only bounds the one HOPS
+// makes. The browser's copy is generated (frontend/src/lib/generated/addresses.ts).
+const AddressFromNameMaxChars = 60
+
+// AddressLetterFolds is the one accent table AddressFromName uses: each plain spelling, and the letters, capital and
+// small, written with it. It covers every letter of Latin-1 (À to ÿ; × and ÷ are not letters) and of Latin
+// Extended-A (Ā to ſ), and the Romanian Ș, ș, Ț and ț; any other character is not a letter to the rule. A letter
+// with an accent folds as the browser's own accent removal (NFKD) folds it; the letters that has no plain form for
+// are spelled: Æ "ae", Œ "oe", ß "ss", Þ "th", Ĳ "ij", Ð and Đ "d", Ø "o", Ł "l", Ħ "h", Ŧ "t", Ŋ "n", ĸ "k", ı "i".
+// The browser's copy is generated from it (frontend/src/lib/generated/addresses.ts, R28).
+var AddressLetterFolds = map[string]string{
+	"a":  "ÀÁÂÃÄÅàáâãäåĀāĂăĄą",
+	"ae": "Ææ",
+	"c":  "ÇçĆćĈĉĊċČč",
+	"d":  "ÐðĎďĐđ",
+	"e":  "ÈÉÊËèéêëĒēĔĕĖėĘęĚě",
+	"g":  "ĜĝĞğĠġĢģ",
+	"h":  "ĤĥĦħ",
+	"i":  "ÌÍÎÏìíîïĨĩĪīĬĭĮįİı",
+	"ij": "Ĳĳ",
+	"j":  "Ĵĵ",
+	"k":  "Ķķĸ",
+	"l":  "ĹĺĻļĽľĿŀŁł",
+	"n":  "ÑñŃńŅņŇňŉŊŋ",
+	"o":  "ÒÓÔÕÖØòóôõöøŌōŎŏŐő",
+	"oe": "Œœ",
+	"r":  "ŔŕŖŗŘř",
+	"s":  "ŚśŜŝŞşŠšſȘș",
+	"ss": "ß",
+	"t":  "ŢţŤťŦŧȚț",
+	"th": "Þþ",
+	"u":  "ÙÚÛÜùúûüŨũŪūŬŭŮůŰűŲų",
+	"w":  "Ŵŵ",
+	"y":  "ÝýÿŶŷŸ",
+	"z":  "ŹźŻżŽž",
+}
+
+// addressFolds is AddressLetterFolds by letter.
+var addressFolds = func() map[rune]string {
+	m := map[rune]string{}
+	for to, letters := range AddressLetterFolds {
+		for _, r := range letters {
+			m[r] = to
 		}
 	}
-	s := strings.Trim(b.String(), "-")
-	if s == "" {
-		s = "dashboard"
-	}
-	return "/" + s
-}
+	return m
+}()
 
 // HOPSPageOf is the HOPS page address p's first segment is ("/settings" for "/Settings/x"), or "" when it is none.
 func HOPSPageOf(p string) string {

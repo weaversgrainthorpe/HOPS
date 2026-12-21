@@ -1,0 +1,341 @@
+{
+ "_comment": "Shared by backend/internal/configdoc/address_from_name_test.go, backend/internal/sampleplace/address_from_name_test.go and frontend/src/lib/utils/dashboardPath.test.ts. The address HOPS makes from a new dashboard's name (configdoc.AddressFromName on the server, addressFromName in the browser): both copies must give `want` for every `name`. `free` is the address when no dashboard is in the way: the one clash rule (sampleplace's FreeAddress, the browser's suggestDashboardPath) numbers one of HOPS's own pages. Accents are folded by the one table, configdoc.AddressLetterFolds (the browser's copy is generated: frontend/src/lib/generated/addresses.ts).",
+ "cases": [
+  {
+   "why": "plain",
+   "name": "Home",
+   "want": "/home",
+   "free": "/home"
+  },
+  {
+   "why": "plain",
+   "name": "Media",
+   "want": "/media",
+   "free": "/media"
+  },
+  {
+   "why": "plain",
+   "name": "Network Tools",
+   "want": "/network-tools",
+   "free": "/network-tools"
+  },
+  {
+   "why": "spaces and punctuation",
+   "name": "  Home -- Lab!! ",
+   "want": "/home-lab",
+   "free": "/home-lab"
+  },
+  {
+   "why": "spaces and punctuation",
+   "name": "Pi-hole + DNS",
+   "want": "/pi-hole-dns",
+   "free": "/pi-hole-dns"
+  },
+  {
+   "why": "spaces and punctuation",
+   "name": "Home_Lab.v2",
+   "want": "/home-lab-v2",
+   "free": "/home-lab-v2"
+  },
+  {
+   "why": "spaces and punctuation",
+   "name": "Tom's NAS (backup)",
+   "want": "/tom-s-nas-backup",
+   "free": "/tom-s-nas-backup"
+  },
+  {
+   "why": "spaces and punctuation",
+   "name": "Living\troom\nmedia",
+   "want": "/living-room-media",
+   "free": "/living-room-media"
+  },
+  {
+   "why": "mixed case",
+   "name": "MyHomeLAB",
+   "want": "/myhomelab",
+   "free": "/myhomelab"
+  },
+  {
+   "why": "mixed case",
+   "name": "Home Lab 2",
+   "want": "/home-lab-2",
+   "free": "/home-lab-2"
+  },
+  {
+   "why": "mixed case",
+   "name": "ÉCOLE Été",
+   "want": "/ecole-ete",
+   "free": "/ecole-ete"
+  },
+  {
+   "why": "accents",
+   "name": "Café",
+   "want": "/cafe",
+   "free": "/cafe"
+  },
+  {
+   "why": "accents",
+   "name": "Café Été",
+   "want": "/cafe-ete",
+   "free": "/cafe-ete"
+  },
+  {
+   "why": "accents",
+   "name": "Straße",
+   "want": "/strasse",
+   "free": "/strasse"
+  },
+  {
+   "why": "accents",
+   "name": "Ærø Œuvre",
+   "want": "/aero-oeuvre",
+   "free": "/aero-oeuvre"
+  },
+  {
+   "why": "accents",
+   "name": "Łódź",
+   "want": "/lodz",
+   "free": "/lodz"
+  },
+  {
+   "why": "accents",
+   "name": "Þingvellir",
+   "want": "/thingvellir",
+   "free": "/thingvellir"
+  },
+  {
+   "why": "accents",
+   "name": "Ĳsselmeer",
+   "want": "/ijsselmeer",
+   "free": "/ijsselmeer"
+  },
+  {
+   "why": "accents",
+   "name": "București",
+   "want": "/bucuresti",
+   "free": "/bucuresti"
+  },
+  {
+   "why": "accents",
+   "name": "São Paulo",
+   "want": "/sao-paulo",
+   "free": "/sao-paulo"
+  },
+  {
+   "why": "accents",
+   "name": "Øresund Ålesund",
+   "want": "/oresund-alesund",
+   "free": "/oresund-alesund"
+  },
+  {
+   "why": "accents",
+   "name": "Ðorđe Đoković",
+   "want": "/dorde-dokovic",
+   "free": "/dorde-dokovic"
+  },
+  {
+   "why": "accents: a letter and its accent typed apart (as some computers send them)",
+   "name": "Café Été",
+   "want": "/cafe-ete",
+   "free": "/cafe-ete"
+  },
+  {
+   "why": "accents: one name across the table",
+   "name": "ÀÁÂÃÄÅàáâãäåĀāĂăĄą Ææ ÇçĆćĈĉĊċČč ÐðĎďĐđ",
+   "want": "/aaaaaaaaaaaaaaaaaa-aeae-cccccccccc-dddddd",
+   "free": "/aaaaaaaaaaaaaaaaaa-aeae-cccccccccc-dddddd"
+  },
+  {
+   "why": "accents: one name across the table",
+   "name": "ÈÉÊËèéêëĒēĔĕĖėĘęĚě ĜĝĞğĠġĢģ ĤĥĦħ",
+   "want": "/eeeeeeeeeeeeeeeeee-gggggggg-hhhh",
+   "free": "/eeeeeeeeeeeeeeeeee-gggggggg-hhhh"
+  },
+  {
+   "why": "accents: one name across the table",
+   "name": "ÌÍÎÏìíîïĨĩĪīĬĭĮįİı Ĳĳ Ĵĵ Ķķĸ ĹĺĻļĽľĿŀŁł",
+   "want": "/iiiiiiiiiiiiiiiiii-ijij-jj-kkk-llllllllll",
+   "free": "/iiiiiiiiiiiiiiiiii-ijij-jj-kkk-llllllllll"
+  },
+  {
+   "why": "accents: one name across the table",
+   "name": "ÑñŃńŅņŇňŉŊŋ ÒÓÔÕÖØòóôõöøŌōŎŏŐő Œœ",
+   "want": "/nnnnnnnnnnn-oooooooooooooooooo-oeoe",
+   "free": "/nnnnnnnnnnn-oooooooooooooooooo-oeoe"
+  },
+  {
+   "why": "accents: one name across the table",
+   "name": "ŔŕŖŗŘř ŚśŜŝŞşŠšſȘș ß ŢţŤťŦŧȚț Þþ",
+   "want": "/rrrrrr-sssssssssss-ss-tttttttt-thth",
+   "free": "/rrrrrr-sssssssssss-ss-tttttttt-thth"
+  },
+  {
+   "why": "accents: one name across the table",
+   "name": "ÙÚÛÜùúûüŨũŪūŬŭŮůŰűŲų Ŵŵ ÝýÿŶŷŸ ŹźŻżŽž",
+   "want": "/uuuuuuuuuuuuuuuuuuuu-ww-yyyyyy-zzzzzz",
+   "free": "/uuuuuuuuuuuuuuuuuuuu-ww-yyyyyy-zzzzzz"
+  },
+  {
+   "why": "outside the table: dropped",
+   "name": "Ελλάδα Lab",
+   "want": "/lab",
+   "free": "/lab"
+  },
+  {
+   "why": "outside the table: dropped",
+   "name": "× ÷ ¹²³ Lab",
+   "want": "/lab",
+   "free": "/lab"
+  },
+  {
+   "why": "emoji",
+   "name": "🎬 Movies",
+   "want": "/movies",
+   "free": "/movies"
+  },
+  {
+   "why": "emoji",
+   "name": "Movies 🎬🍿",
+   "want": "/movies",
+   "free": "/movies"
+  },
+  {
+   "why": "emoji",
+   "name": "Home 🏠 Lab",
+   "want": "/home-lab",
+   "free": "/home-lab"
+  },
+  {
+   "why": "leading and trailing dashes",
+   "name": "--Home--",
+   "want": "/home",
+   "free": "/home"
+  },
+  {
+   "why": "leading and trailing dashes",
+   "name": "- Home -",
+   "want": "/home",
+   "free": "/home"
+  },
+  {
+   "why": "longer than the cap",
+   "name": "The quick brown fox jumps over the lazy dog and keeps on running far away",
+   "want": "/the-quick-brown-fox-jumps-over-the-lazy-dog-and-keeps-on-run",
+   "free": "/the-quick-brown-fox-jumps-over-the-lazy-dog-and-keeps-on-run"
+  },
+  {
+   "why": "longer than the cap: exactly 60 kept",
+   "name": "Living room media and the music speakers in the kitchens, all of them",
+   "want": "/living-room-media-and-the-music-speakers-in-the-kitchens-all",
+   "free": "/living-room-media-and-the-music-speakers-in-the-kitchens-all"
+  },
+  {
+   "why": "longer than the cap: the cut falls on a dash, which is dropped",
+   "name": "Living room media and the music speakers in the kitchen, all of them",
+   "want": "/living-room-media-and-the-music-speakers-in-the-kitchen-all",
+   "free": "/living-room-media-and-the-music-speakers-in-the-kitchen-all"
+  },
+  {
+   "why": "longer than the cap: an accent folded to two letters at the cut",
+   "name": "Living room media and the music speakers in the big galley ßß",
+   "want": "/living-room-media-and-the-music-speakers-in-the-big-galley-s",
+   "free": "/living-room-media-and-the-music-speakers-in-the-big-galley-s"
+  },
+  {
+   "why": "no letters or digits",
+   "name": "🎬",
+   "want": "/dashboard",
+   "free": "/dashboard"
+  },
+  {
+   "why": "no letters or digits",
+   "name": "",
+   "want": "/dashboard",
+   "free": "/dashboard"
+  },
+  {
+   "why": "no letters or digits",
+   "name": "   ",
+   "want": "/dashboard",
+   "free": "/dashboard"
+  },
+  {
+   "why": "no letters or digits",
+   "name": "-",
+   "want": "/dashboard",
+   "free": "/dashboard"
+  },
+  {
+   "why": "no letters or digits",
+   "name": "!!!",
+   "want": "/dashboard",
+   "free": "/dashboard"
+  },
+  {
+   "why": "no letters or digits",
+   "name": "Москва",
+   "want": "/dashboard",
+   "free": "/dashboard"
+  },
+  {
+   "why": "digits only",
+   "name": "2024",
+   "want": "/2024",
+   "free": "/2024"
+  },
+  {
+   "why": "a HOPS page: the rule makes it, the clash rule numbers it",
+   "name": "Settings",
+   "want": "/settings",
+   "free": "/settings-2"
+  },
+  {
+   "why": "a HOPS page: the rule makes it, the clash rule numbers it",
+   "name": "Admin",
+   "want": "/admin",
+   "free": "/admin-2"
+  },
+  {
+   "why": "a HOPS page: the rule makes it, the clash rule numbers it",
+   "name": "API",
+   "want": "/api",
+   "free": "/api-2"
+  },
+  {
+   "why": "a HOPS page: the rule makes it, the clash rule numbers it",
+   "name": "Add",
+   "want": "/add",
+   "free": "/add-2"
+  },
+  {
+   "why": "a HOPS page: the rule makes it, the clash rule numbers it",
+   "name": "Icons",
+   "want": "/icons",
+   "free": "/icons-2"
+  },
+  {
+   "why": "a HOPS page: the rule makes it, the clash rule numbers it",
+   "name": "Backgrounds",
+   "want": "/backgrounds",
+   "free": "/backgrounds-2"
+  },
+  {
+   "why": "a HOPS page: the rule makes it, the clash rule numbers it",
+   "name": "Presets",
+   "want": "/presets",
+   "free": "/presets-2"
+  },
+  {
+   "why": "a HOPS page: _app's underscore is dropped, so the rule never makes it",
+   "name": "_app",
+   "want": "/app",
+   "free": "/app"
+  },
+  {
+   "why": "not a HOPS page",
+   "name": "Helper",
+   "want": "/helper",
+   "free": "/helper"
+  }
+ ]
+}

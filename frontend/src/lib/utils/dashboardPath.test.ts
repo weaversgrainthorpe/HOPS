@@ -1,16 +1,44 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { slugify, suggestDashboardPath, dashboardNameProblem, dashboardPathProblem, RESERVED, MAX_DASHBOARD_NAME } from './dashboardPath';
+import addressCases from '../../../../backend/internal/configdoc/testdata/address_from_name_cases.json';
+import { addressFromName, suggestDashboardPath, dashboardNameProblem, dashboardPathProblem, RESERVED, MAX_DASHBOARD_NAME } from './dashboardPath';
+import { ADDRESS_LETTER_FOLDS, ADDRESS_FROM_NAME_MAX_CHARS } from '$lib/generated/addresses';
 
-describe('slugify', () => {
-	it('lowercases and hyphenates', () => {
-		expect(slugify('Media Room')).toBe('media-room');
-		expect(slugify('  Home -- Lab!! ')).toBe('home-lab');
+// The address made from a new dashboard's name: the same cases as the server's copy (configdoc.AddressFromName,
+// backend/internal/configdoc/address_from_name_test.go), so the New dashboard dialog suggests what the server makes.
+describe('addressFromName: the shared cases (address_from_name_cases.json)', () => {
+	it('holds the cases (never passes over nothing)', () => {
+		expect(addressCases.cases.length).toBeGreaterThanOrEqual(40);
 	});
-	it('folds accents and drops symbols', () => {
-		expect(slugify('Café Été')).toBe('cafe-ete');
-		expect(slugify('🎬')).toBe('');
+	it.each(addressCases.cases)('$why: $name', (c) => {
+		expect(addressFromName(c.name)).toBe(c.want);
+	});
+	it.each(addressCases.cases)('with nothing in the way, $name is suggested at $free', (c) => {
+		expect(suggestDashboardPath(c.name, [])).toBe(c.free);
+	});
+});
+
+// The generated table (ADDRESS_LETTER_FOLDS, from configdoc.AddressLetterFolds) folds each accented letter the way
+// the browser's own accent removal (NFKD) does wherever that gives plain letters, so the dialog's suggestions for
+// names it already handled don't change. ß, Æ, Ø, Ł, Þ, Đ and the like have no such form; the table spells them.
+describe('the accent table', () => {
+	it('agrees with NFKD wherever NFKD gives plain letters', () => {
+		let checked = 0;
+		for (const [to, letters] of Object.entries(ADDRESS_LETTER_FOLDS)) {
+			for (const ch of letters) {
+				const nfkd = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+				if (/^[a-z]+$/.test(nfkd)) {
+					checked++;
+					expect(`${ch} ${to}`).toBe(`${ch} ${nfkd}`);
+				}
+			}
+		}
+		expect(checked).toBeGreaterThan(150);
+	});
+	it('caps an address at the generated length', () => {
+		expect(ADDRESS_FROM_NAME_MAX_CHARS).toBe(60);
+		expect(addressFromName('x'.repeat(200))).toBe('/' + 'x'.repeat(ADDRESS_FROM_NAME_MAX_CHARS));
 	});
 });
 
@@ -27,8 +55,9 @@ describe('suggestDashboardPath', () => {
 		expect(suggestDashboardPath('API', [])).toBe('/api-2');
 		expect(suggestDashboardPath('Helper', [])).toBe('/helper');
 	});
-	it('falls back to a timestamped path when the name has no letters or digits', () => {
-		expect(suggestDashboardPath('🎬', [], 123)).toBe('/dashboard-123');
+	it('numbers /dashboard, as the server does, when the name has no letters or digits', () => {
+		expect(suggestDashboardPath('🎬', [])).toBe('/dashboard');
+		expect(suggestDashboardPath('🎬', ['/dashboard'])).toBe('/dashboard-2');
 	});
 });
 
