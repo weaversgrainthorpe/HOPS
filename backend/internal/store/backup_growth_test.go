@@ -150,6 +150,98 @@ func TestTheBackupBeforeASaveTakesNoLongerWithMoreBackups(t *testing.T) {
 	}
 }
 
+// The copy of a big setup takes no longer than the whole copy it replaced (VACUUM INTO), which copies more: A7b's load
+// run found the copy taking 230 ms where VACUUM INTO took about 90, 150 of them in the icons, as each icon copied
+// looked through every tile for those pointing at it (icons × tiles). 500 icons and 3,500 tiles, each showing one.
+func TestTheCopyOfABigSetupTakesNoLongerThanAWholeCopy(t *testing.T) {
+	fixture := func(icons int) *backupFixture {
+		f := newBackupFixture(t)
+		ctx := context.Background()
+		addIcons(t, f, "Pic", icons)
+		mustExec(t, f.db, `INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 1)`)
+		mustExec(t, f.db, `INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main')`)
+		var ids []int64
+		if err := eachRow(ctx, f.db, `SELECT id FROM icons WHERE picture_sha256 IS NOT NULL ORDER BY id`, func(sc scanner) error {
+			var id int64
+			err := sc.Scan(&id)
+			ids = append(ids, id)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		tx, err := f.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range icons * 7 {
+			id := fmt.Sprintf("l%d", i)
+			if _, err := tx.ExecContext(ctx, `INSERT INTO items (id, kind, tab_id, position, x, y, name, icon_choice, icon_id)
+  VALUES (?, 'link', 't1', ?, 0, ?, 'Tile', 'icon', ?)`, id, i, i, ids[i%len(ids)]); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO link_tiles (item_id, kind, url) VALUES (?, 'link', 'http://nas.example.lan')`, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	f := fixture(500)
+	median := func(d []time.Duration) time.Duration { s := slices.Clone(d); slices.Sort(s); return s[len(s)/2] }
+	var tKept, tWhole []time.Duration
+	for i := range 5 {
+		kept, whole := filepath.Join(f.dir, fmt.Sprintf("kept-%d.db", i)), filepath.Join(f.dir, fmt.Sprintf("whole-%d.db", i))
+		start := time.Now()
+		if err := copyKept(context.Background(), f.db, kept); err != nil {
+			t.Fatal(err)
+		}
+		tKept = append(tKept, time.Since(start))
+		start = time.Now()
+		mustExec(t, f.db, `VACUUM INTO '`+whole+`'`)
+		tWhole = append(tWhole, time.Since(start))
+		_, _ = os.Remove(kept), os.Remove(whole)
+	}
+	mKept, mWhole := median(tKept), median(tWhole)
+	t.Logf("median copy of 500 icons and 3,500 tiles: %v; a whole copy (VACUUM INTO): %v", mKept, mWhole)
+	if mKept > mWhole*2 {
+		t.Fatalf("the copy took %v, a whole copy %v: it grows with icons × tiles", mKept, mWhole)
+	}
+}
+
+// The copy's keys are checked whole before it is kept: a copy whose rows point at rows it doesn't have is refused
+// and said. And the connection the copy was made on has its key checks back afterwards, whether the copy was kept
+// or refused, so nothing HOPS saves through it later skips them.
+func TestTheCopysKeysAreCheckedAndTheConnectionKeepsItsKeyChecks(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	keysOn := func(when string) {
+		t.Helper()
+		if n := count(t, f.db, `PRAGMA foreign_keys`); n != 1 {
+			t.Fatalf("%s: the connection's key checks are %d, want 1", when, n)
+		}
+		_, err := f.db.ExecContext(ctx, `INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t9', 'nowhere', 9, 'Lost')`)
+		if err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") {
+			t.Fatalf("%s: a tab of no dashboard was refused with %v, want the key check", when, err)
+		}
+	}
+	if err := copyKept(ctx, f.db, filepath.Join(f.dir, "good.db")); err != nil {
+		t.Fatal(err)
+	}
+	keysOn("after a copy kept")
+
+	// A row pointing at nothing, as a database written without key checks could hold.
+	mustExec(t, f.db, `PRAGMA foreign_keys=OFF`)
+	mustExec(t, f.db, `INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'nowhere', 0, 'Lost')`)
+	mustExec(t, f.db, `PRAGMA foreign_keys=ON`)
+	err := copyKept(ctx, f.db, filepath.Join(f.dir, "broken.db"))
+	if err == nil || !strings.Contains(err.Error(), "checking the copy's keys: 1 rows point at rows the copy doesn't have") {
+		t.Fatalf("a copy with a broken key: %v, want it refused", err)
+	}
+	keysOn("after a copy refused")
+}
+
 // The copy without the emptied tables' rows, once scrubbed, holds exactly what a whole copy (VACUUM INTO) holds once
 // scrubbed: the same tables and indexes with the same text, the same rows in every table (ContentPrint), the same ids
 // given (AUTOINCREMENT's record) and the same header values. On a database with a row in every table, and on a

@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io"
@@ -522,6 +523,26 @@ func copyKept(ctx context.Context, db *sql.DB, path string) (err error) {
 	}); err != nil {
 		return err
 	}
+	// The key checks are off while the rows are copied, as VACUUM INTO copied them: the rows come from a database
+	// whose keys were checked as each was written, and checked one by one as they are copied, each icon would look
+	// through every tile for those showing it (icons × tiles: 150 ms of a 230 ms copy in A7b's load run). The copy's
+	// keys are checked once, whole, before it is kept, and the connection gets its key checks back before it goes
+	// back to the pool; if it can't, it is closed, never reused without them.
+	var keys int
+	if err := conn.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&keys); err != nil {
+		return fmt.Errorf("reading the key checks: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys=OFF`); err != nil {
+		return fmt.Errorf("pausing the key checks: %w", err)
+	}
+	defer func() {
+		if _, kerr := conn.ExecContext(context.WithoutCancel(ctx), fmt.Sprintf(`PRAGMA foreign_keys=%d`, keys)); kerr != nil {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn }) // closes the connection
+			if err == nil {
+				err = fmt.Errorf("turning the key checks back on: %w", kerr)
+			}
+		}
+	}()
 	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS hops_copy`, path); err != nil {
 		return fmt.Errorf("opening the copy: %w", err)
 	}
@@ -538,10 +559,6 @@ func copyKept(ctx context.Context, db *sql.DB, path string) (err error) {
 		return fmt.Errorf("starting the copy: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() // after Commit: does nothing
-	// The rows are checked against their keys once all are in (the tables are copied in the order they were made).
-	if _, err := tx.ExecContext(ctx, `PRAGMA defer_foreign_keys=ON`); err != nil {
-		return fmt.Errorf("starting the copy: %w", err)
-	}
 	// Read in this transaction: the copy's tables are the ones being copied from, never ones changed since.
 	same, err := sameSchema(ctx, tx)
 	if err != nil {
@@ -555,10 +572,8 @@ func copyKept(ctx context.Context, db *sql.DB, path string) (err error) {
 			continue
 		}
 		quoted := `"` + strings.ReplaceAll(o.name, `"`, `""`) + `"`
-		// "WHERE true": without a WHERE, SQLite copies a table with no keys of its own page by page, which skips the
-		// key checks' count of the rows it gives a parent to (a folder's contents copied before the folder would then
-		// read as broken keys at the end).
-		if _, err := tx.ExecContext(ctx, `INSERT INTO hops_copy.`+quoted+` SELECT * FROM main.`+quoted+` WHERE true`); err != nil {
+		// Into an empty table of the same form, SQLite copies the table and its indexes page by page, as VACUUM does.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO hops_copy.`+quoted+` SELECT * FROM main.`+quoted); err != nil {
 			return fmt.Errorf("copying %s: %w", o.name, err)
 		}
 	}
@@ -573,6 +588,14 @@ func copyKept(ctx context.Context, db *sql.DB, path string) (err error) {
 				return fmt.Errorf("copying the ids given: %w", err)
 			}
 		}
+	}
+	// Every key in the copy points at a row the copy has: none points into a table whose rows were left out.
+	broken := 0
+	if err := eachRow(ctx, tx, `PRAGMA hops_copy.foreign_key_check`, func(scanner) error { broken++; return nil }); err != nil {
+		return fmt.Errorf("checking the copy's keys: %w", err)
+	}
+	if broken > 0 {
+		return fmt.Errorf("checking the copy's keys: %d rows point at rows the copy doesn't have", broken)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("finishing the copy: %w", err)

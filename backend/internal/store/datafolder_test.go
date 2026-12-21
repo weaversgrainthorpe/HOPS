@@ -528,7 +528,9 @@ func TestDataFolderBackups(t *testing.T) {
 	same(needs(upgrade), every, "the backup whose record can't be read")
 	same(needs(odd), every, "the backup with no record")
 	// Backups needing the same pictures share one set (Task 5.A7b): the two that keep every picture record them once.
-	setOf := func(file string) int { return count(t, run.db, `SELECT picture_set_id FROM backups WHERE file_name = ?`, file) }
+	setOf := func(file string) int {
+		return count(t, run.db, `SELECT picture_set_id FROM backups WHERE file_name = ?`, file)
+	}
 	if setOf(upgrade) != setOf(odd) || setOf(startup) == setOf(mine) || setOf(mine) == setOf(uploaded) {
 		t.Errorf("the sets: startup %d, mine %d, uploaded %d, upgrade %d, odd %d; want upgrade's and odd's shared, the rest their own",
 			setOf(startup), setOf(mine), setOf(uploaded), setOf(upgrade), setOf(odd))
