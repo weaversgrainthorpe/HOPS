@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
@@ -213,7 +215,33 @@ func memoryTestFiles() map[string]func(size int) string {
 	return files
 }
 
+// memoryChild marks the child process that measures (process env for the test only, never a setting).
+const memoryChild = "HOPS_DISCOVERY_MEMORY_CHILD"
+
+// TestReadAddressesMemoryInStepWithTheFile measures in a child process of this test binary (Task 5.A7), as
+// iconsets' TestMemoryAndFirstIcon does: the heap is the whole process's, so goroutines an earlier test in this
+// package left finishing (a scan's, a server's) would count as the reader's. Under load they did: with the whole
+// package beside 16 busy loops, "caddy, one host matcher with many names used many times" read 7,388 KB beyond the
+// text at 4 MB and 5,625 KB at 1 MB, where on its own under the same load it read 5,880 and 5,743 KB.
 func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
+	if os.Getenv(memoryChild) == "1" {
+		readAddressesMemoryInStep(t)
+		return
+	}
+	const name = "TestReadAddressesMemoryInStepWithTheFile"
+	cmd := exec.Command(os.Args[0], "-test.run=^"+name+"$", "-test.count=1", "-test.v", "-test.timeout=30m")
+	cmd.Env = append(os.Environ(), memoryChild+"=1")
+	out, err := cmd.CombinedOutput()
+	t.Logf("the measuring child:\n%s", out)
+	if err != nil {
+		t.Fatalf("the measuring child failed: %v", err)
+	}
+	if !strings.Contains(string(out), "--- PASS: "+name) {
+		t.Fatal("the measuring child ran no measurement (it couldn't check)")
+	}
+}
+
+func readAddressesMemoryInStep(t *testing.T) {
 	files := memoryTestFiles()
 	// The limits' own lists and maps fill at 100,000 names; at 2,000 they are full at both sizes, so what grows
 	// beyond them is what grows with the file.
@@ -223,6 +251,14 @@ func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
 	// they are under maxReadGrowth, so what still grows is what the readers hold.
 	defer func(n int) { fileReadGCPercent = n }(fileReadGCPercent)
 	fileReadGCPercent = 2
+	// One processor while it is measured (Task 5.A7). The heap in use counts what the collector hasn't reached yet;
+	// with a processor for each core, the collector's workers are threads of their own, and when other programs keep
+	// the computer's cores busy (the other packages' tests, a build) they wait while the reader goes on, so garbage
+	// piles up and a big file seemed to grow the reader's memory: 5,643 KB beyond the text at 4 MB against 3,519 KB
+	// at 1 MB under 16 busy loops, where alone it is 2,655 and 2,596 KB. On one processor the collector and the reader
+	// take turns on the same thread, so their shares are the same however busy the computer is (the same files under
+	// the same load: 2,707 and 2,560 KB). The limits and what is measured are unchanged.
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	const small, big = 1 << 20, 4 << 20
 	for name, mk := range files {
 		// beyond: the most heap in use beyond the file's text, read as the upload is.
