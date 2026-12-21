@@ -308,8 +308,8 @@ type ExportPicture struct {
 }
 
 // exportStopped is the plain words of an export that stopped partway through being written.
-const exportStopped = "couldn't finish the export: the file stopped partway, so no whole file was saved. Export again; " +
-	"if it keeps happening, please report it"
+const exportStopped = "couldn't finish the export: it stopped partway, so no file was saved. Export again; if it " +
+	"keeps happening, restart HOPS from Settings › Global settings"
 
 // load is the picture's bytes: an export's read from its file again, and checked to be still the picture.
 func (p ExportPicture) load() ([]byte, error) {

@@ -302,7 +302,11 @@ func TestImportRefusesWrongFingerprint(t *testing.T) {
 	db, p := created(t), newPictures(t)
 	refusedImport(t, db, p, fileBytes(t, file), "damaged")
 	file.Pictures[plex] = right
-	enc := []byte(base64.StdEncoding.EncodeToString(right.bytes))
+	rightBytes, err := right.load() // an export's picture is its file, read as the file is written
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := []byte(base64.StdEncoding.EncodeToString(rightBytes))
 	refusedImport(t, db, p, bytes.Replace(fileBytes(t, file), enc, []byte("%%% not base64"), 1), "damaged")
 }
 
