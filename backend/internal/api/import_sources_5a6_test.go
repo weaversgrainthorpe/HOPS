@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -197,6 +199,8 @@ type sourceCheck struct {
 	lines []string
 	// said: the differences found and the line that explains each, for the log (the status table).
 	said []string
+	// capped: the differences a line counts in its "and n more" but doesn't name, by why.
+	capped map[string]int
 	// nestedClosed: the open folders inside folders the import closed, which its one counted line says (not by name).
 	nestedClosed int
 }
@@ -210,7 +214,40 @@ func (sc *sourceCheck) explained(where, name, why string) bool {
 			return true
 		}
 	}
+	// A line names at most 8, then "and n more" (noteListMax): one past them is counted, and checkCapped checks that
+	// the lines' "more" cover them.
+	for _, l := range sc.lines {
+		if re.MatchString(l) && moreRe.MatchString(l) {
+			if sc.capped == nil {
+				sc.capped = map[string]int{}
+			}
+			sc.capped[why]++
+			return true
+		}
+	}
 	return false
+}
+
+var moreRe = regexp.MustCompile(`and (\d+) more`)
+
+// checkCapped: the differences said only as "and n more" are no more than the lines' n say.
+func (sc *sourceCheck) checkCapped() {
+	sc.t.Helper()
+	for why, n := range sc.capped {
+		re, more := regexp.MustCompile(why), 0
+		for _, l := range sc.lines {
+			if re.MatchString(l) {
+				for _, m := range moreRe.FindAllStringSubmatch(strings.ReplaceAll(l, ",", ""), -1) {
+					k, _ := strconv.Atoi(m[1])
+					more += k
+				}
+			}
+		}
+		if n > more {
+			sc.t.Errorf("%d differences (%s) are named by no line, and the lines' \"and n more\" count only %d", n, why, more)
+		}
+		sc.said = append(sc.said, fmt.Sprintf("%d more, counted not named: %s", n, why))
+	}
 }
 
 func (sc *sourceCheck) differ(where, name, what string, file, made any, why string) {
@@ -357,7 +394,14 @@ func fileCounts(ds []srcDash) map[string]int {
 // name) and returns the preview, the result and this HOPS's export after it.
 func importAsTheDialog(t *testing.T, file []byte) (prev, res map[string]any, after []byte) {
 	t.Helper()
-	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	// A picture the file holds at another website is copied in as if that site answered with a small picture: no test
+	// contacts anything, and the copy works, so the preview's count (which can't know) is the import's.
+	pic := distinctPNG(t, 3)
+	r.importFetch = func(_ context.Context, _ string, w io.Writer) error {
+		_, err := w.Write(pic)
+		return err
+	}
 	c := newClient(t, h)
 	code, prev := c.importFileWith(file, map[string]string{"preview": "true"})
 	if code != 200 {
@@ -419,6 +463,9 @@ func TestImportOldHOPSExportsLineByLine(t *testing.T) {
 			sc := &sourceCheck{t: t, lines: importLines(res)}
 			sc.dashboards(file, madeDashboards(t, after))
 			sc.checkNestedClosed()
+			sc.checkCapped()
+			t.Logf("SUMMARY: the file holds %v; the import made %v; %d differences said; %d lines", want, got,
+				len(sc.said), len(sc.lines))
 			for _, s := range sc.said {
 				t.Logf("changed, and said: %s", s)
 			}
@@ -467,6 +514,36 @@ func TestImportNewerHeimdallDatabaseSaysWhatToDo(t *testing.T) {
 	for _, bad := range []string{"never has that", "copy app.sqlite again"} {
 		if strings.Contains(msg, bad) {
 			t.Errorf("the refusal says %q, which can't help with a newer Heimdall's database:\n%s", bad, msg)
+		}
+	}
+}
+
+// Task 5.A6: an export of this HOPS that a save would refuse (here a tile of a kind HOPS doesn't know, as a hand-edited
+// or damaged file can hold) is refused by the preview with the import's own words, so the preview and the import
+// agree; and the words say what to do with the file, never a save's "reload the page and make the change again".
+func TestImportOwnFileASaveRefusesIsRefusedAtThePreview(t *testing.T) {
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	f := exportAllOf(t, r)
+	dash := srcList(srcMap(f["content"])["dashboards"])[0].(map[string]any)
+	item := srcList(srcList(dash["tabs"])[0].(map[string]any)["items"])[0].(map[string]any)
+	item["kind"] = "widget"
+	file, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, h)
+	pcode, prev := c.importFileWith(file, map[string]string{"preview": "true"})
+	icode, res := c.importFileWith(file, map[string]string{"choices": `["keep","keep"]`, "targets": `["sample-3-2","admin-tools-3-2"]`})
+	pmsg, imsg := srcText(prev["error"]), srcText(res["error"])
+	if pcode != 400 || icode != 400 {
+		t.Fatalf("preview %d %v, import %d %v: want both refused", pcode, prev, icode, res)
+	}
+	if pmsg != imsg {
+		t.Errorf("the preview and the import say different things:\n preview %s\n import  %s", pmsg, imsg)
+	}
+	for _, m := range []string{pmsg, imsg} {
+		if strings.Contains(m, "reload the page") || !strings.Contains(m, "Choose another file") || !strings.Contains(m, "isn't a kind of tile or folder HOPS knows") {
+			t.Errorf("the refusal doesn't say what to do with the file:\n%s", m)
 		}
 	}
 }

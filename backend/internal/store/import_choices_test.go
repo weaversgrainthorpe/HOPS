@@ -296,9 +296,14 @@ func TestImportChoicesFailurePartwayChangesNothing(t *testing.T) {
 	file := f.export(t, ExportScope{}).File
 	file.Dashboards[0].Tabs[0].Name = "Uno"
 	file.Dashboards[1].Name, file.Dashboards[1].Path = "Office", "/office"
+	// The choices come from the preview of the file before the next dashboard is spoilt: the preview refuses a file
+	// whose save would be refused (Task 5.A6), so a failure part-way is one only the import itself can meet.
+	p := previewOf(t, f, fileBytes(t, file))
 	file.Dashboards[1].Tabs[0].Items[0].Kind = "nonsense"
 	b := fileBytes(t, file)
-	p := previewOf(t, f, b)
+	if _, err := ImportFilePreview(context.Background(), f.db, b); err == nil {
+		t.Fatal("the preview of the spoilt file wasn't refused")
+	}
 	refusedChoice(t, f, b, ImportOptions{Choices: choose(p, ImportReplace, ImportAdd)}, "")
 	tree, err := Assemble(context.Background(), f.db, "d")
 	if err != nil {

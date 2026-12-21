@@ -241,7 +241,7 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 		}
 		var r *Refusal
 		if errors.As(err, &r) {
-			return nil, &Refusal{Problems: r.Problems, start: importRefusedStart}
+			return nil, importRefusal(r)
 		}
 		var cr *ConvertRefusal
 		if errors.As(err, &cr) {
@@ -253,6 +253,12 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 		out.CopiesLeft = err.Error() // the import went ahead; the result says these copies are left
 	}
 	return out, nil
+}
+
+// importRefusal is a save's refusal of a dashboard in the file, in an import's words: the facts only (a save's "reload
+// the page and make the change again" is for an editor; there is none at an import) and what to do with the file.
+func importRefusal(r *Refusal) *Refusal {
+	return &Refusal{Problems: factsOnly(r.Problems), start: importRefusedStart, end: ". " + importOtherFile}
 }
 
 // importOtherFile ends the refusal of an older file HOPS can't convert.

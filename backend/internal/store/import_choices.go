@@ -278,6 +278,9 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 				c.beforeImport = true
 				out.NamesTooLong = append(out.NamesTooLong, c)
 			}
+			if err := checkAsImported(d); err != nil {
+				return nil, err
+			}
 		}
 		if out.Refused, err = refusedEntries(ctx, db, file); err != nil {
 			return nil, err
@@ -732,4 +735,26 @@ func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, []int, error) {
 	}
 	doc["dashboards"] = kept
 	return &oldImport{doc: doc, pics: o.pics, hops2: o.hops2, picsUnreadable: o.picsUnreadable, listDamaged: o.listDamaged}, at, nil
+}
+
+// checkAsImported refuses at the preview, in the import's words, a dashboard of this HOPS's own file that the import's
+// save would refuse (a file edited by hand, or damaged), so the preview never offers what the import then refuses
+// (Task 5.A6): the import's own steps before its save (place), on the preview's own copy of the file's dashboard.
+func checkAsImported(d *Dashboard) error {
+	growUndersizedFolders(d, func(t *Tab, f *Item) Place {
+		return Place{Kind: KindFolder, Name: f.Name, Dashboard: d.Name, Tab: t.Name}
+	})
+	if err := (&importer{}).freshIDs(d); err != nil {
+		return err
+	}
+	keep := keptChoices{links: map[string]Link{}}
+	keepNoAddress(d, keep)
+	if err := checkDashboardWith(d, TabFolderBoxes(d), keep); err != nil {
+		var r *Refusal
+		if errors.As(err, &r) {
+			return importRefusal(r)
+		}
+		return err
+	}
+	return nil
 }
