@@ -163,8 +163,10 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
   if (c) {
     bringIn.push(`${count(c.tabs, 'tab')}, ${count(c.folders, 'folder')} and ${tilesWords(c.tiles, c.notes)}`);
     if (c.links) bringIn.push(`${count(c.links, 'link')} from the page's header, as tiles in a Links folder`);
-    if (c.fontAwesome) icons.push(`${count(c.fontAwesome, 'icon')} from Font Awesome, which is built into HOPS (they show with no internet)`);
-    if (c.otherIcons) icons.push(`${count(c.otherIcons, 'icon')} brought in as they are`);
+    if (c.fontAwesome) {
+      icons.push(`${count(c.fontAwesome, 'icon')} from Font Awesome, which is built into HOPS (${c.fontAwesome === 1 ? 'it shows' : 'they show'} with no internet)`);
+    }
+    if (c.otherIcons) icons.push(`${count(c.otherIcons, 'icon')} brought in as ${c.otherIcons === 1 ? 'it is' : 'they are'}`);
     if (c.generic) {
       icons.push(
         `${count(c.generic, 'tile')} with the plain icon${autoMatchIcons ? ' (Auto-match icons looks for a better one by its name when you import)' : ''}`

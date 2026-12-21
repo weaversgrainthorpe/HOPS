@@ -180,6 +180,21 @@ describe('import on the tables', () => {
     expect(importNotes({ success: true, message: 'ok', changes: null })).toEqual([]);
   });
 
+  // Task 5.A6: one icon is "it", never "they" (a Dashy file with one icon of its own read "1 icon brought in as they are").
+  it('says one icon in the singular', () => {
+    const p = { preview: true as const, kind: 'A Dashy file', dashboards: [{ index: 0, name: 'Home', path: '/home', tabs: 1, clash: null }],
+      counts: { dashboards: 1, tabs: 1, folders: 1, tiles: 2, notes: 0, fontAwesome: 1, otherIcons: 1, generic: 0, links: 0 } };
+    expect(previewReading(p).icons).toEqual([
+      '1 icon from Font Awesome, which is built into HOPS (it shows with no internet)',
+      '1 icon brought in as it is'
+    ]);
+    const two = { ...p, counts: { ...p.counts, fontAwesome: 2, otherIcons: 3 } };
+    expect(previewReading(two).icons).toEqual([
+      '2 icons from Font Awesome, which is built into HOPS (they show with no internet)',
+      '3 icons brought in as they are'
+    ]);
+  });
+
   it('says how many tiles Auto-match icons gives an icon, only when it is ticked', () => {
     const p = { preview: true as const, kind: 'A HOPS 3.2 export', dashboards: [
       { index: 0, name: 'Home', path: '/home', tabs: 1, clash: null, iconsMatched: 2 },
