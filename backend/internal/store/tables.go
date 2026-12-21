@@ -25,7 +25,7 @@ func Schema() ([]Table, error) {
 	tables = append(tables, categoryTables()...)
 	tables = append(tables, backgroundChoicesTable(), slideshowPicturesTable(), tileStatusTable(),
 		st, trustedProxiesTable(), hostNamesTable(), syslogCertificatesTable(),
-		backupsTable(), backupPicturesTable(), backupPictureNamesTable(), dbHealthTable(),
+		backupPictureSetsTable(), backupSetPicturesTable(), backupsTable(), backupPictureNamesTable(), dbHealthTable(),
 		noticesTable(), noticeItemsTable(), upgradeChangesTable(), upgradeChangeMovedTable(), onceDoneTable(),
 		dataFactsTable(), adminTable(), sessionsTable(), serverSecretsTable(), versionCheckTable(),
 		helpersTable(), helperCodesTable(), helperMoveKeysTable(),
@@ -480,7 +480,11 @@ func backupsTable() Table {
 		// file refuses a file whose content a listed backup has (owner 2026-12-05). The upgrade from an older
 		// release takes it for each old backup (phase 3.6b); one it couldn't read has its file's fingerprint, marked damaged.
 		custom("content_sha256", "TEXT NOT NULL", "64 lower-case hex digits", "length(content_sha256) = 64 AND content_sha256 NOT GLOB '*[^0-9a-f]*'"),
+		// The pictures this backup needs: a set that backups needing the same pictures share (backup_picture_sets).
+		col("picture_set_id", "INTEGER NOT NULL REFERENCES backup_picture_sets(id) ON DELETE RESTRICT"),
 	},
+		// A set's backups (a set is deleted once no backup uses it; the key check of a set's delete reads it).
+		Indexes: []string{"CREATE INDEX backups_by_picture_set ON backups(picture_set_id)"},
 		Checks: []Check{
 			{"upgrade_to only on a before-upgrade backup", "upgrade_to IS NULL OR reason = 'before-upgrade'"},
 			{"added_at set exactly for an added backup", "(reason = 'added') = (added_at IS NOT NULL)"},
@@ -489,14 +493,22 @@ func backupsTable() Table {
 		}}
 }
 
-func backupPicturesTable() Table {
-	return Table{Name: "backup_pictures", Cols: []Col{
-		col("backup_id", "INTEGER NOT NULL REFERENCES backups(id) ON DELETE CASCADE"),
+// backupPictureSetsTable: the sets of pictures backups need (Task 5.A7b, owner 2026-12-21: "2 - yes, fix it"). A backup
+// needing exactly the pictures the newest backup needs shares its set, so backups of the same pictures record them
+// once (backups × pictures rows grew every save before). A set goes when no backup uses it (dropUnusedPictureSets).
+func backupPictureSetsTable() Table {
+	return Table{Name: "backup_picture_sets", Cols: []Col{col("id", "INTEGER PRIMARY KEY")}}
+}
+
+// backupSetPicturesTable: the pictures in each set, so a picture stays while any backup needs it (the sweep).
+func backupSetPicturesTable() Table {
+	return Table{Name: "backup_set_pictures", Cols: []Col{
+		col("set_id", "INTEGER NOT NULL REFERENCES backup_picture_sets(id) ON DELETE CASCADE"),
 		col("picture_sha256", "TEXT NOT NULL REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
-	}, Keys: []string{"PRIMARY KEY (backup_id, picture_sha256)"},
-		// A picture's backups (layout review #7): a delete from picture_files checks this table by the picture, and
-		// Check database and the backup reuse count look one up by it; the key above leads with the backup.
-		Indexes: []string{"CREATE INDEX backup_pictures_by_picture ON backup_pictures(picture_sha256)"}}
+	}, Keys: []string{"PRIMARY KEY (set_id, picture_sha256)"},
+		// A picture's sets (layout review #7): a delete from picture_files checks this table by the picture, and
+		// Check database and the backup reuse count look one up by it; the key above leads with the set.
+		Indexes: []string{"CREATE INDEX backup_set_pictures_by_picture ON backup_set_pictures(picture_sha256)"}}
 }
 
 // backupPictureNamesTable: for a backup an older HOPS made, which of its pictures each old picture address named

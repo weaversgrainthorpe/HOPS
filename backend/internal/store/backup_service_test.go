@@ -100,7 +100,7 @@ func TestABackupIsMadeWithItsRowAndItsPictureRows(t *testing.T) {
 	}
 	pics, err := BackupPictures(ctx, f.db, b.ID)
 	if err != nil || !slices.Equal(pics, []string{f.sha}) {
-		t.Fatalf("backup_pictures = %v, %v; want the icon's picture", pics, err)
+		t.Fatalf("the backup's pictures = %v, %v; want the icon's picture", pics, err)
 	}
 	// The file is a sound database in the new form, with no password and none of the carried tables' rows.
 	plain := filepath.Join(t.TempDir(), "plain.db")
@@ -621,8 +621,9 @@ func TestAnOlderFormUpgradeBackupIsNotTheDataAsItIsNow(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.s.Dir(), name), anOldBackup(t, "v3.1.0", "before the upgrade", true), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	mustExec(t, f.db, `INSERT INTO backups (file_name, made_at, reason, upgrade_to, pinned, bytes, content_sha256)
-VALUES (?, 1, 'before-upgrade', '3.3.0', 1, 10, '2222222222222222222222222222222222222222222222222222222222222222')`, name)
+	mustExec(t, f.db, `INSERT INTO backup_picture_sets (id) VALUES (900)`)
+	mustExec(t, f.db, `INSERT INTO backups (file_name, made_at, reason, upgrade_to, pinned, bytes, content_sha256, picture_set_id)
+VALUES (?, 1, 'before-upgrade', '3.3.0', 1, 10, '2222222222222222222222222222222222222222222222222222222222222222', 900)`, name)
 	var logs strings.Builder
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
@@ -662,7 +663,7 @@ func TestPicturesOnlyForTheBackupsToDelete(t *testing.T) {
 	if n, _, err := f.s.PicturesOnlyFor(ctx, []Backup{old, other}); err != nil || n != 1 {
 		t.Fatalf("with a backup that doesn't need it: %d %v", n, err)
 	}
-	mustExec(t, f.db, `INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (?, ?)`, other.ID, f.sha)
+	mustExec(t, f.db, `INSERT INTO backup_set_pictures (set_id, picture_sha256) SELECT picture_set_id, ? FROM backups WHERE id = ?`, f.sha, other.ID)
 	if n, _, err := f.s.PicturesOnlyFor(ctx, []Backup{old}); err != nil || n != 0 {
 		t.Fatalf("a kept backup needs it too: %d %v", n, err)
 	}

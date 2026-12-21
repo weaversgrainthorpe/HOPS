@@ -40,7 +40,7 @@ var scrubRules = map[string]string{
 	"background_choices": scrubKeep, "slideshow_pictures": scrubKeep,
 	"tile_status": scrubEmpty,
 	"settings":    scrubKeep, "trusted_proxies": scrubKeep, "host_names": scrubKeep, "syslog_certificates": scrubKeep,
-	"backups": scrubEmpty, "backup_pictures": scrubEmpty, "backup_picture_names": scrubEmpty, "db_health": scrubEmpty,
+	"backups": scrubEmpty, "backup_picture_sets": scrubEmpty, "backup_set_pictures": scrubEmpty, "backup_picture_names": scrubEmpty, "db_health": scrubEmpty,
 	"notices": scrubInstallNotices, "notice_items": scrubWithParent, "upgrade_changes": scrubWithParent,
 	"upgrade_change_moved": scrubWithParent, "once_done": scrubKeep,
 	"data_facts": scrubKeep, "admin": scrubEmpty, "sessions": scrubEmpty, "server_secrets": scrubEmpty,
@@ -87,7 +87,8 @@ var keepRules = map[string]string{
 	"host_names":            "the list the admin sets, replaced whole each time, as the setting's own check allows",
 	"syslog_certificates":   "one row per certificate the admin adds, until removed; cleared with the syslog server",
 	"backups":               "one row per backup file; the rotation deletes the older unpinned ones",
-	"backup_pictures":       keepWithParent,
+	"backup_picture_sets":   "one row per set of pictures a backup needs, shared by the backups that need the same; goes when no backup uses it",
+	"backup_set_pictures":   keepWithParent,
 	"backup_picture_names":  keepWithParent,
 	"db_health":             keepOneRow,
 	"notices":               "at most one per kind and subject, until the admin dismisses it",
@@ -125,8 +126,8 @@ var keepRules = map[string]string{
 }
 
 // scrubEmptyOrder: children before parents, so no delete waits on a key.
-var scrubEmptyOrder = []string{"removed_picture_uses", "removed_pictures", "picture_removals", "backup_picture_names", "backup_pictures",
-	"backups", "db_health", "tile_status", "sessions", "server_secrets", "admin", "version_check", "helper_codes"}
+var scrubEmptyOrder = []string{"removed_picture_uses", "removed_pictures", "picture_removals", "backup_picture_names",
+	"backups", "backup_set_pictures", "backup_picture_sets", "db_health", "tile_status", "sessions", "server_secrets", "admin", "version_check", "helper_codes"}
 
 const scrubFailed = "couldn't make the backup safe to keep (HOPS removes sign-ins and secrets from every backup), " +
 	"so it wasn't kept. Try again; if it keeps happening, restart HOPS from Settings › Global settings"

@@ -100,8 +100,12 @@ var wantTables = map[string]string{
 	"syslog_certificates": "position INTEGER, pem TEXT",
 	// §2.8
 	"backups": "id INTEGER, file_name TEXT, made_at INTEGER, added_at INTEGER, reason TEXT, upgrade_to TEXT, " +
-		"pinned INTEGER, made_without_check INTEGER, made_at_unknown INTEGER, damaged_at INTEGER, damage_detail TEXT, bytes INTEGER, content_sha256 TEXT",
-	"backup_pictures": "backup_id INTEGER, picture_sha256 TEXT",
+		"pinned INTEGER, made_without_check INTEGER, made_at_unknown INTEGER, damaged_at INTEGER, damage_detail TEXT, bytes INTEGER, content_sha256 TEXT, " +
+		"picture_set_id INTEGER",
+	// Task 5.A7b (owner 2026-12-21: "2 - yes, fix it"): the pictures a backup needs, as a set the backups needing the
+	// same pictures share (backup_pictures, one row a backup and picture, grew with backups × pictures).
+	"backup_picture_sets": "id INTEGER",
+	"backup_set_pictures": "set_id INTEGER, picture_sha256 TEXT",
 	// Task R3.6b (S9): which picture each name of an older backup was, from its release's record.
 	"backup_picture_names": "backup_id INTEGER, path TEXT, picture_sha256 TEXT",
 	"db_health": "id INTEGER, last_full_check_at INTEGER, last_full_check TEXT, damaged_at INTEGER, " +
@@ -188,8 +192,10 @@ var wantIndexes = map[string]string{
 	// result once (review 1, finding 7).
 	"scan_results_one_each": "scan_results",
 	// Finding a picture's backups: a delete from picture_files checks it, and Check database and the backup reuse
-	// count look a picture up by it (Task 5.A3b, layout review #7).
-	"backup_pictures_by_picture": "backup_pictures",
+	// count look a picture up by it (Task 5.A3b, layout review #7; a set's pictures since Task 5.A7b).
+	"backup_set_pictures_by_picture": "backup_set_pictures",
+	// A set's backups: a set is deleted once no backup uses it (Task 5.A7b).
+	"backups_by_picture_set": "backups",
 }
 
 func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {
@@ -248,9 +254,10 @@ func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {
 	}
 	// 54: upgrade_changes (phase 2.4, controller's ruling NC1, 2026-11-29); 55: upgrade_change_moved (Task R3.6b);
 	// 56: backup_picture_names (Task R3.6b, the controller's ruling on S9: an old backup's file is never rewritten);
-	// 57: host_names (Task 5.A5c, owner 2026-12-20: Other names for HOPS).
-	if len(wantTables) != 57 {
-		t.Errorf("the design's tables (phases 1.1, 1.7 and 2.4, R3.6b and 5.A5c) are 57, the list here has %d", len(wantTables))
+	// 57: host_names (Task 5.A5c, owner 2026-12-20: Other names for HOPS); 58: backup_pictures became
+	// backup_picture_sets and backup_set_pictures (Task 5.A7b, owner 2026-12-21: "2 - yes, fix it").
+	if len(wantTables) != 58 {
+		t.Errorf("the design's tables (phases 1.1, 1.7 and 2.4, R3.6b, 5.A5c and 5.A7b) are 58, the list here has %d", len(wantTables))
 	}
 }
 

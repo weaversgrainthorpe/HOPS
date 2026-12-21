@@ -551,7 +551,7 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	// The backups: the safety backup pinned, before the upgrade to its release, needing every picture.
 	wantRows(t, in.db, `SELECT file_name || ' ' || reason || ' ' || coalesce(upgrade_to, '-') || ' ' || pinned FROM backups ORDER BY file_name`,
 		oldStartup+" startup - 0", oldAdded+" added - 1", safetyName+" before-upgrade 3.2.0 1")
-	if n := count(t, in.db, `SELECT count(*) FROM backup_pictures p JOIN backups b ON b.id = p.backup_id WHERE b.file_name = ?`, safetyName); n != len(shas) {
+	if n := count(t, in.db, `SELECT count(*) FROM backup_set_pictures p JOIN backups b ON b.picture_set_id = p.set_id WHERE b.file_name = ?`, safetyName); n != len(shas) {
 		t.Errorf("the safety backup needs %d pictures, want every one (%d)", n, len(shas))
 	}
 	// The old files gone, exactly as the listing promised; the unknown ones left where they were.
@@ -912,7 +912,7 @@ func TestUpgradeCommitFailureWords(t *testing.T) {
 	upgradeStepForTest = func(s string, q querier) error {
 		if s == stepWritten {
 			// A broken key the commit itself refuses (the keys are checked at the end of the transaction).
-			_, err := q.ExecContext(context.Background(), `INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (999999, 'none')`)
+			_, err := q.ExecContext(context.Background(), `INSERT INTO backup_set_pictures (set_id, picture_sha256) VALUES (999999, 'none')`)
 			return err
 		}
 		return nil
@@ -1267,7 +1267,7 @@ func TestUpgradeChecksStopABadConversion(t *testing.T) {
 		step, sql string
 	}{
 		"a row lost": {stepSaved, `DELETE FROM items WHERE rowid = (SELECT max(rowid) FROM items)`},
-		"a broken key": {stepReplaced, `INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (999999, '` +
+		"a broken key": {stepReplaced, `INSERT INTO backup_set_pictures (set_id, picture_sha256) VALUES (999999, '` +
 			strings.Repeat("a", 64) + `')`},
 	} {
 		t.Run(name, func(t *testing.T) {

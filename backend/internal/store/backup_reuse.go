@@ -235,13 +235,15 @@ func (s *BackupService) PicturesOnlyFor(ctx context.Context, backups []Backup) (
 	in := strings.Join(ids, ",")
 	var others []reference
 	for _, r := range refs {
-		if r.table != "backup_pictures" {
+		if r.table != "backup_set_pictures" {
 			others = append(others, r)
 		}
 	}
 	err = s.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(bytes), 0) FROM picture_files pf WHERE `+unusedWhereSha(others)+`
-		AND EXISTS (SELECT 1 FROM backup_pictures x WHERE x.picture_sha256 = pf.sha256 AND x.backup_id IN (`+in+`))
-		AND NOT EXISTS (SELECT 1 FROM backup_pictures x WHERE x.picture_sha256 = pf.sha256 AND x.backup_id NOT IN (`+in+`))`).Scan(&files, &bytes)
+		AND EXISTS (SELECT 1 FROM backup_set_pictures x JOIN backups b ON b.picture_set_id = x.set_id
+		  WHERE x.picture_sha256 = pf.sha256 AND b.id IN (`+in+`))
+		AND NOT EXISTS (SELECT 1 FROM backup_set_pictures x JOIN backups b ON b.picture_set_id = x.set_id
+		  WHERE x.picture_sha256 = pf.sha256 AND b.id NOT IN (`+in+`))`).Scan(&files, &bytes)
 	if err != nil {
 		return 0, 0, failure(cleanupPicturesFailed, "counting the pictures only these backups need", err)
 	}

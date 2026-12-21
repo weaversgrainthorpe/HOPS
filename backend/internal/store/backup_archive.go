@@ -162,8 +162,8 @@ func (s *BackupService) MissingPictures(ctx context.Context, name string) ([]str
 type backupPictureFile struct{ sha, file string }
 
 func (s *BackupService) backupPictureFiles(ctx context.Context, id int64) ([]backupPictureFile, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT f.sha256, f.media_type FROM backup_pictures b JOIN picture_files f
-  ON f.sha256 = b.picture_sha256 WHERE b.backup_id = ? ORDER BY f.sha256`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT f.sha256, f.media_type FROM backups b JOIN backup_set_pictures p
+  ON p.set_id = b.picture_set_id JOIN picture_files f ON f.sha256 = p.picture_sha256 WHERE b.id = ? ORDER BY f.sha256`, id)
 	if err != nil {
 		return nil, failure(backupReadFailed, "reading the backup's pictures", err)
 	}

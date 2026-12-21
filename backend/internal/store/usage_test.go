@@ -227,10 +227,13 @@ func TestBackupKeepsItsPicture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes, content_sha256) VALUES (1, 'hops-backup-2026-11-28_10-00-00Z.db.gz', 1, 'by-you', 1, 10, '1111111111111111111111111111111111111111111111111111111111111111')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO backup_picture_sets (id) VALUES (1)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (1, ?)`, fingerprint(b)); err != nil {
+	if _, err := db.Exec(`INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes, content_sha256, picture_set_id) VALUES (1, 'hops-backup-2026-11-28_10-00-00Z.db.gz', 1, 'by-you', 1, 10, '1111111111111111111111111111111111111111111111111111111111111111', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO backup_set_pictures (set_id, picture_sha256) VALUES (1, ?)`, fingerprint(b)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := p.DeleteIcon(ctx, db, icon.ID, false)

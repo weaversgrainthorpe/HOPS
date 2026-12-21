@@ -742,8 +742,8 @@ func (r *FolderConverted) unusedFiles() error {
 // the ones that came with it).
 func (r *FolderConverted) backups() error {
 	type idBackup struct {
-		id int64
-		b  *oldBackup
+		id, set int64
+		b       *oldBackup
 	}
 	var unknown []idBackup
 	versionsKept := map[string]bool{}
@@ -755,10 +755,20 @@ func (r *FolderConverted) backups() error {
 		if b.content == "" && !r.df.restored {
 			return writeFailed("recording the backup "+trunc(b.name), errors.New("its content wasn't read before the upgrade"))
 		}
-		res, err := r.tx.ExecContext(r.ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, pinned,
-  made_without_check, bytes, content_sha256, damaged_at, damage_detail) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`, b.name,
-			b.madeAt, nullMoment(b.addedAt), b.reason, nullText(b.upgradeTo), boolInt(b.pinned), b.size, b.content,
-			nullMoment(b.damagedAt), nullText(b.damaged))
+		// Each backup gets a picture set of its own here; the sets that turn out to hold the same pictures are made one at
+		// the end (mergeSamePictureSets), so old backups of the same pictures record them once too.
+		res, err := r.tx.ExecContext(r.ctx, `INSERT INTO backup_picture_sets DEFAULT VALUES`)
+		if err != nil {
+			return writeFailed("recording the backup "+trunc(b.name), err)
+		}
+		set, err := res.LastInsertId()
+		if err != nil {
+			return writeFailed("reading the new picture set's number", err)
+		}
+		res, err = r.tx.ExecContext(r.ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, pinned,
+  made_without_check, bytes, content_sha256, damaged_at, damage_detail, picture_set_id) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+			b.name, b.madeAt, nullMoment(b.addedAt), b.reason, nullText(b.upgradeTo), boolInt(b.pinned), b.size, b.content,
+			nullMoment(b.damagedAt), nullText(b.damaged), set)
 		if err != nil {
 			return writeFailed("recording the backup "+trunc(b.name), err)
 		}
@@ -779,7 +789,7 @@ func (r *FolderConverted) backups() error {
 			if b.recordWhy != "" {
 				r.note(Change{Kind: ChangeBackupPicturesUnknown, Old: b.name, Reason: b.recordWhy, At: b.madeAt})
 			}
-			unknown = append(unknown, idBackup{id, b})
+			unknown = append(unknown, idBackup{id, set, b})
 			continue
 		}
 		// Which picture each name was, for restoring or downloading this backup (no names are written into its file; S9):
@@ -792,7 +802,7 @@ func (r *FolderConverted) backups() error {
 		}
 		for _, key := range sortedKeys(b.record) {
 			h := b.record[key]
-			ok, err := r.needs(id, h, r.df.versionFor(b, key, h))
+			ok, err := r.needs(set, h, r.df.versionFor(b, key, h))
 			if err != nil {
 				return err
 			}
@@ -806,7 +816,7 @@ func (r *FolderConverted) backups() error {
 		for _, key := range b.unresolved {
 			kept := 0
 			for _, f := range r.df.versionsOf(b, key) {
-				ok, err := r.needs(id, f.sha, f)
+				ok, err := r.needs(set, f.sha, f)
 				if err != nil {
 					return err
 				}
@@ -839,7 +849,7 @@ func (r *FolderConverted) backups() error {
 				files = append(files, u.b.staged[k])
 			}
 			for _, f := range files {
-				ok, err := r.needs(u.id, f.sha, f)
+				ok, err := r.needs(u.set, f.sha, f)
 				if err != nil {
 					return err
 				}
@@ -847,11 +857,14 @@ func (r *FolderConverted) backups() error {
 					versionsKept[f.sha] = true
 				}
 			}
-			if _, err := r.tx.ExecContext(r.ctx, `INSERT OR IGNORE INTO backup_pictures (backup_id, picture_sha256)
-SELECT ?, sha256 FROM picture_files`, u.id); err != nil {
+			if _, err := r.tx.ExecContext(r.ctx, `INSERT OR IGNORE INTO backup_set_pictures (set_id, picture_sha256)
+SELECT ?, sha256 FROM picture_files`, u.set); err != nil {
 				return writeFailed("recording the pictures a backup may need", err)
 			}
 		}
+	}
+	if err := mergeSamePictureSets(r.ctx, r.tx); err != nil {
+		return writeFailed("recording the pictures the backups need", err)
 	}
 	dropped := 0
 	for _, k := range sortedKeys(r.df.attic) {
@@ -865,9 +878,9 @@ SELECT ?, sha256 FROM picture_files`, u.id); err != nil {
 	return nil
 }
 
-// needs records that backup id needs the picture h, bringing f in (as a picture only a backup needs) when it
-// isn't a picture already. false: the picture isn't anywhere HOPS can use it.
-func (r *FolderConverted) needs(id int64, h string, f *oldFile) (bool, error) {
+// needs records that the backup whose picture set is set needs the picture h, bringing f in (as a picture only a
+// backup needs) when it isn't a picture already. false: the picture isn't anywhere HOPS can use it.
+func (r *FolderConverted) needs(set int64, h string, f *oldFile) (bool, error) {
 	var n int
 	if err := r.tx.QueryRowContext(r.ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, h).Scan(&n); err != nil {
 		return false, writeFailed("looking for a picture a backup needs", err)
@@ -892,7 +905,7 @@ func (r *FolderConverted) needs(id int64, h string, f *oldFile) (bool, error) {
 			return false, err
 		}
 	}
-	if _, err := r.tx.ExecContext(r.ctx, `INSERT OR IGNORE INTO backup_pictures (backup_id, picture_sha256) VALUES (?, ?)`, id, h); err != nil {
+	if _, err := r.tx.ExecContext(r.ctx, `INSERT OR IGNORE INTO backup_set_pictures (set_id, picture_sha256) VALUES (?, ?)`, set, h); err != nil {
 		return false, writeFailed("recording a picture a backup needs", err)
 	}
 	return true, nil

@@ -21,7 +21,7 @@ import (
 //
 //  1. checked:  the staged file is there, sound, in this HOPS's form, with its admin row; else refused;
 //  2. read:     each group of carried facts (decision 10) read from the live file on a fresh read-only
-//     connection — backups (with backup_pictures and picture_files), notices about the install (and kinds
+//     connection — backups (with their picture sets and picture_files), notices about the install (and kinds
 //     this HOPS doesn't know), health, removed pictures, the version check — and the live highest revision. A
 //     group that can't be read is lost and said (owner, 2026-11-28: "Restore anyway, say what was lost");
 //  3. one write step per group (named as the group), in one transaction on the staged file: its copy
@@ -88,7 +88,7 @@ type carryGroup struct {
 }
 
 var carryGroups = []carryGroup{
-	{"backups", readTables(nil, "picture_files", "backups", "backup_pictures", "backup_picture_names"), writeBackups},
+	{"backups", readTables(nil, "picture_files", "backup_picture_sets", "backup_set_pictures", "backups", "backup_picture_names"), writeBackups},
 	// Today's icons and backgrounds the backup doesn't have, kept in their lists (owner, 2026-12-05; carry_pictures.go).
 	{"pictures", readPictureLists, writePictureLists},
 	// Notices before health: the notices step replaces the backup's install notices, and health then raises
@@ -480,8 +480,8 @@ func writeRemovals(ctx context.Context, q querier, d groupData, now int64) error
 func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
 	for _, s := range []string{
 		`DELETE FROM backup_picture_names`,
-		`DELETE FROM backup_pictures`,
 		`DELETE FROM backups`,
+		`DELETE FROM backup_picture_sets`, // their pictures go with them
 		`DELETE FROM picture_files WHERE sha256 NOT IN (SELECT picture_sha256 FROM icons WHERE picture_sha256 IS NOT NULL
   UNION SELECT picture_sha256 FROM backgrounds WHERE picture_sha256 IS NOT NULL)`,
 	} {
@@ -493,11 +493,10 @@ func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
   bytes = excluded.bytes, added_at = excluded.added_at`); err != nil {
 		return err
 	}
-	if err := insertRows(ctx, q, d["backups"], ``); err != nil {
-		return err
-	}
-	if err := insertRows(ctx, q, d["backup_pictures"], ``); err != nil {
-		return err
+	for _, t := range []string{"backup_picture_sets", "backup_set_pictures", "backups"} {
+		if err := insertRows(ctx, q, d[t], ``); err != nil {
+			return err
+		}
 	}
 	return insertRows(ctx, q, d["backup_picture_names"], ``)
 }

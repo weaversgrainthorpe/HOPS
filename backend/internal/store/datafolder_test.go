@@ -499,7 +499,7 @@ func TestDataFolderBackups(t *testing.T) {
 	wantRows(t, run.db, `SELECT file_name || ' ' || reason || ' ' || pinned || ' ' || (added_at IS NOT NULL) FROM backups ORDER BY file_name`,
 		startup+" startup 0 0", mine+" by-you 1 0", upgrade+" before-upgrade 1 0", uploaded+" added 1 1", odd+" by-you 1 0")
 	needs := func(file string) []string {
-		rows, err := run.db.Query(`SELECT p.picture_sha256 FROM backup_pictures p JOIN backups b ON b.id = p.backup_id WHERE b.file_name = ? ORDER BY 1`, file)
+		rows, err := run.db.Query(`SELECT p.picture_sha256 FROM backup_set_pictures p JOIN backups b ON b.picture_set_id = p.set_id WHERE b.file_name = ? ORDER BY 1`, file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -527,6 +527,18 @@ func TestDataFolderBackups(t *testing.T) {
 	every := sorted(fingerprint(live), fingerprint(oldVer), fingerprint(spare), fingerprint(staged))
 	same(needs(upgrade), every, "the backup whose record can't be read")
 	same(needs(odd), every, "the backup with no record")
+	// Backups needing the same pictures share one set (Task 5.A7b): the two that keep every picture record them once.
+	setOf := func(file string) int { return count(t, run.db, `SELECT picture_set_id FROM backups WHERE file_name = ?`, file) }
+	if setOf(upgrade) != setOf(odd) || setOf(startup) == setOf(mine) || setOf(mine) == setOf(uploaded) {
+		t.Errorf("the sets: startup %d, mine %d, uploaded %d, upgrade %d, odd %d; want upgrade's and odd's shared, the rest their own",
+			setOf(startup), setOf(mine), setOf(uploaded), setOf(upgrade), setOf(odd))
+	}
+	if n := count(t, run.db, `SELECT count(*) FROM backup_picture_sets`); n != 4 {
+		t.Errorf("%d picture sets, want 4 (one for each different list of pictures)", n)
+	}
+	if n := count(t, run.db, `SELECT count(*) FROM backup_set_pictures`); n != 1+1+1+4 {
+		t.Errorf("%d rows of the sets' pictures, want 7 (the shared list of 4 once)", n)
+	}
 	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `Backups: your backup from {backup made} uses the picture "gone.png", which HOPS couldn't find. If you restore it, what used that picture shows the plain icon or background, and the restore's report says where. Nothing to do now`) ||
 		!strings.Contains(run.details(ChangeBackupPictureGone), startup) || !strings.Contains(run.details(ChangeBackupPictureGone), "gone.png") {
 		t.Fatalf("%q", w)
@@ -635,7 +647,7 @@ func TestDataFolderDamagedListsDontStopTheUpgrade(t *testing.T) {
 		t.Fatalf("%q", w)
 	}
 	// With no list, a name whose version the backup couldn't tell keeps every version of its kind.
-	if n := count(t, run.db, `SELECT count(*) FROM backup_pictures`); n != 2 {
+	if n := count(t, run.db, `SELECT count(*) FROM backup_set_pictures`); n != 2 {
 		t.Fatalf("%d pictures kept for the backup, want both versions", n)
 	}
 	if n := count(t, run.db, `SELECT count(*) FROM notices`); n != 0 {
@@ -1202,10 +1214,10 @@ func TestDataFolderBackupsReview1(t *testing.T) {
 		!strings.Contains(run.details(ChangeBackupPictureGone), restore) || !strings.Contains(run.details(ChangeBackupPictureGone), "none.png") {
 		t.Fatalf("%q", w)
 	}
-	if n := count(t, run.db, `SELECT count(*) FROM backup_pictures p JOIN backups b ON b.id = p.backup_id WHERE b.file_name = ?`, restore); n != 2 {
+	if n := count(t, run.db, `SELECT count(*) FROM backup_set_pictures p JOIN backups b ON b.picture_set_id = p.set_id WHERE b.file_name = ?`, restore); n != 2 {
 		t.Fatalf("%d versions kept for the unsure name, want 2", n)
 	}
-	if n := count(t, run.db, `SELECT count(*) FROM backup_pictures p JOIN backups b ON b.id = p.backup_id WHERE b.file_name = ? AND p.picture_sha256 = ?`,
+	if n := count(t, run.db, `SELECT count(*) FROM backup_set_pictures p JOIN backups b ON b.picture_set_id = p.set_id WHERE b.file_name = ? AND p.picture_sha256 = ?`,
 		mine, fingerprint(unused)); n != 1 {
 		t.Fatal("the backup with no record doesn't keep the pictures folder's file")
 	}
@@ -1386,7 +1398,7 @@ func TestDataFolderAtticUnknownVersions(t *testing.T) {
 	o.put("backups/"+b, []byte("SQLite format 3\x00"))
 	o.putJSON("backups/"+b+".images.json", map[string]any{"version": 1, "images": map[string]string{}, "unresolved": []string{"icons/p.png"}})
 	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
-	if n := count(t, run.db, `SELECT count(*) FROM backup_pictures WHERE picture_sha256 = ?`, fingerprint(v)); n != 1 {
+	if n := count(t, run.db, `SELECT count(*) FROM backup_set_pictures WHERE picture_sha256 = ?`, fingerprint(v)); n != 1 {
 		t.Fatalf("the unmatched version isn't kept for the backup (%d)", n)
 	}
 	if got := run.of(ChangeOldVersionsDropped); len(got) != 0 || len(run.of(ChangeBackupPictureGone)) != 0 {

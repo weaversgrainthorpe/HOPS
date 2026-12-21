@@ -243,8 +243,8 @@ func TestDeletingABackupsRowLetsItsPicturesGo(t *testing.T) {
 	if err := DeleteBackupRow(ctx, db, id); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, db, `SELECT count(*) FROM backup_pictures`); n != 0 {
-		t.Fatalf("%d picture rows left", n)
+	if n := count(t, db, `SELECT count(*) FROM backup_set_pictures`) + count(t, db, `SELECT count(*) FROM backup_picture_sets`); n != 0 {
+		t.Fatalf("%d picture set rows left", n)
 	}
 	if err := DeleteBackupRow(ctx, db, id); !errors.Is(err, ErrNoBackup) {
 		t.Fatalf("deleting it again: %v", err)
@@ -362,5 +362,6 @@ const testContent = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789a
 // BackupPictures are the fingerprints of the pictures a backup needs, in order.
 func BackupPictures(ctx context.Context, db *sql.DB, id int64) ([]string, error) {
 	return strings1(ctx, db, backupReadFailed, "reading the pictures backup "+fmt.Sprint(id)+" needs",
-		`SELECT picture_sha256 FROM backup_pictures WHERE backup_id = ? ORDER BY picture_sha256`, id)
+		`SELECT p.picture_sha256 FROM backups b JOIN backup_set_pictures p ON p.set_id = b.picture_set_id WHERE b.id = ?
+  ORDER BY p.picture_sha256`, id)
 }

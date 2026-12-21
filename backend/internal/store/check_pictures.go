@@ -272,7 +272,8 @@ func problemOf(ctx context.Context, q querier, sha, file string) (PictureProblem
 			pr.Entries = append(pr.Entries, e)
 		}
 	}
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM backup_pictures WHERE picture_sha256 = ?`, sha).Scan(&pr.Backups)
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM backups b JOIN backup_set_pictures p ON p.set_id = b.picture_set_id
+  WHERE p.picture_sha256 = ?`, sha).Scan(&pr.Backups)
 	return pr, err
 }
 

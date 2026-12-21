@@ -464,6 +464,11 @@ func (p *Pictures) sweep(ctx context.Context, db *sql.DB, only []string) *Swept 
 	type gone struct{ sha, media string }
 	var goneRows []gone
 	err = inTx(ctx, db, func(q querier) error {
+		// A picture set no backup uses holds no picture for any backup (DeleteBackupRow drops them as it goes; this
+		// also frees one any other path left).
+		if err := dropUnusedPictureSets(ctx, q); err != nil {
+			return err
+		}
 		where := unusedWhereSha(refs)
 		args := []any{}
 		if only != nil {

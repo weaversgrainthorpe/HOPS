@@ -74,7 +74,7 @@ var databaseReadTimeout = 3 * time.Second
 // even when the file can't be read. {"connected": true} when it could;
 // {"connected": false} when the read failed; {"connected": false, "busy":
 // true} when it ran out of time, which mostly means the one database
-// connection is busy (a backup's VACUUM INTO, a save), not that the database
+// connection is busy (a backup's copy, a save), not that the database
 // is unreadable: the page counts those separately (Task 162 fix round, M2).
 func (r *Router) databaseState(parent context.Context) map[string]interface{} {
 	ctx, cancel := context.WithTimeout(parent, databaseReadTimeout)

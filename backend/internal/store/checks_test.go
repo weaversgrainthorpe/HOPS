@@ -44,8 +44,9 @@ var fixture = []string{
 	`INSERT INTO trusted_proxies VALUES ('192.168.1.0/24')`,
 	`INSERT INTO host_names VALUES ('hops.example.lan')`,
 	`INSERT INTO syslog_certificates VALUES (0, '-----BEGIN CERTIFICATE-----x')`,
-	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, 0, NULL, NULL, 100, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef')`,
-	`INSERT INTO backup_pictures VALUES (1, '` + shaA + `')`,
+	`INSERT INTO backup_picture_sets VALUES (1)`,
+	`INSERT INTO backup_set_pictures VALUES (1, '` + shaA + `')`,
+	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, 0, NULL, NULL, 100, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', 1)`,
 	`INSERT INTO backup_picture_names VALUES (1, 'icons/a.png', '` + shaA + `')`,
 	`INSERT INTO db_health VALUES (1, 1, 'sound', NULL, NULL, NULL)`,
 	`INSERT INTO notices VALUES (1, 'backup-failed', 'hops-backup-x', 1, 1, 1, 'disk full')`,
@@ -557,7 +558,7 @@ var fkCases = []fkCase{
 	{"note_tiles", "item_id, kind", "items", nil, `DELETE FROM items WHERE id = 'n1'`, false, `SELECT count(*) FROM note_tiles`},
 	{"script_tiles", "item_id, kind", "items", nil, `DELETE FROM items WHERE id = 's1'`, false, `SELECT count(*) FROM script_tiles`},
 	{"script_tiles", "helper_id", "helpers", nil, `DELETE FROM helpers WHERE id = 'h1'`, true, `SELECT count(*) FROM script_tiles`},
-	{"icons", "picture_sha256", "picture_files", []string{`DELETE FROM backup_pictures`}, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM icons WHERE id = 2`},
+	{"icons", "picture_sha256", "picture_files", []string{`DELETE FROM backup_set_pictures`}, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM icons WHERE id = 2`},
 	{"icons", "category_id", "icon_categories", nil, `DELETE FROM icon_categories WHERE id = 1`, true, `SELECT count(*) FROM icons WHERE id = 2`},
 	{"backgrounds", "picture_sha256", "picture_files", nil, `DELETE FROM picture_files WHERE sha256 = '` + shaB + `'`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},
 	{"backgrounds", "category_id", "background_categories", nil, `DELETE FROM background_categories WHERE id = 1`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},
@@ -575,9 +576,10 @@ var fkCases = []fkCase{
 	{"slideshow_pictures", "picture_id", "backgrounds", []string{`INSERT INTO backgrounds VALUES (9, 'preset:switch-panel.jpg', NULL, NULL, NULL, NULL, 1)`, `UPDATE slideshow_pictures SET picture_id = 9`},
 		`DELETE FROM backgrounds WHERE id = 9`, true, `SELECT count(*) FROM slideshow_pictures WHERE picture_id = 9`},
 	{"tile_status", "item_id", "link_tiles", nil, `DELETE FROM link_tiles WHERE item_id = 'l1'`, false, `SELECT count(*) FROM tile_status`},
-	{"backup_pictures", "backup_id", "backups", nil, `DELETE FROM backups WHERE id = 1`, false, `SELECT count(*) FROM backup_pictures`},
+	{"backups", "picture_set_id", "backup_picture_sets", nil, `DELETE FROM backup_picture_sets WHERE id = 1`, true, `SELECT count(*) FROM backups`},
+	{"backup_set_pictures", "set_id", "backup_picture_sets", []string{`DELETE FROM backups`}, `DELETE FROM backup_picture_sets WHERE id = 1`, false, `SELECT count(*) FROM backup_set_pictures`},
 	{"backup_picture_names", "backup_id", "backups", nil, `DELETE FROM backups WHERE id = 1`, false, `SELECT count(*) FROM backup_picture_names`},
-	{"backup_pictures", "picture_sha256", "picture_files", []string{`UPDATE items SET icon_choice = NULL, icon_id = NULL WHERE id = 'l1'`, `DELETE FROM icons WHERE id = 2`}, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM backup_pictures`},
+	{"backup_set_pictures", "picture_sha256", "picture_files", []string{`UPDATE items SET icon_choice = NULL, icon_id = NULL WHERE id = 'l1'`, `DELETE FROM icons WHERE id = 2`}, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM backup_set_pictures`},
 	{"notice_items", "notice_id", "notices", nil, `DELETE FROM notices WHERE id = 1`, false, `SELECT count(*) FROM notice_items`},
 	{"upgrade_changes", "notice_id", "notices", nil, `DELETE FROM notices WHERE id = 1`, false, `SELECT count(*) FROM upgrade_changes`},
 	{"upgrade_change_moved", "notice_id, seq", "upgrade_changes", nil, `DELETE FROM upgrade_changes WHERE notice_id = 1 AND seq = 0`, false, `SELECT count(*) FROM upgrade_change_moved`},
@@ -689,9 +691,11 @@ func TestEveryForeignKeyDeletesAsDesigned(t *testing.T) {
 		}
 	}
 	// 47: upgrade_changes → notices (phase 2.4, controller's ruling NC1); 48: upgrade_change_moved →
-	// upgrade_changes (Task R3.6b); 49: backup_picture_names → backups (Task R3.6b fix round, S9).
-	if len(have) != 49 {
-		t.Errorf("the design's foreign keys (phases 1.1, 1.7 and 2.4, and R3.6b) are 49; the schema has %d", len(have))
+	// upgrade_changes (Task R3.6b); 49: backup_picture_names → backups (Task R3.6b fix round, S9); 50: a backup's
+	// pictures as a shared set (Task 5.A7b: backup_pictures' two keys became backup_set_pictures' two and backups'
+	// picture_set_id).
+	if len(have) != 50 {
+		t.Errorf("the design's foreign keys (phases 1.1, 1.7 and 2.4, R3.6b and 5.A7b) are 50; the schema has %d", len(have))
 	}
 }
 

@@ -145,7 +145,7 @@ func TestABackupDownloadsWithItsPicturesAndComesBackWithItsOwnTime(t *testing.T)
 	}
 	pics, err := BackupPictures(ctx, f.db, a.ID)
 	if err != nil || !slices.Equal(pics, []string{f.sha}) {
-		t.Fatalf("backup_pictures of the added backup: %v, %v", pics, err)
+		t.Fatalf("the pictures of the added backup: %v, %v", pics, err)
 	}
 	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, []string{a.FileName}) {
 		t.Fatalf("the upload left files behind: %v", got)
@@ -262,7 +262,7 @@ func TestABareDatabaseIsAddedAndSaidToHaveNoPictures(t *testing.T) {
 	// The picture it needs is still in HOPS, so it is recorded as needed (and kept while this backup is).
 	pics, err := BackupPictures(ctx, f.db, added.Backup.ID)
 	if err != nil || !slices.Equal(pics, []string{f.sha}) {
-		t.Fatalf("backup_pictures: %v, %v", pics, err)
+		t.Fatalf("the backup's pictures: %v, %v", pics, err)
 	}
 }
 
@@ -333,7 +333,7 @@ func TestAnOldBackupIsAddedScrubbedWithItsPictureNamesKept(t *testing.T) {
 	}
 	pics, err := BackupPictures(ctx, f.db, added.Backup.ID)
 	if err != nil || !slices.Equal(pics, []string{fingerprint(icon)}) {
-		t.Fatalf("backup_pictures: %v, %v", pics, err)
+		t.Fatalf("the backup's pictures: %v, %v", pics, err)
 	}
 	plain := filepath.Join(t.TempDir(), "plain.db")
 	if err := gunzipTo(filepath.Join(f.s.Dir(), added.Backup.FileName), plain, 0); err != nil {

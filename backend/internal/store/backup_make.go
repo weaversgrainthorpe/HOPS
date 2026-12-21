@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,8 +24,8 @@ import (
 )
 
 // Making a backup on the new tables (design §4.5; plan phase 3.6a). A backup is a copy of the database
-// file (VACUUM INTO), scrubbed (scrub.go), checked, compressed, and recorded: its row in backups and its
-// backup_pictures rows are written in the same step as the file is put in place. If the row can't be
+// (copyKept: every table, without the rows the scrub empties), scrubbed (scrub.go), checked, compressed, and recorded:
+// its row in backups and its picture set are written in the same step as the file is put in place. If the row can't be
 // written the file is deleted and the failure said, so a file never stands without its facts except after
 // a crash, and then Settings › Backups lists it as a file with no row (CompareBackupFiles).
 //
@@ -150,6 +151,9 @@ type BackupHooks struct {
 	// ReadContent, when set, runs before Add a backup from a file reads what the file holds; its error stands for
 	// that read failing.
 	ReadContent func() error
+	// Copied, when set, runs with the new backup's copy of the database once it is made, before it is scrubbed; its
+	// error fails the backup.
+	Copied func(path string) error
 }
 
 // BackupService makes, lists and deletes backups of the database it is given, in dataDir's backups folder.
@@ -312,11 +316,16 @@ func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Ba
 	}
 	defer cleanTemps()
 
-	if _, err := s.db.ExecContext(ctx, `VACUUM INTO '`+strings.ReplaceAll(tmp, "'", "''")+`'`); err != nil {
+	if err := copyKept(ctx, s.db, tmp); err != nil {
 		return nil, makeFailed("copying the database", err)
 	}
 	if err := os.Chmod(tmp, 0o600); err != nil {
 		return nil, makeFailed("restricting the copy to HOPS", err)
+	}
+	if h := s.hook(); h.Copied != nil {
+		if err := h.Copied(tmp); err != nil {
+			return nil, makeFailed("the test seam", err)
+		}
 	}
 	if err := Scrub(ctx, tmp); err != nil {
 		return nil, err
@@ -468,6 +477,180 @@ func (s *BackupService) newName(ctx context.Context, madeAt int64, reason, upgra
 		}
 	}
 	return "", makeFailed("naming the new backup", errors.New("1,000 backups in one second"))
+}
+
+// copyKept makes a backup's copy of db, a new file at path: every table and index db has, as SQLite wrote them, and
+// the rows of every table but those the scrub empties (scrubEmpty), all read in one read transaction, so the copy is
+// one moment of the data. The emptied tables' rows are never copied (Task 5.A7b): the backups' own list and its
+// pictures, which grow with backups × pictures, and the sign-ins and secrets, which a backup never holds (R17). So the
+// copy, and the scrub after it, do the same work however many backups there are. The scrub then runs on it as on any
+// copy, and checks it. Nothing is held in memory: SQLite copies the rows from file to file.
+func copyKept(ctx context.Context, db *sql.DB, path string) (err error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }() // returns the connection to the pool
+	type object struct{ kind, name, sql string }
+	var schema []object
+	if err := eachRow(ctx, conn, `SELECT type, name, sql FROM main.sqlite_master WHERE sql IS NOT NULL
+  AND type IN ('table', 'index') AND name NOT LIKE 'sqlite\_%' ESCAPE '\' ORDER BY rowid`, func(sc scanner) error {
+		var o object
+		if err := sc.Scan(&o.kind, &o.name, &o.sql); err != nil {
+			return err
+		}
+		schema = append(schema, o)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("reading the database's tables: %w", err)
+	}
+	header := map[string]int64{"page_size": 0, "auto_vacuum": 0, "user_version": 0, "application_id": 0}
+	for p := range header {
+		var v int64
+		if err := conn.QueryRowContext(ctx, `PRAGMA main.`+p).Scan(&v); err != nil {
+			return fmt.Errorf("reading the database's %s: %w", p, err)
+		}
+		header[p] = v
+	}
+	if err := makeEmptyCopy(ctx, path, header, func(q querier) error {
+		for _, o := range schema {
+			if _, err := q.ExecContext(ctx, o.sql); err != nil {
+				return fmt.Errorf("making %s %s: %w", o.kind, o.name, err)
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS hops_copy`, path); err != nil {
+		return fmt.Errorf("opening the copy: %w", err)
+	}
+	defer func() {
+		if _, derr := conn.ExecContext(context.WithoutCancel(ctx), `DETACH DATABASE hops_copy`); derr != nil && err == nil {
+			err = fmt.Errorf("closing the copy: %w", derr)
+		}
+	}()
+	if _, err := conn.ExecContext(ctx, `PRAGMA hops_copy.journal_mode=MEMORY`); err != nil {
+		return fmt.Errorf("opening the copy: %w", err)
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("starting the copy: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() // after Commit: does nothing
+	// The rows are checked against their keys once all are in (the tables are copied in the order they were made).
+	if _, err := tx.ExecContext(ctx, `PRAGMA defer_foreign_keys=ON`); err != nil {
+		return fmt.Errorf("starting the copy: %w", err)
+	}
+	// Read in this transaction: the copy's tables are the ones being copied from, never ones changed since.
+	same, err := sameSchema(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("comparing the copy's tables: %w", err)
+	}
+	if !same {
+		return errors.New("the database's tables changed while the copy was being made")
+	}
+	for _, o := range schema {
+		if o.kind != "table" || scrubRules[o.name] == scrubEmpty {
+			continue
+		}
+		quoted := `"` + strings.ReplaceAll(o.name, `"`, `""`) + `"`
+		// "WHERE true": without a WHERE, SQLite copies a table with no keys of its own page by page, which skips the
+		// key checks' count of the rows it gives a parent to (a folder's contents copied before the folder would then
+		// read as broken keys at the end).
+		if _, err := tx.ExecContext(ctx, `INSERT INTO hops_copy.`+quoted+` SELECT * FROM main.`+quoted+` WHERE true`); err != nil {
+			return fmt.Errorf("copying %s: %w", o.name, err)
+		}
+	}
+	// AUTOINCREMENT's record of the ids given, as the database has it (an id is never given twice, in the copy too).
+	var seq int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM main.sqlite_master WHERE name = 'sqlite_sequence'`).Scan(&seq); err != nil {
+		return fmt.Errorf("copying the ids given: %w", err)
+	}
+	if seq > 0 {
+		for _, q := range []string{`DELETE FROM hops_copy.sqlite_sequence`, `INSERT INTO hops_copy.sqlite_sequence SELECT * FROM main.sqlite_sequence`} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return fmt.Errorf("copying the ids given: %w", err)
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("finishing the copy: %w", err)
+	}
+	return nil
+}
+
+// makeEmptyCopy makes the new database file at path (only HOPS may read it: 0600; never over a file there) with the
+// header values given (page size, auto-vacuum, user version, application id) and the schema fill writes.
+func makeEmptyCopy(ctx context.Context, path string, header map[string]int64, fill func(q querier) error) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	uri, err := sqlitefile.URI(path, "mode=rw")
+	if err != nil {
+		return err
+	}
+	cp, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = cp.Close() }() // the success path closes it and checks the error
+	cp.SetMaxOpenConns(1)
+	// The page size and auto-vacuum take effect only before the first table is made.
+	for _, p := range []string{"page_size", "auto_vacuum"} {
+		if _, err := cp.ExecContext(ctx, fmt.Sprintf(`PRAGMA %s=%d`, p, header[p])); err != nil {
+			return fmt.Errorf("making the copy: %w", err)
+		}
+	}
+	var mode string
+	if err := cp.QueryRowContext(ctx, `PRAGMA journal_mode=MEMORY`).Scan(&mode); err != nil {
+		return fmt.Errorf("making the copy: %w", err)
+	}
+	err = inTxAs(ctx, cp, backupMakeFailed, func(q querier) error {
+		if err := fill(q); err != nil {
+			return err
+		}
+		for _, p := range []string{"user_version", "application_id"} {
+			if _, err := q.ExecContext(ctx, fmt.Sprintf(`PRAGMA %s=%d`, p, header[p])); err != nil {
+				return fmt.Errorf("making the copy: %w", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return cp.Close()
+}
+
+// sameSchema: the copy (hops_copy) has exactly the tables, indexes and their text the database (main) has.
+func sameSchema(ctx context.Context, q querier) (bool, error) {
+	read := func(db string) ([]string, error) {
+		var out []string
+		err := eachRow(ctx, q, `SELECT type || ' ' || name || ' ' || tbl_name || ' ' || coalesce(sql, '') FROM `+db+
+			`.sqlite_master ORDER BY type, name`, func(sc scanner) error {
+			var line string
+			if err := sc.Scan(&line); err != nil {
+				return err
+			}
+			out = append(out, line)
+			return nil
+		})
+		return out, err
+	}
+	live, err := read("main")
+	if err != nil {
+		return false, err
+	}
+	cp, err := read("hops_copy")
+	if err != nil {
+		return false, err
+	}
+	return slices.Equal(live, cp), nil
 }
 
 // checkBackupCopy checks the scrubbed copy at path before it is kept: sound, in this HOPS's form, and which

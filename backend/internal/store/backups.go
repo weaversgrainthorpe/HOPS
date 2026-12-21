@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -13,14 +14,15 @@ import (
 
 // Facts about backups (design §2.8, §4.5; plan phase 1.6). Each backup file has one row in backups:
 // when it was made (made_at, HOPS's clock), why, whether it is pinned (one value, Task 198), whether it
-// was found damaged, and its size; backup_pictures lists the pictures it needs, so a picture stays
-// while any backup needs it (the sweep, usage.go). These tables are carried across a restore (carry.go).
+// was found damaged, and its size; its picture set (backup_picture_sets, backup_set_pictures) lists the pictures it
+// needs, so a picture stays while any backup needs it (the sweep, usage.go). Backups needing the same pictures as the
+// newest share its set (Task 5.A7b), so backups of the same pictures record them once. These tables are carried across a restore (carry.go).
 //
 // Wired since phase 3.6a: Settings › Backups works from these tables (api/backups_tables.go).
 //
 // Keep rule (owner: "Everything stored has a limit"): one row per backup file; the rotation
-// (PlanRotation) deletes the older unpinned ones; backup_pictures rows go with their backup (ON DELETE
-// CASCADE).
+// (PlanRotation) deletes the older unpinned ones; a picture set goes, with its rows, once no backup uses it
+// (dropUnusedPictureSets).
 
 // ErrNoBackup: no backup has that id (it may have been deleted meanwhile).
 var ErrNoBackup = errors.New("that backup isn't there any more; reload the page")
@@ -76,7 +78,7 @@ type Backup struct {
 	ContentSHA256    string // what it holds (ContentPrint); a backup the upgrade couldn't read: its file's fingerprint
 }
 
-// RecordBackup writes a backup's row and its backup_pictures rows in one transaction, so a backup is
+// RecordBackup writes a backup's row and its picture set (pictureSetFor) in one transaction, so a backup is
 // never listed without the pictures it needs. Its pin is written now, from its reason (StartsPinned),
 // and changed only by SetBackupPinned. A row the database refuses (a rule broken, a picture with no
 // row) writes nothing: the caller deletes the file and says so (design §4.5).
@@ -106,20 +108,19 @@ func recordBackupIn(ctx context.Context, q querier, b NewBackup, pictures []stri
 	}
 	var id int64
 	err := func() error {
+		set, err := pictureSetFor(ctx, q, uniqueSorted(pictures))
+		if err != nil {
+			return failure(backupRecordFailed, "recording the pictures "+trunc(b.FileName)+" needs", err)
+		}
 		r, err := q.ExecContext(ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, pinned,
-  made_without_check, made_at_unknown, bytes, content_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  made_without_check, made_at_unknown, bytes, content_sha256, picture_set_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			b.FileName, b.MadeAt, nullMoment(b.AddedAt), b.Reason, nullText(b.UpgradeTo), boolInt(StartsPinned(b.Reason)),
-			boolInt(b.MadeWithoutCheck), boolInt(b.MadeAtUnknown), b.Bytes, b.ContentSHA256)
+			boolInt(b.MadeWithoutCheck), boolInt(b.MadeAtUnknown), b.Bytes, b.ContentSHA256, set)
 		if err != nil {
 			return failure(backupRecordFailed, "adding the row of "+trunc(b.FileName), err)
 		}
 		if id, err = r.LastInsertId(); err != nil {
 			return failure(backupRecordFailed, "reading the new backup's number", err)
-		}
-		for _, sha := range uniqueSorted(pictures) {
-			if _, err := q.ExecContext(ctx, `INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (?, ?)`, id, sha); err != nil {
-				return failure(backupRecordFailed, "recording that "+trunc(b.FileName)+" needs picture "+sha, err)
-			}
 		}
 		return nil
 	}()
@@ -189,11 +190,123 @@ func MarkBackupDamaged(ctx context.Context, db *sql.DB, id, at int64, detail str
 		`UPDATE backups SET damaged_at = ?, damage_detail = ? WHERE id = ?`, at, detail, id)
 }
 
-// DeleteBackupRow deletes a backup's row (its backup_pictures go with it). The caller deletes the
-// file first, or lists a file it couldn't delete; then the picture sweep may delete pictures nothing
+// DeleteBackupRow deletes a backup's row, and its picture set when no other backup uses it, in one transaction. The
+// caller deletes the file first, or lists a file it couldn't delete; then the picture sweep may delete pictures nothing
 // needs now.
 func DeleteBackupRow(ctx context.Context, db *sql.DB, id int64) error {
-	return updateBackup(ctx, db, id, "deleting the backup's row", `DELETE FROM backups WHERE id = ?`, id)
+	return inTxAs(ctx, db, changeFailed, func(q querier) error {
+		r, err := q.ExecContext(ctx, `DELETE FROM backups WHERE id = ?`, id)
+		if err != nil {
+			return failure(changeFailed, "deleting the backup's row of backup "+fmt.Sprint(id), err)
+		}
+		if n, err := r.RowsAffected(); err != nil {
+			return failure(changeFailed, "deleting the backup's row of backup "+fmt.Sprint(id)+": reading how many rows changed", err)
+		} else if n == 0 {
+			return ErrNoBackup
+		}
+		return dropUnusedPictureSets(ctx, q)
+	})
+}
+
+// pictureSetFor is the picture set of a backup that needs pictures (sorted, each once): the newest backup's set when
+// it holds exactly those, else a new set of them. Only the newest is compared, so a save's backup reads one set, never
+// every backup's (Task 5.A7b).
+func pictureSetFor(ctx context.Context, q querier, pictures []string) (int64, error) {
+	var newest int64
+	switch err := q.QueryRowContext(ctx, `SELECT picture_set_id FROM backups ORDER BY id DESC LIMIT 1`).Scan(&newest); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return 0, err
+	default:
+		var has []string
+		if err := eachRow(ctx, q, `SELECT picture_sha256 FROM backup_set_pictures WHERE set_id = ? ORDER BY picture_sha256`,
+			func(sc scanner) error {
+				var sha string
+				if err := sc.Scan(&sha); err != nil {
+					return err
+				}
+				has = append(has, sha)
+				return nil
+			}, newest); err != nil {
+			return 0, err
+		}
+		if slices.Equal(has, pictures) {
+			return newest, nil
+		}
+	}
+	r, err := q.ExecContext(ctx, `INSERT INTO backup_picture_sets DEFAULT VALUES`)
+	if err != nil {
+		return 0, err
+	}
+	set, err := r.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	for _, sha := range pictures {
+		if _, err := q.ExecContext(ctx, `INSERT INTO backup_set_pictures (set_id, picture_sha256) VALUES (?, ?)`, set, sha); err != nil {
+			return 0, fmt.Errorf("picture %s: %w", sha, err)
+		}
+	}
+	return set, nil
+}
+
+// mergeSamePictureSets makes the picture sets that hold exactly the same pictures one set (the oldest), for the upgrade:
+// it writes a set for each old backup as it reads that backup's record. Read set by set, in order: one set's list is
+// built at a time, and one fingerprint of each distinct list is kept.
+func mergeSamePictureSets(ctx context.Context, q querier) error {
+	first := map[[32]byte]int64{} // a list of pictures → the oldest set holding it
+	var into [][2]int64           // {set, the set it becomes}
+	cur, have := int64(0), false
+	list := sha256.New()
+	done := func() {
+		if !have {
+			return
+		}
+		var key [32]byte
+		copy(key[:], list.Sum(nil))
+		if keep, ok := first[key]; ok {
+			into = append(into, [2]int64{cur, keep})
+		} else {
+			first[key] = cur
+		}
+		list.Reset()
+	}
+	if err := eachRow(ctx, q, `SELECT s.id, coalesce(p.picture_sha256, '') FROM backup_picture_sets s
+  LEFT JOIN backup_set_pictures p ON p.set_id = s.id ORDER BY s.id, p.picture_sha256`, func(sc scanner) error {
+		var set int64
+		var sha string
+		if err := sc.Scan(&set, &sha); err != nil {
+			return err
+		}
+		if !have || set != cur {
+			done()
+			cur, have = set, true
+		}
+		list.Write([]byte(sha + ","))
+		return nil
+	}); err != nil {
+		return err
+	}
+	done()
+	for _, m := range into {
+		if _, err := q.ExecContext(ctx, `UPDATE backups SET picture_set_id = ? WHERE picture_set_id = ?`, m[1], m[0]); err != nil {
+			return err
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM backup_picture_sets WHERE id = ?`, m[0]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropUnusedPictureSets deletes the picture sets no backup uses (their rows go with them), so the sweep can delete a
+// picture only they held.
+func dropUnusedPictureSets(ctx context.Context, q querier) error {
+	if _, err := q.ExecContext(ctx, `DELETE FROM backup_picture_sets WHERE NOT EXISTS
+  (SELECT 1 FROM backups b WHERE b.picture_set_id = backup_picture_sets.id)`); err != nil {
+		return failure(changeFailed, "deleting the picture sets no backup uses", err)
+	}
+	return nil
 }
 
 func updateBackup(ctx context.Context, db *sql.DB, id int64, step, q string, args ...any) error {
