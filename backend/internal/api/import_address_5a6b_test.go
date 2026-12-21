@@ -15,6 +15,8 @@ import (
 func TestImportHomerAndDashyAddressFromTheirName(t *testing.T) {
 	files := []struct{ format, name, path, file string }{
 		{"Homer", "Messy lab", "/messy-lab", "title: \"Messy lab\"\nservices:\n  - name: Apps\n    items:\n      - name: Router\n        url: http://192.168.1.1\n"},
+		// Task 5.A6c: an accented name folds as the New dashboard dialog folds it (configdoc.AddressLetterFolds).
+		{"Homer (accented)", "Café", "/cafe", "title: \"Café\"\nservices:\n  - name: Apps\n    items:\n      - name: Router\n        url: http://192.168.1.1\n"},
 		{"Dashy", "Messy Dashy", "/messy-dashy", "pageInfo:\n  title: Messy Dashy\nsections:\n  - name: Apps\n    items:\n      - title: Router\n        url: http://192.168.1.1\n"},
 	}
 	for _, f := range files {
