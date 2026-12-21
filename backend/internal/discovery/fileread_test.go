@@ -155,6 +155,40 @@ func peakHeapDuring(f func()) uint64 {
 	return peak - base
 }
 
+// peakLiveDuring is the most heap still reachable while f runs, less what was reachable before (Task 5.A7c): a
+// collection is forced about every millisecond while f runs, and what it found reachable is read. It needs every
+// collection to stop the program while it marks (GODEBUG=gcstoptheworld=1, set for the measuring child): a
+// collection that runs beside the reader counts what the reader allocates meanwhile as reachable too, so the
+// collector's timing would add to the figure. Stopped, the figure is exactly what is reachable at that moment, never
+// garbage, and never more than the reader really held; a peak between two collections can only be missed (lower).
+func peakLiveDuring(f func()) uint64 {
+	runtime.GC()
+	sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+	read := func() uint64 { metrics.Read(sample); return sample[0].Value.Uint64() }
+	base := read()
+	var peak uint64
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			runtime.GC()
+			peak = max(peak, read())
+			select {
+			case <-stop:
+				return
+			case <-time.After(time.Millisecond):
+			}
+		}
+	})
+	f()
+	close(stop)
+	wg.Wait()
+	if peak < base {
+		return 0
+	}
+	return peak - base
+}
+
 // Realistic big files and files built to be big, read as the upload is (ReadAddresses): the most heap in use stays
 // within the file's text plus a fixed amount (the address and pair limits' own memory), and grows in step with the
 // size, never faster. A Pi Zero has 512 MB in all; at the 200 MB a file may be (Largest import file's most), that
@@ -162,7 +196,7 @@ func peakHeapDuring(f func()) uint64 {
 // 200 MB are in the phase log).
 const maxReadExtra = 64 << 20
 
-// maxReadGrowth: how much more may be in use beyond the text at 4 MB than at 1 MB (the collector's timing).
+// maxReadGrowth: how much more may be reachable beyond the text at 4 MB than at 1 MB.
 const maxReadGrowth = 3 << 19 // 1.5 MB
 
 // memoryTestFiles: the crafted files and realistic big ones, each made at a given size.
@@ -215,59 +249,89 @@ func memoryTestFiles() map[string]func(size int) string {
 	return files
 }
 
-// memoryChild marks the child process that measures (process env for the test only, never a setting).
+// memoryChild marks the child process that measures, and says what it measures (process env for the test only,
+// never a setting): "in use" (the heap in use, garbage not yet collected included, against maxReadExtra) or
+// "reachable" (what the reader holds, against maxReadGrowth).
 const memoryChild = "HOPS_DISCOVERY_MEMORY_CHILD"
 
-// TestReadAddressesMemoryInStepWithTheFile measures in a child process of this test binary (Task 5.A7), as
+// TestReadAddressesMemoryInStepWithTheFile measures in child processes of this test binary (Task 5.A7), as
 // iconsets' TestMemoryAndFirstIcon does: the heap is the whole process's, so goroutines an earlier test in this
-// package left finishing (a scan's, a server's) would count as the reader's. Under load they did: with the whole
-// package beside 16 busy loops, "caddy, one host matcher with many names used many times" read 7,388 KB beyond the
-// text at 4 MB and 5,625 KB at 1 MB, where on its own under the same load it read 5,880 and 5,743 KB.
+// package left finishing (a scan's, a server's) would count as the reader's.
+//
+// Task 5.A7c: whether memory grows with the file is measured as what is reachable, in a child whose collections
+// stop the program (peakLiveDuring). The heap in use (peakHeapDuring) counts garbage the collector hasn't reached
+// yet, so how much of it a read showed swung with the collector's timing: the same 4 MB file of "caddy, one host
+// matcher with many names used many times" read 5,546 to 8,082 KB beyond the text over 20 reads, and 1 MB 5,105 to
+// 7,414 KB, so the lower of two reads at each size was sometimes over 1.5 MB apart: 3 failures in 25 runs of that
+// case, where what is reachable, measured in the same runs, read 4,922 to 5,001 KB at 1 MB and 4,912 to 4,930 KB
+// at 4 MB. The reader's own lists and maps are the same for 4 times the file, as every allocation it makes is (the
+// same objects at both sizes, only more of the short-lived ones); a list that does grow is caught (one of the
+// limits' maps left uncapped: "caddyfile" 5,107 KB reachable at 1 MB, 7,664 KB at 4 MB). The heap in use is still
+// held to maxReadExtra.
 func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
-	if os.Getenv(memoryChild) == "1" {
-		readAddressesMemoryInStep(t)
+	if what := os.Getenv(memoryChild); what != "" {
+		readAddressesMemoryInStep(t, what)
 		return
 	}
 	const name = "TestReadAddressesMemoryInStepWithTheFile"
-	cmd := exec.Command(os.Args[0], "-test.run=^"+name+"$", "-test.count=1", "-test.v", "-test.timeout=30m")
-	cmd.Env = append(os.Environ(), memoryChild+"=1")
-	out, err := cmd.CombinedOutput()
-	t.Logf("the measuring child:\n%s", out)
-	if err != nil {
-		t.Fatalf("the measuring child failed: %v", err)
-	}
-	if !strings.Contains(string(out), "--- PASS: "+name) {
-		t.Fatal("the measuring child ran no measurement (it couldn't check)")
+	for _, what := range []string{"in use", "reachable"} {
+		cmd := exec.Command(os.Args[0], "-test.run=^"+name+"$", "-test.count=1", "-test.v", "-test.timeout=30m")
+		cmd.Env = append(os.Environ(), memoryChild+"="+what)
+		if what == "reachable" {
+			cmd.Env = append(cmd.Env, "GODEBUG=gcstoptheworld=1")
+		}
+		out, err := cmd.CombinedOutput()
+		t.Logf("the child measuring the heap %s:\n%s", what, out)
+		if err != nil {
+			t.Fatalf("the child measuring the heap %s failed: %v", what, err)
+		}
+		if !strings.Contains(string(out), "--- PASS: "+name) {
+			t.Fatalf("the child measuring the heap %s ran no measurement (it couldn't check)", what)
+		}
 	}
 }
 
-func readAddressesMemoryInStep(t *testing.T) {
+// readAddressesMemoryInStep reads every file of memoryTestFiles as the upload is (ReadAddresses) and measures it:
+// "in use" holds the heap in use beyond the 4 MB file's text to maxReadExtra; "reachable" holds what is reachable
+// beyond the text at 4 MB to no more than maxReadGrowth over what it is at 1 MB.
+func readAddressesMemoryInStep(t *testing.T, what string) {
+	if what == "reachable" && !strings.Contains(os.Getenv("GODEBUG"), "gcstoptheworld=1") {
+		t.Fatal("what is reachable is measured only when collections stop the program (GODEBUG=gcstoptheworld=1)")
+	}
 	files := memoryTestFiles()
 	// The limits' own lists and maps fill at 100,000 names; at 2,000 they are full at both sizes, so what grows
 	// beyond them is what grows with the file.
 	defer func(n int) { maxFileOverflowTracked = n }(maxFileOverflowTracked)
 	maxFileOverflowTracked = 2000
 	// The collector's leftovers grow with what is kept (20% of it while a file is read, the text included); at 2%
-	// they are under maxReadGrowth, so what still grows is what the readers hold.
+	// the heap in use is mostly what the readers hold.
 	defer func(n int) { fileReadGCPercent = n }(fileReadGCPercent)
 	fileReadGCPercent = 2
-	// One processor while it is measured (Task 5.A7). The heap in use counts what the collector hasn't reached yet;
-	// with a processor for each core, the collector's workers are threads of their own, and when other programs keep
-	// the computer's cores busy (the other packages' tests, a build) they wait while the reader goes on, so garbage
-	// piles up and a big file seemed to grow the reader's memory: 5,643 KB beyond the text at 4 MB against 3,519 KB
-	// at 1 MB under 16 busy loops, where alone it is 2,655 and 2,596 KB. On one processor the collector and the reader
-	// take turns on the same thread, so their shares are the same however busy the computer is (the same files under
-	// the same load: 2,707 and 2,560 KB). The limits and what is measured are unchanged.
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	// One processor while the heap in use is measured (Task 5.A7). The heap in use counts what the collector
+	// hasn't reached yet; with a processor for each core, the collector's workers are threads of their own, and
+	// when other programs keep the computer's cores busy they wait while the reader goes on, so garbage piles up.
+	// On one processor the collector and the reader take turns on the same thread. What is reachable is measured
+	// on two, so the collections forced to measure it run beside the reader, not only when it gives up the thread.
+	procs := 1
+	if what == "reachable" {
+		procs = 2
+	}
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(procs))
 	const small, big = 1 << 20, 4 << 20
 	for name, mk := range files {
-		// beyond: the most heap in use beyond the file's text, read as the upload is.
+		// beyond: the most heap in use (or reachable) beyond the file's text, read as the upload is.
 		beyond := func(size int) uint64 {
 			text := mk(size)
 			n := uint64(len(text))
 			var ex Extracted
 			var err error
-			peak := peakHeapDuring(func() { ex, err = ReadAddresses(strings.NewReader(text), int64(len(text))) })
+			read := func() { ex, err = ReadAddresses(strings.NewReader(text), int64(len(text))) }
+			var peak uint64
+			if what == "reachable" {
+				peak = peakLiveDuring(read)
+			} else {
+				peak = peakHeapDuring(read)
+			}
 			// The file as sent stays in use until after: freed once read, it would hide as much again.
 			runtime.KeepAlive(text)
 			// Refused (built to use up memory) is right only for the files made to be refused.
@@ -276,17 +340,23 @@ func readAddressesMemoryInStep(t *testing.T) {
 			}
 			return max(peak, n) - n
 		}
-		// The lower of two reads at each size: the collector's timing only ever adds.
-		s, b := beyond(small), beyond(big)
-		s, b = min(s, beyond(small)), min(b, beyond(big))
-		t.Logf("%s: %d KB in use beyond the text at 1 MB, %d KB at 4 MB", name, s>>10, b>>10)
-		if b > maxReadExtra {
-			t.Errorf("%s: %d MB in use beyond the 4 MB file's text, over %d MB", name, b>>20, maxReadExtra>>20)
+		if what != "reachable" {
+			// The lower of two reads: the collector's timing only ever adds to the heap in use.
+			b := min(beyond(big), beyond(big))
+			t.Logf("%s: %d KB in use beyond the 4 MB file's text", name, b>>10)
+			if b > maxReadExtra {
+				t.Errorf("%s: %d MB in use beyond the 4 MB file's text, over %d MB", name, b>>20, maxReadExtra>>20)
+			}
+			continue
 		}
-		// Not in step with the file (c2c): what is in use beyond the text (the limits' own lists and maps) is the
+		// The higher of two reads at each size: what is reachable is never over what the reader held, and a peak
+		// between two collections can only be missed.
+		s, b := max(beyond(small), beyond(small)), max(beyond(big), beyond(big))
+		t.Logf("%s: %d KB reachable beyond the text at 1 MB, %d KB at 4 MB", name, s>>10, b>>10)
+		// Not in step with the file (c2c): what is reachable beyond the text (the limits' own lists and maps) is the
 		// same for 4 times the file; every list or map that grew with a crafted file is capped.
 		if b > s+maxReadGrowth {
-			t.Errorf("%s: %d KB in use beyond the text at 4 MB, %d KB at 1 MB: it grows with the file", name, b>>10, s>>10)
+			t.Errorf("%s: %d KB reachable beyond the text at 4 MB, %d KB at 1 MB: it grows with the file", name, b>>10, s>>10)
 		}
 	}
 }
