@@ -64,8 +64,8 @@ func hexColour(s string) string {
 	return ""
 }
 
-// homerFile: each service a folder (named "Services" when it has no name), each item a tile; the header links a
-// "Links" folder; the message or the subtitle a note.
+// homerFile: each service a folder (named "New folder" when it has no name, as HOPS names a new folder), each item a
+// tile; the header links a "Links" folder; the message or the subtitle a note.
 func homerFile(t *testing.T, data []byte) appFile {
 	t.Helper()
 	m := plainYAML(t, data)
@@ -78,9 +78,9 @@ func homerFile(t *testing.T, data []byte) appFile {
 	}
 	for _, sv := range srcList(m["services"]) {
 		s := srcMap(sv)
-		folder := word(s["name"])
+		folder := strings.TrimSpace(word(s["name"]))
 		if folder == "" {
-			folder = "Services"
+			folder = "New folder"
 		}
 		f.folders = append(f.folders, folder)
 		for _, iv := range srcList(s["items"]) {
@@ -127,7 +127,10 @@ func dashyFile(t *testing.T, data []byte) appFile {
 	}
 	for _, sv := range srcList(m["sections"]) {
 		s := srcMap(sv)
-		folder := word(s["name"])
+		folder := strings.TrimSpace(word(s["name"]))
+		if folder == "" {
+			folder = "New folder" // as HOPS names a new folder, and a nameless Homer group (Task 5.A6b)
+		}
 		items := srcList(s["items"])
 		if len(items) == 0 {
 			continue // widgets only: nothing HOPS shows

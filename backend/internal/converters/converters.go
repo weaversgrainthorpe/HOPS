@@ -399,10 +399,7 @@ func (f *ImportFile) Homer() ([]byte, []Note, error) {
 	}
 
 	for i, service := range homer.Services {
-		gname := strings.TrimSpace(service.Name)
-		if gname == "" {
-			gname = "Services" // Homer allows a group with only items
-		}
+		gname := folderName(service.Name) // Homer allows a group with only items
 		group := models.Group{ID: fmt.Sprintf("group-%d", i), Name: gname, Order: len(tab.Groups), Entries: make([]models.Entry, 0)}
 		var rawItems []any
 		var gLogo string
@@ -793,6 +790,7 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 		tab.Groups = append(tab.Groups, *linkGroup)
 	}
 	for i, section := range dashy.Sections {
+		section.Name = folderName(section.Name) // Dashy allows a section with no name
 		if len(section.Widgets) > 0 {
 			widgetSections = append(widgetSections, section.Name)
 		}

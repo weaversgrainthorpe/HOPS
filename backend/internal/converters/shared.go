@@ -25,6 +25,18 @@ type headerLink struct {
 	name, url, icon, target string
 }
 
+// newFolderName is the name HOPS gives a new folder made in edit mode (the browser's blankFolder, in
+// frontend/src/lib/editor/editorActions.ts), and so a Homer group's or Dashy section's when it has none (Task 5.A6b).
+const newFolderName = "New folder"
+
+// folderName is a Homer group's or Dashy section's name as its folder's: its own, or newFolderName when it has none.
+func folderName(name string) string {
+	if n := strings.TrimSpace(name); n != "" {
+		return n
+	}
+	return newFolderName
+}
+
 // otherPageWhy is why a link to another page of the old dashboard ("#page") isn't brought in.
 const otherPageWhy = "it opens another page of the old dashboard, which lives in its own file"
 

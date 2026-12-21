@@ -201,7 +201,7 @@ func TestHomerHomelab(t *testing.T) {
 		t.Errorf("Pi-hole: %q", e.Icon)
 	}
 	// A group with no name gets one.
-	tileNamed(t, folderNamed(t, d, "Services"), "No-group item")
+	tileNamed(t, folderNamed(t, d, "New folder"), "No-group item") // as HOPS names a new folder (Task 5.A6b)
 	// Sonarr's logo is on the old server; Grafana has no Font Awesome Free icon.
 	notesContain(t, notes, "Sonarr", "Font Awesome Pro or unknown icon for 1 tile", `"Grafana" (fab fa-grafana)`)
 	neverShown(t, notes, "Radarr", "Pi-hole")
