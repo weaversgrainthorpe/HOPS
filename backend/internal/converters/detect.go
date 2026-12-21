@@ -152,7 +152,29 @@ func (f *ImportFile) wrongKindProblem(app, file string, err error) error {
 	}
 	slog.Info("import: a value of the wrong kind", "component", "import", "app", app, "error", err.Error())
 	return &FormatError{ProblemUnreadable, fmt.Sprintf("HOPS couldn't read this %s file: line %d (`%s`) has %s where %s goes%s. "+
-		"Change that in %s to %s, then import it again.", app, n, snippet(lines[n-1]), kind, want, more, file, want)}
+		"Change that in %s to %s%s, then import it again.", app, n, snippet(lines[n-1]), kind, want, more, file, want,
+		wrongKindExample(lines[n-1], want == "a list"))}
+}
+
+var yamlKeyLine = regexp.MustCompile(`^\s*(?:-\s+)?([A-Za-z0-9_.-]+):\s*(.*?)\s*(?:#.*)?$`)
+
+// wrongKindExample is how the line would read with the right kind of value, for the refusal: " (for example
+// `tags: [media]`)", or "" when the line isn't a plain "key: value" (Task 5.A6).
+func wrongKindExample(line string, list bool) string {
+	m := yamlKeyLine.FindStringSubmatch(strings.TrimRight(line, "\r"))
+	if m == nil || m[2] == "" {
+		return ""
+	}
+	key, v := m[1], m[2]
+	if list {
+		v = "[" + v + "]"
+	} else if inner, ok := strings.CutPrefix(v, "["); ok {
+		first, _, _ := strings.Cut(strings.TrimSuffix(inner, "]"), ",")
+		v = strings.TrimSpace(first)
+	} else {
+		return ""
+	}
+	return " (for example `" + snippet(key+": "+v) + "`)"
 }
 
 // snippet is the start of a line, for a message: at most 24 characters, control characters dropped.
