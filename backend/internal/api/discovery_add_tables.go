@@ -45,7 +45,7 @@ func (r *Router) addPlaceOf(w http.ResponseWriter, req *http.Request, t *promote
 		name := strings.TrimSpace(t.NewDashboard.Name)
 		path := strings.TrimSpace(t.NewDashboard.Path)
 		if path == "" {
-			path = slugifyDashboardPath(name)
+			path = configdoc.AddressFromName(name)
 		}
 		id, ae := newNodeID("dashboard")
 		if ae != nil {

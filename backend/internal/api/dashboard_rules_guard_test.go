@@ -88,7 +88,7 @@ func TestDashboardNamePathRules_TableCoversEveryReservedSegment(t *testing.T) {
 
 // Create and Save as a new dashboard refuse the same addresses as a save, checked as sent (a leading space is never
 // stored as "/ /x"), in the same words, and change nothing. Duplicate makes its address from the name
-// (slugifyDashboardPath), so it never takes one the rules refuse.
+// (configdoc.AddressFromName), so it never takes one the rules refuse.
 func TestDashboardAddressRulesOnCreateAndSaveAsNew(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)

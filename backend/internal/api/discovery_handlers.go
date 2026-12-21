@@ -130,34 +130,6 @@ func validatePromoteTarget(t *promoteTarget) error {
 	return nil
 }
 
-// slugifyDashboardPath converts a free-text dashboard name into a clean
-// URL path. Examples:
-//
-//	"Home"          → "/home"
-//	"Network Tools" → "/network-tools"
-//	"Pi-hole + DNS" → "/pi-hole-dns"
-func slugifyDashboardPath(name string) string {
-	var b strings.Builder
-	prevDash := true // suppress leading '-'
-	for _, r := range strings.ToLower(name) {
-		switch {
-		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
-			b.WriteRune(r)
-			prevDash = false
-		default:
-			if !prevDash {
-				b.WriteByte('-')
-				prevDash = true
-			}
-		}
-	}
-	s := strings.Trim(b.String(), "-")
-	if s == "" {
-		s = "dashboard"
-	}
-	return "/" + s
-}
-
 // handleSuggestCIDR: GET /api/discovery/suggest-cidr — also gives the
 // gateway a scan adds (gateway), when there is one. It picks a sensible
 // default for the scan form by walking the host's interfaces and

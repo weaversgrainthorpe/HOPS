@@ -368,7 +368,7 @@ func (f *ImportFile) Homer() ([]byte, []Note, error) {
 	if name == "" {
 		name = "Homer Import"
 	}
-	dashboard := models.Dashboard{ID: "home", Name: name, Path: "/home", Tabs: make([]models.Tab, 0)}
+	dashboard := models.Dashboard{ID: "home", Name: name, Path: configdoc.AddressFromName(name), Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 
 	// The top of the tab: the message (with the subtitle as its first line) as a note, then the
@@ -762,7 +762,7 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	if name == "" {
 		name = "Dashy Import"
 	}
-	dashboard := models.Dashboard{ID: "home", Name: name, Path: "/home", Tabs: make([]models.Tab, 0)}
+	dashboard := models.Dashboard{ID: "home", Name: name, Path: configdoc.AddressFromName(name), Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 
 	var otherTargets, widgetSections, nestedSubs []string

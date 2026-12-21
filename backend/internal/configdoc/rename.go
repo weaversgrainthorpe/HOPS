@@ -115,6 +115,38 @@ func OnePartAddress(p string) string {
 	return "/" + strings.Join(strings.FieldsFunc(inner, func(r rune) bool { return r == '/' }), "-")
 }
 
+// AddressFromName is the address HOPS makes from a dashboard's name for a new dashboard it names itself (Duplicate's
+// copy, Discovery's new dashboard, a Homer or Dashy import): its letters and digits in lower case, every run of
+// anything else one "-". Examples:
+//
+//	"Home"          → "/home"
+//	"Network Tools" → "/network-tools"
+//	"Pi-hole + DNS" → "/pi-hole-dns"
+//
+// A name with no letters or digits is "/dashboard". Whether the address is free is the caller's: each numbers a taken
+// one by the one clash rule (sampleplace).
+func AddressFromName(name string) string {
+	var b strings.Builder
+	prevDash := true // suppress leading '-'
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			prevDash = false
+		default:
+			if !prevDash {
+				b.WriteByte('-')
+				prevDash = true
+			}
+		}
+	}
+	s := strings.Trim(b.String(), "-")
+	if s == "" {
+		s = "dashboard"
+	}
+	return "/" + s
+}
+
 // HOPSPageOf is the HOPS page address p's first segment is ("/settings" for "/Settings/x"), or "" when it is none.
 func HOPSPageOf(p string) string {
 	first := strings.ToLower(strings.SplitN(strings.TrimLeft(strings.TrimSpace(p), "/"), "/", 2)[0])

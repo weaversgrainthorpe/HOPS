@@ -310,9 +310,10 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 		})
 	}
 
-	// The Homer/Dashy/Heimdall converters write fixed paths (/home, /heimdall), none reserved, so
-	// they need no rename; the guard is that they still import and report nothing renamed.
-	t.Run("converter (Homer) needs no rename", func(t *testing.T) {
+	// A Homer or Dashy dashboard's address is made from its name (Task 5.A6b, O1), so a Homer file titled "Settings"
+	// would be at a HOPS page: the clash rule moves it to the next free name and address, and the result says why. No
+	// reserved address is ever stored.
+	t.Run("converter (Homer) named like a HOPS page is moved and said", func(t *testing.T) {
 		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
 		homer := []byte("title: Settings\nservices:\n  - name: Media\n    items:\n      - name: Plex\n        url: https://plex.example\n")
@@ -325,8 +326,12 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 				t.Errorf("stored a reserved path %q", p)
 			}
 		}
-		if pathMoves(resp) != 0 {
-			t.Errorf("an address said: %v", resp["message"])
+		if paths := storedPaths(t, r); !paths["/settings-2"] {
+			t.Errorf("stored paths %v, want /settings-2", paths)
+		}
+		msg := resp["message"].(string)
+		if pathMoves(resp) != 1 || !strings.Contains(msg, `"Settings (2)" (at /settings-2, because /settings is a HOPS page`) {
+			t.Errorf("message: %q, want the move to /settings-2 said, and why", msg)
 		}
 	})
 

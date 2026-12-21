@@ -475,7 +475,7 @@ func (r *Router) duplicateDashboardInTables(w http.ResponseWriter, req *http.Req
 			taken[strings.TrimSpace(e.Name)] = true
 		}
 		d.Name = copyNameFitting(d.Name, taken)
-		if d.Path, ae = freeAddressFor(index, slugifyDashboardPath(d.Name)); ae != nil {
+		if d.Path, ae = freeAddressFor(index, configdoc.AddressFromName(d.Name)); ae != nil {
 			return ae
 		}
 		return nil

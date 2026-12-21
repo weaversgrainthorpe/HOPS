@@ -3574,7 +3574,9 @@ Good to know:
   doesn't know (from a newer or changed version, say), they aren't kept.
   HOPS lists them for each dashboard before the import, as settings it won't
   keep, and again in the result: nothing you see changes.
-- **Names and addresses.** Kept where they are free. If the name or the
+- **Names and addresses.** A Homer or Dashy dashboard is named by the
+  file's title, and its address is made from that name as a new
+  dashboard's is: "Messy lab" comes in at `/messy-lab`. Kept where they are free. If the name or the
   address is already taken, by a dashboard you have or by another dashboard
   in the file, the new one gets the next free number on both: "Home" at
   `/home` becomes "Home (2)" at `/home-2`. The dialog says so before you
