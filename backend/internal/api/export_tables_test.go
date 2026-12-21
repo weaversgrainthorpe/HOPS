@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -176,10 +177,18 @@ func TestExportTablesMissingPictureHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var missing []map[string]string
-	if err := json.Unmarshal([]byte(raw), &missing); err != nil {
+	var all struct {
+		Count int                 `json:"count"`
+		Lists []string            `json:"lists"`
+		Named []map[string]string `json:"named"`
+	}
+	if err := json.Unmarshal([]byte(raw), &all); err != nil {
 		t.Fatalf("header %q: %v", raw, err)
 	}
+	if all.Count != 1 || !slices.Equal(all.Lists, []string{"icons"}) {
+		t.Errorf("header says %d missing in %v, want 1 in [icons]", all.Count, all.Lists)
+	}
+	missing := all.Named
 	want := []map[string]string{{"list": "icons", "name": "Plex", "reason": store.MissingGone}}
 	if len(missing) != 1 || missing[0]["list"] != want[0]["list"] || missing[0]["name"] != want[0]["name"] ||
 		missing[0]["reason"] != want[0]["reason"] || len(missing[0]) != 3 {
@@ -188,6 +197,78 @@ func TestExportTablesMissingPictureHeader(t *testing.T) {
 	f := exportedFile(t, body)
 	if len(f.Pictures) != 0 {
 		t.Errorf("the file carries pictures it said were missing: %v", f.Pictures)
+	}
+}
+
+// Task 5.A7 (F5): however many pictures are missing, and however long their names, the header stays small enough
+// for a reverse proxy (nginx allows 4 KB for all of an answer's headers by default; more and the download fails
+// behind it). It still says how many are missing and every list they are in, and names the first 5 the warning names.
+func TestExportTablesManyMissingPicturesFitAProxysHeaders(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	ctx := context.Background()
+	long := strings.Repeat("Ü", store.MaxNameLen-4) // each Ü is escaped as 6 characters
+	var refs []string
+	for i := range 200 {
+		added, err := r.pictureStore().AddBackground(ctx, r.storeDB, store.NewPicture{AddedBy: store.AddedByUpload,
+			Bytes: distinctPNG(t, i+1), Name: fmt.Sprintf("%s %03d", long, i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, added.Ref)
+		if err := os.Remove(filepath.Join(r.config.DataDir, strings.TrimPrefix(added.Address, "/"))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	icon, err := r.pictureStore().AddIcon(ctx, r.storeDB, store.NewPicture{AddedBy: store.AddedByUpload, Bytes: pngBytes(t), Name: "Plex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(r.config.DataDir, strings.TrimPrefix(icon.Address, "/"))); err != nil {
+		t.Fatal(err)
+	}
+	id := indexIDs(t, r)[0]
+	tree, err := store.Assemble(ctx, r.storeDB, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree.Dashboard.Background = &store.Background{Kind: "slideshow", Images: refs}
+	tree.Dashboard.Tabs[0].Items[0].Look.Icon = icon.Ref
+	if _, err := store.SaveDashboard(ctx, r.storeDB, tree.Dashboard, tree.Dashboard.Revision); err != nil {
+		t.Fatal(err)
+	}
+	code, body, hdr := exportGet(t, h, "/api/config/export?dashboardId="+url.QueryEscape(id))
+	if code != http.StatusOK {
+		t.Fatalf("export: %d %s", code, body)
+	}
+	value := hdr.Get(MissingAssetsHeader)
+	if len(value) > 1024 {
+		t.Errorf("the missing-pictures header is %d bytes, over 1 KB: a reverse proxy may refuse the download", len(value))
+	}
+	raw, err := url.PathUnescape(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all struct {
+		Count int                 `json:"count"`
+		Lists []string            `json:"lists"`
+		Named []map[string]string `json:"named"`
+	}
+	if err := json.Unmarshal([]byte(raw), &all); err != nil {
+		t.Fatalf("header %q: %v", raw, err)
+	}
+	if all.Count != 201 || !slices.Equal(all.Lists, []string{"backgrounds", "icons"}) {
+		t.Errorf("header says %d missing in %v, want 201 in [backgrounds icons]", all.Count, all.Lists)
+	}
+	if len(all.Named) == 0 || len(all.Named) > 5 {
+		t.Errorf("header names %d pictures, want 1 to 5", len(all.Named))
+	}
+	for _, m := range all.Named {
+		if m["list"] == "" || m["reason"] != store.MissingGone || !strings.HasPrefix(m["name"], long) && m["name"] != "Plex" {
+			t.Errorf("named %v", m)
+		}
+	}
+	if f := exportedFile(t, body); len(f.Pictures) != 0 {
+		t.Errorf("the file carries %d pictures it said were missing", len(f.Pictures))
 	}
 }
 

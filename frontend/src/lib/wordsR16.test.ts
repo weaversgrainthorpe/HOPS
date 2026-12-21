@@ -28,8 +28,8 @@ describe('a nameless thing is "Untitled" everywhere', () => {
     expect(parseComputers([{ id: 'h-1' }])[0].name).toBe('Untitled');
   });
   it('a picture the export couldn\'t name is said so, never "(unnamed)"', () => {
-    const header = encodeURIComponent(JSON.stringify([{ reason: 'could not be read' }]));
-    expect(missingAssetLabel(missingAssetsFromHeader(header)[0])).toBe("a picture HOPS couldn't name");
+    const header = encodeURIComponent(JSON.stringify({ count: 1, lists: ['icons'], named: [{ list: 'icons', reason: 'could not be read' }] }));
+    expect(missingAssetLabel(missingAssetsFromHeader(header).named[0])).toBe("a picture HOPS couldn't name");
   });
   it('a tile\'s place on a nameless dashboard, tab, folder and tile', () => {
     const p: TilePlace = {

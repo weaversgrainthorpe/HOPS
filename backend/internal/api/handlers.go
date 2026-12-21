@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -531,7 +532,8 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 }
 
 // MissingAssetsHeader carries an export's missing pictures to the page that
-// asked for the download: a URL-escaped JSON array of exportMissing.
+// asked for the download: URL-escaped JSON (exportMissingAll: how many, their
+// lists, and the first by name), never over missingHeaderBudget.
 const MissingAssetsHeader = "X-HOPS-Missing-Assets"
 
 // ImportWarningHeader carries, URL-escaped, why an export couldn't be
@@ -612,11 +614,56 @@ const exportNoDashboardsText = "Couldn't export: there are no dashboards yet, so
 	"To make one, click New dashboard on Settings › Dashboards."
 
 // exportMissing is one picture of yours an export from the tables uses but couldn't carry, as MissingAssetsHeader
-// sends it: its list ("icons" or "backgrounds"), its name, and why (plain words).
+// names it: its list ("icons" or "backgrounds"), its name, and why (plain words).
 type exportMissing struct {
 	List   string `json:"list"`
 	Name   string `json:"name"`
 	Reason string `json:"reason"`
+}
+
+// exportMissingAll is MissingAssetsHeader's value: how many pictures the export couldn't carry, every list they are
+// in (the warning names those Settings pages), and the first of them by name (the warning names 5 and counts the
+// rest).
+type exportMissingAll struct {
+	Count int             `json:"count"`
+	Lists []string        `json:"lists"`
+	Named []exportMissing `json:"named"`
+}
+
+// missingNamedMax is how many missing pictures the header names: the warning names 5 and counts the rest
+// (frontend exportResult.ts missingAssetsWarning).
+const missingNamedMax = 5
+
+// missingHeaderBudget is the most MissingAssetsHeader's value may take, escaped. A reverse proxy refuses an answer
+// whose headers are over its buffer (nginx's is 4 KB for all of them by default), and the download then fails behind
+// it (Task 5.A7, F5): the count and the lists always fit, and names are left out once the next would not.
+const missingHeaderBudget = 1024
+
+// missingAssetsValue is MissingAssetsHeader's value for missing: URL-escaped JSON (exportMissingAll), never more
+// than missingHeaderBudget, however many pictures are missing or however long their names.
+func missingAssetsValue(missing []store.MissingPicture) string {
+	all := exportMissingAll{Count: len(missing), Lists: []string{}, Named: []exportMissing{}}
+	for _, m := range missing {
+		if !slices.Contains(all.Lists, m.List) {
+			all.Lists = append(all.Lists, m.List)
+		}
+	}
+	slices.Sort(all.Lists)
+	// Without names: the count and the lists, which always fit (two lists' names and a number). Marshal of
+	// strings, a number and lists of them doesn't fail; if it ever did, the count alone is still sent.
+	out := url.PathEscape(fmt.Sprintf(`{"count":%d,"lists":[],"named":[]}`, len(missing)))
+	if b, err := json.Marshal(all); err == nil {
+		out = url.PathEscape(string(b))
+	}
+	for _, m := range missing[:min(len(missing), missingNamedMax)] {
+		all.Named = append(all.Named, exportMissing{List: m.List, Name: m.Name, Reason: m.Reason})
+		b, err := json.Marshal(all)
+		if err != nil || len(url.PathEscape(string(b))) > missingHeaderBudget {
+			break
+		}
+		out = url.PathEscape(string(b))
+	}
+	return out
 }
 
 // exportFromTables answers the export from the tables (store.ExportFile).
@@ -652,15 +699,11 @@ func (r *Router) exportFromTables(w http.ResponseWriter, req *http.Request) {
 	}
 	if len(exported.Missing) > 0 {
 		// The download itself can't show a warning: the page reads this header.
-		list := make([]exportMissing, len(exported.Missing))
-		for i, m := range exported.Missing {
+		for _, m := range exported.Missing {
 			slog.Warn("export: a picture of yours couldn't be put in the file", "component", "export", "list", m.List,
 				"name", m.Name, "picture", m.Picture, "reason", m.Reason)
-			list[i] = exportMissing{List: m.List, Name: m.Name, Reason: m.Reason}
 		}
-		if b, err := json.Marshal(list); err == nil {
-			w.Header().Set(MissingAssetsHeader, url.PathEscape(string(b)))
-		}
+		w.Header().Set(MissingAssetsHeader, missingAssetsValue(exported.Missing))
 	}
 	data, err := json.MarshalIndent(exported.File, "", "  ")
 	if err != nil {

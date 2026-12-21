@@ -21,7 +21,7 @@ import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, keptTime, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
-import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
+import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAssets } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
 import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from './reportWhere';
 import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, momentStamp, noteServerDateHeader } from './dateTime';
@@ -1196,7 +1196,7 @@ export async function getDashboardSettings(id: string): Promise<DashboardSetting
  */
 export async function exportConfig(
   dashboardId: string | 'all-dashboards'
-): Promise<{ blob: Blob; missing: MissingAsset[]; importWarning: string | null }> {
+): Promise<{ blob: Blob; missing: MissingAssets; importWarning: string | null }> {
   const url = dashboardId === 'all-dashboards'
     ? `${API_BASE}/config/export?scope=dashboards`
     : `${API_BASE}/config/export?dashboardId=${encodeURIComponent(dashboardId)}`;
