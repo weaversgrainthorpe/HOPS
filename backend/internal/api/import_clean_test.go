@@ -300,7 +300,8 @@ func heimdallDatabase(t *testing.T, schema string) []byte {
 
 // I2: a header link with no name is named from its address without the key, and a refused link is
 // quoted without its password (Homer links, Dashy navLinks); on the tables (phase 3.9 b12s), the link's own
-// address keeps no key either.
+// address keeps no key either. A header link takes the tiles' address rule (Task 5.A6b), so the ftp:// link "NAS" is
+// a tile, kept without its login; the smb:// "Share link" is refused, quoted without it.
 func TestImport_HeaderLinksNeverKeepAKey(t *testing.T) {
 	for _, f := range []string{"homer-secrets.yml", "dashy-secrets.yml"} {
 		t.Run(f, func(t *testing.T) {
@@ -332,8 +333,11 @@ func TestImport_HeaderLinksNeverKeepAKey(t *testing.T) {
 				t.Errorf("the nameless link isn't named from its masked address: %s", stored)
 			}
 			notes := fmt.Sprint(resp["notCarried"])
-			if !strings.Contains(notes, `"NAS" (ftp://nas.example.com/)`) {
+			if !strings.Contains(notes, `"Share link": its address "smb://nas.example.com/share" isn't one HOPS can open`) {
 				t.Errorf("the refused link isn't quoted masked: %s", notes)
+			}
+			if !strings.Contains(stored, `"name":"NAS"`) || !strings.Contains(stored, `ftp://nas.example.com/`) {
+				t.Errorf("the ftp:// link isn't a tile, kept without its login: %s", stored)
 			}
 		})
 	}

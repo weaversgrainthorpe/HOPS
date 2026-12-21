@@ -25,14 +25,18 @@ type headerLink struct {
 	name, url, icon, target string
 }
 
-// linkProblem is why a link can't be a tile, or "": only a web address (http or https) can.
+// otherPageWhy is why a link to another page of the old dashboard ("#page") isn't brought in.
+const otherPageWhy = "it opens another page of the old dashboard, which lives in its own file"
+
+// linkProblem is why a link in a message's text isn't written out after its words, or "": only a web address (http
+// or https) is (htmlToText).
 func linkProblem(raw string) string {
 	raw = strings.TrimSpace(raw)
 	switch {
 	case raw == "":
 		return "it has no address"
 	case strings.HasPrefix(raw, "#"):
-		return "it opens another page of the old dashboard, which lives in its own file"
+		return otherPageWhy
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -121,12 +125,18 @@ func linksFolder(links []headerLink, icons *iconTally, budget *importBudget, ope
 			// to every viewer and never stripped later.
 			name = configdoc.MaskURLSecrets(strings.TrimSpace(l.url))
 		}
-		if why := linkProblem(l.url); why != "" {
+		// The tiles' own address rule (TileAddressProblem), so an address is kept or left out the same in the header
+		// and in a folder (Task 5.A6b); a link to another page of the old dashboard says so, with its address.
+		if raw := strings.TrimSpace(l.url); strings.HasPrefix(raw, "#") {
 			label := quotedName(name)
-			if u := configdoc.MaskURLSecrets(strings.TrimSpace(l.url)); u != "" && u != name {
+			if u := configdoc.MaskURLSecrets(raw); u != name {
 				label = fmt.Sprintf("%s (%s)", label, u)
 			}
-			left = append(left, fmt.Sprintf("%s: %s", label, why))
+			left = append(left, fmt.Sprintf("%s: %s", label, otherPageWhy))
+			continue
+		}
+		if why := TileAddressProblem(l.url); why != "" {
+			left = append(left, fmt.Sprintf("%s: %s", quotedName(name), why))
 			continue
 		}
 		icon, iconURL := icons.tile(name, l.icon)

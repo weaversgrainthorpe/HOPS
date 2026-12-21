@@ -227,8 +227,9 @@ func TestConverterNotesSayWhatNextOverTheirFixtures(t *testing.T) {
 			`Not brought in: Dashy widgets, which HOPS doesn't have, in these sections (a section with only widgets was not imported): "Support Dashy", "Latest Updates". Nothing to do.`},
 		{"homer-homelab.yml", ConvertFromHomer, "Homer's logo",
 			`Not brought in: Homer's logo (a file on the old dashboard's own server, which HOPS can't fetch). Nothing to do.`},
-		{"homer-secrets.yml", ConvertFromHomer, "header links",
-			`Not brought in: Homer's header links that can't be tiles: "NAS" (ftp://nas.example.com/): its address isn't a web address HOPS can open. To add one, make a tile in edit mode and give it an address HOPS can open.`},
+		// A header link takes the tiles' address rule (Task 5.A6b): homer-secrets.yml's ftp:// link is now a tile.
+		{"homer-messy.yml", ConvertFromHomer, "header links",
+			`Not brought in: Homer's header links that can't be tiles: "Bad link": its address "javascript:void(0)" isn't one HOPS can open (a web address, or one starting ssh://, ftp:// or mailto:). To add one, make a tile in edit mode and give it an address HOPS can open.`},
 		{"homer-leftout.yml", ConvertFromHomer, "opened another way",
 			`These tiles opened another way in Homer and now open in a new tab: "Parent" (_parent).` + r16OpensClicks},
 		{"dashy-homelab.yml", ConvertFromDashy, "opened another way",
