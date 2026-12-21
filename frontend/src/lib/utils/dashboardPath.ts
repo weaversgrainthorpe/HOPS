@@ -45,10 +45,13 @@ export function addressFromName(name: string): string {
 }
 
 /** The path to suggest for a new dashboard called `name` (addressFromName), avoiding `taken` paths and HOPS's own
- * pages by adding -2, -3, … (as the server's clash rule does). */
+ * pages by adding -2, -3, … A taken address is compared case-exact, in its one form, as released 3.1.0 and the save
+ * compare it (owner, 2026-12-17: beside /Lab a new /lab is free; beside /lab the next is /lab-2).
+ * Twin of the server's clash rule (sampleplace's FreeAddress); shared cases:
+ * backend/internal/configdoc/testdata/address_from_name_cases.json. */
 export function suggestDashboardPath(name: string, taken: Iterable<string>): string {
 	const base = addressFromName(name);
-	const used = new Set([...taken].map((p) => p.toLowerCase()));
+	const used = new Set([...taken].map((p) => onePathForm(p.trim())));
 	const free = (p: string) => !used.has(p) && !RESERVED.has(p.slice(1));
 	if (free(base)) return base;
 	for (let n = 2; ; n++) {

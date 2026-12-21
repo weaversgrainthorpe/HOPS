@@ -1,5 +1,5 @@
 {
- "_comment": "Shared by backend/internal/configdoc/address_from_name_test.go, backend/internal/sampleplace/address_from_name_test.go and frontend/src/lib/utils/dashboardPath.test.ts. The address HOPS makes from a new dashboard's name (configdoc.AddressFromName on the server, addressFromName in the browser): both copies must give `want` for every `name`. `free` is the address when no dashboard is in the way: the one clash rule (sampleplace's FreeAddress, the browser's suggestDashboardPath) numbers one of HOPS's own pages. Accents are folded by the one table, configdoc.AddressLetterFolds (the browser's copy is generated: frontend/src/lib/generated/addresses.ts).",
+ "_comment": "Shared by backend/internal/configdoc/address_from_name_test.go, backend/internal/sampleplace/address_from_name_test.go and frontend/src/lib/utils/dashboardPath.test.ts. The address HOPS makes from a new dashboard's name (configdoc.AddressFromName on the server, addressFromName in the browser): both copies must give `want` for every `name`. `free` is the address when no dashboard is in the way: the one clash rule (sampleplace's FreeAddress, the browser's suggestDashboardPath) numbers one of HOPS's own pages. Accents are folded by the one table, configdoc.AddressLetterFolds (the browser's copy is generated: frontend/src/lib/generated/addresses.ts). `takenCases`: with dashboards already at `taken`, the clash rule gives `free`. A taken address is compared case-exact, in its one form (its slashes at either end trimmed), as released 3.1.0 and the save compare it (owner, 2026-12-17: beside /Lab a new /lab is free; beside /lab the next is /lab-2).",
  "cases": [
   {
    "why": "plain",
@@ -336,6 +336,91 @@
    "name": "Helper",
    "want": "/helper",
    "free": "/helper"
+  }
+ ],
+ "takenCases": [
+  {
+   "why": "taken in other letters' case: free (case-exact)",
+   "name": "Home",
+   "taken": [
+    "/Home"
+   ],
+   "free": "/home"
+  },
+  {
+   "why": "taken as made",
+   "name": "Home",
+   "taken": [
+    "/home"
+   ],
+   "free": "/home-2"
+  },
+  {
+   "why": "taken as made, and its next numbers; one in capitals isn't in the way",
+   "name": "Home",
+   "taken": [
+    "/home",
+    "/home-2",
+    "/Home-3"
+   ],
+   "free": "/home-3"
+  },
+  {
+   "why": "taken in capitals after an accent is folded: free",
+   "name": "Café",
+   "taken": [
+    "/CAFE"
+   ],
+   "free": "/cafe"
+  },
+  {
+   "why": "taken as made after an accent is folded",
+   "name": "Café",
+   "taken": [
+    "/cafe"
+   ],
+   "free": "/cafe-2"
+  },
+  {
+   "why": "a HOPS page's next number taken in capitals: free",
+   "name": "Settings",
+   "taken": [
+    "/Settings-2"
+   ],
+   "free": "/settings-2"
+  },
+  {
+   "why": "a HOPS page's next number taken as made",
+   "name": "Settings",
+   "taken": [
+    "/settings-2"
+   ],
+   "free": "/settings-3"
+  },
+  {
+   "why": "taken with a slash at its end: the same address",
+   "name": "Lab",
+   "taken": [
+    "/lab/"
+   ],
+   "free": "/lab-2"
+  },
+  {
+   "why": "taken in capitals with a slash at its end: free",
+   "name": "Lab",
+   "taken": [
+    "/LAB/"
+   ],
+   "free": "/lab"
+  },
+  {
+   "why": "other addresses aren't in the way",
+   "name": "Media",
+   "taken": [
+    "/Home",
+    "/media-2"
+   ],
+   "free": "/media"
   }
  ]
 }

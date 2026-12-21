@@ -17,6 +17,14 @@ describe('addressFromName: the shared cases (address_from_name_cases.json)', () 
 	it.each(addressCases.cases)('with nothing in the way, $name is suggested at $free', (c) => {
 		expect(suggestDashboardPath(c.name, [])).toBe(c.free);
 	});
+	// A taken address is compared case-exact, in its one form, as the server's clash rule compares it (sampleplace's
+	// FreeAddress; the owner's ruling of 2026-12-17: beside /Lab a new /lab is free; beside /lab the next is /lab-2).
+	it('holds the taken cases', () => {
+		expect(addressCases.takenCases.length).toBeGreaterThanOrEqual(5);
+	});
+	it.each(addressCases.takenCases)('$why: $name beside $taken is suggested at $free', (c) => {
+		expect(suggestDashboardPath(c.name, c.taken)).toBe(c.free);
+	});
 });
 
 // The generated table (ADDRESS_LETTER_FOLDS, from configdoc.AddressLetterFolds) folds each accented letter the way
@@ -46,9 +54,10 @@ describe('suggestDashboardPath', () => {
 	it('uses the name', () => {
 		expect(suggestDashboardPath('Media Room', [])).toBe('/media-room');
 	});
-	it('adds -2, -3 when the path is taken (case-insensitively)', () => {
+	it('adds -2, -3 when the path is taken (case-exact, as the server compares it)', () => {
 		expect(suggestDashboardPath('Home', ['/home'])).toBe('/home-2');
-		expect(suggestDashboardPath('Home', ['/Home', '/home-2'])).toBe('/home-3');
+		expect(suggestDashboardPath('Home', ['/home', '/home-2'])).toBe('/home-3');
+		expect(suggestDashboardPath('Home', ['/Home', '/home-2'])).toBe('/home');
 	});
 	it('never suggests a reserved path', () => {
 		expect(suggestDashboardPath('Settings', [])).toBe('/settings-2');
