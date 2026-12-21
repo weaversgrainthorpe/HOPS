@@ -173,46 +173,27 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-
-	// The sign-in limit counts failed sign-ins per client: the place taken
-	// here is given back when the sign-in succeeds (Refund below).
-	clientIP := r.clientIP(req)
-	if !r.rateLimiter.Allow(clientIP) {
-		writeJSONError(w, "Too many sign-in attempts. Wait a minute, then try again.", http.StatusTooManyRequests)
-		return
-	}
-
-	var credentials struct {
-		Password string `json:"password"`
-	}
-
-	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, loginBodyCap)).Decode(&credentials); err != nil {
-		var mbe *http.MaxBytesError
-		if errors.As(err, &mbe) {
-			writeJSONError(w, "The sign-in details are too long.", http.StatusRequestEntityTooLarge)
-			return
+	result, lifetimeHours, refused := r.signIn(req, func() (string, *signInRefusal) {
+		var credentials struct {
+			Password string `json:"password"`
 		}
-		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
+		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, loginBodyCap)).Decode(&credentials); err != nil {
+			var mbe *http.MaxBytesError
+			if errors.As(err, &mbe) {
+				return "", &signInRefusal{http.StatusRequestEntityTooLarge, signInTooLongText, false}
+			}
+			return "", &signInRefusal{http.StatusBadRequest, "Invalid JSON", true}
+		}
+		return credentials.Password, nil
+	})
+	if refused != nil {
+		if refused.dev {
+			writeDevRefusal(w, refused.words, refused.status)
+		} else {
+			writeJSONError(w, refused.words, refused.status)
+		}
 		return
 	}
-
-	lifetimeHours := r.settings.Int(settings.KeyAuthSessionLifetimeHours)
-	// The session the client presented (if any) is ended by the login, so a
-	// pre-login session id never survives it (no session fixation).
-	result, err := r.authService.LoginReplacing(credentials.Password, lifetimeHours, extractSessionID(req))
-	if errors.Is(err, auth.ErrInvalidCredentials) {
-		writeJSONError(w, auth.WrongPasswordText, http.StatusUnauthorized)
-		return
-	}
-	if err != nil {
-		slog.Error("login failed", "component", "auth", "error", err)
-		writeJSONError(w, "Sign-in failed: HOPS couldn't record your sign-in. Try again; "+plainerr.IfItKeepsHappeningWithLogFile+".", http.StatusInternalServerError)
-		return
-	}
-
-	// Signed in: only failed sign-ins count toward the limit.
-	r.rateLimiter.Refund(clientIP)
-
 	if !r.setSessionCookies(w, req, result.SessionID, lifetimeHours) {
 		return
 	}
@@ -224,17 +205,73 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 	})
 }
 
+// The sign-in's words, wherever HOPS signs the admin in (the sign-in box, and the page for a name HOPS doesn't
+// know: host_add_name.go). A wrong password is auth.WrongPasswordText.
+const (
+	signInTooManyText = "Too many sign-in attempts. Wait a minute, then try again."
+	signInTooLongText = "The sign-in details are too long."
+	signInFailedText  = "Sign-in failed: HOPS couldn't record your sign-in. Try again; " + plainerr.IfItKeepsHappeningWithLogFile + "."
+)
+
+// signInRefusal is why a sign-in didn't happen: the answer's status and the sign-in's words (dev: a fault in the
+// page, said as writeDevRefusal says it).
+type signInRefusal struct {
+	status int
+	words  string
+	dev    bool
+}
+
+// signIn is HOPS's one sign-in, used by every place that signs the admin in: the limit on failed tries from the
+// client's address (one count for all of them), then the password (read by password, after the limit has taken
+// its place), checked against the admin's, and a new session in place of any the browser presented. A sign-in
+// that works gives its place in the limit back. lifetimeHours is the session's, for its cookies
+// (setSessionCookies).
+func (r *Router) signIn(req *http.Request, password func() (string, *signInRefusal)) (result auth.LoginResult, lifetimeHours int, refused *signInRefusal) {
+	// The sign-in limit counts failed sign-ins per client: the place taken
+	// here is given back when the sign-in succeeds (Refund below).
+	clientIP := r.clientIP(req)
+	if !r.rateLimiter.Allow(clientIP) {
+		return result, 0, &signInRefusal{http.StatusTooManyRequests, signInTooManyText, false}
+	}
+	pw, refused := password()
+	if refused != nil {
+		return result, 0, refused
+	}
+	lifetimeHours = r.settings.Int(settings.KeyAuthSessionLifetimeHours)
+	// The session the client presented (if any) is ended by the login, so a
+	// pre-login session id never survives it (no session fixation).
+	result, err := r.authService.LoginReplacing(pw, lifetimeHours, extractSessionID(req))
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		return result, 0, &signInRefusal{http.StatusUnauthorized, auth.WrongPasswordText, false}
+	}
+	if err != nil {
+		slog.Error("login failed", "component", "auth", "error", err)
+		return result, 0, &signInRefusal{http.StatusInternalServerError, signInFailedText, false}
+	}
+	// Signed in: only failed sign-ins count toward the limit.
+	r.rateLimiter.Refund(clientIP)
+	return result, lifetimeHours, nil
+}
+
 // setSessionCookies sets the HttpOnly session cookie and a fresh CSRF cookie
 // paired with it (login and password-change rotation). On failure it has
 // written the error response and returns false.
 func (r *Router) setSessionCookies(w http.ResponseWriter, req *http.Request, sessionID string, lifetimeHours int) bool {
+	if err := r.sessionCookies(w, req, sessionID, lifetimeHours); err != nil {
+		slog.Error("issue CSRF token", "component", "auth", "error", err)
+		writeJSONError(w, plainFailureNext("HOPS couldn't finish setting up this page, so changes would be refused", err, plainerr.ReloadAgain), http.StatusInternalServerError)
+		return false
+	}
+	return true
+}
+
+// sessionCookies sets the session's two cookies (setSessionCookies), writing nothing else; an error sets neither.
+func (r *Router) sessionCookies(w http.ResponseWriter, req *http.Request, sessionID string, lifetimeHours int) error {
 	secure := r.isSecureRequest(req)
 	maxAge := lifetimeHours * 3600
 	csrfToken, err := r.csrfTokenFor(sessionID)
 	if err != nil {
-		slog.Error("issue CSRF token", "component", "auth", "error", err)
-		writeJSONError(w, plainFailureNext("HOPS couldn't finish setting up this page, so changes would be refused", err, plainerr.ReloadAgain), http.StatusInternalServerError)
-		return false
+		return err // the caller logs it and says so
 	}
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- reviewed: session cookie HttpOnly+SameSite, Secure follows request scheme behind proxy; CSRF cookie is JS-readable by design (double-submit)
 		Name:     "hops_session",
@@ -246,7 +283,7 @@ func (r *Router) setSessionCookies(w http.ResponseWriter, req *http.Request, ses
 		MaxAge:   maxAge,
 	})
 	setCSRFCookie(w, csrfToken, secure, maxAge)
-	return true
+	return nil
 }
 
 // clientIP extracts the client IP address used for rate limiting.

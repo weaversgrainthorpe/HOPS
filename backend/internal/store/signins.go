@@ -95,6 +95,22 @@ func (s *SignIns) LoginReplacing(password string, lifetimeHours int, priorSessio
 	return auth.LoginResult{SessionID: token, MustChangePassword: a.MustChangePassword}, nil
 }
 
+// NoPasswordYet says whether HOPS's admin has no password of their own yet: the fresh install's admin still has
+// the password every install starts with ("admin", which everyone knows: auth.FreshAdminHash, the same in every
+// release), or there is no admin at all. Then nothing may be changed by a sign-in from a page HOPS doesn't know
+// the name of (the page for a name HOPS doesn't know: api's host_add_name.go), or a page from another website
+// could sign in with it.
+func NoPasswordYet(ctx context.Context, q querier) (bool, error) {
+	a, err := ReadAdmin(ctx, q)
+	if errors.Is(err, ErrNoAdmin) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return a.MustChangePassword && a.PasswordHash == auth.FreshAdminHash, nil
+}
+
 // addSession records a new sign-in with a fresh random token, used from now, expiring lifetimeHours on.
 func (s *SignIns) addSession(ctx context.Context, q querier, lifetimeHours int) (string, error) {
 	token, err := auth.NewSessionToken()

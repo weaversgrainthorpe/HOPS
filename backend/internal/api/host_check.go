@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -65,6 +66,9 @@ type HostCheck struct {
 	// links says how the refusal page offers HOPS by its address.
 	links func(*http.Request) pageLinks
 	now   func() time.Time
+	// adder signs the admin in on the refusal page to add its name (host_add_name.go): HOPS's own server only.
+	// nil: this server can't add a name (safe mode, which never changes HOPS's data), and the page says so.
+	adder nameAdder
 
 	mu      sync.Mutex
 	helpers string // the host of the HOPS address for helpers ("" none)
@@ -223,9 +227,28 @@ func (h *HostCheck) Front(next http.Handler) http.Handler {
 			return
 		}
 		name, _, _ := requestName(r.Host)
+		if r.URL.Path == addNamePath && r.Method == http.MethodPost && h.adder != nil {
+			h.adder.add(w, r, name) // the page's form: sign in, and add this request's own name
+			return
+		}
 		h.turnedAway(name)
-		writeUnknownName(w, r, name, h.links(r))
+		writeUnknownNameOffering(w, r, name, h.links(r), func() addOffer { return h.offer(r, name) })
 	})
+}
+
+// offer is what the refusal page offers for adding name there: the form, when this server can add it.
+func (h *HostCheck) offer(r *http.Request, name string) addOffer {
+	if h.adder == nil {
+		return addOffer{Note: addNameSafeModeNote}
+	}
+	return h.adder.offer(r, name)
+}
+
+// forget takes name off the names HOPS turned away (it was just added).
+func (h *HostCheck) forget(name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.away = slices.DeleteFunc(h.away, func(t store.TurnedAwayName) bool { return t.Name == name })
 }
 
 // turnedAway counts a name turned away: the newest turnedAwayKept names are kept, each with its last time, and
@@ -347,12 +370,17 @@ const (
 		"and add the name in %s."
 )
 
+// pageStyleForNames is the look of the refusal page and the page after its name was added: the safe-mode page's
+// own, with its links and the name shown large.
+const pageStyleForNames = safemode.PageStyle + `
+a{color:#93c5fd}
+.name{font-size:1.75rem;font-weight:600;word-break:break-all;margin:.5rem 0}`
+
 var unknownNamePage = template.Must(template.New("unknown-name").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>` + unknownNameTitle + `</title>
 <style>
-` + safemode.PageStyle + `
-a{color:#93c5fd}
+` + pageStyleForNames + `
 </style></head>
 <body><main>
 <h1>` + unknownNameTitle + `</h1>
@@ -370,22 +398,38 @@ a{color:#93c5fd}
 <li>Under "Names HOPS turned away", click Add beside <code>{{.Name}}</code> (or type <code>{{.Name}}</code> in the box and click Add), then click Save.</li>
 <li>Open <code>{{.Name}}</code> again.</li>
 {{end}}</ol>
-<p>If you don't run this HOPS, tell whoever does. If you didn't mean to open HOPS, close this page.</p>
+{{with .Add}}{{if .Form}}<h2>Or sign in here to add it</h2>
+<p class="name">{{.Name}}</p>
+<p>Only add this if it's your own name for HOPS, for example your reverse proxy's. If you didn't type this name, or don't know it, close this page.</p>
+{{if .Problem}}<p class="bad" role="alert">{{.Problem}}</p>{{end}}
+<form method="post" action="` + addNamePath + `">
+<input type="text" name="username" value="` + auth.FreshAdminName + `" autocomplete="username" hidden>
+<label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required>
+<div><button type="submit">Add {{.Name}} and open HOPS</button></div>
+</form>
+{{else if .Problem}}<p class="bad" role="alert">{{.Problem}}</p>
+{{else if .Note}}<p>{{.Note}}</p>
+{{end}}{{end}}<p>If you don't run this HOPS, tell whoever does. If you didn't mean to open HOPS, close this page.</p>
 <details><summary>Details</summary><p>{{if .Name}}The browser asked for the name {{.Name}} (its Host header), which isn't one of the names HOPS answers to{{else}}The request had no Host header, which HOPS takes only from the computer it runs on{{end}}, so HOPS answered 421 Misdirected Request.</p></details>
 </main></body></html>
 `))
 
 // unknownNameCSP is the refusal page's own policy: its inline style, nothing else at all.
-const unknownNameCSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+// Its one form (signing in to add the name, host_add_name.go) posts to the page's own name: form-action 'self'.
+const unknownNameCSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
 
 // writeUnknownName answers a request by a name HOPS doesn't know: 421 with the refusal page, or its words as
-// JSON for /api/. The name is escaped by the page's template (and by JSON).
+// JSON for /api/. The name is escaped by the page's template (and by JSON). The page offers no way to add the
+// name (writeUnknownNameOffering does).
 func writeUnknownName(w http.ResponseWriter, r *http.Request, name string, links pageLinks) {
-	w.Header().Set("Cache-Control", "no-store")
-	safemode.SetSharedHeaders(w.Header())
-	w.Header().Set(safemode.AnswerHeader, "1")
+	writeUnknownNameOffering(w, r, name, links, func() addOffer { return addOffer{} })
+}
+
+// writeUnknownNameOffering is writeUnknownName with what the page offers for adding the name (asked only when
+// the page itself is written).
+func writeUnknownNameOffering(w http.ResponseWriter, r *http.Request, name string, links pageLinks, offer func() addOffer) {
 	if strings.HasPrefix(r.URL.Path, "/api/") {
-		w.Header().Set("Content-Security-Policy", unknownNameCSP)
+		unknownNameHeaders(w)
 		shown := name
 		if shown == "" {
 			shown = "(none)"
@@ -393,13 +437,30 @@ func writeUnknownName(w http.ResponseWriter, r *http.Request, name string, links
 		writeJSONError(w, fmt.Sprintf(unknownNameJSON, shown, otherNamesPlace), http.StatusMisdirectedRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Method == http.MethodHead {
+		writeUnknownNamePage(w, r, http.StatusMisdirectedRequest, name, links, addOffer{})
+		return
+	}
+	writeUnknownNamePage(w, r, http.StatusMisdirectedRequest, name, links, offer())
+}
+
+// unknownNameHeaders are the headers of every answer to a name HOPS doesn't know.
+func unknownNameHeaders(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	safemode.SetSharedHeaders(w.Header())
+	w.Header().Set(safemode.AnswerHeader, "1")
 	w.Header().Set("Content-Security-Policy", unknownNameCSP)
-	w.WriteHeader(http.StatusMisdirectedRequest)
+}
+
+// writeUnknownNamePage writes the refusal page with status, offering add.
+func writeUnknownNamePage(w http.ResponseWriter, r *http.Request, status int, name string, links pageLinks, add addOffer) {
+	unknownNameHeaders(w)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	if r.Method == http.MethodHead {
 		return
 	}
-	if err := unknownNamePage.Execute(w, map[string]any{"Name": name, "Links": links, "Place": otherNamesPlace}); err != nil {
+	if err := unknownNamePage.Execute(w, map[string]any{"Name": name, "Links": links, "Place": otherNamesPlace, "Add": add}); err != nil {
 		slog.Warn("couldn't write the page for a name HOPS doesn't know", "component", "api", "error", err)
 	}
 }
@@ -415,6 +476,7 @@ func newRouterHostCheck(r *Router, db *sql.DB) *HostCheck {
 			"component", "api", "error", err)
 	}
 	h := NewHostCheck(r.settings.HostNames, helpers)
+	h.adder = routerNameAdder{r}
 	h.SetListening(func() bool {
 		s := r.servingNow()
 		if s.HostOverride != "" {
