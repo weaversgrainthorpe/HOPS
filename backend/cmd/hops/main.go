@@ -26,6 +26,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
@@ -270,6 +271,20 @@ func run() bool {
 	// hops.db is the router's one database. A failed start-up upgrade stops the dashboards' reads and writes through
 	// the upgrade's outcome (SetUpgradeOutcome), so the router is given no migration of its own.
 	apiRouter, router := api.NewRouter(storeDB, authService, cfg, settingsSvc, startTime, discoveryOrch)
+	// The reads a viewer's page makes go through a second, read-only way into hops.db (Task 5.A7b), so they never
+	// queue behind, or in front of, everything else on storeDB. Only in WAL: without it a reader would hold up saves,
+	// so those reads stay on storeDB (the admin is told the folder saves slowly: SlowSavingFolder). One that can't be
+	// opened makes those reads fail, said as any failed read is, until the next start (api readDB).
+	if upgradeOutcome.SlowSavingFolder == "" {
+		reader, err := sqlitefile.OpenReader(store.LiveDBPath(cfg.DataDir))
+		if err != nil {
+			slog.Error("couldn't open the database for viewers' reads, so dashboards can't be shown until HOPS restarts",
+				"component", "database", "error", err)
+		} else {
+			defer reader.Close()
+		}
+		apiRouter.UseReader(reader, err)
+	}
 	// Everything start-up has to say is recorded now, before anything can end this start (a listener that can't
 	// open does): only the start-page notice, which needs the address HOPS listens on, comes later (openServing;
 	// review 3.6c list r3, P1).

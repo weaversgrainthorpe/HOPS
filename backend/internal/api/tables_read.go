@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -72,6 +73,30 @@ func (r *Router) useStore(db *sql.DB) {
 	r.devMintHelperCode() // -tags dev only (--test-helper-code-file), in the tables; nothing in a release build
 }
 
+// UseReader hands the router the second, read-only way into hops.db (sqlitefile.OpenReader) for the reads a viewer's
+// page makes, or why it couldn't be opened (err): those reads then fail, as any failed read does (readDB). main.go
+// calls it once, before HOPS serves, and only for a database in WAL.
+func (r *Router) UseReader(db *sql.DB, err error) {
+	r.reader, r.readerErr = db, err
+}
+
+// errReaderUnopened is why a read that goes through the reader failed when it couldn't be opened at the start.
+var errReaderUnopened = errors.New("the database couldn't be opened for reading at the start")
+
+// readDB is what the reads a viewer's page makes go through (the dashboards, the whole setup for search, the status
+// dots, the pictures): the reader when there is one; an error when it couldn't be opened (the read fails, said as
+// any failed read is: never read from storeDB instead, never an empty answer); storeDB when HOPS runs without one
+// (UseReader). Nothing read here decides a save: every save reads what it needs on storeDB, in its own transaction.
+func (r *Router) readDB() (*sql.DB, error) {
+	switch {
+	case r.readerErr != nil:
+		return nil, fmt.Errorf("%w: %w", errReaderUnopened, r.readerErr)
+	case r.reader != nil:
+		return r.reader, nil
+	}
+	return r.storeDB, nil
+}
+
 // SetUpgradeOutcome hands the router what start-up's upgrade did. A failure stops every dashboard read and
 // write on the start-up page, as a failed migration does (migrationGuard).
 func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
@@ -134,7 +159,7 @@ func (r *Router) handleGetConfigFromTables(w http.ResponseWriter, req *http.Requ
 	)
 	if keyed {
 		var tree *store.Tree
-		index, tree, err = store.ReadIndexAndOne(req.Context(), r.storeDB, func(all []store.IndexEntry) string {
+		index, tree, err = readIndexAndOne(req.Context(), r, func(all []store.IndexEntry) string {
 			chose = pickForRoute(visibleEntries(all, signedIn), key[0])
 			return chose
 		})
@@ -142,7 +167,7 @@ func (r *Router) handleGetConfigFromTables(w http.ResponseWriter, req *http.Requ
 			trees = []*store.Tree{tree}
 		}
 	} else {
-		index, trees, err = store.ReadAll(req.Context(), r.storeDB)
+		index, trees, err = readAll(req.Context(), r)
 	}
 	if err != nil {
 		writeAPIError(w, tablesReadErr(err, signedIn))
@@ -170,7 +195,7 @@ func (r *Router) handleConfigDashboardFromTables(w http.ResponseWriter, req *htt
 		return
 	}
 	id := strings.TrimPrefix(req.URL.Path, "/api/config/dashboard/")
-	index, tree, err := store.ReadIndexAndOne(req.Context(), r.storeDB, func(all []store.IndexEntry) string {
+	index, tree, err := readIndexAndOne(req.Context(), r, func(all []store.IndexEntry) string {
 		for _, e := range visibleEntries(all, signedIn) {
 			if id != "" && e.ID == id {
 				return e.ID
@@ -199,6 +224,24 @@ func (r *Router) handleConfigDashboardFromTables(w http.ResponseWriter, req *htt
 	}
 	writeJSON(w, store.WireDashboardAnswer{Format: store.ReadFormat, Dashboard: full, Revision: full.Revision,
 		ConfigRevision: view.ConfigRevision, SignedOutView: !signedIn})
+}
+
+// readAll is store.ReadAll through readDB.
+func readAll(ctx context.Context, r *Router) ([]store.IndexEntry, []*store.Tree, error) {
+	db, err := r.readDB()
+	if err != nil {
+		return nil, nil, err
+	}
+	return store.ReadAll(ctx, db)
+}
+
+// readIndexAndOne is store.ReadIndexAndOne through readDB.
+func readIndexAndOne(ctx context.Context, r *Router, pick func([]store.IndexEntry) string) ([]store.IndexEntry, *store.Tree, error) {
+	db, err := r.readDB()
+	if err != nil {
+		return nil, nil, err
+	}
+	return store.ReadIndexAndOne(ctx, db, pick)
 }
 
 // tablesReadStart is what every read starts with (as loadPublicView): the answer varies by session, an
@@ -389,7 +432,11 @@ func (r *Router) servePictures(w http.ResponseWriter, req *http.Request) {
 	// Only a picture an icon or background of yours uses: a deleted one's file is kept on disk for the backups that
 	// use it, but nothing serves it until a restore brings its icon or background back (owner, 2026-12-05: "No,
 	// 'not found', as 3.1"). A read that fails is a 500, never served as if it were in use.
-	used, err := store.PictureServed(req.Context(), r.storeDB, sha)
+	db, err := r.readDB()
+	used := false
+	if err == nil {
+		used, err = store.PictureServed(req.Context(), db, sha)
+	}
 	if err != nil {
 		slog.Error("couldn't look up whether a picture is in use", "component", "pictures", "error", err)
 		http.Error(w, "HOPS couldn't read its list of pictures. Reload the page.", http.StatusInternalServerError)

@@ -134,7 +134,11 @@ func (e *resultsUnreadable) Unwrap() error { return e.err }
 //   - else its last result: up, down or error, when it was checked (UTC, with a Z), how long the answer took, and
 //     the reader's words.
 func (r *Router) statusesOf(ctx context.Context, ids []string, admin bool) (map[string]map[string]any, error) {
-	tiles, err := store.CheckedTilesOf(ctx, r.storeDB, ids)
+	db, err := r.readDB()
+	if err != nil {
+		return nil, err
+	}
+	tiles, err := store.CheckedTilesOf(ctx, db, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +155,7 @@ func (r *Router) statusesOf(ctx context.Context, ids []string, admin bool) (map[
 	}
 	results := map[string]store.TileStatus{}
 	if len(checked) > 0 {
-		rows, err := store.ReadResults(ctx, r.storeDB, checked)
+		rows, err := store.ReadResults(ctx, db, checked)
 		if err != nil {
 			return nil, &resultsUnreadable{err}
 		}

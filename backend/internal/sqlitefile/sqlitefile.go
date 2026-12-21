@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -126,4 +127,41 @@ func journalModeWarning(mode, dbPath string) string {
 	}
 	return fmt.Sprintf("the database is using journal mode %q instead of WAL (data folder %s). This can happen when the data folder is on a network share. "+
 		"HOPS still works, but it is slower and readers can be blocked while it saves; keep the data folder on a local disk", mode, filepath.Dir(dbPath))
+}
+
+// The reader's size (Pi Zero, tenet 4): readerConns connections at most, each with a page cache of at most
+// readerCacheKiB (SQLite's own default is 2,000 KiB a connection).
+const (
+	readerConns    = 2
+	readerCacheKiB = 1024
+)
+
+// OpenReader opens the second, read-only way into HOPS's database at dbPath, for the reads viewers' pages make (Task
+// 5.A7b, owner 2026-12-21): they no longer queue behind, or in front of, everything else on the one connection HOPS
+// saves through (Open). Read-only (mode=ro): a write through it fails. With the database in WAL (Open), a read on it sees
+// every save finished before the read began, never a save still under way, and neither blocks the other; each read is
+// its own (database/sql keeps no read open between queries), so no read sees older data than the last save. A
+// database that isn't there is never made: opening it fails. Each connection the pool opens has the busy wait and the
+// small cache (connections are opened as reads need them, so a failed open is a failed read, said as such).
+func OpenReader(dbPath string) (*sql.DB, error) {
+	if _, err := os.Stat(dbPath); err != nil {
+		return nil, fmt.Errorf("failed to open the database for reading: %w", err)
+	}
+	u, err := URI(dbPath, fmt.Sprintf("mode=ro&_pragma=busy_timeout(5000)&_pragma=cache_size(-%d)", readerCacheKiB))
+	if err != nil {
+		return nil, fmt.Errorf("failed to open the database for reading: %w", err)
+	}
+	db, err := sql.Open("sqlite", u)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open the database for reading: %w", err)
+	}
+	db.SetMaxOpenConns(readerConns)
+	db.SetMaxIdleConns(readerConns)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		db.Close() // #nosec G104 -- Close on an error path of a read-only handle; the primary error is surfaced
+		return nil, fmt.Errorf("failed to open the database for reading: %w", err)
+	}
+	return db, nil
 }

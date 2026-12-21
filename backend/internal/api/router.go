@@ -58,7 +58,15 @@ type Router struct {
 	// storeDB: hops.db, the tables everything is read from and saved to (tables_read.go). A router is only ever
 	// built on it (NewRouter): never nil. upgrade: what that start-up's upgrade left to say.
 	storeDB *sql.DB
-	backups *store.BackupService // Settings › Backups on the backups table (backups_tables.go); made by NewRouter
+	// reader: the second, read-only way into hops.db (sqlitefile.OpenReader) that the reads a viewer's page makes go
+	// through (readDB; Task 5.A7b, owner 2026-12-21: "1 - a"), so they never queue behind, or in front of, everything
+	// else on storeDB. readerErr: why it couldn't be opened at the start; those reads then fail, saying so as any
+	// failed read does, never answered from storeDB instead. Neither set (UseReader never called): a database in
+	// memory, or one SQLite wouldn't keep in WAL (a second connection there would hold up saves), and those reads use
+	// storeDB, as they always did.
+	reader    *sql.DB
+	readerErr error
+	backups   *store.BackupService // Settings › Backups on the backups table (backups_tables.go); made by NewRouter
 	// reportedCheckAt is when the check at start that this start's report says ended (zero: none reported); its
 	// result is the report's, not the notices' (reportOrWaitStartCheck).
 	reportedCheckAt time.Time
