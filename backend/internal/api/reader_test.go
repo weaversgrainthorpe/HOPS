@@ -118,7 +118,7 @@ func TestAViewerWhoLoadsAfterASaveSeesIt(t *testing.T) {
 // do; never an empty dashboard, never read from the other connection instead.
 func TestAReaderThatFailsIsAFailedReadNeverAnEmptyOne(t *testing.T) {
 	for _, c := range []struct {
-		name  string
+		name   string
 		break_ func(rig *readerRig)
 	}{
 		{"couldn't be opened at the start", func(rig *readerRig) { rig.r.UseReader(nil, errors.New("too many open files")) }},
