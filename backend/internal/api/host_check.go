@@ -416,7 +416,9 @@ var unknownNamePage = template.Must(template.New("unknown-name").Parse(`<!doctyp
 
 // unknownNameCSP is the refusal page's own policy: its inline style, nothing else at all.
 // Its one form (signing in to add the name, host_add_name.go) posts to the page's own name: form-action 'self'.
-const unknownNameCSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
+// No page may frame it, not even its own name's (frame-ancestors 'none', with X-Frame-Options DENY): on a name a
+// website points at HOPS, 'self' is that website, which could frame the page and overlay its sign-in.
+const unknownNameCSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // writeUnknownName answers a request by a name HOPS doesn't know: 421 with the refusal page, or its words as
 // JSON for /api/. The name is escaped by the page's template (and by JSON). The page offers no way to add the
@@ -448,6 +450,7 @@ func writeUnknownNameOffering(w http.ResponseWriter, r *http.Request, name strin
 func unknownNameHeaders(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	safemode.SetSharedHeaders(w.Header())
+	w.Header().Set("X-Frame-Options", "DENY") // framed by no one (unknownNameCSP)
 	w.Header().Set(safemode.AnswerHeader, "1")
 	w.Header().Set("Content-Security-Policy", unknownNameCSP)
 }

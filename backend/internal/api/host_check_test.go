@@ -379,7 +379,7 @@ func TestTheRefusalPage(t *testing.T) {
 	if w.Code != http.StatusMisdirectedRequest || strings.Contains(body, "<script>") || !strings.Contains(body, "x&#34;&gt;&lt;script&gt;") {
 		t.Fatalf("not escaped: %d %s", w.Code, body)
 	}
-	if csp := w.Header().Get("Content-Security-Policy"); csp != unknownNameCSP || w.Header().Get("X-Frame-Options") != "SAMEORIGIN" ||
+	if csp := w.Header().Get("Content-Security-Policy"); csp != unknownNameCSP || w.Header().Get("X-Frame-Options") != "DENY" ||
 		w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Errorf("headers: %v", w.Header())
 	}

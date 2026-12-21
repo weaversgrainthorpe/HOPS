@@ -336,9 +336,10 @@ func TestAFailedSaveOnThePageAddsNothingAndSignsNoOneIn(t *testing.T) {
 	}
 }
 
-// The page's policy lets its form post to the page's own name, and nothing more changes.
+// The page's policy lets its form post to the page's own name, and lets no page frame it
+// (TestTheRefusalPageCantBeFramed).
 func TestTheRefusalPagesFormPostsOnlyToItself(t *testing.T) {
-	want := "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
+	want := "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	if unknownNameCSP != want {
 		t.Fatalf("policy %q, want %q", unknownNameCSP, want)
 	}
@@ -396,5 +397,30 @@ func TestAFailedUpgradeOffersNoFormAndAddsNothing(t *testing.T) {
 	w := serve(h, pagePost(proxyName, passwordForm(testAdminPassword)))
 	if w.Code != http.StatusForbidden || len(r.settings.HostNames()) != 0 || sessionCount(t, db) != before {
 		t.Fatalf("%d, names %v", w.Code, r.settings.HostNames())
+	}
+}
+
+// The "HOPS didn't open" page can't be framed by anyone (frame-ancestors 'none', X-Frame-Options DENY): on a
+// rebinding name, 'self' is the other website's own origin, which could frame the page and overlay its sign-in.
+// Every other page keeps 'self' and SAMEORIGIN.
+func TestTheRefusalPageCantBeFramed(t *testing.T) {
+	useComputerName(t, testsComputerName)
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	unframed := func(what string, w *httptest.ResponseRecorder) {
+		t.Helper()
+		csp := w.Header().Get("Content-Security-Policy")
+		if !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(csp, "frame-ancestors 'self'") ||
+			w.Header().Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s: CSP %q, X-Frame-Options %q; want frame-ancestors 'none' and DENY", what, csp, w.Header().Get("X-Frame-Options"))
+		}
+	}
+	unframed("the page", serve(h, asHost("GET", "/", proxyName, nil, "", "")))
+	unframed("a wrong password", serve(h, pagePost(proxyName, passwordForm("wrong"))))
+	safe := NewHostCheck(func() []string { return nil }, "").Front(http.NotFoundHandler())
+	unframed("safe mode's page", serve(safe, asHost("GET", "/", proxyName, nil, "", "")))
+	// A normal page, by a name HOPS knows, is unchanged.
+	w := serve(h, asHost("GET", "/", "192.0.2.10:8080", nil, "", ""))
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'self'") || w.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Errorf("a normal page: CSP %q, X-Frame-Options %q; want frame-ancestors 'self' and SAMEORIGIN", csp, w.Header().Get("X-Frame-Options"))
 	}
 }
