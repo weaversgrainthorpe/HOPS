@@ -23,7 +23,7 @@ import { KEPT_HEADER, isKept, keptTime, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAssets } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
-import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from './reportWhere';
+import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE, LOGS_HAVE_REASON } from './reportWhere';
 import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, momentStamp, noteServerDateHeader } from './dateTime';
 import { formatCount } from '$lib/utils/formatCount';
 import { downloadName } from './download';
@@ -1217,8 +1217,21 @@ export async function exportConfig(
 
   const missing = missingAssetsFromHeader(response.headers.get(MISSING_ASSETS_HEADER));
   const importWarning = importWarningFromHeader(response.headers.get(IMPORT_WARNING_HEADER));
-  return { blob: await response.blob(), missing, importWarning };
+  let blob: Blob;
+  try {
+    blob = await response.blob();
+  } catch {
+    // HOPS writes the file as it goes and cuts the download when it can't finish it (Task 5.A7); a dropped
+    // connection does the same. No file is saved either way.
+    throw new Error(EXPORT_STOPPED_TEXT);
+  }
+  return { blob, missing, importWarning };
 }
+
+/** An export download that stopped partway: nothing was saved, and what to do next. */
+export const EXPORT_STOPPED_TEXT =
+  'the download stopped partway, so no file was saved. Check that this computer can still reach HOPS, then export again; ' +
+  `if it stops again, ${LOGS_HAVE_REASON}.`;
 
 /** Check an import file and list its dashboards (with any name clash); nothing is written. */
 export async function previewImport(file: File): Promise<ImportPreview> {

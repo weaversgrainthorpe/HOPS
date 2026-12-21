@@ -302,6 +302,21 @@ describe('exportConfig failure text', () => {
 		expect((err as Error).message).toBe('HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).');
 		expect((err as Error).message).not.toContain('Bad Gateway');
 	});
+	// Task 5.A7: the export is written as it goes, so it can stop after it began (HOPS cuts the download when a
+	// picture can't be read again). The page says so in words, never the browser's "network error".
+	it('a download that stopped partway says so, never the browser\'s words', async () => {
+		const stopped = new ReadableStream({
+			start(c) {
+				c.enqueue(new TextEncoder().encode('{"format": "hops"'));
+				c.error(new TypeError('network error'));
+			}
+		});
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(stopped, { status: 200, headers: { 'Content-Type': 'application/json' } })));
+		const err = await exportConfig('all-dashboards').catch((e: Error) => e);
+		expect((err as Error).message).toBe(
+			'the download stopped partway, so no file was saved. Check that this computer can still reach HOPS, then export again; if it stops again, Settings › Logs has the technical reason, until HOPS next restarts.'
+		);
+	});
 });
 
 // Task 68 (C1, fix round 1 M1): a refused picture delete names its places, read as the usage read is (rework 3.4:

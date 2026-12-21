@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"sort"
@@ -186,12 +187,14 @@ func ExportFile(ctx context.Context, db *sql.DB, pics *Pictures, scope ExportSco
 			if _, done := file.Pictures[e.Picture]; done {
 				continue
 			}
-			b, reason := pics.readPicture(e.Picture, e.MediaType)
+			path, size, reason := pics.checkPicture(e.Picture, e.MediaType)
 			if reason != "" {
 				out.Missing = append(out.Missing, MissingPicture{List: l.name, Ref: e.Ref, Name: e.Name, Picture: e.Picture, Reason: reason})
 				continue
 			}
-			file.Pictures[e.Picture] = ExportPicture{bytes: b}
+			// Its file, not its bytes: they are read again as the file is written (WriteExport), one picture at a
+			// time, so an export of every picture never holds them all in memory (Task 5.A7).
+			file.Pictures[e.Picture] = ExportPicture{file: path, sha: e.Picture, size: size}
 		}
 	}
 	return out, nil
@@ -268,20 +271,27 @@ FROM `+list.categories+` c LEFT JOIN icons ic ON ic.id = c.icon_id WHERE c.id = 
 	return c.cat.Ref, nil
 }
 
-// readPicture is the picture sha's bytes from the pictures folder, or why they couldn't be had (plain words).
-func (p *Pictures) readPicture(sha, media string) ([]byte, string) {
-	b, err := os.ReadFile(p.path(sha, media)) // #nosec G304 -- a picture's file in HOPS's own pictures folder, named by its fingerprint
+// checkPicture is the file of picture sha in the pictures folder and its size, once its bytes are checked to be
+// the picture (read through, never kept), or why it can't be had (plain words).
+func (p *Pictures) checkPicture(sha, media string) (string, int64, string) {
+	path := p.path(sha, media)
+	f, err := os.Open(path) // #nosec G304 -- a picture's file in HOPS's own pictures folder, named by its fingerprint
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, MissingGone
+		return "", 0, MissingGone
 	case err != nil:
-		return nil, MissingUnreadable
+		return "", 0, MissingUnreadable
 	}
-	sum := sha256.Sum256(b)
-	if hex.EncodeToString(sum[:]) != sha {
-		return nil, MissingChanged
+	defer func() { _ = f.Close() }() // read only
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return "", 0, MissingUnreadable
 	}
-	return b, ""
+	if hex.EncodeToString(h.Sum(nil)) != sha {
+		return "", 0, MissingChanged
+	}
+	return path, n, ""
 }
 
 func sortedIDs(m map[int64]bool) []int64 {

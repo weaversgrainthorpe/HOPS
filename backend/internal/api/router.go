@@ -892,6 +892,12 @@ func (r *Router) recoverMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
+				if rec == http.ErrAbortHandler {
+					// A handler cutting its answer short on purpose (stopDownload): net/http cuts the connection,
+					// so the browser knows the download failed. A 500 written after the answer began would be
+					// sent as more of the file.
+					panic(rec)
+				}
 				slog.Error("panic in handler",
 					"component", "http",
 					"method", req.Method,

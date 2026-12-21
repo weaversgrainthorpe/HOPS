@@ -11,7 +11,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -292,14 +295,187 @@ func convertImportRefused(cr *ConvertRefusal) *Refused {
 // read is kept as notBase64, and only a picture something uses refuses the file for it, as before. It is here, with
 // the reading of an export file, as the store keeps JSON to the files that read or write a file that travels
 // (no_json_guard_test.go).
+//
+// An export's picture is its file instead (file, sha, size: ExportFile checked it), read only as the file is written
+// (WriteExport), one picture at a time: a 148 MB export of every picture, made whole in memory beside all their
+// bytes, took HOPS to 862 MB, past a Pi Zero's memory (Task 5.A7).
 type ExportPicture struct {
 	bytes     []byte
 	notBase64 error
+	file      string // an export's picture: its file in the pictures folder
+	sha       string // and its fingerprint,
+	size      int64  // and its size, as ExportFile checked them
+}
+
+// exportStopped is the plain words of an export that stopped partway through being written.
+const exportStopped = "couldn't finish the export: the file stopped partway, so no whole file was saved. Export again; " +
+	"if it keeps happening, please report it"
+
+// load is the picture's bytes: an export's read from its file again, and checked to be still the picture.
+func (p ExportPicture) load() ([]byte, error) {
+	if p.file == "" {
+		return p.bytes, nil
+	}
+	b, err := os.ReadFile(p.file) // #nosec G304 -- a picture's file in HOPS's own pictures folder, named by its fingerprint
+	if err != nil {
+		return nil, failure(exportStopped, "reading picture "+trunc(p.sha)+" again to write it", err)
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != p.sha || int64(len(b)) != p.size {
+		return nil, failure(exportStopped, "picture "+trunc(p.sha)+"'s file changed after the export checked it", nil)
+	}
+	return b, nil
 }
 
 // MarshalJSON writes the bytes as base64 (the standard alphabet, padded), as every export has.
 func (p ExportPicture) MarshalJSON() ([]byte, error) {
-	return json.Marshal(p.bytes)
+	b, err := p.load()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(b)
+}
+
+// writtenSize is how many bytes the picture takes in the file: its base64 in quotes, or null for none.
+func (p ExportPicture) writtenSize() int64 {
+	switch {
+	case p.file != "":
+		return 2 + int64(base64.StdEncoding.EncodedLen(int(p.size)))
+	case p.bytes == nil:
+		return int64(len("null"))
+	default:
+		return 2 + int64(base64.StdEncoding.EncodedLen(len(p.bytes)))
+	}
+}
+
+// The export file as json.MarshalIndent(file, "", "  ") makes it, written as it goes (WriteExport): everything but
+// the pictures first, made in memory (a small part of the file), then each picture, read from its file and written
+// as base64 straight to the answer. "pictures" is the last field of the file (Export: "content" last,
+// ExportContent: "pictures" last), so the pictures close the file; exportHead checks that it still is.
+const (
+	exportPicturesEmpty = "{}"
+	exportTail          = "\n  }\n}"
+	exportPictureIndent = "\n      "
+	exportPicturesClose = "\n    }"
+)
+
+// exportHead is the file up to the pictures' opening brace: the file with no pictures, less "{}" and the tail.
+func exportHead(f *Export) ([]byte, error) {
+	c := *f
+	c.ExportContent.Pictures = map[string]ExportPicture{}
+	b, err := json.MarshalIndent(&c, "", "  ")
+	if err != nil {
+		return nil, failure(exportFailed, "writing the export's dashboards and lists", err)
+	}
+	end := `"pictures": ` + exportPicturesEmpty + exportTail
+	if !bytes.HasSuffix(b, []byte(end)) {
+		return nil, failure(exportFailed, "the export's pictures aren't the last thing in its file", nil)
+	}
+	return b[:len(b)-len(exportPicturesEmpty+exportTail)], nil
+}
+
+// writeExportFile writes f to w; shape writes each picture as "" (the file's entries and depth, without its
+// pictures' bytes).
+func writeExportFile(w io.Writer, f *Export, shape bool) error {
+	head, err := exportHead(f)
+	if err != nil {
+		return err
+	}
+	stopped := func(err error) error { return failure(exportStopped, "writing the export", err) }
+	if _, err := w.Write(head); err != nil {
+		return stopped(err)
+	}
+	if len(f.Pictures) == 0 {
+		if _, err := io.WriteString(w, exportPicturesEmpty+exportTail); err != nil {
+			return stopped(err)
+		}
+		return nil
+	}
+	keys := make([]string, 0, len(f.Pictures))
+	for k := range f.Pictures {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys) // as encoding/json orders a map's keys
+	for i, k := range keys {
+		key, err := json.Marshal(k)
+		if err != nil {
+			return failure(exportFailed, "writing a picture's fingerprint", err)
+		}
+		sep := "{"
+		if i > 0 {
+			sep = ","
+		}
+		if _, err := io.WriteString(w, sep+exportPictureIndent+string(key)+": "); err != nil {
+			return stopped(err)
+		}
+		if err := writeExportPicture(w, f.Pictures[k], shape); err != nil {
+			return err
+		}
+	}
+	if _, err := io.WriteString(w, exportPicturesClose+exportTail); err != nil {
+		return stopped(err)
+	}
+	return nil
+}
+
+// writeExportPicture writes p as json.Marshal does (its bytes in base64, quoted; null for none), reading an
+// export's picture from its file only now; shape writes "" instead.
+func writeExportPicture(w io.Writer, p ExportPicture, shape bool) error {
+	stopped := func(err error) error { return failure(exportStopped, "writing picture "+trunc(p.sha), err) }
+	if shape {
+		_, err := io.WriteString(w, `""`)
+		if err != nil {
+			return stopped(err)
+		}
+		return nil
+	}
+	b, err := p.load()
+	if err != nil {
+		return err
+	}
+	if b == nil {
+		if _, err := io.WriteString(w, "null"); err != nil {
+			return stopped(err)
+		}
+		return nil
+	}
+	if _, err := io.WriteString(w, `"`); err != nil {
+		return stopped(err)
+	}
+	enc := base64.NewEncoder(base64.StdEncoding, w)
+	if _, err := enc.Write(b); err != nil {
+		return stopped(err)
+	}
+	if err := enc.Close(); err != nil {
+		return stopped(err)
+	}
+	if _, err := io.WriteString(w, `"`); err != nil {
+		return stopped(err)
+	}
+	return nil
+}
+
+// WriteExport writes the export file f to w as it goes, byte for byte what json.MarshalIndent(f, "", "  ") makes,
+// holding one picture at a time in memory. An error after the first bytes (a picture's file changed or couldn't
+// be read again, or w stopped taking them) leaves w with part of a file: the caller must make that a failed
+// download, never a short file that passes for a whole one.
+func WriteExport(w io.Writer, f *Export) error {
+	return writeExportFile(w, f, false)
+}
+
+// ExportSize is how many bytes WriteExport will write for f, before a byte of it is written, and the file's shape:
+// the file with each picture as "" (its entries and depth, for the import's limits check, without the pictures'
+// bytes).
+func ExportSize(f *Export) (int64, []byte, error) {
+	var b bytes.Buffer
+	if err := writeExportFile(&b, f, true); err != nil {
+		return 0, nil, err
+	}
+	size := int64(b.Len())
+	for _, p := range f.Pictures {
+		size += p.writtenSize() - 2
+	}
+	return size, b.Bytes(), nil
 }
 
 // UnmarshalJSON decodes the base64 where it is in the file. A value that isn't a string is a damaged file (an

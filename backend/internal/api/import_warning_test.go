@@ -21,7 +21,7 @@ func warningRouter(t *testing.T) *Router {
 func importWarning(t *testing.T, r *Router, data []byte) string {
 	t.Helper()
 	w := httptest.NewRecorder()
-	r.setImportWarning(w, data)
+	r.setImportWarning(w, int64(len(data)), data)
 	s, err := url.PathUnescape(w.Header().Get(ImportWarningHeader))
 	if err != nil {
 		t.Fatal(err)

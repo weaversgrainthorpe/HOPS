@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -572,16 +573,16 @@ func tooBigRefusal(err error) string {
 	return "Not imported: " + err.Error() + ". Nothing was imported. " + tooBigNextFor(err)
 }
 
-// setImportWarning sets ImportWarningHeader when data is over the import
-// limits. The limits stay as they are: importing 101 dashboards of 1,000
+// setImportWarning sets ImportWarningHeader when an export of size bytes is over the import limits; shape is the
+// file with each picture as "" (store.ExportSize), as many entries as deep, for the limits check. The limits stay as they are: importing 101 dashboards of 1,000
 // tiles took 358 MB of memory on a 512 MB Pi-class machine.
-func (r *Router) setImportWarning(w http.ResponseWriter, data []byte) {
+func (r *Router) setImportWarning(w http.ResponseWriter, size int64, shape []byte) {
 	var why string
-	if limit := r.settings.Int(uploadImport.key); limit > 0 && len(data) > limit {
+	if limit := r.settings.Int(uploadImport.key); limit > 0 && size > int64(limit) {
 		why = fmt.Sprintf("This export is %s, bigger than the largest file HOPS imports (%s, set in Settings › Global settings › Uploads).",
-			formatMB(int64(len(data))), formatMB(int64(limit)))
-	} else if len(data) > 2*converters.MaxImportNodes { // a smaller file can't hold that many entries
-		if err := converters.CheckImportLimits(data); err != nil {
+			formatMB(size), formatMB(int64(limit)))
+	} else if size > 2*converters.MaxImportNodes { // a smaller file can't hold that many entries
+		if err := converters.CheckImportLimits(shape); err != nil {
 			why = "This export can't be imported back into HOPS as it is: " + strings.TrimPrefix(err.Error(), converters.ErrImportTooLarge.Error()+": ") + "."
 		}
 	}
@@ -705,21 +706,38 @@ func (r *Router) exportFromTables(w http.ResponseWriter, req *http.Request) {
 		}
 		w.Header().Set(MissingAssetsHeader, missingAssetsValue(exported.Missing))
 	}
-	data, err := json.MarshalIndent(exported.File, "", "  ")
+	// Written as it goes (store.WriteExport), one picture at a time: an export of every picture, made whole in
+	// memory first, took HOPS past a Pi Zero's memory (Task 5.A7). Its size and shape are known first, for the
+	// warning and the length the answer says.
+	size, shape, err := store.ExportSize(exported.File)
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't write the export file", plainerr.TryAgain, err)
 		return
 	}
-	r.writeExport(w, data, what, fallback)
+	w.Header().Set("Content-Type", "application/json")
+	r.setImportWarning(w, size, shape)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName(what, "json", time.Now(), false, fallback)+`"`)
+	// The answer's length, so a download cut short is a failed one in the browser (gzipMiddleware drops it when it
+	// compresses the answer: then stopDownload's cut connection says so).
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	allowLongTransfer(w, size)
+	if err := store.WriteExport(w, exported.File); err != nil {
+		stopDownload("export", err)
+	}
 }
 
-// writeExport sends data as the export file's download, saying first when HOPS couldn't import it back as it is.
-func (r *Router) writeExport(w http.ResponseWriter, data []byte, what, fallback string) {
-	w.Header().Set("Content-Type", "application/json")
-	r.setImportWarning(w, data)
-	w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName(what, "json", time.Now(), false, fallback)+`"`)
-	allowLongTransfer(w, int64(len(data)))
-	w.Write(data) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
+// stopDownload ends a download that failed after its first bytes were sent, when no message can reach the page any
+// more: the reason is logged, and the connection is cut (net/http does so for http.ErrAbortHandler, which
+// recoverMiddleware lets through), so the browser has a failed download and the page says the export stopped
+// partway, never a short file that passes for a whole one.
+func stopDownload(component string, err error) {
+	detail := err.Error()
+	var failure *store.Failure
+	if errors.As(err, &failure) {
+		detail = failure.Detail()
+	}
+	slog.Error("the download stopped partway: the browser was told it failed", "component", component, "detail", detail)
+	panic(http.ErrAbortHandler)
 }
 
 // handleResetConfig is POST /api/config/reset, the factory reset (handleResetTables).
