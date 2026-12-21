@@ -288,7 +288,7 @@ func (sc *sourceCheck) nodes(where string, file, made []srcNode, nested bool) {
 		sc.differ(at, f.name, "the kind", f.kind, m.kind, "")
 		sc.differ(at, f.name, "the address", f.url, m.url, `password or key|address`)
 		sc.differ(at, f.name, "the away address", f.away, m.away, `password or key|away address`)
-		sc.differ(at, f.name, "the way it opens", f.openMode, m.openMode, `way of opening`)
+		sc.differ(at, f.name, "the way it opens", f.openMode, m.openMode, `way of opening|now opens in`) // a HOPS 2 pop-up: "…so it now opens in a new tab" (Task 5.A6b)
 		sc.differ(at, f.name, "the colour", f.colour, m.colour, `colour`)
 		sc.differ(at, f.name, "the description", f.desc, m.desc, `description`)
 		if f.kind != "folder" {
