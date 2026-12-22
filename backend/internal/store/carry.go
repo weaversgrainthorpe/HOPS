@@ -22,7 +22,7 @@ import (
 //  1. checked:  the staged file is there, sound, in this HOPS's form, with its admin row; else refused;
 //  2. read:     each group of carried facts (decision 10) read from the live file on a fresh read-only
 //     connection — backups (with their picture sets and picture_files), notices about the install (and kinds
-//     this HOPS doesn't know), health, removed pictures, the version check — and the live highest revision. A
+//     this HOPS doesn't know), health, removed pictures, the version check, that the 3.2 Sample was added — and the live highest revision. A
 //     group that can't be read is lost and said (owner, 2026-11-28: "Restore anyway, say what was lost");
 //  3. one write step per group (named as the group), in one transaction on the staged file: its copy
 //     replaced with the live one. Health: cleared, damage and last full check alike (they were the replaced
@@ -97,6 +97,7 @@ var carryGroups = []carryGroup{
 	{"health", readTables(nil, "db_health"), writeHealth},
 	{"removed-pictures", readTables(nil, "picture_removals", "removed_pictures", "removed_picture_uses"), writeRemovals},
 	{"version-check", readTables(nil, "version_check"), replaceWith("version_check")},
+	{"sample-added", readSampleAdded, writeSampleAdded},
 }
 
 // carryClears are the tables a backup never brings in, emptied by the carry itself so an unscrubbed backup

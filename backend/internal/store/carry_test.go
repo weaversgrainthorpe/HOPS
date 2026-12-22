@@ -533,9 +533,12 @@ func corruptRoot(t *testing.T, path, table string) {
 }
 
 func TestADamagedPageInTodaysDatabaseLosesOnlyThatFact(t *testing.T) {
-	for table, group := range map[string]string{"version_check": "version-check", "backups": "backups", "notices": "notices"} {
+	for table, group := range map[string]string{"version_check": "version-check", "backups": "backups", "notices": "notices", "once_done": "sample-added"} {
 		t.Run(table, func(t *testing.T) {
 			f := newCarryFiles(t)
+			live := openFile(t, f.live, "")
+			mustExec(t, live, `INSERT INTO once_done (name, done_at) VALUES ('`+onceSampleAdded+`', 1)`) // a row to read
+			closeDB(t, live)
 			corruptRoot(t, f.live, table)
 			before := fileSum(t, f.live)
 			res := mustCarry(t, f)
@@ -580,7 +583,7 @@ func TestALiveFileThatCantBeReadAtAllLosesEveryFactAndTheRestoreGoesAhead(t *tes
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	// The live highest revision couldn't be read: the revisions are still raised past any it could have been.
 	wantRows(t, db, `SELECT id, revision > 1000000 FROM dashboards ORDER BY id`, "d1|1", "d2|1")
-	wantRows(t, db, reportLinesCount+`'restore-facts-lost'`, "7") // six groups and the save counts
+	wantRows(t, db, reportLinesCount+`'restore-facts-lost'`, "8") // 7 groups and the save counts
 }
 
 func TestTheCarryReadsALiveFileLeftWithItsWriteAheadLog(t *testing.T) {
@@ -667,5 +670,5 @@ WHERE b.name = 'Beach'`, "homelab|Holiday|Beach")
 }
 
 // CarrySteps are the carry's steps, in order: a crash test stops after each.
-var CarrySteps = []string{"checked", "read", "backups", "pictures", "notices", "health", "removed-pictures", "version-check",
+var CarrySteps = []string{"checked", "read", "backups", "pictures", "notices", "health", "removed-pictures", "version-check", "sample-added",
 	"cleared", "lost-said", "revisions", "missing-pictures", "report", "keys"}

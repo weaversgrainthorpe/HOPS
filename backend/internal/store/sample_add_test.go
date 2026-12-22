@@ -161,19 +161,34 @@ func TestASampleThatCantBeAddedIsTriedAgain(t *testing.T) {
 	}
 }
 
-// Review R3 (round 3; USER_GUIDE "Upgrading to 3.2": "If you delete them, they don't come back, unless you restore a
-// backup made before 3.2: the first start on that data adds them again"). Today's data had the Sample added and
-// deleted; a restore of a 3.1 backup converts it, so the first start on the restored data adds both once, and says so.
-func TestRestoringABackupFromBefore32AddsTheSampleAgain(t *testing.T) {
+// Task 5.B1b, S9 (the controller's ruling, 2026-12-22): "once" is once per HOPS. A restore of a backup made before 3.2
+// converts it, and its first start adds the Sample only when this HOPS never had it; the restore's report doesn't
+// claim it otherwise.
+func TestRestoringABackupFromBefore32AddsTheSampleOnlyToAHOPSThatNeverHadIt(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		due, added bool
+		want       string
+	}{
+		{"added by the upgrade, and deleted since", true, true, ""},
+		{"there from the start (a new install), and deleted since", false, false, ""},
+		{"due, and not added yet", true, false, "Sample 3.2|Admin tools 3.2"},
+	} {
+		t.Run(c.name, func(t *testing.T) { restoreFromBefore32(t, c.due, c.added, c.want) })
+	}
+}
+
+func restoreFromBefore32(t *testing.T, due, added bool, want string) {
 	testClock(t)
 	f := newBackupFixture(t)
 	ctx := context.Background()
-	// Today's data: the Sample was added once, then deleted by the admin.
-	if _, err := MarkDoneOnce(ctx, f.db, onceSampleDue, 1); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := MarkDoneOnce(ctx, f.db, onceSampleAdded, 2); err != nil {
-		t.Fatal(err)
+	mustExec(t, f.db, `DELETE FROM once_done WHERE name IN (?, ?)`, onceSampleDue, onceSampleAdded)
+	for name, on := range map[string]bool{onceSampleDue: due, onceSampleAdded: added} {
+		if on {
+			if _, err := MarkDoneOnce(ctx, f.db, name, 2); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	_ = in.db.Close()
@@ -181,11 +196,11 @@ func TestRestoringABackupFromBefore32AddsTheSampleAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	added, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	file, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
 	if err != nil {
 		t.Fatalf("AddFromFile: %v", err)
 	}
-	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
+	if _, err := f.s.StageRestore(ctx, file.Backup.FileName, newHash); err != nil {
 		t.Fatal(err)
 	}
 	if applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err != nil || !applied.Applied() {
@@ -193,14 +208,18 @@ func TestRestoringABackupFromBefore32AddsTheSampleAgain(t *testing.T) {
 	}
 	live := openLiveDB(t, f.dir)
 	names, err := AddSampleIfDue(ctx, live, f.dir, f.now)
-	if err != nil || strings.Join(names, "|") != "Sample 3.2|Admin tools 3.2" {
-		t.Fatalf("the first start on the restored data added %q (%v)", names, err)
+	if err != nil || strings.Join(names, "|") != want {
+		t.Fatalf("the first start on the restored data added %q (%v), want %q", names, err, want)
 	}
-	if n := count(t, live, `SELECT count(*) FROM dashboards WHERE name IN ('Sample 3.2', 'Admin tools 3.2')`); n != 2 {
-		t.Fatalf("%d of the two dashboards", n)
+	wantN, wantLines := 0, []string(nil)
+	if want != "" {
+		wantN, wantLines = 2, []string{bothAdded}
 	}
-	// Said in the restore's one report (round 29).
-	if lines, own := sampleLines(t, live, RestoreReportKind); own != 0 || !slices.Equal(lines, []string{bothAdded}) {
+	if n := count(t, live, `SELECT count(*) FROM dashboards WHERE name IN ('Sample 3.2', 'Admin tools 3.2')`); n != wantN {
+		t.Fatalf("%d of the two dashboards, want %d", n, wantN)
+	}
+	// Said in the restore's one report (round 29), or not at all.
+	if lines, own := sampleLines(t, live, RestoreReportKind); own != 0 || !slices.Equal(lines, wantLines) {
 		t.Fatalf("%d sample-added notices of their own; the restore's report says %q", own, lines)
 	}
 	// The next start adds nothing more.

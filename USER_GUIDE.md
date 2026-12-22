@@ -299,8 +299,7 @@ the same names, and the upgrade's report says so in one line. If you already
 have a dashboard with one of those names or addresses, the new one gets the
 next free one, such as *Sample 3.2 (2)* at `/sample-3-2-2`, and the same line
 says so. Your own dashboards are not changed. If you delete them, they don't
-come back, unless you restore a backup made before 3.2: the first start on
-that data adds them again.
+come back, even when you restore a backup made before 3.2.
 
 ### Switching dashboards
 

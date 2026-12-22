@@ -22,7 +22,8 @@ import (
 //     nothing. It runs apart from the upgrade's transaction so that a Sample that can't be added never stops HOPS
 //     from using the converted data (as the old add); its failure is shown for the run, and the next start tries
 //     again. Once added, it never comes back: a Sample the admin deleted stays deleted.
-//   - A restored older backup is converted the same way, so its first start adds the Sample (USER_GUIDE, The Sample).
+//   - Once means once per HOPS (Task 5.B1b, S9): a restore carries the record that it was added into the restored
+//     data (carry.go), so a restored older backup, converted the same way, doesn't bring it back.
 const (
 	onceSampleDue   = "sample-3.2-due"
 	onceSampleAdded = "sample-3.2-added"
@@ -94,6 +95,38 @@ func addSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, now int64) ([]stri
 		return nil, err
 	}
 	return names, nil
+}
+
+// readSampleAdded reads from today's data whether this HOPS has had the 3.2 Sample: added by an upgrade, or there from
+// the start (a new install has no upgrade, so it was never due). Not when it is due and still to be added.
+func readSampleAdded(ctx context.Context, live querier) (groupData, error) {
+	at, added, err := DoneOnce(ctx, live, onceSampleAdded)
+	if err != nil {
+		return nil, err
+	}
+	_, due, err := DoneOnce(ctx, live, onceSampleDue)
+	if err != nil {
+		return nil, err
+	}
+	d := groupData{}
+	if added || !due {
+		d["once_done"] = &tableData{table: "once_done", rows: [][]any{{at}}}
+	}
+	return d, nil
+}
+
+// writeSampleAdded records in the staged data that this HOPS has had the Sample, so its first start doesn't add it.
+func writeSampleAdded(ctx context.Context, staged querier, d groupData, now int64) error {
+	td := d["once_done"]
+	if td == nil {
+		return nil
+	}
+	at, _ := td.rows[0][0].(int64)
+	if at <= 0 {
+		at = now // there from the start: no moment was recorded
+	}
+	_, err := MarkDoneOnce(ctx, staged, onceSampleAdded, at)
+	return err
 }
 
 // putSampleTx puts the 3.2 Sample's dashboards (Sample 3.2 and Admin tools 3.2) after the stored ones inside tx, by the

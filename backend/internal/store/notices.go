@@ -271,6 +271,8 @@ func lostWords(group string) string {
 		return "Some notices about HOPS itself"
 	case "version-check":
 		return "The last check for a new release of HOPS"
+	case "sample-added":
+		return "The record that HOPS had already added its Sample dashboards"
 	case "save-counts":
 		return "The save counts of the dashboards HOPS had before the restore"
 	}
@@ -294,6 +296,8 @@ func lostOutcome(group string) string {
 		return "they are lost"
 	case "version-check":
 		return "HOPS checks again at its next check"
+	case "sample-added":
+		return "if the backup was made before HOPS 3.2, HOPS adds them again. If you don't want them, delete them on Settings › Dashboards"
 	case "save-counts":
 		return "HOPS set the restored dashboards' save counts from its clock. If a dashboard was open for editing " +
 			"before the restore, reload that page before you save"
