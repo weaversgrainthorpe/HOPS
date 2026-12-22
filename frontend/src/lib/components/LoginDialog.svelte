@@ -104,6 +104,12 @@
     {/if}
   </form>
 
+  <!-- Always shown, and true whenever it is read (Task 5.B1b, U3): the server never tells a page that isn't signed in
+       whether HOPS still has its first password. -->
+  <p class="forgot" data-testid="first-password">
+    The first sign-in on a new HOPS: the password is <code>admin</code>, and HOPS then asks you to choose a password of your own.
+  </p>
+
   <details class="forgot">
     <summary>Forgot password?</summary>
     <p>
@@ -155,7 +161,8 @@
   }
 
   .forgot {
-    margin-top: 1rem;
+    margin: 1rem 0 0 0;
+    line-height: 1.5;
     font-size: var(--font-tiny);
     color: var(--text-secondary);
   }

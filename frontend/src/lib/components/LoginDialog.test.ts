@@ -50,6 +50,12 @@ describe('LoginDialog', () => {
 		expect(name!.closest('form')).toBe(password.closest('form'));
 	});
 
+	// Task 5.B1b, U3: someone who installed with one command has only this dialog to tell them.
+	it('says the first password, and that HOPS asks to change it', () => {
+		const { dialog } = open();
+		expect(dialog).toHaveTextContent('The first sign-in on a new HOPS: the password is admin, and HOPS then asks you to choose a password of your own.');
+	});
+
 	it('a wrong password shows the error in the dialog and stays open', async () => {
 		apiLogin.mockRejectedValue(new LoginError('unauthorized', "That password is wrong, so you aren't signed in. Check it and try again."));
 		const { onSuccess, onCancel, dialog } = open();

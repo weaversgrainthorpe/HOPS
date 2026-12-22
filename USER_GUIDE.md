@@ -4514,7 +4514,8 @@ the reset refuses and says so (see [While a dashboard is being edited](#while-a-
 ## Password and sessions
 
 **First sign-in.** The sign-in asks only for the password: HOPS has one
-admin, so there is no user name to type. The first password is `admin`.
+admin, so there is no user name to type. The first password is `admin`, as the sign-in
+itself says.
 HOPS asks you to **Set a new password** straight away, and you
 can't do anything else until you do: type `admin` as the **Current
 password**, then your new one twice, and click **Set password**.
