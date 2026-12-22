@@ -77,7 +77,7 @@ test('Settings › Backgrounds: add a category, upload a background (into Upload
 
   // Upload a background: it goes into Uploads (Task 95: no upload chooses its category); its Edit… moves it.
   await expect(page.getByRole('group', { name: 'Background actions' }).getByRole('combobox')).toHaveCount(0);
-  await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Uploads in Settings › Backgrounds. To move one, open Settings › Backgrounds and use its Edit…');
+  await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Uploads. To move one, use its Edit…');
   await page.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
   await expect(page.getByText('Uploaded 1 background.')).toBeVisible();
   // The one list shows the new upload (one of yours: its pointer is "yours:<id>").

@@ -118,7 +118,7 @@ test.describe('Settings › Icons', () => {
 		await openIcons(page);
 		// No upload chooses its category (Task 95): the line says where it goes and how to move one.
 		await expect(page.getByRole('group', { name: 'Icon actions' }).getByRole('combobox')).toHaveCount(0);
-		await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
+		await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Uploads. To move one, use its Edit…');
 		await page.getByLabel('Choose icon images to upload').setInputFiles(png(`${name}.png`));
 		await expect(page.getByRole('status').filter({ hasText: 'Uploaded 1 icon.' })).toBeVisible();
 		await trackByPrefix(page, name);
