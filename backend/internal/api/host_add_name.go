@@ -2,12 +2,15 @@ package api
 
 import (
 	"errors"
-	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
+	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -63,9 +66,67 @@ const (
 	addNameUpgradeNote  = "HOPS couldn't finish its upgrade, so this page can't add the name now. Open HOPS by its address (step 1) and sign in to see what to do."
 	addNameUncheckable  = "HOPS couldn't check its sign-in just now, so this page can't add the name. Reload the page to try again; " + plainerr.IfItKeepsHappeningWithLogFile + "."
 	addNameUnreadable   = "HOPS couldn't read what this page sent, so you aren't signed in and nothing was added. Reload the page and try again."
-	addNameSaveFailed   = "Couldn't add %s. Nothing was added and you aren't signed in. Try again; " + plainerr.IfItKeepsHappeningWithLogFile + "."
-	addNameNotInUse     = "HOPS saved %s in %s, but couldn't start using it yet, so you aren't signed in. Restart HOPS on the computer it runs on, then open %s again."
+	addNameSaveFailed   = "Couldn't add {name}. Nothing was added and you aren't signed in. Try again; " + plainerr.IfItKeepsHappeningWithLogFile + "."
+	addNameNotInUse     = "HOPS saved {name} in {place}, but couldn't start using it yet, so you aren't signed in. Restart HOPS on the computer it runs on, then open {name} again."
 )
+
+// A try that added nothing sends the browser back to the page's own address, which says why (Task 5.B1b, S3): the
+// address bar never shows addNamePath, and a reload asks for the page, never posts the password again. The reason
+// crosses that one step as its place in addNameProblems, in a cookie the page takes back as it shows it: never words,
+// so nothing outside HOPS can put its own on the page.
+const (
+	addNameCookie     = "hops_add_name_problem"
+	addNameCookieSecs = 60
+	addNameFrom       = "from" // in the form's action: the page's own address, when it isn't /
+	addNameFromMax    = 1024
+)
+
+// addNameProblems are the reasons a try can give ({name} and {place}: Other names for HOPS' place).
+var addNameProblems = []string{auth.WrongPasswordText, signInTooManyText, signInTooLongText, signInFailedText, addNameUnreadable,
+	addNameSaveFailed, addNameNotInUse}
+
+// backWithProblem ends a try that added nothing: back to the page, which says problem (one of addNameProblems).
+func (r *Router) backWithProblem(w http.ResponseWriter, req *http.Request, problem string) {
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- reviewed: HttpOnly+SameSite, Secure follows request scheme behind proxy; it holds a list position, no secret
+		Name: addNameCookie, Value: strconv.Itoa(slices.Index(addNameProblems, problem)), Path: "/", MaxAge: addNameCookieSecs,
+		HttpOnly: true, Secure: r.isSecureRequest(req), SameSite: http.SameSiteStrictMode,
+	})
+	http.Redirect(w, req, ownPageAddress(req.URL.Query().Get(addNameFrom)), http.StatusSeeOther)
+}
+
+// withProblem is offer o with why the last try added nothing, taken from its cookie.
+func withProblem(w http.ResponseWriter, req *http.Request, o addOffer) addOffer {
+	c, err := req.Cookie(addNameCookie)
+	if err != nil {
+		return o // no try just now
+	}
+	http.SetCookie(w, &http.Cookie{Name: addNameCookie, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- reviewed: takes the cookie back
+	i, err := strconv.Atoi(c.Value)
+	if err != nil || i < 0 || i >= len(addNameProblems) || !o.Form {
+		return o // not one HOPS set, or the page says something newer
+	}
+	o.Problem = strings.NewReplacer("{name}", o.Name, "{place}", otherNamesPlace).Replace(addNameProblems[i])
+	o.Form = addNameProblems[i] != addNameNotInUse
+	return o
+}
+
+// ownPageAddress is a page of this HOPS's own (a path, with its query) to send the browser to; / for anything else,
+// so the form's address can't send it to another website.
+func ownPageAddress(s string) string {
+	if len(s) > addNameFromMax || !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.HasPrefix(s, "/api/") ||
+		strings.ContainsFunc(s, func(c rune) bool { return c <= ' ' || c == '\\' || c > '~' }) {
+		return "/"
+	}
+	return s
+}
+
+// addNameAction is where the form on page r posts.
+func addNameAction(r *http.Request) string {
+	if from := ownPageAddress(r.URL.RequestURI()); from != "/" {
+		return addNamePath + "?" + url.Values{addNameFrom: {from}}.Encode()
+	}
+	return addNamePath
+}
 
 // routerNameAdder is HOPS's own server's nameAdder.
 type routerNameAdder struct{ r *Router }
@@ -118,8 +179,7 @@ func (a routerNameAdder) add(w http.ResponseWriter, req *http.Request, name stri
 		return req.PostForm.Get("password"), nil // the body only: never the address's query
 	})
 	if refused != nil {
-		o.Problem = refused.words
-		writeUnknownNamePage(w, req, refused.status, name, links, o)
+		r.backWithProblem(w, req, refused.words)
 		return
 	}
 	// Signed in, but nothing is sent to the browser until the name is in use: a save that fails ends the sign-in,
@@ -132,8 +192,7 @@ func (a routerNameAdder) add(w http.ResponseWriter, req *http.Request, name stri
 		slog.Error("HOPS couldn't add a name to Other names for HOPS from the page for a name it doesn't know; nothing was added",
 			"component", "settings", "name", o.Name, "error", err)
 		r.endPageSignIn(result.SessionID)
-		o.Problem = fmt.Sprintf(addNameSaveFailed, o.Name)
-		writeUnknownNamePage(w, req, http.StatusInternalServerError, name, links, o)
+		r.backWithProblem(w, req, addNameSaveFailed)
 		return
 	}
 	if !r.hosts.Known(req.Host, req.RemoteAddr) {
@@ -141,8 +200,7 @@ func (a routerNameAdder) add(w http.ResponseWriter, req *http.Request, name stri
 		slog.Error("a name added from the page for a name HOPS doesn't know was saved, but HOPS isn't using it yet",
 			"component", "settings", "name", o.Name)
 		r.endPageSignIn(result.SessionID)
-		o.Form, o.Problem = false, fmt.Sprintf(addNameNotInUse, o.Name, otherNamesPlace, o.Name)
-		writeUnknownNamePage(w, req, http.StatusInternalServerError, name, links, o)
+		r.backWithProblem(w, req, addNameNotInUse)
 		return
 	}
 	r.hosts.forget(o.Name)

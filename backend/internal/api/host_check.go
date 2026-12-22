@@ -232,7 +232,7 @@ func (h *HostCheck) Front(next http.Handler) http.Handler {
 			return
 		}
 		h.turnedAway(name)
-		writeUnknownNameOffering(w, r, name, h.links(r), func() addOffer { return h.offer(r, name) })
+		writeUnknownNameOffering(w, r, name, h.links(r), func() addOffer { return withProblem(w, r, h.offer(r, name)) })
 	})
 }
 
@@ -402,7 +402,7 @@ var unknownNamePage = template.Must(template.New("unknown-name").Parse(`<!doctyp
 <p class="name">{{.Name}}</p>
 <p>Only add this if it's your own name for HOPS, for example your reverse proxy's. If you didn't type this name, or don't know it, close this page.</p>
 {{if .Problem}}<p class="bad" role="alert">{{.Problem}}</p>{{end}}
-<form method="post" action="` + addNamePath + `">
+<form method="post" action="{{$.Action}}">
 <input type="text" name="username" value="` + auth.FreshAdminName + `" autocomplete="username" hidden>
 <label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required>
 <div><button type="submit">Add {{.Name}} and open HOPS</button></div>
@@ -463,7 +463,7 @@ func writeUnknownNamePage(w http.ResponseWriter, r *http.Request, status int, na
 	if r.Method == http.MethodHead {
 		return
 	}
-	if err := unknownNamePage.Execute(w, map[string]any{"Name": name, "Links": links, "Place": otherNamesPlace, "Add": add}); err != nil {
+	if err := unknownNamePage.Execute(w, map[string]any{"Name": name, "Links": links, "Place": otherNamesPlace, "Add": add, "Action": addNameAction(r)}); err != nil {
 		slog.Warn("couldn't write the page for a name HOPS doesn't know", "component", "api", "error", err)
 	}
 }

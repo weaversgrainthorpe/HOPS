@@ -34,6 +34,74 @@ func pagePost(host string, form url.Values) *http.Request {
 	return req
 }
 
+// afterTry is the page the browser shows after a try answered w: it follows the answer to the page's own address,
+// with the cookie it was given.
+func afterTry(t *testing.T, h http.Handler, w *httptest.ResponseRecorder, from string) *httptest.ResponseRecorder {
+	t.Helper()
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != from {
+		t.Fatalf("%d to %q, want 303 to %q: %s", w.Code, w.Header().Get("Location"), from, w.Body.String())
+	}
+	req := asHost("GET", from, proxyName, nil, "", "")
+	c := cookieSet(w, addNameCookie)
+	if c == nil || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("the reason's cookie: %v", w.Result().Cookies())
+	}
+	req.AddCookie(c)
+	page := serve(h, req)
+	if page.Code != http.StatusMisdirectedRequest {
+		t.Fatalf("the page after a try: %d %s", page.Code, page.Body.String())
+	}
+	// Said once: the page takes the reason back.
+	if !slices.ContainsFunc(page.Result().Cookies(), func(c *http.Cookie) bool { return c.Name == addNameCookie && c.MaxAge < 0 }) {
+		t.Errorf("the reason's cookie is kept: %v", page.Result().Cookies())
+	}
+	return page
+}
+
+// Task 5.B1b, S3: a try that adds nothing goes back to the page's own address, whichever page it was, and never to
+// another website; a reload there posts nothing and no longer says it.
+func TestATryThatAddsNothingKeepsThePagesOwnAddress(t *testing.T) {
+	useComputerName(t, testsComputerName)
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	const at = "/lab?tab=media&x=%2F1"
+	body := html.UnescapeString(serve(h, asHost("GET", at, proxyName, nil, "", "")).Body.String())
+	_, rest, _ := strings.Cut(body, `<form method="post" action="`)
+	action, _, ok := strings.Cut(rest, `"`)
+	if !ok || !strings.HasPrefix(action, addNamePath+"?") {
+		t.Fatalf("the form's action: %q in\n%s", action, body)
+	}
+	post := func(action string) *httptest.ResponseRecorder {
+		req := pagePost(proxyName, passwordForm("wrong"))
+		u, err := url.Parse(action)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.URL = u
+		return serve(h, req)
+	}
+	page := afterTry(t, h, post(action), at)
+	if !strings.Contains(html.UnescapeString(page.Body.String()), "That password is wrong") {
+		t.Errorf("the page doesn't say why:\n%s", page.Body.String())
+	}
+	if again := serve(h, asHost("GET", at, proxyName, nil, "", "")); strings.Contains(again.Body.String(), `class="bad"`) {
+		t.Error("a reload says it again")
+	}
+	for _, elsewhere := range []string{"//evil.example/", `/\evil.example`, "https://evil.example/", "/api/config", "/a\r\nX: y", ""} {
+		w := post(addNamePath + "?" + url.Values{addNameFrom: {elsewhere}}.Encode())
+		if w.Header().Get("Location") != "/" {
+			t.Errorf("from %q: sent to %q", elsewhere, w.Header().Get("Location"))
+		}
+	}
+	// A cookie HOPS didn't set says nothing.
+	for _, v := range []string{"99", "-1", "Call this number"} {
+		req := asHost("GET", "/", proxyName, nil, "", "")
+		req.AddCookie(&http.Cookie{Name: addNameCookie, Value: v})
+		if w := serve(h, req); strings.Contains(w.Body.String(), `class="bad"`) {
+			t.Errorf("a made-up cookie %q shows a problem", v)
+		}
+	}
+}
+
 func passwordForm(pw string) url.Values { return url.Values{"password": {pw}} }
 
 // sessionCount is how many sign-ins the test HOPS holds.
@@ -168,7 +236,11 @@ func TestAWrongPasswordOnThePageAddsNothing(t *testing.T) {
 	r, h, db := setupTestRouterInDir(t, t.TempDir())
 	before := sessionCount(t, db)
 	w := serve(h, pagePost(proxyName, passwordForm("wrong")))
-	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `<p class="bad" role="alert">That password is wrong, so you aren&#39;t signed in. Check it and try again.</p>`) {
+	if cookieSet(w, "hops_session") != nil {
+		t.Fatal("a wrong password signed in")
+	}
+	w = afterTry(t, h, w, "/")
+	if !strings.Contains(w.Body.String(), `<p class="bad" role="alert">That password is wrong, so you aren&#39;t signed in. Check it and try again.</p>`) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	if !strings.Contains(w.Body.String(), `action="`+addNamePath+`"`) {
@@ -209,7 +281,8 @@ func TestThePageSharesTheSignInLimit(t *testing.T) {
 		}
 		before := sessionCount(t, db)
 		w := serve(h, pagePost(proxyName, passwordForm(testAdminPassword)))
-		if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), `<p class="bad" role="alert">`+tooMany+`</p>`) {
+		w = afterTry(t, h, w, "/")
+		if !strings.Contains(w.Body.String(), `<p class="bad" role="alert">`+tooMany+`</p>`) {
 			t.Fatalf("%d %s\nwant %q", w.Code, w.Body.String(), tooMany)
 		}
 		if len(r.settings.HostNames()) != 0 || sessionCount(t, db) != before {
@@ -219,12 +292,12 @@ func TestThePageSharesTheSignInLimit(t *testing.T) {
 	t.Run("the page, then sign-in", func(t *testing.T) {
 		_, h, _ := setupTestRouterInDir(t, t.TempDir())
 		for i := 0; i < 20; i++ {
-			if c := serve(h, pagePost(proxyName, passwordForm("wrong"))).Code; c != http.StatusUnauthorized {
-				t.Fatalf("page try %d: %d", i+1, c)
+			if b := afterTry(t, h, serve(h, pagePost(proxyName, passwordForm("wrong"))), "/").Body.String(); !strings.Contains(b, "That password is wrong") {
+				t.Fatalf("page try %d: %s", i+1, b)
 			}
 		}
-		if c := serve(h, pagePost(proxyName, passwordForm("wrong"))).Code; c != http.StatusTooManyRequests {
-			t.Fatalf("the page's own 21st try: %d", c)
+		if b := afterTry(t, h, serve(h, pagePost(proxyName, passwordForm("wrong"))), "/").Body.String(); !strings.Contains(b, "Too many") {
+			t.Fatalf("the page's own 21st try: %s", b)
 		}
 		if w := wrongLogin(h); w.Code != http.StatusTooManyRequests {
 			t.Fatalf("the sign-in after 20 wrong tries on the page: %d %s", w.Code, w.Body.String())
@@ -318,8 +391,12 @@ func TestAFailedSaveOnThePageAddsNothingAndSignsNoOneIn(t *testing.T) {
 	refuseWrites(t, r, "host_names")
 	before := sessionCount(t, db)
 	w := serve(h, pagePost(proxyName, passwordForm(testAdminPassword)))
+	if cookieSet(w, "hops_session") != nil {
+		t.Fatal("a failed save signed in")
+	}
+	w = afterTry(t, h, w, "/")
 	body := html.UnescapeString(w.Body.String())
-	if w.Code != http.StatusInternalServerError || !strings.Contains(body, "<h1>HOPS didn't open</h1>") {
+	if !strings.Contains(body, "<h1>HOPS didn't open</h1>") {
 		t.Fatalf("%d %s", w.Code, body)
 	}
 	if !strings.Contains(body, `<p class="bad" role="alert">Couldn't add `+proxyName+". Nothing was added and you aren't signed in. Try again;") {
@@ -356,7 +433,8 @@ func TestThePagesBodyIsSmall(t *testing.T) {
 	useComputerName(t, testsComputerName)
 	r, h, _ := setupTestRouterInDir(t, t.TempDir())
 	w := serve(h, pagePost(proxyName, passwordForm(strings.Repeat("a", int(addNameBodyCap)))))
-	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "The sign-in details are too long.") {
+	w = afterTry(t, h, w, "/")
+	if !strings.Contains(w.Body.String(), "The sign-in details are too long.") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	if len(r.settings.HostNames()) != 0 {
@@ -415,7 +493,7 @@ func TestTheRefusalPageCantBeFramed(t *testing.T) {
 		}
 	}
 	unframed("the page", serve(h, asHost("GET", "/", proxyName, nil, "", "")))
-	unframed("a wrong password", serve(h, pagePost(proxyName, passwordForm("wrong"))))
+	unframed("a wrong password", afterTry(t, h, serve(h, pagePost(proxyName, passwordForm("wrong"))), "/"))
 	safe := NewHostCheck(func() []string { return nil }, "").Front(http.NotFoundHandler())
 	unframed("safe mode's page", serve(safe, asHost("GET", "/", proxyName, nil, "", "")))
 	// A normal page, by a name HOPS knows, is unchanged.
