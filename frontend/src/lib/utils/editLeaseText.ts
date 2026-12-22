@@ -22,8 +22,13 @@ export function leaseRefusalText(body: Record<string, unknown> | null | undefine
 }
 
 /** The question before Take over editing, from the refusal's own facts. */
-export function takeOverQuestion(e: Pick<EditLeaseError, 'dashboardName' | 'holderLabel' | 'since'>): string {
+export function takeOverQuestion(e: Pick<EditLeaseError, 'dashboardName' | 'holderLabel' | 'since'> & { sameBrowser?: boolean }): string {
 	const name = e.dashboardName || 'This dashboard';
+	// Held under this browser's own sign-in (Task 5.A8b, U7): another tab or window of it, or one closed while editing.
+	if (e.sameBrowser) {
+		const since = e.since ? ` (since ${e.since})` : '';
+		return `"${name}" is being edited in another tab or window of this browser${since}. Take over? Changes not saved there stay there: when that tab saves, it is told the dashboard changed and can keep its changes as a new dashboard.`;
+	}
 	const where = e.holderLabel ? ` (${e.holderLabel}${e.since ? `, since ${e.since}` : ''})` : '';
 	return `"${name}" is being edited in another browser${where}. Take over? Changes not saved there stay there: when that browser saves, it is told the dashboard changed and can keep its changes as a new dashboard.`;
 }

@@ -107,6 +107,7 @@ type revokedLease struct {
 	at          time.Time
 	by          string
 	dashboardID string
+	session     string // the sign-in that took it over (memory only): the same as the reader's is this browser
 }
 
 // revokedFor returns the take-over of token, if it was taken over (pruning
@@ -274,10 +275,19 @@ func leaseTokenOf(req *http.Request) leaseWriter {
 func leaseClock(t time.Time) string { return hopstime.Clock(t) }
 
 // beingEditedText is the refusal, in words. name is "" when HOPS doesn't know it (review 3.6c list r14, R14-5): the
-// dashboard is then "this dashboard", the one the reader is on.
-func beingEditedText(name string, l editLease) string {
+// dashboard is then "this dashboard", the one the reader is on. sameBrowser: the lease is held under the reader's own
+// sign-in, so by another tab or window of this browser, or one closed without letting go (Task 5.A8b, U7: "another
+// browser" sent the owner looking for another computer).
+func beingEditedText(name string, l editLease, sameBrowser bool) string {
+	if sameBrowser {
+		return fmt.Sprintf("%s is being edited in another tab or window of this browser (since %s). Save or discard there first; "+
+			"a tab closed while editing lets go of it within %s.", leaseSubject(name, "This dashboard"), leaseClock(l.since), leaseLetGo)
+	}
 	return fmt.Sprintf("%s is being edited in another browser (%s, since %s). Save or discard there first.", leaseSubject(name, "This dashboard"), l.holder, leaseClock(l.since))
 }
+
+// leaseLetGo is editLeaseRenewWindow in words.
+const leaseLetGo = "2 minutes"
 
 // leaseSubject is a dashboard as a lease refusal names it: its name in double quotes, or unknown when HOPS doesn't
 // know it ("This dashboard", "a dashboard"); never "Untitled" for a name merely unknown, never its id.
@@ -298,8 +308,11 @@ func knownDashboardLabel(d configdoc.Obj) string {
 }
 
 // leaseError is the 409 for a write refused by a live lease.
-func leaseError(id, name, text string, l editLease) *apiError {
+func leaseError(id, name, text string, l editLease, sameBrowser bool) *apiError {
 	e := newAPIError(http.StatusConflict, text)
+	if sameBrowser {
+		e.body["sameBrowser"] = true // the browser's own question says "another tab or window of this browser"
+	}
 	e.body["detail"] = text
 	e.body["editLease"] = true
 	e.body["dashboardId"] = id
@@ -310,15 +323,20 @@ func leaseError(id, name, text string, l editLease) *apiError {
 	return e
 }
 
-// takenOverText is what an edit whose lease was taken over is told.
-func takenOverText(name string, rv revokedLease) string {
+// takenOverText is what an edit whose lease was taken over is told; sameBrowser: by another tab or window of this
+// browser.
+func takenOverText(name string, rv revokedLease, sameBrowser bool) string {
+	if sameBrowser {
+		return fmt.Sprintf("Editing %s was taken over in another tab or window of this browser (at %s). Your changes here were not saved there.", leaseSubject(name, "this dashboard"), leaseClock(rv.at))
+	}
 	return fmt.Sprintf("Editing %s was taken over in another browser (%s, at %s). Your changes here were not saved there.", leaseSubject(name, "this dashboard"), rv.by, leaseClock(rv.at))
 }
 
 // takenOverError is the 409 for a renewal or write under a token taken over.
-func takenOverError(id, name string, rv revokedLease) *apiError {
-	text := takenOverText(name, rv)
-	e := leaseError(id, name, text, editLease{holder: rv.by, since: rv.at})
+func takenOverError(id, name string, rv revokedLease, reader string) *apiError {
+	same := rv.session != "" && rv.session == reader
+	text := takenOverText(name, rv, same)
+	e := leaseError(id, name, text, editLease{holder: rv.by, since: rv.at}, same)
 	e.body["takenOver"] = true
 	return e
 }
@@ -335,14 +353,14 @@ func (r *Router) editLeaseRefusal(id string, d configdoc.Obj, w leaseWriter) *ap
 	// that edit is told, and keeps its changes (save as a new dashboard).
 	if rv, ok := r.leases.revokedFor(w.token); ok && rv.dashboardID == id {
 		// Never its id (review 3.6c list r13, R13-11), never "Untitled" for a name HOPS doesn't know (r14, R14-5).
-		return takenOverError(id, knownDashboardLabel(d), rv)
+		return takenOverError(id, knownDashboardLabel(d), rv, w.session)
 	}
 	l := r.leases.liveOther(id, w)
 	if l == nil {
 		return nil
 	}
 	name := knownDashboardLabel(d)
-	return leaseError(id, name, beingEditedText(name, *l), *l)
+	return leaseError(id, name, beingEditedText(name, *l, false), *l, false) // liveOther: another sign-in
 }
 
 // anyEditLeaseRefusal is the 409 for a write that replaces every dashboard
@@ -382,7 +400,7 @@ func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 			text = strings.Replace(text, "and so is", "and so are", 1)
 		}
 	}
-	e := leaseError(first, name, lead+text, l)
+	e := leaseError(first, name, lead+text, l, false) // allLive: other sign-ins only
 	e.body["others"] = len(ids) - 1
 	return e
 }
@@ -466,7 +484,7 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 	s := r.leases
 	name := dashboardLabel(d)
 	if rv, ok := s.revokedFor(body.Token); ok {
-		writeAPIError(w, takenOverError(id, name, rv))
+		writeAPIError(w, takenOverError(id, name, rv, extractSessionID(req)))
 		return
 	}
 	s.mu.Lock()
@@ -477,10 +495,11 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 		if !body.TakeOver {
 			held := *cur
 			s.mu.Unlock()
-			writeAPIError(w, leaseError(id, name, beingEditedText(name, held), held))
+			same := held.session != "" && held.session == extractSessionID(req)
+			writeAPIError(w, leaseError(id, name, beingEditedText(name, held, same), held, same))
 			return
 		}
-		s.revoked[cur.token] = revokedLease{at: now, by: label, dashboardID: id}
+		s.revoked[cur.token] = revokedLease{at: now, by: label, dashboardID: id, session: extractSessionID(req)}
 		delete(s.m, id)
 		cur = nil
 		tookOver = true

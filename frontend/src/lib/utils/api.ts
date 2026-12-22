@@ -116,7 +116,9 @@ export class EditLeaseError extends Error {
   since: string;
   /** This browser's own edit was taken over by another browser (the words say so). */
   takenOver: boolean;
-  constructor(message: string, dashboardId = '', dashboardName = '', holderLabel = '', since = '', takenOver = false) {
+  /** The lease is held under this browser's own sign-in: another tab or window of it, or one closed without letting go. */
+  sameBrowser: boolean;
+  constructor(message: string, dashboardId = '', dashboardName = '', holderLabel = '', since = '', takenOver = false, sameBrowser = false) {
     super(message);
     this.name = 'EditLeaseError';
     this.dashboardId = dashboardId;
@@ -124,6 +126,7 @@ export class EditLeaseError extends Error {
     this.holderLabel = holderLabel;
     this.since = since;
     this.takenOver = takenOver;
+    this.sameBrowser = sameBrowser;
   }
 }
 
@@ -135,7 +138,8 @@ function editLeaseErrorOf(body: Record<string, unknown>, fallback = ''): EditLea
     String(body.dashboardName ?? ''),
     String(body.holderLabel ?? ''),
     localClock(body.since),
-    body.takenOver === true
+    body.takenOver === true,
+    body.sameBrowser === true
   );
 }
 

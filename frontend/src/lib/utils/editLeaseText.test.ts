@@ -1,6 +1,6 @@
 import { READ_FORMAT } from '$lib/generated/wire';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { leaseRefusalText } from './editLeaseText';
+import { leaseRefusalText, takeOverQuestion } from './editLeaseText';
 import {
 	EditLeaseError, saveDashboard, deleteDashboard, addResults, transferNodes, undoTransfer,
 	restoreBackup, resetConfig, importConfig, EDIT_LEASE_HEADER
@@ -93,5 +93,23 @@ describe('a 409 edit-lease refusal from each write path', () => {
 		expect(headers).toEqual(['tok', 'tok', undefined]);
 		// A save says which form it is in (the wire's format number, since the data rework's phase 3.2a).
 		expect(JSON.parse(String(calls[0].init.body)).format).toBe(READ_FORMAT);
+	});
+});
+
+// Task 5.A8b, U7: a lease held under this browser's own sign-in is another tab or window of it, never "another browser".
+describe('takeOverQuestion', () => {
+	it('names another browser by its label, and another tab of this browser as that', () => {
+		expect(takeOverQuestion({ dashboardName: 'My Lab', holderLabel: 'Chrome on Linux', since: '03:30' })).toBe(
+			'"My Lab" is being edited in another browser (Chrome on Linux, since 03:30). Take over? Changes not saved there stay there: when that browser saves, it is told the dashboard changed and can keep its changes as a new dashboard.'
+		);
+		const q = takeOverQuestion({ dashboardName: 'My Lab', holderLabel: 'Chrome on Linux', since: '03:30', sameBrowser: true });
+		expect(q).toBe(
+			'"My Lab" is being edited in another tab or window of this browser (since 03:30). Take over? Changes not saved there stay there: when that tab saves, it is told the dashboard changed and can keep its changes as a new dashboard.'
+		);
+		expect(q).not.toMatch(/another browser/);
+	});
+	it('carries the server\'s sameBrowser into the refusal', async () => {
+		const e = new EditLeaseError('x', 'd1', 'My Lab', 'Chrome on Linux', '03:30', false, true);
+		expect(e.sameBrowser).toBe(true);
 	});
 });

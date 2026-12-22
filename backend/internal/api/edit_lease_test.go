@@ -511,3 +511,26 @@ func TestEditLease_PasswordChangeKeepsOnlyTheCallersLeases(t *testing.T) {
 		t.Fatalf("the caller's lease was dropped or not moved to its new sign-in: %+v", l)
 	}
 }
+
+// Task 5.A8b, U7: a lease held under the reader's own sign-in is another tab or window of this browser (or one closed
+// without letting go): said so, never "another browser"; a take-over from there says the same.
+func TestEditLease_AnotherTabOfThisBrowser(t *testing.T) {
+	_, _, a, _, _ := leaseSetupTables(t)
+	take(t, a, "d1", true)
+	tab := &apiClient{t: t, h: a.h, token: a.token, csrf: a.csrf}
+	code, resp := take(t, tab, "d1", true)
+	want := "\"First\" is being edited in another tab or window of this browser (since 10:42). Save or discard there first; " +
+		"a tab closed while editing lets go of it within 2 minutes."
+	if code != http.StatusConflict || resp["error"] != want || resp["sameBrowser"] != true || resp["editLease"] != true {
+		t.Fatalf("another tab's take: %d %v", code, resp)
+	}
+	code, resp = tab.do("POST", "/api/dashboards/d1/edit-lease", map[string]interface{}{"token": "", "takeOver": true})
+	if code != 200 || resp["takenOver"] != true {
+		t.Fatalf("take over from another tab: %d %v", code, resp)
+	}
+	code, resp = take(t, a, "d1", false)
+	if code != 409 || resp["error"] != "Editing \"First\" was taken over in another tab or window of this browser (at 10:42). Your changes here were not saved there." ||
+		resp["sameBrowser"] != true {
+		t.Fatalf("the first tab's renewal: %d %v", code, resp)
+	}
+}
