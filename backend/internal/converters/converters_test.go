@@ -64,7 +64,7 @@ func TestDetectFormatProblems(t *testing.T) {
 		{"unknown yaml", []byte("hello: world\n"), ProblemNotDashboard, []string{"isn't a dashboard file HOPS knows", "services", "sections", "title and url", `"hello"`}},
 		{"other list", []byte(`[{"name":"x"}]`), ProblemNotDashboard, []string{"This file is a list, but not of Heimdall's apps."}},
 		{"other list of two", []byte(`[{"name":"x"},{"name":"y"}]`), ProblemNotDashboard, []string{"This file is a list, but not of Heimdall's apps."}},
-		{"scalar", []byte("42"), ProblemNotDashboard, []string{"a single value"}},
+		{"scalar", []byte("42"), ProblemNotDashboard, []string{"it holds only a number, not a dashboard file"}},
 		{"empty map", []byte("{}"), ProblemEmpty, []string{"empty"}},
 		{"empty list", []byte("[]"), ProblemEmpty, []string{"empty list"}},
 		{"only comments", []byte("# nothing\n"), ProblemEmpty, []string{"empty"}},

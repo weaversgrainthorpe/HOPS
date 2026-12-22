@@ -103,15 +103,29 @@ func formatProblem(data []byte) *FormatError {
 		for i, k := range keys {
 			keys[i] = fmt.Sprintf("%q", snippet(k))
 		}
-		return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for %s. This file's top level has %s.",
-			lookedFor, noteListAsIs(keys))}
+		// What the file has, in the reader's words (Task 5.A8c, U9: never "top level").
+		has := noteListAsIs(keys)
+		if len(keys) > 1 && len(keys) <= noteListMax {
+			has = strings.Join(keys[:len(keys)-1], ", ") + " and " + keys[len(keys)-1]
+		}
+		return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for %s. This file has %s instead.",
+			lookedFor, has)}
 	case []any:
 		if len(x) == 0 {
 			return &FormatError{ProblemEmpty, "HOPS read the file, but it is an empty list: there is nothing in it to import."}
 		}
 		return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for %s. This file is a list, but not of Heimdall's apps.", lookedFor)}
 	}
-	return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows: it holds a single value. It looked for %s.", lookedFor)}
+	// One value alone, said as what the file looks like (Task 5.A8c, U9: never "a single value"): a shopping list
+	// reads as plain text.
+	looks := "it looks like plain text"
+	switch v.(type) {
+	case int, int64, uint64, float64:
+		looks = "it holds only a number"
+	case bool:
+		looks = "it holds only a yes or no"
+	}
+	return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but %s, not a dashboard file HOPS knows. It looked for %s.", looks, lookedFor)}
 }
 
 // yamlKinds names a YAML value's kind (yaml.v3's tag) as the admin sees it in the file.
