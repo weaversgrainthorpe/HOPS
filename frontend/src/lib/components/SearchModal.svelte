@@ -4,6 +4,8 @@
   import { onMount, tick } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import { nothingMatches, clearLabel } from '$lib/utils/noMatch';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
   import { visibleLayoutDoc as layoutDoc } from '$lib/stores/viewerVisible';
@@ -138,6 +140,17 @@
   let counting = $derived(query.trim() !== '');
   let allCount = $derived(ranked.counts.tab + ranked.counts.folder + ranked.counts.tile);
   let noMatch = $derived(noMatchParts(kinds, ranked.counts));
+  /** No results (Task 5.A8c, S4): the shared "Nothing matches …" with Clear search, or Clear filters when a type
+   *  chip is off (it turns every type back on as well). What matches under the types that are off is said after. */
+  let typesChosen = $derived(allOn(kinds) ? [] : [noMatch.what]);
+  let noMatchText = $derived.by(() => {
+    const h = noMatch.hidden;
+    return nothingMatches(query, typesChosen) + (h ? ` ${h.charAt(0).toUpperCase()}${h.slice(1)}.` : '');
+  });
+  function clearNoMatch() {
+    query = '';
+    if (!allOn(kinds)) setKinds(allKinds());
+  }
 
   // Clamp the selection cursor whenever the result set shrinks.
   $effect(() => {
@@ -260,7 +273,7 @@
     </div>
     <div class="search-input-row">
       <Icon icon="mdi:magnify" width="20" />
-      <span id="search-input-desc" class="sr-only">({scoped ? 'search tiles, folders and tabs on this dashboard by name, URL, or description' : partial ? `search tiles, folders and tabs on ${loadedNames || 'the loaded dashboards'} by name, URL, or description` : 'search tiles, folders and tabs on all dashboards by name, URL, or description'}{allOn(kinds) ? '' : `; ${kindFilterNote(kinds)}`})</span>
+      <span id="search-input-desc" class="sr-only">({scoped ? 'search tiles, folders and tabs on this dashboard by name, address or description' : partial ? `search tiles, folders and tabs on ${loadedNames || 'the loaded dashboards'} by name, address or description` : 'search tiles, folders and tabs on all dashboards by name, address or description'}{allOn(kinds) ? '' : `; ${kindFilterNote(kinds)}`})</span>
       <input
         bind:this={inputEl}
         bind:value={query}
@@ -306,7 +319,9 @@
         Start typing to search {scoped ? 'this dashboard' : partial ? loadedNames : 'across all dashboards'}. Click a result (or <kbd>Shift</kbd>+<kbd>Enter</kbd>) to show where it is on its dashboard. <kbd>↑</kbd><kbd>↓</kbd> to move, <kbd>Enter</kbd> to open it. <kbd>Esc</kbd> to close.
       </div>
     {:else if results.length === 0}
-      <div class="search-no-results">No {noMatch.what} {#if partial}on {loadedNames} {/if}match <code>{query}</code>{#if noMatch.hidden}{` — ${noMatch.hidden}.`}{/if}</div>
+      <div class="search-no-match">
+        <EmptyState text={noMatchText} clear={{ label: clearLabel(typesChosen), onclick: clearNoMatch, focus: () => inputEl }} />
+      </div>
     {:else}
       {#if partial}
         <div class="search-partial-note">Showing matches from {loadedNames} only.</div>
@@ -516,8 +531,8 @@
     margin: 0;
   }
 
-  .search-no-results code {
-    color: var(--text-primary);
+  .search-no-match {
+    padding: 0.75rem 1.1rem;
   }
 
   .search-capped {

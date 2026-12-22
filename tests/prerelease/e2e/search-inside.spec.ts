@@ -157,7 +157,7 @@ test.describe('search scope switch', () => {
     // 1. This dashboard (the default): no results, and the title says so while the text is typed.
     await expect(thisBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(dialog.getByRole('heading', { name: 'Search this dashboard' })).toBeVisible();
-    await expect(dialog.getByText(/No tabs, folders or tiles match/)).toBeVisible();
+    await expect(dialog.getByText(`Nothing matches "fartile${p}".`)).toBeVisible();
     await expect(page.getByRole('button', { name: new RegExp(`Fartile${p}`) })).toHaveCount(0);
 
     // 2. All dashboards: found, named with its dashboard; the text and the focus stay in the box.
@@ -262,7 +262,7 @@ test.describe('search finds tabs, and type filter chips', () => {
 
     // A query only a tab matches: says so, and names the chip that is off.
     await input.fill(`first${p}`);
-    await expect(dialog.locator('.search-no-results')).toHaveText(`No tiles match first${p} — 1 tab matches (Tabs is off).`);
+    await expect(dialog.locator('.search-no-match p')).toHaveText(`Nothing matches "first${p}" in tiles. 1 tab matches (Tabs is off).`);
 
     // Remembered after a reload.
     await page.keyboard.press('Escape');

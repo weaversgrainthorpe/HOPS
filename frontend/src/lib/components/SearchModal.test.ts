@@ -416,7 +416,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
     await tick();
     await type('other');
     expect(screen.getByRole('status')).toHaveTextContent(/Loading this dashboard/);
-    expect(screen.queryByText(/No tabs, folders or tiles match/)).toBeNull();
+    expect(screen.queryByText(/Nothing matches/)).toBeNull();
   });
 });
 
@@ -449,7 +449,7 @@ describe('SearchModal title and scope switch', () => {
     await type('deep');
     expect(screen.getByRole('heading', { name: 'Search this dashboard' })).toBeVisible();
     expect(input()).toHaveAccessibleName(expect.stringContaining('Search this dashboard'));
-    expect(input()).toHaveAccessibleName(expect.stringMatching(/name, URL, or description/));
+    expect(input()).toHaveAccessibleName(expect.stringMatching(/name, address or description/));
   });
 
   it('the switch shows only when opened on a dashboard', async () => {
@@ -508,7 +508,9 @@ describe('SearchModal title and scope switch', () => {
     render(SearchModal, { onClose: () => {} });
     await tick();
     await type('other dash');
-    expect(screen.getByText(/No tabs, folders or tiles match/)).toBeInTheDocument();
+    expect(screen.getByText('Nothing matches "other dash".')).toBeInTheDocument();
+    // The shared no-match look (S4): Clear search empties the box.
+    expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument();
     allBtn().focus();
     await fireEvent.click(allBtn());
     await tick();
@@ -721,9 +723,14 @@ describe('SearchModal title and scope switch', () => {
       render(SearchModal, { onClose: () => {} });
       await tick();
       await type('second');
-      expect(document.querySelector('.search-no-results')).toHaveTextContent('No tiles match second — 1 tab matches (Tabs is off).');
+      expect(document.querySelector('.search-no-match p')).toHaveTextContent('Nothing matches "second" in tiles. 1 tab matches (Tabs is off).');
       await type('nothing at all');
-      expect(document.querySelector('.search-no-results')).toHaveTextContent(/^No tiles match nothing at all$/);
+      expect(document.querySelector('.search-no-match p')).toHaveTextContent(/^Nothing matches "nothing at all" in tiles\.$/);
+      // A type is off: Clear filters empties the box and turns every type back on.
+      await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      await tick();
+      expect(input()).toHaveValue('');
+      expect(JSON.parse(localStorage.getItem('hops_search_types') ?? '[]')).toEqual(['tab', 'folder', 'tile']);
     });
 
     it('over 999 matches: every chip shows its count in the one number style, not just All', async () => {
