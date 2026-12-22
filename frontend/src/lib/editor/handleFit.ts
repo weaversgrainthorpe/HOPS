@@ -67,7 +67,7 @@ export function tickInset(widthPx: number, heightPx: number, radiusPx = 0): numb
 }
 
 /**
- * The smallest a tick box is drawn: the edit handle's smallest (HANDLE_TINY_PX). Only a Small or Small+ item's, and
+ * The smallest a tick box is drawn: the edit handle's smallest (HANDLE_TINY_PX). Only a Small, Small+ or Medium item's, and
  * only where a 24 px one would cover its text (tickBadgeSpot).
  */
 export const TICK_BADGE_MIN_PX = HANDLE_TINY_PX;
@@ -93,25 +93,26 @@ export type TickText = { left: number; top: number; right: number; bottom: numbe
  * the tile moves or shrinks for it, in view or edit mode. It stays wholly inside the tile, left of the tile's own edit
  * handle where the two would meet, and off the tile's centre, so a click or tap in the middle still reaches the tile
  * (left of the centre, else below it; an item too small for either, under about 50 px, can't keep it free). A tile with
- * no icon (No icon: its text centred) and a note keep the corner.
+ * no icon (No icon: its text centred) and a note keep the corner. A note's tick box may lie over its heading: the owner's
+ * ruling (2026-12-22, "yes to all three").
  *
  * A tile or minimised folder also passes `text`, each line of its text as drawn (Task 5.B1b, R9 firm). Where the
  * badge would cover any of it, it goes to the first of these that covers none: over the icon's corner, the item's
- * top-left corner, its bottom-left corner. On a Small or Small+ item (`small`: by size class, as the status dot's
- * smaller badge is) where none has room for 24 px, it is drawn smaller, the largest that has (down to
+ * top-left corner, its bottom-left corner. On a Small, Small+ or Medium item (`mayShrink`: by size class;
+ * Medium: owner, 2026-12-22, "yes to all three") where none has room for 24 px, it is drawn smaller, the largest that has (down to
  * TICK_BADGE_MIN_PX), at the first of those places; its click target stays 24 px (tickTargetSpot). Where nothing has
  * room even then, it keeps the spot above at 24 px.
  */
 export function tickBadgeSpot(
   widthPx: number, heightPx: number, radiusPx = 0, moveX = 0, moveY = 0, icon: { leftPx: number; topPx: number } | null = null,
-  text: readonly TickText[] = [], small = false
+  text: readonly TickText[] = [], mayShrink = false
 ): { leftPx: number; topPx: number; sizePx: number } {
   const c = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
   const i = tickInset(widthPx, heightPx, radiusPx);
   const first = (icon ? tickOverIcon(widthPx, heightPx, i, icon, TICK_BADGE_PX) : null) ?? { leftPx: i, topPx: i };
   let at = { ...first, sizePx: TICK_BADGE_PX };
   if (text.length && covers(first, TICK_BADGE_PX, text)) {
-    const clear = tickClearOfText(widthPx, heightPx, i, icon, text, small ? TICK_BADGE_MIN_PX : TICK_BADGE_PX);
+    const clear = tickClearOfText(widthPx, heightPx, i, icon, text, mayShrink ? TICK_BADGE_MIN_PX : TICK_BADGE_PX);
     if (clear) at = clear;
   }
   return { leftPx: at.leftPx + c(moveX), topPx: at.topPx + c(moveY), sizePx: at.sizePx };
@@ -150,7 +151,7 @@ function onCentre(w: number, h: number, at: { leftPx: number; topPx: number }, s
 }
 
 /**
- * tickBadgeSpot's place over an icon's corner for a badge of side `s` (24 px but on a Small or Small+ item clear of
+ * tickBadgeSpot's place over an icon's corner for a badge of side `s` (24 px but on a Small, Small+ or Medium item clear of
  * its text), or null when the item or the icon isn't measured (no layout yet).
  */
 function tickOverIcon(w: number, h: number, inset: number, icon: { leftPx: number; topPx: number }, s: number): { leftPx: number; topPx: number } | null {

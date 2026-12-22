@@ -12,13 +12,14 @@ export function tickInsetPx(w: number, h: number): number {
  * handleFit.tickBadgeSpot for the e2e specs, with a tile's icon (Task 5.A8c, W7) and its text (Task 5.B1b, R9): where
  * the tick box lies from its item's outer top-left (px), and the size it is drawn. `icon` is the item's icon box's
  * top-left from there (null: no icon, the corner); `handle` the item's own edit handle's left edge and bottom from
- * there; `text` each line of its text as drawn, from there (tickTextPx); `small` a Small or Small+ item (by size class).
+ * there; `text` each line of its text as drawn, from there (tickTextPx); `mayShrink` a Small, Small+ or
+ * Medium item (by size class).
  * Self-contained, as tickInsetPx (its body is repeated inside), so a spec can pass its source into page.evaluate.
  * frontend/src/lib/editor/tickSpotPx.test.ts pins it to handleFit's.
  */
 export function tickSpotPx(
   w: number, h: number, icon: { left: number; top: number } | null, handle: { left: number; bottom: number },
-  text: readonly { left: number; top: number; right: number; bottom: number }[] = [], small = false
+  text: readonly { left: number; top: number; right: number; bottom: number }[] = [], mayShrink = false
 ): { left: number; top: number; size: number } {
   const i = !(Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0)
     ? 4
@@ -43,7 +44,7 @@ export function tickSpotPx(
     text.some((q) => Math.min(p.left + s, q.right) - Math.max(p.left, q.left) > 0 && Math.min(p.top + s, q.bottom) - Math.max(p.top, q.top) > 0);
   const first = (icon ? over(icon, 24) : null) ?? { left: i, top: i };
   if (text.length && covers(first, 24) && w > 0 && h > 0) {
-    for (let s = 24; s >= (small ? 12 : 24); s--) {
+    for (let s = 24; s >= (mayShrink ? 12 : 24); s--) {
       for (const p of [icon ? over(icon, s) : null, over({ left: i, top: i }, s), over({ left: i, top: h }, s)]) {
         if (p && !covers(p, s) && !onCentre(p, s)) return { left: p.left, top: p.top, size: s };
       }

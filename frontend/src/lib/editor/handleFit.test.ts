@@ -181,8 +181,8 @@ describe('the edit handle and the tick box', () => {
 });
 
 // Task 5.B1b part 0 (controller, 2026-12-22: R9 is firm): a tile's tick box never covers its text. Where the 24 px badge
-// would, it goes where it covers none (over the icon's corner, the top-left corner, the bottom-left corner); on a Small
-// or Small+ item with no room for 24 px it is drawn smaller (down to 12 px, the edit handle's smallest), and its click
+// would, it goes where it covers none (over the icon's corner, the top-left corner, the bottom-left corner); on a Small,
+// Small+ or Medium item with no room for 24 px it is drawn smaller (down to 12 px, the edit handle's smallest), and its click
 // target stays 24 px inside the item. The boxes below are those measured on HOPS's pages (tick-covers-no-text.spec.ts).
 describe('the tick box covers no text (R9)', () => {
   const line = (left: number, top: number, right: number, bottom: number): TickText => ({ left, top, right, bottom });
@@ -234,9 +234,18 @@ describe('the tick box covers no text (R9)', () => {
     expect(s.sizePx).toBe(24);
     expect(under(s, text)).toEqual([]);
     expect([s.leftPx, s.topPx]).toEqual([4, 118.1 - TICK_INSET_MIN_PX - 24]);
-    // No 24 px place free of its text, and not Small: it is never drawn smaller, and keeps the corner.
+    // No 24 px place free of its text, and above Medium: it is never drawn smaller, and keeps the corner.
     const full = [line(5, 5, 74, 74)];
     expect(tickBadgeSpot(78.7, 78.7, 0, 0, 0, null, full, false)).toEqual(tickBadgeSpot(78.7, 78.7));
+  });
+
+  // Owner, 2026-12-22 ("yes to all three"): Medium by the same rule. Measured at 1024 px.
+  it('a text-only Medium tile (1024 px: 79 px, "Pi-hole admin"): smaller, in its bottom-left corner, under its last line', () => {
+    const text = [line(11, 19, 67, 38), line(18, 40, 60, 59)];
+    const s = tickBadgeSpot(78.7, 78.7, 0, 0, 0, null, text, true);
+    expect(under(s, text)).toEqual([]);
+    expect([s.leftPx, s.sizePx]).toEqual([3, 18]); // (the top-left corner holds only 16 px)
+    expect(s.topPx).toBeCloseTo(59.7, 1);
   });
 
   it('a Small item with text everywhere keeps its 24 px spot (no place clear of text, even at 12 px)', () => {

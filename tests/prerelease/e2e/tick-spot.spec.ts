@@ -10,7 +10,7 @@ import { tickInsetPx, tickSpotPx, tickTextPx } from '../tickInset';
 // mirrored, 2–4 px, 1 px on a 50 px item). Task 5.A8c (W7, owner 2026-12-22: "a"): a tile with an icon, and a
 // minimised folder, has it over its icon's top-left corner instead, so it covers no text (tickSpotPx; its own spec is
 // tick-covers-no-text.spec.ts). Task 5.B1b (R9 firm): where that would still cover its text, it goes where it covers
-// none, drawn smaller on a Small or Small+ item with no room for 24 px (its click target stays 24 px). Checked here, on
+// none, drawn smaller on a Small, Small+ or Medium item with no room for 24 px (its click target stays 24 px). Checked here, on
 // tiles that touch (the grid has no gap), at the tab's top-left cell and inside folders:
 // - the same spot from every item's corner, unless a neighbour's resize grip or the badge of the folder it is in lies
 //   there (then moved further in just enough);
@@ -143,7 +143,7 @@ for (const { width, theme } of RUNS) {
     const m = await page.evaluate(({ INSET_SRC, SPOT_SRC, TEXT_SRC }) => {
       const inset = new Function(`return ${INSET_SRC}`)() as (w: number, h: number) => number;
       type Line = { left: number; top: number; right: number; bottom: number };
-      type Spot = (w: number, h: number, icon: { left: number; top: number } | null, handle: { left: number; bottom: number }, text: Line[], small: boolean) => { left: number; top: number; size: number };
+      type Spot = (w: number, h: number, icon: { left: number; top: number } | null, handle: { left: number; bottom: number }, text: Line[], mayShrink: boolean) => { left: number; top: number; size: number };
       const spotOf = new Function(`return ${SPOT_SRC}`)() as Spot;
       const textOf = new Function(`return ${TEXT_SRC}`)() as (h: HTMLElement) => Line[];
       const outside: string[] = [];
@@ -177,10 +177,10 @@ for (const { width, theme } of RUNS) {
         const ic = face?.querySelector('.tc-icon');
         const ib = ic && ic.closest('[data-node-id]') === h ? ic.getBoundingClientRect() : null;
         const eh = h.querySelector(':scope > [data-edit-handle]')?.getBoundingClientRect();
-        // Its text, and its size class (a Small or Small+ item's badge may be drawn smaller, clear of its text).
+        // Its text, and its size class (a Small, Small+ or Medium item's badge may be drawn smaller, clear of its text).
         const tc = face?.querySelector('.tc');
-        const small = !!tc && tc.closest('[data-node-id]') === h && (tc.classList.contains('small') || tc.classList.contains('smallplus'));
-        const want = spotOf(W, H, ib ? { left: ib.left - hr.left, top: ib.top - hr.top } : null, eh ? { left: eh.left - hr.left, bottom: eh.bottom - hr.top } : { left: W, bottom: 0 }, textOf(h as HTMLElement), small);
+        const mayShrink = !!tc && tc.closest('[data-node-id]') === h && (tc.classList.contains('small') || tc.classList.contains('smallplus') || tc.classList.contains('medium'));
+        const want = spotOf(W, H, ib ? { left: ib.left - hr.left, top: ib.top - hr.top } : null, eh ? { left: eh.left - hr.left, bottom: eh.bottom - hr.top } : { left: W, bottom: 0 }, textOf(h as HTMLElement), mayShrink);
         // Its size: 24 px, unless the rule draws it smaller.
         if (Math.abs(r.width - want.size) > 0.5 || Math.abs(r.height - want.size) > 0.5) spots.push(`${id}: ${r.width}x${r.height}, not ${want.size} px`);
         const dx = r.left - hr.left, dy = r.top - hr.top;

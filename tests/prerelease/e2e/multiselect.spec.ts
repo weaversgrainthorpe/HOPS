@@ -628,7 +628,7 @@ test.describe('multi-select on a 720 x 844 touch screen (the narrowest that edit
 // 24 px badge INSIDE its item, never in a folder's bar; it never meets its item's edit handle. An open folder's is in
 // its top-left corner, the edit handle's inset mirrored (handleFit tickInset); a tile's and a minimised folder's lies
 // over its icon's top-left corner, so it covers no text (Task 5.A8c, W7, owner 2026-12-22: "a"; tickSpotPx), and
-// where that would still cover text, where it covers none, smaller on a Small item with no room (Task 5.B1b).
+// where that would still cover text, where it covers none, smaller on a Small or Medium item with no room (Task 5.B1b).
 test.describe('every tick box: the same badge inside its item\'s corner', () => {
   test('Small, Medium and Large tiles, minimised folders and an open folder: the same spot and size', async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -672,14 +672,14 @@ test.describe('every tick box: the same badge inside its item\'s corner', () => 
       if (k === 'f') expect(icon, 'an open folder has no icon box of its own').toBeNull();
       else expect(icon, `${k}: an icon box`).not.toBeNull();
       // Its text lines and size class (TickBox's measure).
-      const { text, small } = await node(page, f.id(k)).evaluate((h, src) => {
+      const { text, mayShrink } = await node(page, f.id(k)).evaluate((h, src) => {
         const tc = h.querySelector(':scope > [data-item-face] .tc, :scope > * > [data-item-face] .tc');
-        const small = !!tc && tc.closest('[data-node-id]') === h && (tc.classList.contains('small') || tc.classList.contains('smallplus'));
-        return { text: (new Function(`return ${src}`)() as typeof tickTextPx)(h as HTMLElement), small };
+        const mayShrink = !!tc && tc.closest('[data-node-id]') === h && (tc.classList.contains('small') || tc.classList.contains('smallplus') || tc.classList.contains('medium'));
+        return { text: (new Function(`return ${src}`)() as typeof tickTextPx)(h as HTMLElement), mayShrink };
       }, tickTextPx.toString());
-      const want = tickSpotPx(hb.width, hb.height, icon, { left: eb.x - hb.x, bottom: eb.y + eb.height - hb.y }, text, small);
+      const want = tickSpotPx(hb.width, hb.height, icon, { left: eb.x - hb.x, bottom: eb.y + eb.height - hb.y }, text, mayShrink);
       expect([tb.width, tb.height], `${k}: ${want.size} x ${want.size}`).toEqual([want.size, want.size]);
-      if (k !== 's' && k !== 'ms') expect(want.size, `${k}: only a Small item's is drawn smaller`).toBe(24);
+      if (k !== 's' && k !== 'ms') expect(want.size, `${k}: with room for 24 px, it isn't drawn smaller`).toBe(24);
       expect(Math.abs(tb.x - hb.x - want.left), `${k}: ${want.left} px in from its item's left (${tb.x - hb.x})`).toBeLessThanOrEqual(0.6);
       expect(Math.abs(tb.y - hb.y - want.top), `${k}: ${want.top} px in from its item's top (${tb.y - hb.y})`).toBeLessThanOrEqual(0.6);
       const apart = tb.x + tb.width <= eb.x + 0.5 || eb.x + eb.width <= tb.x + 0.5 || tb.y + tb.height <= eb.y + 0.5 || eb.y + eb.height <= tb.y + 0.5;

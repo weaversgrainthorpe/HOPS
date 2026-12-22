@@ -939,8 +939,8 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
 });
 
 // Task 40 re-review N2 and N4, coordinator ruling 2026-11-19 (R1), and Task 120 (the corner badge): every tick box on
-// the tab (folders' on a tab and open in place, tab-shaped or not, and tiles') is a whole 24 x 24 px badge, never
-// clipped nor covered (it is what lies at its centre and 8 px round it), no two touch, and none lies over an edit
+// the tab (folders' on a tab and open in place, tab-shaped or not, and tiles') is a whole 24 x 24 px badge (smaller only
+// on a Small, Small+ or Medium item, clear of its text), never clipped nor covered (it is what lies at its centre and a third of its size round it), no two touch, and none lies over an edit
 // handle. Measured on the Showcase Grid tab, its nested folders opened in place, down to the smallest cells (16, 20 and
 // 24 px: one-cell chrome).
 const TICK_SWEEP: { width: number; cell?: number }[] = [{ width: 1920 }, { width: 1280 }, { width: 1229, cell: 24 }, { width: 1037, cell: 20 }, { width: 900, cell: 16 }];
@@ -985,9 +985,13 @@ test.describe('every tick box: a whole 24 px badge, never clipped or covered, to
           // Items on a folder page not shown are not drawn.
           .filter((b) => b.e.getClientRects().length > 0 && b.r.width > 0);
         for (const b of boxes) {
-          if (Math.abs(b.r.width - 24) > 0.5 || Math.abs(b.r.height - 24) > 0.5) bad.push(`${b.id}: ${b.r.width.toFixed(1)} x ${b.r.height.toFixed(1)}`);
-          const cx = b.r.left + 12, cy = b.r.top + 12;
-          for (const [x, y] of [[cx, cy], [cx - 8, cy], [cx + 8, cy], [cx, cy - 8], [cx, cy + 8]]) {
+          // 24 px, but on a tile or minimised folder drawn Small, Small+ or Medium, where it may be drawn smaller, down
+          // to 12 px, clear of its text (Task 5.B1b; Medium: owner, 2026-12-22; where and when: tick-covers-no-text.spec).
+          const tc = b.e.parentElement!.querySelector('.tc');
+          const mayShrink = !!tc && tc.closest('[data-node-id]') === b.e.parentElement && ['small', 'smallplus', 'medium'].some((c) => tc.classList.contains(c));
+          if (Math.abs(b.r.width - b.r.height) > 0.5 || b.r.width > 24.5 || b.r.width < (mayShrink ? 11.5 : 23.5)) bad.push(`${b.id}: ${b.r.width.toFixed(1)} x ${b.r.height.toFixed(1)}`);
+          const cx = b.r.left + b.r.width / 2, cy = b.r.top + b.r.height / 2, d = b.r.width / 3; // 8 px on a 24 px badge
+          for (const [x, y] of [[cx, cy], [cx - d, cy], [cx + d, cy], [cx, cy - d], [cx, cy + d]]) {
             if (y < 0 || y > innerHeight) continue; // off screen: not drawn there
             let at = document.elementFromPoint(x, y);
             // The folder it is in has its own inner resize grips over the edge of its own items, by design: a click on

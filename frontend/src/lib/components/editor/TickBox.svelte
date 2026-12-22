@@ -57,7 +57,7 @@
    * left of it. Nothing moves or shrinks for it, in view or edit mode. A tile with an icon, and a minimised folder
    * (drawn as a tile, its preview its icon), has it over its icon's top-left corner instead, so it covers no text
    * (Task 5.A8c, W7, owner 2026-12-22: "a"; R9). Where even that would cover text (a Small or Small+ tile's two-line name,
-   * a tile with No icon), it goes where it covers none, and on a Small or Small+ item with no room for 24 px it is drawn
+   * a tile with No icon), it goes where it covers none, and on a Small, Small+ or Medium item with no room for 24 px it is drawn
    * smaller, still a 24 px click target inside its item (Task 5.B1b, R9 firm; handleFit tickBadgeSpot and
    * tickTargetSpot). On a dashboard tab it sits in its tab (placement "inline"). Shown while the item is hovered or holds focus,
    * always on touch (coarse pointers), and on every item once multi-select is on (`ticking`). A click ticks or unticks
@@ -95,12 +95,12 @@
     /** Its place in the Tab order (default: the button's own). A tab's follows its tab's roving stop. */
     tabindex?: number;
     /**
-     * The item is Small or Small+ (by size class, as the status dot's smaller badge is): where a 24 px badge would cover
+     * The item is Small, Small+ or Medium (by size class; Medium: owner, 2026-12-22): where a 24 px badge would cover
      * its text and has nowhere else to go, it is drawn smaller (handleFit tickBadgeSpot).
      */
-    small?: boolean;
+    mayShrink?: boolean;
   }
-  let { id, name, checked, placement = 'corner', onTick, shown, tabindex, small = false }: Props = $props();
+  let { id, name, checked, placement = 'corner', onTick, shown, tabindex, mayShrink = false }: Props = $props();
 
   const label = $derived(`Select ${named(name)}`);
 
@@ -113,7 +113,7 @@
   let icon = $state<{ leftPx: number; topPx: number } | null>(null);
   /** A tile's (or minimised folder's) text lines as drawn, from the host's outer edge: the badge covers none of them. */
   let text = $state<TickText[]>([]);
-  const spot = $derived(tickBadgeSpot(size.w, size.h, size.r, move.x, move.y, icon, text, small));
+  const spot = $derived(tickBadgeSpot(size.w, size.h, size.r, move.x, move.y, icon, text, mayShrink));
   /** Drawn under 24 px: its 24 px click target, from the badge's own top-left (inside its item). */
   const target = $derived(spot.sizePx < TICK_BADGE_PX ? tickTargetSpot(size.w, size.h, spot) : null);
   /**
@@ -227,7 +227,7 @@
       const now = { w: host.offsetWidth, h: host.offsetHeight, r };
       const nowIcon = iconCorner(host, faceOf(host));
       const nowText = textLines(host, faceOf(host));
-      const base = tickBadgeSpot(now.w, now.h, now.r, 0, 0, nowIcon, nowText, small);
+      const base = tickBadgeSpot(now.w, now.h, now.r, 0, 0, nowIcon, nowText, mayShrink);
       const side = base.sizePx;
       const hr = host.getBoundingClientRect();
       const at = { left: hr.left + base.leftPx, top: hr.top + base.topPx };
@@ -398,7 +398,7 @@
     position: absolute;
     z-index: 7;
   }
-  /* Drawn under 24 px (a Small or Small+ tile whose text leaves no room): still a 24 x 24 px target (WCAG 2.5.8, R10),
+  /* Drawn under 24 px (a Small, Small+ or Medium tile whose text leaves no room): still a 24 x 24 px target (WCAG 2.5.8, R10),
      as Folder's bar-fix is, placed by tickTargetSpot inside its item (counted from inside the badge's 2 px edge). */
   .tick-box.shrunk::before {
     content: '';

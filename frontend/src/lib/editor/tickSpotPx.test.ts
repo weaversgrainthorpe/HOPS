@@ -1,6 +1,6 @@
 // Task 5.A8c (W7): the e2e specs' tickSpotPx (tests/prerelease/tickInset.ts) is a twin of handleFit's tickBadgeSpot
 // with a tile's icon: this keeps them equal, as tickInsetTwin.test.ts keeps tickInsetPx equal to tickInset. Task
-// 5.B1b: with its text and size class too (a badge clear of text, smaller on a Small or Small+ item).
+// 5.B1b: with its text and size class too (a badge clear of text, smaller on a Small, Small+ or Medium item).
 import { describe, it, expect } from 'vitest';
 import { tickBadgeSpot, cornerHandleFit } from '$lib/editor/handleFit';
 import { tickSpotPx } from '../../../../tests/prerelease/tickInset';

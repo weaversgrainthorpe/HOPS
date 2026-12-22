@@ -181,10 +181,10 @@
     const size = displaySize(n, isFolder ? parent : undefined);
     return n.kind !== 'folder' && n.size !== size ? ({ ...n, size } as TreeItem) : n;
   }
-  /** Drawn Small or Small+ (its size class: the status dot's and the tick box's smaller badge). */
-  function smallShown(n: TreeItem): boolean {
+  /** Drawn Small, Small+ or Medium (its size class): its tick box may be drawn smaller, clear of its text. */
+  function tickMayShrink(n: TreeItem): boolean {
     const size = displaySize(n, isFolder ? parent : undefined);
-    return size === 'small' || size === 'smallplus';
+    return size === 'small' || size === 'smallplus' || size === 'medium';
   }
   /**
    * A wide note (Task 108) on this tab: drawn across its box (on a phone across the phone's width). Inside a
@@ -259,7 +259,7 @@
           />
           {#if editing}
             <!-- Inside a ticked folder: no tick box of its own (the folder's highlight covers it: Task 130). -->
-            {#if !$coveredNodes.has(node.id)}<TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} small={smallShown(node)} />{/if}
+            {#if !$coveredNodes.has(node.id)}<TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} mayShrink={tickMayShrink(node)} />{/if}
             <EditHandle name={node.name} onEdit={() => openDialog({ kind: 'tile', id: node.id })} />
             {#if !isFolder && effective === 'grid' && node.kind === 'note'}
               <!-- A note on a tab is made wide by its right edge (Task 108): the folder's width handle. -->

@@ -14,6 +14,10 @@ import type { Item as WireItem, Folder } from '../../../frontend/src/lib/generat
 // folder) whose name takes two lines has too little room under its name for the 24 px badge, and a tile with No icon has
 // its text in the corner. There a smaller tick box (down to 12 px, the edit handle's smallest) lies where it covers no
 // text, and it is still a 24 x 24 px click target inside its item (Folder's bar-fix pattern). The second test below.
+// Medium likewise (owner, 2026-12-22: "yes to all three"); sizes above Medium always keep 24 px.
+//
+// Notes aren't measured here: their tick box may lie over their heading in edit mode, by the owner's ruling (2026-12-22,
+// "yes to all three"), because a note full of text has no free place.
 
 let seq = 0;
 const made: string[] = [];
@@ -231,12 +235,12 @@ async function seedSmall(page: Page, context: BrowserContext) {
   });
   const part = (open: boolean, contentSize: Folder['contentSize'], kids: WireItem[]): Folder =>
     ({ open, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize, items: kids });
-  // Folders open on the tab with Small and Small+ tiles inside; minimised Small and Small+ folders with a two-line name.
-  (['small', 'smallplus'] as const).forEach((cs, k) => items.push({
+  // Folders open on the tab with Small, Small+ and Medium tiles inside; minimised folders of those sizes with a two-line name.
+  (['small', 'smallplus', 'medium'] as const).forEach((cs, k) => items.push({
     id: id(`fo-${cs}`), kind: 'folder', name: `Servers ${cs}`, size: 'medium', placement: { x: k * 16, y: 48, w: 16, h: 16 },
     folder: part(true, cs, [link(`f-${cs}-pi`, cs, 'Pi-hole admin'), link(`f-${cs}-t1`, cs, 'NAS', { icon: 'none' }), link(`f-${cs}-t2`, cs, 'Pi-hole admin', { icon: 'none' })])
   }));
-  (['small', 'smallplus'] as const).forEach((s, k) => items.push({
+  (['small', 'smallplus', 'medium'] as const).forEach((s, k) => items.push({
     id: id(`fm-${s}`), kind: 'folder', name: 'Pi-hole admin', size: s, placement: { x: k * 12, y: 64, w: 12, h: 12 },
     folder: part(false, 'medium', [link(`fm-${s}-a`, 'medium', 'Inner')])
   }));
@@ -244,14 +248,14 @@ async function seedSmall(page: Page, context: BrowserContext) {
   made.push(d.id);
   const keys = [
     ...rows.flatMap(([k]) => SIZES.map(([s]) => `${k}-${s}`)),
-    ...(['small', 'smallplus'] as const).flatMap((cs) => [`f-${cs}-pi`, `f-${cs}-t1`, `f-${cs}-t2`]),
-    'fm-small', 'fm-smallplus'
+    ...(['small', 'smallplus', 'medium'] as const).flatMap((cs) => [`f-${cs}-pi`, `f-${cs}-t1`, `f-${cs}-t2`]),
+    'fm-small', 'fm-smallplus', 'fm-medium'
   ];
   return { path: d.path, id, keys };
 }
 
 for (const width of [1920, 1366, 1280, 1024, 720]) {
-  test(`${width} px: a Small or Small+ tile's tick box is drawn smaller where 24 px would cover its text, covers none, and is still a 24 px target; nothing moves`, async ({ page, context }) => {
+  test(`${width} px: a Small, Small+ or Medium tile's tick box is drawn smaller where 24 px would cover its text, covers none, and is still a 24 px target; nothing moves`, async ({ page, context }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height: 1600 });
     const f = await seedSmall(page, context);
@@ -285,9 +289,9 @@ for (const width of [1920, 1366, 1280, 1024, 720]) {
       const [l, top, r, b] = t!.box;
       const [w, h] = t!.item;
       const side = r - l;
-      // Small or Small+: a tile on the tab (`pi-small`), in a Small or Small+ folder (`f-small-pi`), a minimised folder.
-      const small = /-small(plus)?$|^f-small(plus)?-|^fm-small/.test(k);
-      // Drawn 24 px, or on a Small or Small+ item from 12 px up (HANDLE_TINY_PX), and square.
+      // Small, Small+ or Medium: a tile on the tab (`pi-small`), in a folder of that size (`f-small-pi`), a minimised folder.
+      const small = /-(small(plus)?|medium)$|^f-(small(plus)?|medium)-/.test(k);
+      // Drawn 24 px, or on a Small, Small+ or Medium item from 12 px up (HANDLE_TINY_PX), and square.
       if (Math.abs(side - (b - top)) > 0.5 || side > 24.5 || side < (small ? 11.5 : 23.5)) size.push(`${k}: ${side.toFixed(1)} x ${(b - top).toFixed(1)} px`);
       if (l < 0.5 || top < 0.5 || r > w - 0.5 || b > h - 0.5) outside.push(`${k}: its badge (${l.toFixed(1)}, ${top.toFixed(1)}) on a ${w.toFixed(0)} px item`);
       const under = edit[id].text.filter((q) => Math.min(r, q[2]) - Math.max(l, q[0]) > 0.5 && Math.min(b, q[3]) - Math.max(top, q[1]) > 0.5);
