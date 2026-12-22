@@ -309,7 +309,7 @@ test.describe('multi-select on a computer', () => {
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
     await ask.getByRole('button', { name: 'Delete 1 tile and 1 folder', exact: true }).click();
     await expect(node(page, f.id('c'))).toHaveCount(0);
-    await toastWith(page, 'Deleted 1 tile and 1 folder.').getByRole('button', { name: 'Undo' }).click();
+    await toastWith(page, 'Deleted 1 tile and 1 folder: ').getByRole('button', { name: 'Undo' }).click();
     await expect(node(page, f.id('c'))).toBeVisible();
     await expect(node(page, newFolder.id)).toBeVisible();
     expect(errors).toEqual([]);

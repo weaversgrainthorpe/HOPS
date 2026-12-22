@@ -689,11 +689,11 @@ describe('/settings/icons', () => {
 		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
 		Object.defineProperty(input, 'files', { value: files, configurable: true });
 		await fireEvent.change(input);
-		await waitFor(() => expect(screen.getByText('Uploaded 1 icon; 2 failed.')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText("Uploaded 1 icon; couldn't upload 2.")).toBeTruthy());
 		expect(api.uploadPicture).toHaveBeenCalledTimes(2);
 		// No category is sent: the server keeps every upload in Uploads, named after its file.
 		expect(api.uploadPicture.mock.calls[0]).toEqual(['icon', files[0], { tileName: '' }]);
-		const box = screen.getByText('Uploaded 1 icon; 2 failed.').closest('div') as HTMLElement;
+		const box = screen.getByText("Uploaded 1 icon; couldn't upload 2.").closest('div') as HTMLElement;
 		expect(box.getAttribute('role')).toBe('alert');
 		expect(box.textContent).toContain("broken.png: not uploaded: This picture can't be used: HOPS couldn't read it as a picture.");
 		expect(box.textContent).toContain('notes.txt: not uploaded: Not an image');

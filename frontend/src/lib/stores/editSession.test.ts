@@ -884,7 +884,7 @@ describe('save races', () => {
 		expect(await off).toBe(true);
 		expect(get(confirmModalState).isOpen).toBe(false);
 		expect(get(session)).toBeNull();
-		expect(get(toast).map((t) => t.message)).toContain('Changes saved');
+		expect(get(toast).map((t) => t.message)).toContain(`Saved "${sent.name}"`);
 	});
 
 	it('Discard pressed while a save is in flight says the changes were already saved', async () => {

@@ -550,7 +550,7 @@ describe('Settings › Backgrounds', () => {
 		const files = [new File(['x'], 'a.svg', { type: 'image/svg+xml' }), new File(['x'], 'big.jpg', { type: 'image/jpeg' })];
 		Object.defineProperty(input, 'files', { value: files, configurable: true });
 		await fireEvent.change(input);
-		const res = await screen.findByText('All 2 uploads failed.');
+		const res = await screen.findByText("Couldn't upload any of the 2 files.");
 		const box = res.closest('[role="alert"]') as HTMLElement;
 		expect(box.textContent).toContain("a.svg: not uploaded: That file isn't a picture HOPS can use");
 		expect(box.textContent).toContain('big.jpg: not uploaded: This background is too large');

@@ -157,7 +157,8 @@ describe('deleteSelection', () => {
     await answerConfirm(true);
     expect(await done).toBe(true);
     const t = get(toast).find((x) => x.action?.label === 'Undo')!;
-    expect(t.message).toBe('Deleted 2 tiles and 1 folder.');
+    // R7 (Task 5.A8c, S3): what went, by name.
+    expect(t.message).toBe('Deleted 2 tiles and 1 folder: "T1", "T5" and "F".');
     t.action!.onClick();
     expect(draft()).toEqual(before);
   });
@@ -168,7 +169,7 @@ describe('deleteSelection', () => {
     await answerConfirm(true);
     expect(await done).toBe(true);
     const t = get(toast).find((x) => x.action?.label === 'Undo')!;
-    expect(t.message).toBe('Deleted 1 tile.');
+    expect(t.message).toBe('Deleted "T1".');
     expect(apply('later', (d) => ({ ...d, name: 'Later' }))).toBe(true);
     const after = draft();
     const info = vi.spyOn(toast, 'info');

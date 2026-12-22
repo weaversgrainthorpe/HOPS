@@ -23,6 +23,7 @@ import { confirm, confirmChoice } from './confirmModal';
 import { toast } from './toast';
 import { logError, errorReason, notSaved } from '$lib/utils/errors';
 import { NOT_EDITING } from '$lib/editor/editWords';
+import { named } from '$lib/utils/untitled';
 
 // Edit session (Tenet 5).
 //
@@ -992,7 +993,8 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
     }
     sessionConflict.set(null);
     applySavedLayout(resp);
-    toast.success('Changes saved');
+    // R7 (Task 5.A8c, S3): what was saved, by name, as Edit dashboard's own Save says it.
+    toast.success(`Saved "${named(sent.name)}"`);
     if (resp.warning) showSaveWarning(resp.warning);
     return 'saved';
   } catch (error) {

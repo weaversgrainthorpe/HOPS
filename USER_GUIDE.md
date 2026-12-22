@@ -1559,7 +1559,7 @@ Pinned to the bottom of the screen while you edit, from left to right:
 | *Unsaved changes* | Shows while your draft differs from what is saved. |
 | **Undo** (Ctrl+Z) / **Redo** (Ctrl+Shift+Z or Ctrl+Y) | One step at a time: a drag, a resize, a delete, or everything changed in one dialog. |
 | **Discard** | Throws away everything since the last save. Asks first (*Discard changes?*); **Keep editing** backs out. |
-| **Save** (Ctrl+S) | Stores your draft. A *Changes saved* message confirms it. |
+| **Save** (Ctrl+S) | Stores your draft. A *Saved "…"* message, with the dashboard's name, confirms it. |
 
 Save is always at the right-hand end, as in every dialog (Cancel, then the
 main action). In a narrow window (640 px and narrower) the toolbar's buttons

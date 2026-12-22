@@ -37,6 +37,19 @@ import { named } from '$lib/utils/untitled';
 /** How many names a confirm lists before "and N more". */
 export const NAMES_SHOWN = 5;
 
+/**
+ * The delete's message (R7; Task 5.A8c, S3): what went, by name, as its question named it: `Deleted "Albums".`, or
+ * `Deleted 2 tiles and 1 folder: "A", "B" and "C".` (up to NAMES_SHOWN names, then "and N more").
+ */
+export function deletedWords(nodes: TreeItem[]): string {
+  if (nodes.length === 1) return `Deleted "${named(nodes[0].name)}".`;
+  const folders = nodes.filter((n) => n.kind === 'folder').length;
+  const names = nodes.slice(0, NAMES_SHOWN).map((n) => `"${named(n.name)}"`);
+  const more = nodes.length - names.length;
+  const list = more > 0 ? `${names.join(', ')} and ${formatCount(more)} more` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `Deleted ${counted(nodes.length - folders, folders)}: ${list}.`;
+}
+
 
 export { counted };
 
@@ -124,7 +137,7 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
     // keepTicks: an item deleted from its own section of the menu beside the ticks (Task 130): the ticks stay.
     if (!opts.keepTicks) clearSelection();
     // The same guarded Undo as the bar's other actions (only while this delete is the latest change).
-    if (before && currentDraft() !== before) undoToast(`Deleted ${counted(nodes.length - folders, folders)}.`, before);
+    if (before && currentDraft() !== before) undoToast(deletedWords(nodes), before);
     try {
       opts.onDeleted?.();
     } catch (e) {

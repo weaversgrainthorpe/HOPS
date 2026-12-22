@@ -245,7 +245,7 @@
             <span class:shown={saving} aria-hidden={!saving}>{ACTIONS.save.busyLabel}</span>
           </span>
         </Button>
-        <!-- Drawn only while its flourish plays (invisible otherwise); the toast says "Changes saved" either way. -->
+        <!-- Drawn only while its flourish plays (invisible otherwise); the toast says Saved "<dashboard name>" either way. -->
         <span class="saved-tick" data-saved-tick aria-hidden="true" bind:this={tickEl}><Icon icon="mdi:check-circle-outline" width="20" /></span>
       </span>
     </div>

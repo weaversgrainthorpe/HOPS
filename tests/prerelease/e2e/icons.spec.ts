@@ -141,7 +141,7 @@ test.describe('Settings › Icons', () => {
 		await openIcons(page);
 		// Not really an image: the server can't decode it.
 		await page.getByLabel('Choose icon images to upload').setInputFiles({ name: `${p}.png`, mimeType: 'image/png', buffer: Buffer.from('not an image') });
-		const alert = page.getByRole('alert').filter({ hasText: 'The upload failed.' });
+		const alert = page.getByRole('alert').filter({ hasText: `Couldn't upload "${p}.png".` });
 		await expect(alert).toBeVisible();
 		await expect(alert).toContainText(`${p}.png: not uploaded: This icon can't be used: the icon isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)`);
 		// And a server failure is shown too, never swallowed.
