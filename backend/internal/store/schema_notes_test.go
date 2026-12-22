@@ -177,8 +177,8 @@ func TestEveryMomentColumnSaysItsUnit(t *testing.T) {
 			}
 		}
 	}
-	// 32 moment columns in the layout reviewed (design schema 67b51964); a count of 0 would pass over nothing.
-	if n != 32 {
-		t.Errorf("read %d moment columns, want 32", n)
+	// 33 moment columns: 32 in the layout reviewed (design schema 67b51964) and helpers.uninstalled_at; a count of 0 would pass over nothing.
+	if n != 33 {
+		t.Errorf("read %d moment columns, want 33", n)
 	}
 }
