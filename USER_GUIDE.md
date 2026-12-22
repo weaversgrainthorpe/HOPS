@@ -4335,8 +4335,9 @@ instead: the row says so and can't be changed until you remove `--host`.
 ### Other names for HOPS
 
 HOPS opens only when you reach it by a name it knows, so a website you visit
-can't use your browser to reach HOPS. It always knows its own addresses (like
-`http://192.168.1.10:8080`), `localhost`, the name of the computer it runs on
+can't use your browser to reach HOPS. It always opens by an IP address (like
+`http://192.168.1.10:8080`), whichever one it is: such a website can only use
+a name. It also always knows `localhost`, the name of the computer it runs on
 (with and without `.local`), and the name in **Address computers use for
 HOPS** on **Settings › HOPS helpers**. If you open HOPS by any other name,
 such as a reverse proxy's name like `hops.example.lan`, add it in

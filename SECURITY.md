@@ -235,7 +235,8 @@ HOPS also opens only by names it knows. A web page on the internet can point
 its own name at HOPS's address on your home network (DNS rebinding) and then
 use your browser to read what a signed-out visitor can, or to try passwords.
 So HOPS turns away every visit whose name isn't one it knows, before
-anything else runs: it always knows its own addresses, `localhost`, its
+anything else runs. It always opens by an IP address, whichever one it is
+(such a page can only use a name), and it always knows `localhost`, its
 computer's name, and the name in **Address computers use for HOPS**. Add a
 proxy's name, or any other name you open HOPS by, under **Settings › Global
 settings › Sign-in & security › Other names for HOPS**. See

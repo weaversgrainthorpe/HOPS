@@ -59,7 +59,7 @@ func HostNameEntry(value string) (string, error) {
 		return "", errors.New("Type only the name, with nothing after it (no / and no page): " + hostNameExample + ".")
 	}
 	if _, err := netip.ParseAddr(strings.Trim(v, "[]")); err == nil {
-		return "", errors.New("That is an address, not a name. HOPS always answers to its own addresses, so it doesn't need adding.")
+		return "", errors.New("That is an address, not a name. HOPS always opens by an IP address, so it doesn't need adding.")
 	}
 	if i := strings.LastIndex(v, ":"); i >= 0 {
 		if name, err := HostNameEntry(v[:i]); err == nil {

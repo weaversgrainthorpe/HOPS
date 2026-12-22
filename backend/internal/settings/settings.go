@@ -181,7 +181,7 @@ var Definitions = []Definition{
 	{
 		Key: KeyServerOtherNames, Type: "host_list", Default: "", // a list: none
 		Description: "HOPS opens only by a name it knows, so a website you visit can't reach HOPS through your browser. " +
-			"It always knows its own addresses (like 192.168.1.10), localhost, this computer's name, and the name in the HOPS " +
+			"It always opens by an IP address (like 192.168.1.10), and by localhost, this computer's name and the name in the HOPS " +
 			"address for helpers. Add any other name you open HOPS by, such as a reverse proxy's name: type the name alone, " +
 			"like hops.example.lan, or *.example.lan for every name in that domain.",
 	},

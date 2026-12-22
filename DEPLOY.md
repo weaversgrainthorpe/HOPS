@@ -609,8 +609,9 @@ addresses** instead.
 ### The name you open HOPS by
 
 HOPS opens only by names it knows, so a website you visit can't use your
-browser to reach HOPS. It always knows its own addresses (such as
-`http://192.168.1.10:8080`), `localhost`, the name of the computer it runs
+browser to reach HOPS. It always opens by an IP address (such as
+`http://192.168.1.10:8080`), whichever one it is: such a website can only
+use a name. It also always knows `localhost`, the name of the computer it runs
 on (with and without `.local`), and the name in **Address computers use for
 HOPS** on **Settings › HOPS helpers**. Add any other name you open HOPS by,
 such as the proxy's `hops.example.lan` in the examples below, under
