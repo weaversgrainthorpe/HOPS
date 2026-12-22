@@ -730,10 +730,14 @@ func helpersTable() Table {
 		yesNo("arch_shortened", "INTEGER NOT NULL DEFAULT 0"),
 		yesNo("version_shortened", "INTEGER NOT NULL DEFAULT 0"),
 		yesNo("account_shortened", "INTEGER NOT NULL DEFAULT 0"),
+		// When its helper told HOPS it was being uninstalled; empty = it hasn't, or it has connected since (Task
+		// 5.B1b, W3).
+		moment("uninstalled_at", "INTEGER"),
 	},
 		Checks: []Check{
 			{"last_hello_at and hello_protocol set together", "(last_hello_at IS NULL) = (hello_protocol IS NULL)"},
 			{"a helper that said hello has connected", "last_hello_at IS NULL OR last_seen_at IS NOT NULL"},
+			{"an uninstalled helper has connected", "uninstalled_at IS NULL OR last_seen_at IS NOT NULL"},
 		}}
 }
 

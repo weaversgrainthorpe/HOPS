@@ -76,11 +76,18 @@ func (r *Router) dropStream(ip string) {
 	}
 }
 
+// uninstalledNext is what to do for a tile whose computer's helper was uninstalled (added again, it is a new computer
+// to HOPS, so the tile chooses it again).
+const uninstalledNext = "To use this tile again, add the computer again (Settings › HOPS helpers › Add a computer), then choose it " +
+	"in the tile (in edit mode: the tile's Edit… › Computer)."
+
 // runErrorText is the wording for each run refusal.
 func runErrorText(code, computer string) string {
 	switch code {
 	case helpers.CodeOffline:
 		return fmt.Sprintf("\"%s\" isn't connected to HOPS right now. Check it is switched on and the HOPS helper is running.", computer)
+	case helpers.CodeUninstalled:
+		return fmt.Sprintf("The HOPS helper was uninstalled from \"%s\", so its scripts can't run. %s", computer, uninstalledNext)
 	case helpers.CodeUnknown:
 		return "This tile's computer isn't set up on this HOPS."
 	case helpers.CodeSignIn:

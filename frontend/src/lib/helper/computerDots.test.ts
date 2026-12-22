@@ -164,7 +164,8 @@ describe('dotFor: what a tile shows', () => {
 			on: { state: 'online', computerName: 'pgdev' },
 			off: { state: 'offline', computerName: 'pgdev' },
 			ghost: { state: 'unknown' },
-			old: { state: 'outdated', computerName: 'nas' }
+			old: { state: 'outdated', computerName: 'nas' },
+			gone: { state: 'uninstalled', computerName: 'nas' }
 		} as Record<string, ComputerState>
 	};
 
@@ -177,6 +178,7 @@ describe('dotFor: what a tile shows', () => {
 		expect(dotFor({ id: 'ghost', script: { signedInOnly: false } }, dash, false)).toEqual({ look: 'offline', text: "This tile's computer isn't set up on this HOPS." });
 		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, false).look).toBe('offline');
 		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, false).text).toContain("\"nas\" is too old");
+		expect(dotFor({ id: 'gone', script: { signedInOnly: false } }, dash, false).text).toContain('was uninstalled from "nas"');
 	});
 
 	it('signed out, a tile without signedInOnly is signed-in only (safe by default): no dot', () => {

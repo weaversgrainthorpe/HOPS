@@ -19,7 +19,7 @@ func (c tableComputers) Computer(id string) (helpers.Computer, error) {
 	if err != nil {
 		return helpers.Computer{}, err
 	}
-	return helpers.Computer{ID: h.ID, Name: h.Name, Protocol: h.Protocol}, nil
+	return helpers.Computer{ID: h.ID, Name: h.Name, Protocol: h.Protocol, Uninstalled: h.UninstalledAt != 0}, nil
 }
 
 func (c tableComputers) Computers() ([]helpers.Computer, error) {
@@ -29,7 +29,7 @@ func (c tableComputers) Computers() ([]helpers.Computer, error) {
 	}
 	out := make([]helpers.Computer, len(list))
 	for i, h := range list {
-		out[i] = helpers.Computer{ID: h.ID, Name: h.Name, Protocol: h.Protocol}
+		out[i] = helpers.Computer{ID: h.ID, Name: h.Name, Protocol: h.Protocol, Uninstalled: h.UninstalledAt != 0}
 	}
 	return out, nil
 }

@@ -317,6 +317,30 @@ describe('/settings/helpers: your computers', () => {
 		await waitFor(() => expect(api.getHelperInstallInfo.mock.calls.length).toBe(calls + 1));
 	});
 
+	// Task 5.B1b, W3 and W4: a helper was uninstalled with HOPS's own command, and the page said to check it was
+	// switched on, then offered the uninstall again and spoke of tiles it didn't have.
+	it('an uninstalled helper: says so and what to do, offers only Remove from HOPS, and once removed nothing more', async () => {
+		const at = iso(Date.now() - 60_000);
+		api.getHelperComputers.mockResolvedValue([computer({ online: false, uninstalledAt: at, version: '3.1.0' }), computer({ id: 'b2', name: 'winbox', os: 'windows' })]);
+		api.removeHelperComputer.mockResolvedValue(undefined);
+		render(Page);
+		const pg = within(await screen.findByRole('listitem', { name: 'pgdev' }));
+		expect(pg.getByText('Helper uninstalled')).toBeTruthy();
+		expect(pg.getByText(`The HOPS helper was uninstalled from "pgdev" on ${formatDate(at, 'dateTime')}, so HOPS can't run its scripts. To take it off this list, click Manage › Remove from HOPS. To use it again, click Add a computer below.`)).toBeTruthy();
+		expect(row('pgdev').textContent).not.toMatch(/switched on|Offline|Update it/);
+		expect(pg.queryByRole('button', { name: 'Retry' })).toBeNull();
+		expect(api.getHelperActions).not.toHaveBeenCalledWith('a1');
+		await fireEvent.click(pg.getByRole('button', { name: /^Manage/ }));
+		expect(pg.getAllByRole('menuitem').map((m) => m.querySelector('.t')?.textContent)).toEqual(['Remove from HOPS']);
+		await fireEvent.click(pg.getByRole('menuitem'));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		expect(get(confirmModalState).options?.message).toContain('Its HOPS helper is already uninstalled.');
+		closeConfirmModal(true);
+		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
+		expect(pg.getByText('Removed from HOPS. Its HOPS helper was already uninstalled, so there is nothing else to do.')).toBeTruthy();
+		expect(row('pgdev').textContent).not.toMatch(/hops-helper uninstall|tiles/);
+	});
+
 	it('Remove from HOPS asks first (the shared question), then shows it removed with its uninstall command', async () => {
 		api.removeHelperComputer.mockResolvedValue(undefined);
 		render(Page);
@@ -335,7 +359,8 @@ describe('/settings/helpers: your computers', () => {
 		await removeIt('pgdev');
 		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
 		expect(api.removeHelperComputer).toHaveBeenCalledWith('a1');
-		expect(within(row('pgdev')).getByText(/Removed from HOPS/)).toBeTruthy();
+		// No tile used it (HOPS refuses otherwise), so nothing is said about tiles (W4).
+		expect(within(row('pgdev')).getByText('Removed from HOPS: its helper can no longer reach HOPS.')).toBeTruthy();
 		// One sentence that says where and how (no "…is kept): In a terminal…").
 		expect(within(row('pgdev')).getByText(
 			'To take the HOPS helper off that computer (its HOPS actions folder is kept), paste this in a terminal on that computer (it asks for your password):'

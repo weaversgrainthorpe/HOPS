@@ -132,6 +132,9 @@ type Helper struct {
 	FactsAt       int64
 	// FactsShortened: which of Facts HOPS changed to keep it.
 	FactsShortened ShortenedFacts
+	// UninstalledAt: when its helper told HOPS it was being uninstalled (HelperUninstalled); 0: it hasn't, or it
+	// has connected or paired since.
+	UninstalledAt int64
 }
 
 // The code maker, the code's stored form, the secret and the ids are the helpers package's (one way).
@@ -325,10 +328,10 @@ func pairAgain(ctx context.Context, q querier, code string, in HelperPairing, sa
 		return helperRefused(ErrHelperProof, proofRefusedWords, "the proof doesn't verify") // rolled back: the code stays unused
 	}
 	if saidHello {
-		_, err = q.ExecContext(ctx, `UPDATE helpers SET secret_hash = ?, paired_at = ? WHERE id = ?`, hashOf(secret), now, in.HelperID)
+		_, err = q.ExecContext(ctx, `UPDATE helpers SET secret_hash = ?, paired_at = ?, uninstalled_at = NULL WHERE id = ?`, hashOf(secret), now, in.HelperID)
 	} else {
 		args := append([]any{hashOf(secret), now}, factArgs(in.Facts, in.shortened)...)
-		_, err = q.ExecContext(ctx, `UPDATE helpers SET secret_hash = ?, paired_at = ?, `+factsSet+` WHERE id = ?`,
+		_, err = q.ExecContext(ctx, `UPDATE helpers SET secret_hash = ?, paired_at = ?, uninstalled_at = NULL, `+factsSet+` WHERE id = ?`,
 			append(args, in.HelperID)...)
 		out.FactsShortened = in.shortened
 	}
@@ -344,21 +347,22 @@ func pairAgain(ctx context.Context, q querier, code string, in HelperPairing, sa
 
 const helperCols = `id, name, added_at, paired_at, last_seen_at, last_hello_at, hello_protocol,
   hello_os, hello_arch, hello_version, hello_account,
-  name_shortened, os_shortened, arch_shortened, version_shortened, account_shortened`
+  name_shortened, os_shortened, arch_shortened, version_shortened, account_shortened, uninstalled_at`
 
 type rowScanner interface{ Scan(...any) error }
 
 func scanHelper(row rowScanner, extra ...any) (Helper, error) {
 	var h Helper
-	var seen, hello, proto sql.NullInt64
+	var seen, hello, proto, uninstalled sql.NullInt64
 	var os, arch, version, account sql.NullString
 	sh := &h.FactsShortened
 	dest := append(extra, &h.ID, &h.Name, &h.AddedAt, &h.PairedAt, &seen, &hello, &proto, &os, &arch, &version, &account,
-		&h.NameShortened, &sh.OS, &sh.Arch, &sh.Version, &sh.Account)
+		&h.NameShortened, &sh.OS, &sh.Arch, &sh.Version, &sh.Account, &uninstalled)
 	if err := row.Scan(dest...); err != nil {
 		return Helper{}, err
 	}
 	h.LastSeenAt, h.LastHelloAt, h.Protocol = seen.Int64, hello.Int64, int(proto.Int64)
+	h.UninstalledAt = uninstalled.Int64
 	h.Facts = HelperFacts{OS: os.String, Arch: arch.String, Version: version.String, Account: account.String}
 	h.FactsAt = h.PairedAt
 	if hello.Valid {
@@ -450,7 +454,7 @@ func HelperHello(ctx context.Context, db *sql.DB, id string, h HelperHelloFacts,
 			return helperRefused(ErrHelperHello, noProtocolWords(name), fmt.Sprintf("protocol %d", h.Protocol))
 		}
 		args := append([]any{now, now, h.Protocol}, factArgs(h.HelperFacts, shortened)...)
-		if _, err := q.ExecContext(ctx, `UPDATE helpers SET last_hello_at = ?, last_seen_at = ?, hello_protocol = ?, `+
+		if _, err := q.ExecContext(ctx, `UPDATE helpers SET last_hello_at = ?, last_seen_at = ?, hello_protocol = ?, uninstalled_at = NULL, `+
 			factsSet+` WHERE id = ?`, append(args, id)...); err != nil {
 			return failure(helloFailed, "storing the hello", err)
 		}
@@ -465,6 +469,13 @@ func HelperHello(ctx context.Context, db *sql.DB, id string, h HelperHelloFacts,
 // HelperSeen records that a helper's link opened or closed at now.
 func HelperSeen(ctx context.Context, db *sql.DB, id string, now int64) error {
 	return affectHelper(ctx, db, seenFailed, `UPDATE helpers SET last_seen_at = ? WHERE id = ?`, now, id)
+}
+
+// HelperUninstalled records that a helper said it is being uninstalled, at now, on a computer HOPS keeps because it
+// has connected (RemoveUnusedHelper refused it). Its next hello, or a new pairing, clears it. ErrNoHelper when it
+// was removed meanwhile.
+func HelperUninstalled(ctx context.Context, db *sql.DB, id string, now int64) error {
+	return affectHelper(ctx, db, uninstalledFailed, `UPDATE helpers SET uninstalled_at = ? WHERE id = ?`, now, id)
 }
 
 // RenameHelper sets a helper's name: 1 to 64 characters, trimmed.

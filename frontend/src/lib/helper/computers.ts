@@ -43,6 +43,8 @@ export interface Computer {
 	createdAt: string;
 	/** When a pairing code was last used for it: when it was added, and again when it pairs again under the same id. */
 	pairedAt: string;
+	/** When its helper told HOPS it was being uninstalled; null: it hasn't, or it has connected since. */
+	uninstalledAt?: string | null;
 	online: boolean;
 }
 
@@ -109,6 +111,7 @@ export function parseComputers(v: unknown): Computer[] {
 		factsShortened: shortenedOf(r.factsShortened),
 		createdAt: str(r.createdAt),
 		pairedAt: str(r.pairedAt) || str(r.createdAt),
+		uninstalledAt: strOrNull(r.uninstalledAt),
 		online: r.online === true
 	}));
 }
@@ -158,7 +161,7 @@ export function parseInstallInfo(v: unknown): InstallInfo {
 	};
 }
 
-export type ComputerState = 'online' | 'offline' | 'outdated' | 'removed';
+export type ComputerState = 'online' | 'offline' | 'uninstalled' | 'outdated' | 'removed';
 
 /** Its helper speaks another link protocol, or is another version than HOPS. */
 export function needsUpdate(c: Computer, hopsVersion: string): boolean {
@@ -169,10 +172,10 @@ function linkMismatch(c: Computer): boolean {
 	return c.link !== 0 && c.link !== LINK_VERSION;
 }
 
-/** removed (this page removed it), offline (not linked now), outdated (linked, but needs an update), online. */
+/** removed (this page removed it), uninstalled (its helper said so, and isn't linked), offline (not linked now), outdated (linked, but needs an update), online. */
 export function computerState(c: Computer, hopsVersion: string, removed = false): ComputerState {
 	if (removed) return 'removed';
-	if (c.online !== true) return 'offline';
+	if (c.online !== true) return c.uninstalledAt ? 'uninstalled' : 'offline';
 	return needsUpdate(c, hopsVersion) ? 'outdated' : 'online';
 }
 
@@ -185,7 +188,12 @@ export function ago(iso: string, now: number): string {
 export function stateText(c: Computer, state: ComputerState, hopsVersion: string, now: number): string {
 	switch (state) {
 		case 'removed':
-			return 'Removed from HOPS: its helper can no longer reach HOPS, and its tiles no longer run.';
+			// Only a computer no tile uses can be removed, so there is nothing to say about tiles.
+			return c.uninstalledAt && c.online !== true
+				? 'Removed from HOPS. Its HOPS helper was already uninstalled, so there is nothing else to do.'
+				: 'Removed from HOPS: its helper can no longer reach HOPS.';
+		case 'uninstalled':
+			return 'Helper uninstalled';
 		case 'offline':
 			return c.lastSeen ? `Offline · last seen ${ago(c.lastSeen, now)}` : 'Offline · not seen yet';
 		case 'outdated':
@@ -202,6 +210,8 @@ export function pillText(c: Computer, state: ComputerState, now: number): string
 	switch (state) {
 		case 'removed':
 			return 'Removed';
+		case 'uninstalled':
+			return 'Helper uninstalled';
 		case 'offline':
 			return c.lastSeen ? `Offline · last seen ${ago(c.lastSeen, now)}` : 'Offline · not seen yet';
 		case 'outdated':
@@ -213,11 +223,16 @@ export function pillText(c: Computer, state: ComputerState, now: number): string
 
 /** The banner on a computer whose helper needs an update ('' when it doesn't). */
 export function updateNote(c: Computer, hopsVersion: string): string {
-	if (!needsUpdate(c, hopsVersion)) return '';
+	if (computerState(c, hopsVersion) === 'uninstalled' || !needsUpdate(c, hopsVersion)) return '';
 	const what = c.online === true ? 'Update it.' : "Update it when it's back online.";
 	return linkMismatch(c)
 		? `Its helper is too old (or too new) for this HOPS, so it gets no runs. ${what}`
 		: `Its helper is ${c.version} and HOPS is ${hopsVersion}. ${what}`;
+}
+
+/** What to do about a computer whose helper was uninstalled (Settings › HOPS helpers shows it in place of its scripts). */
+export function uninstalledText(c: Computer, when: (iso: string) => string): string {
+	return `The HOPS helper was uninstalled from "${c.name}" on ${when(c.uninstalledAt ?? '')}, so HOPS can't run its scripts. To take it off this list, click Manage › Remove from HOPS. To use it again, click Add a computer below.`;
 }
 
 export function systemText(c: Computer): string {

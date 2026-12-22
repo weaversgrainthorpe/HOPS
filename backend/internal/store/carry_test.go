@@ -71,7 +71,8 @@ INSERT INTO version_check (id, last_try_at, last_try, latest_version, latest_url
   (1, 80, 'ok', '3.3.0', 'https://example.com/r', 80);
 INSERT INTO admin (id, username, password_hash, must_change_password) VALUES (1, 'live-admin', 'live-hash', 0);
 INSERT INTO sessions (token_hash, created_at, last_used_at, expires_at) VALUES (x'01', 1, 1, 9999999999999);
-INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('hlive', 'Paired after the backup', x'01', 90, 90);`)
+INSERT INTO helpers (id, name, secret_hash, added_at, paired_at, last_seen_at, uninstalled_at)
+  VALUES ('hlive', 'Paired after the backup', x'01', 90, 90, 91, 92);`)
 
 	staged := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	if err := Create(context.Background(), staged); err != nil {
@@ -96,7 +97,8 @@ INSERT INTO data_facts (id, last_run_version, status_tracking_since_at) VALUES (
 INSERT INTO admin (id, username, password_hash, must_change_password) VALUES (1, 'admin', 'new-hash', 0);
 INSERT INTO sessions (token_hash, created_at, last_used_at, expires_at) VALUES (x'02', 1, 1, 9999999999999);
 INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf', x'09', 1);
-INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('hold', 'Paired before the backup', x'02', 2, 2);
+INSERT INTO helpers (id, name, secret_hash, added_at, paired_at, last_seen_at, uninstalled_at)
+  VALUES ('hold', 'Paired before the backup', x'02', 2, 2, 3, 4);
 INSERT INTO helper_move_keys (helper_id, public_key) VALUES ('hold', x'03');`)
 	closeDB(t, live)
 	closeDB(t, staged)
@@ -244,6 +246,7 @@ WHERE n.kind = 'restore-report' ORDER BY c.seq`, ChangeListPictureMissing+"|Gone
 	wantRows(t, db, `SELECT last_run_version FROM data_facts`, "3.2.0")
 	wantRows(t, db, `SELECT username, password_hash FROM admin`, "admin|new-hash")
 	wantRows(t, db, `SELECT id FROM helpers`, "hold")
+	wantRows(t, db, `SELECT uninstalled_at FROM helpers`, "4")
 	wantRows(t, db, `SELECT helper_id FROM helper_move_keys`, "hold")
 	// Never let through, even from a backup that wasn't scrubbed (R17, R3): sign-ins, secrets, status results.
 	wantRows(t, db, `SELECT count(*) FROM sessions`, "0")

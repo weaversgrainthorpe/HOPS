@@ -965,7 +965,7 @@
               aria-describedby={scriptShowErrors && scriptErrors.computer ? 'script-computer-error script-computer-hint' : 'script-computer-hint'}>
               <option value="">Choose a computer…</option>
               {#each computers as c (c.id)}
-                <option value={c.id}>{c.name}{c.online ? '' : ' (offline)'}</option>
+                <option value={c.id}>{c.name}{c.online ? '' : c.uninstalledAt ? ' (helper uninstalled)' : ' (offline)'}</option>
               {/each}
               {#if scriptComputer && !chosenComputer}
                 <option value={scriptComputer}>{computerList.kind === 'failed' ? "This tile's computer (HOPS couldn't check it)" : 'Unknown computer (not set up on this HOPS)'}</option>
@@ -1017,6 +1017,8 @@
                 <span class="field-error" role="alert">This tile's computer isn't set up on this HOPS, so the tile can't run. Choose a computer, or set it up in Settings › HOPS helpers.</span>
               {:else if computers.length === 0}
                 No computer has the HOPS helper yet. Add one in Settings › HOPS helpers.
+              {:else if chosenComputer && !chosenComputer.online && chosenComputer.uninstalledAt}
+                The HOPS helper was uninstalled from "{chosenComputer.name}", so the tile can't run there. Choose another computer, or add it again in Settings › HOPS helpers.
               {:else if chosenComputer && !chosenComputer.online}
                 "{chosenComputer.name}" is offline: the tile can't run until it's connected again.
               {:else if !chosenComputer}

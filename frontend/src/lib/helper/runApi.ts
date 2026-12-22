@@ -80,6 +80,7 @@ export type RunEvent =
 /** Codes HOPS answers with, plus the page's own. */
 export type RunErrorCode =
 	| 'computer-offline'
+	| 'helper-uninstalled'
 	| 'computer-unknown'
 	| 'helper-outdated'
 	| 'sign-in-needed'
@@ -111,6 +112,7 @@ export type RunErrorCode =
 
 const SERVER_CODES = new Set<string>([
 	'computer-offline',
+	'helper-uninstalled',
 	'computer-unknown',
 	'helper-outdated',
 	'sign-in-needed',
@@ -135,6 +137,8 @@ const SERVER_CODES = new Set<string>([
  */
 export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
 	'computer-offline': "This tile's computer isn't connected to HOPS right now. Check it is switched on and the HOPS helper is running.",
+	'helper-uninstalled':
+		"The HOPS helper was uninstalled from this tile's computer, so its scripts can't run. To use this tile again, add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile (in edit mode: the tile's Edit… › Computer).",
 	'computer-unknown': "This tile's computer isn't set up on this HOPS.",
 	'helper-outdated': "The HOPS helper on this tile's computer is too old for this HOPS. Update it (Settings › HOPS helpers).",
 	'sign-in-needed': 'Sign in to run this.',
@@ -251,7 +255,7 @@ export interface RunApiDeps {
 }
 
 /** Whether a script tile's computer is connected now (GET /api/runs/computers), from its live link. */
-export const COMPUTER_STATES = ['online', 'offline', 'unknown', 'outdated'] as const;
+export const COMPUTER_STATES = ['online', 'offline', 'unknown', 'outdated', 'uninstalled'] as const;
 export type ComputerStateName = (typeof COMPUTER_STATES)[number];
 export interface ComputerState {
 	state: ComputerStateName;

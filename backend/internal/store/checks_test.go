@@ -24,7 +24,7 @@ var fixture = []string{
 	`INSERT INTO backgrounds VALUES (1, NULL, '` + shaB + `', 'Beach', 1, 'upload', 1), (2, 'preset:sunset.jpg', NULL, NULL, NULL, NULL, 1)`,
 	`INSERT INTO dashboards VALUES ('d1', 'Home', '/home', 0, 1, 0, 'medium', 'own', 'Left', 'own', 'My title', 0, 5, 10, 15, 1)`,
 	`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d2', 'Media', '/media', 1, 1)`,
-	`INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0)`,
+	`INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0, 4)`,
 	`INSERT INTO tabs VALUES ('t1', 'd1', 0, 'Main', 'icon', 1, '#123', '#456', 0.5, 0.5, 0.5, 'light', 0)`,
 	`INSERT INTO items VALUES ('f1', 'folder', 't1', NULL, 0, 0, 0, 'medium', 'Media', NULL, NULL, NULL, '#111', '#222', 0.5, 0.5, 0.5, 'light')`,
 	`INSERT INTO folders VALUES ('f1', 'folder', 1, 8, 8, 'medium', 'one', NULL, NULL, 'folder-flat', 'left', 'contents', 1, 0)`,
@@ -283,7 +283,8 @@ var tableCases = []badCase{
 	{"version_check: latest_version and latest_url set together", "version_check", "", "latest_version = NULL, latest_known_at = NULL"},
 	{"helpers: last_hello_at and hello_protocol set together", "helpers", "", "hello_protocol = NULL"},
 	{"helpers: last_hello_at and hello_protocol set together", "helpers", "", "last_hello_at = NULL"},
-	{"helpers: a helper that said hello has connected", "helpers", "", "last_seen_at = NULL"},
+	{"helpers: a helper that said hello has connected", "helpers", "", "last_seen_at = NULL, uninstalled_at = NULL"},
+	{"helpers: an uninstalled helper has connected", "helpers", "", "last_seen_at = NULL, last_hello_at = NULL, hello_protocol = NULL"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "event = 'upgrade'"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "file_name = NULL"},
 	{"removed_picture_uses: at most one thing", "removed_picture_uses", "", "item_id = 'x1'"},
@@ -500,8 +501,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 5.A8b, owner 2026-12-22: "yes to backup labels").
 	// 423: tile_status.sent_to, its length and "only on a connection that failed where a redirect sent it" (Task
 	// 5.A8b, W2).
-	if len(names) != 423 {
-		t.Errorf("the schema has %d named rules, the design 423", len(names))
+	// 424: helpers, "an uninstalled helper has connected" (Task 5.B1b, W3).
+	if len(names) != 424 {
+		t.Errorf("the schema has %d named rules, the design 424", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

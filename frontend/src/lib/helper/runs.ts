@@ -302,6 +302,12 @@ export function shownFor(e: unknown, tile: { name: string }, signedIn: boolean, 
 					? `"${e.computer}" isn't connected to HOPS right now, so ${q} can't run. Check it is switched on and the HOPS helper is running.`
 					: `This tile's computer isn't connected to HOPS right now, so ${q} can't run. Check it is switched on and the HOPS helper is running.`
 			};
+		case 'helper-uninstalled':
+			return {
+				message: e.computer
+					? `The HOPS helper was uninstalled from "${e.computer}", so ${q} can't run. To use this tile again, add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile (in edit mode: the tile's Edit… › Computer).`
+					: e.message
+			};
 		case 'computer-unknown':
 			return signedIn ? { message: e.message, link: SETUP_LINK } : { message: e.message };
 		case 'helper-outdated': {

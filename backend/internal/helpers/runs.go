@@ -29,6 +29,7 @@ const (
 // wording for each lives with the API (script_runs.go).
 const (
 	CodeOffline     = "computer-offline"
+	CodeUninstalled = "helper-uninstalled"
 	CodeUnknown     = "computer-unknown"
 	CodeSignIn      = "sign-in-needed"
 	CodeBusy        = "busy-output"
@@ -244,10 +245,11 @@ func removedReason(computer string) string {
 
 // What an SSH script tile's dot says about its computer (ComputerStates).
 const (
-	StateOnline   = "online"   // its helper has a live link
-	StateOffline  = "offline"  // set up here, but not connected now
-	StateUnknown  = "unknown"  // the tile names a computer that isn't set up on this HOPS
-	StateOutdated = "outdated" // connected or not, its helper is too old to run anything
+	StateOnline      = "online"      // its helper has a live link
+	StateOffline     = "offline"     // set up here, but not connected now
+	StateUnknown     = "unknown"     // the tile names a computer that isn't set up on this HOPS
+	StateOutdated    = "outdated"    // connected or not, its helper is too old to run anything
+	StateUninstalled = "uninstalled" // its helper told HOPS it was uninstalled, and it isn't connected
 )
 
 // ComputerState is one script tile's computer as its dot shows it.
@@ -286,6 +288,8 @@ func (r *Runs) ComputerStates(tiles []TileRef, by Caller) (map[string]ComputerSt
 		switch {
 		case !ok || t.Computer == "":
 			out[t.TileID] = ComputerState{State: StateUnknown, Computer: t.Computer}
+		case r.uninstalled(h):
+			out[t.TileID] = ComputerState{State: StateUninstalled, Computer: t.Computer, ComputerName: h.Name}
 		case h.Protocol != 0 && h.Protocol != ProtocolVersion:
 			out[t.TileID] = ComputerState{State: StateOutdated, Computer: t.Computer, ComputerName: h.Name}
 		case r.reg.Online(h.ID):
@@ -297,9 +301,13 @@ func (r *Runs) ComputerStates(tiles []TileRef, by Caller) (map[string]ComputerSt
 	return out, nil
 }
 
+// uninstalled: h's helper told HOPS it was uninstalled and hasn't come back. Asked before its version: an
+// uninstalled helper is never "too old" or "switched off" (Task 5.B1b, W3).
+func (r *Runs) uninstalled(h Computer) bool { return h.Uninstalled && !r.reg.Online(h.ID) }
+
 // Check says whether the tile could run now, without starting anything:
 // the computer's name, or the refusal Start would give (sign-in-needed,
-// computer-unknown, helper-outdated, computer-offline). The browser asks it
+// computer-unknown, helper-uninstalled, helper-outdated, computer-offline). The browser asks it
 // before a "Run '<name>' on <computer>?" question, so the question names
 // the computer and a click on an offline one isn't asked about first.
 func (r *Runs) Check(tile TileRef, by Caller) (computerName string, err error) {
@@ -313,6 +321,9 @@ func (r *Runs) Check(tile TileRef, by Caller) (computerName string, err error) {
 	if err != nil {
 		return "", err
 	}
+	if r.uninstalled(h) {
+		return "", &Error{Code: CodeUninstalled, Computer: h.Name}
+	}
 	if h.Protocol != 0 && h.Protocol != ProtocolVersion {
 		return "", &Error{Code: CodeOutdated, Computer: h.Name}
 	}
@@ -325,7 +336,7 @@ func (r *Runs) Check(tile TileRef, by Caller) (computerName string, err error) {
 // Start runs the tile's action on the tile's computer. If the tile's run is
 // still going, that run is returned with existing true and nothing new
 // starts. A refusal is an *Error: sign-in-needed, rate-limited,
-// computer-unknown, helper-outdated, computer-offline (never a wait) or
+// computer-unknown, helper-uninstalled, helper-outdated, computer-offline (never a wait) or
 // busy-output.
 func (r *Runs) Start(tile TileRef, by Caller) (runID string, existing bool, err error) {
 	if tile.SignedInOnly && !by.SignedIn {
@@ -349,6 +360,9 @@ func (r *Runs) Start(tile TileRef, by Caller) (runID string, existing bool, err 
 	}
 	if err != nil {
 		return "", false, err
+	}
+	if r.uninstalled(h) {
+		return "", false, &Error{Code: CodeUninstalled, Computer: h.Name}
 	}
 	if h.Protocol != 0 && h.Protocol != ProtocolVersion {
 		return "", false, &Error{Code: CodeOutdated, Computer: h.Name}

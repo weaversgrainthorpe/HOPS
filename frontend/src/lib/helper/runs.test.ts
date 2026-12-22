@@ -285,6 +285,11 @@ describe('running a tile', () => {
 				new RunError('computer-offline', { computer: 'pgdev' }),
 				"\"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run. Check it is switched on and the HOPS helper is running."
 			],
+			[
+				'uninstalled',
+				new RunError('helper-uninstalled', { computer: 'pgdev' }),
+				"The HOPS helper was uninstalled from \"pgdev\", so \"Restart Plex\" can't run. To use this tile again, add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile (in edit mode: the tile's Edit… › Computer)."
+			],
 			['unknown', new RunError('computer-unknown'), "This tile's computer isn't set up on this HOPS."],
 			['sign-in-needed', new RunError('sign-in-needed'), "\"Restart Plex\" runs only for people signed in to HOPS. Sign in to run it."],
 			['busy', new RunError('busy-output'), 'HOPS is holding as much script output as it can (8 MB). Try again when a run ends.'],

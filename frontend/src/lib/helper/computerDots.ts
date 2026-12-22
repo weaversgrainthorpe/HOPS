@@ -169,7 +169,7 @@ export interface DotContext {
 }
 
 /**
- * What a script tile's dot shows: green (connected), red (offline, not set up here, helper too old),
+ * What a script tile's dot shows: green (connected), red (offline, not set up here, helper uninstalled or too old),
  * grey (not known yet, HOPS couldn't say, or the answer is about the stored tile while the tile shown
  * names another computer), or nothing (a signed-in-only tile while not signed in).
  */
@@ -213,6 +213,11 @@ export function dotFor(
 			return { look: 'online', text: `"${name}" is connected.` };
 		case 'offline':
 			return { look: 'offline', text: `"${name}" is offline: this tile can't run until it connects.` };
+		case 'uninstalled':
+			return {
+				look: 'offline',
+				text: `The HOPS helper was uninstalled from "${name}": this tile can't run until you choose another computer for it, or add that one again (Settings › HOPS helpers) and choose it.`
+			};
 		case 'outdated':
 			return {
 				look: 'offline',

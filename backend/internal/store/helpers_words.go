@@ -25,6 +25,8 @@ const (
 		"happening, restart HOPS from Settings › Global settings"
 	seenFailed = "couldn't record when the computer was last seen. Try again; if it keeps happening, restart HOPS " +
 		"from Settings › Global settings"
+	uninstalledFailed = "couldn't record that the computer's HOPS helper was uninstalled, nothing was changed. Remove " +
+		"the computer in HOPS (Settings › HOPS helpers)"
 	renameFailed = "couldn't rename the computer, nothing was changed. Try again; if it keeps happening, restart HOPS " +
 		"from Settings › Global settings"
 	removeFailed = "couldn't remove the computer, nothing was changed. Try again; if it keeps happening, restart HOPS " +

@@ -1152,7 +1152,8 @@ itself up to date (there's nothing to refresh):
 - Its name: type a new one and choose **Save** (or press Enter) to rename the
   computer; **Cancel** puts the saved name back. A name you haven't saved
   says *Not saved yet*, and leaving the page asks first. Then a dot and its state:
-  *Online*, *Offline · last seen …*, or *Online · update needed*.
+  *Online*, *Offline · last seen …*, *Online · update needed*, or *Helper
+  uninstalled*.
 - One line with its system, who **scripts run as**, its helper version and
   the day it was added, then when the computer last said them (*as of its
   last hello, 13 Nov 2026, 06:12*: the helper says them each time it
@@ -1172,7 +1173,8 @@ itself up to date (there's nothing to refresh):
   reason. When HOPS can't reach the computer, it says so instead, with what
   to do (*Couldn't reach "…" — it isn't connected to HOPS. Check it is
   switched on and the HOPS helper is running.*), and shows no list;
-  **Retry** under it asks again. When the helper can't read the folder, it
+  **Retry** under it asks again. When its helper was uninstalled, it says so
+  instead, and **Manage ▾** holds only **Remove from HOPS**. When the helper can't read the folder, it
   says why and what to do.
 - When its helper is older (or newer) than HOPS, a banner says so, with
   **Show how**. A helper too old for this HOPS gets no runs.
@@ -1230,7 +1232,8 @@ says when you'd use it, and opens its command only when you choose it:
   says *No tile uses it.*; if the dashboards couldn't be read it says so,
   and HOPS checks as it removes and refuses, naming the tiles, if any use
   it. Afterwards the uninstall command is shown, with where and how to run
-  it, and the computer stays in the list until you click **Dismiss**.
+  it (not when the helper was already uninstalled), and the computer stays
+  in the list until you click **Dismiss**.
 
   To run the helper program itself by hand to uninstall it, it must run with
   administrator rights. It says so if it doesn't: on Linux and macOS
@@ -1355,6 +1358,7 @@ check, in edit mode too. Point at the dot to see what it means:
 |-----|---------|
 | Green | *"…" is connected.* A click runs the script now. |
 | Red | *"…" is offline: this tile can't run until it connects.* Check the computer is on and its helper is running. |
+| Red | *The HOPS helper was uninstalled from "…"…* Choose another computer in the tile, or add that one again (Settings › HOPS helpers) and choose it. |
 | Red | *This tile's computer isn't set up on this HOPS.* Choose a computer in the tile, or add it in Settings › HOPS helpers. |
 | Red | *The HOPS helper on "…" is too old for this HOPS…* Update it (Settings › HOPS helpers). |
 | Grey | HOPS couldn't say, with the reason (for example HOPS can't be reached). Never shown as green. |
@@ -1422,6 +1426,7 @@ When a tile can't run at all, the bar says **Couldn't run.** and why:
 | Message | What to do |
 |---------|-----------|
 | *"…" isn't connected to HOPS right now, so "…" can't run. Check it is switched on and the HOPS helper is running.* | Switch the computer on, or start its helper (it starts with the computer). |
+| *The HOPS helper was uninstalled from "…", so "…" can't run…* | Add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile. |
 | *This tile's computer isn't set up on this HOPS.* | Choose a computer in the tile, or add it in Settings › HOPS helpers. |
 | *The HOPS helper on "…" is too old for this HOPS…* | Update it: **Manage › Update the helper** (Settings › HOPS helpers). |
 | *"…" runs only for people signed in to HOPS. Sign in to run it.* | The tile is set to **Only people signed in to HOPS**. |

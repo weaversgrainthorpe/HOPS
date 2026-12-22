@@ -88,6 +88,7 @@ INSERT INTO helper_codes (hash, expires_at) VALUES (x'aa', 9999999999999);`)
 	wantRows(t, db, `SELECT name FROM icons`, "Live icon")
 	wantRows(t, db, `SELECT id FROM dashboards ORDER BY id`, "d1", "d9")
 	wantRows(t, db, `SELECT id FROM helpers`, "hlive") // paired helpers are data: kept, and rolled back by a restore
+	wantRows(t, db, `SELECT uninstalled_at FROM helpers`, "92")
 	wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 }
 

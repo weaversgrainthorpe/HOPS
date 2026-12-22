@@ -53,6 +53,7 @@
     takeOffText,
     lastSeenTitle,
     factsWhen,
+    uninstalledText,
     shortenedNotes,
     type ActionsView,
     type Computer,
@@ -252,6 +253,8 @@
   // Asked for once, and again when the computer connects or disconnects, or says hello again (a reconnect
   // between two looks at the list, an update).
   function loadActions(c: Computer) {
+    // Uninstalled: it has no scripts to ask for; the page says so instead.
+    if (computerState(c, hopsVersion) === 'uninstalled') return;
     const key = `${c.online}|${c.factsAt ?? ''}`;
     if (actionsAskedFor[c.id] === key) return;
     actionsAskedFor[c.id] = key;
@@ -512,7 +515,10 @@
     "To remove it, first choose another computer for each of these tiles (in edit mode: the tile's Edit… › Computer), or delete them.";
 
   /** What removing does, said in every Remove question. */
-  const REMOVE_EFFECT = 'Its helper can no longer reach HOPS. To use it again, add it again.';
+  const removeEffect = (c: Computer) =>
+    computerState(c, hopsVersion) === 'uninstalled'
+      ? 'Its HOPS helper is already uninstalled. To use it again, add it again.'
+      : 'Its helper can no longer reach HOPS. To use it again, add it again.';
 
   /**
    * Manage › Remove from HOPS: the delete question icons and pictures use. Tiles run on it: the in-use
@@ -530,7 +536,7 @@
     const why = users === null ? `the dashboards haven't loaded${$configError ? `: ${$configError}` : ''}` : '';
     const ok = await confirm({
       title: `Remove "${c.name}" from HOPS?`,
-      message: `${REMOVE_EFFECT} ${users === null ? uncheckedDeleteText(why, 'removing') : unusedDeleteText('tile')}`,
+      message: `${removeEffect(c)} ${users === null ? uncheckedDeleteText(why, 'removing') : unusedDeleteText('tile')}`,
       confirmText: 'Remove',
       confirmStyle: 'danger'
     });
@@ -807,7 +813,7 @@
                 {#if menuFor === c.id}
                   <!-- A menu (rulebook 36): its jobs are menu items, moved between with the arrow keys. -->
                   <div class="menu" id="manage-menu-{c.id}" role="menu" tabindex="-1" aria-label="Manage {c.name}" onkeydown={menuKey}>
-                    {#if platform}
+                    {#if platform && state !== 'uninstalled'}
                       <button type="button" role="menuitem" onclick={() => choose(c, 'update')}><span class="t">Update the helper</span><span class="d">After you update HOPS. Keeps everything.</span></button>
                       <button type="button" role="menuitem" onclick={() => choose(c, 'move')}><span class="t">HOPS has a new address</span><span class="d">Points this computer at it. Keeps its tiles.</span></button>
                       <button type="button" role="menuitem" onclick={() => choose(c, 'uninstall')}><span class="t">Uninstall the helper from {c.name}</span><span class="d">Takes the helper off. Your scripts stay.</span></button>
@@ -823,7 +829,7 @@
 
           {#if state === 'removed'}
             <p class="small">{stateText(c, state, hopsVersion, now)}</p>
-            {#if platform}
+            {#if platform && !c.uninstalledAt}
               <p class="hint">{takeOffText(platform, 'To take the HOPS helper off that computer (its HOPS actions folder is kept)')}</p>
               {@render uninstallCmd(platform, c.id)}
             {/if}
@@ -871,7 +877,7 @@
               </div>
             {/if}
 
-            {#if open}
+            {#if open && state !== 'uninstalled'}
               <div class="panel" id="panel-{c.id}" tabindex="-1" role="group">
                 <PanelClose onclick={() => closePanel(c)} />
                 {#if open === 'update' && platform}
@@ -930,7 +936,9 @@
             {/if}
 
             <div class="scripts-block" data-testid="scripts">
-              {#if a?.error}
+              {#if state === 'uninstalled'}
+                <p class="notice">{uninstalledText(c, when)}</p>
+              {:else if a?.error}
                 <p class="field-error" role="alert">Couldn't get its scripts: {a.error}</p>
                 <div><ActionButton action="retry" small busy={a.loading} onclick={() => void fetchActions(c.id)} /></div>
               {:else if a?.view}

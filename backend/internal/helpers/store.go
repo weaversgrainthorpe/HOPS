@@ -41,11 +41,12 @@ const (
 var ErrNotFound = errors.New("no such helper")
 
 // Computer is a paired computer as Runs needs it: its name, and the link protocol it said at its last hello (0
-// before any).
+// before any). Uninstalled: its helper told HOPS it was uninstalled, and it hasn't connected since.
 type Computer struct {
-	ID       string
-	Name     string
-	Protocol int
+	ID          string
+	Name        string
+	Protocol    int
+	Uninstalled bool
 }
 
 // Computers is where Runs reads the paired computers (the tables, store/helpers.go). Computer is ErrNotFound when

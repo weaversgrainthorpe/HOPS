@@ -159,7 +159,7 @@ func TestCheckedTiles_KindsAndAddresses(t *testing.T) {
 	statusLink(t, db, "none", "t", "", 3, "", true)
 	statusItem(t, db, "n", "note", "t", "", 4)
 	mustSQL(t, db, `INSERT INTO note_tiles (item_id) VALUES ('n')`)
-	mustSQL(t, db, `INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0)`)
+	mustSQL(t, db, `INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0, NULL)`)
 	statusItem(t, db, "s", "script", "t", "", 5)
 	mustSQL(t, db, `INSERT INTO script_tiles VALUES ('s', 'script', 'h1', 'backup.sh', 1, 'run', 5, 1)`)
 
@@ -467,7 +467,7 @@ func TestScanTiles_EveryLinkTileAndTheOthersCounted(t *testing.T) {
 	statusLink(t, db, "none", "t", "", 1, "", true)
 	statusItem(t, db, "n", "note", "t", "", 2)
 	mustSQL(t, db, `INSERT INTO note_tiles (item_id) VALUES ('n')`)
-	mustSQL(t, db, `INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0)`)
+	mustSQL(t, db, `INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0, NULL)`)
 	statusItem(t, db, "s", "script", "t", "", 3)
 	mustSQL(t, db, `INSERT INTO script_tiles VALUES ('s', 'script', 'h1', 'backup.sh', 1, 'run', 5, 1)`)
 

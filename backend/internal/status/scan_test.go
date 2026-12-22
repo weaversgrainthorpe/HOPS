@@ -65,7 +65,7 @@ func scanFixture(t *testing.T, base, closed string) configdoc.Obj {
 // scriptTile adds a script tile "script2" (its computer paired) to the fixture's first folder.
 func scriptTile(t *testing.T, db *sql.DB) {
 	t.Helper()
-	mustExec(t, db, `INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0)`)
+	mustExec(t, db, `INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0, NULL)`)
 	mustExec(t, db, `INSERT INTO items (id, kind, parent_folder_id, position, name)
   SELECT 'script2', 'script', parent_folder_id, 100, 'S' FROM items WHERE id = 'up'`)
 	mustExec(t, db, `INSERT INTO script_tiles VALUES ('script2', 'script', 'h1', 'backup.sh', 1, 'run', 5, 1)`)

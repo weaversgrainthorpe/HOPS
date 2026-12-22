@@ -118,6 +118,7 @@ describe('calls', () => {
 
 	it.each([
 		[409, 'computer-offline', 'pgdev'],
+		[409, 'helper-uninstalled', 'pgdev'],
 		[409, 'computer-unknown', undefined],
 		[409, 'helper-outdated', 'pgdev'],
 		[401, 'sign-in-needed', undefined],

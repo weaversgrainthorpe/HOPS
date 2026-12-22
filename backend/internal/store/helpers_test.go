@@ -577,7 +577,7 @@ func TestHelperWithScriptTilesCantBeRemoved(t *testing.T) {
 		t.Error("a refused remove changed the helpers")
 	}
 	// The same for the helper's own remove (a failed install), though it never linked.
-	mustExec(t, db, `UPDATE helpers SET last_seen_at = NULL, last_hello_at = NULL, hello_protocol = NULL`)
+	mustExec(t, db, `UPDATE helpers SET last_seen_at = NULL, last_hello_at = NULL, hello_protocol = NULL, uninstalled_at = NULL`)
 	wantRefusal(t, RemoveUnusedHelper(bg, db, "h1"), ErrHelperInUse, `"Back up"`)
 
 	// Once no tile runs on it, it goes, and its Move key with it.

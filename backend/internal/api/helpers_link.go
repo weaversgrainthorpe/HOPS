@@ -362,6 +362,8 @@ type helperView struct {
 	CreatedAt      time.Time      `json:"createdAt"`
 	PairedAt       time.Time      `json:"pairedAt"`
 	Online         bool           `json:"online"`
+	// UninstalledAt: when its helper told HOPS it was being uninstalled; nil: it hasn't, or it has connected since.
+	UninstalledAt *time.Time `json:"uninstalledAt,omitempty"`
 	// LastSeenUnsaved: LastSeen is a later moment HOPS couldn't save, so it
 	// is kept only until HOPS restarts (Task 162, L9).
 	LastSeenUnsaved bool `json:"lastSeenUnsaved,omitempty"`
@@ -419,6 +421,10 @@ func (r *Router) helperListView(h store.Helper) helperView {
 	if h.LastSeenAt != 0 {
 		t := utcMillis(h.LastSeenAt)
 		v.LastSeen = &t
+	}
+	if h.UninstalledAt != 0 {
+		t := utcMillis(h.UninstalledAt)
+		v.UninstalledAt = &t
 	}
 	r.helperSeen.mu.Lock()
 	t, ok := r.helperSeen.at[h.ID]
@@ -567,7 +573,7 @@ func (r *Router) removeHelperWith(w http.ResponseWriter, id string, remove func(
 		})
 		return false
 	case errors.Is(err, store.ErrHelperEstablished):
-		slog.Warn("a helper asked to remove itself, but it has been used, so it is kept", "component", "helpers", "helper", id)
+		slog.Info("a helper said it is being uninstalled; the computer stays listed until it is removed in Settings › HOPS helpers", "component", "helpers", "helper", id)
 		writeCode(w, http.StatusConflict, "established",
 			"This computer has already linked to HOPS, so it can only be removed in HOPS (Settings › HOPS helpers).")
 		return false
@@ -591,8 +597,9 @@ func (r *Router) removeHelperWith(w http.ResponseWriter, id string, remove func(
 // is presented can be removed; there is nothing to name another. And only
 // while it is unused (never connected or said hello:
 // store.RemoveUnusedHelper), so a leaked credential can't take an established
-// computer out of HOPS: that is 409 established, and nothing is removed.
-// 204 when removed.
+// computer out of HOPS: that is 409 established, and nothing is removed, but
+// HOPS keeps that the helper said it is going, so the page and its tiles say
+// it was uninstalled and not "check it is switched on" (W3). 204 when removed.
 func (r *Router) handleHelperUnpair(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeCode(w, http.StatusMethodNotAllowed, "method-not-allowed", "")
@@ -602,7 +609,17 @@ func (r *Router) handleHelperUnpair(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
-	if r.removeHelperWith(w, h.ID, func(id string) error { return store.RemoveUnusedHelper(req.Context(), r.storeDB, id) }) {
+	if r.removeHelperWith(w, h.ID, func(id string) error {
+		err := store.RemoveUnusedHelper(req.Context(), r.storeDB, id)
+		if errors.Is(err, store.ErrHelperEstablished) {
+			// If that can't be saved, the page says the computer is offline, and the uninstall itself still tells the
+			// person running it that HOPS lists the computer and to remove it.
+			if uerr := store.HelperUninstalled(req.Context(), r.storeDB, id, hopstime.NowMillis()); uerr != nil && !errors.Is(uerr, store.ErrNoHelper) {
+				slog.Error("couldn't record that a helper was uninstalled", "component", "helpers", "helper", id, "detail", storeDetail(uerr))
+			}
+		}
+		return err
+	}) {
 		slog.Info("helper removed itself (its install failed)", "component", "helpers", "helper", h.ID, "name", h.Name)
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -636,6 +653,11 @@ func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, i
 	if err != nil {
 		slog.Error("couldn't read a helper", "component", "helpers", "helper", id, "detail", storeDetail(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer. "+plainerr.ReloadAgain)
+		return
+	}
+	if h.UninstalledAt != 0 && !r.helperReg.Online(id) {
+		writeJSON(w, actionsView{Problem: fmt.Sprintf("The HOPS helper was uninstalled from \"%s\", so it has no scripts to run. "+
+			"Choose another computer, or add it again (Settings › HOPS helpers › Add a computer).", h.Name)})
 		return
 	}
 	if h.Protocol != 0 && h.Protocol != helpers.ProtocolVersion {
