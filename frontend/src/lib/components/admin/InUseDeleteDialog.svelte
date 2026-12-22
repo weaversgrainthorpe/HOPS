@@ -55,6 +55,8 @@
 
   let { id, title, places, afterText, verb = 'delete', note = '', error = '', busy = false, zIndex, locate = true, refused = '', more = 0, moreWhat = 'place', oncancel, ondelete }: Props = $props();
   let total = $derived(places.length + more);
+  // Tiles are said as tiles; a mix (a tab, a folder, a Settings page) as places.
+  let what = $derived(places.every((p) => p.usage.kind === 'tile') && (more === 0 || moreWhat === 'tile') ? 'tile' : 'place');
 
   // Locate: a tab or folder is shown on its dashboard, a tile is found there, a dashboard is opened.
   function listed(label: string, u: UsagePlace, at: number): Place {
@@ -83,7 +85,7 @@
 
 <Modal {id} {title} titleIcon="mdi:alert-circle-outline" onClose={oncancel} size="medium" {zIndex}>
   <div class="dialog-form">
-    <p>{#if note}{note}{' '}{/if}It is used by {total === 1 ? 'this place' : `these ${countWords(total, 'place')}`}:</p>
+    <p>{#if note}{note}{' '}{/if}It is used by {total === 1 ? `this ${what}` : `these ${countWords(total, what)}`}:</p>
     <PlacesList label="Where it is used" places={shown} onlocate={oncancel} />
     {#if more > 0}<p>…and {countWords(more, `more ${moreWhat}`)}.</p>{/if}
     {#if refused}<p>{refused}</p>{:else}<p>If you {verb} it: {afterText}</p>{/if}

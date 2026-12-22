@@ -210,7 +210,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await screen.findByRole('combobox', { name: 'Script *' });
     await save();
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toBe('Choose the script to run: a script name of 1 to 200 characters.');
+    expect(screen.getByRole('alert').textContent).toBe('Choose the script to run.');
   });
 
   it('no computer chosen: refused, saying so', async () => {

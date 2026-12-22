@@ -69,8 +69,9 @@ describe('sshScriptProblems: the same rules as the server (verify.go checkSshScr
   });
 
   it('action: required, 1 to 200 characters, no slash or backslash', () => {
-    expect(sshScriptProblems({ computer: 'h1', action: '' }).action).toBe('Choose the script to run: a script name of 1 to 200 characters.');
-    expect(sshScriptProblems({ computer: 'h1', action: '   ' }).action).toBe('Choose the script to run: a script name of 1 to 200 characters.');
+    expect(sshScriptProblems({ computer: 'h1', action: '' }).action).toBe('Choose the script to run.');
+    expect(sshScriptProblems({ computer: 'h1', action: '   ' }).action).toBe('Choose the script to run.');
+    expect(sshScriptProblems({ computer: 'h1', action: '', typed: true }).action).toBe('Type the name of the script to run.');
     expect(sshScriptProblems({ computer: 'h1', action: 'x'.repeat(201) }).action).toBe('The script name is 201 characters: it must be 1 to 200.');
     expect(sshScriptProblems({ computer: 'h1', action: 'a/b' }).action).toBe("A script name can't contain a slash or backslash: it's a name in the HOPS actions folder, not a path.");
     expect(sshScriptProblems({ computer: 'h1', action: 'a\\b' }).action).toBe("A script name can't contain a slash or backslash: it's a name in the HOPS actions folder, not a path.");

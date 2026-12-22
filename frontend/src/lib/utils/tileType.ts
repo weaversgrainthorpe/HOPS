@@ -36,9 +36,9 @@ export { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MA
  * What's wrong with an SSH script tile's fields, by the server's rules (verify.go checkSshScripts):
  * computer is a computer's id (1 to 64 characters); action is 1 to 200 characters (code points) with no
  * slash or backslash; stopAfterMinutes, when set, is a whole number from 1 to 10080. The editor checks these before
- * Save, so the server never has to refuse them.
+ * Save, so the server never has to refuse them. `typed`: the script's name is typed, not chosen from the computer's list.
  */
-export function sshScriptProblems(f: { computer: string; action: string; stopAfterMinutes?: number }): {
+export function sshScriptProblems(f: { computer: string; action: string; stopAfterMinutes?: number; typed?: boolean }): {
   computer?: string;
   action?: string;
   stopAfter?: string;
@@ -47,7 +47,7 @@ export function sshScriptProblems(f: { computer: string; action: string; stopAft
   const cc = [...f.computer].length;
   if (f.computer.trim() === '' || cc > SSH_COMPUTER_MAX_CHARS) out.computer = 'Choose the computer this script runs on.';
   const chars = [...f.action].length;
-  if (f.action.trim() === '') out.action = `Choose the script to run: a script name of 1 to ${SSH_ACTION_MAX_CHARS} characters.`;
+  if (f.action.trim() === '') out.action = f.typed ? 'Type the name of the script to run.' : 'Choose the script to run.';
   else if (chars > SSH_ACTION_MAX_CHARS) out.action = `The script name is ${chars} characters: it must be 1 to ${SSH_ACTION_MAX_CHARS}.`;
   else if (/[/\\]/.test(f.action)) out.action = "A script name can't contain a slash or backslash: it's a name in the HOPS actions folder, not a path.";
   const m = f.stopAfterMinutes;

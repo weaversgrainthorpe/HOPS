@@ -262,7 +262,7 @@
     const n = raw === '' ? NaN : Number(raw);
     return stopUnit === 'hours' ? n * 60 : n;
   });
-  const scriptErrors = $derived(sshScriptProblems({ computer: scriptComputer, action: scriptAction, stopAfterMinutes: stopMinutes }));
+  const scriptErrors = $derived.by(() => sshScriptProblems({ computer: scriptComputer, action: scriptAction, stopAfterMinutes: stopMinutes, typed: actionList.kind !== 'listed' }));
   /** Ticking Stop it after with nothing typed offers 5 minutes (a sensible start, like the settings page). */
   function onStopTick() {
     if (stopTicked && String(stopAmount ?? '').trim() === '') {

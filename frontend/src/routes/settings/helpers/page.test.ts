@@ -1429,7 +1429,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Remove from HOPS');
 		const dialog = await screen.findByRole('dialog', { name: 'Can\'t remove "pgdev" from HOPS yet' });
-		expect(within(dialog).getByText('It is used by these 2 places:')).toBeTruthy();
+		expect(within(dialog).getByText('It is used by these 2 tiles:')).toBeTruthy();
 		expect(dialog.textContent).toContain("To remove it, first choose another computer for each of these tiles (in edit mode: the tile's Edit… › Computer), or delete them.");
 		expect(dialog.textContent).not.toContain('If you remove it');
 		const items = within(dialog).getAllByRole('listitem');
@@ -1484,6 +1484,16 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		expect(row('pgdev').dataset.state).not.toBe('removed');
 	});
 
+	it('one tile uses it: this tile, in both sentences (Task 5.B1b, S4)', async () => {
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [ssh('t1', 'Backup', 'a1')])] } as unknown as Config);
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Remove from HOPS');
+		const dialog = await screen.findByRole('dialog', { name: 'Can\'t remove "pgdev" from HOPS yet' });
+		expect(within(dialog).getByText('It is used by this tile:')).toBeTruthy();
+		expect(dialog.textContent).toContain("To remove it, first choose another computer for this tile (in edit mode: the tile's Edit… › Computer), or delete the tile.");
+	});
+
 	it('the server refuses and the dashboards don\'t show the tiles: the server\'s tiles are listed, with how many more, never a silent remove', async () => {
 		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
 		api.getConfig.mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] });
@@ -1493,7 +1503,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await removeIt('pgdev');
 		const dialog = await screen.findByRole('dialog', { name: 'Can\'t remove "pgdev" from HOPS yet' });
-		expect(within(dialog).getByText(/It is used by these 12 places:/)).toBeTruthy();
+		expect(within(dialog).getByText(/It is used by these 12 tiles:/)).toBeTruthy();
 		expect(within(dialog).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual([
 			'the script tile "Back up" in the "Main" tab on the dashboard "Lab"',
 			'the script tile "Scrub" in the folder "Admin" in the "Main" tab on the dashboard "Lab"'

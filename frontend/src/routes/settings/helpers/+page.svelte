@@ -513,8 +513,10 @@
   }
 
   /** What to do when tiles run on it (they stop it being removed). */
-  const REMOVE_REFUSED =
-    "To remove it, first choose another computer for each of these tiles (in edit mode: the tile's Edit… › Computer), or delete them.";
+  const removeRefused = (tiles: number) =>
+    tiles === 1
+      ? "To remove it, first choose another computer for this tile (in edit mode: the tile's Edit… › Computer), or delete the tile."
+      : "To remove it, first choose another computer for each of these tiles (in edit mode: the tile's Edit… › Computer), or delete them.";
 
   /** What removing does, said in every Remove question. */
   const removeEffect = (c: Computer) =>
@@ -1094,7 +1096,7 @@
     title={`Can't remove "${r.computer.name}" from HOPS yet`}
     places={r.places.map((p) => ({ label: p.label, usage: { key: p.key, kind: 'tile', name: p.label, path: '', locate: p.locate } }))}
     afterText=""
-    refused={REMOVE_REFUSED}
+    refused={removeRefused(r.places.length + r.more)}
     more={r.more}
     moreWhat="tile"
     note={r.note}
