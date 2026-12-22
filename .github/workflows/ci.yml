@@ -121,6 +121,11 @@ jobs:
         # pveversion, curl, id, ip and sleep first on PATH, so nothing is installed
         # and nothing is contacted; it fails if any of its cases fails.
         run: packaging/proxmox/test/run-tests.sh
+      - name: Test install.sh with stand-in system commands
+        # packaging/test/run-tests.sh runs a copy of install.sh in a scratch folder with
+        # stub systemctl, journalctl, curl, id, ip, ss, dpkg and sleep first on PATH, so
+        # nothing is installed and nothing is contacted; it fails if any case fails.
+        run: packaging/test/run-tests.sh
 
   tenets:
     name: Tenet guards
