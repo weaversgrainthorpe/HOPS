@@ -143,7 +143,7 @@ func convertAny(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool)
 	if err != nil {
 		return nil, err
 	}
-	out, err := convertDocument(current, add, pics, importing)
+	out, err := convertDocument(current, add, pics, importing, !configdoc.IsV3(doc))
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +433,8 @@ var v2SettingLabels = map[string]string{
 var v2Globals = map[string][]string{"theme": {"mode", "customCss"}, "settings": {"searchHotkey", "defaultView"}}
 
 // importing: an import's (convertForImport): an address of one of HOPS's own pages is left for the import's clash rule.
-func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool) (*conversion, error) {
+// fromV2: doc is HOPS 2 data the middle step brought to this form (the converter counts what HOPS 2 alone wrote: leftover).
+func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing, fromV2 bool) (*conversion, error) {
 	if v, ok := configdoc.LayoutVersionOf(doc); !configdoc.IsV3(doc) || !ok || v != configdoc.LayoutVersion {
 		return nil, convertRefusal("", "it isn't in HOPS 3.2's form, which this step converts", "want schemaVersion 3, layoutVersion 3")
 	}
@@ -446,7 +447,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing 
 		return nil, convertRefusal("", "it isn't laid out the way HOPS 3.2 keeps it", err.Error())
 	}
 	c := &converter{add: add, pics: pics, done: map[string]resolved{}, placeOf: map[string]Place{},
-		pathWhy: map[string]string{}, pathOld: map[string]string{}, importing: importing, iconNames: iconNamesOf(doc)}
+		pathWhy: map[string]string{}, pathOld: map[string]string{}, importing: importing, iconNames: iconNamesOf(doc), fromV2: fromV2}
 	top := c.open(Place{}, "", doc)
 	top.take("schemaVersion")
 	top.take(configdoc.LayoutVersionKey)
@@ -562,6 +563,7 @@ type converter struct {
 	pathWhy   map[string]string
 	pathOld   map[string]string // a dashboard's address the rule refuses (reasonAddressUnusable, reasonAddressOnePart), by its id
 	importing bool              // an import's conversion (convertForImport)
+	fromV2    bool              // HOPS 2 data, brought to this form by the middle step (leftover, fromV2Leftover)
 	iconNames map[string]string // an icon address → the name of the tile using it (iconNamesOf)
 	dash      string            // the dashboard being converted
 	failed    error             // the first failure (couldn't look for a picture, the door failed): the conversion stops
@@ -659,7 +661,9 @@ func (x *rd) hidden(field, reason string, v any) {
 	x.c.note(ch)
 }
 
-// leftover counts a 2.x leftover removed, when it is there at all.
+// leftover counts a 2.x leftover removed, when it is there at all: a key HOPS 2 wrote and no HOPS 3 release wrote
+// itself (so in 3.0 or 3.1 data too it can only have come from HOPS 2), which HOPS 3 never used. The report counts
+// them: "… settings left over from HOPS 2, which HOPS 3 never used …" (Task 5.B1b, W1: only what is true).
 func (x *rd) leftover(k string) {
 	if v, has := x.o[k]; has {
 		delete(x.o, k)
@@ -667,6 +671,24 @@ func (x *rd) leftover(k string) {
 			x.c.leftovers++
 		}
 	}
+}
+
+// fromV2Leftover is leftover for a key that HOPS 3.0 and 3.1 wrote too (a note's showStatus, a status check's
+// interval): counted only in HOPS 2 data, where it is HOPS 2's; in 3.0 or 3.1 data it is unused, removed as unused.
+func (x *rd) fromV2Leftover(k string) {
+	if x.c.fromV2 {
+		x.leftover(k)
+		return
+	}
+	x.unused(k)
+}
+
+// unused removes a key that an older HOPS 3 wrote itself (or HOPS 2 too) and nothing uses, whose meaning, if it
+// had one, is kept elsewhere: an item's or a tab's order (the order HOPS keeps them in), a status check's type (always
+// http, HOPS's only kind), a place's z or a place inside a folder (the folder lays its items out). It is never a
+// setting anyone chose, so it is neither counted nor listed (MESSAGES: no message about what the reader never had).
+func (x *rd) unused(k string) {
+	delete(x.o, k)
 }
 
 // empty: a value that holds nothing (nil, "", false, an empty list, or an object of such values), so
@@ -964,7 +986,7 @@ func (c *converter) tab(o configdoc.Obj) (*Tab, error) {
 	t.Look = c.look(x, "tabs", PlaceTab, false, false)
 	t.StopsStatusChecks = c.stops(x)
 	t.Background = c.background(x, false)
-	x.leftover("order")
+	x.unused("order") // the tabs' order is their place in the list (3.1's own Sample wrote it too)
 	if root := x.sub("root", p); root != nil {
 		root.take("columns") // always 48: a constant in code
 		items, err := c.items(root, t, nil)
@@ -1038,8 +1060,8 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 	it.Name = x.text("name")
 	it.Description = x.text("description")
 	it.Size = x.choice("size", "items", "size")
-	x.leftover("order")
-	x.leftover("showStatus")
+	x.unused("order") // 3.0 and 3.1 wrote it on every new tile; a folder lays its items out in their list's order
+	x.fromV2Leftover("showStatus")
 	tabLevel := folder == nil
 	var w0, h0 *int
 	if pl := x.sub("placement", p); pl != nil {
@@ -1069,10 +1091,10 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 			}
 			table := map[bool]string{true: "folders", false: "note_tiles"}[it.Kind == KindFolder]
 			w0, h0 = pl.int("w", table, column), pl.int("h", table, strings.Replace(column, "_w", "_h", 1))
-			pl.leftover("z")
+			pl.unused("z")
 		} else {
 			for _, k := range []string{"x", "y", "w", "h", "z"} {
-				pl.leftover(k) // a place inside a folder was never used: the folder lays its items out
+				pl.unused(k) // a place inside a folder was never used: the folder lays its items out
 			}
 		}
 		pl.done()
@@ -1723,8 +1745,8 @@ func (c *converter) link(x *rd) *Link {
 	default:
 		sc.unknown("enabled", reasonReadCheckOff, v)
 	}
-	sc.leftover("type")     // HOPS 2's, never read
-	sc.leftover("interval") // HOPS 2's, never read: the dashboard's "Check every" decides
+	sc.unused("type")             // always "http", HOPS's only kind; 3.0 and 3.1 wrote it too
+	sc.fromV2Leftover("interval") // never read: the dashboard's "Check every" decides; 3.0 and 3.1 wrote it too
 	rules := map[string]any{}
 	for _, k := range []string{"timeoutSeconds", "mustContain", "upCodes"} {
 		if v := sc.take(k); v != nil {

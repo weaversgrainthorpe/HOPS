@@ -734,10 +734,12 @@ var mapperDrops = [][3]string{
 	{"v3_showcase_export", "sc-tab-sizes", "interval"},
 }
 
-// mapperLeftovers is how many 2.x leftovers the mapper named in each fixture (dashboards' order aside:
-// it is now the dashboard's place in the list).
-var mapperLeftovers = map[string]int{"real_sample": 39, "real_weavers": 54, "v2_basic.v31": 8, "v2_dup_ids": 11,
-	"v2_messy.v31": 5, "v3_full_fields": 9, "v3_showcase_export": 187}
+// mapperLeftovers is how many 2.x leftovers each fixture holds: since Task 5.B1b (W1), only the keys HOPS 2 wrote and
+// no HOPS 3 release wrote itself (the mapper's other leftovers, an item's or a tab's order, a status check's type, a
+// place's z, and in 3.x data a status check's interval and a note's showStatus, are 3.x's own: removed, not counted).
+// real_weavers: one status check's interval; v3_full_fields: its dashboard colour (theme).
+var mapperLeftovers = map[string]int{"real_sample": 0, "real_weavers": 1, "v2_basic.v31": 0, "v2_dup_ids": 0,
+	"v2_messy.v31": 0, "v3_full_fields": 1, "v3_showcase_export": 0}
 
 func TestConvertListsEveryMapperDrop(t *testing.T) {
 	byFixture := map[string][][2]string{}

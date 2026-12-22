@@ -115,10 +115,8 @@ func TestImportLeadSaysTheWholeFilePictureLinesByThemselves(t *testing.T) {
 	res := tablesImportOf(t, tablesV3FileOf(t, func(cfg, _ map[string]interface{}) { cfg["assets"] = "not a map" }))
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (the file's pictures unreadable): %s", msg)
-	// The last sentence is the file's HOPS 2 leftovers (tablesV3FileOf's dashboard came from HOPS 2): the upgrade's
-	// Tidy-up line, counted with what needs nothing (decision b4).
-	want := `From a HOPS 3.0 or 3.1 export: added 1 dashboard, "First". HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under Check these. ` +
-		`1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.`
+	// No Tidy-up part: the file's order and status check keys are 3.x's own (Task 5.B1b, W1), not HOPS 2's leftovers.
+	want := `From a HOPS 3.0 or 3.1 export: added 1 dashboard, "First". HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under Check these.`
 	if msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}

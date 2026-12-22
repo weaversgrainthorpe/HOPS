@@ -242,11 +242,10 @@ func TestImportResultNamesWhereAPictureWasUsed(t *testing.T) {
 	}
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (a picture used and one nothing used, neither added): %s", msg)
-	// HOPS 2's leftovers are the upgrade's Tidy-up line (decision b4), counted with what needs nothing; the pictures
-	// are counted by themselves.
+	// The pictures are counted by themselves. No Tidy-up part: the file's order keys are HOPS 2's, but a conversion uses
+	// them (the tiles' places), so they aren't HOPS 2's leftovers (Task 5.B1b, W1).
 	wantMsg := `From a HOPS 2 export: added 1 dashboard, "Imported". 1 picture from the file couldn't be added; it is listed below, ` +
-		`under Check these. 1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, ` +
-		`under Nothing to do. 1 picture in the file wasn't brought in, because nothing you imported uses it; it is listed below, under Nothing to do.`
+		`under Check these. 1 picture in the file wasn't brought in, because nothing you imported uses it; it is listed below, under Nothing to do.`
 	if msg != wantMsg {
 		t.Errorf("message:\n got %q\nwant %q", msg, wantMsg)
 	}

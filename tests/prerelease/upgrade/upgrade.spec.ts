@@ -2827,12 +2827,12 @@ print(sqlite3.connect(sys.argv[1]).execute("SELECT value FROM app_settings WHERE
 // finds nothing, the old files are gone and each picture is kept once. The same release's export, imported into a
 // fresh candidate, gives the same dashboards.
 // What each source's list must say, line by line (expectListing): a line's group, the start of its words, and what in
-// the source causes it. Counts the source fixes are exact; the tally of HOPS 2 leftovers (each old key the converter
-// drops, in the release's own Sample and the fixture) is any number, since nothing in the fixture names it.
+// the source causes it. Counts the source fixes are exact. No source says "… settings left over from HOPS 2 …"
+// (Task 5.B1b, W1): neither a release's own Sample nor the fixtures hold a key HOPS 2 alone wrote (the order,
+// type and interval they hold are 3.x's own, or HOPS 2's that a conversion uses), so such a line is NOT EXPLAINED.
 const look = (start: string, cause: string): WantLine => ({ group: 'look-at', words: new RegExp('^' + escapeRe(start)), cause });
 const none = (start: string, cause: string): WantLine => ({ group: 'nothing-to-do', words: new RegExp('^' + escapeRe(start)), cause });
 function escapeRe(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
-const leftovers: WantLine = { group: 'nothing-to-do', words: /^Tidy-up: \d+ settings left over from HOPS 2, which HOPS 3 never used, were removed from your dashboards\. Nothing you see has changed\. Nothing to do\.$/, cause: 'the HOPS 2 keys in the old dashboards' };
 /** The lines every upgrade of a 3.x release's own fresh install (its Sample, its 2 backups) says, `closed` being how many folders inside folders it closes. */
 function lines3(release: '3.0.1' | '3.1.0', closed: number): WantLine[] {
 	const was = release.slice(0, 3);
@@ -2842,7 +2842,6 @@ function lines3(release: '3.0.1' | '3.1.0', closed: number): WantLine[] {
 		none('Settings: no other changes. Nothing to do.', "the release's own settings, at defaults 3.2 keeps"),
 		none('Signing in: the upgrade signed everyone out once', "the seed's sign-in"),
 		none(`Your dashboards: ${closed} folders inside other folders were closed`, "the open folders inside folders (the Sample's, and the fixture's)"),
-		leftovers,
 		none('Backups: HOPS removed your old admin password and every sign-in from the 2 backups your older HOPS made', "the release's own 2 backups (at its start and before the fixture's import)"),
 		...['time per background', 'transition', 'transition time'].flatMap((what) => [
 			none(`Dashboard "Sample": the dashboard's background had its ${what} saved, though it never showed`, "the release's own Sample"),
@@ -2859,7 +2858,6 @@ const lines2: WantLine[] = [
 	none('Settings: no other changes. Nothing to do.', "2.2.1's other settings, at defaults 3.2 keeps"),
 	none('Signing in: the upgrade signed everyone out once', "the seed's sign-in"),
 	none('Backups: HOPS has no record of which pictures your backup from {backup made} uses', "2.2.1's own backup at its start (2.2.1 kept no such record)"),
-	leftovers,
 	none('Backups: HOPS removed your old admin password and every sign-in from the backup your older HOPS made', "2.2.1's own backup")
 ];
 const LISTING_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {
