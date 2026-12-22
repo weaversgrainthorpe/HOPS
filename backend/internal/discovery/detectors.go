@@ -728,13 +728,14 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 		}
 		name, nameSource, _ := TileName(NameInputs{Page: snap, Host: p.Host, Port: port, ReverseNames: func() []string { return rdns }})
 
+		// No description: the answer code is no words for a tile's visitors (Task 5.A8b, W5); the row's own columns
+		// say it to the admin.
 		out = append(out, EmittedHit{
 			Port:          port,
 			Confidence:    confidence,
 			Category:      CategoryOther,
 			SuggestedName: name,
 			SuggestedURL:  url,
-			SuggestedDesc: fmt.Sprintf("HTTP %d at %s", snap.Status, url),
 			HTTPCode:      snap.Status,
 			Server:        snap.Headers["server"],
 			NameSource:    nameSource,

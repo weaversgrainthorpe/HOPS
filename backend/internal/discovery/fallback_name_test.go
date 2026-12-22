@@ -60,3 +60,17 @@ func TestIsStatusPhraseTitle(t *testing.T) {
 		}
 	}
 }
+
+// Task 5.A8b, W5: a found web page's tile has no description made of its answer code ("HTTP 200 at …"): a tile added
+// from Discovery would show it to every visitor, and the results row never showed it.
+func TestHTTPFallback_NoAnswerCodeDescription(t *testing.T) {
+	for _, status := range []int{200, 401, 403} {
+		snap := &HTTPSnapshot{Status: status, Body: []byte("<html><head><title>Family Photos</title></head></html>"), Headers: map[string]string{}}
+		p := &Probe{Host: "192.0.2.23", OpenPorts: []int{3000}, HTTPResponses: map[int]*HTTPSnapshot{3000: snap}}
+		for _, h := range (httpFallbackDetector{}).Run(context.Background(), p) {
+			if h.SuggestedDesc != "" {
+				t.Errorf("answer %d: description %q, want none", status, h.SuggestedDesc)
+			}
+		}
+	}
+}
