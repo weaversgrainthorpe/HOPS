@@ -1387,7 +1387,10 @@ starts with **Running** and a timer, with **Stop** beside it, and ends with
 how it ended (below).
 
 - What the script prints appears line by line. Lines the script writes as
-  errors are marked in the error colour.
+  errors are marked in the error colour. What it prints and its errors reach
+  HOPS separately, so when a script writes both within a few thousandths of a
+  second, the errors can show above or below the lines printed beside them.
+  Lines of the same kind always keep their order.
 - **Stop**, and **Stop it if it's still running after**, end the whole
   script, including any programs it started.
 - The **×** at the top right closes the window; while the script runs, the window
@@ -1409,17 +1412,17 @@ How a run ends, as the run window's bar says it:
 
 | Message | Meaning |
 |---------|---------|
-| **Finished** *in m:ss. It worked (exit code 0).* | The script ended with exit code 0. |
-| **Failed** *with exit code N after m:ss.* | The script ended with exit code N (anything but 0). If it wrote errors, the bar says they're marked in red below. |
-| **Stopped** *by you after m:ss.* | Someone clicked **Stop**. |
-| **Stopped** *after its time limit (N minutes).* | **Stop it if it's still running after** ended it. |
+| **Finished** *in 5 seconds. It worked.* | The script ended with exit code 0. A run shorter than a second says *in under a second*. |
+| **Failed** *after 5 seconds: the script ended with error code 3.* | The script ended with an exit code other than 0 (here 3). If it wrote errors, the bar adds *Its error messages are marked in red below.* |
+| **Stopped** *by you after 5 seconds.* | Someone clicked **Stop**. |
+| **Stopped** *after its time limit (10 minutes).* | **Stop it if it's still running after** ended it. |
 | **Couldn't start.** *…* | The helper couldn't start it, with the reason. |
 | **Couldn't start.** *This computer's HOPS actions folder has no script called "…".* | The file was renamed or deleted. |
-| **Ended early.** *The helper on "…" restarted, which stops a running script, so this run ended early.* | The helper restarted during the run (an update, a reboot, a crash). |
+| **Ended early.** *The helper on "…" restarted, which stops a running script.* | The helper restarted during the run (an update, a reboot, a crash). |
 | **Ended early.** *"…" stopped answering while "…" ran; its end wasn't seen.* | The computer went offline during the run. |
 | **Ended early.** *"…" was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
-| **Ended early.** *HOPS restarted while "…" ran; its end wasn't seen.* | HOPS itself restarted. |
-| **Lost contact.** *…* | This page stopped getting the run's output (for example HOPS restarted or the connection dropped). The script may still be running. |
+| **Lost contact.** *HOPS restarted while "…" ran; its end wasn't seen.* | HOPS itself restarted. |
+| **Lost contact.** *…* | This page stopped getting the run's output (for example the connection dropped). The script may still be running. |
 
 When a tile can't run at all, the bar says **Couldn't run.** and why:
 

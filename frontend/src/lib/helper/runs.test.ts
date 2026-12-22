@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
 import { formatDuration, formatMinutes } from '$lib/utils/dateTime';
@@ -1078,5 +1079,31 @@ describe('clarity: the status bar, the computer\'s name, Run again', () => {
 		runs.runAgain('d1/nope');
 		await settle();
 		expect(deps.startRun).toHaveBeenCalledTimes(2);
+	});
+});
+
+// Task 5.B1b, W6: the guide quoted a bar that never showed. Each row is the bar as drawn, "**word** *rest*".
+describe('USER_GUIDE › Running a script quotes the bar as it is', () => {
+	const guide = readFileSync('../USER_GUIDE.md', 'utf8');
+	const bar = (end: Partial<EndInfo>, stopAfterMinutes?: number) => {
+		const b = runStatus({ phase: 'ended', end: { durationMs: 5000, ...end } as EndInfo, action: '…', stopAfterMinutes, lines: [] } as unknown as TileRun);
+		return `| **${b.word}** *${b.rest}* |`;
+	};
+	it.each([
+		['finished', bar({ status: 'finished', exitCode: 0 })],
+		['failed', bar({ status: 'failed', exitCode: 3 })],
+		['stopped', bar({ status: 'stopped' })],
+		['timed out', bar({ status: 'timed-out' }, 10)],
+		['missing', bar({ status: 'missing-action' })],
+		['the helper restarted', bar({ status: 'lost', reason: 'The helper on "…" restarted, which stops a running script, so this run ended early.' })],
+		['the computer went', bar({ status: 'offline', reason: '"…" stopped answering while "…" ran; its end wasn\'t seen.' })],
+		['removed', bar({ status: 'lost', reason: '"…" was removed from HOPS during this run; its end wasn\'t seen.' })],
+		['HOPS restarted', `| **${runStatus({ phase: 'lost', error: vanishedShown('…', { startedAt: 0 }, undefined, 1), action: '', lines: [] } as unknown as TileRun).word}** *${vanishedShown('…', { startedAt: 0 }, undefined, 1).message}* |`]
+	])('%s', (_n, row) => {
+		expect(guide).toContain(row);
+	});
+	it('a run under a second, and the red marks, in their own words', () => {
+		expect(guide).toContain('*in under a second*');
+		expect(guide).toContain('*Its error messages are marked in red below.*');
 	});
 });
