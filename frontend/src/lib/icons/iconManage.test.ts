@@ -119,5 +119,8 @@ describe('where a picture lands', () => {
 		expect(picturePlace('Backgrounds', 'Walls')).toBe('Walls in Settings › Backgrounds');
 		expect(DISCOVERED_PLACE).toBe('Discovered in Settings › Icons');
 		expect(uploadsHint('Icons')).toBe('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
+		// Task 5.A8c (U12): on that page itself, the line never sends you to it.
+		expect(uploadsHint('Icons', true)).toBe('Uploads go into Uploads. To move one, use its Edit…');
+		expect(uploadsHint('Backgrounds', true)).toBe('Uploads go into Uploads. To move one, use its Edit…');
 	});
 });

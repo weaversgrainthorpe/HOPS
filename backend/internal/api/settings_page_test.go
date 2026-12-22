@@ -235,7 +235,7 @@ func TestSettingsPage_SavedButNotReadBackIsAnsweredAsSavedWithAWarning(t *testin
 		t.Fatalf("the save: %d %s", w.Code, w.Body.String())
 	}
 	want := `"Number of backups kept" was saved, but HOPS couldn't read its settings again, so it may still be using the old value. ` +
-		`To be sure it is in use, restart HOPS from Settings › Global settings › Restart HOPS.`
+		`To be sure it is in use, click Restart HOPS at the top of this page.`
 	if saved.Warning != want {
 		t.Fatalf("warning:\n got %s\nwant %s", saved.Warning, want)
 	}

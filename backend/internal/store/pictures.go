@@ -31,7 +31,7 @@ import (
 // it takes bytes the caller already has. It:
 //  1. tells the picture's kind by its first bytes (never the name or what the caller says);
 //  2. fingerprints the bytes; if that fingerprint is already an entry in the list, it uses that entry
-//     and says which ("This picture is already in Settings › Icons as "Plex"; HOPS used that one"), writing
+//     and says which ("This picture is already one of your icons, "Plex"; HOPS used that one"), writing
 //     the file again only if it has gone from disk;
 //  3. otherwise writes the file (a temporary file, then renamed into place, so there is never a half
 //     file under a picture's name) and adds the picture_files row and the entry, in one transaction.

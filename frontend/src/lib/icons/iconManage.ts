@@ -31,7 +31,9 @@ export const DISCOVERED_PLACE = picturePlace('Icons', 'Discovered');
  * ruling Task 95, 2026-11-20; worded by the R3.4 review rulings, B5): every upload goes into the page's
  * Uploads category, and a picture is moved with its Edit… on that page. `section` as for picturePlace.
  */
-export function uploadsHint(section: string): string {
+export function uploadsHint(section: string, onThatPage = false): string {
+	// On Settings › Icons (or › Backgrounds) itself, the line never tells you to open the page you are on (Task 5.A8c, U12).
+	if (onThatPage) return 'Uploads go into Uploads. To move one, use its Edit…';
 	return `Uploads go into ${picturePlace(section, 'Uploads')}. To move one, open Settings › ${section} and use its Edit…`;
 }
 

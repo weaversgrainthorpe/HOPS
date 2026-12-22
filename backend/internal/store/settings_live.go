@@ -47,12 +47,13 @@ type FreshSettings struct {
 
 const (
 	// settingReadBackWords: after the name of what was saved. The save is in the database; the running HOPS
-	// may not be using it yet.
+	// may not be using it yet. Said only on Settings › Global settings (the one page that saves a setting), whose
+	// Restart HOPS is at its top (Task 5.A8c, U12: a page never sends you to itself).
 	settingReadBackWords = "%s was saved, but HOPS couldn't read its settings again, so it may still be using the " +
-		"old value. To be sure it is in use, restart HOPS from Settings › Global settings › Restart HOPS."
+		"old value. To be sure it is in use, click Restart HOPS at the top of this page."
 	// settingNotToldWords: after the names of the settings whose subscriber failed.
 	settingNotToldWords = "%s was saved, but HOPS couldn't start using it straight away. To be sure it is in use, " +
-		"restart HOPS from Settings › Global settings › Restart HOPS."
+		"click Restart HOPS at the top of this page."
 	certificateNumbered = "Certificate %d: %s"
 	// certificateRepeated: the later place, then the first.
 	certificateRepeated    = "Certificate %d is the same as certificate %d. Remove one of them."

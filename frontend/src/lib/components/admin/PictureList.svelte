@@ -51,7 +51,7 @@
     PICTURE_RIGHTS_HINT,
     shownIconName,
     uploadTypeProblem,
-    uploadsHint,
+    uploadsHint as uploadsHintFor,
     usedByLine,
     usePlace
   } from '$lib/icons/iconManage';
@@ -115,6 +115,8 @@
 
   const words = $derived(PICTURE_WORDS[kind]);
   const choosing = $derived(mode === 'choose');
+  /** THE uploads line (iconManage uploadsHint): on its own Settings page it doesn't send you to that page (Task 5.A8c, U12). */
+  const uploadsHint = (section: string) => uploadsHintFor(section, !choosing);
   const isIcon = $derived(kind === 'icon');
   const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
   // svelte-ignore state_referenced_locally

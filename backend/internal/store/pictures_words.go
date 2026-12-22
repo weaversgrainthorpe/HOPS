@@ -74,8 +74,13 @@ func aOrAnWord(what string) string {
 	return "a " + what
 }
 
+// alreadyThere names the one of yours that has the same picture. It names no page: it is shown on Settings › Icons
+// itself as well as in the pickers (Task 5.A8c, U12), and a background is never a "picture" (owner 2026-11-21).
 func alreadyThere(l pictureList, name string) string {
-	return fmt.Sprintf("This picture is already in Settings › %s as %q; HOPS used that one", l.page, trunc(name))
+	if l.table == "backgrounds" {
+		return fmt.Sprintf("This background is already one of your backgrounds, %q; HOPS used that one", trunc(name))
+	}
+	return fmt.Sprintf("This picture is already one of your icons, %q; HOPS used that one", trunc(name))
 }
 
 // The door's failures (something went wrong that isn't what was asked).

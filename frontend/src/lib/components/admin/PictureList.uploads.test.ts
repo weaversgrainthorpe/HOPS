@@ -68,7 +68,7 @@ describe('PictureList: an upload in a slideshow picker joins the slideshow (B2)'
 
 describe('PictureList: an upload in the icon picker that used one already there says which (B4)', () => {
 	it('the picker chooses it and a toast names the one HOPS used', async () => {
-		const notice = 'This picture is already in Settings › Icons as "Sky"; HOPS used that one';
+		const notice = 'This picture is already one of your icons, "Sky"; HOPS used that one';
 		api.uploadPicture.mockResolvedValue({ entry: sky.entry, reused: true, notice });
 		const onchoose = vi.fn();
 		render(PictureList, { props: { kind: 'icon', mode: 'choose', onchoose } });
@@ -81,7 +81,7 @@ describe('PictureList: an upload in the icon picker that used one already there 
 
 describe('PictureList: an upload on Settings › Icons that used one already there says which, where it is seen', () => {
 	it('a toast names the one HOPS used (the results card may scroll out of view as the row is shown)', async () => {
-		const notice = 'This picture is already in Settings › Icons as "Sky"; HOPS used that one';
+		const notice = 'This picture is already one of your icons, "Sky"; HOPS used that one';
 		api.uploadPicture.mockResolvedValue({ entry: sky.entry, reused: true, notice });
 		render(PictureList, { props: { kind: 'icon', mode: 'manage' } });
 		await screen.findByRole('list', { name: 'Icons' });

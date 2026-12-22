@@ -376,7 +376,7 @@
     if (s.key === 'server.listen' && runtime.hostOverride)
       return {
         why: 'set by --host when HOPS starts',
-        note: `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then restart HOPS (Settings › Global settings › Restart HOPS).`
+        note: `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then click Restart HOPS at the top of this page.`
       };
     if (SYSLOG_NEEDS_SERVER.has(s.key) && !syslogOn) return { why: SYSLOG_OFF_WHY, note: SYSLOG_OFF_NOTE };
     return null;

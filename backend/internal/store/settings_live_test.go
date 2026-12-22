@@ -308,7 +308,7 @@ func TestLiveSettings_SavedButNotReadBackIsAnsweredAsSaved(t *testing.T) {
 		t.Fatalf("a stored save was answered as failed: %v", err)
 	}
 	want := `"Number of backups kept" was saved, but HOPS couldn't read its settings again, so it may still be using the old value. ` +
-		`To be sure it is in use, restart HOPS from Settings › Global settings › Restart HOPS.`
+		`To be sure it is in use, click Restart HOPS at the top of this page.`
 	if warn != want {
 		t.Errorf("warning:\n got %s\nwant %s", warn, want)
 	}

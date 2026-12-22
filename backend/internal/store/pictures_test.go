@@ -110,7 +110,7 @@ func TestDoorSameBytesTwice(t *testing.T) {
 	if !again.Reused || again.ID != first.ID || again.Name != "Plex" {
 		t.Fatalf("second add = %+v; want the first entry, reused", again)
 	}
-	if want := `This picture is already in Settings › Icons as "Plex"; HOPS used that one`; again.Notice != want {
+	if want := `This picture is already one of your icons, "Plex"; HOPS used that one`; again.Notice != want {
 		t.Fatalf("notice %q; want %q", again.Notice, want)
 	}
 	plainWords(t, again.Notice)
@@ -132,7 +132,7 @@ func TestDoorSameBytesTwice(t *testing.T) {
 		t.Fatalf("a background add reused %+v; Your backgrounds had no such entry", bg)
 	}
 	again, err = p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "x"})
-	if err != nil || again.Notice != `This picture is already in Settings › Backgrounds as "Plex wall"; HOPS used that one` {
+	if err != nil || again.Notice != `This background is already one of your backgrounds, "Plex wall"; HOPS used that one` {
 		t.Fatalf("second background add = %+v, %v", again, err)
 	}
 	if got := pictureFiles(t, p.Dir()); len(got) != 1 {

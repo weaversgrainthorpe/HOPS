@@ -194,7 +194,7 @@ describe('/settings/global: Default (…) and Reset to default', () => {
 
 	it('saved, but HOPS could not start using it at once: its words are said as a warning, never "Saved" alone', async () => {
 		listSettings.mockResolvedValue({ settings: [COUNT] });
-		const words = '"Number of backups kept" was saved, but HOPS couldn\'t start using it straight away. Restart HOPS from Settings › Global settings › Restart HOPS.';
+		const words = '"Number of backups kept" was saved, but HOPS couldn\'t start using it straight away. To be sure it is in use, click Restart HOPS at the top of this page.';
 		save.mockResolvedValueOnce({ success: true, warning: words });
 		render(Page);
 		const input = await box();

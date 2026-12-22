@@ -279,7 +279,7 @@ describe('IconPickerModal: From address', () => {
 	});
 
 	it('the same picture already one of yours: the existing icon is used, and the toast says so', async () => {
-		const notice = 'This picture is already in Settings › Icons as "Router"; HOPS used that one';
+		const notice = 'This picture is already one of your icons, "Router"; HOPS used that one';
 		api.previewIconFromAddress.mockResolvedValue({ dataUrl: 'data:image/png;base64,AAAA', contentType: 'image/png', bytes: 3 });
 		api.addPictureFromAddress.mockResolvedValue({ entry: icons[1].entry, reused: true, notice });
 		const { onSelect } = open();
