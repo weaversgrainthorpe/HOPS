@@ -16,7 +16,8 @@ import (
 // Round 29 (owner, 2026-12-08, "One report, not many banners"): after an upgrade, one notice says what it did, with
 // its report behind Show the report and Download, and the same report in a file in the data folder.
 
-var upgradeReportName = regexp.MustCompile(`^hops-upgrade-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt$`)
+// A report's file is one HOPS keeps for itself: UTC with a Z (tenet 13, Task 5.A8b W11).
+var upgradeReportName = regexp.MustCompile(`^hops-upgrade-report-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z\.txt$`)
 
 // theReport is the one report notice among ns (it fails when there are none or two).
 func theReport(t *testing.T, ns []notice) notice {
@@ -97,7 +98,8 @@ func TestTheReportIsWrittenToAFileInTheDataFolder(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
 		t.Fatalf("content type %q", ct)
 	}
-	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, rep.ReportFile) {
+	// Download's name is a download's: the HOPS time zone, as on screen, with no zone letter.
+	if cd := rec.Header().Get("Content-Disposition"); !regexp.MustCompile(`filename="hops-upgrade-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt"`).MatchString(cd) {
 		t.Fatalf("content disposition %q", cd)
 	}
 	// A second start writes no second file.

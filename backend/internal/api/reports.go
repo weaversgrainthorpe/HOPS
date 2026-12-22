@@ -25,7 +25,7 @@ import (
 // The file is HOPS's own (store.ReportsFolder is a name HOPS knows); backups don't carry it: a backup holds the data
 // and its pictures, and the report is in the data as well (its notice), so a restore shows it again without its file.
 
-// reportWhat names a report's file (hopstime.DownloadName: "hops-upgrade-report-<date>-<time>.txt").
+// reportWhat names a report's file and its download ("hops-upgrade-report-…").
 func reportWhat(n store.ShownNotice) string {
 	if n.Kind == store.RestoreReportKind {
 		return "restore report"
@@ -33,11 +33,19 @@ func reportWhat(n store.ShownNotice) string {
 	return "upgrade report"
 }
 
-// reportFileName is the name report n's file has, or would have.
+// reportFileName is the name report n's file in the reports folder has, or would have: a file HOPS keeps for itself,
+// so its time is UTC with a Z (hopstime.FileStamp, as the backups folder's; tenet 13, Task 5.A8b W11):
+// "hops-restore-report-2026-12-22_03-47-58Z.txt".
 func reportFileName(n store.ShownNotice) string {
 	if n.ReportFile != "" {
 		return n.ReportFile
 	}
+	return "hops-" + strings.ReplaceAll(reportWhat(n), " ", "-") + "-" + hopstime.FileStamp(time.UnixMilli(n.RaisedAt)) + ".txt"
+}
+
+// reportDownloadName is Download's name for report n: a download, so in the HOPS time zone as the screen shows it
+// (hopstime.DownloadName: "hops-restore-report-2026-12-22-044758.txt").
+func reportDownloadName(n store.ShownNotice) string {
 	return hopstime.DownloadName(reportWhat(n), "txt", time.UnixMilli(n.RaisedAt), true, "report")
 }
 
@@ -197,7 +205,7 @@ func (r *Router) serveReport(w http.ResponseWriter, req *http.Request, id string
 			continue
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", reportFileName(n)))
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", reportDownloadName(n)))
 		w.Header().Set("Cache-Control", "no-store")
 		if _, err := w.Write([]byte(reportText(r.wireStored(n, time.Now()), r.settings.Text(settings.KeyDisplayDateStyle)))); err != nil {
 			slog.Warn("reports: the report's download stopped", "component", "api", "notice", id, "error", err)
