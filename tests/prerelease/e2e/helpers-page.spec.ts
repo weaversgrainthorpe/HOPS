@@ -43,6 +43,11 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	await manage.click();
 	await menuPc.getByRole('menuitem', { name: /^Uninstall the helper from menu-pc/ }).click();
 	await expect(menuPc.getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeVisible();
+	// Its × is at the panel's top right, as on every other panel (Task 5.B1b, S6).
+	const panel = (await menuPc.locator('.panel').boundingBox())!;
+	const close = (await menuPc.locator('.panel').getByRole('button', { name: 'Close', exact: true }).boundingBox())!;
+	expect(panel.x + panel.width - (close.x + close.width), 'from the right edge').toBeLessThan(16);
+	expect(close.y - panel.y, 'from the top edge').toBeLessThan(16);
 
 	await page.getByRole('button', { name: 'Add a computer' }).click();
 	await expect(page.locator('code[data-platform]')).toContainText('code=E2E0-E2E0-E2E0-E2E0');

@@ -1191,7 +1191,8 @@ Once a computer is added:
 says when you'd use it, and opens its command only when you choose it:
 
 - **Update the helper**: after you update HOPS. It keeps the computer's
-  pairing and its folder. The update command works for 1 hour.
+  pairing and its folder. If the helper is already this HOPS's version, it says
+  so, and there is nothing to do. The update command works for 1 hour.
 - **HOPS has a new address**: for when HOPS moves (a new server, a new
   name). Change the address computers use for HOPS first, then run this
   command on each computer. It keeps the computer and its tiles. When you

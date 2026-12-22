@@ -50,6 +50,8 @@
     updateLine,
     updateNote,
     whereToRun,
+    savedAddressText,
+    updateLead,
     takeOffText,
     lastSeenTitle,
     factsWhen,
@@ -881,7 +883,7 @@
               <div class="panel" id="panel-{c.id}" tabindex="-1" role="group">
                 <PanelClose onclick={() => closePanel(c)} />
                 {#if open === 'update' && platform}
-                  <p class="hint">Update the HOPS helper on {c.name} to this HOPS's version. It keeps its pairing and folder. {whereToRun(platform)}</p>
+                  <p class="hint">{updateLead(c, hopsVersion)} {whereToRun(platform)}</p>
                   {#if info && !savedAddress}
                     <p class="field-error" role="alert">There's no update command yet: HOPS doesn't know the address computers use for it. Set it here first.</p>
                     {@render addressEditor(`update-${c.id}`)}
@@ -909,7 +911,7 @@
                     {@render httpWarning()}
                     {@render command(installLine(platform, savedAddress, mc.code), 'command', { expired: mExpired, kind: 'move' })}
                     {#if moveSavedFirst[c.id]}
-                      <p class="muted small" role="status" data-saved-first>Saved the address first: {moveSavedFirst[c.id]}. The command uses it.</p>
+                      <p class="muted small" role="status" data-saved-first>{savedAddressText(moveSavedFirst[c.id])}</p>
                     {/if}
                     {#if mExpired}
                       <div class="banner warn">
@@ -930,7 +932,7 @@
                 {:else if open === 'uninstall' && platform}
                   <p class="hint">Takes the HOPS helper off {c.name}. Its HOPS actions folder and your scripts stay. {whereToRun(platform, true)}</p>
                   {@render uninstallCmd(platform, c.id)}
-                  <p class="muted small">Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old connection key still works.</p>
+                  <p class="muted small">Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.</p>
                 {/if}
               </div>
             {/if}
@@ -1021,14 +1023,13 @@
             <p class="muted small">Command used.</p>
           {:else}
             <p class="small where" data-testid="where">
-              <b>On that computer</b>, paste this command and press Enter. {whereToRun(os)}
-              {#if os !== 'windows'}Scripts will run as the account you're signed in as there.{/if}
+              {whereToRun(os)}
             </p>
             {#if code}
               {@render httpWarning()}
               {@render command(installLine(os, savedAddress, code.code, folder), `${PLATFORM_LABEL[os]} command`, { expired: codeExpired, platform: os })}
               {#if savedFirst}
-                <p class="muted small" role="status" data-saved-first>Saved the address first: {savedFirst}. The command uses it.</p>
+                <p class="muted small" role="status" data-saved-first>{savedAddressText(savedFirst)}</p>
               {/if}
               {#if codeExpired}
                 <div class="banner warn" role="status">
@@ -1338,14 +1339,17 @@
   .menu .danger .t {
     color: var(--color-error-text);
   }
+  /* Blocks, not a grid, so the panel's × floats at its top right, as on every other panel (PanelClose). */
   .panel {
-    display: grid;
-    gap: 0.5rem;
+    display: flow-root;
     padding: 0.75rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--bg-primary);
     min-width: 0;
+  }
+  .panel > :global(:not([data-panel-close]) + *) {
+    margin-top: 0.5rem;
   }
   .panel:focus {
     outline: none;

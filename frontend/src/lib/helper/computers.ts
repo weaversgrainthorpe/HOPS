@@ -336,15 +336,34 @@ export function uninstallLine(platform: Platform, addr = ''): string {
 	}
 }
 
-/** Where a line is pasted. */
+/**
+ * Where a command is pasted, and as whom, in whole sentences read before it (Task 5.B1b, U4). Installing, updating and
+ * pointing at a new address all make the account that runs the command the one scripts run as.
+ */
 export function whereToRun(platform: Platform, uninstall = false): string {
 	if (platform === 'windows') {
 		return uninstall
 			? `On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. ${WINDOWS_UNINSTALL_ASKS}`
-			: 'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):';
+			: `On that computer, signed in to ${SCRIPTS_ACCOUNT}, open PowerShell (click Start, type powershell, press Enter), paste this command and press Enter. That account must be an administrator there: Windows asks once to allow it.`;
 	}
-	if (platform === 'macos') return 'In Terminal on that Mac (it asks for your password):';
-	return 'In a terminal on that computer (it asks for your password):';
+	const where = platform === 'macos' ? 'In Terminal on that Mac' : 'In a terminal on that computer';
+	return `${where}${uninstall ? '' : `, signed in as ${SCRIPTS_ACCOUNT}`}, paste this command and press Enter (it asks for your password).`;
+}
+
+const SCRIPTS_ACCOUNT = 'the account the scripts should run as';
+
+/** HOPS saved an address with the command, because the command needs one: who saved what, and how to change it. */
+export function savedAddressText(address: string): string {
+	return `HOPS saved ${address} as the address computers use for it, because the command needs one. To use another, change it below.`;
+}
+
+/** The Update panel's first words: what the command does, or, for a helper that is this HOPS's version, that nothing is owed. */
+export function updateLead(c: Computer, hopsVersion: string): string {
+	const keeps = 'It keeps its pairing and folder.';
+	if (c.version && c.version === hopsVersion && !needsUpdate(c, hopsVersion)) {
+		return `The HOPS helper on ${c.name} is up to date: it is ${c.version}, the same as this HOPS, so there is nothing to do. This command installs it again, if you ever need to. ${keeps}`;
+	}
+	return `Update the HOPS helper on ${c.name} to this HOPS's version. ${keeps}`;
 }
 
 /** Under the Windows uninstall line: what to do when that computer can't reach HOPS to fetch the uninstall. */

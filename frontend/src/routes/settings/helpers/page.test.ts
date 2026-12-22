@@ -270,6 +270,10 @@ describe('/settings/helpers: your computers', () => {
 		await manage('pgdev', 'Update the helper');
 		expect(within(row('pgdev')).getByText(LINUX_UPDATE)).toBeTruthy();
 		expect(within(row('winbox')).queryByText(WIN_UNINSTALL)).toBeNull();
+		// Task 5.B1b, U6: pgdev's helper is this HOPS's version, so the panel says nothing is owed; the command stays.
+		expect(row('pgdev').textContent).toContain('The HOPS helper on pgdev is up to date: it is 3.2.0, the same as this HOPS, so there is nothing to do. This command installs it again, if you ever need to.');
+		await manage('oldpi', 'Update the helper');
+		expect(row('oldpi').textContent).toContain("Update the HOPS helper on oldpi to this HOPS's version. It keeps its pairing and folder.");
 	});
 
 	it("a Windows computer's Uninstall with no saved address says to set it first, never a broken line", async () => {
@@ -819,15 +823,15 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(screen.getByRole('button', { name: 'Windows' }).getAttribute('aria-pressed')).toBe('true');
 		expect(screen.getByText(/Works once, for 1 hour \(about \d+ minutes left\)\./)).toBeTruthy();
 		// Windows: run it as the account the scripts run as, an administrator.
-		expect(screen.getByTestId('where').textContent).toContain(
-			'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):'
+		expect(screen.getByTestId('where').textContent?.trim()).toBe(
+			'On that computer, signed in to the account the scripts should run as, open PowerShell (click Start, type powershell, press Enter), paste this command and press Enter. That account must be an administrator there: Windows asks once to allow it.'
 		);
 		expect(screen.getByText('Waiting for the computer to connect…')).toBeTruthy();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Linux' }));
 		expect(lineOf('windows')).toBeNull();
 		expect(lineOf('linux')).toBe("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh");
-		expect(screen.getByTestId('where').textContent).toContain("In a terminal on that computer (it asks for your password): Scripts will run as the account you're signed in as there.");
+		expect(screen.getByTestId('where').textContent?.trim()).toBe('In a terminal on that computer, signed in as the account the scripts should run as, paste this command and press Enter (it asks for your password).');
 		await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
 		expect(copyText).toHaveBeenCalledWith(lineOf('linux'));
 
@@ -1198,7 +1202,7 @@ describe('/settings/helpers: Add a computer', () => {
 		// Back to the stepper's start: Cancel, then Add a computer gets a new command.
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).find((b) => !b.closest('.name-actions'))!);
 		await startAdding();
-		expect(await screen.findByText('Saved the address first: http://hops.example.lan:9090. The command uses it.')).toBeTruthy();
+		expect(await screen.findByText('HOPS saved http://hops.example.lan:9090 as the address computers use for it, because the command needs one. To use another, change it below.')).toBeTruthy();
 		expect(api.setHelperAddress).toHaveBeenCalledTimes(1);
 
 		// HOPS has a new address on a computer says so too.
@@ -1206,7 +1210,7 @@ describe('/settings/helpers: Add a computer', () => {
 		await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:7070' } });
 		api.setHelperAddress.mockResolvedValueOnce('http://hops.example.lan:7070');
 		await manage('pgdev', 'HOPS has a new address');
-		expect(await within(row('pgdev')).findByText('Saved the address first: http://hops.example.lan:7070. The command uses it.')).toBeTruthy();
+		expect(await within(row('pgdev')).findByText('HOPS saved http://hops.example.lan:7070 as the address computers use for it, because the command needs one. To use another, change it below.')).toBeTruthy();
 	});
 
 	it('Escape on the address puts the saved one back, as on a name', async () => {
@@ -1399,7 +1403,7 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Uninstall the helper from pgdev');
-		expect(within(row('pgdev')).getByText('Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old connection key still works.')).toBeTruthy();
+		expect(within(row('pgdev')).getByText('Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.')).toBeTruthy();
 	});
 });
 

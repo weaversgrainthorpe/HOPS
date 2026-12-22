@@ -9,6 +9,7 @@ import {
 	expired,
 	installLine,
 	lineOrder,
+	updateLead,
 	needsUpdate,
 	parseComputers,
 	parseInstallInfo,
@@ -116,16 +117,23 @@ describe('lines', () => {
 		const line = installLine('windows', addr, 'K7Q1', folder);
 		expect(psUnquote(line.slice(line.indexOf('-Folder ') + 8))).toBe(folder);
 	});
+	it('the Update panel says a helper is up to date only when HOPS knows it is (Task 5.B1b, U6)', () => {
+		const c = (over: Partial<Computer>) => ({ id: 'a', name: 'nas', version: '3.2.0', link: LINK_VERSION, online: true, ...over }) as Computer;
+		expect(updateLead(c({}), '3.2.0')).toMatch(/^The HOPS helper on nas is up to date: it is 3\.2\.0, the same as this HOPS, so there is nothing to do\./);
+		for (const [over, v] of [[{ version: '3.1.0' }, '3.2.0'], [{ version: '' }, '3.2.0'], [{}, ''], [{ version: '' }, ''], [{ link: LINK_VERSION + 1 }, '3.2.0']] as const) {
+			expect(updateLead(c(over), v)).toMatch(/^Update the HOPS helper on nas to this HOPS's version\./);
+		}
+	});
 	it('where to run: on Windows, signed in to the account scripts run as, which must be an administrator', () => {
 		expect(whereToRun('windows')).toBe(
-			'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):'
+			'On that computer, signed in to the account the scripts should run as, open PowerShell (click Start, type powershell, press Enter), paste this command and press Enter. That account must be an administrator there: Windows asks once to allow it.'
 		);
 		expect(whereToRun('windows', true)).toBe(
 			"On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. The line fetches the uninstall from HOPS, then Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter."
 		);
-		expect(whereToRun('linux')).toBe('In a terminal on that computer (it asks for your password):');
-		expect(whereToRun('macos')).toBe('In Terminal on that Mac (it asks for your password):');
-		expect(whereToRun('macos', true)).toBe('In Terminal on that Mac (it asks for your password):');
+		expect(whereToRun('linux')).toBe('In a terminal on that computer, signed in as the account the scripts should run as, paste this command and press Enter (it asks for your password).');
+		expect(whereToRun('macos')).toBe('In Terminal on that Mac, signed in as the account the scripts should run as, paste this command and press Enter (it asks for your password).');
+		expect(whereToRun('macos', true)).toBe('In Terminal on that Mac, paste this command and press Enter (it asks for your password).');
 	});
 	it('taking the helper off a computer HOPS no longer lists: one sentence for every system, no doubled lead-in', () => {
 		const lead = 'To take the HOPS helper off that computer (its HOPS actions folder is kept)';
