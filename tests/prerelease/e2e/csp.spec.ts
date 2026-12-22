@@ -98,7 +98,7 @@ test('the app, editor, iframe tile, a built-in icon HOPS sends and Settings run 
 	const dlg = page.getByRole('dialog', { name: 'Edit tile' });
 	await expect(dlg).toBeVisible();
 	await dlg.getByRole('button', { name: 'Edit icon' }).click();
-	const field = page.getByRole('combobox', { name: /Iconify icon name/ });
+	const field = page.getByRole('combobox', { name: /^Icon name/ });
 	await expect(field).toBeVisible();
 	await field.fill('mdi:test-tu');
 	await page.waitForTimeout(500);

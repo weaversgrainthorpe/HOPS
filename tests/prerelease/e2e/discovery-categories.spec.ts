@@ -60,7 +60,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await edit.getByRole('button', { name: /Choose an icon/ }).click();
   // The icon editor's title says what the icon is for (Task 82).
   let iconDlg = page.getByRole('dialog', { name: `Icon for detector category "${firstName}"` });
-  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:flask');
+  await iconDlg.getByRole('combobox', { name: /^Icon name/ }).fill('mdi:flask');
   await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(iconDlg).toHaveCount(0);
   await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:flask');
@@ -79,7 +79,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await edit.getByLabel('Name', { exact: true }).fill(categoryName);
   await edit.getByRole('button', { name: /Edit icon/ }).click();
   iconDlg = page.getByRole('dialog', { name: `Icon for detector category "${categoryName}"` });
-  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:test-tube');
+  await iconDlg.getByRole('combobox', { name: /^Icon name/ }).fill('mdi:test-tube');
   await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(iconDlg).toHaveCount(0);
   await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:test-tube');
@@ -159,7 +159,7 @@ test("the icon editor's Save, pressed while the suggestions are still loading, s
   const edit = page.getByRole('dialog', { name: 'Edit category' });
   await edit.getByRole('button', { name: /Choose an icon/ }).click();
   const iconDlg = page.getByRole('dialog', { name: `Icon for detector category "${name}"` });
-  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:test-tube');
+  await iconDlg.getByRole('combobox', { name: /^Icon name/ }).fill('mdi:test-tube');
   await expect(iconDlg.locator('#icon-suggest-status')).toHaveText('Loading…');
   const save = iconDlg.getByRole('button', { name: 'Save', exact: true });
   const box = await save.boundingBox();

@@ -79,7 +79,7 @@ async function seedAndOpenIconEditor(page: Page, context: BrowserContext): Promi
 	const dlg = page.getByRole('dialog', { name: 'Edit tile' });
 	await expect(dlg).toBeVisible();
 	await dlg.getByRole('button', { name: 'Edit icon' }).click();
-	const field = page.getByRole('combobox', { name: /Iconify icon name/ });
+	const field = page.getByRole('combobox', { name: /^Icon name/ });
 	await expect(field).toBeVisible();
 	return field;
 }
@@ -158,6 +158,37 @@ test.describe('icon field is readable', () => {
 });
 
 test.describe('icon type-ahead', () => {
+	// Task 5.A8c (U6): with a long badge ("Built-in · Dashboard Icons") the name was squeezed out of every built-in
+	// row; only a short one ("Uploaded") left room. Every row shows its name, whole or cut with an ellipsis, beside its
+	// badge, and neither runs past the row.
+	test('every suggestion shows its name beside its badge, whatever the badge says', async ({ page, context }) => {
+		await page.route(HOPS_ICON_ROUTE, (route) => route.fulfill(svgResponse(parseIconifyRequest(route.request().url()))));
+		const field = await seedAndOpenIconEditor(page, context);
+		await field.click();
+		await field.press('ControlOrMeta+a');
+		await field.press('Backspace');
+		await field.pressSequentially('router');
+		await expect(field).toHaveValue('router');
+		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
+		await expect(options.first()).toBeVisible();
+		const rows = await options.evaluateAll((els) => els.map((e) => {
+			const r = e.getBoundingClientRect();
+			const label = e.querySelector('.suggestion-label') as HTMLElement;
+			const tag = e.querySelector('[data-source-tag]') as HTMLElement | null;
+			const l = label.getBoundingClientRect();
+			const t = tag?.getBoundingClientRect();
+			return { name: label.textContent ?? '', tag: tag?.textContent ?? '', labelW: l.width, right: Math.max(l.right, t?.right ?? 0), rowRight: r.right,
+				nameWhole: label.scrollWidth <= label.clientWidth + 0.5, nameWidth: label.scrollWidth };
+		}));
+		expect(rows.some((r) => /Built-in/.test(r.tag)), 'a built-in row is among them').toBe(true);
+		for (const r of rows) {
+			expect(r.name.trim(), `a row with the badge "${r.tag}" has a name`).not.toBe('');
+			// At least six characters' room (about 6 × 8 px in the mono font), or the whole name when it is shorter.
+			expect(r.labelW, `"${r.name}" (${r.tag}): its name shows`).toBeGreaterThanOrEqual(Math.min(r.nameWidth, 48) - 0.5);
+			expect(r.right, `"${r.name}" (${r.tag}): stays inside its row`).toBeLessThanOrEqual(r.rowRight + 0.5);
+		}
+	});
+
 	test('suggests the top 8 from every icon name and narrows as you type; pictures are asked of HOPS after a pause (HOPS\'s icon address refusing)', async ({ page, context }) => {
 		const external: IconifyRequest[] = [];
 		await page.route(HOPS_ICON_ROUTE, (route) => { external.push(parseIconifyRequest(route.request().url())); return route.abort(); });
@@ -395,7 +426,7 @@ test.describe('icon type-ahead', () => {
 		// The tile editor picks the accepted icon up on the icon dialog's Save (its × would throw it away).
 		await page.getByRole('dialog', { name: 'Edit icon' }).getByRole('button', { name: 'Save', exact: true }).click();
 		await page.getByRole('dialog', { name: 'Edit tile' }).getByRole('button', { name: 'Edit icon' }).click();
-		await expect(page.getByRole('combobox', { name: /Iconify icon name/ })).toHaveValue('mdi:server-minus-outline');
+		await expect(page.getByRole('combobox', { name: /^Icon name/ })).toHaveValue('mdi:server-minus-outline');
 	});
 
 	test('Enter accepts, Escape closes the list but not the dialog', async ({ page, context }) => {

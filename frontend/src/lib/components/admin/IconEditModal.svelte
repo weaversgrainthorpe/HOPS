@@ -602,7 +602,7 @@
                 {/if}
                 <span class="suggestion-label">{s.label}</span>
                 <!-- Its set: the same tag as Settings › Icons and the picker. -->
-                <span class="suggestion-tags"><SourceTag text={s.source} /></span>
+                <span class="suggestion-tags" title={s.source}><SourceTag text={s.source} /></span>
               </li>
             {/each}
           </ul>
@@ -741,11 +741,15 @@
   }
 
 
+  /* At least the field's width, and wider (to the dialog's content width) when the names and badges need it, so a
+     name like "Router Wireless Off" shows whole (Task 5.A8c, U6). */
   .suggestions {
     position: absolute;
     top: calc(100% + 0.25rem);
     left: 0;
-    right: 0;
+    min-width: 100%;
+    width: max-content;
+    max-width: min(32rem, calc(100vw - 4rem));
     z-index: 5;
     list-style: none;
     margin: 0;
@@ -806,8 +810,11 @@
     color: var(--text-secondary);
   }
 
+  /* The name always shows (Task 5.A8c, U6): it takes the room first and keeps at least about half the row; a long
+     badge ("Built-in · Dashboard Icons") is cut with an ellipsis instead, its whole words on hover. */
   .suggestion-label {
-    flex: 1;
+    flex: 1 1 50%;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -816,7 +823,16 @@
   .suggestion-tags {
     display: inline-flex;
     gap: 0.25rem;
-    flex-shrink: 0;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 50%;
+  }
+
+  .suggestion-tags :global([data-source-tag]) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .suggest-status {

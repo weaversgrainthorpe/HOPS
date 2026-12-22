@@ -109,7 +109,7 @@ test("a result's Edit… sets its icon and link settings, and Add makes the tile
   // the row can't fit them beside the summary, they go under it together), and none leaves the row.
   await dlg.getByRole('button', { name: /Edit icon/ }).click();
   const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
-  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:server');
+  await iconDlg.getByRole('combobox', { name: /^Icon name/ }).fill('mdi:server');
   await iconDlg.getByRole('button', { name: 'Save' }).click();
   await expect(iconDlg).toHaveCount(0);
   await expect(dlg.getByTestId('icon-summary-text')).toHaveText('mdi:server');
