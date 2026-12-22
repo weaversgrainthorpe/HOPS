@@ -49,7 +49,7 @@ test('Edit tile › Delete asks once, with the undo wording, and deletes', async
 	await dlg.getByRole('button', { name: /Delete/ }).click();
 	const ask = confirmDialog(page);
 	await expect(ask).toHaveCount(1);
-	await expect(ask).toContainText('You can undo this (Ctrl+Z) until you save.');
+	await expect(ask).toContainText('You can undo this (Ctrl+Z) until you leave edit mode.');
 	await expect(ask).not.toContainText('re-creating');
 	await ask.getByRole('button', { name: 'Delete', exact: true }).click();
 	// No second confirmation: the tile is gone and nothing else asks.
@@ -67,7 +67,7 @@ test('right-click › Delete asks once, with the same words', async ({ page, con
 	await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
 	const ask = confirmDialog(page);
 	await expect(ask).toHaveCount(1);
-	await expect(ask).toContainText('You can undo this (Ctrl+Z) until you save.');
+	await expect(ask).toContainText('You can undo this (Ctrl+Z) until you leave edit mode.');
 	await ask.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(page.locator(`[data-node-id="${id('b')}"]`)).toHaveCount(0);
 	await expect(confirmDialog(page)).toHaveCount(0);

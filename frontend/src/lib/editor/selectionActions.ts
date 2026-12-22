@@ -77,7 +77,7 @@ export function describeDelete(d: TreeDashboard, ids: string[], tickedInside = 0
     // Ticked items inside an unticked folder go with it (the menu beside the ticks: review N4): say so.
     if (tickedInside > 0) parts.push(`${tickedInside} of them ${tickedInside === 1 ? 'is' : 'are'} ticked.`);
   }
-  parts.push('You can undo this (Ctrl+Z) until you save.');
+  parts.push('You can undo this (Ctrl+Z) until you leave edit mode.');
 
   return {
     title,
@@ -788,7 +788,7 @@ export function tabSelectionActions(ctx: { tabIds: string[]; withSelect?: boolea
     {
       id: 'delete', label: deleteTabsLabel(n), icon: 'mdi:trash-can', danger: true, keys: 'Delete', changes: true,
       disabledReason: d && n > 0 && n >= total ? allTabsReason(total) : null,
-      hint: 'Delete (you can undo this until you save)', run: () => deleteTabs(ids)
+      hint: 'Delete (you can undo this until you leave edit mode)', run: () => deleteTabs(ids)
     }
   ];
 }
@@ -957,7 +957,7 @@ export function selectionActions(ctx: SelectionContext): SelectionAction[] {
     },
     {
       id: 'delete', label: deleteLabel(ids), icon: 'mdi:trash-can', danger: true, keys: 'Delete', changes: true,
-      disabledReason: null, hint: 'Delete (you can undo this until you save)', run: () => deleteSelection(ids)
+      disabledReason: null, hint: 'Delete (you can undo this until you leave edit mode)', run: () => deleteSelection(ids)
     }
   ];
 }

@@ -85,7 +85,7 @@ export function describeTabDelete(d: TreeDashboard, ids: string[]): { title: str
     : `${names.join(', ')}${more > 0 ? ` and ${formatCount(more)} more` : ''}: ${countWords(n, 'tab')}, ${inside ? `with ${inside}` : 'all empty'}`;
   return {
     title: n === 1 ? `Delete ${names[0]}?` : `Delete these ${countWords(n, 'tab')}?`,
-    message: `${what}. You can undo this (Ctrl+Z) until you save.`,
+    message: `${what}. You can undo this (Ctrl+Z) until you leave edit mode.`,
     confirmText: n === 1 ? 'Delete' : `Delete ${countWords(n, 'tab')}`
   };
 }

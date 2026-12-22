@@ -317,6 +317,21 @@ describe('save', () => {
 		expect(get(layoutDoc)).toEqual(fresh);
 	});
 
+	it('Undo still takes a change back after Save, until edit mode ends (Task 5.A8c, S10: the delete question says so)', async () => {
+		begin('d');
+		const before = draft();
+		apply('1', setName('one'));
+		const sent = draft();
+		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...sent, revision: 8 }] };
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8, layout: fresh });
+		vi.mocked(api.getConfig).mockReturnValue(new Promise(() => {}));
+		expect(await save()).toBe('saved');
+		expect(get(dirty)).toBe(false);
+		undo();
+		expect(draft().name).toBe(before.name);
+		expect(get(dirty)).toBe(true);
+	});
+
 	it('a clean draft saves nothing', async () => {
 		begin('d');
 		expect(await save()).toBe('saved');

@@ -127,7 +127,7 @@ test.describe('multi-select on a computer', () => {
     await expect(ask).toContainText('Delete these 4 tiles?');
     for (const n of ['Alpha', 'Bravo', 'Charlie', 'Delta']) await expect(ask).toContainText(n);
     await expect(ask).not.toContainText('Echo');
-    await expect(ask).toContainText('You can undo this (Ctrl+Z) until you save.');
+    await expect(ask).toContainText('You can undo this (Ctrl+Z) until you leave edit mode.');
     await ask.getByRole('button', { name: 'Delete 4 tiles', exact: true }).click();
     await expect(ask).toHaveCount(0);
     for (const id of four) await expect(node(page, id)).toHaveCount(0);

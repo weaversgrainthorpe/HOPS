@@ -52,7 +52,7 @@ describe('describeDelete', () => {
   it('describeDelete names four tiles', () => {
     const r = describeDelete(draft(), ['t4', 't2', 't1', 't3']);
     expect(r.title).toBe('Delete these 4 tiles?');
-    expect(r.message).toBe('T1, T2, T3, T4. You can undo this (Ctrl+Z) until you save.');
+    expect(r.message).toBe('T1, T2, T3, T4. You can undo this (Ctrl+Z) until you leave edit mode.');
     expect(r.confirmText).toBe('Delete 4 tiles');
   });
 
@@ -65,7 +65,7 @@ describe('describeDelete', () => {
   it('counts tiles inside ticked folders', () => {
     const r = describeDelete(draft(), ['t1', 'F', 't2', 't3']);
     expect(r.title).toBe('Delete 3 tiles and 1 folder?');
-    expect(r.message).toBe('T1, T2, T3, F. The folder holds 3 tiles and 1 folder. You can undo this (Ctrl+Z) until you save.');
+    expect(r.message).toBe('T1, T2, T3, F. The folder holds 3 tiles and 1 folder. You can undo this (Ctrl+Z) until you leave edit mode.');
     expect(r.confirmText).toBe('Delete 3 tiles and 1 folder');
     expect(describeDelete(draft(), ['F', 'E']).message).toMatch(/^F, E\. The folders hold 3 tiles and 1 folder\. /);
     expect(describeDelete(draft(), ['E']).message).toMatch(/^The folder is empty\. /);
@@ -85,7 +85,7 @@ describe('describeDelete', () => {
   it('one tile: the question names it, as every delete question does', () => {
     const r = describeDelete(draft(), ['t1']);
     expect(r.title).toBe('Delete "T1"?');
-    expect(r.message).toBe('You can undo this (Ctrl+Z) until you save.');
+    expect(r.message).toBe('You can undo this (Ctrl+Z) until you leave edit mode.');
   });
 });
 

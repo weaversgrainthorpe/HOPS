@@ -317,7 +317,7 @@
     }
     const del: SelectionAction = {
       id: 'delete', label: `Delete ${name}`, icon: 'mdi:trash-can', danger: true, changes: true, disabledReason: null,
-      hint: 'Delete (you can undo this until you save)', run: () => deleteSelection([id], { keepTicks: true })
+      hint: 'Delete (you can undo this until you leave edit mode)', run: () => deleteSelection([id], { keepTicks: true })
     };
     own.push({ label: del.label, icon: del.icon, danger: true, separatorBefore: true, action: del, run: () => runSelectionAction(del) });
 

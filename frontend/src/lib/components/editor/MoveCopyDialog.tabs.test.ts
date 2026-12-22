@@ -64,11 +64,11 @@ describe('Delete N tabs', () => {
     const one = describeTabDelete(draft(), ['t1']);
     expect(one.title).toBe('Delete "Main"?');
     // Main: a, b, f1 [x], c1 [y] → 4 tiles and 2 folders.
-    expect(one.message).toBe('It holds 4 tiles and 2 folders. You can undo this (Ctrl+Z) until you save.');
+    expect(one.message).toBe('It holds 4 tiles and 2 folders. You can undo this (Ctrl+Z) until you leave edit mode.');
     expect(one.confirmText).toBe('Delete');
     const two = describeTabDelete(draft(), ['t2', 't1']);
     expect(two.title).toBe('Delete these 2 tabs?');
-    expect(two.message).toBe('"Main", "Two": 2 tabs, with 6 tiles and 2 folders. You can undo this (Ctrl+Z) until you save.');
+    expect(two.message).toBe('"Main", "Two": 2 tabs, with 6 tiles and 2 folders. You can undo this (Ctrl+Z) until you leave edit mode.');
     expect(two.confirmText).toBe('Delete 2 tabs');
   });
 
@@ -120,7 +120,7 @@ describe('Delete N tabs', () => {
     apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', stopsStatusChecks: false, items: [] }] }));
     const r = describeTabDelete(draft(), ['t3']);
     expect(r.title).toBe('Delete "Three"?');
-    expect(r.message).toBe('It is empty. You can undo this (Ctrl+Z) until you save.');
+    expect(r.message).toBe('It is empty. You can undo this (Ctrl+Z) until you leave edit mode.');
   });
 });
 
