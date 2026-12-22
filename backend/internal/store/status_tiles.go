@@ -404,7 +404,13 @@ type Result struct {
 	ResponseMS *int64 // nil: none measured
 	Outcome    string // one of StatusOutcomes
 	HTTPCode   int    // 0: none
+	// SentTo: a connection that failed where the tile's own address sent the check on to (a redirect): that place's
+	// address (scheme, host and port); "" otherwise. Task 5.A8b, W2.
+	SentTo string
 }
+
+// StatusSentToMaxChars is the most characters tile_status.sent_to holds (a longer address is cut, ending in "…").
+const StatusSentToMaxChars = 300
 
 // ResultsWritten is how WriteResults went: Written results were saved; Skipped ones were for a tile deleted since
 // the probe, or one whose address or rules changed, or that was turned Off (its result would be old data, R3).
@@ -416,17 +422,19 @@ type ResultsWritten struct {
 // writeResult saves ?1's result only while its link tile is as the probe saw it: On, with the same address, wait,
 // "must contain" text and up codes. failing_since_at starts at the first failure, is kept while it fails, and goes
 // with an ok.
-const writeResult = `INSERT INTO tile_status (item_id, checked_at, response_ms, outcome, http_code, failing_since_at)
+const writeResult = `INSERT INTO tile_status (item_id, checked_at, response_ms, outcome, http_code, failing_since_at, sent_to)
 SELECT l.item_id, ?2, ?3, ?4, ?5,
   CASE WHEN ?4 = 'ok' THEN NULL
-    ELSE coalesce((SELECT s.failing_since_at FROM tile_status s WHERE s.item_id = l.item_id), ?2) END
+    ELSE coalesce((SELECT s.failing_since_at FROM tile_status s WHERE s.item_id = l.item_id), ?2) END,
+  ?10
 FROM link_tiles l
 WHERE l.item_id = ?1 AND l.status_check = 1 AND l.url IS ?6 AND l.check_timeout_seconds IS ?7
   AND l.check_must_contain IS ?8
   AND (SELECT group_concat(c.from_code || '-' || c.to_code, ',' ORDER BY c.from_code)
     FROM link_tile_up_codes c WHERE c.item_id = l.item_id) IS ?9
 ON CONFLICT (item_id) DO UPDATE SET checked_at = excluded.checked_at, response_ms = excluded.response_ms,
-  outcome = excluded.outcome, http_code = excluded.http_code, failing_since_at = excluded.failing_since_at`
+  outcome = excluded.outcome, http_code = excluded.http_code, failing_since_at = excluded.failing_since_at,
+  sent_to = excluded.sent_to`
 
 // WriteResults saves the results in one transaction. A result for a tile that is gone or changed since its probe
 // is skipped and counted, never a failed batch. A result HOPS can't hold (no tile, no time, an outcome it doesn't
@@ -472,7 +480,8 @@ func WriteResults(ctx context.Context, db *sql.DB, results []Result) (ResultsWri
 			code = r.HTTPCode
 		}
 		res, err := stmt.ExecContext(ctx, r.ItemID, r.CheckedAt.UTC().UnixMilli(), response, r.Outcome, code,
-			nullText(r.URL), nullCount(r.Rules.TimeoutSeconds), nullText(r.Rules.MustContain), upCodesText(r.Rules.UpCodes))
+			nullText(r.URL), nullCount(r.Rules.TimeoutSeconds), nullText(r.Rules.MustContain), upCodesText(r.Rules.UpCodes),
+			nullText(truncRunes(r.SentTo, StatusSentToMaxChars)))
 		if err != nil {
 			return ResultsWritten{}, failure(statusWriteFailed, "writing the result for tile "+r.ItemID, err)
 		}
@@ -555,6 +564,7 @@ type TileStatus struct {
 	Outcome      string
 	HTTPCode     int       // 0: none
 	FailingSince time.Time // UTC; zero while the check isn't failing
+	SentTo       string    // Result.SentTo
 }
 
 // ReadResults reads the stored results of the tiles in ids, and only those; a tile with no result (never checked,
@@ -571,12 +581,12 @@ func ReadResults(ctx context.Context, db *sql.DB, ids []string) ([]TileStatus, e
 	var out []TileStatus
 	for start := 0; start < len(args); start += idChunk {
 		part := args[start:min(start+idChunk, len(args))]
-		if err := eachRow(ctx, db, `SELECT item_id, checked_at, response_ms, outcome, http_code, failing_since_at
+		if err := eachRow(ctx, db, `SELECT item_id, checked_at, response_ms, outcome, http_code, failing_since_at, coalesce(sent_to, '')
   FROM tile_status WHERE item_id IN (`+placeholders(len(part))+`)`, func(s scanner) error {
 			var r TileStatus
 			var checked int64
 			var response, code, failing sql.NullInt64
-			if err := s.Scan(&r.ItemID, &checked, &response, &r.Outcome, &code, &failing); err != nil {
+			if err := s.Scan(&r.ItemID, &checked, &response, &r.Outcome, &code, &failing, &r.SentTo); err != nil {
 				return err
 			}
 			r.CheckedAt = time.UnixMilli(checked).UTC()
@@ -595,4 +605,13 @@ func ReadResults(ctx context.Context, db *sql.DB, ids []string) ([]TileStatus, e
 		}
 	}
 	return out, nil
+}
+
+// truncRunes is s cut to n characters, ending in "…" when it was longer.
+func truncRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }

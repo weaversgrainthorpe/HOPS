@@ -40,7 +40,7 @@ var fixture = []string{
 		(3, NULL, NULL, 'f1', 'picture', NULL, 1, 1, NULL, NULL, NULL, NULL, NULL, NULL),
 		(4, 'd2', NULL, NULL, 'colour', '#000', NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO slideshow_pictures VALUES (2, 0, 1)`,
-	`INSERT INTO tile_status VALUES ('l1', 1, 20, 'code', 503, 1)`,
+	`INSERT INTO tile_status VALUES ('l1', 1, 20, 'code', 503, 1, NULL)`,
 	`INSERT INTO trusted_proxies VALUES ('192.168.1.0/24')`,
 	`INSERT INTO host_names VALUES ('hops.example.lan')`,
 	`INSERT INTO syslog_certificates VALUES (0, '-----BEGIN CERTIFICATE-----x')`,
@@ -254,6 +254,9 @@ var tableCases = []badCase{
 	{"tile_status: an HTTP code only when the outcome is ok or code", "tile_status", "", "outcome = 'tls'"},
 	// An outcome "code" is a server's answer, so its code is always there (schema batch #2).
 	{"tile_status: an HTTP code always with the outcome code", "tile_status", "", "http_code = NULL"},
+	// Where a redirect sent the check, kept only on a failed connection there (Task 5.A8b, W2).
+	{"tile_status.sent_to: 1 to 300 characters", "tile_status", "", "outcome = 'refused', http_code = NULL, sent_to = ''"},
+	{"tile_status: sent_to only on a connection that failed where a redirect sent it", "tile_status", "", "sent_to = 'http://127.0.0.1:8999'"},
 	{"syslog_certificates.pem: a certificate, from -----BEGIN CERTIFICATE-----", "syslog_certificates", "", "pem = 'MIIB'"},
 	{"backups.file_name: hops-backup-<time>.db.gz or .db", "backups", "", "file_name = 'x.db'"},
 	{"backups.file_name: hops-backup-<time>.db.gz or .db", "backups", "", "file_name = 'hops-backup-1.zip'"},
@@ -495,8 +498,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 419: host_names' length, Other names for HOPS (Task 5.A5c, owner 2026-12-20).
 	// 421: backups.before_change, its length and "only on a backup before a change, or one added from a file" (Task
 	// 5.A8b, owner 2026-12-22: "yes to backup labels").
-	if len(names) != 421 {
-		t.Errorf("the schema has %d named rules, the design 421", len(names))
+	// 423: tile_status.sent_to, its length and "only on a connection that failed where a redirect sent it" (Task
+	// 5.A8b, W2).
+	if len(names) != 423 {
+		t.Errorf("the schema has %d named rules, the design 423", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

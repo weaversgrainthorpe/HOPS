@@ -432,9 +432,13 @@ func tileStatusTable() Table {
 		// A code a server sent: any three digits, as the scan tables keep them (a typed up-code range is 100 to 599).
 		noted(between("http_code", "INTEGER", 100, 999), sentCode),
 		moment("failing_since_at", "INTEGER"), // empty while it isn't failing
+		// sent_to: the address the tile's own address sent the check on to (a redirect), where the connection then
+		// failed, so the reason names the place that doesn't answer, never the tile's own address (Task 5.A8b, W2).
+		noted(length("sent_to", "TEXT", 1, StatusSentToMaxChars), "a server's redirect, kept as sent"),
 	},
 		Checks: []Check{
 			{"failing_since_at only while the check fails", "failing_since_at IS NULL OR outcome <> 'ok'"},
+			{"sent_to only on a connection that failed where a redirect sent it", "sent_to IS NULL OR outcome IN ('timeout', 'refused', 'reset', 'unreachable', 'name', 'name-lookup', 'read-failed', 'unknown')"},
 			{"an HTTP code only when the outcome is ok or code", "http_code IS NULL OR outcome IN ('ok', 'code')"},
 			{"an HTTP code always with the outcome code", "outcome <> 'code' OR http_code IS NOT NULL"},
 		}}

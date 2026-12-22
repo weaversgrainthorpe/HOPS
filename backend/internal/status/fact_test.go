@@ -387,17 +387,17 @@ func TestFact_StatusFromTheFact(t *testing.T) {
 		f    Fact
 		want string
 	}{
-		{Fact{store.OutcomeOK, 200}, "up"}, {Fact{store.OutcomeOK, 302}, "up"}, {Fact{store.OutcomeOK, 401}, "up"},
-		{Fact{store.OutcomeOK, 403}, "up"}, {Fact{store.OutcomeOK, 404}, "up"}, {Fact{store.OutcomeOK, 0}, "up"},
-		{Fact{store.OutcomeCode, 400}, "error"}, {Fact{store.OutcomeCode, 404}, "error"}, {Fact{store.OutcomeCode, 499}, "error"},
-		{Fact{store.OutcomeCode, 500}, "down"}, {Fact{store.OutcomeCode, 503}, "down"}, {Fact{store.OutcomeCode, 599}, "down"},
-		{Fact{store.OutcomeCode, 204}, "down"}, {Fact{store.OutcomeCode, 101}, "down"}, {Fact{store.OutcomeCode, 700}, "down"},
-		{Fact{store.OutcomeNotWeb, 0}, "error"}, {Fact{store.OutcomeBadAddress, 0}, "error"}, {Fact{store.OutcomeBlocked, 0}, "error"},
-		{Fact{store.OutcomeTimeout, 0}, "down"}, {Fact{store.OutcomeRefused, 0}, "down"}, {Fact{store.OutcomeTextMissing, 0}, "down"},
-		{Fact{store.OutcomeTLS, 0}, "down"}, {Fact{store.OutcomeName, 0}, "down"}, {Fact{store.OutcomeNameLookup, 0}, "down"},
-		{Fact{store.OutcomeRedirectBlocked, 0}, "down"}, {Fact{store.OutcomeTooManyRedirects, 0}, "down"},
-		{Fact{store.OutcomeRedirectNotWeb, 0}, "down"}, {Fact{store.OutcomeReadFailed, 0}, "down"},
-		{Fact{store.OutcomeReset, 0}, "down"}, {Fact{store.OutcomeUnreachable, 0}, "down"}, {Fact{store.OutcomeUnknown, 0}, "down"},
+		{Fact{Outcome: store.OutcomeOK, HTTPCode: 200}, "up"}, {Fact{Outcome: store.OutcomeOK, HTTPCode: 302}, "up"}, {Fact{Outcome: store.OutcomeOK, HTTPCode: 401}, "up"},
+		{Fact{Outcome: store.OutcomeOK, HTTPCode: 403}, "up"}, {Fact{Outcome: store.OutcomeOK, HTTPCode: 404}, "up"}, {Fact{Outcome: store.OutcomeOK, HTTPCode: 0}, "up"},
+		{Fact{Outcome: store.OutcomeCode, HTTPCode: 400}, "error"}, {Fact{Outcome: store.OutcomeCode, HTTPCode: 404}, "error"}, {Fact{Outcome: store.OutcomeCode, HTTPCode: 499}, "error"},
+		{Fact{Outcome: store.OutcomeCode, HTTPCode: 500}, "down"}, {Fact{Outcome: store.OutcomeCode, HTTPCode: 503}, "down"}, {Fact{Outcome: store.OutcomeCode, HTTPCode: 599}, "down"},
+		{Fact{Outcome: store.OutcomeCode, HTTPCode: 204}, "down"}, {Fact{Outcome: store.OutcomeCode, HTTPCode: 101}, "down"}, {Fact{Outcome: store.OutcomeCode, HTTPCode: 700}, "down"},
+		{Fact{Outcome: store.OutcomeNotWeb, HTTPCode: 0}, "error"}, {Fact{Outcome: store.OutcomeBadAddress, HTTPCode: 0}, "error"}, {Fact{Outcome: store.OutcomeBlocked, HTTPCode: 0}, "error"},
+		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, "down"}, {Fact{Outcome: store.OutcomeRefused, HTTPCode: 0}, "down"}, {Fact{Outcome: store.OutcomeTextMissing, HTTPCode: 0}, "down"},
+		{Fact{Outcome: store.OutcomeTLS, HTTPCode: 0}, "down"}, {Fact{Outcome: store.OutcomeName, HTTPCode: 0}, "down"}, {Fact{Outcome: store.OutcomeNameLookup, HTTPCode: 0}, "down"},
+		{Fact{Outcome: store.OutcomeRedirectBlocked, HTTPCode: 0}, "down"}, {Fact{Outcome: store.OutcomeTooManyRedirects, HTTPCode: 0}, "down"},
+		{Fact{Outcome: store.OutcomeRedirectNotWeb, HTTPCode: 0}, "down"}, {Fact{Outcome: store.OutcomeReadFailed, HTTPCode: 0}, "down"},
+		{Fact{Outcome: store.OutcomeReset, HTTPCode: 0}, "down"}, {Fact{Outcome: store.OutcomeUnreachable, HTTPCode: 0}, "down"}, {Fact{Outcome: store.OutcomeUnknown, HTTPCode: 0}, "down"},
 	} {
 		if got := tc.f.Status(); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc.f, got, tc.want)
@@ -420,26 +420,26 @@ func TestFact_WordsWrittenOut(t *testing.T) {
 		tile                store.CheckedTile
 		admin, viewer, dead string
 	}{
-		{Fact{store.OutcomeTimeout, 0}, store.CheckedTile{TimeoutSeconds: 7}, "no answer in 7 s; " + wait, "no answer in 7 s",
+		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, store.CheckedTile{TimeoutSeconds: 7}, "no answer in 7 s; " + wait, "no answer in 7 s",
 			"Offline: no answer in 7 s; " + wait},
-		{Fact{store.OutcomeTimeout, 0}, store.CheckedTile{}, "no answer in 10 s; " + wait, "no answer in 10 s",
+		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, store.CheckedTile{}, "no answer in 10 s; " + wait, "no answer in 10 s",
 			"Offline: no answer in 10 s; " + wait},
-		{Fact{store.OutcomeCode, 404}, store.CheckedTile{}, "page not found (404); edit the tile and check its address",
+		{Fact{Outcome: store.OutcomeCode, HTTPCode: 404}, store.CheckedTile{}, "page not found (404); edit the tile and check its address",
 			"page not found (404)", "Answering with an error: page not found (404); edit the tile and check its address"},
-		{Fact{store.OutcomeOK, 401}, store.CheckedTile{}, "asks for a sign-in (401)", "asks for a sign-in (401)", ""},
-		{Fact{store.OutcomeOK, 200}, store.CheckedTile{}, "", "", ""},
-		{Fact{store.OutcomeNotWeb, 0}, store.CheckedTile{}, shownNotChecked,
+		{Fact{Outcome: store.OutcomeOK, HTTPCode: 401}, store.CheckedTile{}, "asks for a sign-in (401)", "asks for a sign-in (401)", ""},
+		{Fact{Outcome: store.OutcomeOK, HTTPCode: 200}, store.CheckedTile{}, "", "", ""},
+		{Fact{Outcome: store.OutcomeNotWeb, HTTPCode: 0}, store.CheckedTile{}, shownNotChecked,
 			"Not checked: HOPS doesn't check this tile's address.", shownNotChecked},
-		{Fact{store.OutcomeBlocked, 0}, store.CheckedTile{}, blocked, "Not checked: HOPS doesn't check this tile's address.", blocked},
-		{Fact{store.OutcomeTooManyRedirects, 0}, store.CheckedTile{},
+		{Fact{Outcome: store.OutcomeBlocked, HTTPCode: 0}, store.CheckedTile{}, blocked, "Not checked: HOPS doesn't check this tile's address.", blocked},
+		{Fact{Outcome: store.OutcomeTooManyRedirects, HTTPCode: 0}, store.CheckedTile{},
 			"it kept sending HOPS on to another page, too many times; edit the tile and check its address",
 			"it kept sending HOPS on to another page, too many times",
 			"Offline: it kept sending HOPS on to another page, too many times; edit the tile and check its address"},
-		{Fact{store.OutcomeUnreachable, 0}, store.CheckedTile{}, reach, "HOPS can't reach that address from the computer it runs on",
+		{Fact{Outcome: store.OutcomeUnreachable, HTTPCode: 0}, store.CheckedTile{}, reach, "HOPS can't reach that address from the computer it runs on",
 			"Offline: " + reach},
-		{Fact{store.OutcomeTextMissing, 0}, store.CheckedTile{}, ShownMustContainMiss, "", "Offline: " + ShownMustContainMiss},
-		{Fact{store.OutcomeUnknown, 0}, store.CheckedTile{}, logs, "couldn't connect", "Offline: " + logs},
-		{Fact{store.OutcomeTLS, 0}, store.CheckedTile{}, logs, "couldn't connect", "Offline: " + logs},
+		{Fact{Outcome: store.OutcomeTextMissing, HTTPCode: 0}, store.CheckedTile{}, ShownMustContainMiss, "", "Offline: " + ShownMustContainMiss},
+		{Fact{Outcome: store.OutcomeUnknown, HTTPCode: 0}, store.CheckedTile{}, logs, "couldn't connect", "Offline: " + logs},
+		{Fact{Outcome: store.OutcomeTLS, HTTPCode: 0}, store.CheckedTile{}, logs, "couldn't connect", "Offline: " + logs},
 	} {
 		if got := tc.f.AdminWords(tc.tile); got != tc.admin {
 			t.Errorf("%+v admin: %q, want %q", tc.f, got, tc.admin)
@@ -458,7 +458,7 @@ func TestFact_WordsWrittenOut(t *testing.T) {
 func TestFact_NoUntrueWords(t *testing.T) {
 	for _, o := range store.StatusOutcomes {
 		for _, code := range []int{0, 404, 503} {
-			f := Fact{o, code}
+			f := Fact{Outcome: o, HTTPCode: code}
 			tile := store.CheckedTile{TimeoutSeconds: 5}
 			for reader, w := range map[string]string{"admin": f.AdminWords(tile), "viewer": f.ViewerWords(tile),
 				"Dead links": f.DeadLinksWords(tile)} {

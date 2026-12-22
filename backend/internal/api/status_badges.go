@@ -186,7 +186,7 @@ func (r *Router) statusesOf(ctx context.Context, ids []string, admin bool) (map[
 		res := map[string]any{"status": "unknown", "intervalMinutes": t.IntervalMinutes,
 			"source": string(t.Source), "sourceId": t.SourceID}
 		if row, ok := results[id]; ok {
-			fact := statuspkg.Fact{Outcome: row.Outcome, HTTPCode: row.HTTPCode}
+			fact := statuspkg.Fact{Outcome: row.Outcome, HTTPCode: row.HTTPCode, SentTo: row.SentTo}
 			res["status"] = fact.Status()
 			res["lastChecked"] = hopstime.MillisText(row.CheckedAt.UnixMilli())
 			if row.ResponseMS != nil {

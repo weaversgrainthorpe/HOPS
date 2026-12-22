@@ -103,7 +103,7 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 			}
 			failingSince = hopstime.MillisText(row.FailingSince.UnixMilli())
 		}
-		fact := statuspkg.Fact{Outcome: row.Outcome, HTTPCode: row.HTTPCode}
+		fact := statuspkg.Fact{Outcome: row.Outcome, HTTPCode: row.HTTPCode, SentTo: row.SentTo}
 		links = append(links, deadLink{
 			ID: t.ID, Name: t.Name, URL: t.URL,
 			DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.Dashboard,

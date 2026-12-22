@@ -2,6 +2,7 @@ package status
 
 import (
 	"errors"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -21,6 +22,20 @@ import (
 type Fact struct {
 	Outcome  string
 	HTTPCode int // 0: none (only ok and code carry one)
+	// SentTo: the connection failed where the tile's own address sent the check on to (a redirect): that place
+	// (scheme, host and port), so the words name it, never the tile's own address (Task 5.A8b, W2).
+	SentTo string
+}
+
+// sentToCause: a cause a redirect's target can have, so the words name where the tile's address sends visitors
+// (store's tile_status rule: sent_to only on these outcomes).
+func sentToCause(c failCause) bool {
+	switch c {
+	case causeTimeout, causeRefused, causeReset, causeHostUnreachable, causeNetUnreachable, causeNameNotFound,
+		causeNameLookup, causeReadFailed, causeUnknown:
+		return true
+	}
+	return false
 }
 
 // causeOutcomes is the outcome each cause of a failure is kept as.
@@ -49,7 +64,7 @@ var causeOutcomes = map[failCause]string{
 // a fact.
 func factOf(res statusCheckResult) Fact {
 	if o, ok := causeOutcomes[res.cause]; ok {
-		return Fact{Outcome: o}
+		return Fact{Outcome: o, SentTo: res.sentTo}
 	}
 	switch {
 	case res.httpCode != 0 && res.status == "up":
@@ -161,6 +176,13 @@ func (f Fact) adminNext(tile store.CheckedTile) string {
 // "Not checked: …" sentence of its own; "" when it is up with nothing to say. tile is the tile as it is now: its
 // wait in effect gives "no answer in N s", and its own up codes change what an answer's code means.
 func (f Fact) AdminWords(tile store.CheckedTile) string {
+	if f.SentTo != "" {
+		w := "the site sends visitors to " + SentToWords(f.SentTo) + ", which " + f.targetWords(tile)
+		if next := f.sentToNext(); next != "" {
+			return w + "; " + next
+		}
+		return w
+	}
 	w := f.causeWords(tile)
 	if f.Outcome == store.OutcomeBlocked {
 		return w + " " + adminBlockedNext
@@ -170,6 +192,64 @@ func (f Fact) AdminWords(tile store.CheckedTile) string {
 	}
 	return w
 }
+
+// SentToWords is a redirect's target as the words name it, with its port (as Discovery › Diagnostics says it: "Sends
+// visitors to http://127.0.0.1:8999 (port 8999), which …"): the port the server wrote, else the scheme's own.
+func SentToWords(sentTo string) string {
+	u, err := url.Parse(sentTo)
+	if err != nil || u.Host == "" {
+		return sentTo
+	}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
+	}
+	return sentTo + " (port " + port + ")"
+}
+
+// targetWords is how the place a redirect sent the check to didn't answer, after "which", as Discovery › Diagnostics
+// says it ("which didn't answer (…)"); for the outcomes sentToCause allows.
+func (f Fact) targetWords(tile store.CheckedTile) string {
+	switch f.Outcome {
+	case store.OutcomeTimeout:
+		return "didn't answer (" + f.causeWords(tile) + ")"
+	case store.OutcomeRefused:
+		return "didn't answer (" + plainerr.NetNothingListening + ")"
+	case store.OutcomeReset:
+		return plainerr.NetCutOff
+	case store.OutcomeUnreachable:
+		return "didn't answer (" + plainerr.NetCantReach + ")"
+	case store.OutcomeName:
+		return "has a name that couldn't be found"
+	case store.OutcomeNameLookup:
+		return "has a name that couldn't be looked up"
+	case store.OutcomeReadFailed:
+		return "started to send the page, then the connection broke"
+	}
+	return "HOPS couldn't connect to. " + plainerr.LogsHaveReason
+}
+
+// sentToNext is what an admin could check when the place a redirect sent the check to didn't answer.
+func (f Fact) sentToNext() string {
+	switch f.Outcome {
+	case store.OutcomeUnreachable:
+		return adminReachNext
+	case store.OutcomeName:
+		return "check the address the site sends visitors to, in the site's own settings"
+	case store.OutcomeNameLookup:
+		return adminLookupNext
+	case store.OutcomeUnknown:
+		return ""
+	}
+	return "check that the service at that address is running"
+}
+
+// shownViewerSentTo is a signed-out viewer's words when the place a redirect sent the check to didn't answer: true,
+// without the address (Task 5.A8b, W2).
+const shownViewerSentTo = "the site sends visitors to another address, which didn't answer"
 
 // causeWords is the cause alone, as a signed-out viewer may see it: what the check found, with nothing to do.
 func (f Fact) causeWords(tile store.CheckedTile) string {
@@ -262,6 +342,9 @@ const shownViewerNotChecked = NotCheckedLead + " HOPS doesn't check this tile's 
 // contain" miss (the tile's rule isn't hinted at); "Not checked: …" for a tile HOPS didn't contact; "couldn't
 // connect" for a failure whose cause is only in Settings › Logs.
 func (f Fact) ViewerWords(tile store.CheckedTile) string {
+	if f.SentTo != "" {
+		return shownViewerSentTo
+	}
 	switch f.Outcome {
 	case store.OutcomeTextMissing:
 		return ""

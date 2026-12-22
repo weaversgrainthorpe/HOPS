@@ -81,7 +81,7 @@ var wantTables = map[string]string{
 	"slideshow_pictures": "choice_id INTEGER, position INTEGER, picture_id INTEGER",
 	// §2.6
 	"tile_status": "item_id TEXT, checked_at INTEGER, response_ms INTEGER, outcome TEXT, " +
-		"http_code INTEGER, failing_since_at INTEGER",
+		"http_code INTEGER, failing_since_at INTEGER, sent_to TEXT",
 	// §2.7
 	"settings": "id INTEGER, server_port INTEGER, server_listen TEXT, log_level TEXT, " +
 		"login_rate_limit_per_min INTEGER, session_lifetime_hours INTEGER, session_idle_hours INTEGER, " +

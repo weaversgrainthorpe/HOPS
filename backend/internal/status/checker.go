@@ -31,6 +31,15 @@ const tickEvery = time.Minute
 // redirectedKey marks, in a probe's context, that it followed a redirect.
 type redirectedKey struct{}
 
+// sentToKey holds, in a probe's context, where the last redirect it followed sent it (*atomic.Value of a string:
+// scheme, host and port), so a connection that then fails is said as that place's (Task 5.A8b, W2).
+type sentToKey struct{}
+
+// sentToOf is where a redirect sent a check: the target's scheme and host, with its port as the server wrote it.
+func sentToOf(u *url.URL) string {
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+}
+
 // errRedirectPolicy marks a redirect the checker refused (too many hops, a
 // non-http(s) target): a GET would meet the same redirects, so no retry.
 var errRedirectPolicy = errors.New("status check")
@@ -189,6 +198,9 @@ func (c *Checker) buildClient() *http.Client {
 			if m, ok := req.Context().Value(redirectedKey{}).(*atomic.Bool); ok {
 				m.Store(true)
 			}
+			if v, ok := req.Context().Value(sentToKey{}).(*atomic.Value); ok {
+				v.Store(sentToOf(req.URL))
+			}
 			if len(via) > maxRedirects {
 				return errTooManyRedirects
 			}
@@ -344,6 +356,8 @@ type statusCheckResult struct {
 	blocked bool
 	// frame: whether the site opens Inside HOPS, when Entry.FrameOrigin asked.
 	frame FrameVerdict
+	// sentTo: the connection failed where a redirect sent the probe (sentToOf); "" otherwise.
+	sentTo string
 }
 
 // entryBackoff tracks how many consecutive failures an entry has had
@@ -642,6 +656,8 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 	defer cancel()
 	var redirected atomic.Bool
 	ctx = context.WithValue(ctx, redirectedKey{}, &redirected)
+	var sentTo atomic.Value
+	ctx = context.WithValue(ctx, sentToKey{}, &sentTo)
 	timedOut := timedOutText(timeout)
 	mustContain := entry.Rules.MustContain != ""
 
@@ -679,6 +695,9 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 			return result
 		}
 		result.failRequest(err, redirected.Load(), timeout)
+		if to, _ := sentTo.Load().(string); redirected.Load() && to != "" && sentToCause(result.cause) {
+			result.sentTo = to
+		}
 		if askFrame {
 			switch {
 			case result.blocked:
@@ -953,7 +972,7 @@ func (c *Checker) saveBatch(results []probed) error {
 	for _, p := range results {
 		f := factOf(p.res)
 		r := store.Result{ItemID: p.entry.ID, URL: p.entry.URL, Rules: p.entry.Rules, CheckedAt: p.at,
-			Outcome: f.Outcome, HTTPCode: f.HTTPCode}
+			Outcome: f.Outcome, HTTPCode: f.HTTPCode, SentTo: f.SentTo}
 		if p.res.status == "up" || p.res.httpCode != 0 {
 			ms := p.res.responseTime
 			r.ResponseMS = &ms
