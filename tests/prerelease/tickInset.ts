@@ -9,26 +9,88 @@ export function tickInsetPx(w: number, h: number): number {
 }
 
 /**
- * handleFit.tickBadgeSpot for the e2e specs, with a tile's icon (Task 5.A8c, W7): where the tick box lies from its
- * item's outer top-left (px). `icon` is the item's icon box's top-left from there (null: no icon, the corner);
- * `handle` the item's own edit handle's left edge and bottom from there. Self-contained, as tickInsetPx (its body is
- * repeated inside), so a spec can pass its source into page.evaluate. frontend/src/lib/tickInsetTwin.test.ts pins it
- * to handleFit's.
+ * handleFit.tickBadgeSpot for the e2e specs, with a tile's icon (Task 5.A8c, W7) and its text (Task 5.B1b, R9): where
+ * the tick box lies from its item's outer top-left (px), and the size it is drawn. `icon` is the item's icon box's
+ * top-left from there (null: no icon, the corner); `handle` the item's own edit handle's left edge and bottom from
+ * there; `text` each line of its text as drawn, from there (tickTextPx); `small` a Small or Small+ item (by size class).
+ * Self-contained, as tickInsetPx (its body is repeated inside), so a spec can pass its source into page.evaluate.
+ * frontend/src/lib/editor/tickSpotPx.test.ts pins it to handleFit's.
  */
-export function tickSpotPx(w: number, h: number, icon: { left: number; top: number } | null, handle: { left: number; bottom: number }): { left: number; top: number } {
+export function tickSpotPx(
+  w: number, h: number, icon: { left: number; top: number } | null, handle: { left: number; bottom: number },
+  text: readonly { left: number; top: number; right: number; bottom: number }[] = [], small = false
+): { left: number; top: number; size: number } {
   const i = !(Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0)
     ? 4
     : Math.min(4, Math.max(1, Math.min(Math.min(4, Math.max(2, Math.round(Math.min(w, h) * 0.04))), Math.floor(w) - 49)));
-  if (!icon || !(w > 0 && h > 0) || (icon.left <= 0 && icon.top <= 0)) return { left: i, top: i };
+  const r2 = (v: number) => Math.round(v * 100) / 100;
   const within = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-  let left = within(icon.left, i, w - 1 - 24);
-  const top = within(icon.top, i, h - 1 - 24);
-  if (top < handle.bottom && left + 24 > handle.left - 1) left = Math.max(i, handle.left - 1 - 24);
-  const cx = w / 2, cy = h / 2;
-  let s = { left, top };
-  if (left < cx && cx < left + 24 && top < cy && cy < top + 24) {
-    if (cx - 1 - 24 >= i) s = { left: cx - 1 - 24, top };
-    else if (cy + 1 + 24 <= h - 1) s = { left, top: cy + 1 };
+  const onCentre = (p: { left: number; top: number }, s: number) => p.left < w / 2 && w / 2 < p.left + s && p.top < h / 2 && h / 2 < p.top + s;
+  // Over a corner (the icon's, or the item's own), for a badge of side s: inside, off the handle, off the centre.
+  const over = (at: { left: number; top: number }, s: number) => {
+    if (!(w > 0 && h > 0) || !Number.isFinite(at.left) || !Number.isFinite(at.top) || (at.left <= 0 && at.top <= 0)) return null;
+    let left = within(at.left, i, w - 1 - s);
+    const top = within(at.top, i, h - 1 - s);
+    if (top < handle.bottom && left + s > handle.left - 1) left = Math.max(i, handle.left - 1 - s);
+    let p = { left, top };
+    if (onCentre(p, s)) {
+      if (w / 2 - 1 - s >= i) p = { left: w / 2 - 1 - s, top };
+      else if (h / 2 + 1 + s <= h - 1) p = { left, top: h / 2 + 1 };
+    }
+    return { left: r2(p.left), top: r2(p.top) };
+  };
+  const covers = (p: { left: number; top: number }, s: number) =>
+    text.some((q) => Math.min(p.left + s, q.right) - Math.max(p.left, q.left) > 0 && Math.min(p.top + s, q.bottom) - Math.max(p.top, q.top) > 0);
+  const first = (icon ? over(icon, 24) : null) ?? { left: i, top: i };
+  if (text.length && covers(first, 24) && w > 0 && h > 0) {
+    for (let s = 24; s >= (small ? 12 : 24); s--) {
+      for (const p of [icon ? over(icon, s) : null, over({ left: i, top: i }, s), over({ left: i, top: h }, s)]) {
+        if (p && !covers(p, s) && !onCentre(p, s)) return { left: p.left, top: p.top, size: s };
+      }
+    }
   }
-  return { left: Math.round(s.left * 100) / 100, top: Math.round(s.top * 100) / 100 };
+  return { left: first.left, top: first.top, size: 24 };
+}
+
+/**
+ * TickBox's measure of an item's text for the e2e specs (Task 5.B1b): each line of a tile's (or minimised folder's)
+ * name and description as drawn, cut to what the boxes that clip it show, from the item's outer top-left (px), by its
+ * face's layout place (a hovered face's lift moves nothing). None for an item that keeps the corner (an open folder, a
+ * note). Self-contained (runs in the page: pass its source into page.evaluate).
+ */
+export function tickTextPx(host: HTMLElement): { left: number; top: number; right: number; bottom: number }[] {
+  const face = host.querySelector<HTMLElement>(':scope > [data-item-face], :scope > * > [data-item-face]') ?? host;
+  if (face === host || face.classList.contains('entry-note')) return [];
+  let x = host.clientLeft, y = host.clientTop;
+  let e: HTMLElement | null = face;
+  while (e && e !== host) {
+    x += e.offsetLeft;
+    y += e.offsetTop;
+    const p = e.offsetParent as HTMLElement | null;
+    if (p && p !== host) {
+      x += p.clientLeft;
+      y += p.clientTop;
+    }
+    e = p;
+  }
+  if (e !== host) return [];
+  const fr = face.getBoundingClientRect();
+  const out: { left: number; top: number; right: number; bottom: number }[] = [];
+  const walk = document.createTreeWalker(face, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const el = n.parentElement;
+    if (!el || !n.textContent?.trim() || el.closest('.sr-only, [data-tick-box]') || el.closest('[data-node-id]') !== host) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+    const clips: DOMRect[] = [];
+    for (let a: HTMLElement | null = el; a && a !== face.parentElement; a = a.parentElement) if (getComputedStyle(a).overflow !== 'visible') clips.push(a.getBoundingClientRect());
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const q of range.getClientRects()) {
+      let [l, t, r, b] = [q.left, q.top, q.right, q.bottom];
+      for (const c of clips) [l, t, r, b] = [Math.max(l, c.left), Math.max(t, c.top), Math.min(r, c.right), Math.min(b, c.bottom)];
+      if (r - l > 0.5 && b - t > 0.5) out.push({ left: l - fr.left + x, top: t - fr.top + y, right: r - fr.left + x, bottom: b - fr.top + y });
+    }
+  }
+  return out;
 }

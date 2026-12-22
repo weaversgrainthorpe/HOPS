@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Locator } from './fi
 import { getCsrfToken, flourishesDone, readDashboard, releaseEditLeases, seedDashboard } from '../helpers';
 import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard as WireDashboard, type Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import { SIZE_SPANS } from '../../../frontend/src/lib/generated/layout';
-import { tickSpotPx } from '../tickInset';
+import { tickSpotPx, tickTextPx } from '../tickInset';
 
 // Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the editing bar's ticked row (Delete,
 // Move or copy to… another dashboard with its Undo), dragging a ticked group, Select all on a folder that
@@ -627,7 +627,8 @@ test.describe('multi-select on a 720 x 844 touch screen (the narrowest that edit
 // Task 120, revised by Task 134: every tick box (tiles of every size, minimised folders, an open folder) is the same
 // 24 px badge INSIDE its item, never in a folder's bar; it never meets its item's edit handle. An open folder's is in
 // its top-left corner, the edit handle's inset mirrored (handleFit tickInset); a tile's and a minimised folder's lies
-// over its icon's top-left corner, so it covers no text (Task 5.A8c, W7, owner 2026-12-22: "a"; tickSpotPx).
+// over its icon's top-left corner, so it covers no text (Task 5.A8c, W7, owner 2026-12-22: "a"; tickSpotPx), and
+// where that would still cover text, where it covers none, smaller on a Small item with no room (Task 5.B1b).
 test.describe('every tick box: the same badge inside its item\'s corner', () => {
   test('Small, Medium and Large tiles, minimised folders and an open folder: the same spot and size', async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -654,7 +655,6 @@ test.describe('every tick box: the same badge inside its item\'s corner', () => 
       await expect(t).toBeVisible();
       const tb = await box(t);
       const hb = await box(node(page, f.id(k)));
-      expect([tb.width, tb.height], `${k}: 24 x 24`).toEqual([24, 24]);
       const handle = node(page, f.id(k)).locator(':scope > [data-edit-handle], :scope > .folder-header [data-edit-handle]').first();
       const eb = await box(handle);
       // Its icon's box (a tile's, a minimised folder's preview), by layout (the hovered face lifts 2 px, the badge doesn't).
@@ -671,7 +671,15 @@ test.describe('every tick box: the same badge inside its item\'s corner', () => 
       });
       if (k === 'f') expect(icon, 'an open folder has no icon box of its own').toBeNull();
       else expect(icon, `${k}: an icon box`).not.toBeNull();
-      const want = tickSpotPx(hb.width, hb.height, icon, { left: eb.x - hb.x, bottom: eb.y + eb.height - hb.y });
+      // Its text lines and size class (TickBox's measure).
+      const { text, small } = await node(page, f.id(k)).evaluate((h, src) => {
+        const tc = h.querySelector(':scope > [data-item-face] .tc, :scope > * > [data-item-face] .tc');
+        const small = !!tc && tc.closest('[data-node-id]') === h && (tc.classList.contains('small') || tc.classList.contains('smallplus'));
+        return { text: (new Function(`return ${src}`)() as typeof tickTextPx)(h as HTMLElement), small };
+      }, tickTextPx.toString());
+      const want = tickSpotPx(hb.width, hb.height, icon, { left: eb.x - hb.x, bottom: eb.y + eb.height - hb.y }, text, small);
+      expect([tb.width, tb.height], `${k}: ${want.size} x ${want.size}`).toEqual([want.size, want.size]);
+      if (k !== 's' && k !== 'ms') expect(want.size, `${k}: only a Small item's is drawn smaller`).toBe(24);
       expect(Math.abs(tb.x - hb.x - want.left), `${k}: ${want.left} px in from its item's left (${tb.x - hb.x})`).toBeLessThanOrEqual(0.6);
       expect(Math.abs(tb.y - hb.y - want.top), `${k}: ${want.top} px in from its item's top (${tb.y - hb.y})`).toBeLessThanOrEqual(0.6);
       const apart = tb.x + tb.width <= eb.x + 0.5 || eb.x + eb.width <= tb.x + 0.5 || tb.y + tb.height <= eb.y + 0.5 || eb.y + eb.height <= tb.y + 0.5;

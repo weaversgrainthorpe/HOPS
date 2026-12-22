@@ -1397,7 +1397,7 @@
         <span id="resize-hint-{folder.id}" class="sr-only">{COLLAPSED_HINT}</span>
       {/if}
       <!-- A sibling of the tile (never inside it): ticking never also opens the folder. -->
-      {#if !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
+      {#if !covered}<TickBox id={folder.id} name={boxName} checked={selected} {small} />{/if}
       <EditHandle name={folder.name} onEdit={edit} />
     {/if}
     {#if hasDesc}

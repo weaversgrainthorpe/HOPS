@@ -1,7 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, flourishesDone, seedDashboard } from '../helpers';
 import type { Item as WireItem, Placement, Folder, Note } from '../../../frontend/src/lib/generated/wire';
-import { tickInsetPx, tickSpotPx } from '../tickInset';
+import { tickInsetPx, tickSpotPx, tickTextPx } from '../tickInset';
 
 // Task 120 (owner, 2026-11-22, "tick boxes are still in different places"), revised by Task 134 (owner, 2026-11-22:
 // "they need to be inside the corner of the selected item"). In edit mode every tick box (tiles of every size, notes
@@ -9,8 +9,9 @@ import { tickInsetPx, tickSpotPx } from '../tickInset';
 // INSIDE its item's top-left corner, the same rule for every kind (handleFit tickBadgeSpot: the edit handle's inset
 // mirrored, 2–4 px, 1 px on a 50 px item). Task 5.A8c (W7, owner 2026-12-22: "a"): a tile with an icon, and a
 // minimised folder, has it over its icon's top-left corner instead, so it covers no text (tickSpotPx; its own spec is
-// tick-covers-no-text.spec.ts). Checked here, on tiles that touch (the grid has no gap), at the tab's
-// top-left cell and inside folders:
+// tick-covers-no-text.spec.ts). Task 5.B1b (R9 firm): where that would still cover its text, it goes where it covers
+// none, drawn smaller on a Small or Small+ item with no room for 24 px (its click target stays 24 px). Checked here, on
+// tiles that touch (the grid has no gap), at the tab's top-left cell and inside folders:
 // - the same spot from every item's corner, unless a neighbour's resize grip or the badge of the folder it is in lies
 //   there (then moved further in just enough);
 // - its box lies within its item's box;
@@ -27,6 +28,8 @@ const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'inde
 const INSET_SRC = tickInsetPx.toString();
 /** handleFit.tickBadgeSpot with a tile's icon, passed into the page as source. */
 const SPOT_SRC = tickSpotPx.toString();
+/** TickBox's measure of an item's text lines, passed into the page as source. */
+const TEXT_SRC = tickTextPx.toString();
 
 /** Seeded through seedDashboard, the wire form (48 columns): a tile placed by its corner (its Size is its span), a
  *  note likewise unless wider than its size, a folder by its open box. */
@@ -137,10 +140,12 @@ for (const { width, theme } of RUNS) {
     await page.mouse.move(1, 1);
     await flourishesDone(page);
 
-    const m = await page.evaluate(({ INSET_SRC, SPOT_SRC }) => {
+    const m = await page.evaluate(({ INSET_SRC, SPOT_SRC, TEXT_SRC }) => {
       const inset = new Function(`return ${INSET_SRC}`)() as (w: number, h: number) => number;
-      type Spot = (w: number, h: number, icon: { left: number; top: number } | null, handle: { left: number; bottom: number }) => { left: number; top: number };
+      type Line = { left: number; top: number; right: number; bottom: number };
+      type Spot = (w: number, h: number, icon: { left: number; top: number } | null, handle: { left: number; bottom: number }, text: Line[], small: boolean) => { left: number; top: number; size: number };
       const spotOf = new Function(`return ${SPOT_SRC}`)() as Spot;
+      const textOf = new Function(`return ${TEXT_SRC}`)() as (h: HTMLElement) => Line[];
       const outside: string[] = [];
       const meets = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
       const items = [...document.querySelectorAll('.tab-canvas [data-node-id]')].filter((h) => h.querySelector(':scope > [data-tick-box]'));
@@ -157,7 +162,6 @@ for (const { width, theme } of RUNS) {
         const r = t.getBoundingClientRect();
         const hr = h.getBoundingClientRect();
         badges.push({ id, r });
-        if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) spots.push(`${id}: ${r.width}x${r.height}`);
         // Inside its item: its box within the item's box (an item under 26 px across or down can't hold a 24 px badge,
         // and one moved below the badge of the folder it is in may reach past it: both only on tiny folder cells).
         const tiny = hr.width < 26 || hr.height < 26;
@@ -173,10 +177,15 @@ for (const { width, theme } of RUNS) {
         const ic = face?.querySelector('.tc-icon');
         const ib = ic && ic.closest('[data-node-id]') === h ? ic.getBoundingClientRect() : null;
         const eh = h.querySelector(':scope > [data-edit-handle]')?.getBoundingClientRect();
-        const want = spotOf(W, H, ib ? { left: ib.left - hr.left, top: ib.top - hr.top } : null, eh ? { left: eh.left - hr.left, bottom: eh.bottom - hr.top } : { left: W, bottom: 0 });
+        // Its text, and its size class (a Small or Small+ item's badge may be drawn smaller, clear of its text).
+        const tc = face?.querySelector('.tc');
+        const small = !!tc && tc.closest('[data-node-id]') === h && (tc.classList.contains('small') || tc.classList.contains('smallplus'));
+        const want = spotOf(W, H, ib ? { left: ib.left - hr.left, top: ib.top - hr.top } : null, eh ? { left: eh.left - hr.left, bottom: eh.bottom - hr.top } : { left: W, bottom: 0 }, textOf(h as HTMLElement), small);
+        // Its size: 24 px, unless the rule draws it smaller.
+        if (Math.abs(r.width - want.size) > 0.5 || Math.abs(r.height - want.size) > 0.5) spots.push(`${id}: ${r.width}x${r.height}, not ${want.size} px`);
         const dx = r.left - hr.left, dy = r.top - hr.top;
         const exact = Math.abs(dx - want.left) <= 0.6 && Math.abs(dy - want.top) <= 0.6;
-        const un = new DOMRect(hr.left + want.left, hr.top + want.top, 24, 24);
+        const un = new DOMRect(hr.left + want.left, hr.top + want.top, want.size, want.size);
         let atEdge = false;
         // …a neighbour's resize grip (it moves aside so the grip stays whole)…
         for (const sib of h.parentElement?.children ?? []) if (sib !== h) for (const g of sib.querySelectorAll('.rh')) if (g.getBoundingClientRect().width > 0 && meets(un, g.getBoundingClientRect())) atEdge = true;
@@ -189,9 +198,9 @@ for (const { width, theme } of RUNS) {
           moved.push(id);
           if (dx < want.left - 0.6 || dy < want.top - 0.6) spots.push(`${id}: (${dx.toFixed(1)}, ${dy.toFixed(1)}) further out than its spot (${want.left}, ${want.top})`);
         }
-        // Whole and on top: the badge is what lies at its centre and 8 px round it.
-        const cx = r.left + 12, cy = r.top + 12;
-        for (const [px, py] of [[cx, cy], [cx - 8, cy], [cx + 8, cy], [cx, cy - 8], [cx, cy + 8]]) {
+        // Whole and on top: the badge is what lies at its centre and 8 px round it (a third of a smaller one).
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = Math.min(8, r.width / 3);
+        for (const [px, py] of [[cx, cy], [cx - d, cy], [cx + d, cy], [cx, cy - d], [cx, cy + d]]) {
           let at = document.elementFromPoint(px, py);
           // The folder it is in has its own inner resize grips over the edge of its own items, by design: a click on
           // the grip there passes through to what is under it (ResizeHandles beneath()), so under the grip the badge
@@ -263,7 +272,7 @@ for (const { width, theme } of RUNS) {
         for (const q of rects) for (const t of ticks) if (meets(t, q)) folderText.push(`${id}: a tick box over its name or icon at (${q.left.toFixed(0)}, ${q.top.toFixed(0)})`);
       }
       return { n: items.length, moved: moved.sort(), edge: edge.sort(), spots, outside, hidden, handles, pins, small: small.filter((x) => roomy(x.split(':')[0])), grips, tight, folderText };
-    }, { INSET_SRC, SPOT_SRC });
+    }, { INSET_SRC, SPOT_SRC, TEXT_SRC });
     expect(m.n, 'tick boxes measured').toBeGreaterThan(40);
     expect.soft(m.spots, 'a tick box not at the one spot').toEqual([]);
     expect.soft(m.outside, 'a tick box reaching past its item').toEqual([]);

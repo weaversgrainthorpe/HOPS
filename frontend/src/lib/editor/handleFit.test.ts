@@ -4,7 +4,7 @@
 // hangs outside the item (on touch a hung handle covered a neighbour's corner and took
 // its taps), with a mouse or on touch alike.
 import { describe, it, expect } from 'vitest';
-import { cornerHandleFit, HANDLE_MIN_PX, HANDLE_MAX_PX, TICK_BADGE_PX, TICK_INSET_MIN_PX, tickBadgeEnd, tickBadgeSpot, tickInset } from './handleFit';
+import { cornerHandleFit, HANDLE_MIN_PX, HANDLE_MAX_PX, TICK_BADGE_MIN_PX, TICK_BADGE_PX, TICK_INSET_MIN_PX, TICK_TARGET_PX, tickBadgeEnd, tickBadgeSpot, tickInset, tickTargetSpot, type TickText } from './handleFit';
 
 /** The handle's box in the item's own px (origin top-left). */
 function box(w: number, h: number) {
@@ -86,25 +86,25 @@ describe('cornerHandleFit: inside the corner, never over the centre', () => {
 describe('the edit handle and the tick box', () => {
   it('the badge: 24 px, inside the corner, the handle\'s inset mirrored (2–4 px), moved further in only when asked', () => {
     expect(TICK_BADGE_PX).toBe(24);
-    expect(tickBadgeSpot(100, 100)).toEqual({ leftPx: 4, topPx: 4 });
-    expect(tickBadgeSpot(64, 64)).toEqual({ leftPx: 3, topPx: 3 });
-    expect(tickBadgeSpot(52, 52)).toEqual({ leftPx: 2, topPx: 2 });
+    expect(tickBadgeSpot(100, 100)).toEqual({ leftPx: 4, topPx: 4, sizePx: 24 });
+    expect(tickBadgeSpot(64, 64)).toEqual({ leftPx: 3, topPx: 3, sizePx: 24 });
+    expect(tickBadgeSpot(52, 52)).toEqual({ leftPx: 2, topPx: 2, sizePx: 24 });
     // Small at 1280 px (50 px): 1 px, so a 24 px handle in the top-right corner keeps a px clear of it.
-    expect(tickBadgeSpot(50, 50)).toEqual({ leftPx: 1, topPx: 1 });
-    expect(tickBadgeSpot(100, 100, 0, 3, 5)).toEqual({ leftPx: 7, topPx: 9 });
+    expect(tickBadgeSpot(50, 50)).toEqual({ leftPx: 1, topPx: 1, sizePx: 24 });
+    expect(tickBadgeSpot(100, 100, 0, 3, 5)).toEqual({ leftPx: 7, topPx: 9, sizePx: 24 });
     expect(tickBadgeSpot(100, 100, 0, NaN, -2)).toEqual(tickBadgeSpot(100, 100));
-    expect(tickBadgeSpot(NaN, 0)).toEqual({ leftPx: 4, topPx: 4 });
+    expect(tickBadgeSpot(NaN, 0)).toEqual({ leftPx: 4, topPx: 4, sizePx: 24 });
   });
 
   // Task 5.A8c (W7, owner 2026-12-22: "a"): a tile's tick box lies over the top-left corner of its icon, so it covers
   // no text (R9: the name above the icon, the description below it), kept inside the tile and clear of its edit handle.
   it('a tile with an icon: over the icon\'s top-left corner, inside the tile, clear of its edit handle', () => {
     // Medium at 1366 px (107 px): the icon's box at (26, 26).
-    expect(tickBadgeSpot(107, 107, 0, 0, 0, { leftPx: 26, topPx: 26 })).toEqual({ leftPx: 26, topPx: 26 });
+    expect(tickBadgeSpot(107, 107, 0, 0, 0, { leftPx: 26, topPx: 26 })).toEqual({ leftPx: 26, topPx: 26, sizePx: 24 });
     // Large: (46, 49).
-    expect(tickBadgeSpot(214, 214, 0, 0, 0, { leftPx: 46, topPx: 49 })).toEqual({ leftPx: 46, topPx: 49 });
+    expect(tickBadgeSpot(214, 214, 0, 0, 0, { leftPx: 46, topPx: 49 })).toEqual({ leftPx: 46, topPx: 49, sizePx: 24 });
     // Small with a two-line name (54 px, the icon's box at (5, 29)): it still fits inside the tile, under the name.
-    expect(tickBadgeSpot(54, 54, 0, 0, 0, { leftPx: 5, topPx: 29 })).toEqual({ leftPx: 5, topPx: 29 });
+    expect(tickBadgeSpot(54, 54, 0, 0, 0, { leftPx: 5, topPx: 29 })).toEqual({ leftPx: 5, topPx: 29, sizePx: 24 });
     // Small with a one-line name (the icon's box at (5, 20)): its edit handle reaches down to 26 px, so it moves left,
     // clear of the handle by a px.
     const f = cornerHandleFit(54, 54);
@@ -112,21 +112,21 @@ describe('the edit handle and the tick box', () => {
     expect(s.topPx).toBe(20);
     expect(s.leftPx + TICK_BADGE_PX).toBeLessThanOrEqual(54 - f.rightPx - f.sizePx - 1);
     // Too low for the tile (a tiny tile): kept inside it.
-    expect(tickBadgeSpot(40, 40, 0, 0, 0, { leftPx: 4, topPx: 30 })).toEqual({ leftPx: 1, topPx: 40 - 1 - TICK_BADGE_PX });
+    expect(tickBadgeSpot(40, 40, 0, 0, 0, { leftPx: 4, topPx: 30 })).toEqual({ leftPx: 1, topPx: 40 - 1 - TICK_BADGE_PX, sizePx: 24 });
     // Not measured (no layout yet), or no icon: the corner, as every other item.
     expect(tickBadgeSpot(0, 0, 0, 0, 0, { leftPx: 0, topPx: 0 })).toEqual(tickBadgeSpot(0, 0));
     expect(tickBadgeSpot(107, 107, 0, 0, 0, null)).toEqual(tickBadgeSpot(107, 107));
     // Never over the centre (a click in the middle reaches the tile): a 64 px minimised folder on small cells, its
     // preview's box at (14, 21), goes left of the centre. Only an item too small for that and for below it (under
     // about 50 px, whose corner covers its centre too) keeps the spot over its icon.
-    expect(tickBadgeSpot(64, 64, 0, 0, 0, { leftPx: 14, topPx: 21 })).toEqual({ leftPx: 7, topPx: 21 });
+    expect(tickBadgeSpot(64, 64, 0, 0, 0, { leftPx: 14, topPx: 21 })).toEqual({ leftPx: 7, topPx: 21, sizePx: 24 });
     for (let w = 26; w <= 300; w++) for (const [l, t] of [[w / 5, w / 5], [w / 4, w / 3], [3, w / 2 - 6]]) {
       const s = tickBadgeSpot(w, w, 0, 0, 0, { leftPx: l, topPx: t });
       const over = s.leftPx < w / 2 && w / 2 < s.leftPx + TICK_BADGE_PX && s.topPx < w / 2 && w / 2 < s.topPx + TICK_BADGE_PX;
       if (over) expect(w, `${w} px: over the centre only on an item with no room to keep it free`).toBeLessThan(52);
     }
     // A neighbour's grip still moves it further in.
-    expect(tickBadgeSpot(107, 107, 0, 3, 0, { leftPx: 26, topPx: 26 })).toEqual({ leftPx: 29, topPx: 26 });
+    expect(tickBadgeSpot(107, 107, 0, 3, 0, { leftPx: 26, topPx: 26 })).toEqual({ leftPx: 29, topPx: 26, sizePx: 24 });
   });
 
   it('always wholly inside the item, never on its edge line, at every size', () => {
@@ -177,5 +177,103 @@ describe('the edit handle and the tick box', () => {
       expect(f.rightPx, `${w}×${h}`).toBeGreaterThanOrEqual(0);
       expect(coversCentre(w, h), `${w}×${h}`).toBe(false);
     }
+  });
+});
+
+// Task 5.B1b part 0 (controller, 2026-12-22: R9 is firm): a tile's tick box never covers its text. Where the 24 px badge
+// would, it goes where it covers none (over the icon's corner, the top-left corner, the bottom-left corner); on a Small
+// or Small+ item with no room for 24 px it is drawn smaller (down to 12 px, the edit handle's smallest), and its click
+// target stays 24 px inside the item. The boxes below are those measured on HOPS's pages (tick-covers-no-text.spec.ts).
+describe('the tick box covers no text (R9)', () => {
+  const line = (left: number, top: number, right: number, bottom: number): TickText => ({ left, top, right, bottom });
+  const under = (at: { leftPx: number; topPx: number; sizePx: number }, text: TickText[]) =>
+    text.filter((q) => Math.min(at.leftPx + at.sizePx, q.right) - Math.max(at.leftPx, q.left) > 0 && Math.min(at.topPx + at.sizePx, q.bottom) - Math.max(at.topPx, q.top) > 0);
+
+  it('the smallest drawn size is the edit handle\'s smallest; the target is 24 px', () => {
+    expect(TICK_BADGE_MIN_PX).toBe(12);
+    expect(TICK_TARGET_PX).toBe(24);
+  });
+
+  it('a Small tile whose name takes two lines (1366 px: 54 px, "Pi-hole admin"): smaller, under the name, over the icon', () => {
+    const text = [line(6.8, 5.1, 46.8, 18.1), line(9.1, 17.3, 44.5, 31.3)];
+    const icon = { leftPx: 5.1, topPx: 33.5 };
+    // Before: the 24 px badge reached 2 px up into the name.
+    expect(under({ ...tickBadgeSpot(53.6, 53.6, 0, 0, 0, icon), sizePx: 24 }, text)).not.toEqual([]);
+    const s = tickBadgeSpot(53.6, 53.6, 0, 0, 0, icon, text, true);
+    expect(under(s, text)).toEqual([]);
+    expect(s.sizePx).toBeGreaterThanOrEqual(TICK_BADGE_MIN_PX);
+    expect(s.sizePx).toBeLessThan(24);
+    expect(s.leftPx).toBeCloseTo(5.1, 1);
+    expect(s.topPx).toBeGreaterThanOrEqual(31.3);
+    expect(s.topPx + s.sizePx).toBeLessThanOrEqual(53.6 - TICK_INSET_MIN_PX);
+    // The largest that fits: one more px would reach the name or past the item's edge.
+    expect(53.6 - TICK_INSET_MIN_PX - (s.sizePx + 1)).toBeLessThan(31.3);
+  });
+
+  it('a text-only Small tile (1366 px, "Text only tile"): smaller, in the corner, clear of its first line', () => {
+    const text = [line(14.9, 13.6, 38.7, 26.6), line(4.1, 25.8, 49.5, 39.8)];
+    const s = tickBadgeSpot(53.6, 53.6, 0, 0, 0, null, text, true);
+    expect(under(s, text)).toEqual([]);
+    expect(s.sizePx).toBeGreaterThanOrEqual(TICK_BADGE_MIN_PX);
+    expect([s.leftPx, s.topPx]).toEqual([2, 2]);
+  });
+
+  it('at 1024 px a Small tile is 39 px: under its one-line name, off the centre', () => {
+    const text = [line(4, 4, 35.4, 15)];
+    const s = tickBadgeSpot(39.4, 39.4, 0, 0, 0, { leftPx: 4, topPx: 18 }, text, true);
+    expect(under(s, text)).toEqual([]);
+    const c = 39.4 / 2;
+    expect(s.leftPx < c && c < s.leftPx + s.sizePx && s.topPx < c && c < s.topPx + s.sizePx, 'over the centre').toBe(false);
+    expect(s.sizePx).toBeGreaterThanOrEqual(TICK_BADGE_MIN_PX);
+  });
+
+  it('a bigger item keeps 24 px: it goes where a 24 px badge covers no text, or, with no such place, stays', () => {
+    // A text-only Medium+ tile at 1024 px (118 px) with a three-line name: the corner covers it, the bottom-left doesn't.
+    const text = [line(25.9, 27.3, 92.1, 46.3), line(24.5, 49.1, 93.5, 68.1), line(28.7, 71, 89.3, 90)];
+    const s = tickBadgeSpot(118.1, 118.1, 0, 0, 0, null, text, false);
+    expect(s.sizePx).toBe(24);
+    expect(under(s, text)).toEqual([]);
+    expect([s.leftPx, s.topPx]).toEqual([4, 118.1 - TICK_INSET_MIN_PX - 24]);
+    // No 24 px place free of its text, and not Small: it is never drawn smaller, and keeps the corner.
+    const full = [line(5, 5, 74, 74)];
+    expect(tickBadgeSpot(78.7, 78.7, 0, 0, 0, null, full, false)).toEqual(tickBadgeSpot(78.7, 78.7));
+  });
+
+  it('a Small item with text everywhere keeps its 24 px spot (no place clear of text, even at 12 px)', () => {
+    const full = [line(4, 4, 35.4, 35.4)];
+    expect(tickBadgeSpot(39.4, 39.4, 0, 0, 0, null, full, true)).toEqual(tickBadgeSpot(39.4, 39.4));
+  });
+
+  it('no text given, or none under the badge: exactly the spot before', () => {
+    for (let w = 60; w <= 300; w += 7) {
+      const icon = { leftPx: w / 5, topPx: w / 4 };
+      expect(tickBadgeSpot(w, w, 0, 0, 0, icon, [], true)).toEqual(tickBadgeSpot(w, w, 0, 0, 0, icon));
+      expect(tickBadgeSpot(w, w, 0, 0, 0, icon, [line(w - 3, w - 3, w - 1, w - 1)], true)).toEqual(tickBadgeSpot(w, w, 0, 0, 0, icon));
+    }
+  });
+
+  it('its 24 px target: around the smaller badge, inside the item, clear of the edit handle', () => {
+    for (const w of [39.4, 50, 53.6, 59, 64.1, 75, 76.7, 80.4]) for (const at of [
+      { leftPx: 2, topPx: 2, sizePx: 12 }, { leftPx: 5, topPx: w - 1 - 19, sizePx: 19 }, { leftPx: 1, topPx: w / 2 + 1, sizePx: 14 }
+    ]) {
+      const t = tickTargetSpot(w, w, at);
+      const left = at.leftPx + t.leftPx, top = at.topPx + t.topPx;
+      expect(left, `${w}: inside`).toBeGreaterThanOrEqual(0);
+      expect(top, `${w}: inside`).toBeGreaterThanOrEqual(0);
+      expect(left + TICK_TARGET_PX, `${w}: inside`).toBeLessThanOrEqual(w + 0.01);
+      expect(top + TICK_TARGET_PX, `${w}: inside`).toBeLessThanOrEqual(w + 0.01);
+      // It holds the whole badge.
+      expect(left).toBeLessThanOrEqual(at.leftPx + 0.01);
+      expect(top).toBeLessThanOrEqual(at.topPx + 0.01);
+      expect(left + TICK_TARGET_PX).toBeGreaterThanOrEqual(at.leftPx + at.sizePx - 0.01);
+      expect(top + TICK_TARGET_PX).toBeGreaterThanOrEqual(at.topPx + at.sizePx - 0.01);
+      if (w >= 50) {
+        const f = cornerHandleFit(w, w);
+        const meets = left + TICK_TARGET_PX > w - f.rightPx - f.sizePx - 1 && top < f.offsetPx + f.sizePx;
+        expect(meets, `${w}: clear of the edit handle`).toBe(false);
+      }
+    }
+    // A 24 px badge is its own target.
+    expect(tickTargetSpot(100, 100, { leftPx: 4, topPx: 4, sizePx: 24 })).toEqual({ leftPx: 0, topPx: 0 });
   });
 });
