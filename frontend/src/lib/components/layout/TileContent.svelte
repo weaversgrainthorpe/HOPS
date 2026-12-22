@@ -137,26 +137,11 @@
      uses the room left. */
   .tc.mark {
     --mark-reserve: max(0px, calc(var(--dot-inset, 0.375rem) + var(--dot-box, 20px) + 1px - 3px));
+    --name-fit: calc((100cqw - 6px - var(--mark-reserve)) / var(--name-word-em, 1));
   }
-  /* The tick box in the item's top-left corner in edit mode (TickBox, handleFit TICK_ROOM_PX = app.css --tick-room,
-     from the outer edge; the name starts 4 px in: its 1 px border and 3 px): its room is kept at the name's start, in
-     view and edit mode alike, so it never covers the name and nothing moves when edit mode turns on (R9, owner
-     2026-11-25; Task 5.A8b, W7: "ne Assi…"). Medium and larger only: on a Small tile the badge is half the tile's
-     width, and the name keeps that room. */
-  .tc.medium,
-  .tc.large {
-    --tick-reserve: max(0px, calc(var(--tick-room, 30px) - 4px));
-  }
-  .tc.mark,
-  .tc.medium,
-  .tc.large {
-    --name-fit: calc((100cqw - 6px - var(--mark-reserve, 0px) - var(--tick-reserve, 0px)) / var(--name-word-em, 1));
-  }
-  .tc.mark .tc-name,
-  .tc.medium .tc-name,
-  .tc.large .tc-name {
+  .tc.mark .tc-name {
     box-sizing: border-box;
-    padding-inline: var(--tick-reserve, 0px) var(--mark-reserve, 0px);
+    padding-inline: 0 var(--mark-reserve);
   }
   .tc-name {
     flex: none;
