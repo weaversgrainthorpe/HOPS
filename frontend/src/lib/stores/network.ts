@@ -2,13 +2,10 @@ import { agoText } from '$lib/utils/dateTime';
 import { writable, derived, get } from 'svelte/store';
 import { browser } from '$app/environment';
 
-// Online/offline tracking for the PWA. Two signals combined:
-//
-//   1. navigator.onLine — instant, but only knows whether the OS thinks
-//      it has a network connection. Useless for the "Wi-Fi is up but the
-//      HOPS server isn't reachable" case.
-//   2. A periodic heartbeat to /api/version — catches server-side outage
-//      while the device is still on the LAN. Cheap (200 B response).
+// Online/offline tracking for the PWA: a periodic probe of the server (/api/version, a 200 B answer) decides.
+// The browser's own guess (navigator.onLine, its online and offline events) only asks for a probe now, never
+// decides: a laptop with its network off still reaches a HOPS running on it (127.0.0.1), and the banner said
+// "Can't reach the HOPS server" while every request worked (Task 5.A8b, W9).
 //
 // Anything that needs to render "are we offline?" should read from
 // `isOffline`. Anything that wants a friendly "since when?" string can
@@ -17,7 +14,7 @@ import { browser } from '$app/environment';
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const HEARTBEAT_TIMEOUT_MS = 5_000;
 
-/** True if either the OS or our heartbeat thinks we can't reach the server. */
+/** True when the last probe of the server got no answer. */
 export const isOffline = writable(false);
 
 /** When did we first detect we were offline? Resets to null when we recover. */
@@ -80,11 +77,6 @@ let probeSeq = 0;
 
 async function heartbeat() {
   const seq = ++probeSeq;
-  const browserOnline = browser ? navigator.onLine : true;
-  if (!browserOnline) {
-    setOffline();
-    return;
-  }
   const reachable = await probeServer();
   if (seq !== probeSeq) return; // a newer probe started; its answer is the one that counts
   if (reachable) {
@@ -105,16 +97,9 @@ export function initNetworkWatcher(reachable?: () => void) {
   if (heartbeatTimer) return; // idempotent
   onReachable = reachable ?? null;
 
-  // Initial state from the browser
-  if (!navigator.onLine) setOffline();
-
-  // React to immediate browser events
-  window.addEventListener('online', () => {
-    // The browser says we're back — confirm by hitting the server. If the
-    // server is down, the heartbeat will flip us back to offline.
-    heartbeat();
-  });
-  window.addEventListener('offline', () => setOffline());
+  // The browser's events say its network changed: probe now rather than at the next beat. The probe decides.
+  window.addEventListener('online', () => void heartbeat());
+  window.addEventListener('offline', () => void heartbeat());
 
   // Probe once now (also learns the server version), then periodically.
   heartbeat();

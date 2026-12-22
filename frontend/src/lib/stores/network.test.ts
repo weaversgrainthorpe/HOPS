@@ -109,3 +109,41 @@ describe('overlapping probes', () => {
   });
 });
 
+
+// Task 5.A8b, W9: the banner follows the probe of the server, never the browser's guess (navigator.onLine).
+describe('the browser\'s own guess', () => {
+  afterEach(async () => {
+    const mod = await import('./network');
+    mod.stopNetworkWatcher();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function startOffline(fetchMock: ReturnType<typeof vi.fn>) {
+    vi.resetModules();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    vi.stubGlobal('fetch', fetchMock);
+    const mod = await import('./network');
+    const reachable = vi.fn();
+    mod.initNetworkWatcher(reachable);
+    return { mod, reachable };
+  }
+
+  it('a browser that says it has no network, while HOPS answers, is online', async () => {
+    const { mod, reachable } = await startOffline(vi.fn().mockResolvedValue({ ok: true, json: async () => ({ version: 'test' }) }));
+    await vi.waitFor(() => expect(reachable).toHaveBeenCalledTimes(1));
+    expect(get(mod.isOffline)).toBe(false);
+    window.dispatchEvent(new Event('offline'));
+    await vi.waitFor(() => expect(reachable).toHaveBeenCalledTimes(2));
+    expect(get(mod.isOffline), 'the offline event asks the server; it answered').toBe(false);
+  });
+
+  it('a browser that says it has a network, while HOPS doesn\'t answer, is offline', async () => {
+    vi.resetModules();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    const mod = await import('./network');
+    mod.initNetworkWatcher();
+    await vi.waitFor(() => expect(get(mod.isOffline)).toBe(true));
+  });
+});

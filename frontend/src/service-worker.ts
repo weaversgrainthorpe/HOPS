@@ -38,8 +38,8 @@ import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
 //   - /api/version — the app's reachability probe. A kept copy would say the
 //     server is up when it isn't, and old data would show with no banner.
 //   - Status checks (/api/status/* and the batch /api/status?id=…) — would freeze indicators at last
-//     known state, which the UI already does via the navigator.onLine
-//     hook on top of the SW, so the SW staying out of the way is right.
+//     known state, which the UI already does through its probe of the server
+//     (stores/network.ts), so the SW staying out of the way is right.
 //   - Every other /api/ read, and anything mutating (POST/PUT/DELETE) — let those
 //     fail loudly when offline so the user knows the change didn't go through.
 //
