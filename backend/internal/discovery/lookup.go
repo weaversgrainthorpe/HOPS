@@ -96,6 +96,13 @@ type LookupResult struct {
 	// no icon, or another icon (a recognised app's, a shipped one) is used.
 	IconProblem string `json:"iconProblem,omitempty"`
 	Error       string `json:"error,omitempty"`
+	// Address is the address's host with its port as typed ("127.0.0.1:5000"), so "Couldn't reach X" names the
+	// port the advice is about (Task 5.A8b, W1).
+	Address string `json:"address,omitempty"`
+	// Answered (with Reached false): the address answered, but HOPS couldn't read a page from it, and Error is a
+	// sentence of its own saying so: it sends visitors on to a place that doesn't answer, or it answers plain
+	// http:// where https:// was asked (Task 5.A8b, W1 and W3). Never said as "Couldn't reach".
+	Answered bool `json:"answered,omitempty"`
 	// Warnings: a part of the identification that could not run (a detector
 	// that failed to load, a reverse-DNS question unanswered), so a "not
 	// recognised" is never silently a "could not check".
@@ -236,7 +243,7 @@ func PackagedIconForHost(host string, has func(string) bool) string {
 // lookupIdentify is the fetch and the name/app identification. It also
 // returns the page's own icon as a data: address ("" when it has none).
 func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupResult, string) {
-	res := LookupResult{Host: u.Hostname()}
+	res := LookupResult{Host: u.Hostname(), Address: u.Host}
 	timeout := deps.Timeout
 	if timeout <= 0 {
 		timeout = LookupTimeout
@@ -248,6 +255,15 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	snap, final, err := lookupFetch(ctx, client, u.String(), LookupMaxBody)
 	if err != nil {
 		res.Error = lookupFailWords(err)
+		var sent sentOnNoAnswer
+		switch {
+		case errors.As(err, &sent):
+			res.Answered = true
+			res.Error = sentOnWords(u.Host, sent)
+		case answersPlainHTTP(ctx, err, u, deps.Lookup):
+			res.Answered = true
+			res.Error = u.Host + " answered, but not over https; " + NoAnswerNext(scanfacts.NoAnswerPlainHTTP)
+		}
 		slog.Info("address lookup: not reached", "component", "discovery", "host", res.Host, "error", err)
 		return res, ""
 	}
@@ -390,6 +406,9 @@ func lookupClientDial(dial dialFunc) *http.Client {
 		if sent, ok := req.Context().Value(redirectedKey{}).(*atomic.Bool); ok {
 			sent.Store(true) // any refusal from here on is on the way (doFollowing)
 		}
+		if to, ok := req.Context().Value(sentToKey{}).(*atomic.Value); ok {
+			to.Store(req.URL)
+		}
 		if len(via) > LookupMaxRedirects {
 			return lookupSaid(plainerr.SentOnTooOften)
 		}
@@ -420,13 +439,105 @@ func (e sentOnBlocked) Is(target error) bool { return target == ErrSentOnBlocked
 // followed a redirect (doFollowing).
 type redirectedKey struct{}
 
+// sentToKey holds, in a request's context, the address the last redirect sent the fetch to (*atomic.Value of a
+// *url.URL; doFollowing).
+type sentToKey struct{}
+
+// sentOnNoAnswer is a fetch that followed a redirect and then got no answer where it was sent (to: that place),
+// Task 5.A8b, W1: the address asked for did answer, so it is said as sending visitors on, never as "Couldn't reach"
+// it. errors.Is/As see the cause through it (noAnswerCause).
+type sentOnNoAnswer struct {
+	err error
+	to  *url.URL
+}
+
+func (e sentOnNoAnswer) Error() string { return e.err.Error() }
+func (e sentOnNoAnswer) Unwrap() error { return e.err }
+
+// sentOnCause: a no-answer cause that, after a redirect, is the place it sent the fetch to not answering.
+func sentOnCause(cause string) bool {
+	switch cause {
+	case scanfacts.NoAnswerTimeout, scanfacts.NoAnswerNameNotFound, scanfacts.NoAnswerRefused,
+		scanfacts.NoAnswerUnreachable, scanfacts.NoAnswerClosed, scanfacts.NoAnswerClosedNoAnswer,
+		scanfacts.NoAnswerPlainHTTP, scanfacts.NoAnswerTLS:
+		return true
+	}
+	return false
+}
+
+// sentOnWords is Look up's sentence for an address that sends visitors to a place that doesn't answer, as
+// Discovery › Diagnostics says it ("Sends visitors to http://127.0.0.1:8999 (port 8999), which …"), then what to
+// check there.
+func sentOnWords(address string, e sentOnNoAnswer) string {
+	cause := noAnswerCause(e.err)
+	w, _ := NoAnswerWords(cause)
+	to := (&url.URL{Scheme: e.to.Scheme, Host: e.to.Host}).String()
+	port := e.to.Port()
+	if port == "" {
+		port = "80"
+		if e.to.Scheme == "https" {
+			port = "443"
+		}
+	}
+	next := "check that the service at that address is running, or where the site sends visitors in its own settings"
+	return address + " sends visitors to " + to + " (port " + port + "), which didn't answer (" + w + "); " + next
+}
+
+// plainHTTPWait bounds Look up's second try over http:// (answersPlainHTTP).
+const plainHTTPWait = 3 * time.Second
+
+// answersPlainHTTP: an https:// address whose secure connection failed (or that hung up) answers over plain
+// http:// at the same host and port, asked once, never following a redirect (Task 5.A8b, W3). Many services
+// answer a secure hello with something that isn't one, or hang up, rather than with an http answer Go can name
+// (scanfacts.NoAnswerPlainHTTP), so asking is the one way to tell "answered, but not over https" from "couldn't
+// set up a secure connection". false when the address was http:// already, the failure was another kind, or the
+// http:// answer is a secure server's "that was http" (400).
+func answersPlainHTTP(ctx context.Context, err error, u *url.URL, lookup netguard.LookupFunc) bool {
+	if u.Scheme != "https" {
+		return false
+	}
+	switch noAnswerCause(err) {
+	case scanfacts.NoAnswerPlainHTTP:
+		return true
+	case scanfacts.NoAnswerTLS, scanfacts.NoAnswerClosed, scanfacts.NoAnswerClosedNoAnswer:
+	default:
+		return false
+	}
+	plain := *u
+	plain.Scheme = "http"
+	if plain.Port() == "" {
+		return false // https's own port 443: http:// would ask port 80, another service
+	}
+	ctx, cancel := context.WithTimeout(ctx, plainHTTPWait)
+	defer cancel()
+	req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, plain.String(), nil)
+	if rerr != nil {
+		return false
+	}
+	req.Header.Set("User-Agent", "HOPS-Lookup/1.0")
+	resp, rerr := lookupClientNoRedirect(lookup).Do(req)
+	if rerr != nil {
+		slog.Info("address lookup: no answer over http:// either", "component", "discovery", "host", u.Hostname(), "error", rerr)
+		return false
+	}
+	_ = resp.Body.Close()
+	// A secure server asked over http:// answers 400 ("Client sent an HTTP request to an HTTPS server", nginx's
+	// "The plain HTTP request was sent to HTTPS port"): that is a secure service that refused the handshake.
+	return resp.StatusCode != http.StatusBadRequest
+}
+
 // doFollowing is client.Do(req) that tells a refusal at a redirect's hop (an IP literal refused by CheckRedirect, or
 // a name refused at the dial; sentOnBlocked) from a refusal of req's own address, which keeps its error as it is.
 func doFollowing(client *http.Client, req *http.Request) (*http.Response, error) {
 	var sent atomic.Bool
-	resp, err := client.Do(req.WithContext(context.WithValue(req.Context(), redirectedKey{}, &sent)))
+	var to atomic.Value
+	ctx := context.WithValue(context.WithValue(req.Context(), redirectedKey{}, &sent), sentToKey{}, &to)
+	resp, err := client.Do(req.WithContext(ctx))
 	if err != nil && sent.Load() && errors.Is(err, netguard.ErrBlocked) {
 		return resp, sentOnBlocked{err}
+	}
+	if target, ok := to.Load().(*url.URL); err != nil && sent.Load() && ok && sentOnCause(noAnswerCause(err)) {
+		return resp, sentOnNoAnswer{err: err, to: target}
 	}
 	return resp, err
 }

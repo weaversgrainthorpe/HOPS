@@ -139,6 +139,22 @@ describe('the status line: never silent', () => {
     expect(lookupMessage(host, { name: true, icon: false })).toBe("Reached nas.lan but didn't recognise it — name filled in from its host name");
   });
 
+  // Task 5.A8b, W1 and W3: "couldn't reach", "sends visitors to a place that doesn't answer" and "answered, but not
+  // over https" are three different lines; the address keeps its port.
+  it('names the port it couldn\'t reach, and never says "Couldn\'t reach" of an address that answered', () => {
+    expect(lookupMessage({ host: '127.0.0.1', address: '127.0.0.1:8123', reached: false, error: 'nothing is listening at that address' }, { name: false, icon: false }))
+      .toBe("Couldn't reach 127.0.0.1:8123 — fill in the name and icon yourself. (nothing is listening at that address)");
+    const sentOn: LookupResult = { host: '127.0.0.1', address: '127.0.0.1:5000', reached: false, answered: true,
+      error: '127.0.0.1:5000 sends visitors to http://127.0.0.1:8999 (port 8999), which didn\'t answer (nothing is listening at that address); check that the service at that address is running, or where the site sends visitors in its own settings' };
+    expect(lookupMessage(sentOn, { name: false, icon: false })).toBe(`${sentOn.error} — fill in the name and icon yourself.`);
+    const plain: LookupResult = { host: '127.0.0.1', address: '127.0.0.1:3000', reached: false, answered: true,
+      error: '127.0.0.1:3000 answered, but not over https; start the address with http://' };
+    expect(lookupMessage(plain, { name: false, icon: false })).toBe('127.0.0.1:3000 answered, but not over https; start the address with http:// — fill in the name and icon yourself.');
+    expect(lookupMessage(plain, { name: false, icon: false })).not.toMatch(/Couldn't reach/);
+    const empty = { name: '', icon: '' };
+    expect(settleAddLookup(empty, empty, plain).message).toBe('127.0.0.1:3000 answered, but not over https; start the address with http://. Choose a name and icon yourself.');
+  });
+
   it('says which step of the name order gave the name: a host name (in full), or only the address', () => {
     expect(lookupMessage({ host: '192.0.2.5', reached: true, name: 'Nas', nameSource: 'host', nameDetail: 'nas.home.lan' }, { name: true, icon: false }))
       .toBe("Reached 192.0.2.5 but didn't recognise it — name filled in from its host name, nas.home.lan");

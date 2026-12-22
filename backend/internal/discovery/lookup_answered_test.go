@@ -1,0 +1,156 @@
+package discovery
+
+import (
+	"bufio"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// Task 5.A8b, W1: an address that answers with a redirect to a place where nothing listens is said as sending
+// visitors there, with that place's port, never as "Couldn't reach" the address itself (which answered).
+func TestLookup_RedirectToADownPlaceSaysWhere(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	down := "http://" + l.Addr().String()
+	_ = l.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, down+"/", http.StatusFound)
+	}))
+	defer srv.Close()
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	r := lookupOf(t, srv.URL+"/", LookupDeps{})
+	port := down[strings.LastIndex(down, ":")+1:]
+	want := addr + " sends visitors to " + down + " (port " + port + "), which didn't answer (nothing is listening at " +
+		"that address); check that the service at that address is running, or where the site sends visitors in its own settings"
+	if r.Reached || !r.Answered || r.Error != want || r.Address != addr {
+		t.Errorf("redirect to a down place:\n got %+v\nwant answered, %q", r, want)
+	}
+}
+
+// A redirect to a place that answers is reached, as before.
+func TestLookup_RedirectToAnUpPlaceIsReached(t *testing.T) {
+	up := httptest.NewServer(page(200, "<title>Recipe Box</title>"))
+	defer up.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, up.URL+"/app/", http.StatusFound)
+	}))
+	defer srv.Close()
+	r := lookupOf(t, srv.URL+"/", LookupDeps{})
+	if !r.Reached || r.Answered || r.Name != "Recipe Box" {
+		t.Errorf("redirect to an up place: %+v, want reached and named", r)
+	}
+}
+
+// A direct address where nothing listens is not reached, and says its own port (Address).
+func TestLookup_DirectDownAddressKeepsItsPort(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+	r := lookupOf(t, "http://"+addr+"/", LookupDeps{})
+	if r.Reached || r.Answered || r.Address != addr ||
+		r.Error != "nothing is listening at that address; check that the service is running, and the port in the address" {
+		t.Errorf("direct down: %+v", r)
+	}
+}
+
+// plainOnlyListener serves plain http, but hangs up on a connection that starts with a secure hello (a TLS
+// record, 0x16), as many small services do (Python's http.server answers it with no status line at all).
+func plainOnlyListener(t *testing.T, h http.Handler) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := make(chan net.Conn)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				close(plain)
+				return
+			}
+			go func() {
+				br := bufio.NewReader(c)
+				b, err := br.Peek(1)
+				if err != nil || b[0] == 0x16 {
+					_, _ = c.Write([]byte("<html>Bad request</html>"))
+					_ = c.Close()
+					return
+				}
+				plain <- &peeked{Conn: c, r: br}
+			}()
+		}
+	}()
+	srv := &http.Server{Handler: h}
+	go func() { _ = srv.Serve(&chanListener{ch: plain, addr: l.Addr()}) }()
+	t.Cleanup(func() { _ = l.Close(); _ = srv.Close() })
+	return l.Addr().String()
+}
+
+type peeked struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (p *peeked) Read(b []byte) (int, error) { return p.r.Read(b) }
+
+type chanListener struct {
+	ch   chan net.Conn
+	addr net.Addr
+}
+
+func (l *chanListener) Accept() (net.Conn, error) {
+	c, ok := <-l.ch
+	if !ok {
+		return nil, net.ErrClosed
+	}
+	return c, nil
+}
+func (l *chanListener) Close() error   { return nil }
+func (l *chanListener) Addr() net.Addr { return l.addr }
+
+// Task 5.A8b, W3: HOPS put https:// in front of 127.0.0.1:3000 and the service answers plain http, but answers a
+// secure hello with something that isn't one: it answered, so the words say so and say to start with http://.
+func TestLookup_PlainHTTPServiceAnswered(t *testing.T) {
+	addr := plainOnlyListener(t, page(200, "<title>Family Photos</title>"))
+	r := lookupOf(t, "https://"+addr+"/", LookupDeps{})
+	if r.Reached || !r.Answered || r.Error != addr+" answered, but not over https; start the address with http://" {
+		t.Errorf("plain http service asked over https: %+v", r)
+	}
+	// The same address over http:// is reached.
+	if r := lookupOf(t, "http://"+addr+"/", LookupDeps{}); !r.Reached || r.Name != "Family Photos" {
+		t.Errorf("over http: %+v", r)
+	}
+}
+
+// Can't reach, reached but refused, and reached but not over https stay apart: a secure server that refuses the
+// handshake, and answers nothing over http either, is "couldn't set up the secure connection", never "answered".
+func TestLookup_SecureRefusalIsNotPlainHTTP(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = c.Write([]byte("\x15\x03\x03\x00\x02\x02\x28")) // a TLS alert: handshake failure
+			_ = c.Close()
+		}
+	}()
+	r := lookupOf(t, "https://"+l.Addr().String()+"/", LookupDeps{})
+	if r.Reached || r.Answered || !strings.HasPrefix(r.Error, "the secure (https) connection could not be set up") {
+		t.Errorf("secure refusal: %+v", r)
+	}
+}

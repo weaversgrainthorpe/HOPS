@@ -47,6 +47,14 @@ export interface LookupResult {
    */
   iconProblem?: 'unfetched' | 'unreadable';
   error?: string;
+  /** The address's host with its port as typed ("127.0.0.1:5000"; discovery.LookupResult.Address). */
+  address?: string;
+  /**
+   * Not reached, but the address answered (discovery.LookupResult.Answered): it sends visitors to a place that
+   * doesn't answer, or answers plain http:// where https:// was asked. `error` is then a sentence of its own,
+   * never said as "Couldn't reach".
+   */
+  answered?: boolean;
   warnings?: string[];
 }
 
@@ -203,8 +211,10 @@ export function lookupMessage(
 ): string {
   const host = res.host;
   let msg: string;
-  if (!res.reached) {
-    msg = `Couldn't reach ${host} — fill in the name and icon yourself.`;
+  if (!res.reached && res.answered && res.error) {
+    msg = `${res.error} — fill in the name and icon yourself.`;
+  } else if (!res.reached) {
+    msg = `Couldn't reach ${res.address || host} — fill in the name and icon yourself.`;
     if (res.error) msg += ` (${res.error})`;
   } else if (res.nameSource === 'app') {
     const app = res.app ?? res.name;
@@ -273,11 +283,12 @@ export function settleAddLookup(
   noIcon = false
 ): { fields: LookupFields; suggested: LookupFields; message: string; failed: boolean } {
   if (!res.reached) {
+    const why = (res.error || `${res.address || res.host} could not be reached`).replace(/[.\s]+$/, '');
     return {
       fields,
       suggested: prev,
       failed: true,
-      message: `Couldn't look up this address: ${(res.error || `${res.host} could not be reached`).replace(/[.\s]+$/, '')}. Choose a name and icon yourself.`
+      message: res.answered ? `${why}. Choose a name and icon yourself.` : `Couldn't look up this address: ${why}. Choose a name and icon yourself.`
     };
   }
   const out = { ...fields };

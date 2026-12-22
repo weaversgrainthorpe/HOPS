@@ -341,7 +341,7 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 	plain := httptest.NewServer(page(200, "<title>x</title>"))
 	defer plain.Close()
 	r = lookupOf(t, strings.Replace(plain.URL, "http://", "https://", 1), LookupDeps{})
-	if r.Reached || r.Error != "it answers plain http://, not https://; start the address with http://" {
+	if r.Reached || !r.Answered || r.Error != strings.TrimPrefix(plain.URL, "http://")+" answered, but not over https; start the address with http://" {
 		t.Errorf("https to http: %+v", r)
 	}
 	// A TLS server that refuses the handshake (it asks for a client certificate HOPS never sends).
