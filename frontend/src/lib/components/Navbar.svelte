@@ -1437,7 +1437,7 @@
   }
   /* The bar never outgrows the screen (the page never scrolls sideways), at any width
      or text size: while it would, it steps down one level at a time (fitBar), least useful first —
-     tighter gaps, no wordmark, no "Editing" label, smaller buttons and Sign out as an icon, Help
+     tighter gaps, no "Editing" label, no wordmark, smaller buttons and Sign out as an icon, Help
      and About moved into a ☰ menu (Task 193: never hidden, signed in or not), smaller text-size buttons (a phone keeps them
      at 40 px and tightens the gaps, padding and the title's own chrome instead), and last the version
      (a phone: the title a touch smaller, a hidden title's "Dashboards" an icon). The text-size buttons
@@ -1462,11 +1462,13 @@
     }
   }
 
-  .c2 .wordmark {
+  /* The "Editing" label goes before the HOPS name (Task 5.A8c, S6): it is edit mode's own, so the room edit mode
+     needs is taken there first and the name beside the logo stays put between view and edit mode (R9). */
+  .c2 .edit-label {
     display: none;
   }
 
-  .c3 .edit-label {
+  .c3 .wordmark {
     display: none;
   }
 

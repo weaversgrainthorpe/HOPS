@@ -351,6 +351,32 @@ test.describe('with room short, the navbar controls go compact — as far as the
   });
 });
 
+// Task 5.A8c (S6, R9): at 1366 px entering edit mode took the "HOPS" name away and moved the version left (the
+// "Editing" label went at a level after the name, so the name went with it). The name and the version stay put.
+test.describe('the HOPS name and version stay put between view and edit mode', () => {
+  test('1366 px, a short title: the logo, the HOPS name and the version are where they were', async ({ page, context }) => {
+    await plainDash(page, context, 'My Lab');
+    const dashPath = ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; path: string }[])
+      .find((d) => d.name === 'My Lab')!.path;
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.goto(dashPath);
+    await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+    const brand = () => page.evaluate(() =>
+      ['.navbar .logo img', '.navbar .wordmark', '.navbar .version'].map((q) => {
+        const e = document.querySelector(q);
+        const r = e?.getBoundingClientRect();
+        return r && r.width > 0 ? `${q} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}` : `${q} not shown`;
+      }));
+    await settle(page);
+    const view = await brand();
+    expect(view.some((s) => s.includes('not shown')), `view mode: ${view.join(' | ')}`).toBe(false);
+    await enterEdit(page);
+    await settle(page);
+    expect(await brand(), 'edit mode: the same places as view mode').toEqual(view);
+    await barHolds(page, 1366, true, 'edit at 1366');
+  });
+});
+
 // Task 193 (owner 2026-11-27): "When the bar runs out of room, a ☰ button appears and Help and About move into
 // it, exactly as on phones. One click away, never lost". Signed in and out, Medium and Extra large text, a
 // long dashboard name: at every width Help and About are buttons in the bar or rows of ☰, and the bar never
