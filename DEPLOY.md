@@ -63,7 +63,9 @@ curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/i
 - Program: `/opt/hops/hops`. Data: `/var/lib/hops`. Service: `hops.service`,
   run as the `hops` system user with systemd hardening.
 - It finishes only when `/api/health` answers, then prints the address to
-  open. A new install listens on port 8080; change the port in HOPS under
+  open; after a new install it also says how to sign in the first time (the
+  password `admin`, then HOPS asks you to choose your own). A new install
+  listens on port 8080; change the port in HOPS under
   **Settings › Global settings › Server › Port HOPS answers on**, then click
   **Restart HOPS** on that page.
 - It needs root, `curl` or `wget`, `sha256sum` and systemd. It works out the
@@ -83,15 +85,34 @@ curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/i
 
 - **Upgrading:** re-run the same command. The previous binary and unit are
   kept as `/opt/hops/hops.prev` and `/etc/systemd/system/hops.service.prev`.
-  If the new version does not come up healthy, both are put back and the
-  script fails loudly (and says so if the old version does not come back
-  either).
+  - While the new version says it is updating your data (see
+    [Upgrading](#upgrading): on a small computer or a big setup this can take
+    several minutes), install.sh keeps waiting, with no time limit, and says
+    how long it has been updating. You can stop it (Ctrl+C) at any time:
+    HOPS goes on updating by itself.
+  - If the new version fails before it changes your data (it doesn't answer
+    within 60 seconds, or says it can't start safely on your data), both
+    are put back and the script fails loudly (and says so if the old version
+    does not come back either). Your data was not changed.
+  - Once the new version has begun changing your data, install.sh never puts
+    the previous version back on its own: the previous version may not be
+    able to read the data (3.1 can't read 3.2's). If the new version then
+    stops answering or says it can't start safely, install.sh leaves it in
+    place, says what happened and where the safety backup of your data is
+    (HOPS makes it before it changes anything), and what to do: open HOPS's
+    address (its page says what went wrong and what to do next), or read its
+    log with `sudo journalctl -u hops -n 50`. To go back to the previous
+    version anyway, see [Upgrading](#upgrading) for that version (for 3.1,
+    [Rolling back from 3.2 to 3.1.0](#rolling-back-from-32-to-310)).
 - **Interrupted upgrades:** if an upgrade is interrupted after HOPS was
-  stopped (Ctrl+C, or your SSH session drops), install.sh puts the previous
-  binary and service unit back, restarts HOPS if it was running, and checks
-  it answers. It records what it did in `/opt/hops/install-interrupted.log`:
-  if you lost the session, read that file. The next run points to it, and a
-  successful run moves it aside to `install-interrupted.log.old`.
+  stopped (Ctrl+C, or your SSH session drops) and before the new version
+  changed your data, install.sh puts the previous binary and service unit
+  back, restarts HOPS if it was running, and checks it answers. Once the new
+  version has begun changing your data, it is left running and goes on by
+  itself. Either way install.sh records what it did in
+  `/opt/hops/install-interrupted.log`: if you lost the session, read that
+  file. The next run points to it, and a successful run moves it aside to
+  `install-interrupted.log.old`.
 - **Customising the service:** do not edit `/etc/systemd/system/hops.service`.
   The installer rewrites it on every run and prints what it changed. If its
   `ExecStart` line was edited, the installer refuses to run until you move
@@ -704,7 +725,9 @@ that opened HOPS on its own port found nothing there until HOPS was ready).
 
 - **install.sh or Proxmox:** run the install.sh command again (for Proxmox,
   inside the container: `pct enter <ID>` first). It keeps the previous
-  version and puts it back if the new one does not start properly.
+  version and puts it back if the new one fails before it changes your data;
+  while HOPS is updating your data it waits for it (see [Linux install
+  script](#linux-install-script-installsh)).
 - **Binary download:** stop HOPS, replace the program file, and start it
   again with the same `--data` folder.
 - **Docker:** `docker compose pull && docker compose up -d`. (If you pinned

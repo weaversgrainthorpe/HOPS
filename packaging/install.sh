@@ -18,6 +18,12 @@ UNIT_PREV="$UNIT_FILE.prev"
 SERVICE=hops
 SVC_USER=hops
 HEALTH_TIMEOUT=60
+# While HOPS says it is updating its data (an upgrade converting it, on a small
+# computer or a big setup), install.sh keeps waiting with no deadline, and says
+# so this often (seconds); past UPDATING_LONG it says where HOPS's log is, as
+# HOPS's own "HOPS is updating" page does.
+UPDATING_SAY_EVERY=60
+UPDATING_LONG=600
 # Units this script writes carry this marker; a hops.service without it was
 # set up some other way (e.g. a v2 install) and is never touched.
 UNIT_MARKER="# Written by HOPS install.sh"
@@ -47,11 +53,15 @@ Options (install options only; HOPS settings are set in its GUI):
 Installs /opt/hops/hops, data in /var/lib/hops, and a hardened hops.service
 run as the `hops` system user. Re-running upgrades in place: the previous
 binary and unit are kept (hops.prev, hops.service.prev) and put back if the
-new version does not become healthy. Local service changes belong in a
-drop-in (systemctl edit hops); the installer rewrites hops.service itself.
+new version fails before it changes your data. While the new version says it
+is updating your data, the installer waits for it. Once it has begun
+changing your data, the previous version is never put back on its own: the
+installer says what happened and what to do. Local service changes belong in
+a drop-in (systemctl edit hops); the installer rewrites hops.service itself.
 
 If a run is interrupted (Ctrl+C, a dropped SSH session) after the service was
-stopped, it puts the previous version back and records what it did in
+stopped, it puts the previous version back (unless the new one has begun
+changing your data: then that one goes on) and records what it did in
 /opt/hops/install-interrupted.log.
 EOF
 }
@@ -105,12 +115,34 @@ wget_https() {
   die "download of $1: too many redirects"
 }
 
-# http_get <url> — prints the body; non-zero on failure. Never via a proxy.
-http_get() {
+# health_get <url> — HOPS's answer into $health_body, also its "updating"
+# and "can't start safely" answers, which come with an error status; non-zero
+# when nothing answered. Never via a proxy.
+health_get() {
+  local out=""
+  health_body=""
   if [[ $fetcher == curl ]]; then
-    curl -fsS --noproxy '*' --max-time 5 "$1" 2>/dev/null
+    out=$(curl -sS --noproxy '*' --max-time 5 "$1" 2>/dev/null) || out=""
   else
-    wget -q --no-proxy --timeout=5 --tries=1 -O - "$1" 2>/dev/null
+    out=$(wget -q --no-proxy --timeout=5 --tries=1 --content-on-error -O - "$1" 2>/dev/null) || true
+  fi
+  [[ -n $out ]] || return 1
+  health_body=$out
+}
+
+# health_status — the "status" of the last answer (ok, updating, unavailable,
+# unsafe-to-start, busy, degraded), empty when it has none.
+health_status() {
+  if [[ $health_body =~ \"status\":\"([a-z-]+)\" ]]; then echo "${BASH_REMATCH[1]}"; fi
+}
+
+# dur_words <seconds> — "40 seconds", "1 minute", "12 minutes".
+dur_words() {
+  local s=$1
+  if (( s == 1 )); then echo "1 second"
+  elif (( s < 60 )); then echo "$s seconds"
+  elif (( s < 120 )); then echo "1 minute"
+  else echo "$((s / 60)) minutes"
   fi
 }
 
@@ -179,8 +211,8 @@ wait_healthy() {
   host=$(health_host)
   while (( SECONDS < deadline )); do
     p=$(read_last_port); p=${p:-$port}
-    if health_body=$(http_get "http://$host:$p/api/health"); then
-      if [[ $health_body == *'"status":"ok"'* ]] && systemctl is-active --quiet "$SERVICE"; then
+    if health_get "http://$host:$p/api/health"; then
+      if [[ $(health_status) == ok ]] && systemctl is-active --quiet "$SERVICE"; then
         if [[ -z $want_version || $health_body == *"\"version\":\"$want_version\""* ]]; then
           health_port=$p
           return 0
@@ -191,6 +223,120 @@ wait_healthy() {
   done
   health_port=$p
   return 1
+}
+
+# wait_new — waits for the new HOPS, as wait_healthy, except while it says it
+# is updating its data: then it keeps waiting with no deadline (each
+# "updating" answer starts HEALTH_TIMEOUT again) and says so. It stops at once
+# on HOPS's "can't start safely" page. Non-zero: $new_state is what HOPS last
+# answered: updating, cant-start, answers (not "ok", or another version) or
+# silent (nothing).
+new_state=""
+wait_new() {
+  local want_version=$1 deadline=$((SECONDS + HEALTH_TIMEOUT)) host p="" said=-1 long_said=0 secs
+  host=$(health_host)
+  new_state=silent
+  while (( SECONDS < deadline )); do
+    p=$(read_last_port); p=${p:-$port}
+    health_port=$p
+    if health_get "http://$host:$p/api/health"; then
+      case $(health_status) in
+        ok)
+          if systemctl is-active --quiet "$SERVICE" && [[ -z $want_version || $health_body == *"\"version\":\"$want_version\""* ]]; then
+            return 0
+          fi
+          new_state=answers ;;
+        updating)
+          seen_updating=1
+          new_state=updating
+          secs=0
+          if [[ $health_body =~ \"seconds\":([0-9]+) ]]; then secs=${BASH_REMATCH[1]}; fi
+          if (( said < 0 )); then
+            log "HOPS is updating your data before it opens. This can take several minutes on a small computer; install.sh waits until it is ready."
+            log "You can stop install.sh (Ctrl+C) at any time: HOPS goes on updating by itself."
+            said=$SECONDS
+          elif (( SECONDS - said >= UPDATING_SAY_EVERY )); then
+            log "HOPS is still updating your data ($(dur_words "$secs") so far) ..."
+            said=$SECONDS
+          fi
+          if (( secs >= UPDATING_LONG && ! long_said )); then
+            log "This is taking longer than usual. HOPS's log says what it is doing: sudo journalctl -u $SERVICE -f"
+            long_said=1
+          fi
+          deadline=$((SECONDS + HEALTH_TIMEOUT)) ;;
+        unavailable|unsafe-to-start)
+          new_state=cant-start
+          return 1 ;;
+        *) new_state=answers ;;
+      esac
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+# ---- once the new HOPS has begun changing the data ------------------------
+# From then on the previous version is never put back on its own: it may not
+# be able to read data the new one has begun to change (3.1 can't read 3.2's).
+
+had_data=0       # the data folder held HOPS's database when the new HOPS started
+data_before=""   # data_print then
+started_new=0    # the new HOPS has been started
+started_at=0     # when (seconds since 1970)
+seen_updating=0  # it said it was updating the data
+
+# data_print — the database files' sizes and change times (its shared-memory
+# index, hops.db-shm, is not data and is left out).
+data_print() {
+  local f
+  for f in "$DATA_DIR/hops.db" "$DATA_DIR/hops.db-wal" "$DATA_DIR/hops.db-journal"; do
+    if [[ -e $f ]]; then stat -c '%n %s %y' "$f" 2>/dev/null || echo "$f unreadable"; else echo "$f none"; fi
+  done
+}
+
+# touched — the new HOPS has begun changing the data that was there: it said
+# it was updating it, or the database files changed.
+touched() {
+  (( started_new && had_data )) || return 1
+  (( seen_updating )) && return 0
+  [[ "$(data_print)" != "$data_before" ]]
+}
+
+# open_address — where to open HOPS (the LAN address when it listens on all).
+open_address() {
+  local ip
+  ip=$(health_host)
+  case $(bound_host) in ""|0.0.0.0|::|"[::]") ip=$(primary_ip) ;; esac
+  echo "http://$ip:${health_port:-$port}"
+}
+
+# safe_words — where the data as it was before is: the new HOPS's safety
+# backup, made at this start before it changed anything.
+safe_words() {
+  local b=""
+  if [[ -d $DATA_DIR/backups ]] && (( started_at > 0 )); then
+    b=$(find "$DATA_DIR/backups" -maxdepth 1 -type f -name 'hops-backup-*_pre-upgrade-to-*.db.gz' -newermt "@$started_at" 2>/dev/null | sort | tail -n 1) || b=""
+  fi
+  if [[ -n $b ]]; then
+    echo "Your data as it was before is safe: HOPS kept it in the safety backup $b."
+  else
+    echo "Your data is safe: HOPS changes nothing until it has made a safety backup of it, in $DATA_DIR/backups."
+  fi
+}
+
+# kept_new <what happened> <what to do> — the new HOPS has begun changing the
+# data: it stays in place, and the admin is told so, that the data is safe and
+# what to do. Ends the run (exit 1).
+kept_new() {
+  critical=0
+  if ! systemctl is-active --quiet "$SERVICE"; then systemctl start "$SERVICE" >/dev/null 2>&1 || true; fi
+  {
+    echo "hops-install: ERROR: $1"
+    echo "hops-install: The new HOPS was left in place, not put back to the previous version: it has begun updating your data, and the previous version may not be able to read it."
+    echo "hops-install: $(safe_words)"
+    echo "hops-install: What to do: $2"
+  } >&2
+  exit 1
 }
 
 show_logs() {
@@ -280,14 +426,23 @@ on_exit() {
   rm -rf "${tmp:-/nonexistent}" "$BIN.new" "$UNIT_FILE.new" 2>/dev/null
   if (( critical )); then
     critical=0
-    if (( upgrade )); then
+    if ! touched && (( started_new )); then
+      # Stopped first, then looked at again: it may have begun as it stopped.
+      systemctl stop "$SERVICE" >/dev/null 2>&1
+    fi
+    if touched; then
+      systemctl is-active --quiet "$SERVICE" || systemctl start "$SERVICE" >/dev/null 2>&1
+      say "install.sh was stopped (exit $rc) after the new HOPS had begun updating your data. HOPS was left running and goes on by itself: it was not put back to the previous version, which may not be able to read your data now."
+      say "$(safe_words)"
+      say "Nothing else to do: open $(open_address) in a few minutes. It says \"HOPS is updating\" until it is ready, then opens HOPS. If it doesn't, HOPS's log says why: sudo journalctl -u $SERVICE -n 50"
+    elif (( upgrade )); then
       say "the upgrade stopped part-way (exit $rc) — putting the previous HOPS back."
       systemctl stop "$SERVICE" >/dev/null 2>&1
       if restore_previous; then
         if (( was_active )); then
           if systemctl restart "$SERVICE" >/dev/null 2>&1; then
             if HEALTH_TIMEOUT=30 wait_healthy ""; then
-              say "previous binary and unit restored; the previous version is running and healthy on port $health_port. The upgrade did NOT happen."
+              say "previous binary and unit restored; the previous version is running and healthy on port $health_port. The upgrade did NOT happen, and your data was not changed."
             else
               say "previous binary and unit restored and $SERVICE restarted, but it is NOT answering /api/health. Check: journalctl -u $SERVICE -n 30"
             fi
@@ -623,10 +778,15 @@ main() {
   swapped_unit=1
   systemctl daemon-reload || die "systemctl daemon-reload failed"
   systemctl enable "$SERVICE" >/dev/null 2>&1 || die "could not enable $SERVICE"
+  # What the data was before the new HOPS starts on it (the previous one is stopped).
+  if [[ -e $DATA_DIR/hops.db ]]; then had_data=1; fi
+  data_before=$(data_print)
+  started_at=$(date +%s)
+  started_new=1
   systemctl restart "$SERVICE" || true   # health below decides success
 
-  log "waiting up to ${HEALTH_TIMEOUT}s for /api/health (port $port) ..."
-  if wait_healthy "$version"; then
+  log "waiting up to ${HEALTH_TIMEOUT}s for /api/health (port $port; longer while HOPS says it is updating your data) ..."
+  if wait_new "$version"; then
     critical=0
     local ip
     ip=$(health_host)
@@ -642,6 +802,10 @@ main() {
     if [[ -e $TRAP_LOG ]]; then mv -f "$TRAP_LOG" "$TRAP_LOG.old" || true; fi
     echo
     echo "  Open HOPS:  http://$ip:$health_port"
+    if (( ! upgrade && ! had_data )); then
+      echo "  To sign in the first time, click the gear (Settings) at the top right and"
+      echo "  type the password admin. HOPS then asks you to choose a password of your own."
+    fi
     echo
     exit 0
   fi
@@ -655,9 +819,24 @@ main() {
   # failed write in this stretch still ends in the exit trap's restore.
   show_logs
 
+  local look="If it doesn't open, HOPS's log says why: sudo journalctl -u $SERVICE -n 50"
+  # It began changing the data (looked at again once stopped: it may have
+  # begun as it stopped): it stays in place, started again.
+  if ! touched; then systemctl stop "$SERVICE" >/dev/null 2>&1 || true; fi
+  if touched; then
+    case $new_state in
+      cant-start) kept_new "HOPS began updating your data, then stopped: it says it can't start safely." \
+        "open $(open_address) and sign in: the page says what went wrong and what to do next. HOPS's log says more: sudo journalctl -u $SERVICE -n 50" ;;
+      updating) kept_new "HOPS stopped answering for ${HEALTH_TIMEOUT} seconds while it was updating your data." \
+        "wait a few minutes, then open $(open_address). $look" ;;
+      *) kept_new "$why, and it has begun changing your data." \
+        "wait a few minutes, then open $(open_address). $look" ;;
+    esac
+  fi
+
   if (( upgrade )); then
-    echo "hops-install: $why — rolling back to the previous binary and unit." >&2 || true
-    systemctl stop "$SERVICE" >/dev/null 2>&1 || true
+    if [[ $new_state == cant-start ]]; then why="HOPS said it can't start safely on your data, before it changed anything (its log lines above say why)"; fi
+    echo "hops-install: $why — rolling back to the previous binary and unit (your data was not changed)." >&2 || true
     restore_previous || die "ROLLBACK FAILED: could not restore $PREV / $UNIT_PREV. HOPS is NOT running. The failed binary is at $FAILED."
     if (( ! was_active )); then
       critical=0
