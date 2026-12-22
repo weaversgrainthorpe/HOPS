@@ -153,6 +153,7 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 // export still carries every held picture" - the tables don't keep a picture that never shows (it is removed, said),
 // so there is nothing for an export to carry; and the old import's own "couldn't be added ... Nothing you imported
 // shows it" line (assetFailLine), replaced by the upgrade's line (b4).
+// Task 5.B1b, W1: no HOPS 2 tidy-up line, for the file is a HOPS 3 export and holds nothing only HOPS 2 wrote.
 func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 	damaged := map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"}
 	file := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
@@ -165,9 +166,8 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}
-	const tidy = "Tidy-up: 3 settings left over from HOPS 2, which HOPS 3 never used, were removed from your dashboards. Nothing you see has changed. Nothing to do."
 	want := []string{`Dashboard "First", tab "Tab": the tile "Example" in the folder "Group" had its icon saved, though it never showed ` +
-		`("No icon" was on), so it was removed. The tile looks exactly as before. Nothing to do.`, tidy}
+		`("No icon" was on), so it was removed. The tile looks exactly as before. Nothing to do.`}
 	nothing := stringsOf(res["changesNothingToDo"])
 	for _, l := range nothing {
 		t.Logf("IMPORT line (a picture only a No icon tile holds, under Nothing to do): %s", l)
@@ -180,7 +180,7 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 	}
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (a picture only a No icon tile holds): %s", msg)
-	if msg != `From a HOPS 3.0 or 3.1 export: added 1 dashboard, "First". 2 parts of the file couldn't come across as they were, and need nothing from you; each is listed below, under Nothing to do.` {
+	if msg != `From a HOPS 3.0 or 3.1 export: added 1 dashboard, "First". 1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.` {
 		t.Errorf("message: %q", msg)
 	}
 	if got := tablesPreviewOf(t, file); len(got) != 0 {
@@ -219,7 +219,6 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 			want = append(want, `Dashboard "First", tab "Tab": the folder "Group" had its icon saved, though it never showed (its title is hidden, `+
 				`and closed it shows what's inside), so it was removed. The folder looks exactly as before. Nothing to do.`)
 		}
-		want = append(want, tidy)
 		nothing, failed := stringsOf(res["changesNothingToDo"]), stringsOf(res["notCarried"])
 		for _, l := range append(nothing, failed...) {
 			t.Logf("IMPORT line (a folder showing its own icon: %v): %s", own, l)
