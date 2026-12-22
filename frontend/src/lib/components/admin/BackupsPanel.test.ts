@@ -140,7 +140,7 @@ describe('BackupsPanel', () => {
     expect(dialog).toHaveTextContent(/at least 8 characters/);
     await fireEvent.input(within(dialog).getByLabelText('New admin password'), { target: { value: 'restored-pass' } });
     await fireEvent.input(within(dialog).getByLabelText('Confirm new admin password'), { target: { value: 'restored-pasX' } });
-    expect(dialog).toHaveTextContent('The passwords do not match');
+    expect(dialog).toHaveTextContent('The passwords do not match.');
     expect(restore).toBeDisabled();
     await fireEvent.input(within(dialog).getByLabelText('Confirm new admin password'), { target: { value: 'restored-pass' } });
     expect(restore).not.toBeDisabled();

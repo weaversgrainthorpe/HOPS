@@ -225,11 +225,9 @@ export async function login(password: string, opts: { quietErrors?: boolean } = 
     authFailure.set(null);
     isAuthenticated.set(true);
     mustChangePassword.set(result.mustChangePassword);
-    if (result.mustChangePassword) {
-      toast.warning('Change the starting password before you go on: Settings › Password.');
-    } else {
-      toast.success('Signed in');
-    }
+    // A starting password to change: the Set a new password dialog opens at once and says so; no toast beside it
+    // (Task 5.A8c, U10).
+    if (!result.mustChangePassword) toast.success('Signed in');
     return true;
   } catch (error) {
     logError('Login', error);

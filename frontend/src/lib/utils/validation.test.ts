@@ -6,7 +6,7 @@ describe('validatePassword', () => {
 	it('rejects empty password', () => {
 		const result = validatePassword('');
 		expect(result.valid).toBe(false);
-		expect(result.message).toMatch(/required/i);
+		expect(result.message).toBe('Type a new password.');
 	});
 
 	it('enforces default minimum length of 8', () => {
@@ -96,8 +96,12 @@ describe('validateNewPassword', () => {
     expect(validateNewPassword('12345678').valid).toBe(true);
     expect(validateNewPassword('x'.repeat(72)).valid).toBe(true);
     // The maximum is in bytes (bcrypt's), so the words say fewer fit with accents or emoji, as the server's do.
-    expect(validateNewPassword('x'.repeat(73))).toEqual({ valid: false, message: 'Password must be at most 72 characters (fewer if it has accents or emoji)' });
-    expect(validateNewPassword('😀'.repeat(19))).toEqual({ valid: false, message: 'Password must be at most 72 characters (fewer if it has accents or emoji)' });
+    expect(validateNewPassword('x'.repeat(73))).toEqual({ valid: false, message: 'The password must be at most 72 characters (fewer if it has accents or emoji).' });
+    expect(validateNewPassword('😀'.repeat(19))).toEqual({ valid: false, message: 'The password must be at most 72 characters (fewer if it has accents or emoji).' });
+    // Task 5.A8c (S1): each problem as a sentence.
+    expect(validateNewPassword('short')).toEqual({ valid: false, message: 'The password must be at least 8 characters.' });
+    expect(validateNewPassword('')).toEqual({ valid: false, message: 'Type a new password.' });
+    expect(validateMatch('a', 'b', 'passwords')).toEqual({ valid: false, message: 'The passwords do not match.' });
     expect(validateNewPassword('é'.repeat(37)).valid).toBe(false); // 74 bytes
   });
 });

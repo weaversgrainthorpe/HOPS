@@ -45,7 +45,26 @@ describe('/settings/password', () => {
 		expect(screen.getByText(/do not match|don't match/i)).toBeTruthy();
 		await fill('samepassword', 'samepassword', 'samepassword');
 		await fireEvent.click(screen.getByRole('button', { name: /Change password/i }));
-		expect(screen.getByText(/must be different from current/)).toBeTruthy();
+		expect(screen.getByText('The new password must be different from the current password.')).toBeTruthy();
+		expect(calls).toHaveLength(0);
+	});
+
+	// Task 5.A8c (S1): each problem is said once, under its box, as a sentence; nothing repeats it at the bottom. An
+	// empty box gets HOPS's own words (S5), never the browser's.
+	it('each problem once, under its box, as a sentence; an empty box in HOPS\'s words', async () => {
+		render(Page);
+		await fill('admin', 'short', 'short2');
+		await fireEvent.click(screen.getByRole('button', { name: /Change password/i }));
+		expect(screen.getAllByText('The password must be at least 8 characters.')).toHaveLength(1);
+		expect(screen.getAllByText('The passwords do not match.')).toHaveLength(1);
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(calls).toHaveLength(0);
+		await fill('', '', '');
+		await fireEvent.click(screen.getByRole('button', { name: /Change password/i }));
+		expect(screen.getByText('Type the current password.')).toBeTruthy();
+		expect(screen.getByText('Type a new password.')).toBeTruthy();
+		expect(screen.getByText('Type the new password again.')).toBeTruthy();
+		expect(document.getElementById('change-password-form')!.hasAttribute('novalidate')).toBe(true);
 		expect(calls).toHaveLength(0);
 	});
 
@@ -53,7 +72,8 @@ describe('/settings/password', () => {
 		render(Page);
 		await fill('oldpassword', 'brandnewpw', 'brandnewpw');
 		await fireEvent.click(screen.getByRole('button', { name: /Change password/i }));
-		await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Password changed successfully.*every other browser and device/is));
+		// Task 5.A8c (S2): the established Saved words.
+		await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Saved "Password"\..*every other browser and device/is));
 		expect(screen.getByRole('status').textContent).toMatch(/still signed in here; every other browser and device has been signed out/);
 		expect(calls).toEqual([['oldpassword', 'brandnewpw']]);
 		expect((screen.getByLabelText('New password') as HTMLInputElement).value).toBe('');

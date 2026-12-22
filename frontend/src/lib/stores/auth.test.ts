@@ -187,13 +187,14 @@ describe('auth store', () => {
 			expect(toasts.some((t) => t.type === 'success')).toBe(true);
 		});
 
-		it('shows warning toast when must change password', async () => {
+		// Task 5.A8c (U10): the Set a new password dialog opens at once and is the place; no toast also sends the owner
+		// to Settings › Password.
+		it('says nothing in a toast when the password must be changed: the dialog says it', async () => {
 			mockApi.login.mockResolvedValue({ mustChangePassword: true });
 
 			await login('admin');
 
-			const toasts = get(toast);
-			expect(toasts.some((t) => t.type === 'warning')).toBe(true);
+			expect(get(toast)).toEqual([]);
 			expect(get(mustChangePassword)).toBe(true);
 		});
 

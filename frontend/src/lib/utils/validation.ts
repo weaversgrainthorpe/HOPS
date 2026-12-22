@@ -25,27 +25,27 @@ export function validatePassword(password: string, options: {
   } = options;
 
   if (!password) {
-    return { valid: false, message: 'Password is required' };
+    return { valid: false, message: 'Type a new password.' };
   }
 
   if (password.length < minLength) {
-    return { valid: false, message: `Password must be at least ${minLength} characters` };
+    return { valid: false, message: `The password must be at least ${minLength} characters.` };
   }
 
   if (requireUppercase && !/[A-Z]/.test(password)) {
-    return { valid: false, message: 'Password must contain an uppercase letter' };
+    return { valid: false, message: 'The password must contain an uppercase letter.' };
   }
 
   if (requireLowercase && !/[a-z]/.test(password)) {
-    return { valid: false, message: 'Password must contain a lowercase letter' };
+    return { valid: false, message: 'The password must contain a lowercase letter.' };
   }
 
   if (requireNumber && !/\d/.test(password)) {
-    return { valid: false, message: 'Password must contain a number' };
+    return { valid: false, message: 'The password must contain a number.' };
   }
 
   if (requireSpecial && !/[!@#$%^&*(),.?":{}|<>]/.test(password)) {
-    return { valid: false, message: 'Password must contain a special character' };
+    return { valid: false, message: 'The password must contain a special character.' };
   }
 
   return { valid: true };
@@ -56,7 +56,7 @@ export function validatePassword(password: string, options: {
  */
 export function validateMatch(value: string, matchValue: string, fieldName = 'values'): ValidationResult {
   if (value !== matchValue) {
-    return { valid: false, message: `The ${fieldName} do not match` };
+    return { valid: false, message: `The ${fieldName} do not match.` };
   }
   return { valid: true };
 }
@@ -74,11 +74,11 @@ export function validateNewPassword(password: string): ValidationResult {
   // Characters are Unicode code points, as the server counts them (an emoji is one), not UTF-16 units.
   const v = validatePassword(password, { minLength: PASSWORD_MIN_CHARACTERS });
   if (password && [...password].length < PASSWORD_MIN_CHARACTERS) {
-    return { valid: false, message: `Password must be at least ${PASSWORD_MIN_CHARACTERS} characters` };
+    return { valid: false, message: `The password must be at least ${PASSWORD_MIN_CHARACTERS} characters.` };
   }
   // The maximum is bcrypt's, in bytes: a plain letter is one, an accented letter two, an emoji four.
   if (v.valid && new TextEncoder().encode(password).length > PASSWORD_MAX_BYTES) {
-    return { valid: false, message: `Password must be at most ${PASSWORD_MAX_BYTES} characters (fewer if it has accents or emoji)` };
+    return { valid: false, message: `The password must be at most ${PASSWORD_MAX_BYTES} characters (fewer if it has accents or emoji).` };
   }
   return v;
 }

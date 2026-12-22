@@ -7,6 +7,7 @@
   import { validateNewPassword, validateMatch, NEW_PASSWORD_WORDS } from '$lib/utils/validation';
   import { isBackendOffline } from '$lib/stores/backendStatus';
   import { clearMustChangePassword } from '$lib/stores/auth';
+  import { toast } from '$lib/stores/toast';
 
   interface Props {
     /** Forced first-login flow: shows the default-password notice and says "Set password". */
@@ -23,34 +24,33 @@
   let error = $state('');
   let success = $state(false);
   let isSubmitting = $state(false);
+  /** Set a password was clicked: every box's problem shows, an empty one's too (Task 5.A8c, S1 and S5). */
+  let tried = $state(false);
 
   // Derived validation states
   // THE new-password rule, shared with the Restore dialog (matches the server's auth.ValidateNewPassword).
   let newPasswordValidation = $derived(validateNewPassword(newPassword));
   let confirmValidation = $derived(validateMatch(newPassword, confirmPassword, 'passwords'));
+  // Each problem is said once, under its own box, as a sentence (Task 5.A8c, S1): never again at the bottom. An empty
+  // box gets HOPS's own words when Set password is clicked (the form has novalidate: never the browser's, S5).
+  const currentProblem = $derived(tried && !currentPassword ? 'Type the current password.' : '');
+  const newProblem = $derived(
+    (newPassword || tried) && !newPasswordValidation.valid
+      ? (newPasswordValidation.message ?? '')
+      : tried && newPassword && newPassword === currentPassword
+        ? 'The new password must be different from the current password.'
+        : ''
+  );
+  const confirmProblem = $derived(
+    tried && !confirmPassword ? 'Type the new password again.' : confirmPassword && !confirmValidation.valid ? (confirmValidation.message ?? '') : ''
+  );
 
   async function handleSubmit(e: Event) {
     e.preventDefault();
     error = '';
     success = false;
-
-    // Validate new password
-    if (!newPasswordValidation.valid) {
-      error = newPasswordValidation.message || 'Invalid password';
-      return;
-    }
-
-    // Validate passwords match
-    if (!confirmValidation.valid) {
-      error = confirmValidation.message || 'Passwords do not match';
-      return;
-    }
-
-    // Check new password is different
-    if (newPassword === currentPassword) {
-      error = 'New password must be different from current password';
-      return;
-    }
+    tried = true;
+    if (currentProblem || newProblem || confirmProblem) return;
 
     isSubmitting = true;
 
@@ -60,8 +60,14 @@
       currentPassword = '';
       newPassword = '';
       confirmPassword = '';
+      tried = false;
       clearMustChangePassword();
-      if (onDone) setTimeout(onDone, 1500);
+      // The first sign-in's dialog closes by itself: the established Saved toast says it was set (Task 5.A8c, S2).
+      if (onDone)
+        setTimeout(() => {
+          toast.success('Saved "Password"');
+          onDone();
+        }, 1500);
     } catch (err) {
       error = err instanceof Error && err.message ? err.message : `The password wasn't changed: ${errorReason(err)}`;
     } finally {
@@ -74,7 +80,7 @@
   <div class="success-message" role="status">
     <Icon icon="mdi:check-circle-outline" width={forced ? 48 : 22} />
     <p>
-      Password changed successfully!
+      Saved "Password".
       {#if !forced}You're still signed in here; every other browser and device has been signed out.{/if}
     </p>
   </div>
@@ -86,10 +92,13 @@
       <span>You're using the default password. Please set a new password to continue.</span>
     </div>
   {/if}
-  <form id="change-password-form" onsubmit={handleSubmit}>
+  <form id="change-password-form" onsubmit={handleSubmit} novalidate>
     <div class="form-group">
       <label for="current-password">Current password</label>
-      <PasswordField id="current-password" bind:value={currentPassword} required autocomplete="current-password" disabled={isSubmitting} />
+      <PasswordField id="current-password" bind:value={currentPassword} required autocomplete="current-password" disabled={isSubmitting} invalid={!!currentProblem} />
+      {#if currentProblem}
+        <span class="field-error">{currentProblem}</span>
+      {/if}
     </div>
 
     <div class="form-group">
@@ -101,11 +110,11 @@
         autocomplete="new-password"
         describedby="password-rules"
         disabled={isSubmitting}
-        invalid={!!newPassword && !newPasswordValidation.valid}
+        invalid={!!newProblem}
       />
       <span class="hint" id="password-rules">{NEW_PASSWORD_WORDS}, and different from the current password.</span>
-      {#if newPassword && !newPasswordValidation.valid}
-        <span class="field-error">{newPasswordValidation.message}</span>
+      {#if newProblem}
+        <span class="field-error">{newProblem}</span>
       {/if}
     </div>
 
@@ -117,10 +126,10 @@
         required
         autocomplete="new-password"
         disabled={isSubmitting}
-        invalid={!!confirmPassword && !confirmValidation.valid}
+        invalid={!!confirmProblem}
       />
-      {#if confirmPassword && !confirmValidation.valid}
-        <span class="field-error">{confirmValidation.message}</span>
+      {#if confirmProblem}
+        <span class="field-error">{confirmProblem}</span>
       {/if}
     </div>
 
