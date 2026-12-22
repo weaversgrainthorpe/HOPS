@@ -76,8 +76,10 @@ export function tickInset(widthPx: number, heightPx: number, radiusPx = 0): numb
  * instead (Task 5.A8c, W7, owner 2026-12-22: "a"), so it covers no text: the name is above the icon and the
  * description below it (R9: "Text is never covered by a tick box"). It is an overlay of edit mode only: nothing in
  * the tile moves or shrinks for it, in view or edit mode. It stays wholly inside the tile (a tile too short for it
- * under its name keeps it at its bottom edge), and left of the tile's own edit handle where the two would meet (a
- * Small tile with a one-line name). A tile with no icon (No icon: its text centred) and a note keep the corner.
+ * under its name keeps it at its bottom edge), left of the tile's own edit handle where the two would meet (a
+ * Small tile with a one-line name), and off the tile's centre, so a click or tap in the middle still reaches the tile
+ * (left of the centre, else below it; an item too small for either, under about 50 px, can't keep it free). A tile with no icon (No icon:
+ * its text centred) and a note keep the corner.
  */
 export function tickBadgeSpot(
   widthPx: number, heightPx: number, radiusPx = 0, moveX = 0, moveY = 0, icon: { leftPx: number; topPx: number } | null = null
@@ -100,8 +102,18 @@ function tickOverIcon(w: number, h: number, inset: number, icon: { leftPx: numbe
   const f = cornerHandleFit(w, h);
   const handleLeft = w - f.rightPx - f.sizePx;
   if (top < f.offsetPx + f.sizePx && left + TICK_BADGE_PX > handleLeft - 1) left = Math.max(inset, handleLeft - 1 - TICK_BADGE_PX);
+  // Never over the item's centre, so a click or tap in its middle always reaches the item (opens a minimised folder,
+  // selects a tile), as for the edit handle: it goes left of the centre, else below it.
+  const cx = w / 2, cy = h / 2;
+  let spot = { left, top };
+  if (left < cx && cx < left + TICK_BADGE_PX && top < cy && cy < top + TICK_BADGE_PX) {
+    if (cx - 1 - TICK_BADGE_PX >= inset) spot = { left: cx - 1 - TICK_BADGE_PX, top };
+    else if (cy + 1 + TICK_BADGE_PX <= h - TICK_INSET_MIN_PX) spot = { left, top: cy + 1 };
+    // (An item under about 50 px has no such room: it keeps the spot over its icon, as its corner would cover the
+    // centre too, and its name.)
+  }
   const r2 = (v: number) => Math.round(v * 100) / 100;
-  return { leftPx: r2(left), topPx: r2(top) };
+  return { leftPx: r2(spot.left), topPx: r2(spot.top) };
 }
 
 /**

@@ -116,6 +116,15 @@ describe('the edit handle and the tick box', () => {
     // Not measured (no layout yet), or no icon: the corner, as every other item.
     expect(tickBadgeSpot(0, 0, 0, 0, 0, { leftPx: 0, topPx: 0 })).toEqual(tickBadgeSpot(0, 0));
     expect(tickBadgeSpot(107, 107, 0, 0, 0, null)).toEqual(tickBadgeSpot(107, 107));
+    // Never over the centre (a click in the middle reaches the tile): a 64 px minimised folder on small cells, its
+    // preview's box at (14, 21), goes left of the centre. Only an item too small for that and for below it (under
+    // about 50 px, whose corner covers its centre too) keeps the spot over its icon.
+    expect(tickBadgeSpot(64, 64, 0, 0, 0, { leftPx: 14, topPx: 21 })).toEqual({ leftPx: 7, topPx: 21 });
+    for (let w = 26; w <= 300; w++) for (const [l, t] of [[w / 5, w / 5], [w / 4, w / 3], [3, w / 2 - 6]]) {
+      const s = tickBadgeSpot(w, w, 0, 0, 0, { leftPx: l, topPx: t });
+      const over = s.leftPx < w / 2 && w / 2 < s.leftPx + TICK_BADGE_PX && s.topPx < w / 2 && w / 2 < s.topPx + TICK_BADGE_PX;
+      if (over) expect(w, `${w} px: over the centre only on an item with no room to keep it free`).toBeLessThan(52);
+    }
     // A neighbour's grip still moves it further in.
     expect(tickBadgeSpot(107, 107, 0, 3, 0, { leftPx: 26, topPx: 26 })).toEqual({ leftPx: 29, topPx: 26 });
   });

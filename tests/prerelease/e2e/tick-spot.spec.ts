@@ -1,13 +1,15 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, flourishesDone, seedDashboard } from '../helpers';
 import type { Item as WireItem, Placement, Folder, Note } from '../../../frontend/src/lib/generated/wire';
-import { tickInsetPx } from '../tickInset';
+import { tickInsetPx, tickSpotPx } from '../tickInset';
 
 // Task 120 (owner, 2026-11-22, "tick boxes are still in different places"), revised by Task 134 (owner, 2026-11-22:
 // "they need to be inside the corner of the selected item"). In edit mode every tick box (tiles of every size, notes
 // of every shape, minimised folders, folders open on the tab and folders open inside a folder) is a 24 px badge
 // INSIDE its item's top-left corner, the same rule for every kind (handleFit tickBadgeSpot: the edit handle's inset
-// mirrored, 2–4 px, 1 px on a 50 px item). Checked here, on tiles that touch (the grid has no gap), at the tab's
+// mirrored, 2–4 px, 1 px on a 50 px item). Task 5.A8c (W7, owner 2026-12-22: "a"): a tile with an icon, and a
+// minimised folder, has it over its icon's top-left corner instead, so it covers no text (tickSpotPx; its own spec is
+// tick-covers-no-text.spec.ts). Checked here, on tiles that touch (the grid has no gap), at the tab's
 // top-left cell and inside folders:
 // - the same spot from every item's corner, unless a neighbour's resize grip or the badge of the folder it is in lies
 //   there (then moved further in just enough);
@@ -23,6 +25,8 @@ const made: string[] = [];
 const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
 /** handleFit.tickInset (no corner here is rounder than the badge), passed into the page as source. */
 const INSET_SRC = tickInsetPx.toString();
+/** handleFit.tickBadgeSpot with a tile's icon, passed into the page as source. */
+const SPOT_SRC = tickSpotPx.toString();
 
 /** Seeded through seedDashboard, the wire form (48 columns): a tile placed by its corner (its Size is its span), a
  *  note likewise unless wider than its size, a folder by its open box. */
@@ -106,8 +110,9 @@ for (const { width, theme } of RUNS) {
   test(`${width} px, ${theme}: every tick box sits inside its item's top-left corner, whole, clickable and clear of every handle`, async ({ page, context }) => {
     test.setTimeout(120_000);
     await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
-    // Tall enough to show the whole tab without scrolling (the screenshot has no stuck bar over it).
-    await page.setViewportSize({ width, height: 2600 });
+    // Tall enough to show the whole tab without scrolling, with the floating edit toolbar below its last row (the
+    // screenshot has no stuck bar over it; at 720 px the tab is about 2,500 px tall).
+    await page.setViewportSize({ width, height: 3000 });
     const f = await importAll(page, context);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -132,8 +137,10 @@ for (const { width, theme } of RUNS) {
     await page.mouse.move(1, 1);
     await flourishesDone(page);
 
-    const m = await page.evaluate(({ INSET_SRC }) => {
+    const m = await page.evaluate(({ INSET_SRC, SPOT_SRC }) => {
       const inset = new Function(`return ${INSET_SRC}`)() as (w: number, h: number) => number;
+      type Spot = (w: number, h: number, icon: { left: number; top: number } | null, handle: { left: number; bottom: number }) => { left: number; top: number };
+      const spotOf = new Function(`return ${SPOT_SRC}`)() as Spot;
       const outside: string[] = [];
       const meets = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
       const items = [...document.querySelectorAll('.tab-canvas [data-node-id]')].filter((h) => h.querySelector(':scope > [data-tick-box]'));
@@ -158,11 +165,18 @@ for (const { width, theme } of RUNS) {
         if (!tiny && !underOuter && (r.left < hr.left - 0.01 || r.top < hr.top - 0.01 || r.right > hr.right + 0.01 || r.bottom > hr.bottom + 0.01)) {
           outside.push(`${id}: (${(r.left - hr.left).toFixed(1)}, ${(r.top - hr.top).toFixed(1)}) on a ${hr.width.toFixed(0)}x${hr.height.toFixed(0)} item`);
         }
-        // The same spot from its corner (the inset from the item's layout size), unless something lies there.
-        const i = inset((h as HTMLElement).offsetWidth, (h as HTMLElement).offsetHeight);
+        // The same spot from its corner (the inset from the item's layout size), or over its icon's corner (a tile with
+        // an icon, a minimised folder), unless something lies there.
+        const W = (h as HTMLElement).offsetWidth, H = (h as HTMLElement).offsetHeight;
+        const i = inset(W, H);
+        const face = h.querySelector(':scope > [data-item-face], :scope > * > [data-item-face]');
+        const ic = face?.querySelector('.tc-icon');
+        const ib = ic && ic.closest('[data-node-id]') === h ? ic.getBoundingClientRect() : null;
+        const eh = h.querySelector(':scope > [data-edit-handle]')?.getBoundingClientRect();
+        const want = spotOf(W, H, ib ? { left: ib.left - hr.left, top: ib.top - hr.top } : null, eh ? { left: eh.left - hr.left, bottom: eh.bottom - hr.top } : { left: W, bottom: 0 });
         const dx = r.left - hr.left, dy = r.top - hr.top;
-        const exact = Math.abs(dx - i) <= 0.6 && Math.abs(dy - i) <= 0.6;
-        const un = new DOMRect(hr.left + i, hr.top + i, 24, 24);
+        const exact = Math.abs(dx - want.left) <= 0.6 && Math.abs(dy - want.top) <= 0.6;
+        const un = new DOMRect(hr.left + want.left, hr.top + want.top, 24, 24);
         let atEdge = false;
         // …a neighbour's resize grip (it moves aside so the grip stays whole)…
         for (const sib of h.parentElement?.children ?? []) if (sib !== h) for (const g of sib.querySelectorAll('.rh')) if (g.getBoundingClientRect().width > 0 && meets(un, g.getBoundingClientRect())) atEdge = true;
@@ -171,9 +185,9 @@ for (const { width, theme } of RUNS) {
         if (outer && meets(un, outer.getBoundingClientRect())) atEdge = true;
         if (atEdge) edge.push(id);
         if (!exact) {
-          if (!atEdge) console.log(`moved with nothing there: ${id} (${dx.toFixed(2)}, ${dy.toFixed(2)}), inset ${i}`);
+          if (!atEdge) console.log(`moved with nothing there: ${id} (${dx.toFixed(2)}, ${dy.toFixed(2)}), its spot (${want.left}, ${want.top})`);
           moved.push(id);
-          if (dx < i - 0.6 || dy < i - 0.6) spots.push(`${id}: (${dx.toFixed(1)}, ${dy.toFixed(1)}) further out than inset ${i}`);
+          if (dx < want.left - 0.6 || dy < want.top - 0.6) spots.push(`${id}: (${dx.toFixed(1)}, ${dy.toFixed(1)}) further out than its spot (${want.left}, ${want.top})`);
         }
         // Whole and on top: the badge is what lies at its centre and 8 px round it.
         const cx = r.left + 12, cy = r.top + 12;
@@ -223,10 +237,9 @@ for (const { width, theme } of RUNS) {
         if (at !== g && !g.contains(at)) grips.push(`${g.getAttribute('data-resize') ?? g.className} of ${g.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}: under ${at?.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}'s ${at?.tagName.toLowerCase()}`);
       }
       // Task 134 part C (owner 2026-11-22: folder names make room): no tick box over any folder's name or icon, on
-      // a folder open on the tab (its bar, or its tab). Tiles are not checked: by the same ruling a tile keeps its
-      // full name width and its tick may cover the first letter or two of a long name in edit mode. Minimised folders
-      // (drawn like tiles) and folders open in place (their bar room is part of the folder-size geometry, reported)
-      // are not checked here either.
+      // a folder open on the tab (its bar, or its tab). Tiles and minimised folders are checked in
+      // tick-covers-no-text.spec.ts (Task 5.A8c: their badge lies over their icon's corner). Folders open in place
+      // (their bar room is part of the folder-size geometry, reported) are not checked here.
       const folderText: string[] = [];
       const ticks = badges.map((b) => b.r);
       for (const fo of document.querySelectorAll('.tab-canvas .folder.open[data-node-id]')) {
@@ -250,7 +263,7 @@ for (const { width, theme } of RUNS) {
         for (const q of rects) for (const t of ticks) if (meets(t, q)) folderText.push(`${id}: a tick box over its name or icon at (${q.left.toFixed(0)}, ${q.top.toFixed(0)})`);
       }
       return { n: items.length, moved: moved.sort(), edge: edge.sort(), spots, outside, hidden, handles, pins, small: small.filter((x) => roomy(x.split(':')[0])), grips, tight, folderText };
-    }, { INSET_SRC });
+    }, { INSET_SRC, SPOT_SRC });
     expect(m.n, 'tick boxes measured').toBeGreaterThan(40);
     expect.soft(m.spots, 'a tick box not at the one spot').toEqual([]);
     expect.soft(m.outside, 'a tick box reaching past its item').toEqual([]);
