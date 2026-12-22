@@ -205,6 +205,18 @@ describe('import on the tables', () => {
     expect(previewReading(one, true).icons).toEqual(['Auto-match icons gives 1 tile an icon that matches its name when you import']);
   });
 
+  it('with plain-icon tiles, says what Auto-match icons does once, in the plain-icon line (Task 5.A8c, S8)', () => {
+    const base = { preview: true as const, kind: 'A HOPS 3.2 export',
+      counts: { dashboards: 1, tabs: 1, folders: 0, tiles: 3, notes: 0, fontAwesome: 0, otherIcons: 0, generic: 1, links: 0 } };
+    const dash = (m: number) => [{ index: 0, name: 'Home', path: '/home', tabs: 1, clash: null, iconsMatched: m }];
+    expect(previewReading({ ...base, dashboards: dash(1) }, true).icons).toEqual(['1 tile with the plain icon; Auto-match icons gives it an icon that matches its name when you import']);
+    expect(previewReading({ ...base, dashboards: dash(0) }, true).icons).toEqual(['1 tile with the plain icon (Auto-match icons looks for a better one by its name when you import)']);
+    const three = { ...base, counts: { ...base.counts, generic: 3 } };
+    expect(previewReading({ ...three, dashboards: dash(3) }, true).icons).toEqual(['3 tiles with the plain icon; Auto-match icons gives all 3 an icon that matches their names when you import']);
+    expect(previewReading({ ...three, dashboards: dash(2) }, true).icons).toEqual(['3 tiles with the plain icon; Auto-match icons gives 2 of them an icon that matches their names when you import']);
+    expect(previewReading({ ...three, dashboards: dash(2) }, false).icons).toEqual(['3 tiles with the plain icon']);
+  });
+
   it('sends the revision of each dashboard a Replace replaces', () => {
     const rows: ImportPreviewRow[] = [
       { index: 0, name: 'Home', path: '/home', tabs: 1, clash: { id: 'd1', name: 'Home', path: '/home', revision: 7 } },

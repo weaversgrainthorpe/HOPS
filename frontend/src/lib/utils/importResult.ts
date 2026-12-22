@@ -167,15 +167,21 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
       icons.push(`${count(c.fontAwesome, 'icon')} from Font Awesome, which is built into HOPS (${c.fontAwesome === 1 ? 'it shows' : 'they show'} with no internet)`);
     }
     if (c.otherIcons) icons.push(`${count(c.otherIcons, 'icon')} brought in as ${c.otherIcons === 1 ? 'it is' : 'they are'}`);
-    if (c.generic) {
-      icons.push(
-        `${count(c.generic, 'tile')} with the plain icon${autoMatchIcons ? ' (Auto-match icons looks for a better one by its name when you import)' : ''}`
-      );
-    }
   }
+  // Auto-match icons gives plain-icon tiles an icon: said once, with the plain-icon line when there is one
+  // (Task 5.A8c, S8: before, that line said it looks for one and the next line said again that it gives one).
   const matched = p.dashboards.reduce((n, d) => n + (d.iconsMatched ?? 0), 0);
-  if (autoMatchIcons && matched > 0) {
-    icons.push(`Auto-match icons gives ${count(matched, 'tile')} an icon that matches ${matched === 1 ? 'its name' : 'their names'} when you import`);
+  const theirNames = (n: number) => (n === 1 ? 'its name' : 'their names');
+  const generic = c?.generic ?? 0;
+  if (generic) {
+    const auto = !autoMatchIcons
+      ? ''
+      : matched === 0
+        ? ` (Auto-match icons looks for a better one by ${theirNames(generic)} when you import)`
+        : `; Auto-match icons gives ${matched >= generic ? (generic === 1 ? 'it' : `all ${formatCount(generic)}`) : `${formatCount(matched)} of them`} an icon that matches ${theirNames(Math.min(matched, generic))} when you import`;
+    icons.push(`${count(generic, 'tile')} with the plain icon${auto}`);
+  } else if (autoMatchIcons && matched > 0) {
+    icons.push(`Auto-match icons gives ${count(matched, 'tile')} an icon that matches ${theirNames(matched)} when you import`);
   }
   const copyTotal = (p.copyIn?.backgrounds ?? 0) + (p.copyIn?.icons ?? 0);
   return { kind: p.kind, bringIn, icons, leaveOut: p.notCarried ?? [], copyIn: copyInLine(p.copyIn), copyTotal };

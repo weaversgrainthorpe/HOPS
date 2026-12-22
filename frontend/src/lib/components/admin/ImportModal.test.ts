@@ -469,7 +469,7 @@ describe('ImportModal preview', () => {
     expect(bring).toHaveTextContent('8 tiles');
     expect(bring).toHaveTextContent('2 links');
     // Owner O3 (review 3.6c list r10, R10-11): HOPS's fallback icon is "the plain icon" everywhere.
-    expect(bring).toHaveTextContent('3 tiles with the plain icon (Auto-match icons looks for a better one by its name when you import)');
+    expect(bring).toHaveTextContent('3 tiles with the plain icon (Auto-match icons looks for a better one by their names when you import)');
     expect(screen.getByTestId('import-row-moves')).toHaveTextContent('/home is already taken by your dashboard "Home", so it will be "Dashy (2)" at /home-2.');
     expect(screen.getByRole('button', { name: /^Import$/ })).toBeEnabled();
   });
