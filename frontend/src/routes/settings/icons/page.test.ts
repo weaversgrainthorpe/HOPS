@@ -536,7 +536,7 @@ describe('/settings/icons', () => {
 		]);
 		// Each place has Locate, as a background picture's places do (C1: one in-use question).
 		expect(within(places).getAllByRole('button', { name: 'Locate' })).toHaveLength(3);
-		expect(dlg.textContent).toContain('If you delete it: each of these shows no icon until you choose another one.');
+		expect(dlg.textContent).toContain('If you delete it: each of these shows HOPS's plain icon until you choose another one.');
 		expect(within(dlg).getByRole('button', { name: 'Cancel' }).closest('.modal-footer')).toBeTruthy();
 		expect(api.deletePicture).not.toHaveBeenCalled();
 		expect(confirmMock).not.toHaveBeenCalled();

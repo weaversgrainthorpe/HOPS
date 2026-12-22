@@ -336,6 +336,7 @@ func (r *Router) deletePicture(w http.ResponseWriter, req *http.Request, k pictu
 		return
 	}
 	clear := req.URL.Query().Get("clear") == "1"
+	name, _ := store.EntryNameOf(req.Context(), r.storeDB, k.table, ref) // "" when it can't be read: said without
 	p := r.pictureStore()
 	var done *store.Deleted
 	var err error
@@ -361,13 +362,22 @@ func (r *Router) deletePicture(w http.ResponseWriter, req *http.Request, k pictu
 		return
 	}
 	n := len(done.Cleared)
-	msg := fmt.Sprintf("The %s was deleted.", k.what)
+	the := "The " + k.what
+	if name != "" {
+		the += fmt.Sprintf(" %q", name)
+	}
+	msg := the + " was deleted."
 	if n > 0 {
-		what := "show no icon"
-		if k.table == "backgrounds" {
-			what = "show what's behind"
+		// What each place shows now, as an import's report says it (Task 5.A8b, W10): one place "shows".
+		shows := "show"
+		if n == 1 {
+			shows = "shows"
 		}
-		msg = fmt.Sprintf("The %s was deleted; %s that used it now %s.", k.what, counted.Words(n, "place", "places"), what)
+		what := shows + " HOPS's plain icon"
+		if k.table == "backgrounds" {
+			what = shows + " what's behind"
+		}
+		msg = fmt.Sprintf("%s was deleted; %s that used it now %s.", the, counted.Words(n, "place", "places"), what)
 	}
 	kept := sweptWords(done.Swept, k.what)
 	writeJSON(w, store.PictureDeleted{Message: msg + kept, Changed: n, FileKept: kept != "", Warning: backupWarning(req)})

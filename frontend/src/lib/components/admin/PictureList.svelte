@@ -545,7 +545,7 @@
   };
   const placeWords = (u: UsePlace) => (isIcon || !['dashboard', 'tab', 'folder'].includes(u.kind) ? usePlace(u) : backgroundPlaceLabel(u));
   // What each place shows once it is deleted anyway: an icon's one sentence; a background's, one for each kind of place.
-  const afterTextFor = (places: UsePlace[]) => (isIcon ? 'each of these shows no icon until you choose another one.' : afterDeleteText(places));
+  const afterTextFor = (places: UsePlace[]) => (isIcon ? "each of these shows HOPS's plain icon until you choose another one." : afterDeleteText(places));
   // A row's picture that failed to load: shown as the unavailable mark, never as a broken image.
   let failed = $state<Record<string, true>>({});
 

@@ -204,6 +204,10 @@ func TestTablesIconEditUsageAndDelete(t *testing.T) {
 	if code != http.StatusOK || done["changed"] != float64(1) || !strings.Contains(done["message"].(string), "1 place") {
 		t.Fatalf("delete anyway: %d %v", code, done)
 	}
+	// Task 5.A8b, W10: the icon named, what the place really shows (HOPS's plain icon), and "shows" for one place.
+	if m := done["message"].(string); !strings.HasPrefix(m, `The icon "`) || !strings.HasSuffix(m, `was deleted; 1 place that used it now shows HOPS's plain icon.`) {
+		t.Errorf("delete anyway's words: %q", m)
+	}
 	if n := tableCount(t, db, `SELECT count(*) FROM items WHERE icon_id = ?`, id); n != 0 {
 		t.Fatalf("%d items still point at the deleted icon", n)
 	}
@@ -336,7 +340,8 @@ WHERE c.builtin_key = 'uploaded' AND b.picture_sha256 IS NOT NULL`); n != 1 {
 		t.Fatalf("delete in use: %d %v", code, b)
 	}
 	code, done := send(t, h, http.MethodDelete, "/api/backgrounds/"+ref+"?clear=1", nil, session, csrf)
-	if code != http.StatusOK || done["changed"] != float64(1) || !strings.Contains(done["message"].(string), "what's behind") {
+	if code != http.StatusOK || done["changed"] != float64(1) || !strings.Contains(done["message"].(string), "1 place that used it now shows what's behind") ||
+		!strings.HasPrefix(done["message"].(string), `The background "`) {
 		t.Fatalf("delete anyway: %d %v", code, done)
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM background_choices WHERE picture_id = ?`, id); n != 0 {
