@@ -2843,10 +2843,7 @@ function lines3(release: '3.0.1' | '3.1.0', closed: number): WantLine[] {
 		none('Signing in: the upgrade signed everyone out once', "the seed's sign-in"),
 		none(`Your dashboards: ${closed} folders inside other folders were closed`, "the open folders inside folders (the Sample's, and the fixture's)"),
 		none('Backups: HOPS removed your old admin password and every sign-in from the 2 backups your older HOPS made', "the release's own 2 backups (at its start and before the fixture's import)"),
-		...['time per background', 'transition', 'transition time'].flatMap((what) => [
-			none(`Dashboard "Sample": the dashboard's background had its ${what} saved, though it never showed`, "the release's own Sample"),
-			none(`Dashboard "Sample", tab "Home": the tab's background had its ${what} saved, though it never showed`, "the release's own Sample")
-		]),
+		none('Tidy-up: HOPS removed 6 settings that were saved but never showed. Everything looks exactly as before. They were on: dashboard "Sample"; dashboard "Sample", tab "Home". Nothing to do.', "the release's own Sample (its backgrounds' unused slideshow settings)"),
 		none('Backups: the first automatic clean-up of your backups waits until {when}', 'backups made by the old release')
 	];
 }
@@ -2864,7 +2861,6 @@ const LISTING_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {
 	'2.2.1': [...lines2,
 		look('Dashboard "V2 listing", tab "Removed": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
 		none('Dashboard "V2 listing", tab "Copied": the tab used a picture from a website as its icon. HOPS now keeps its own copy', 'the tab icon the proof serves'),
-		none('Dashboard "V2 listing", tab "Copied": the tile "Capitals" in the folder "Capitals" had its colour written in a way HOPS now tidies', 'the colour in capitals'),
 		none('Icons: your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice'),
 		none('Icons: HOPS\'s built-in icon "Media" was one you had changed, so HOPS keeps your changed copy (you named it "My Media")', 'the built-in icon renamed'),
 		none('Icons: HOPS\'s built-in icon category "Media & Streaming" was one you had changed, so HOPS keeps your changed copy (you named it "Films and TV")', 'the built-in category renamed')],
@@ -2873,7 +2869,6 @@ const LISTING_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {
 		look('Dashboard "Listing groups", tab "Removed": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
 		look('Dashboard "Listing groups", tab "Removed": the folder "Own colour" had both a colour of its own and an old colour background', 'the folder with a colour and a colour background'),
 		none('Dashboard "Listing groups", tab "Copied": the tab used a picture from a website as its icon. HOPS now keeps its own copy', 'the tab icon the proof serves'),
-		none('Dashboard "Listing groups", tab "Copied": the tile "Capitals" had its colour written in a way HOPS now tidies', 'the colour in capitals'),
 		none('Dashboard "Listing groups", tab "Removed": the folder "Colour behind" had an old colour background, which is now its own colour', 'the folder with only a colour background'),
 		none('Icons: your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice')]]))
 } as Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]>;

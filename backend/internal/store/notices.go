@@ -600,7 +600,7 @@ FROM notices ORDER BY raised_at, id`)
 	for id, cs := range lines {
 		if i, ok := at[id]; ok {
 			ordered, _ := orderLines(cs, where)
-			items := alikeAsOne(ordered)
+			items := groupedLines(ordered)
 			out[i].Items = append(out[i].Items, items...)
 			for _, it := range items {
 				if it.LookAt {
@@ -820,6 +820,12 @@ func (n ShownNotice) WordsWithoutMoment() string {
 // folder, says how many there are (manyThingsWords). "Each of the N" is said only of N different things (review
 // 3.6c list fixes, M1).
 func alikeAsOne(ordered []Change) []NoticeItem {
+	items, _ := alikeWith(ordered)
+	return items
+}
+
+// alikeWith is alikeAsOne, with the changes each line stands for.
+func alikeWith(ordered []Change) (items []NoticeItem, same [][]Change) {
 	type thing struct {
 		c     Change
 		words string
@@ -854,28 +860,57 @@ func alikeAsOne(ordered []Change) []NoticeItem {
 		words string
 		at    int64 // the same words about two backups read differently on the page, each with its time
 	}
-	var items []NoticeItem
-	var same [][]*thing
 	at := map[key]int{}
 	for _, o := range things {
 		k := key{o.words, o.c.At}
 		if i, ok := at[k]; ok {
-			same[i] = append(same[i], o)
+			same[i] = append(same[i], o.c)
 			items[i].facts += o.facts
 			continue
 		}
 		at[k] = len(items)
 		items = append(items, NoticeItem{Words: o.words, LookAt: o.c.LookAt(), BackupAt: o.c.At, facts: o.facts})
-		same = append(same, []*thing{o})
+		same = append(same, []Change{o.c})
 	}
-	for i, os := range same {
+	for i, cs := range same {
 		named := true // each a tile or folder of its own (an inner reference), so "each of the N" is true
-		for _, o := range os {
-			named = named && o.c.ID != ""
+		for _, c := range cs {
+			named = named && c.ID != ""
 		}
-		if len(os) > 1 {
-			items[i].Words = manyThingsWords(os[0].c, items[i].Words, len(os), named)
+		if len(cs) > 1 {
+			items[i].Words = manyThingsWords(cs[0], items[i].Words, len(cs), named)
 		}
 	}
-	return items
+	return items, same
+}
+
+// groupedLines are an upgrade's or a restore's ordered lines as its report shows them: those that read the same as one
+// (alikeAsOne), then those of one kind in several places that ask nothing as one, where the first was (groupKey). An
+// import's lines aren't grouped: its result names each place its preview named.
+func groupedLines(ordered []Change) []NoticeItem {
+	items, same := alikeWith(ordered)
+	groups := map[string][]int{}
+	for i, cs := range same {
+		if k := groupKey(cs[0]); k != "" {
+			groups[k] = append(groups[k], i)
+		}
+	}
+	out := items[:0:0]
+	for i, cs := range same {
+		g := groups[groupKey(cs[0])]
+		if len(g) > 1 {
+			if g[0] != i {
+				continue
+			}
+			var all []Change
+			facts := 0
+			for _, j := range g {
+				facts += items[j].facts
+				all = append(all, same[j]...)
+			}
+			items[i].facts, items[i].Words = facts, groupWords(all, facts)
+		}
+		out = append(out, items[i])
+	}
+	return out
 }

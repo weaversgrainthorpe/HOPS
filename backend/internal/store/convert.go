@@ -815,7 +815,7 @@ func (x *rd) int(k, table, column string) *int {
 const colourShownForNone = "#1e293b"
 
 // colour is key's colour in HOPS's one way (#rgb or #rrggbb, lower case): written another way it is
-// rewritten (listed); one HOPS can't read is removed (listed).
+// rewritten (it looks the same, so it isn't listed: Task 5.B1b, S1); one HOPS can't read is removed (listed).
 func (x *rd) colour(k string) string { return x.colourOf(k, x.text(k)) }
 
 func (x *rd) colourOf(k, s string) string {
@@ -828,11 +828,6 @@ func (x *rd) colourOf(k, s string) string {
 		ch.Old = s
 		x.c.note(ch)
 		return ""
-	}
-	if n != s {
-		ch := x.change(ChangeColourWritten, k)
-		ch.Old, ch.New = s, n
-		x.c.note(ch)
 	}
 	return n
 }

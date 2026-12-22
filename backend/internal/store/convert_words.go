@@ -44,8 +44,8 @@ const (
 	ChangeClamped = "clamped"
 	// ChangeRounded: a number that must be whole, rounded.
 	ChangeRounded = "rounded"
-	// ChangeColourWritten: a colour written another way (capitals, spaces), now in HOPS's one way; or (reason
-	// colour-filled) a colour background's empty colour filled with the colour it showed.
+	// ChangeColourWritten (reason colour-filled): a colour background's empty colour, filled with the colour it showed.
+	// A colour only written another way (capitals, spaces) looks the same, so it isn't listed (Task 5.B1b, S1).
 	ChangeColourWritten = "colour-written"
 	// ChangeColourDropped: a colour HOPS can't read, removed.
 	ChangeColourDropped = "colour-dropped"
@@ -708,11 +708,8 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, thing+" had "+what+" set to "+valueWords(c.Field, c.Old)+", which must be a whole number, so it is now "+
 			valueWords(c.Field, c.New)+". "+nothingToDo)
 	case ChangeColourWritten:
-		if c.Reason == reasonColourFilled {
-			return lineAt(c.Place, thing+" had no colour chosen, so HOPS showed dark slate. That colour is now chosen, so "+
-				thingAlone(c.Place)+" looks exactly as before. "+nothingToDo)
-		}
-		return lineAt(c.Place, thing+" had "+what+" written in a way HOPS now tidies. "+looksTheSame(c)+". "+nothingToDo)
+		return lineAt(c.Place, thing+" had no colour chosen, so HOPS showed dark slate. That colour is now chosen, so "+
+			thingAlone(c.Place)+" looks exactly as before. "+nothingToDo)
 	case ChangeColourDropped:
 		return lineAt(c.Place, thing+" had "+what+" set to a colour HOPS couldn't read, so it was removed and the default "+
 			"colour shows instead. To choose a colour: "+editWords(c.Place))

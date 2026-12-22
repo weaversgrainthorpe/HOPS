@@ -4847,7 +4847,8 @@ it, across restarts.
 - **Settings your old HOPS kept but never showed** (a value another choice
   hid, such as the pin of a note that isn't a pinned note) are removed, as
   a save removes them (see [Saving and drafts](#saving-and-drafts)).
-  The report names each one; nothing you see changes.
+  The report says how many, and on which dashboards and tabs; nothing you
+  see changes.
 - **Old files your old HOPS kept in its data folder** (its icons and
   backgrounds folders, for example) are removed once HOPS has its own copy
   of each picture. One it couldn't remove, or that may be the only copy of

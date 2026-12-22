@@ -161,10 +161,15 @@ func TestConvertColoursAndLimits(t *testing.T) {
 	if a.Color != "#aabbcc" || a.IconBgColor != "" || *a.Opacity != 1 || *a.TextOpacity != 0 {
 		t.Fatalf("a's look: %+v", a.Look)
 	}
-	for field, kind := range map[string]string{"color": ChangeColourWritten, "iconBgColor": ChangeColourDropped,
+	for field, kind := range map[string]string{"iconBgColor": ChangeColourDropped,
 		"opacity": ChangeClamped, "textOpacity": ChangeClamped} {
 		if c := changeOf(t, got, "a", field); c.Kind != kind {
 			t.Errorf("a %s: %s, want %s", field, c.Kind, kind)
+		}
+	}
+	for _, c := range got.conv.Changes { // " #AABBCC " looks the same as "#aabbcc": not listed (Task 5.B1b, S1)
+		if c.ID == "a" && c.Field == "color" {
+			t.Errorf("listed a colour that looks the same: %+v", c)
 		}
 	}
 	if b := itemOf(t, got, "b"); b.Color != "#abc" || *b.Opacity != 0.5 {

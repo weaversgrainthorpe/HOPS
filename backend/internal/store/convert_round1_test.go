@@ -39,9 +39,6 @@ func TestRound1NoColourCodeInWords(t *testing.T) {
 			t.Errorf("the words show the colour %q:\n%s", code, w)
 		}
 	}
-	if !strings.Contains(wordsFor(t, got, "a", "color"), "had its colour written in a way HOPS now tidies. The tile looks exactly as before. Nothing to do") {
-		t.Errorf("%q", wordsFor(t, got, "a", "color"))
-	}
 	if !strings.Contains(wordsFor(t, got, "a", "iconBgColor"), "set to a colour HOPS couldn't read, so it was removed and the default colour shows instead. To choose a colour:") {
 		t.Errorf("%q", wordsFor(t, got, "a", "iconBgColor"))
 	}

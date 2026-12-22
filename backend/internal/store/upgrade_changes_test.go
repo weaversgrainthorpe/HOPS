@@ -69,7 +69,7 @@ func sameLines(t *testing.T, db *sql.DB, changes []Change) {
 			}
 		}
 	}
-	want := alikeAsOne(changes)
+	want := groupedLines(changes)
 	if len(got) != len(want) {
 		t.Fatalf("%d lines read back for %d", len(got), len(want))
 	}

@@ -129,7 +129,7 @@ binary runs.
   both); for 3.x, a Discovery scan of the container's own loopback (2.2.1 has no Discovery). The
   fixtures hold a tab icon at another website that answers (the spec serves it on 127.0.0.1:18381
   only, and the upgrade must fetch it exactly once), one at an address nothing answers, a colour in
-  capitals and, for 3.x, a folder whose colour background becomes its colour and one whose colour
+  capitals (which changes nothing to look at, so no line lists it) and, for 3.x, a folder whose colour background becomes its colour and one whose colour
   background is dropped. X runs only in its container (as 2.2.1 does, below). Upgraded in place, the
   list must be exactly `LISTING_WANT`'s lines; Check database, the schema, the old files and the
   pictures are checked as above (at least one picture is kept); and X's export imported into a fresh

@@ -472,7 +472,7 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 		t.Fatal(err)
 	}
 	ordered, _ := orderLines(all, where)
-	shown := alikeAsOne(ordered)
+	shown := groupedLines(ordered)
 	// (The report's other lines, round 29, are the notices the upgrade folded in, such as the pictures it couldn't
 	// keep: not upgrade_changes rows.)
 	var got []NoticeItem

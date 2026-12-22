@@ -44,6 +44,16 @@ func tileOf(t *testing.T, doc configdoc.Obj, id string) configdoc.Obj {
 	return nil
 }
 
+// noOtherUnknown takes out the basic fixture's own settings HOPS doesn't know, but those of its tiles, so the lines of
+// the tiles in a test aren't grouped with them (Task 5.B1b, S1).
+func noOtherUnknown(doc configdoc.Obj) {
+	dash := doc["dashboards"].([]any)[0].(configdoc.Obj)
+	delete(dash, "futureKey")
+	delete(dash, "slug")
+	tab := dash["tabs"].([]any)[0].(configdoc.Obj)
+	delete(tab["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj), "extra")
+}
+
 func lineWith(t *testing.T, in *oldInst, part string) NoticeItem {
 	t.Helper()
 	var found []NoticeItem
@@ -62,6 +72,7 @@ func lineWith(t *testing.T, in *oldInst, part string) NoticeItem {
 // tiles".
 func TestTwoLinesAboutOneTileAreOneLineAboutIt(t *testing.T) {
 	in := upgradeWithDoc(t, func(doc configdoc.Obj) {
+		noOtherUnknown(doc)
 		tileOf(t, doc, "e3")["custom2"] = 8.0 // "C" already holds "custom"
 	})
 	const want = `Dashboard "Home", tab "Main": the tile "C" in the folder "Full" had 2 settings saved that HOPS doesn't ` +
@@ -81,9 +92,11 @@ func TestTwoLinesAboutOneTileAreOneLineAboutIt(t *testing.T) {
 }
 
 // Two tiles named alike, each with one setting HOPS doesn't know: "each of the 2 tiles", as before; and when one of
-// them has two, the two lines say what is true of each.
+// them has two, the two lines are one, saying how many settings and where (Task 5.B1b, S1).
 func TestLinesAboutTwoTilesNamedAlike(t *testing.T) {
 	in := upgradeWithDoc(t, func(doc configdoc.Obj) {
+		noOtherUnknown(doc)
+		delete(tileOf(t, doc, "e3"), "custom")
 		for _, id := range []string{"e1", "e2"} {
 			n := tileOf(t, doc, id)
 			n["name"], n["custom"] = "Same", 1.0
@@ -96,29 +109,18 @@ func TestLinesAboutTwoTilesNamedAlike(t *testing.T) {
 	}
 
 	in = upgradeWithDoc(t, func(doc configdoc.Obj) {
+		noOtherUnknown(doc)
+		delete(tileOf(t, doc, "e3"), "custom")
 		for _, id := range []string{"e1", "e2"} {
 			n := tileOf(t, doc, id)
 			n["name"], n["custom"] = "Same", 1.0
 		}
 		tileOf(t, doc, "e1")["custom2"] = 2.0
 	})
-	got := map[string]bool{}
-	for _, w := range listing(t, in.db) {
-		if strings.Contains(w, `"Same"`) {
-			got[w] = true
-		}
-	}
-	const where = `Dashboard "Home", tab "Main": the tile "Same" in the folder "Full" had `
-	for _, w := range []string{
-		where + `2 settings saved that HOPS doesn't know, which nothing showed, so they weren't kept. Nothing you see has changed. Nothing to do`,
-		where + `a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. Nothing you see has changed. Nothing to do`,
-	} {
-		if !got[w] {
-			t.Errorf("missing %q in %v", w, got)
-		}
-	}
-	if len(got) != 2 {
-		t.Errorf("%d lines about the two tiles: %v", len(got), got)
+	const both = `Tidy-up: HOPS removed 3 saved settings it doesn't know, which nothing showed. Everything looks exactly as ` +
+		`before. They were on: dashboard "Home", tab "Main", folder "Full": the tiles "Same" (2 of them). Nothing to do`
+	if l := lineWith(t, in, `"Same"`); l.Words != both {
+		t.Fatalf("got\n%s\nwant\n%s", l.Words, both)
 	}
 }
 

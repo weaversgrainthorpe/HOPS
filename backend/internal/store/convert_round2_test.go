@@ -80,9 +80,7 @@ func TestRound2NoteShapeAndColourWords(t *testing.T) {
 	if w := wordsFor(t, got, "n", "pin"); !strings.Contains(w, "only a pinned note has a pin, and this note is a sticky note") {
 		t.Errorf("%q", w)
 	}
-	if w := wordsFor(t, got, "d", "value"); !strings.Contains(w, "the dashboard's background had its colour written in a way HOPS now tidies") {
-		t.Errorf("%q", w)
-	}
+	noChangeFor(t, got, "d") // its colour, in capitals, looks the same: not listed (Task 5.B1b, S1)
 }
 
 // R2-6: a refusal about the whole data doesn't name "the data" as a place inside a sentence about it.
