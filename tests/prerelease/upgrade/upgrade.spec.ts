@@ -16,6 +16,8 @@ import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
 import { hasTab, isWideNote, noteShapeOf, tabPositionOf, tabSpan } from '../../../frontend/src/lib/layout/geometry';
 // B4's judgment and the served layout it is judged against: pure code, unit-tested (frontend upgradeB4.test.ts).
 import { applyServed, servedFolders, judgeB4, type B4Box, type Pixels, type ServedFolder, type ServedSizes } from './b4';
+// B16's line, the stylesheet that hides it and its in-page check: written once (b16.ts).
+import { EMPTY_TAB_LINE, b16Css, emptyTabDrawn, tabCanvas } from './b16';
 import { READ_FORMAT, type NoticeLine, type PictureList, type PictureUsage } from '../../../frontend/src/lib/generated/wire';
 // Check database's own words for its states (the Go lists' twins), so "found nothing" is read in the check's terms.
 import { BACKUPS_PART, CHECK_OUTCOME, CHECK_PARTS, CHECK_TRIGGERS, PART_STATE, PHYSICAL_STATE, type LineGroup } from '../../../frontend/src/lib/generated/lists';
@@ -692,6 +694,8 @@ async function shootAll(
 				const here = (verify ?? []).filter((a) => a.where === `${d.path}|${t.name}`);
 				if (here.length) {
 					const got = await page.evaluate(checkDrawn, here.map((a) => a.expect));
+					// B16's own check (b16.ts), run on its own: checkDrawn does every other kind.
+					for (const [i, a] of here.entries()) if (a.expect.kind === 'emptyTab') got[i] = await page.evaluate(emptyTabDrawn, { canvas: tabCanvas(a.expect.id), line: EMPTY_TAB_LINE });
 					got.forEach((g, i) => {
 						const a = here[i];
 						if (g.gaveWay) (gaveWay.get(a.item) ?? gaveWay.set(a.item, []).get(a.item)!).push(`${vw}px: ${g.gaveWay}`);
@@ -1217,7 +1221,8 @@ const ACCEPTED_RULES = {
 	B12: 'A folder\'s tab (and a minimised folder\'s small tab) is as wide as its name, measured, where 3.1 estimated 8 px a letter (Task 145, b4eb0bd0, 2026-11-23; owner 2026-11-26 "all 5"): a tab may be a few px wider or narrower, and its slanted sides move with it. Its width and outline come from the shape\'s geometry, not CSS, so no stylesheet can put 3.1\'s back. Proved per shot (maskB12, like B8): ONLY each folder tab (its label box, .shape-tab, widened each side by its slanted side and down by half its shape\'s stroke: the union of how both builds draw it, 1 px more each side, within its item) is masked in both captures, only where both builds draw the same number of tabs in that item, and each tab must carry the same name in both builds; every other pixel of that folder and the tab must be identical (or explained by B1-B11, B13, B14). A tab of a folder open in place is not masked.',
 	B13: 'A Rounded note (stored plain) is drawn exactly as a Rounded folder (Task 134 part A, c789a7bc; owner 2026-11-22: "The default \'Plain\' should have rounded corners like the folder\'s Rounded … Let\'s call them both Rounded."; owner 2026-11-26 "all 5"): its corner is --rounded-radius (8 px), where 3.1 drew the tile\'s 0.75rem. Proved like B10: the restored pass forces border-radius 0.75rem on exactly the listed notes (.entry-note:not(.shaped-note)), and then they must draw as 3.1.',
 	B14: 'A square note whose body a small tile drops says so with More… (Task 108 fix round 1, 0a001232, 2026-11-20: "a note\'s text is never cut unseen"; owner 2026-11-26 "Accept (Recommended)": the no-silent-failures rule applied to notes, hidden text is said, never dropped quietly), where 3.1 left the text out without a word. Lists the square notes (not wide, no icon) with body text; each must be seen drawing More… in the candidate (checked before anything is forced). Proved like B10: the restored pass hides More… (.note-more) on exactly the listed notes, and then they must draw as 3.1 (a note whose text is faded, not dropped, still differs and fails).',
-	B15: 'A folder\'s Light or Dark text colour that 3.1 never showed is kept and shown (owner, 2026-12-09, 3ee347c7: "it keeps it so the colour is shown - yes there should be a note to check"): a folder with no colour of its own, not an outline, whose saved text colour 3.1 ignored (it drew Auto, the text around it) now draws that text colour, and the upgrade\'s report (an import\'s result) lists it: "… had a text colour saved that … never showed". Lists exactly the folders that report names, each matched to the served folder (dashboard, tab, folder and the folder it is in), both ways: every named folder is found, and every such folder served is named. Each must be seen drawing its chosen text colour in the candidate (checked before anything is forced). Proved like B1: the restored pass puts 3.1\'s inherited text back on exactly those folders\' own text (the folder, its minimised tile, its in-place box, its tab and its minimised tab), and then they must draw as 3.1.'
+	B15: 'A folder\'s Light or Dark text colour that 3.1 never showed is kept and shown (owner, 2026-12-09, 3ee347c7: "it keeps it so the colour is shown - yes there should be a note to check"): a folder with no colour of its own, not an outline, whose saved text colour 3.1 ignored (it drew Auto, the text around it) now draws that text colour, and the upgrade\'s report (an import\'s result) lists it: "… had a text colour saved that … never showed". Lists exactly the folders that report names, each matched to the served folder (dashboard, tab, folder and the folder it is in), both ways: every named folder is found, and every such folder served is named. Each must be seen drawing its chosen text colour in the candidate (checked before anything is forced). Proved like B1: the restored pass puts 3.1\'s inherited text back on exactly those folders\' own text (the folder, its minimised tile, its in-place box, its tab and its minimised tab), and then they must draw as 3.1.',
+	B16: 'A tab with no items says so (Task 5.A8c U1, 3cf4bc81: "an empty tab says where to start", the "No … yet." look of EmptyState; controller\'s ruling 2026-12-22: one narrow accepted difference, an empty tab and that element only), where 3.1 drew nothing there (a canvas with no height). Listed only for a tab the candidate serves with no items, one item per such tab. Checked on the candidate before anything is forced (b16.ts emptyTabDrawn): the tab draws its line (data-testid="empty-tab", a direct child of its canvas, taking room) and nothing else in its canvas paints; each listed tab must be seen so at some width. Proved like B14: the restored pass hides exactly that line on exactly those tabs (b16Css), and then the tab must draw as 3.1 (no pixels, the same canvas box). Anything else drawn on an empty tab keeps its canvas tall and still fails; the line\'s own words, icon and look are what this rule accepts.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
 /** B7: the one declaration added to the older build's captures (see ACCEPTED_RULES.B7). */
@@ -1237,7 +1242,9 @@ type Expect =
 	/** B14: a square note drawing More… (found only where it does: each must be seen doing so at some width). */
 	| { kind: 'noteMore'; id: string }
 	/** B15: a folder drawing its saved Light or Dark text colour (3.1 never showed it). */
-	| { kind: 'shownText'; id: string; text: string };
+	| { kind: 'shownText'; id: string; text: string }
+	/** B16: an empty tab drawing its "No tiles yet." line and nothing else (b16.ts emptyTabDrawn, by tab id). */
+	| { kind: 'emptyTab'; id: string };
 interface Accepted { where: string; rule: AcceptedRule; item: string; expect: Expect }
 
 /** Runs in the page: does each listed item draw what it should? (found: it is drawn on this tab at all.) */
@@ -1322,6 +1329,10 @@ function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: stri
 		if (e.kind === 'noteMore') {
 			const m = document.querySelector(`.tab-canvas [data-node-id=${sel(e.id)}] [data-testid="note-more"]`);
 			return { found: !!m, ok: true, detail: '' };
+		}
+		if (e.kind === 'emptyTab') {
+			// B16: checked by its own module's check (b16.ts emptyTabDrawn), which shootAll runs on its own.
+			return { found: false, ok: false, detail: '' };
 		}
 		if (e.kind === 'placed') {
 			// B3: the item is drawn (its new box is what the restored pass undoes).
@@ -1768,6 +1779,11 @@ async function acceptedRestore(reportLines: string[]): Promise<{ css: string; it
 				}
 			};
 			walk(tabItems(form, t), false, true, false);
+			if (!tabItems(form, t).length) {
+				// B16: a tab with no items draws its "No tiles yet." line; the restored pass hides exactly that line.
+				items.push({ where, rule: 'B16', item: `tab "${t.name}" (${t.id}) has no items: its "No tiles yet." line (${EMPTY_TAB_LINE}), where 3.1 drew nothing; nothing else may be drawn there`, expect: { kind: 'emptyTab', id: t.id } });
+				css.push(b16Css(t.id));
+			}
 		}
 	}
 	expect([...named.keys()].filter((k) => !matched.has(k)), 'B15: every folder the report names as having a text colour 3.1 never showed is found').toEqual([]);

@@ -166,7 +166,8 @@ binary runs.
     - It then captures the candidate again with a stylesheet that puts 3.1.0's look back on
       exactly those items (selected by node or tab id): the text colour and fill (B1, B2), the
       note text size (B10), the folder bar's spacer and left tab padding (B11), the note corner
-      (B13), a small note's More… (B14) and a folder's text colour 3.1 never showed (B15). That capture, with the masks below, must be
+      (B13), a small note's More… (B14), a folder's text colour 3.1 never showed (B15) and an empty tab's
+      "No tiles yet." line (B16). That capture, with the masks below, must be
       pixel-identical to 3.1.0. So a difference can only be one a rule names on a listed item;
       anything else fails the test as "NOT EXPLAINED".
     - A differing shot must also be on a tab where an item is listed. The summary lists every
@@ -233,6 +234,12 @@ binary runs.
         like B1: the restored pass puts 3.1's inherited text back on exactly those folders' own text (the
         folder, its minimised tile, its in-place box, its tab and its minimised tab), and they must then
         draw as 3.1.
+      - **B16** (Task 5.A8c U1, 3cf4bc81; controller's ruling 2026-12-22: one narrow accepted difference):
+        a tab with no items draws the "No tiles yet." line (the EmptyState look, `data-testid="empty-tab"`),
+        where 3.1 drew nothing. Listed only for a tab the candidate serves with no items. Each must first be
+        seen drawing that line and nothing else in its canvas (`b16.ts`); then the restored pass hides
+        exactly that line on exactly those tabs, and each must draw as 3.1 (no pixels, the same canvas
+        box). Anything else drawn on an empty tab still fails.
       - Kinds under B12's mask: B11's left-tab padding and B2's tab text colour both lie inside a
         folder tab, which B12 masks, so their restores can't change a compared pixel. They stay (they
         put 3.1's look back where it was), and B12's own proof covers that area: with B12 off, the
