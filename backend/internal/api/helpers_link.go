@@ -174,8 +174,9 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 }
 
 // handleHelperLink is a helper's command stream: one JSON command per line,
-// a ping every 25 s, until the helper goes, another link from it replaces
-// this one, or it is removed.
+// a ping every 10 s (helpers.PingEvery), until the helper goes, another link
+// from it replaces this one, or it is removed. A link whose computer stops
+// acknowledging what HOPS sends is closed after linkDropAfter (dropDeadLink).
 func (r *Router) handleHelperLink(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		writeCode(w, http.StatusMethodNotAllowed, "method-not-allowed", "")
@@ -193,6 +194,12 @@ func (r *Router) handleHelperLink(w http.ResponseWriter, req *http.Request) {
 	}()
 	r.noteHelperSeen(h.ID, time.Now())
 	slog.Info("helper linked", "component", "helpers", "helper", h.ID, "name", h.Name)
+	if err := dropDeadLink(req); err != nil {
+		// The link still works; only a computer that goes without a word (switched off, its network lost) shows as
+		// connected for longer, until its system gives up (minutes).
+		slog.Warn("helper link: HOPS can't limit how long it waits for the computer to answer, so if the computer goes off without a word its dot stays green for some minutes",
+			"component", "helpers", "helper", h.ID, "error", err)
+	}
 
 	rc := http.NewResponseController(w)
 	hdr := w.Header()

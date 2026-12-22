@@ -46,13 +46,16 @@ func newHelperRig(t *testing.T) *helperRig {
 	g := &helperRig{t: t, rt: rt, h: h, db: db, ticks: make(chan time.Time, 1)}
 	g.sdb = settingsDBOf(t, rt)
 	rt.helperReg.NewTicker = func(d time.Duration) (<-chan time.Time, func()) {
-		if d != 25*time.Second {
-			t.Errorf("the link pings every %s, want 25s", d)
+		if d != 10*time.Second {
+			t.Errorf("the link pings every %s, want 10s", d)
 		}
 		return g.ticks, func() {}
 	}
 	g.session, g.csrf = loginTestUserWithCSRF(t, h)
-	g.srv = httptest.NewServer(h)
+	// As main.go serves: each request knows its connection (the link's dead-link limit, dropDeadLink).
+	g.srv = httptest.NewUnstartedServer(h)
+	g.srv.Config.ConnContext = WithConn
+	g.srv.Start()
 	t.Cleanup(g.srv.Close)
 	return g
 }

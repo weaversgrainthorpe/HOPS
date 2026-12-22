@@ -9,8 +9,11 @@ import (
 )
 
 // PingEvery is how often the link sends a ping (the helper treats 60 s of
-// silence as a lost link).
-const PingEvery = 25 * time.Second
+// silence as a lost link). Each ping is also how HOPS learns the helper's
+// computer has gone: one it doesn't acknowledge ends the link (api
+// linkDropAfter), so the tile's dot changes within about 30 seconds. Task
+// 5.B1b, W2: 25 s before, which with no limit took minutes.
+const PingEvery = 10 * time.Second
 
 // queueLen bounds each link's command queue: a link that can't take this
 // many commands is treated as gone.

@@ -334,6 +334,8 @@ func run() bool {
 		ReadTimeout:       time.Duration(settingsSvc.Int(settings.KeyHTTPReadTimeoutSeconds)) * time.Second,
 		WriteTimeout:      time.Duration(settingsSvc.Int(settings.KeyHTTPWriteTimeoutSeconds)) * time.Second,
 		IdleTimeout:       time.Duration(settingsSvc.Int(settings.KeyHTTPIdleTimeoutSeconds)) * time.Second,
+		// The connection each request came in on, for the helper link (api.dropDeadLink).
+		ConnContext: api.WithConn,
 	}
 
 	// Helper links and run event streams never end on their own: close
