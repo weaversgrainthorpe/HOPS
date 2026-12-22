@@ -95,6 +95,7 @@ var columnWords = map[string]string{
 	"outcome":                     "check result",
 	"http_code":                   "status code",
 	"failing_since_at":            "failing time",
+	"sent_to":                     "address a site sends visitors to",
 	// A column whose words differ by table.
 }
 
@@ -110,14 +111,15 @@ func colWords(table, column string) (string, bool) {
 // ruleWords puts a table rule whose name uses column names into plain words; a rule not here is plain
 // already (its name is what the admin reads).
 var ruleWords = map[string]string{
-	"header_left_text set exactly when header_left is own":   "the header's own left text goes with an own left side, and only with it",
-	"header_title_text set exactly when header_title is own": "the header's own title text goes with an own title, and only with it",
-	"icon_id set exactly when icon_choice is icon":           "a chosen icon needs its picture, and only a chosen icon has one",
-	"x and y set exactly for an item on a tab":               "only a tile, note or folder on a tab has a place on it, and it always has one",
-	"open_w and open_h set together":                         "its open width and height go together",
-	"max_cols and max_rows set together":                     "its most tiles across and down a page go together",
-	"from_code no more than to_code":                         "a range of status codes runs from low to high",
-	"wide_w and wide_h set together":                         "a wide note's width and height go together",
-	"picture_id set exactly for a picture background":        "an image background needs a background chosen, and only it has one",
-	"failing_since_at only while the check fails":            "a failing time only while the check fails",
+	"header_left_text set exactly when header_left is own":              "the header's own left text goes with an own left side, and only with it",
+	"header_title_text set exactly when header_title is own":            "the header's own title text goes with an own title, and only with it",
+	"icon_id set exactly when icon_choice is icon":                      "a chosen icon needs its picture, and only a chosen icon has one",
+	"x and y set exactly for an item on a tab":                          "only a tile, note or folder on a tab has a place on it, and it always has one",
+	"open_w and open_h set together":                                    "its open width and height go together",
+	"max_cols and max_rows set together":                                "its most tiles across and down a page go together",
+	"from_code no more than to_code":                                    "a range of status codes runs from low to high",
+	"wide_w and wide_h set together":                                    "a wide note's width and height go together",
+	"picture_id set exactly for a picture background":                   "an image background needs a background chosen, and only it has one",
+	"failing_since_at only while the check fails":                       "a failing time only while the check fails",
+	"sent_to only on a connection that failed where a redirect sent it": "the address a site sends visitors to is kept only when that address didn't answer",
 }
