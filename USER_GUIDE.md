@@ -1705,6 +1705,10 @@ folder's edge. Widen the folder, or the window, to see them all.
 
 - Drag a tile or folder to move it around the grid. Others move aside to
   make room.
+- The others keep their places when one leaves: after you move a tile or
+  folder away (into a folder, or to another tab) or delete it, its space
+  stays empty, and nothing slides up to fill it. Empty spaces are fine;
+  to close one up, drag a tile or folder into it.
 - Drop it on a closed folder to put it in at the end (the cue says *Into
   "…"*). Drop it on an open folder's title bar to put it at the end of that
   folder.
