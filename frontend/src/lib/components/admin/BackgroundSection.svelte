@@ -71,9 +71,12 @@
     onOpenDashboardSettings?: () => void;
     /** The picture list's "Manage your backgrounds…" link (default on). Off where the host shows its own. */
     manageLink?: boolean;
+    /** Out: whether the picture list (and its Category drop-down) is shown, so a host showing its own
+     *  manage line shows it only where there are categories (Task 5.A8c, S7). */
+    listShown?: boolean;
   }
 
-  let { background, level, runtime, onOpenDashboardSettings, manageLink = true }: Props = $props();
+  let { background, level, runtime, onOpenDashboardSettings, manageLink = true, listShown = $bindable(false) }: Props = $props();
 
   /** The slideshow limit the server's document rules enforce. */
   const MAX_IMAGES = 200;
@@ -134,6 +137,9 @@
   );
   /** The picture controls: only while the level has a background of its own (nothing is kept otherwise). */
   const showPictureControls = $derived(pictureOrBehind ? folderChoice === 'picture' : !inheritOn);
+  $effect(() => {
+    listShown = showPictureControls && (backgroundType === 'image' || backgroundType === 'slideshow');
+  });
   const keptPicture = $derived(backgroundType === 'image' || backgroundType === 'slideshow');
   // svelte-ignore state_referenced_locally
   let backgroundFit = $state<BackgroundFit>(
@@ -317,7 +323,7 @@
       if (owns(colorValue !== initial.color)) out.color = colorValue;
     } else if (backgroundType === 'image') {
       const url = singleImageUrl.trim();
-      if (!url) return { problem: 'Choose a background: click Choose on a built-in one below.' };
+      if (!url) return { problem: 'Choose a background: click Choose on one below.' };
       if (!isSafeBackgroundUrl(addr(url))) return { problem: URL_RULE };
       if (owns(singleImageUrl !== initial.image)) out.picture = url;
     } else if (backgroundType === 'slideshow') {
@@ -600,7 +606,7 @@
   <div class="form-group" data-chosen-picture>
     <span class="label-text">Chosen background</span>
     {#if !singleImageUrl.trim()}
-      <p class="muted chosen-none">No background chosen yet. Click Choose on a built-in one below.</p>
+      <p class="muted chosen-none">No background chosen yet. Click Choose on one below.</p>
     {:else if singleUrlBad}
       <p class="field-error" role="alert">{URL_RULE}</p>
     {:else}

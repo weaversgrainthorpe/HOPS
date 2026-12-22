@@ -915,18 +915,21 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 });
 
 describe('DashboardEditModal: the Background tab links to Settings › Backgrounds (Task 45)', () => {
-	it('says where categories are managed once, whatever type is chosen, as plain text: no link to leave the edit by (Task 123)', async () => {
+	it('says where categories are managed once, only while the pictures are shown, as plain text: no link to leave the edit by (Task 123; Task 5.A8c S7)', async () => {
 		open();
 		await section('Background');
 		const lines = () => [...document.querySelectorAll('[data-manage-link="backgrounds"]')];
-		expect(lines()).toHaveLength(1);
+		// Show background off (or a colour): there are no categories here, so no line.
+		expect(lines()).toHaveLength(0);
+		const show = screen.queryByRole('checkbox', { name: /Show background/ });
+		if (show && !(show as HTMLInputElement).checked) await fireEvent.click(show);
+		await fireEvent.click(screen.getByRole('button', { name: 'Image' }));
+		await waitFor(() => expect(lines()).toHaveLength(1));
 		expect(lines()[0].textContent!.trim()).toBe('Categories are managed in Settings › Backgrounds › Manage categories.');
 		expect(lines()[0].querySelector('a')).toBeNull();
-		await fireEvent.click(screen.getByRole('button', { name: 'Image' }));
-		expect(lines()).toHaveLength(1);
-		expect(lines()[0].querySelector('a')).toBeNull();
+		expect(screen.getByText('No background chosen yet. Click Choose on one below.')).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'None' }));
-		expect(lines()).toHaveLength(1);
+		await waitFor(() => expect(lines()).toHaveLength(0));
 	});
 });
 

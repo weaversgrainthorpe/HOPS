@@ -107,6 +107,8 @@
   let active = $state<SectionId>(initialSection);
   // The background picker (and its gallery request) is made on first view, then kept.
   let backgroundShown = $state(false);
+  /** The Background tab's picture list is shown (BackgroundSection says): the categories line goes with it. */
+  let backgroundListShown = $state(false);
   $effect(() => {
     if (active === 'background') backgroundShown = true;
   });
@@ -346,11 +348,10 @@
     <HeaderSection bind:this={headerSection} header={startHeader} />
   </div>
   <div role="tabpanel" id="dash-edit-panel-background" aria-labelledby="dash-edit-tab-background" hidden={active !== 'background'}>
-    <!-- Whatever type is chosen (the gallery's own line is hidden here, so it isn't said twice). Plain
-         text, never a link, so this dialog and its edit stay as they are (Task 123). The one place the manage
-         link isn't under the Category drop-down (Task 69 review M2, kept): Task 45 asked for it on this
-         tab whatever type is chosen, and the gallery (with its Category) shows only for a picture. -->
-    <ManageLink to="backgrounds" />
+    <!-- Only while the pictures (and their Category drop-down) are shown (Task 5.A8c, S7: before, it showed
+         for every type, Show background off too); the gallery's own line is hidden here, so it isn't said
+         twice. Plain text, never a link, so this dialog and its edit stay as they are (Task 123). -->
+    {#if backgroundListShown}<ManageLink to="backgrounds" />{/if}
     {#if backgroundShown}
       <BackgroundSection
         bind:this={backgroundSection}
@@ -358,6 +359,7 @@
         level="dashboard"
         runtime={{ reducedMotion: $reducedMotion }}
         manageLink={false}
+        bind:listShown={backgroundListShown}
       />
     {/if}
   </div>
