@@ -29,6 +29,9 @@ out="$REPO_DIR/dist/$label"
 rm -rf "$out"
 mkdir -p "$out"
 
+source scripts/lib/ui-build.sh || die "scripts/lib/ui-build.sh is missing"
+ui_build_lock || die "could not wait for another build to finish"
+
 echo "==> Building frontend"
 [[ -d frontend/node_modules ]] || die "frontend/node_modules missing — run 'npm ci' in frontend/ first"
 (cd frontend && npm run build) || die "frontend build failed"
@@ -38,6 +41,7 @@ echo "==> Embedding frontend"
 rm -rf backend/internal/web/build
 mkdir -p backend/internal/web/build
 cp -r frontend/build/. backend/internal/web/build/
+ui_build_matches backend/internal/web/build || die "the UI build is a mix of 2 builds"
 # Put the tracked placeholder back (rm -rf above removed it).
 git checkout -- backend/internal/web/build/.gitkeep || die "could not restore backend/internal/web/build/.gitkeep"
 

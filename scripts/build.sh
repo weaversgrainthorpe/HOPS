@@ -2,6 +2,7 @@
 set -e
 
 source "$(dirname "$0")/lib/node.sh" || exit 1
+source "$(dirname "$0")/lib/ui-build.sh" || exit 1
 
 # --offline (the upgrade proof's candidate build, tests/prerelease/upgrade/build-new.sh): build with no network.
 # npm install is skipped and the frontend's node_modules must already match package-lock.json exactly (it stops,
@@ -18,6 +19,7 @@ echo "Building HOPS..."
 
 # Build frontend
 echo "Building frontend..."
+ui_build_lock
 cd frontend
 if [[ $OFFLINE == 1 ]]; then
   export GOPROXY=off
@@ -50,6 +52,7 @@ echo "Embedding frontend..."
 rm -rf backend/internal/web/build
 mkdir -p backend/internal/web/build
 cp -r frontend/build/. backend/internal/web/build/
+ui_build_matches backend/internal/web/build
 
 # The HOPS helper downloads, built with this HOPS's version and embedded too
 # (Settings › HOPS helpers serves them). A helper that fails to build fails
