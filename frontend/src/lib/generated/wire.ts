@@ -353,6 +353,7 @@ export interface PictureAdded {
   entry: PictureEntry;
   reused: boolean;
   notice?: string;
+  sameName?: string;
   warning?: string;
 }
 
@@ -397,6 +398,14 @@ export interface CategoryDeleted {
 /** Go: store.PictureChanged */
 export interface PictureChanged {
   ok: boolean;
+  warning?: string;
+}
+
+/** Go: store.PictureReplaced */
+export interface PictureReplaced {
+  ok: boolean;
+  name: string;
+  address: string;
   warning?: string;
 }
 

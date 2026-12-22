@@ -676,6 +676,8 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/icons/usage", r.protected(r.picturesUsage(iconRoutes)))
 	// What ships with HOPS, counted from the real sources (admin-only, GET only).
 	r.handle("/api/icons/", r.protected(r.picturesEntry(iconRoutes, "/api/icons/")))
+	// Replace picture on an icon's Edit… (Task 5.A8b, owner 2026-12-22: "replace picture"): multipart, as an upload.
+	r.handle(iconReplacePrefix, r.protected(r.picturesReplace(iconRoutes, iconReplacePrefix)))
 
 	// Serve dashboard icons (from homarr-labs/dashboard-icons)
 	r.handle("/api/icons/dashboard/", r.serveDashboardIcons)
@@ -698,6 +700,7 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/backgrounds/categories", r.protected(r.categoriesList(backgroundRoutes)))
 	r.handle("/api/backgrounds/categories/", r.protected(r.categoryEntry(backgroundRoutes, "/api/backgrounds/categories/")))
 	r.handle("/api/backgrounds/", r.protected(r.picturesEntry(backgroundRoutes, "/api/backgrounds/")))
+	r.handle(backgroundReplacePrefix, r.protected(r.picturesReplace(backgroundRoutes, backgroundReplacePrefix)))
 
 	// Serve preset background images from data/presets directory
 	r.handle("/presets/", r.servePresets)

@@ -3,7 +3,7 @@
 // backend/internal/store/picture_list_test.go); this is what the browser says about a row it was sent.
 import { describe, it, expect } from 'vitest';
 import type { PictureRow, PictureUsage } from '$lib/generated/wire';
-import { BUILT_IN_TAG, MISSING_TAG, UNKNOWN_TAG, originTag, placesOf, rowFacts, rowParts, shownTag } from './pictureList';
+import { BUILT_IN_TAG, addedText, MISSING_TAG, UNKNOWN_TAG, originTag, placesOf, rowFacts, rowParts, shownTag } from './pictureList';
 
 const row = (extra: Partial<PictureRow> = {}): PictureRow => ({
 	entry: { ref: 'yours:1', name: 'Plex', address: '/pictures/aa.png' },
@@ -119,5 +119,14 @@ describe('placesOf: where an entry is used', () => {
 	});
 	it('unknown (null) with no answer: never "not used" when it is not known', () => {
 		expect(placesOf(null, 'yours:1')).toBeNull();
+	});
+});
+
+// Task 5.A8b: an upload whose name one of yours already has says so in its result line.
+describe('addedText: a name already taken', () => {
+	it('adds the server\'s words after the result', () => {
+		expect(addedText({ reused: false, entry: { ref: 'yours:2', name: 'router' }, sameName: 'You already had an icon called "router", so now 2 have that name' }))
+			.toBe('Added as "router". You already had an icon called "router", so now 2 have that name.');
+		expect(addedText({ reused: false, entry: { ref: 'yours:2', name: 'router' } })).toBe('Added as "router"');
 	});
 });

@@ -18,16 +18,18 @@ const (
 // a limit of their own inside the handler. Router.handle leaves these
 // unwrapped; every other route is wrapped in capBody(defaultBodyCap, ...).
 var ownBodyCap = map[string]string{
-	"/api/dashboards/":              "PUT and transfer up to 16 MiB, undo up to 32 MiB (dashboard_v3.go, dashboard_handlers.go)",
-	"/api/config/import":            "limited by the upload.max_bytes_import setting (upload_limits.go)",
-	"/api/backups/":                 "backup upload limited by the upload.max_bytes_backup setting (upload_limits.go)",
-	"/api/icons/upload":             "limited by the upload.max_bytes_icon setting (upload_limits.go)",
-	"/api/icons/found":              "a data: address of up to the upload.max_bytes_icon setting (pictures_tables.go readDataBody)",
-	"/api/icons/from-address":       "a data: address of up to the upload.max_bytes_icon setting (pictures_tables.go readDataBody)",
-	"/api/backgrounds":              "limited by the upload.max_bytes_background setting (upload_limits.go)",
-	"/api/backgrounds/from-address": "a data: address of up to the upload.max_bytes_background setting (pictures_tables.go readDataBody)",
-	"/api/helpers/report":           "its own 1 MiB limit and its report-too-large code (helpers_link.go)",
-	"/api/discovery/scan/file":      "limited by the upload.max_bytes_import setting (file_sites_handlers.go's readUploadedFile)",
+	"/api/dashboards/":                  "PUT and transfer up to 16 MiB, undo up to 32 MiB (dashboard_v3.go, dashboard_handlers.go)",
+	"/api/config/import":                "limited by the upload.max_bytes_import setting (upload_limits.go)",
+	"/api/backups/":                     "backup upload limited by the upload.max_bytes_backup setting (upload_limits.go)",
+	"/api/icons/upload":                 "limited by the upload.max_bytes_icon setting (upload_limits.go)",
+	"/api/icons/found":                  "a data: address of up to the upload.max_bytes_icon setting (pictures_tables.go readDataBody)",
+	"/api/icons/from-address":           "a data: address of up to the upload.max_bytes_icon setting (pictures_tables.go readDataBody)",
+	"/api/backgrounds":                  "limited by the upload.max_bytes_background setting (upload_limits.go)",
+	"/api/icons/replace-picture/":       "limited by the upload.max_bytes_icon setting (upload_limits.go)",
+	"/api/backgrounds/replace-picture/": "limited by the upload.max_bytes_background setting (upload_limits.go)",
+	"/api/backgrounds/from-address":     "a data: address of up to the upload.max_bytes_background setting (pictures_tables.go readDataBody)",
+	"/api/helpers/report":               "its own 1 MiB limit and its report-too-large code (helpers_link.go)",
+	"/api/discovery/scan/file":          "limited by the upload.max_bytes_import setting (file_sites_handlers.go's readUploadedFile)",
 }
 
 // capBody refuses a request whose declared length is over limit at once, and

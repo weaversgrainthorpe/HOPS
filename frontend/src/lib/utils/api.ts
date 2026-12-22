@@ -2,7 +2,7 @@
 import {
   READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard, type DashSettings, type PictureList, type PictureUsage, type PictureAdded,
   type EntryEdit, type UsePlace, type PictureDeleted, type CategoryList, type CategoryChange, type CategoryAddedAnswer, type CategoryDeleted,
-  type PictureChanged, type DetectorsAnswer, type DetectorSave, type DetectorSaved, type DetectorChanged, type DetectorDeleted,
+  type PictureChanged, type PictureReplaced, type DetectorsAnswer, type DetectorSave, type DetectorSaved, type DetectorChanged, type DetectorDeleted,
   type DetectorsReset, type DiscoveryCategoriesAnswer, type ScanAnswer, type ScanStartAnswer, type ScanCancelAnswer,
   type ScanCleared, type ResultAnswer, type Edits, type DiagnosticsAnswer, type FileCheckAnswer
 } from '$lib/generated/wire';
@@ -1387,6 +1387,31 @@ export async function addPictureFromAddress(kind: PictureKind, dataUrl: string, 
 /** PUT /api/icons/{ref} or /api/backgrounds/{ref}: Edit… (the name and category; a built-in's "" is HOPS's own). */
 export async function editPicture(kind: PictureKind, ref: string, edit: EntryEdit): Promise<void> {
   sayPictureWarning((await fetchAPI(`${PICTURES[kind].list}/${encodeURIComponent(ref)}`, { method: 'PUT', body: JSON.stringify(edit) })) as PictureChanged);
+}
+
+/**
+ * PUT /api/icons/replace-picture/{ref} or /api/backgrounds/replace-picture/{ref}: Replace picture on one of yours' Edit…
+ * (Task 5.A8b, owner 2026-12-22: "replace picture"). The new file meets an upload's checks (refused before it is sent
+ * when over the limit, in the upload's words); `edit` is the name and category the same Edit… saves, in the same change.
+ */
+export async function replacePicture(kind: PictureKind, ref: string, file: File, edit?: EntryEdit): Promise<PictureReplaced> {
+  const refusal = await checkUploadSize(kind, file);
+  if (refusal) throw new Error(refusal);
+  const formData = new FormData();
+  if (edit) {
+    formData.append('name', edit.name);
+    formData.append('category', edit.category);
+    if (edit.categoryName) formData.append('categoryName', edit.categoryName);
+  }
+  formData.append('file', file);
+  const response = await sendUpload(`${API_BASE}${PICTURES[kind].list}/replace-picture/${encodeURIComponent(ref)}`, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: withCSRFHeader({}, 'PUT'),
+    body: formData
+  });
+  if (!response.ok) throw new Error(await uploadErrorMessage(response, "Couldn't replace the picture"));
+  return sayPictureWarning((await response.json()) as PictureReplaced);
 }
 
 /** A refused delete whose places couldn't be read: nothing was deleted. */

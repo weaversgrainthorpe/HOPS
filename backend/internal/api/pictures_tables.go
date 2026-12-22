@@ -122,7 +122,8 @@ func (r *Router) addPicture(w http.ResponseWriter, req *http.Request, k pictureR
 		pictureError(w, err, "add the "+k.what)
 		return
 	}
-	writeJSON(w, store.PictureAdded{Entry: added.Entry(), Reused: added.Reused, Notice: added.Notice, Warning: backupWarning(req)})
+	writeJSON(w, store.PictureAdded{Entry: added.Entry(), Reused: added.Reused, Notice: added.Notice, SameName: added.SameName,
+		Warning: backupWarning(req)})
 }
 
 // uploadName is an upload's name: the one typed, as it is (the door holds it to the one name rule and refuses it
@@ -457,5 +458,73 @@ func (r *Router) categoryEntry(k pictureRoutes, prefix string) http.HandlerFunc 
 		default:
 			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
+	}
+}
+
+// The Replace picture routes (Task 5.A8b, owner 2026-12-22: "replace picture"): PUT <prefix>{ref}, multipart as an
+// upload (file), with the name and category the same Edit… saves (name, category, categoryName), all in one change.
+const (
+	iconReplacePrefix       = "/api/icons/replace-picture/"
+	backgroundReplacePrefix = "/api/backgrounds/replace-picture/"
+)
+
+// picturesReplace is Replace picture on an icon's or background's Edit…: the new file meets every check an upload
+// meets (its kind and size, an SVG's checks, the upload limit), in the upload's own refusal words; then the entry gets
+// it, keeping its name, category and uses (with any name or category the same Edit… changed), all or nothing.
+func (r *Router) picturesReplace(k pictureRoutes, prefix string) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodPut {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		ref := strings.TrimPrefix(req.URL.Path, prefix)
+		id, mine := store.ParseYours(ref)
+		if ref == "" || strings.Contains(ref, "/") {
+			writeDevRefusal(w, "Not found", http.StatusNotFound)
+			return
+		}
+		if !mine {
+			writeJSONError(w, fmt.Sprintf("It is one of HOPS's built-in %ss, which can't be replaced. Upload your own %s instead.", k.what, k.what), http.StatusBadRequest)
+			return
+		}
+		file, header, ok := r.readLimitedUpload(w, req, k.upload)
+		if !ok {
+			return
+		}
+		data, err := io.ReadAll(file)
+		_ = file.Close() // read whole; a close error changes nothing
+		if err != nil {
+			writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusBadRequest)
+			return
+		}
+		if k.table == "icons" {
+			data, err = r.preparedIcon(data, pictureSubject)
+		} else {
+			_, err = checkBackgroundPicture(header.Header.Get("Content-Type"), data)
+			var mis *store.MislabelledPicture
+			if errors.As(err, &mis) {
+				err = errors.New(mis.UploadWords())
+			}
+		}
+		if err != nil {
+			writeJSONError(w, fmt.Sprintf("This %s can't be used: %s.", k.what, strings.TrimSuffix(err.Error(), ".")), http.StatusBadRequest)
+			return
+		}
+		var edit *store.EntryEdit
+		if c := req.FormValue("category"); c != "" {
+			edit = &store.EntryEdit{Name: req.FormValue("name"), Category: c, CategoryName: req.FormValue("categoryName")}
+		}
+		p := r.pictureStore()
+		var done *store.Replaced
+		if k.table == "icons" {
+			done, err = p.ReplaceIconPicture(req.Context(), r.storeDB, id, data, edit)
+		} else {
+			done, err = p.ReplaceBackgroundPicture(req.Context(), r.storeDB, id, data, edit)
+		}
+		if err != nil {
+			pictureError(w, err, "replace the "+k.what+"'s picture")
+			return
+		}
+		writeJSON(w, store.PictureReplaced{OK: true, Name: done.Name, Address: done.Address, Warning: backupWarning(req)})
 	}
 }

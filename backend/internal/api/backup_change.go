@@ -143,13 +143,18 @@ func (r *Router) pictureChange(req *http.Request, table, what, root string) stri
 		return "adding " + aOrAn(what) + " from an address"
 	}
 	ref, sub, _ := strings.Cut(strings.TrimPrefix(rest, "/"), "/")
+	if ref == "replace-picture" { // Replace picture: /api/icons/replace-picture/{ref}
+		ref, sub = sub, "picture"
+	}
 	name := aOrAn(what)
 	if n, ok := store.EntryNameOf(req.Context(), r.storeDB, table, ref); ok {
 		name = "the " + what + " " + quoteChangeName(n)
 	}
 	switch {
-	case sub == "picture":
+	case sub == "picture" && table == "icons":
 		return "replacing the picture of " + name
+	case sub == "picture": // a background is never a "picture" in its words (owner 2026-11-21)
+		return "replacing the file of " + name
 	case req.Method == http.MethodDelete:
 		return "deleting " + name
 	}
@@ -276,7 +281,9 @@ func cleanChangeName(s string) string {
 }
 
 // quoteChangeName is a name in double quotes, cut to backupChangeNameChars.
-func quoteChangeName(s string) string { return `"` + trunc(cleanChangeName(s), backupChangeNameChars) + `"` }
+func quoteChangeName(s string) string {
+	return `"` + trunc(cleanChangeName(s), backupChangeNameChars) + `"`
+}
 
 func aOrAn(what string) string {
 	if strings.ContainsRune("aeiou", rune(what[0])) {

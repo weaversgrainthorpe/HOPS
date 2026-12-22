@@ -51,6 +51,29 @@ func pictureUnknownKind(l pictureList) string {
 
 // alreadyThere tells the admin which entry HOPS used for a picture that was already there (owner:
 // "if at point of loading new logos we can identify an existing logo we should - and inform admin").
+// sameNameWords: a new entry called name, which same other entries of yours already have (Task 5.A8b, owner
+// 2026-12-22: "replace picture"): said, with how to give the one you had this picture instead.
+func sameNameWords(l pictureList, name string, same int) string {
+	what := singular(l)
+	had := fmt.Sprintf("You already had %s called %q", aOrAnWord(what), trunc(name))
+	if same > 1 {
+		had = fmt.Sprintf("You already had %s called %q", counted.Words(same, what, what+"s"), trunc(name))
+	}
+	word := "picture" // a background is never a "picture" in its words (owner 2026-11-21, Task 112)
+	if l.table == "backgrounds" {
+		word = "background"
+	}
+	return fmt.Sprintf("%s, so now %s have that name. To give the one you had this file instead: delete the new "+
+		"one, then click Edit… on the other and use Replace %s", had, counted.Text(same+1), word)
+}
+
+func aOrAnWord(what string) string {
+	if strings.ContainsRune("aeiou", rune(what[0])) {
+		return "an " + what
+	}
+	return "a " + what
+}
+
 func alreadyThere(l pictureList, name string) string {
 	return fmt.Sprintf("This picture is already in Settings › %s as %q; HOPS used that one", l.page, trunc(name))
 }

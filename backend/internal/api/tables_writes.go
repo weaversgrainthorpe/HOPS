@@ -53,6 +53,12 @@ func transferChange(method, path string) bool {
 // icon or background; and Add, Edit… and Delete of an icon or background category. Not the tile dialog's lookup
 // (/api/lookup): it changes no data.
 func picturesChange(method, path string) bool {
+	// Replace picture (Task 5.A8b): PUT /api/icons/replace-picture/{ref}, and a background's.
+	for _, prefix := range []string{iconReplacePrefix, backgroundReplacePrefix} {
+		if ref, ok := strings.CutPrefix(path, prefix); ok {
+			return method == http.MethodPut && ref != "" && !strings.Contains(ref, "/")
+		}
+	}
 	switch path {
 	case "/api/icons/upload", "/api/icons/found", "/api/icons/from-address", "/api/icon-categories",
 		"/api/backgrounds", "/api/backgrounds/from-address", "/api/backgrounds/categories":
@@ -63,14 +69,7 @@ func picturesChange(method, path string) bool {
 	}
 	for _, prefix := range []string{"/api/icons/", "/api/backgrounds/", "/api/icon-categories/", "/api/backgrounds/categories/"} {
 		ref, ok := strings.CutPrefix(path, prefix)
-		if !ok || ref == "" {
-			continue
-		}
-		// An icon's Replace picture (Task 5.A8b, owner 2026-12-22: "replace picture"): PUT /api/icons/{ref}/picture.
-		if r, isPicture := strings.CutSuffix(ref, "/picture"); isPicture && prefix == "/api/icons/" && method == http.MethodPut {
-			ref = r
-		}
-		if strings.Contains(ref, "/") {
+		if !ok || ref == "" || strings.Contains(ref, "/") {
 			continue
 		}
 		switch ref {

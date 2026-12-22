@@ -121,6 +121,9 @@ type Added struct {
 	// Notice says which entry HOPS used, for the admin (R2: an identical add is never silent); empty
 	// when the picture was new.
 	Notice string
+	// SameName: a new entry whose name another of yours in the list already has, said with how to give that one this
+	// picture instead (Task 5.A8b, owner 2026-12-22); empty otherwise.
+	SameName string
 }
 
 // A pictureList is the icons list or the backgrounds list, as the door sees it.
@@ -400,7 +403,16 @@ ON CONFLICT (sha256) DO NOTHING`, sha, media, len(in.Bytes), now); err != nil {
 	if id, err = r.LastInsertId(); err != nil {
 		return nil, pend, failure(addFailed, "reading the new entry's number", err)
 	}
-	return &Added{ID: id, Ref: YoursRef(id), Name: name, Address: picturesAddress(sha, media)}, pend, nil
+	var same int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM `+list.table+` WHERE id <> ? AND picture_sha256 IS NOT NULL
+  AND lower(name) = lower(?)`, id, name).Scan(&same); err != nil {
+		return nil, pend, failure(addFailed, "looking for another "+singular(list)+" with the same name", err)
+	}
+	a := &Added{ID: id, Ref: YoursRef(id), Name: name, Address: picturesAddress(sha, media)}
+	if same > 0 {
+		a.SameName = sameNameWords(list, name, same)
+	}
+	return a, pend, nil
 }
 
 // The files the door is working on. inFlight: a file here may have a row that isn't committed yet, so

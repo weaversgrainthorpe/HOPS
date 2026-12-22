@@ -35,8 +35,10 @@ export function setNameOf(row: Pick<PictureRow, 'builtIn' | 'source'>, sources: 
  * What an add says (an upload, From address): the one HOPS used when the picture was already there (the server's
  * notice names it), else `added`. The one wording of "already there" (R3.4 review B8).
  */
-export function addedText(a: Pick<PictureAdded, 'reused' | 'notice' | 'entry'>, added = `Added as "${a.entry.name ?? ''}"`): string {
-	return a.reused ? (a.notice ?? `Already one of yours, as "${a.entry.name ?? ''}"`) : added;
+export function addedText(a: Pick<PictureAdded, 'reused' | 'notice' | 'entry' | 'sameName'>, added = `Added as "${a.entry.name ?? ''}"`): string {
+	if (a.reused) return a.notice ?? `Already one of yours, as "${a.entry.name ?? ''}"`;
+	// Another of yours already had that name: said, with how to replace that one's picture instead (Task 5.A8b).
+	return a.sameName ? `${added}. ${a.sameName}.` : added;
 }
 
 /** Said on a row whose picture can't be shown: one of yours whose file has gone, a built-in this HOPS doesn't have. */

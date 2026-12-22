@@ -25,6 +25,7 @@
     getPictureUsage,
     uploadPicture,
     editPicture,
+    replacePicture,
     deletePicture,
     PictureInUseError,
     type PictureKind
@@ -478,13 +479,16 @@
 
   // ── Edit… ──
   let editing = $state<PictureRow | null>(null);
-  async function saveEdit(row: PictureRow, changes: { name?: string; category?: string }) {
+  async function saveEdit(row: PictureRow, changes: { name?: string; category?: string; file?: File }) {
     const to = changes.category ?? row.category;
-    await editPicture(kind, row.entry.ref, {
+    const edit = {
       name: changes.name ?? row.name,
       category: to,
       categoryName: list?.categories.find((c) => c.ref === to)?.name ?? ''
-    });
+    };
+    // Replace picture: the new file with the name and category, in one change (all or nothing).
+    if (changes.file) await replacePicture(kind, row.entry.ref, changes.file, edit);
+    else await editPicture(kind, row.entry.ref, edit);
   }
 
   // ── Delete (yours): where it is used first ──
@@ -748,6 +752,7 @@
     facts={rowFacts(row, wordsOf(row))}
     manage={choosing ? (isIcon ? 'icons' : 'backgrounds') : undefined}
     save={(changes) => saveEdit(row, changes)}
+    replace={row.builtIn ? undefined : { accept: isIcon ? ICON_UPLOAD_TYPES : BACKGROUND_UPLOAD_TYPES, problem: (f) => (isIcon ? uploadTypeProblem(f) : backgroundTypeProblem(f)) }}
     onsaved={async () => {
       await reload();
       await reveal(row.entry.ref, rows.find((r) => r.entry.ref === row.entry.ref)?.name ?? row.name);

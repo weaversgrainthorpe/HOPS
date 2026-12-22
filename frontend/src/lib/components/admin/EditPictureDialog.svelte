@@ -8,7 +8,10 @@
    *   - the picture large (the caller's `preview` snippet) with a facts line under it;
    *   - Name and Category, checked as the server checks them (`nameProblem`);
    *   - nothing changed: it closes without saving;
-   *   - a failed save stays open and says `Couldn't save "Name": …`.
+   *   - a failed save stays open and says `Couldn't save "Name": …`;
+   *   - one of yours has Replace picture (Task 5.A8b, owner 2026-12-22: "replace picture"): the file chosen is checked
+   *     as an upload is, shown in place of the picture, and given to the icon or background only by Save (Cancel
+   *     throws it away, tenet 5), with the name and category in the same change.
    */
   import type { Snippet } from 'svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
@@ -18,6 +21,7 @@
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
   import { editTitle } from '$lib/utils/editTitle';
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
 
   type Category = { id: string; name: string };
 
@@ -41,7 +45,9 @@
     /** Saves the changes (only what changed); a failure throws. */
     /** Opened away from the Settings page that manages these: the link to it, under the Category drop-down. */
     manage?: ManagePlace;
-    save: (changes: { name?: string; category?: string }) => Promise<void>;
+    save: (changes: { name?: string; category?: string; file?: File }) => Promise<void>;
+    /** One of yours: Replace picture, with the kinds an upload takes and its check of a chosen file ('' when fine). */
+    replace?: { accept: readonly string[]; problem: (file: File) => string | null };
     /** After a save (the dialog has closed). */
     onsaved?: () => void | Promise<void>;
     onclose: () => void;
@@ -49,8 +55,36 @@
   }
 
   let {
-    id, noun, name, category, startCategory, categoryNote = '', categories, firstIds, preview, facts, manage, save, onsaved, onclose, zIndex
+    id, noun, name, category, startCategory, categoryNote = '', categories, firstIds, preview, facts, manage, save, replace, onsaved, onclose, zIndex
   }: Props = $props();
+
+  // Replace picture: the file chosen, and its picture to show (a data: address: the page may show no other kind). A
+  // background is never a "picture" in its words (owner, 2026-11-21, Task 112): its button is Replace background.
+  const replaceWord = $derived(noun === 'icon' ? 'picture' : 'background');
+  let newPicture = $state<File | null>(null);
+  let newPreview = $state('');
+  let pictureError = $state('');
+
+  function choosePicture(file: File | undefined) {
+    if (!file || !replace) return;
+    const problem = replace.problem(file);
+    if (problem) {
+      pictureError = problem;
+      return;
+    }
+    pictureError = '';
+    newPicture = file;
+    newPreview = '';
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (newPicture === file && typeof reader.result === 'string') newPreview = reader.result;
+    };
+    reader.onerror = () => {
+      // The picture can't be shown here, but the file is still sent as chosen: the server checks it.
+      if (newPicture === file) newPreview = '';
+    };
+    reader.readAsDataURL(file);
+  }
 
   // The fields start from the stored values (the dialog is opened anew for each picture).
   // svelte-ignore state_referenced_locally
@@ -71,9 +105,10 @@
       error = problem;
       return;
     }
-    const changes: { name?: string; category?: string } = {};
+    const changes: { name?: string; category?: string; file?: File } = {};
     if (editName.trim() !== name) changes.name = editName.trim();
     if (editCategory !== category) changes.category = editCategory;
+    if (newPicture) changes.file = newPicture;
     if (Object.keys(changes).length === 0) {
       onclose();
       return;
@@ -111,8 +146,25 @@
 
 <Modal {id} title={heading.title} titleName={heading.titleName} titleIcon="mdi:pencil" onClose={onclose} size="small" {zIndex}>
   <form id={formId} class="dialog-form" onsubmit={(e) => { e.preventDefault(); void submit(); }}>
-    <div class="edit-preview" data-testid="edit-preview">{@render preview()}</div>
-    <p class="muted small preview-facts" data-testid="edit-facts">{facts}</p>
+    <div class="edit-preview" data-testid="edit-preview">
+      {#if newPicture && newPreview}
+        <img class="new-picture" src={newPreview} alt={`The new ${replaceWord} for ${name}`} />
+      {:else}
+        {@render preview()}
+      {/if}
+    </div>
+    {#if newPicture}
+      <p class="muted small preview-facts" data-testid="edit-facts">New {replaceWord}: {newPicture.name}. Click Save to show it wherever this {noun} is used; Cancel keeps the old one.</p>
+    {:else}
+      <p class="muted small preview-facts" data-testid="edit-facts">{facts}</p>
+    {/if}
+    {#if replace}
+      <div class="replace-row">
+        <UploadButton what="" label={`Replace ${replaceWord}`} multiple={false} variant="secondary" inputLabel={`Choose a new ${replaceWord} for ${name}`}
+          accept={replace.accept} onfiles={(f) => choosePicture(f[0])} testid="replace-picture-input" />
+      </div>
+      {#if pictureError}<p class="field-error" role="alert">{pictureError}</p>{/if}
+    {/if}
     <label class="field">
       <span>Name</span>
       <input type="text" bind:value={editName} maxlength={MAX_NAME_CHARS} autocomplete="off" />
@@ -161,5 +213,15 @@
 
   .preview-facts {
     text-align: center;
+  }
+
+  .replace-row {
+    align-self: center;
+  }
+
+  .new-picture {
+    max-width: 100%;
+    max-height: 320px;
+    object-fit: contain;
   }
 </style>
