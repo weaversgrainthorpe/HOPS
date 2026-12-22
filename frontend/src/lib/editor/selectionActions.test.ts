@@ -10,7 +10,7 @@ import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
 import { get } from 'svelte/store';
 import {
   describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors, selectAllIn,
-  setSizeForSelection, setStatusChecksForSelection, sizeAll, statusAll
+  setSizeForSelection, setStatusChecksForSelection, sizeAll, statusAll, selectionActions
 } from './selectionActions';
 import { apply, holdBusy, redo, session, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
@@ -634,6 +634,13 @@ describe('Status checks for the selection', () => {
     const ok = t.list.find((x) => x.type === 'success');
     expect(ok?.message).toBe('Status checks on for 5 tiles; skipped 3 tiles without a link.');
     expect(ok?.action?.label).toBe('Undo');
+  });
+
+  // Task 5.B1b, U5: the menu and the bar don't offer what the ticked tiles can't have.
+  it('Status checks is offered only when a tile with a link is among them, or inside a folder among them', () => {
+    const offered = (ids: string[]) => selectionActions({ ids, anchor: null, clipboard: null }).some((a) => a.id === 'status');
+    for (const ids of [['t4'], ['t3'], ['t5'], ['E'], ['t3', 't4', 'E']]) expect(offered(ids), ids.join()).toBe(false);
+    for (const ids of [['t2'], ['F'], ['t4', 't2']]) expect(offered(ids), ids.join()).toBe(true);
   });
 
   it('all skipped → refused, no undo step', async () => {

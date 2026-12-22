@@ -956,18 +956,7 @@ export function selectionActions(ctx: SelectionContext): SelectionAction[] {
       choices: ITEM_SIZES.map((sz) => ({ label: SIZE_LABELS[sz], run: () => setSizeForSelection(ids, sz) }))
     },
     ...fitAction(ids),
-    {
-      id: 'status', label: 'Status checks', icon: 'mdi:heart-pulse', changes: true, disabledReason: null,
-      hint: 'Turn status checks on or off for every tile with a link',
-      choices: [
-        { label: 'On', run: () => setStatusChecksForSelection(ids, true) },
-        { label: 'Off', run: () => setStatusChecksForSelection(ids, false) }
-      ],
-      onOpen: () => {
-        const d = currentDraft();
-        if (d) freshStatusBaseFor(d.id);
-      }
-    },
+    ...statusAction(ids),
     {
       id: 'delete', label: deleteLabel(ids), icon: 'mdi:trash-can', danger: true, keys: 'Delete', changes: true,
       disabledReason: null, hint: 'Delete (you can undo this until you leave edit mode)', run: () => deleteSelection(ids)
@@ -989,6 +978,28 @@ function fitAction(ids: string[]): SelectionAction[] {
     disabledReason: fitReason(d, folders, get(canvasStacked)),
     hint: folders.length === 1 ? 'Make this open folder the smallest size that shows everything in it' : 'Make each open folder the smallest size that shows everything in it',
     run: () => fitToContents(folders)
+  }];
+}
+
+/**
+ * Status checks, when a tile with a link is among `ids` or inside a folder among them. An action that can never apply
+ * isn't shown (TAB_ACTION_IDS' rule): an SSH script tile, a note and a tile with no link have no status check
+ * (Task 5.B1b, U5).
+ */
+function statusAction(ids: string[]): SelectionAction[] {
+  const d = currentDraft();
+  if (d && statusAll(d, selectionTargets(d, ids), false).set === 0) return [];
+  return [{
+    id: 'status', label: 'Status checks', icon: 'mdi:heart-pulse', changes: true, disabledReason: null,
+    hint: 'Turn status checks on or off for every tile with a link',
+    choices: [
+      { label: 'On', run: () => setStatusChecksForSelection(ids, true) },
+      { label: 'Off', run: () => setStatusChecksForSelection(ids, false) }
+    ],
+    onOpen: () => {
+      const draft = currentDraft();
+      if (draft) freshStatusBaseFor(draft.id);
+    }
   }];
 }
 
