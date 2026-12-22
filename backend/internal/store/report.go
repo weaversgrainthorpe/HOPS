@@ -66,9 +66,16 @@ func isReport(kind string) bool { return kind == upgradeNoticeKind || kind == Re
 
 // ReportWords is a report's one line (the brief's example: "HOPS upgraded your data to 3.2.0 (7 Dec 2026, 17:53): 3
 // things to look at."): what happened, when (the moment's mark, MomentMark), and how many lines are to look at, or
-// that there is nothing to do (never an empty count).
-func ReportWords(kind, subject, when string, lookAt int) string {
+// that there is nothing to do (never an empty count). A restore names the backup that came back by when it was made
+// (backupWhen, BackupMomentMark, as Settings › Backups names it) and, for one made before a change, that change, as the
+// list labels it (subject: "Before saving "My Lab""; Task 5.A8c, U3), then when it did: "HOPS restored the backup from
+// 22 Dec 2026, 03:46:33 (Before saving "My Lab") on 22 Dec 2026, 03:47: nothing for you to do". A backup whose time
+// isn't known: "HOPS restored a backup (22 Dec 2026, 03:47): …", as before.
+func ReportWords(kind, subject, when, backupWhen string, lookAt int) string {
 	w := "HOPS restored a backup" + inBrackets(when)
+	if kind == RestoreReportKind && backupWhen != "" {
+		w = "HOPS restored the backup from " + backupWhen + inBrackets(prefixed("Before ", subject)) + prefixed(" on ", when)
+	}
 	if kind == upgradeNoticeKind {
 		w = "HOPS upgraded your data" + prefixed(" to ", subject) + inBrackets(when)
 	}
@@ -239,7 +246,7 @@ func setReportFact(ctx context.Context, q querier, id int64, kind, subject strin
 // the listing in the upgrade's words (R29-1, R29-2), and unchecked, the pictures it couldn't look for. A converted
 // backup's "Some pictures couldn't be kept" goes: the conversion's own lines name each picture and place (R29-10).
 // Raised at the restore's mark, so a second carry finds the same report.
-func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked []NoticeItem) error {
+func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked []NoticeItem, backupAt int64) error {
 	at, _, err := DoneOnce(ctx, q, onceRestoreNotYetLogged)
 	if err != nil {
 		return err
@@ -311,7 +318,46 @@ func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked
 			return err
 		}
 	}
+	if err := nameRestoredBackup(ctx, q, id, backupAt); err != nil {
+		return err
+	}
 	return foldIntoReport(ctx, q, id, `raised_at >= ?`, at)
+}
+
+// nameRestoredBackup gives restore report id the backup that came back (Task 5.A8c, U3): when it was made (about_at;
+// 0, not known: none) and, for one made before a change, the change its row on Settings › Backups names (subject). The
+// list is the restored data's, carried from the live one, so the row is there; with no row, or two made at that
+// moment, only the time is said.
+func nameRestoredBackup(ctx context.Context, q querier, id, backupAt int64) error {
+	label := ""
+	if backupAt != 0 {
+		rows, err := q.QueryContext(ctx, `SELECT ifnull(before_change, '') FROM backups
+WHERE made_at = ? AND made_at_unknown = 0 AND reason = 'before-save'`, backupAt)
+		if err != nil {
+			return failure(carryFailed, "reading which backup the restore brought back", err)
+		}
+		n := 0
+		for rows.Next() {
+			n++
+			if err := rows.Scan(&label); err != nil {
+				_ = rows.Close()
+				return failure(carryFailed, "reading which backup the restore brought back", err)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return failure(carryFailed, "reading which backup the restore brought back", err)
+		}
+		_ = rows.Close()
+		if n != 1 {
+			label = ""
+		}
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE notices SET about_at = ?, subject = ? WHERE id = ?`, nullMoment(backupAt), nullText(label),
+		id); err != nil {
+		return failure(carryFailed, "naming the backup in the restore's report", err)
+	}
+	return nil
 }
 
 // deletedAny: the delete r removed a row.

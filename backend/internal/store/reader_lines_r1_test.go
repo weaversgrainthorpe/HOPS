@@ -360,7 +360,7 @@ func TestReaderLineIconNotKeptPointsAtItsUses(t *testing.T) {
 
 // L18: an upgrade with nothing to look at still says how much it matters (round 29: its report's lead).
 func TestReaderLeadWithNoLines(t *testing.T) {
-	if got := ReportWords(upgradeNoticeKind, "3.2.0", MomentMark, 0); got != "HOPS upgraded your data to 3.2.0 ({when}): nothing for you to do" {
+	if got := ReportWords(upgradeNoticeKind, "3.2.0", MomentMark, "", 0); got != "HOPS upgraded your data to 3.2.0 ({when}): nothing for you to do" {
 		t.Fatalf("%q", got)
 	}
 }

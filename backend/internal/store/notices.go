@@ -244,7 +244,9 @@ var noticeKinds = map[string]NoticeKind{
 }
 
 // reportNoticeWords is a report's one line, from how many of its lines are to look at (readyReport).
-func reportNoticeWords(n ShownNotice) string { return ReportWords(n.Kind, n.Subject, n.When, n.LookAt) }
+func reportNoticeWords(n ShownNotice) string {
+	return ReportWords(n.Kind, n.Subject, n.When, n.BackupWhen, n.LookAt)
+}
 
 // The reports' items are worded by the folded notices' own kinds (reportItemWords), so they are set here, after
 // noticeKinds is made (a reference inside its own literal would be an initialisation cycle).

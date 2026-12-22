@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -92,6 +93,45 @@ func TestARestoreWithNothingToSayStillHasItsReport(t *testing.T) {
 	}
 }
 
+// Task 5.A8c (U3): the restore's report names the backup that came back, by when it was made (as Settings › Backups
+// names it, with its seconds) and the change it was made before, never only the moment of the restore.
+func TestARestoresReportNamesTheBackupThatCameBack(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		madeAt int64
+		want   string
+	}{
+		{"before a save", 200, `HOPS restored the backup from ` + BackupMomentMark + ` (Before saving "Home") on ` + MomentMark + `: `},
+		{"no label", 100, `HOPS restored the backup from ` + BackupMomentMark + ` on ` + MomentMark + `: `},
+		{"time not known", 0, `HOPS restored a backup (` + MomentMark + `): `},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newCarryFiles(t)
+			if c.madeAt != 0 {
+				live := openFile(t, f.live, "")
+				mustExec(t, live, `INSERT INTO once_done (name, done_at) VALUES ('`+onceRestoreStaged+`', `+strconv.FormatInt(c.madeAt, 10)+`)`)
+				closeDB(t, live)
+			}
+			mustCarry(t, f)
+			db := openFile(t, f.staged, "")
+			ns, err := ListNotices(context.Background(), db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, n := reportOf(t, ns, RestoreReportKind)
+			if n != 1 {
+				t.Fatalf("%d restore reports, want 1", n)
+			}
+			if !strings.HasPrefix(r.Words, c.want) {
+				t.Errorf("words %q, want them to start %q", r.Words, c.want)
+			}
+			if c.madeAt != 0 && r.AboutAt != c.madeAt {
+				t.Errorf("about %d, want the backup's made-at %d", r.AboutAt, c.madeAt)
+			}
+		})
+	}
+}
+
 // The upgrade's words (the brief's example): "HOPS upgraded your data to 3.2.0 (7 Dec 2026, 17:53): 3 things to look
 // at."; and nothing to look at is said, never an empty count.
 func TestTheReportsLeadSaysHowManyThingsToLookAt(t *testing.T) {
@@ -106,7 +146,11 @@ func TestTheReportsLeadSaysHowManyThingsToLookAt(t *testing.T) {
 		{RestoreReportKind, "", 2, "HOPS restored a backup ({when}): 2 things to look at"},
 		{RestoreReportKind, "", 0, "HOPS restored a backup ({when}): nothing for you to do"},
 	} {
-		if got := ReportWords(c.kind, c.subject, MomentMark, c.lookAt); got != c.want {
+		if got := ReportWords(RestoreReportKind, `saving "Home"`, MomentMark, BackupMomentMark, 0); got !=
+			`HOPS restored the backup from {backup made} (Before saving "Home") on {when}: nothing for you to do` {
+			t.Errorf("a restore naming its backup: %q", got)
+		}
+		if got := ReportWords(c.kind, c.subject, MomentMark, "", c.lookAt); got != c.want {
 			t.Errorf("%s %d: %q, want %q", c.kind, c.lookAt, got, c.want)
 		}
 	}

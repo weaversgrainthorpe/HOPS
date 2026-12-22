@@ -432,7 +432,7 @@ func TestTheStartCheckOfARestoreIsALineOfItsReport(t *testing.T) {
 	if n := noticeStarting(ns, "HOPS found "); n != nil {
 		t.Fatalf("a notice of its own beside the restore's report: %v", n)
 	}
-	report := noticeStarting(ns, "HOPS restored a backup")
+	report := noticeStarting(ns, "HOPS restored the backup from ")
 	if report == nil {
 		t.Fatalf("no restore report: %v", ns)
 	}

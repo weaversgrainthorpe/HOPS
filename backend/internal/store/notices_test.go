@@ -397,7 +397,7 @@ func TestTheReportSaysHowManyThingsToLookAt(t *testing.T) {
 		{RestoreReportKind, "", 5, "HOPS restored a backup: 5 things to look at"},
 		{RestoreReportKind, "", 0, "HOPS restored a backup: nothing for you to do"},
 	} {
-		if w := ReportWords(tc.kind, tc.subject, "", tc.lookAt); w != tc.want {
+		if w := ReportWords(tc.kind, tc.subject, "", "", tc.lookAt); w != tc.want {
 			t.Errorf("%q, want %q", w, tc.want)
 		}
 	}

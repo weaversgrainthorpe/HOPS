@@ -167,7 +167,7 @@ func (r *Router) wireStored(n store.ShownNotice, now time.Time) notice {
 				n.LookAt++
 			}
 			w.Lines = append(w.Lines[:at], append([]noticeLine{line}, w.Lines[at:]...)...)
-			w.Text = sentence(store.ReportWords(n.Kind, n.Subject, n.When, n.LookAt))
+			w.Text = sentence(store.ReportWords(n.Kind, n.Subject, n.When, n.BackupWhen, n.LookAt))
 		}
 	}
 	return w

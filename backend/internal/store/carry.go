@@ -235,7 +235,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		return nil, errCarryCrash
 	}
 	// The restore's one report (round 29): what it did, in one notice.
-	if err := writeRestoreReport(ctx, tx, made, unchecked); err != nil {
+	if err := writeRestoreReport(ctx, tx, made, unchecked, StagedBackupMadeAt(ctx, livePath)); err != nil {
 		return nil, err
 	}
 	if crashedAt("report") {

@@ -142,7 +142,7 @@ func TestReaderLead(t *testing.T) {
 		{0, "HOPS upgraded your data to 3.2.0 ({when}): nothing for you to do"},
 		{1234, "HOPS upgraded your data to 3.2.0 ({when}): 1,234 things to look at"},
 	} {
-		if got := ReportWords(upgradeNoticeKind, "3.2.0", MomentMark, tc.lookAt); got != tc.want {
+		if got := ReportWords(upgradeNoticeKind, "3.2.0", MomentMark, "", tc.lookAt); got != tc.want {
 			t.Errorf("got  %q\nwant %q", got, tc.want)
 		}
 	}

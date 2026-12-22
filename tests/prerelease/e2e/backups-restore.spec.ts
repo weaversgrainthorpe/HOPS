@@ -267,12 +267,15 @@ c.close()
 			// list names the folder made bigger and what it moved down; that today's backgrounds list is kept is a line
 			// of the same report, not a notice of its own.
 			await openBackups();
-			const report = page.locator('.server-notice').filter({ hasText: /HOPS restored a backup \(\d{1,2} \w{3} \d{4}, \d{2}:\d{2}\): / });
+			// Task 5.A8c (U3): it names the backup that came back by when it was made (seconds, as Settings › Backups does),
+			// then when it was restored; a backup whose time isn't known: "HOPS restored a backup (when)".
+			const report = page.locator('.server-notice').filter({ hasText:
+				/HOPS restored (the backup from \d{1,2} \w{3} \d{4}, \d{2}:\d{2}:\d{2}( \(Before [^)]*\))? on|a backup \() ?\d{1,2} \w{3} \d{4}, \d{2}:\d{2}\)?: / });
 			await expect(report).toHaveCount(1);
 			await expect(report).toContainText(/The same report is in the file "hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt", in the reports folder of HOPS's data folder \(About HOPS, ⓘ in the top bar, shows where\)\./);
 			await expect(page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' })).toHaveCount(0);
 			await expect(page.locator('.server-notice').filter({ hasText: 'was made before backups held the backgrounds list' })
-				.filter({ hasNotText: 'HOPS restored a backup' })).toHaveCount(0);
+				.filter({ hasNotText: 'HOPS restored ' })).toHaveCount(0);
 			await report.getByText('Show the report', { exact: true }).click();
 			const grown = report.locator('details.list li').filter({ hasText: '"Tight"' }).filter({ hasText: 'so it is now bigger' });
 			await expect(grown).toHaveCount(1);
@@ -285,8 +288,8 @@ c.close()
 			expect(download.suggestedFilename()).toMatch(/^hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/);
 			const text = fs.readFileSync(await download.path(), 'utf8');
 			// Round 30 (R29-3): the file says its moment exactly as the notice does (to the minute, no zone name).
-			const shown = (await report.textContent())!.match(/HOPS restored a backup \(([^)]+)\)/)![1];
-			expect(text.startsWith(`HOPS restored a backup (${shown}): `), `the file's lead says "${shown}"`).toBe(true);
+			const shown = (await report.textContent())!.match(/(HOPS restored .*?): (nothing|\d+ things?) /)![1];
+			expect(text.startsWith(`${shown}: `), `the file's lead says "${shown}"`).toBe(true);
 			expect(text).toContain('\nNothing to do\n');
 
 			// Today's backups and their pins stay listed, and the safety backup of how things were is pinned.
