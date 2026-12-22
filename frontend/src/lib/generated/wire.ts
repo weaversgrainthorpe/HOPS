@@ -509,6 +509,7 @@ export interface BackupRow {
   madeAtUnknown?: boolean;
   reason: BackupReason;
   upgradeTo?: string;
+  beforeChange?: string;
   pinned: boolean;
   damaged?: boolean;
   unchecked?: boolean;
@@ -603,6 +604,7 @@ export interface BackupDeletion {
   why: string;
   reason: BackupReason;
   upgradeTo?: string;
+  beforeChange?: string;
   createdAt: string;
   madeAtUnknown?: boolean;
   size: number;
@@ -632,6 +634,7 @@ export interface BackupNotDeleted {
   madeAtUnknown?: boolean;
   reason: BackupReason;
   upgradeTo?: string;
+  beforeChange?: string;
   why: string;
 }
 
@@ -648,6 +651,7 @@ export interface BackupNamed {
   madeAtUnknown?: boolean;
   reason: BackupReason;
   upgradeTo?: string;
+  beforeChange?: string;
 }
 
 /** Go: store.LeftoversDeleted */

@@ -134,7 +134,7 @@ func (s *BackupService) countFilesToDelete(ctx context.Context, files *dbcheck.B
 // what made it (its stored reason, and the version an upgrade backup was made for), and why. The page words it with
 // its one date formatter and the backups list's own words for what made it.
 func uncheckedBackup(b *Backup, why string) dbcheck.UncheckedBackup {
-	u := dbcheck.UncheckedBackup{Kind: b.Reason, UpgradeTo: b.UpgradeTo, Why: why}
+	u := dbcheck.UncheckedBackup{Kind: b.Reason, UpgradeTo: b.UpgradeTo, BeforeChange: b.BeforeChange, Why: why}
 	if !b.MadeAtUnknown && b.MadeAt > 0 {
 		u.CreatedAt = hopstime.Stamp(time.UnixMilli(b.MadeAt))
 	}

@@ -177,6 +177,8 @@ type UncheckedBackup struct {
 	Kind string `json:"kind,omitempty"`
 	// UpgradeTo is the version an upgrade backup was made for (the new tables; "" otherwise).
 	UpgradeTo string `json:"upgradeTo,omitempty"`
+	// BeforeChange is the change an automatic backup came before, in plain words ("" when not known).
+	BeforeChange string `json:"beforeChange,omitempty"`
 	// Rest: the check was stopped, and this stands for the backups not reached.
 	Rest bool `json:"rest,omitempty"`
 	// Why it couldn't be checked, in plain words.

@@ -74,7 +74,7 @@ func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx co
 	}
 	warning := ""
 	unchanged := false
-	made, err := r.backups.MakeBeforeChange(req.Context())
+	made, err := r.backups.MakeBeforeChange(req.Context(), r.backupChange(req))
 	if err != nil {
 		var damaged *store.DatabaseDamaged
 		var busy *store.BackupBusy
@@ -133,7 +133,7 @@ func storePlain(err error) string {
 
 func backupRow(b store.ListedBackup) store.BackupRow {
 	row := store.BackupRow{Name: b.FileName, Size: b.Bytes, CreatedAt: hopstime.MillisText(b.MadeAt), Reason: b.Reason,
-		UpgradeTo: b.UpgradeTo, MadeAtUnknown: b.MadeAtUnknown, Pinned: b.Pinned, Damaged: b.DamagedAt != 0,
+		UpgradeTo: b.UpgradeTo, BeforeChange: b.BeforeChange, MadeAtUnknown: b.MadeAtUnknown, Pinned: b.Pinned, Damaged: b.DamagedAt != 0,
 		Unchecked: b.MadeWithoutCheck, FileMissing: b.FileMissing}
 	if b.AddedAt != 0 {
 		row.AddedAt = hopstime.MillisText(b.AddedAt)
@@ -859,13 +859,13 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 // backupNamed is backup b as the page names it: by its time and what made it.
 func backupNamed(b store.Backup) store.BackupNamed {
 	return store.BackupNamed{CreatedAt: hopstime.MillisText(b.MadeAt), MadeAtUnknown: b.MadeAtUnknown, Reason: b.Reason,
-		UpgradeTo: b.UpgradeTo}
+		UpgradeTo: b.UpgradeTo, BeforeChange: b.BeforeChange}
 }
 
 // backupDeletion is backup b in the clean-up's plan, deleted for why.
 func backupDeletion(b store.Backup, why string) store.BackupDeletion {
 	return store.BackupDeletion{Name: b.FileName, Why: why, Reason: b.Reason, UpgradeTo: b.UpgradeTo,
-		CreatedAt: hopstime.MillisText(b.MadeAt), MadeAtUnknown: b.MadeAtUnknown, Size: b.Bytes}
+		BeforeChange: b.BeforeChange, CreatedAt: hopstime.MillisText(b.MadeAt), MadeAtUnknown: b.MadeAtUnknown, Size: b.Bytes}
 }
 
 // notDeleted is each backup a clean-up couldn't delete, as the page names it.
@@ -873,7 +873,7 @@ func notDeleted(failed []store.RotationFailure) []store.BackupNotDeleted {
 	out := make([]store.BackupNotDeleted, len(failed))
 	for i, f := range failed {
 		out[i] = store.BackupNotDeleted{CreatedAt: hopstime.MillisText(f.MadeAt), MadeAtUnknown: f.MadeAtUnknown, Reason: f.Reason,
-			UpgradeTo: f.UpgradeTo, Why: f.Why}
+			UpgradeTo: f.UpgradeTo, BeforeChange: f.BeforeChange, Why: f.Why}
 	}
 	return out
 }

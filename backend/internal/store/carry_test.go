@@ -55,8 +55,8 @@ INSERT INTO icons (id, picture_sha256, name, category_id, added_by, added_at) VA
 INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 10), ('d9', 'Live only', '/l', 1, 4);
 INSERT INTO backup_picture_sets (id) VALUES (7), (8);
 INSERT INTO backup_set_pictures (set_id, picture_sha256) VALUES (7, '`+sha2+`'), (8, '`+sha1+`');
-INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes, content_sha256, picture_set_id) VALUES
-  (1, 'hops-backup-live-1.db.gz', 100, 'startup', 1, 5, '1111111111111111111111111111111111111111111111111111111111111111', 7), (2, 'hops-backup-live-2.db.gz', 200, 'by-you', 0, 6, '2222222222222222222222222222222222222222222222222222222222222222', 8);
+INSERT INTO backups (id, file_name, made_at, reason, before_change, pinned, bytes, content_sha256, picture_set_id) VALUES
+  (1, 'hops-backup-live-1.db.gz', 100, 'startup', NULL, 1, 5, '1111111111111111111111111111111111111111111111111111111111111111', 7), (2, 'hops-backup-live-2.db.gz', 200, 'before-save', 'saving "Home"', 0, 6, '2222222222222222222222222222222222222222222222222222222222222222', 8);
 INSERT INTO backup_picture_names (backup_id, path, picture_sha256) VALUES (1, 'icons/router.png', '`+sha2+`');
 INSERT INTO db_health (id, last_full_check_at, last_full_check, damaged_at, damaged_found_by, damage_detail)
   VALUES (1, 50, 'damaged', 55, 'full-check', 'page 7');
@@ -203,7 +203,8 @@ func TestTheCarryKeepsTodaysFactsAndRollsTheDataBack(t *testing.T) {
 	}
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 
-	// Carried: the backups list, its pins, prints and pictures.
+	// Carried: the backups list, its pins, prints and pictures, and the change each came before (Task 5.A8b).
+	wantRows(t, db, `SELECT id, coalesce(before_change, '-') FROM backups ORDER BY id`, `1|-`, `2|saving "Home"`)
 	wantRows(t, db, `SELECT id, file_name, pinned, substr(content_sha256, 1, 4) FROM backups ORDER BY id`,
 		"1|hops-backup-live-1.db.gz|1|1111", "2|hops-backup-live-2.db.gz|0|2222")
 	wantRows(t, db, `SELECT b.id, b.picture_set_id, p.picture_sha256 FROM backups b JOIN backup_set_pictures p ON p.set_id = b.picture_set_id

@@ -73,9 +73,10 @@ type RotationFailure struct {
 	FileName string
 	// MadeAt, Reason and UpgradeTo: the backup, as a page names it ("the backup from <its time to the second> (<what
 	// made it>)"; owner 2026-12-05), never by its file name.
-	MadeAt    int64
-	Reason    string
-	UpgradeTo string
+	MadeAt       int64
+	Reason       string
+	UpgradeTo    string
+	BeforeChange string // the change it came before (Backup.BeforeChange)
 	// MadeAtUnknown: an added backup whose file didn't say when it was made; MadeAt is then when it was added.
 	MadeAtUnknown bool
 	Why           string // plain
@@ -689,7 +690,7 @@ func (s *BackupService) deletePlanned(ctx context.Context, plan []Backup, only [
 // rotationFailure is a backup the clean-up couldn't delete, and why.
 func rotationFailure(b Backup, why string, err error) RotationFailure {
 	return RotationFailure{FileName: b.FileName, MadeAt: b.MadeAt, Reason: b.Reason, UpgradeTo: b.UpgradeTo,
-		MadeAtUnknown: b.MadeAtUnknown, Why: why, Detail: err.Error()}
+		BeforeChange: b.BeforeChange, MadeAtUnknown: b.MadeAtUnknown, Why: why, Detail: err.Error()}
 }
 
 // removeBackupWhy is why a backup file couldn't be deleted, in plain words.

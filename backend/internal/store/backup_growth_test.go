@@ -50,7 +50,7 @@ func addIcons(t *testing.T, f *backupFixture, prefix string, n int) {
 func saveBackup(t *testing.T, f *backupFixture) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := f.s.MakeBeforeChange(ctx); err != nil {
+	if _, err := f.s.MakeBeforeChange(ctx, `saving "Test"`); err != nil {
 		t.Fatal(err)
 	}
 	f.s.ChangeDone(ctx)

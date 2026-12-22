@@ -36,9 +36,12 @@ type BackupRow struct {
 	// was for ("" when not known).
 	Reason    string `json:"reason" ts:"BackupReason"`
 	UpgradeTo string `json:"upgradeTo,omitempty"`
-	Pinned    bool   `json:"pinned"`
-	Damaged   bool   `json:"damaged,omitempty"`
-	Unchecked bool   `json:"unchecked,omitempty"`
+	// BeforeChange: the change an automatic backup came before, in plain words, shown after "Before " (saving
+	// "My Lab"); an added backup's is the one its file carried. "" when not known (made before 3.2).
+	BeforeChange string `json:"beforeChange,omitempty"`
+	Pinned       bool   `json:"pinned"`
+	Damaged      bool   `json:"damaged,omitempty"`
+	Unchecked    bool   `json:"unchecked,omitempty"`
 	// FileMissing: the backup's file is gone from the backups folder; it can only be deleted.
 	FileMissing bool `json:"fileMissing,omitempty"`
 }
@@ -135,6 +138,7 @@ type BackupNamed struct {
 	MadeAtUnknown bool   `json:"madeAtUnknown,omitempty"`
 	Reason        string `json:"reason" ts:"BackupReason"`
 	UpgradeTo     string `json:"upgradeTo,omitempty"`
+	BeforeChange  string `json:"beforeChange,omitempty"` // as BackupRow's
 }
 
 // BackupNotDeleted is a backup HOPS couldn't delete, with what the page names it by (its time, what made it), and
@@ -145,6 +149,7 @@ type BackupNotDeleted struct {
 	MadeAtUnknown bool   `json:"madeAtUnknown,omitempty"`
 	Reason        string `json:"reason" ts:"BackupReason"`
 	UpgradeTo     string `json:"upgradeTo,omitempty"`
+	BeforeChange  string `json:"beforeChange,omitempty"` // as BackupRow's
 	Why           string `json:"why"`
 }
 
@@ -199,10 +204,11 @@ type BackupPicturesPlan struct {
 type BackupDeletion struct {
 	Name string `json:"name"`
 	// Why: why the clean-up would delete it, in plain words.
-	Why       string `json:"why"`
-	Reason    string `json:"reason" ts:"BackupReason"`
-	UpgradeTo string `json:"upgradeTo,omitempty"`
-	CreatedAt string `json:"createdAt"`
+	Why          string `json:"why"`
+	Reason       string `json:"reason" ts:"BackupReason"`
+	UpgradeTo    string `json:"upgradeTo,omitempty"`
+	BeforeChange string `json:"beforeChange,omitempty"` // as BackupRow's
+	CreatedAt    string `json:"createdAt"`
 	// MadeAtUnknown: an added backup whose file didn't say when it was made: CreatedAt is when it was added.
 	MadeAtUnknown bool  `json:"madeAtUnknown,omitempty"`
 	Size          int64 `json:"size"`

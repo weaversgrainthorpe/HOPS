@@ -235,7 +235,7 @@ func TestGuardDataFolderFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GUARD COULDN'T CHECK: the dashboard can't be read: %v", err)
 	}
-	if _, err := backups.MakeBeforeChange(ctx); err != nil {
+	if _, err := backups.MakeBeforeChange(ctx, `saving "Test"`); err != nil {
 		t.Fatalf("GUARD COULDN'T CHECK: the backup before the save failed: %v", err)
 	}
 	tree.Dashboard.Name += " (saved)"

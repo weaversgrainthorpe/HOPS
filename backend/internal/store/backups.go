@@ -10,6 +10,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Facts about backups (design §2.8, §4.5; plan phase 1.6). Each backup file has one row in backups:
@@ -23,6 +25,16 @@ import (
 // Keep rule (owner: "Everything stored has a limit"): one row per backup file; the rotation
 // (PlanRotation) deletes the older unpinned ones; a picture set goes, with its rows, once no backup uses it
 // (dropUnusedPictureSets).
+
+// BackupChangeMaxChars is the most characters a backup's before_change holds (tables.go): the change's words name at
+// most a few things, each shortened (api's backupChangeName), so a label never reaches it unless a file was altered.
+const BackupChangeMaxChars = 300
+
+// usableBackupChange: s fits before_change (BackupChangeMaxChars at most, no control characters), as HOPS writes it.
+func usableBackupChange(s string) bool {
+	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= BackupChangeMaxChars &&
+		!strings.ContainsFunc(s, unicode.IsControl)
+}
 
 // ErrNoBackup: no backup has that id (it may have been deleted meanwhile).
 var ErrNoBackup = errors.New("that backup isn't there any more; reload the page")
@@ -52,6 +64,9 @@ type NewBackup struct {
 	AddedAt   int64  // an added backup only: when it was added; 0 otherwise
 	Reason    string // one of BackupReasons
 	UpgradeTo string // a before-upgrade backup only: the release it was for
+	// BeforeChange: a backup before a change (or one added from a file that carried it) only: the change it came
+	// before, in plain words ("saving \"My Lab\""); "" when not known.
+	BeforeChange string
 	// MadeWithoutCheck: the database couldn't be checked before this backup (the backup still went ahead).
 	MadeWithoutCheck bool
 	// MadeAtUnknown: an added backup whose file didn't say when it was made (MadeAt is then AddedAt).
@@ -69,6 +84,7 @@ type Backup struct {
 	AddedAt          int64 // 0: not added from a file
 	Reason           string
 	UpgradeTo        string
+	BeforeChange     string // the change an automatic backup came before ("" when not known): NewBackup.BeforeChange
 	Pinned           bool
 	MadeWithoutCheck bool
 	MadeAtUnknown    bool  // an added backup whose file didn't say when it was made: counted as the oldest
@@ -112,9 +128,9 @@ func recordBackupIn(ctx context.Context, q querier, b NewBackup, pictures []stri
 		if err != nil {
 			return failure(backupRecordFailed, "recording the pictures "+trunc(b.FileName)+" needs", err)
 		}
-		r, err := q.ExecContext(ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, pinned,
-  made_without_check, made_at_unknown, bytes, content_sha256, picture_set_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			b.FileName, b.MadeAt, nullMoment(b.AddedAt), b.Reason, nullText(b.UpgradeTo), boolInt(StartsPinned(b.Reason)),
+		r, err := q.ExecContext(ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, before_change, pinned,
+  made_without_check, made_at_unknown, bytes, content_sha256, picture_set_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			b.FileName, b.MadeAt, nullMoment(b.AddedAt), b.Reason, nullText(b.UpgradeTo), nullText(b.BeforeChange), boolInt(StartsPinned(b.Reason)),
 			boolInt(b.MadeWithoutCheck), boolInt(b.MadeAtUnknown), b.Bytes, b.ContentSHA256, set)
 		if err != nil {
 			return failure(backupRecordFailed, "adding the row of "+trunc(b.FileName), err)
@@ -149,7 +165,7 @@ func ListBackups(ctx context.Context, db *sql.DB) ([]Backup, error) {
 }
 
 func readBackups(ctx context.Context, q querier, where string, args ...any) ([]Backup, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, file_name, made_at, coalesce(added_at, 0), reason, coalesce(upgrade_to, ''),
+	rows, err := q.QueryContext(ctx, `SELECT id, file_name, made_at, coalesce(added_at, 0), reason, coalesce(upgrade_to, ''), coalesce(before_change, ''),
   pinned, made_without_check, made_at_unknown, coalesce(damaged_at, 0), coalesce(damage_detail, ''), bytes, content_sha256
   FROM backups `+where+`
   ORDER BY made_at_unknown, made_at DESC, file_name DESC`, args...)
@@ -161,7 +177,7 @@ func readBackups(ctx context.Context, q querier, where string, args ...any) ([]B
 	for rows.Next() {
 		var b Backup
 		var pinned, without, unknown int
-		if err := rows.Scan(&b.ID, &b.FileName, &b.MadeAt, &b.AddedAt, &b.Reason, &b.UpgradeTo, &pinned, &without, &unknown,
+		if err := rows.Scan(&b.ID, &b.FileName, &b.MadeAt, &b.AddedAt, &b.Reason, &b.UpgradeTo, &b.BeforeChange, &pinned, &without, &unknown,
 			&b.DamagedAt, &b.DamageDetail, &b.Bytes, &b.ContentSHA256); err != nil {
 			return nil, failure(backupReadFailed, "reading a backup's row", err)
 		}

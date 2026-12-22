@@ -468,6 +468,11 @@ func backupsTable() Table {
 		moment("added_at", "INTEGER"),         // a backup added from a file only
 		choice("reason", "TEXT NOT NULL", BackupReasons),
 		notEmpty("upgrade_to", "TEXT"), // the release a before-upgrade backup was for
+		// before_change: the change an automatic backup came before, in plain words and HOPS's on-screen names, as
+		// Settings › Backups shows it after "Before " (saving "My Lab"; deleting the icon "router"). Task 5.A8b, owner
+		// 2026-12-22: "yes to backup labels". Empty on a backup made before 3.2 (the upgrade's), which show as before.
+		// An added backup keeps the label its file carried.
+		length("before_change", "TEXT", 1, BackupChangeMaxChars),
 		yesNo("pinned", "INTEGER NOT NULL"),
 		yesNo("made_without_check", "INTEGER NOT NULL DEFAULT 0"),
 		// made_at_unknown: an added backup whose file didn't say when it was made; made_at is then when it was
@@ -487,6 +492,7 @@ func backupsTable() Table {
 		Indexes: []string{"CREATE INDEX backups_by_picture_set ON backups(picture_set_id)"},
 		Checks: []Check{
 			{"upgrade_to only on a before-upgrade backup", "upgrade_to IS NULL OR reason = 'before-upgrade'"},
+			{"before_change only on a backup before a change, or one added from a file", "before_change IS NULL OR reason IN ('before-save', 'added')"},
 			{"added_at set exactly for an added backup", "(reason = 'added') = (added_at IS NOT NULL)"},
 			{"made_at_unknown only on an added backup", "made_at_unknown = 0 OR reason = 'added'"},
 			{"damaged_at and damage_detail set together", "(damaged_at IS NULL) = (damage_detail IS NULL)"},

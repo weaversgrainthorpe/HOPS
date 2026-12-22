@@ -244,8 +244,12 @@ func (s *BackupService) Make(ctx context.Context, reason, upgradeTo string) (*Ma
 // MakeBeforeChange is the backup before a change to the tables. Its clean-up waits for the change: ChangeDone
 // runs it once the change went ahead; ChangeRefused deletes this backup again when the change was refused, so a
 // refused change leaves no backup and deletes no older one (tenet 9: the backups kept are the changes made).
-func (s *BackupService) MakeBeforeChange(ctx context.Context) (*Backup, error) {
-	b, err := s.make(ctx, backupBeforeSave, "")
+//
+// change is the change it comes before, in plain words and HOPS's on-screen names, as Settings › Backups shows it after
+// "Before " (saving "My Lab"): recorded with the backup (before_change), so a label that can't be written fails the
+// backup as any other row that can't be (owner 2026-12-22: "yes to backup labels").
+func (s *BackupService) MakeBeforeChange(ctx context.Context, change string) (*Backup, error) {
+	b, err := s.makeLabelled(ctx, backupBeforeSave, "", change)
 	s.noteMade(backupBeforeSave, err)
 	return b, err
 }
@@ -274,6 +278,11 @@ func (s *BackupService) ChangeRefused(ctx context.Context, b *Backup) {
 }
 
 func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Backup, error) {
+	return s.makeLabelled(ctx, reason, upgradeTo, "")
+}
+
+// makeLabelled is make, with the change a backup before a change came before (change; "" for every other backup).
+func (s *BackupService) makeLabelled(ctx context.Context, reason, upgradeTo, change string) (*Backup, error) {
 	if h := s.hook(); h.Create != nil {
 		if err := h.Create(reason); err != nil {
 			return nil, makeFailed("the test seam", err)
@@ -355,7 +364,7 @@ func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Ba
 	var id int64
 	if err == nil {
 		id, err = RecordBackup(ctx, s.db, NewBackup{FileName: name, MadeAt: madeAt, Reason: reason, UpgradeTo: upgradeTo,
-			MadeWithoutCheck: unchecked, Bytes: info.Size(), ContentSHA256: content}, pictures)
+			BeforeChange: change, MadeWithoutCheck: unchecked, Bytes: info.Size(), ContentSHA256: content}, pictures)
 	}
 	if err != nil {
 		// No file without its facts (design §4.5): the file goes, and the failure says so. If it can't be deleted

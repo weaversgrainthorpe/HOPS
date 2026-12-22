@@ -345,7 +345,7 @@
    */
   function backupLabel(b: BackupRow): string {
     const shared = (sameSecond.get(backupWhen(b)) ?? 0) > 1;
-    return `${backupFromWords(b, $dateStyle)}${shared ? ` (${backupKindWords(b.reason, b.upgradeTo)})` : ''}`;
+    return `${backupFromWords(b, $dateStyle)}${shared ? ` (${backupKindWords(b.reason, b.upgradeTo, b.beforeChange)})` : ''}`;
   }
 
   /** How many backups share each shown time (to the second), worked out once per list (review F12). */
@@ -1050,7 +1050,7 @@
           <p><strong>{dels.length === 1 ? 'This backup would be deleted' : `These ${countWords(dels.length, 'backup')} would be deleted`}, because {keepRule()}:</strong></p>
           <ul>
             {#each dels as d (d.name)}
-              <li><span class="backup-name">{#if d.madeAtUnknown}Added from a file on {backupWhen(d)} (HOPS couldn't tell when it was made){:else}{backupWhen(d)} · {backupKindWords(d.reason, d.upgradeTo)}{/if} · {sizeText(d.size)}</span></li>
+              <li><span class="backup-name">{#if d.madeAtUnknown}Added from a file on {backupWhen(d)} (HOPS couldn't tell when it was made){:else}{backupWhen(d)} · {backupKindWords(d.reason, d.upgradeTo, d.beforeChange)}{/if} · {sizeText(d.size)}</span></li>
             {/each}
           </ul>
           {#if picsError}
@@ -1127,7 +1127,7 @@
                 {#if backup.reason === BACKUP_FROM_FILE && backup.addedAt && !backup.madeAtUnknown}
                   Added from a file on {backupTime(backup.addedAt, $dateStyle)} (made at the time above) &middot; {sizeText(backup.size)}
                 {:else}
-                  {backupKindWords(backup.reason, backup.upgradeTo)} &middot; {sizeText(backup.size)}
+                  {backupKindWords(backup.reason, backup.upgradeTo, backup.beforeChange)} &middot; {sizeText(backup.size)}
                 {/if}
               </span>
               {#if backup.madeAtUnknown}

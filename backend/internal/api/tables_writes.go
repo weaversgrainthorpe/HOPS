@@ -63,7 +63,14 @@ func picturesChange(method, path string) bool {
 	}
 	for _, prefix := range []string{"/api/icons/", "/api/backgrounds/", "/api/icon-categories/", "/api/backgrounds/categories/"} {
 		ref, ok := strings.CutPrefix(path, prefix)
-		if !ok || ref == "" || strings.Contains(ref, "/") {
+		if !ok || ref == "" {
+			continue
+		}
+		// An icon's Replace picture (Task 5.A8b, owner 2026-12-22: "replace picture"): PUT /api/icons/{ref}/picture.
+		if r, isPicture := strings.CutSuffix(ref, "/picture"); isPicture && prefix == "/api/icons/" && method == http.MethodPut {
+			ref = r
+		}
+		if strings.Contains(ref, "/") {
 			continue
 		}
 		switch ref {

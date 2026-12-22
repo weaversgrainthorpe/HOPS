@@ -60,18 +60,20 @@ export function addedBackupMessage(fileName: string): string {
 /**
  * What made a backup, in plain words (Task 187, the owner-approved page): one for every reason HOPS stores and
  * sends (generated: $lib/generated/lists.ts BACKUP_REASONS), with the release a safety backup before an upgrade
- * was for when HOPS knows it, and "Other" for a reason this page doesn't know (never the raw word).
+ * was for when HOPS knows it, the change an automatic backup came before when it has one, and "Other" for a reason this page doesn't know (never the raw word).
  */
-export function backupKindWords(reason: BackupReason | undefined, upgradeTo?: string): string {
+export function backupKindWords(reason: BackupReason | undefined, upgradeTo?: string, beforeChange?: string): string {
 	switch (reason) {
 		case 'startup':
 			return 'When HOPS started';
 		case 'before-save':
-			return 'Before a change';
+			// The change it came before, in the server's words (Task 5.A8b, owner 2026-12-22: "yes to backup labels"):
+			// Before saving "My Lab". A backup the upgrade brought in from a released version has none.
+			return beforeChange ? `Before ${beforeChange}` : 'Before a change';
 		case 'by-you':
 			return 'You made it';
 		case 'added':
-			return 'Added from a file';
+			return beforeChange ? `Added from a file, made before ${beforeChange}` : 'Added from a file';
 		case 'before-restore':
 			return 'Before a restore';
 		case 'before-factory-reset':
@@ -89,7 +91,7 @@ export function backupKindWords(reason: BackupReason | undefined, upgradeTo?: st
  * folder". Never by its file name (owner, 2026-12-05).
  */
 export function notDeletedWords(list: BackupNotDeleted[], style?: DateStyle): string {
-	return list.map((b) => `${backupFromWords(b, style)}${b.madeAtUnknown ? '' : ` (${backupKindWords(b.reason, b.upgradeTo)})`}: ${b.why}`).join('; ');
+	return list.map((b) => `${backupFromWords(b, style)}${b.madeAtUnknown ? '' : ` (${backupKindWords(b.reason, b.upgradeTo, b.beforeChange)})`}: ${b.why}`).join('; ');
 }
 
 /**
@@ -107,7 +109,7 @@ export function backupFromWords(b: { createdAt: string; madeAtUnknown?: boolean 
  */
 export function alreadyHadWords(b: BackupNamed, style?: DateStyle): string {
 	if (b.madeAtUnknown) return `HOPS already has this backup: you added it on ${backupTime(b.createdAt, style)} (HOPS couldn't tell when it was made).`;
-	return `HOPS already has this backup: ${backupTime(b.createdAt, style)} (${backupKindWords(b.reason, b.upgradeTo)}).`;
+	return `HOPS already has this backup: ${backupTime(b.createdAt, style)} (${backupKindWords(b.reason, b.upgradeTo, b.beforeChange)}).`;
 }
 
 /** Add a backup from a file's refusal of a backup HOPS already has: its message is the whole sentence to show. */

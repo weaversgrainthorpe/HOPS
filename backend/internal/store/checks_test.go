@@ -46,7 +46,7 @@ var fixture = []string{
 	`INSERT INTO syslog_certificates VALUES (0, '-----BEGIN CERTIFICATE-----x')`,
 	`INSERT INTO backup_picture_sets VALUES (1)`,
 	`INSERT INTO backup_set_pictures VALUES (1, '` + shaA + `')`,
-	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, 0, NULL, NULL, 100, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', 1)`,
+	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', NULL, 1, 0, 0, NULL, NULL, 100, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', 1)`,
 	`INSERT INTO backup_picture_names VALUES (1, 'icons/a.png', '` + shaA + `')`,
 	`INSERT INTO db_health VALUES (1, 1, 'sound', NULL, NULL, NULL)`,
 	`INSERT INTO notices VALUES (1, 'backup-failed', 'hops-backup-x', 1, 1, 1, 'disk full')`,
@@ -261,6 +261,8 @@ var tableCases = []badCase{
 	{"backups: added_at set exactly for an added backup", "backups", "", "added_at = 1"},
 	{"backups: added_at set exactly for an added backup", "backups", "", "reason = 'added', upgrade_to = NULL"},
 	{"backups: made_at_unknown only on an added backup", "backups", "", "made_at_unknown = 1"},
+	{"backups: before_change only on a backup before a change, or one added from a file", "backups", "", "before_change = 'saving \"Home\"'"},
+	{"backups.before_change: 1 to 300 characters", "backups", "", "reason = 'before-save', upgrade_to = NULL, before_change = ''"},
 	{"backups: damaged_at and damage_detail set together", "backups", "", "damaged_at = 1"},
 	{"backups.content_sha256: 64 lower-case hex digits", "backups", "", "content_sha256 = 'ABC'"},
 	{"backup_picture_names.picture_sha256: 64 lower-case hex digits", "backup_picture_names", "", "picture_sha256 = 'ABC'"},
@@ -491,8 +493,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 418: icons' colour gone, with its two rules (the column's and "a colour only on a built-in"; Task 5.A3c, owner
 	// 2026-12-20).
 	// 419: host_names' length, Other names for HOPS (Task 5.A5c, owner 2026-12-20).
-	if len(names) != 419 {
-		t.Errorf("the schema has %d named rules, the design 419", len(names))
+	// 421: backups.before_change, its length and "only on a backup before a change, or one added from a file" (Task
+	// 5.A8b, owner 2026-12-22: "yes to backup labels").
+	if len(names) != 421 {
+		t.Errorf("the schema has %d named rules, the design 421", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

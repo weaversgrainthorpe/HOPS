@@ -123,6 +123,8 @@ export interface UncheckedBackup {
 	kind?: string;
 	/** The version an upgrade backup was made for. */
 	upgradeTo?: string;
+	/** The change an automatic backup came before, in plain words (Task 5.A8b). */
+	beforeChange?: string;
 	/** Stands for the backups the check didn't reach (it was stopped). */
 	rest?: boolean;
 	why: string;
@@ -244,7 +246,7 @@ function uncheckedWords(list: UncheckedBackup[], style?: DateStyle): string {
 		if (u.rest) return `the rest (${u.why})`;
 		if (!u.createdAt) return `a backup file (${u.why})`;
 		const same = list.filter((o) => o.createdAt && at(o) === at(u)).length;
-		return `the backup from ${at(u)}${same > 1 ? ` (${backupKindWords(u.kind as BackupReason | undefined, u.upgradeTo)})` : ''} (${u.why})`;
+		return `the backup from ${at(u)}${same > 1 ? ` (${backupKindWords(u.kind as BackupReason | undefined, u.upgradeTo, u.beforeChange)})` : ''} (${u.why})`;
 	});
 	if (words.length <= 1) return words.join('');
 	return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;

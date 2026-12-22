@@ -1258,7 +1258,9 @@ export async function importConfig(
   if (options?.revisions) fields.revisions = JSON.stringify(options.revisions);
   // The name the preview showed for each: a choice is never used for another dashboard of the file.
   if (options?.names) fields.names = JSON.stringify(options.names);
-  return postImport(file, fields) as Promise<ImportResult>;
+  // The file's name, for the label of the backup HOPS takes before the import ("Before importing "my-lab.json"" on
+  // Settings › Backups: Task 5.A8b). The backup is made before the upload is read, so it travels in the address.
+  return postImport(file, fields, `?fileName=${encodeURIComponent(file.name)}`) as Promise<ImportResult>;
 }
 
 async function postImport(file: File, fields: Record<string, string>, query = ''): Promise<unknown> {

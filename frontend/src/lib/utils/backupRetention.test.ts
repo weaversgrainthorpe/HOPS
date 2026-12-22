@@ -58,6 +58,14 @@ describe('backupKindWords', () => {
 		// A reason a newer HOPS might send: "Other", never the word itself.
 		expect(backupKindWords('later-reason' as BackupReason)).toBe('Other');
 	});
+	// Task 5.A8b, U2 (owner 2026-12-22: "yes to backup labels"): an automatic backup says which change it came before.
+	it('says which change an automatic backup came before, and an added one keeps it', () => {
+		expect(backupKindWords('before-save', undefined, 'saving "My Lab"')).toBe('Before saving "My Lab"');
+		expect(backupKindWords('added', undefined, 'deleting the icon "router"')).toBe('Added from a file, made before deleting the icon "router"');
+		// One the upgrade brought in from a released version has none, and shows as before.
+		expect(backupKindWords('before-save', undefined, undefined)).toBe('Before a change');
+		expect(backupKindWords('startup', undefined, 'saving "x"')).toBe('When HOPS started');
+	});
 	it('names the release a safety backup before an upgrade came before', () => {
 		expect(backupKindWords('before-upgrade', '3.2.1')).toBe('Before the upgrade to 3.2.1');
 		expect(backupKindWords('before-upgrade', '3.2.0-dev.12.0a1b2c3d')).toBe('Before the upgrade to 3.2.0-dev.12.0a1b2c3d');

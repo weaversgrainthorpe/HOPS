@@ -99,7 +99,7 @@ var wantTables = map[string]string{
 	"host_names":          "name TEXT", // Other names for HOPS (Task 5.A5c, owner 2026-12-20)
 	"syslog_certificates": "position INTEGER, pem TEXT",
 	// §2.8
-	"backups": "id INTEGER, file_name TEXT, made_at INTEGER, added_at INTEGER, reason TEXT, upgrade_to TEXT, " +
+	"backups": "id INTEGER, file_name TEXT, made_at INTEGER, added_at INTEGER, reason TEXT, upgrade_to TEXT, before_change TEXT, " +
 		"pinned INTEGER, made_without_check INTEGER, made_at_unknown INTEGER, damaged_at INTEGER, damage_detail TEXT, bytes INTEGER, content_sha256 TEXT, " +
 		"picture_set_id INTEGER",
 	// Task 5.A7b (owner 2026-12-21: "2 - yes, fix it"): the pictures a backup needs, as a set the backups needing the

@@ -74,6 +74,9 @@ type ArchiveManifest struct {
 	Missing          []string      `json:"missing"`
 	Ambiguous        []string      `json:"ambiguous,omitempty"` // format 1 only
 	MadeWithoutCheck bool          `json:"madeWithoutCheck,omitempty"`
+	// BeforeChange: the change the backup came before, as its row has it (Task 5.A8b), so adding the archive
+	// again keeps its label; absent from older archives and from backups that have none.
+	BeforeChange string `json:"beforeChange,omitempty"`
 }
 
 // ArchiveFile is one file of an archive, as its manifest lists it.
@@ -257,7 +260,7 @@ func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backup
 	zw := zip.NewWriter(f)
 	man := ArchiveManifest{Format: archiveFormat, FormatVersion: archiveFormatNow, HOPSVersion: version.String(),
 		CreatedAt: hopstime.MillisText(s.now()), Backup: b.FileName, Files: []ArchiveFile{}, Missing: []string{},
-		MadeWithoutCheck: b.MadeWithoutCheck}
+		MadeWithoutCheck: b.MadeWithoutCheck, BeforeChange: b.BeforeChange}
 	if !b.MadeAtUnknown {
 		man.BackupCreatedAt = hopstime.MillisText(b.MadeAt)
 	}
@@ -550,10 +553,11 @@ func (s *BackupService) AddFromFile(ctx context.Context, r io.Reader, lim Upload
 // addInput is what the uploaded file gave: the plain database, and (from an archive) its facts and pictures.
 type addInput struct {
 	plain   string
-	bare    bool  // a bare database: no manifest, no pictures
-	madeAt  int64 // from the manifest; 0: not known
-	without bool  // made without a check
-	format  int   // the archive's format (0 for a bare database)
+	bare    bool   // a bare database: no manifest, no pictures
+	madeAt  int64  // from the manifest; 0: not known
+	without bool   // made without a check
+	change  string // the change it came before (the manifest's beforeChange); "" when it says none
+	format  int    // the archive's format (0 for a bare database)
 	// pictures: the archive's picture entries, with the fingerprint its manifest gives each.
 	pictures []archivePicture
 	// leftOut: the archive's pictures it doesn't bring whole (missing from it, or not matching its manifest), each
@@ -727,7 +731,7 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 		}
 		var rerr error
 		id, rerr = recordBackupIn(ctx, tx, NewBackup{FileName: name, MadeAt: madeAt, AddedAt: now, Reason: backupAdded,
-			MadeWithoutCheck: in.without, MadeAtUnknown: out.MadeAtUnknown, Bytes: info.Size(), ContentSHA256: content}, record)
+			BeforeChange: in.change, MadeWithoutCheck: in.without, MadeAtUnknown: out.MadeAtUnknown, Bytes: info.Size(), ContentSHA256: content}, record)
 		return rerr
 	})
 	if err != nil {
@@ -945,6 +949,10 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 		return err
 	}
 	in.format, in.without = man.FormatVersion, man.MadeWithoutCheck
+	if man.BeforeChange != "" && !usableBackupChange(man.BeforeChange) {
+		return changedArchive("the manifest's beforeChange is longer than %d characters or holds control characters", BackupChangeMaxChars)
+	}
+	in.change = man.BeforeChange
 	if at, ok := hopstime.ParseMillisText(man.BackupCreatedAt); ok {
 		in.madeAt = at
 	} else if t, ok := hopstime.Parse(man.BackupCreatedAt); ok {
