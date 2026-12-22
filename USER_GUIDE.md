@@ -3759,8 +3759,9 @@ pointer over it.
   accepted with a warning that they hold no pictures). It is checked and
   added to the list, pinned; nothing is restored until you click the
   circular-arrow button (**Restore**) on its row. A file holding the same data as a backup already in the list,
-  whatever its name, is refused and nothing is added: HOPS names the one it
-  has (*HOPS already has this backup: 5 Dec 2026, 06:23:11 (You made it).*). Files bigger than **Largest backup you can upload** (500 MB by
+  whatever its name, isn't added again: HOPS says there is nothing to do, and which one
+  in the list it is (for example *the one from 5 Dec 2026, 06:23:11 (You made it)*). Backups the same thing made in the
+  same second say which they are, the oldest first (*1 of 2 made in that second*). Files bigger than **Largest backup you can upload** (500 MB by
   default) are refused, and so is a `.db.gz` that unpacks to more than that; that is the one size limit, and a
   picture inside a backup is never refused for its size. A `.zip` with a picture missing from inside it, or
   something in it that isn't a whole picture, is added without that picture, and says so (for example *1 picture

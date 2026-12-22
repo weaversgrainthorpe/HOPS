@@ -133,6 +133,7 @@ type BackupAlreadyHad struct {
 
 // BackupNamed is what the page names a backup by: when it was made (UTC, ending in Z) and what made it.
 type BackupNamed struct {
+	Name      string `json:"name"` // which row it is; never shown
 	CreatedAt string `json:"createdAt"`
 	// MadeAtUnknown: an added backup whose file didn't say when it was made: CreatedAt is when it was added.
 	MadeAtUnknown bool   `json:"madeAtUnknown,omitempty"`

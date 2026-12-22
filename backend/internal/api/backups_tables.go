@@ -858,7 +858,7 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 
 // backupNamed is backup b as the page names it: by its time and what made it.
 func backupNamed(b store.Backup) store.BackupNamed {
-	return store.BackupNamed{CreatedAt: hopstime.MillisText(b.MadeAt), MadeAtUnknown: b.MadeAtUnknown, Reason: b.Reason,
+	return store.BackupNamed{Name: b.FileName, CreatedAt: hopstime.MillisText(b.MadeAt), MadeAtUnknown: b.MadeAtUnknown, Reason: b.Reason,
 		UpgradeTo: b.UpgradeTo, BeforeChange: b.BeforeChange}
 }
 

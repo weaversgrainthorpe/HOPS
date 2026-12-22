@@ -348,7 +348,7 @@ func TestBackupsTablesDownloadAndAddFromAFile(t *testing.T) {
 	// The same backup, while HOPS still lists it: refused, naming it (owner 2026-12-05), and nothing is stored.
 	code, body = uploadTo(t, h, "/api/backups/upload", "renamed.zip", "application/zip", archive, nil, session, csrf)
 	existing, _ := body["existing"].(map[string]any)
-	if code != http.StatusConflict || existing["createdAt"] != madeAt || existing["reason"] != "by-you" ||
+	if code != http.StatusConflict || existing["createdAt"] != madeAt || existing["name"] != name || existing["reason"] != "by-you" ||
 		!strings.HasPrefix(fmt_(body["error"]), "HOPS already has this backup") {
 		t.Fatalf("a backup HOPS already has: %d %v", code, body)
 	}

@@ -167,7 +167,8 @@ print(json.dumps({"counts": counts, "dashboards": dashboards, "token": tok in ra
 			await expect(dlg.locator('.backup-item').first()).toBeVisible();
 			const listed = (await list(page)).backups.length;
 			await dlg.getByLabel('Backup file to upload').setInputFiles(good);
-			await expect(dlg.locator('.action-error')).toHaveText(/^\s*HOPS already has this backup: [^()]*\d\d:\d\d:\d\d \(You made it\)\.\s*$/);
+			await expect(dlg.getByTestId('backup-already-had')).toHaveText(/^\s*HOPS already has this backup, so there is nothing to do and nothing was added\. In the list of backups on this page it is the one from [^()]*\d\d:\d\d:\d\d \(You made it\)\.\s*$/);
+			await expect(dlg.locator('.action-error')).toHaveCount(0);
 			expect((await list(page)).backups.length).toBe(listed);
 			// Once that backup is deleted, the same file is added.
 			const gone = await page.request.delete(`/api/backups/${encodeURIComponent(name)}`, { headers: csrf });

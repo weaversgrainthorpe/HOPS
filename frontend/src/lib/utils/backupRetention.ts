@@ -104,13 +104,40 @@ export function backupFromWords(b: { createdAt: string; madeAtUnknown?: boolean 
 }
 
 /**
- * Add a backup from a file refused a file whose database HOPS already has as a backup (owner, 2026-12-05: "Refuse,
- * name the existing one"): "HOPS already has this backup: 5 Dec 2026, 06:23:11 (You made it)."
+ * What tells apart backups whose rows would read the same, made in one second by the same thing (Task 5.B1b, U2 and
+ * S10): "1 of 2 made in that second", the oldest first; '' (not in the map) for every other. `list` is the
+ * page's, newest first; keyed by the backup's own name in HOPS, which is never shown.
  */
-export function alreadyHadWords(b: BackupNamed, style?: DateStyle): string {
-	if (b.madeAtUnknown) return `HOPS already has this backup: you added it on ${backupTime(b.createdAt, style)} (HOPS couldn't tell when it was made).`;
-	return `HOPS already has this backup: ${backupTime(b.createdAt, style)} (${backupKindWords(b.reason, b.upgradeTo, b.beforeChange)}).`;
+export function sameSecondWords(list: BackupNamed[]): Map<string, string> {
+	const alike = new Map<string, string[]>();
+	for (const b of list) {
+		const row = `${backupTime(b.createdAt)}|${b.madeAtUnknown ? '' : backupKindWords(b.reason, b.upgradeTo, b.beforeChange)}`;
+		alike.set(row, [b.name, ...(alike.get(row) ?? [])]);
+	}
+	const words = new Map<string, string>();
+	for (const [, names] of alike) {
+		if (names.length > 1) names.forEach((n, i) => words.set(n, `${formatCount(i + 1)} of ${formatCount(names.length)} made in that second`));
+	}
+	return words;
 }
 
-/** Add a backup from a file's refusal of a backup HOPS already has: its message is the whole sentence to show. */
-export class BackupAlreadyHadError extends Error {}
+/**
+ * Add a backup from a file was given a backup HOPS already has (owner, 2026-12-05: "Refuse, name the existing one").
+ * Nothing is wrong, so it is said as information: nothing to do, and which row it is (Task 5.B1b, U2). `which`: its
+ * sameSecondWords.
+ */
+export function alreadyHadWords(b: BackupNamed, which = '', style?: DateStyle): string {
+	const at = backupTime(b.createdAt, style);
+	const said = (words: string) => `(${words}${which ? `, ${which}` : ''})`;
+	const row = b.madeAtUnknown
+		? `the one you added on ${at} ${said("HOPS couldn't tell when it was made")}`
+		: `the one from ${at} ${said(backupKindWords(b.reason, b.upgradeTo, b.beforeChange))}`;
+	return `HOPS already has this backup, so there is nothing to do and nothing was added. In the list of backups on this page it is ${row}.`;
+}
+
+/** Add a backup from a file's refusal of a backup HOPS already has: which one. The page says it (alreadyHadWords). */
+export class BackupAlreadyHadError extends Error {
+	constructor(readonly existing: BackupNamed) {
+		super('HOPS already has this backup');
+	}
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, alreadyHadWords, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from './backupRetention';
+import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, alreadyHadWords, sameSecondWords, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from './backupRetention';
 import { backupTime } from './dateTime';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -130,9 +130,25 @@ describe('a backup with no known making time', () => {
 		expect(notDeletedWords([{ createdAt: at, madeAtUnknown: true, reason: 'added', why: 'the disk said no' }])).toBe(`the backup you added on ${t}: the disk said no`);
 	});
 	it('is named so when a file holding it is added again', () => {
-		expect(alreadyHadWords({ createdAt: at, reason: 'by-you' })).toBe(`HOPS already has this backup: ${t} (You made it).`);
-		expect(alreadyHadWords({ createdAt: at, madeAtUnknown: true, reason: 'added' })).toBe(
-			`HOPS already has this backup: you added it on ${t} (HOPS couldn't tell when it was made).`
+		const start = 'HOPS already has this backup, so there is nothing to do and nothing was added. In the list of backups on this page it is ';
+		expect(alreadyHadWords({ name: 'a', createdAt: at, reason: 'by-you' })).toBe(`${start}the one from ${t} (You made it).`);
+		expect(alreadyHadWords({ name: 'a', createdAt: at, reason: 'by-you' }, '1 of 2 made in that second')).toBe(`${start}the one from ${t} (You made it, 1 of 2 made in that second).`);
+		expect(alreadyHadWords({ name: 'a', createdAt: at, madeAtUnknown: true, reason: 'added' })).toBe(
+			`${start}the one you added on ${t} (HOPS couldn't tell when it was made).`
 		);
+	});
+});
+
+// Task 5.B1b, U2 and S10: 3.1's own backups, all "You made it", 2 of them in one second.
+describe('backups whose rows would read the same', () => {
+	const at = '2026-12-22T14:00:09Z';
+	it('are numbered, the oldest first; any other row says nothing more', () => {
+		const words = sameSecondWords([
+			{ name: 'newer', createdAt: at, reason: 'by-you' },
+			{ name: 'other', createdAt: at, reason: 'startup' },
+			{ name: 'older', createdAt: at, reason: 'by-you' },
+			{ name: 'alone', createdAt: '2026-12-22T14:00:08Z', reason: 'by-you' }
+		]);
+		expect([...words]).toEqual([['older', '1 of 2 made in that second'], ['newer', '2 of 2 made in that second']]);
 	});
 });

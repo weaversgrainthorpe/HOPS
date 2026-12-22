@@ -4,7 +4,7 @@
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, sameSecondWords, alreadyHadWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '$lib/utils/backupRetention';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '$lib/generated/lists';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -111,6 +111,13 @@
   let error = $state('');
   // The last action's failure, shown in the dialog until the next action (a toast alone can be missed).
   let actionError = $state('');
+  /** Said as information, nothing wrong: a file whose backup HOPS already has. */
+  let actionInfo = $state('');
+  /** A new action takes the last one's words off the page. */
+  function clearSaid() {
+    actionError = '';
+    actionInfo = '';
+  }
   let creating = $state(false);
   let actionInProgress = $state<string | null>(null);
   let actionType = $state<'restore' | 'delete' | null>(null);
@@ -193,7 +200,7 @@
 
   async function handleCreate() {
     creating = true;
-    actionError = '';
+    clearSaid();
     let made: Awaited<ReturnType<typeof createBackup>>;
     try {
       made = await createBackup();
@@ -247,7 +254,7 @@
 
     actionInProgress = backup.name;
     actionType = 'restore';
-    actionError = '';
+    clearSaid();
     restart = { phase: 'idle' };
     // This start's boot id, read first: used if the restore's answer doesn't carry one.
     const before = await currentBootId();
@@ -326,7 +333,7 @@
       confirmStyle: 'warning'
     });
     if (!ok || restartRefused()) return;
-    actionError = '';
+    clearSaid();
     restart = { phase: 'restarting' };
     const outcome = await restartAndWait(restartHops, { onUpdating: sayUpdating });
     if (outcome.ok) {
@@ -341,11 +348,13 @@
   /**
    * A backup as the page names it (Task 187): "the backup from 26 Nov 2026, 18:40:05", its time always to the second
    * (backupTime, owner 2026-12-05); one whose making time HOPS couldn't tell, by when it was added (backupFromWords).
-   * Two in the same second are told apart by what made them (approved design §4).
+   * Two in the same second are told apart by what made them (approved design §4), and by their number when that is the
+   * same too (sameSecondWords).
    */
   function backupLabel(b: BackupRow): string {
     const shared = (sameSecond.get(backupWhen(b)) ?? 0) > 1;
-    return `${backupFromWords(b, $dateStyle)}${shared ? ` (${backupKindWords(b.reason, b.upgradeTo, b.beforeChange)})` : ''}`;
+    const which = twins.get(b.name);
+    return `${backupFromWords(b, $dateStyle)}${shared ? ` (${backupKindWords(b.reason, b.upgradeTo, b.beforeChange)}${which ? `, ${which}` : ''})` : ''}`;
   }
 
   /** How many backups share each shown time (to the second), worked out once per list (review F12). */
@@ -354,6 +363,9 @@
     for (const x of backups) m.set(backupWhen(x), (m.get(backupWhen(x)) ?? 0) + 1);
     return m;
   });
+
+  /** What tells apart rows that would read the same: "1 of 2 made in that second". */
+  let twins = $derived(sameSecondWords(backups));
 
   /** The reason of a backup added from a file. */
   const BACKUP_FROM_FILE: BackupReason = 'added';
@@ -372,7 +384,7 @@
   async function handlePin(backup: BackupRow) {
     const label = backupLabel(backup);
     const pin = !backup.pinned;
-    actionError = '';
+    clearSaid();
     actionInProgress = backup.name;
     actionType = null;
     try {
@@ -408,7 +420,7 @@
 
     actionInProgress = backup.name;
     actionType = 'delete';
-    actionError = '';
+    clearSaid();
     try {
       const done = await deleteBackup(backup.name);
       toast.success(`Deleted ${label}`);
@@ -429,7 +441,7 @@
 
   /** Download a backup file HOPS has no details of, as it is, to add it back with Add a backup from a file. */
   async function handleDownloadLeftover(f: BackupLeftover) {
-    actionError = '';
+    clearSaid();
     actionInProgress = f.name;
     actionType = null;
     try {
@@ -451,7 +463,7 @@
    */
   async function handleDownloadDamaged(c: DamagedCopy) {
     const label = keptLabel(c);
-    actionError = '';
+    clearSaid();
     actionInProgress = c.name;
     actionType = null;
     try {
@@ -498,7 +510,7 @@
     if (!confirmed) return;
     actionInProgress = c.name;
     actionType = 'delete';
-    actionError = '';
+    clearSaid();
     try {
       await deleteDamagedCopy(c.name);
       toast.success(`Deleted "${label}"`);
@@ -513,7 +525,7 @@
   }
 
   async function handleDiscardPending() {
-    actionError = '';
+    clearSaid();
     try {
       await discardPendingRestore();
       toast.success('The restore was cancelled; nothing will be restored.');
@@ -527,7 +539,7 @@
   // The download itself is the link (the browser saves the .zip); alongside it, the images the
   // archive can't include are checked and said, so a download never silently lacks images.
   async function handleDownload(backup: BackupRow) {
-    actionError = '';
+    clearSaid();
     actionWarning = '';
     const label = backupLabel(backup);
     const missing = new Set<string>();
@@ -566,7 +578,7 @@
     if (!confirmed) return;
     actionInProgress = f.name;
     actionType = 'delete';
-    actionError = '';
+    clearSaid();
     try {
       await deleteBackupLeftover(f);
       toast.success(`Deleted "${f.name}"`);
@@ -658,7 +670,7 @@
 
   /** Download of an old picture that may be the only copy (review 3.6e fixes G9), as a leftover backup file's Download. */
   async function handleDownloadOldFile(f: OldFile) {
-    actionError = '';
+    clearSaid();
     actionInProgress = f.path;
     actionType = null;
     try {
@@ -690,7 +702,7 @@
     if (!confirmed) return;
     actionInProgress = f.path;
     actionType = 'delete';
-    actionError = '';
+    clearSaid();
     try {
       await deleteOldFile(f);
       toast.success(`Deleted "${oldFileLabel(f)}"`);
@@ -706,14 +718,14 @@
   }
 
   function handleUnknownPreview() {
-    actionError = '';
+    clearSaid();
     unknownPreview = leftoverPictures;
   }
 
   async function handleUnknownConfirm() {
     if (!unknownPreview) return;
     unknownBusy = true;
-    actionError = '';
+    clearSaid();
     // One request for them all (a Pi Zero with hundreds must not take hundreds); HOPS goes past a file already gone
     // and says each one it couldn't delete.
     try {
@@ -758,8 +770,9 @@
     const file = files[0];
     if (!file) return;
     uploading = true;
-    actionError = '';
+    clearSaid();
     actionWarning = '';
+    let had: BackupAlreadyHadError | null = null;
     try {
       const r = await uploadBackup(file);
       // An added backup starts pinned (Task 187): kept until you delete it, and not counted.
@@ -773,18 +786,25 @@
         toast.warning(actionWarning);
       }
     } catch (err) {
-      // A backup HOPS already has: the owner's sentence alone, naming it (nothing was added).
-      actionError = err instanceof BackupAlreadyHadError ? err.message : led("Couldn't upload the backup", err);
-      toast.error(actionError);
+      if (err instanceof BackupAlreadyHadError) had = err;
+      else {
+        actionError = led("Couldn't upload the backup", err);
+        toast.error(actionError);
+      }
     } finally {
       uploading = false;
     }
     await loadBackups();
+    // A backup HOPS already has is no failure: information, naming its row as the list just read shows it.
+    if (had) {
+      actionInfo = alreadyHadWords(had.existing, twins.get(had.existing.name), $dateStyle);
+      toast.info(actionInfo);
+    }
   }
 
   async function handleCleanupPreview() {
     cleaning = true;
-    actionError = '';
+    clearSaid();
     try {
       cleanupPreview = await previewBackupCleanup();
     } catch (err) {
@@ -797,7 +817,7 @@
   async function handleCleanupConfirm() {
     if (!cleanupPreview) return;
     cleaning = true;
-    actionError = '';
+    clearSaid();
     try {
       const done = await confirmBackupCleanup(cleanupPreview.deletions.map((d) => d.name));
       toast.success(`Deleted ${countWords(done.deleted.length, 'backup')}${done.pictures > 0 ? ` and ${countWords(done.pictures, 'picture')} only they used` : ''}`);
@@ -989,6 +1009,13 @@
       <div class="alert-error action-error" role="alert">{actionError}</div>
     {/if}
 
+    {#if actionInfo}
+      <p class="status-banner boxed tone-info restart-status" role="status" data-testid="backup-already-had">
+        <Icon icon="mdi:information-outline" width="18" />
+        <span>{actionInfo}</span>
+      </p>
+    {/if}
+
     {#if actionWarning}
       <div class="problem action-warning status-banner boxed" role="alert">
         <Icon icon="mdi:alert-outline" width="18" />
@@ -1050,7 +1077,7 @@
           <p><strong>{dels.length === 1 ? 'This backup would be deleted' : `These ${countWords(dels.length, 'backup')} would be deleted`}, because {keepRule()}:</strong></p>
           <ul>
             {#each dels as d (d.name)}
-              <li><span class="backup-name">{#if d.madeAtUnknown}Added from a file on {backupWhen(d)} (HOPS couldn't tell when it was made){:else}{backupWhen(d)} · {backupKindWords(d.reason, d.upgradeTo, d.beforeChange)}{/if} · {sizeText(d.size)}</span></li>
+              <li><span class="backup-name">{#if d.madeAtUnknown}Added from a file on {backupWhen(d)} (HOPS couldn't tell when it was made){:else}{backupWhen(d)} · {backupKindWords(d.reason, d.upgradeTo, d.beforeChange)}{/if} · {sizeText(d.size)}{twins.get(d.name) ? ` · ${twins.get(d.name)}` : ''}</span></li>
             {/each}
           </ul>
           {#if picsError}
@@ -1129,6 +1156,7 @@
                 {:else}
                   {backupKindWords(backup.reason, backup.upgradeTo, backup.beforeChange)} &middot; {sizeText(backup.size)}
                 {/if}
+                {#if twins.get(backup.name)}<span data-testid="backup-same-second">&middot; {twins.get(backup.name)}</span>{/if}
               </span>
               {#if backup.madeAtUnknown}
                 <span class="unchecked-note" data-testid="backup-made-at-unknown">HOPS couldn't tell when this backup was made, so it shows when you added it, and the clean-up counts it as the oldest.</span>

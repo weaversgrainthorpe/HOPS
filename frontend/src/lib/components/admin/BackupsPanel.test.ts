@@ -428,22 +428,32 @@ describe('BackupsPanel', () => {
         ? new Response(JSON.stringify({ backup: 1e9 }), { status: 200 })
         : new Response(JSON.stringify({
             error: 'HOPS already has this backup, made at 5 Dec 2026 06:23:11 GMT. Nothing was added.', status: 409,
-            existing: { createdAt: '2026-12-05T06:23:11Z', reason: 'by-you' }
+            existing: { name: 'one', createdAt: '2026-12-05T06:23:11Z', reason: 'by-you' }
           }), { status: 409, headers: { 'Content-Type': 'application/json' } })
     );
-    const words = `HOPS already has this backup: ${backupTime('2026-12-05T06:23:11Z')} (You made it).`;
-    expect(words).toMatch(/06:23:11 \(You made it\)\.$/);
     const err = await real.uploadBackup(new File(['x'], 'renamed.zip')).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(BackupAlreadyHadError);
-    expect((err as Error).message).toBe(words);
+    expect((err as BackupAlreadyHadError).existing).toEqual({ name: 'one', createdAt: '2026-12-05T06:23:11Z', reason: 'by-you' });
     fetchMock.mockRestore();
-    vi.mocked(uploadBackup).mockRejectedValueOnce(new BackupAlreadyHadError(words));
-    const bad = vi.spyOn(toast, 'error');
+    // Two rows that would read the same: each says which it is, and so does the message (Task 5.B1b, U2, S10).
+    const twin = { ...backup, createdAt: '2026-12-05T06:23:11Z' };
+    listed({ backups: [{ ...twin, name: 'two' }, { ...twin, name: 'one' }], problems: [] });
+    vi.mocked(uploadBackup).mockRejectedValueOnce(err);
+    const [bad, info] = [vi.spyOn(toast, 'error'), vi.spyOn(toast, 'info')];
+    bad.mockClear();
     render(BackupsPanel);
     const input = await screen.findByLabelText('Backup file to upload');
     await fireEvent.change(input, { target: { files: [new File(['x'], 'renamed.zip')] } });
-    expect(await screen.findByText(words, { selector: '.alert-error' })).toBeTruthy();
-    expect(bad).toHaveBeenCalledWith(words);
+    const words = 'HOPS already has this backup, so there is nothing to do and nothing was added. In the list of backups on this ' +
+      `page it is the one from ${backupTime('2026-12-05T06:23:11Z')} (You made it, 1 of 2 made in that second).`;
+    const said = await screen.findByTestId('backup-already-had');
+    expect(said).toHaveTextContent(words);
+    expect(said).toHaveAttribute('role', 'status');
+    expect(info).toHaveBeenCalledWith(words);
+    expect(bad).not.toHaveBeenCalled();
+    expect(document.querySelector('.alert-error')).toBeNull();
+    expect(screen.getAllByTestId('backup-same-second').map((e) => e.textContent)).toEqual(['· 2 of 2 made in that second', '· 1 of 2 made in that second']);
+    expect(screen.getByRole('button', { name: /^Restore the backup from .*\(You made it, 1 of 2 made in that second\)$/ })).toBeTruthy();
   });
 
   it('a pin that fails says so, never shown as done', async () => {

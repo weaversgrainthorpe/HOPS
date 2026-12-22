@@ -27,7 +27,7 @@ import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE, LOGS_HAVE_REASON } from './reportW
 import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, momentStamp, noteServerDateHeader } from './dateTime';
 import { formatCount } from '$lib/utils/formatCount';
 import { downloadName } from './download';
-import { notDeletedWords, alreadyHadWords, BackupAlreadyHadError } from './backupRetention';
+import { notDeletedWords, BackupAlreadyHadError } from './backupRetention';
 
 const API_BASE = '/api';
 
@@ -1787,7 +1787,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
     // A backup HOPS already has (409): named as the page names a backup. Any other answer: HOPS's own words.
     if (response.status === 409) {
       const existing = await alreadyHadIn(response.clone());
-      if (existing) throw new BackupAlreadyHadError(alreadyHadWords(existing));
+      if (existing) throw new BackupAlreadyHadError(existing);
     }
     throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
   }

@@ -656,6 +656,7 @@ export interface BackupAlreadyHad {
 
 /** Go: store.BackupNamed */
 export interface BackupNamed {
+  name: string;
   createdAt: string;
   madeAtUnknown?: boolean;
   reason: BackupReason;
