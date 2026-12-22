@@ -132,7 +132,9 @@ export function tabWantPx(name: string, withIcon: boolean, opts: TabWantOptions 
   const measured = (opts.measure ?? measureTextPx)(n, px, 600);
   const text = measured !== null && measured >= 0 ? measured : [...n].length * px * EST_EM_PER_CHAR;
   if (mini) return Math.ceil(text + 2 * MINI_PAD_EM * px + (withIcon ? tabIconPx(px) + MINI_GAP_EM * px : 0));
-  const left = opts.tabPosition !== undefined && tabPositionOf(opts.tabPosition) === 'left';
+  // An open folder's tab (the option given, its value stored or not): a folder with no position stored is a left
+  // tab, as tabPositionOf draws it, so it asks for the tick box's room too (Task 5.A8b, W6: "Ser…").
+  const left = 'tabPosition' in opts && tabPositionOf(opts.tabPosition) === 'left';
   const start = left ? tabStartPadPx(TAB_EDGE_PX) : TAB_PAD_PX;
   return Math.ceil(text + start + TAB_PAD_PX + (withIcon ? TAB_ICON_ROOM_PX : 0));
 }

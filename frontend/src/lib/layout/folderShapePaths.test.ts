@@ -131,6 +131,9 @@ describe('tab label width', () => {
     expect(tabWantPx('Music', false, { measure, tabPosition: 'right' })).toBe(plain);
     // An unknown position is a left tab (tabPositionOf).
     expect(tabWantPx('Music', false, { measure, tabPosition: 'nonsense' })).toBe(tabWantPx('Music', false, { measure, tabPosition: 'left' }));
+    // A folder with no position stored (one made with Add folder, or by Discovery) is a left tab too, as it is drawn:
+    // its name gets the tick box's room, never "Ser…" (Task 5.A8b, W6).
+    expect(tabWantPx('Music', false, { measure, tabPosition: undefined })).toBe(tabWantPx('Music', false, { measure, tabPosition: 'left' }));
   });
   it('the census cases: "Music" and "Evening" get their whole measured width inside the tab folderTabRect gives', () => {
     for (const [name, px] of [['Music', 40], ['Evening', 54]] as const) {
