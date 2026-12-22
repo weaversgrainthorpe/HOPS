@@ -376,7 +376,7 @@ describe('/settings/icons', () => {
 		const dlg = await screen.findByRole('dialog');
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Edit icon/ }));
 		const iconDlg = await screen.findByRole('dialog', { name: /icon/i });
-		const field = within(iconDlg).getByRole('combobox', { name: /Iconify icon name/ });
+		const field = within(iconDlg).getByRole('combobox', { name: /Icon name/ });
 		await fireEvent.input(field, { target: { value: 'mdi:one' } });
 		await fireEvent.blur(field);
 		// The icon dialog's Save keeps its change (its × would throw it away: tenet 5).

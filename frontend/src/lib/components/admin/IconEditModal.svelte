@@ -5,7 +5,7 @@
   import { iconBackdrop } from '$lib/icons/iconVariant';
   import NoIconButton from '../editor/NoIconButton.svelte';
   import Icon, { addIcon, iconLoaded, listIcons, loadIcon, loadIcons } from '@iconify/svelte';
-  import { ICON_SETS_WORDS, iconSetIncluded } from '$lib/icons/iconSets';
+  import { iconSetIncluded } from '$lib/icons/iconSets';
   import { onDestroy, untrack } from 'svelte';
   import { loadIconNames } from '$lib/icons/iconNames';
   import Modal from '../shared/Modal.svelte';
@@ -174,6 +174,17 @@
     })
   );
   type Suggestion = (typeof suggestions)[number];
+  // A typed name that is a suggestion's own name (one of your uploads, "router"; case ignored): that icon, never
+  // refused (Task 5.A8b, W4). Several of that name: one of yours if only one is, else none (the words say pick one).
+  const sameNamed = $derived.by(() => {
+    const typed = iconSearch.trim().toLowerCase();
+    return typed === '' ? [] : suggestions.filter((s) => s.label.trim().toLowerCase() === typed);
+  });
+  const namedPick = $derived.by((): Suggestion | null => {
+    if (sameNamed.length === 1) return sameNamed[0];
+    const yours = sameNamed.filter((s) => s.row.entry.ref.startsWith('yours:'));
+    return yours.length === 1 ? yours[0] : null;
+  });
   const listShown = $derived(suggestOpen && iconSearch.trim() !== '');
   const hasActive = $derived(listShown && suggestions.length > 0);
 
@@ -306,12 +317,15 @@
     : ''
   );
 
-  /** Why a typed name can't be used: which sets can, and, for a web address, how to use a picture from one. */
+  /** Why a typed name can't be used, and where to pick one; for a web address, how to use a picture from one. A
+   *  name several of the suggestions have says to pick one of them; one only one of them has is never refused. */
   function notIncludedWords(name: string): string {
+    if (namedPick) return '';
+    if (sameNamed.length > 1) return `Several icons are called "${name}": click the one you want in the list under the box.`;
     const web = /^https?:\/\//i.test(name)
       ? ' To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
       : '';
-    return `"${name}" can't be used. ${ICON_SETS_WORDS} Click Browse to pick one.${web}`;
+    return `"${name}" isn't the name of one of your icons or of an icon that comes with HOPS. Type part of a name to see the icons that have it, or click Browse to pick one.${web}`;
   }
 
   /** On leaving the field or closing the dialog, the parent gets whatever was typed. A name in
@@ -319,8 +333,13 @@
    *  drawing it never asks the Iconify API for a name that does not exist. */
   function commitTyped() {
     const name = iconSearch.trim();
-    // A name from a set HOPS doesn't include is never handed on (the message under the box says why).
+    // A name from a set HOPS doesn't include is never handed on (the message under the box says why), but the name
+    // of a suggestion (one of your icons) is that icon.
     if (!iconSetIncluded(name)) {
+      if (namedPick) {
+        pickRow(namedPick.row);
+        return;
+      }
       previewState = 'notIncluded';
       return;
     }
@@ -505,7 +524,7 @@
         <!-- THE No icon button (as TileIconField): the × means close only (CA3-11). -->
         <NoIconButton onclick={clearCustomIcon} />
       </div>
-      <small>Or type an icon's name, for example mdi:server</small>
+      <small>Or type an icon's name, such as server</small>
     {/if}
     {#if refusal}
       <p class="field-error pick-refusal" role="alert" data-testid="icon-pick-refusal">{refusal}</p>
@@ -516,7 +535,7 @@
 
     <div class="icon-input-wrapper">
       <div class="icon-input">
-        <label for="icon-edit-input" class="sr-only">Iconify icon name</label>
+        <label for="icon-edit-input" class="sr-only">Icon name</label>
         <input
           bind:this={iconInput}
           id="icon-edit-input"
@@ -533,8 +552,8 @@
           oninput={() => { deletedNotice = ''; if (iconUrl) onIconUrlChange(undefined); onEntryChange?.(undefined); openSuggestions(); }}
           onkeydown={handleIconKeydown}
           onblur={fieldBlurred}
-          placeholder="mdi:server"
-          aria-label="Iconify icon name (e.g. mdi:server)"
+          placeholder="server"
+          aria-label="Icon name, such as server"
           disabled={isUploadingIcon}
         />
         {#if previewState === 'ready' && previewName && !iconUrl}

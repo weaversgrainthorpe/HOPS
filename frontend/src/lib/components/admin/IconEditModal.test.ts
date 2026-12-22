@@ -64,7 +64,7 @@ describe('IconEditModal', () => {
 		await fireEvent.click(x);
 		expect(p.onIconUrlChange).toHaveBeenCalledWith(undefined);
 		expect(p.onIconChange).toHaveBeenCalledWith(undefined);
-		expect(screen.getByText("Or type an icon's name, for example mdi:server")).toBeTruthy();
+		expect(screen.getByText("Or type an icon's name, such as server")).toBeTruthy();
 	});
 
 	it('the picture deleted in the picker: said here, and the default icon is used', async () => {
@@ -197,8 +197,11 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 		await fireEvent.blur(input);
 		expect(p.onIconChange).not.toHaveBeenCalledWith('logos:docker');
 		expect(document.getElementById('icon-preview-status')?.textContent).toBe(
-			'"logos:docker" can\'t be used. Only icons from the sets that come with HOPS can be used: names starting mdi: (Material Design Icons), simple-icons: (Simple Icons), fa6-solid:, fa6-regular: or fa6-brands: (Font Awesome), or iconoir: (Iconoir). Click Browse to pick one.'
+			'"logos:docker" isn\'t the name of one of your icons or of an icon that comes with HOPS. Type part of a name to see the icons that have it, or click Browse to pick one.'
 		);
+		// Task 5.A8b, U5: no set prefixes and no "Iconify" on the screen.
+		expect(document.body.textContent).not.toMatch(/mdi:|fa6-|simple-icons:|iconoir:|Iconify/);
+		expect(screen.getByRole('combobox', { name: 'Icon name, such as server' }).getAttribute('placeholder')).toBe('server');
 		expect(document.body.innerHTML).not.toContain('iconify.design');
 		expect(document.body.textContent).toContain('click Browse to pick one of the icons that come with HOPS');
 	});
@@ -208,7 +211,7 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 		const p = open();
 		p.onIconChange.mockClear();
 		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'logos:docker' } });
-		await waitFor(() => expect(document.getElementById('icon-preview-status')?.textContent).toContain('"logos:docker" can\'t be used.'));
+		await waitFor(() => expect(document.getElementById('icon-preview-status')?.textContent).toContain('"logos:docker" isn\'t the name of one of your icons'));
 		expect(p.onIconChange).not.toHaveBeenCalledWith('logos:docker');
 		expect(document.querySelector('.icon-preview')).toBeNull();
 	});
@@ -221,6 +224,32 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 			'To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
 		);
 	});
+	// Task 5.A8b, W4: the name of one of your icons, which the list under the box offers, is that icon: never refused.
+	it('the typed name of one of your icons is that icon, on leaving the box and on Save', async () => {
+		server.rows = [pictureRow('yours:7', 'router')];
+		const props = { iconUrl: '', icon: '', onIconChange: vi.fn(), onIconUrlChange: vi.fn(), onIconBgColorChange: vi.fn(), onSave: vi.fn(), onClose: vi.fn(), onEntryChange: vi.fn() };
+		render(IconEditModal, { props });
+		const input = screen.getByRole('combobox');
+		await fireEvent.focus(input);
+		await fireEvent.input(input, { target: { value: 'router' } });
+		await waitFor(() => expect(screen.getByRole('option', { name: /router/ })).toBeTruthy());
+		await new Promise((r) => setTimeout(r, 500)); // past the preview's pause
+		expect(document.getElementById('icon-preview-status')?.textContent ?? '').not.toMatch(/isn't the name|can't be used/);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(props.onEntryChange).toHaveBeenCalledWith(expect.objectContaining({ ref: 'yours:7' }));
+		expect(props.onIconUrlChange).toHaveBeenCalled();
+		expect(props.onSave).toHaveBeenCalled();
+	});
+	it('a name two of the suggestions have says to pick one of them', async () => {
+		server.rows = [pictureRow('yours:7', 'router'), pictureRow('yours:8', 'Router')];
+		open();
+		const input = screen.getByRole('combobox');
+		await fireEvent.focus(input);
+		await fireEvent.input(input, { target: { value: 'router' } });
+		await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2));
+		await waitFor(() => expect(document.getElementById('icon-preview-status')?.textContent).toBe(
+			'Several icons are called "router": click the one you want in the list under the box.'), { timeout: 2000 });
+	});
 	it('with no picture, Save is refused for another set\'s name', async () => {
 		const props = { iconUrl: '', icon: '', onIconChange: vi.fn(), onIconUrlChange: vi.fn(), onIconBgColorChange: vi.fn(), onSave: vi.fn(), onClose: vi.fn() };
 		render(IconEditModal, { props });
@@ -228,7 +257,7 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		expect(props.onSave).not.toHaveBeenCalled();
 		expect(props.onIconChange).not.toHaveBeenCalledWith('twemoji:rocket');
-		expect(document.getElementById('icon-preview-status')?.textContent).toContain('"twemoji:rocket" can\'t be used.');
+		expect(document.getElementById('icon-preview-status')?.textContent).toContain('"twemoji:rocket" isn\'t the name of one of your icons');
 	});
 });
 
