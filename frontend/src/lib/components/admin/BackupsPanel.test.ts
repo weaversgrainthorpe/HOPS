@@ -270,15 +270,12 @@ describe('BackupsPanel', () => {
       retention: { count: 7 }
     });
     render(BackupsPanel);
-    // The pin's name says what a click does: Unpin while pinned (Task 5.A8c, S9; it replaced review F13's one name
-    // with aria-pressed).
-    const pinned = await screen.findByRole('button', { name: /^Unpin the backup from / });
-    expect(pinned).not.toHaveAttribute('aria-pressed');
-    expect(pinned).toHaveClass('pinned');
+    // One name for the pin, its state in aria-pressed (review F13).
+    const pinned = await screen.findByRole('button', { name: /^Pin the backup from /, pressed: true });
+    expect(pinned).toHaveAttribute('aria-pressed', 'true');
     expect(pinned).toHaveAttribute('title', 'Kept until you delete it. Click to unpin.');
-    const unpinned = screen.getByRole('button', { name: /^Pin the backup from / });
-    expect(unpinned).not.toHaveAttribute('aria-pressed');
-    expect(unpinned).not.toHaveClass('pinned');
+    const unpinned = screen.getByRole('button', { name: /^Pin the backup from /, pressed: false });
+    expect(unpinned).toHaveAttribute('aria-pressed', 'false');
     expect(unpinned).toHaveAttribute('title', 'Pin to keep it until you delete it.');
     expect(document.body.textContent).toContain('You made it · 2 KB');
     expect(document.body.textContent).toContain('When HOPS started · 2 KB');
@@ -322,7 +319,7 @@ describe('BackupsPanel', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/app.css'), 'utf8');
     const rule = css.match(/([^{}]*)\{\s*background: var\(--accent-solid\);\s*border-color: var\(--accent-solid\);\s*color: var\(--on-accent\);\s*\}/);
     expect(rule?.[1]).toContain(".filter-toggles button[aria-pressed='true']");
-    expect(rule?.[1]).toContain('.btn-icon.pin.pinned');
+    expect(rule?.[1]).toContain(".btn-icon.pin[aria-pressed='true']");
   });
 
   for (const fails of [false, true]) {
@@ -331,12 +328,12 @@ describe('BackupsPanel', () => {
       if (fails) vi.mocked(pinBackup).mockRejectedValueOnce(new Error('the disk is full'));
       listed({ backups: [{ ...backup, reason: 'startup', pinned: false }] });
       render(BackupsPanel);
-      const button = await screen.findByRole('button', { name: /^Pin the backup from / });
+      const button = await screen.findByRole('button', { name: /^Pin the backup from /, pressed: false });
       const reads = vi.mocked(listBackups).mock.calls.length;
       await fireEvent.click(button);
       await vi.waitFor(() => expect(pinBackup).toHaveBeenCalled());
       await vi.waitFor(() => expect(vi.mocked(listBackups).mock.calls.length).toBe(reads + 1));
-      expect(await screen.findByRole('button', { name: /^Pin the backup from / })).toBeTruthy();
+      expect(await screen.findByRole('button', { name: /^Pin the backup from /, pressed: false })).toBeTruthy();
       expect(screen.queryByTestId('backup-pinned')).toBeNull();
     });
   }

@@ -137,14 +137,16 @@ describe('BackupsPanel, review 1', () => {
     expect(region.querySelector('li')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(`Added from a file on ${t} (HOPS couldn't tell when it was made) · 2 KB`);
   });
 
-  it('F13, replaced by Task 5.A8c S9: the pin is named for what a click does, Unpin while pinned', async () => {
+  it('F13: the pin keeps one name, with pressed or not', async () => {
     const one = b('2026-11-26T18:40:30Z', 'by-you');
     const two = b('2026-11-25T18:40:30Z', 'startup');
     listed({ backups: [one, two], problems: [] });
     render(BackupsPanel);
-    const pinned = await screen.findByRole('button', { name: `Unpin the backup from ${bt(one.createdAt)}` });
+    const pinned = await screen.findByRole('button', { name: `Pin the backup from ${bt(one.createdAt)}` });
+    expect(pinned).toHaveAttribute('aria-pressed', 'true');
     expect(pinned).toHaveAttribute('title', 'Kept until you delete it. Click to unpin.');
     const unpinned = screen.getByRole('button', { name: `Pin the backup from ${bt(two.createdAt)}` });
+    expect(unpinned).toHaveAttribute('aria-pressed', 'false');
     expect(unpinned).toHaveAttribute('title', 'Pin to keep it until you delete it.');
   });
 
@@ -153,7 +155,7 @@ describe('BackupsPanel, review 1', () => {
     const one = b('2026-11-26T18:40:30Z', 'by-you');
     listed({ backups: [one], problems: [] });
     render(BackupsPanel);
-    await fireEvent.click(await screen.findByRole('button', { name: /^Unpin the backup from / }));
+    await fireEvent.click(await screen.findByRole('button', { name: /^Pin the backup from / }));
     await vi.waitFor(() => expect(pinBackup).toHaveBeenCalledWith(one.name, false));
     await vi.waitFor(() => expect(ok).toHaveBeenCalled());
     const text = ok.mock.calls[0][0] as string;
