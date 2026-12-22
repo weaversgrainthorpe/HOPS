@@ -1175,15 +1175,15 @@
                 disabled={!!actionInProgress}
                 onclick={() => handleDelete(backup)}
               />
-              <!-- The pin (Task 187): pressed (the shared pressed look, app.css) and filled when pinned, an outline when not;
-                   the row's "Pinned" tag says it in words (R10: never colour alone). -->
+              <!-- The pin (Task 187): the shared pressed look (app.css) and filled when pinned, an outline when not;
+                   the row's "Pinned" tag says it in words (R10: never colour alone). A screen reader hears what a
+                   click does: "Pin …", or "Unpin …" while pinned (Task 5.A8c, S9; so no aria-pressed as well). -->
               <Button
                 variant="secondary"
-                class="btn-icon pin"
+                class={backup.pinned ? 'btn-icon pin pinned' : 'btn-icon pin'}
                 icon={backup.pinned ? 'mdi:pin' : 'mdi:pin-outline'}
-                aria-pressed={backup.pinned ? 'true' : 'false'}
                 title={backup.fileMissing ? "This backup's file is missing, so there is nothing to keep." : backup.pinned ? 'Kept until you delete it. Click to unpin.' : 'Pin to keep it until you delete it.'}
-                ariaLabel={`Pin ${label}`}
+                ariaLabel={backup.pinned ? `Unpin ${label}` : `Pin ${label}`}
                 loading={busy && actionType === null}
                 disabled={!!actionInProgress || !!backup.fileMissing}
                 onclick={() => handlePin(backup)}
