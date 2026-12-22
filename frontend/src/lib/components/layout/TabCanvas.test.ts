@@ -290,3 +290,36 @@ describe('TabCanvas: a new canvas starts at the last drawn width', () => {
     }
   });
 });
+
+// Task 5.A8c (U1): an empty tab says so with the "No … yet." line (EmptyState), and where to start: the admin in view
+// mode is told to click the pencil, then Add tile; in edit mode, Add tile; a visitor is only told it has no tiles yet.
+describe('an empty tab', () => {
+  afterEach(() => { isAuthenticated.set(false); editMode.set(false); });
+  it('a visitor: "This tab has no tiles yet."', async () => {
+    const { dash, tab } = mk([]);
+    render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    expect(screen.getByRole('status').textContent?.trim()).toBe('This tab has no tiles yet.');
+  });
+  it('the admin in view mode: the pencil, then Add tile', async () => {
+    isAuthenticated.set(true);
+    const { dash, tab } = mk([]);
+    render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    expect(screen.getByRole('status').textContent?.trim()).toBe('No tiles yet. To add one, click the pencil at the top right, then Add tile at the bottom of the page.');
+  });
+  it('the admin in edit mode: Add tile', async () => {
+    isAuthenticated.set(true);
+    editMode.set(true);
+    const { dash, tab } = mk([]);
+    render(TabCanvas, { dashboard: dash, tab, editing: true });
+    await tick();
+    expect(screen.getByRole('status').textContent?.trim()).toBe('No tiles yet. To add one, click Add tile at the bottom of the page.');
+  });
+  it('a tab with tiles says nothing of the kind', async () => {
+    const { dash, tab } = mk([tile('e1', 'Solo', 0, 0)]);
+    render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    expect(screen.queryByText(/no tiles yet/i)).toBeNull();
+  });
+});

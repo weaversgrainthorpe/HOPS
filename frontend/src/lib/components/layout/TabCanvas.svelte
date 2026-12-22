@@ -14,6 +14,9 @@
   import ContainerView from './ContainerView.svelte';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
   import { initialCanvasWidth, noteCanvasWidth } from '$lib/layout/canvasWidth';
+  import EmptyState from '../shared/EmptyState.svelte';
+  import { isAuthenticated } from '$lib/stores/auth';
+  import { editTooNarrow } from '$lib/stores/phoneScreen';
 
   interface Props {
     dashboard: TreeDashboard;
@@ -22,6 +25,18 @@
     editing?: boolean;
   }
   let { dashboard, tab, editing = false }: Props = $props();
+
+  /**
+   * An empty tab's line (Task 5.A8c, U1): the "No … yet." look (EmptyState), saying where to start. A visitor (or the
+   * admin in a window too narrow to edit, where there is no pencil) is only told the tab has no tiles yet.
+   */
+  const emptyText = $derived(
+    editing
+      ? 'No tiles yet. To add one, click Add tile at the bottom of the page.'
+      : $isAuthenticated && !$editTooNarrow
+        ? 'No tiles yet. To add one, click the pencil at the top right, then Add tile at the bottom of the page.'
+        : 'This tab has no tiles yet.'
+  );
 
   let el = $state<HTMLElement | null>(null);
   // Edit mode on or off mounts a new canvas: it starts at the last drawn width so it draws its items
@@ -157,6 +172,9 @@
     <div role="status" class="refreshing">Refreshing layout…</div>
   {:else if width > 0}
     <ContainerView items={viewTab.items} {metrics} {plan} {dashboard} tab={viewTab} folderChain={[]} {editing} />
+    {#if (tab.items ?? []).length === 0}
+      <EmptyState icon="mdi:view-grid-plus-outline" text={emptyText} data-testid="empty-tab" />
+    {/if}
   {/if}
 </div>
 
