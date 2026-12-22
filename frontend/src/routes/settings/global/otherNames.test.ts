@@ -8,6 +8,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), replaceState: v
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
 	listSettings: vi.fn(),
+	checkHostName: vi.fn(),
 	getConfig: vi.fn(() => new Promise(() => {}))
 }));
 vi.mock('$lib/stores/config', async () => ({
@@ -28,6 +29,7 @@ import { answering } from '../../../test/settingsAnswer';
 
 const listSettings = answering(api.listSettings);
 const saveList = saveGlobalSettingList as unknown as ReturnType<typeof vi.fn>;
+const checkHostName = api.checkHostName as unknown as ReturnType<typeof vi.fn>;
 
 const KEY = 'server.other_names';
 const NAMES = {
@@ -40,6 +42,8 @@ const button = (row: HTMLElement, name: string) =>
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	// HOPS's check (GET /api/host-name-check): every name fine, as HOPS keeps it, unless a test says otherwise.
+	checkHostName.mockImplementation(async (n: string) => ({ name: n.trim().toLowerCase().replace(/\.$/, '') }));
 	resetGlobalNavForTests();
 	toast.clear();
 });
@@ -58,10 +62,10 @@ describe('/settings/global: Other names for HOPS', () => {
 		expect(screen.getByTestId('own-names')).toHaveTextContent('HOPS also always opens by pi-hops, pi-hops.local.');
 		await fireEvent.input(input, { target: { value: ' HOPS.Example.LAN. ' } });
 		await fireEvent.click(button(row, 'Add')!);
-		expect(row.textContent).toContain('hops.example.lan');
+		await waitFor(() => expect(row.textContent).toContain('hops.example.lan'));
 		await fireEvent.input(input, { target: { value: 'nas.example.lan' } });
 		await fireEvent.click(button(row, 'Add')!);
-		expect(row.textContent).toContain('Already in the list.');
+		await waitFor(() => expect(row.textContent).toContain('Already in the list.'));
 		listSettings.mockResolvedValue({ settings: [{ ...NAMES, list: [{ value: 'hops.example.lan' }, { value: 'nas.example.lan' }] }] });
 		await fireEvent.click(button(row, 'Save')!);
 		await waitFor(() => expect(saveList).toHaveBeenCalledWith(KEY, ['nas.example.lan', 'hops.example.lan']));
@@ -91,7 +95,7 @@ describe('/settings/global: Other names for HOPS', () => {
 		expect(list.textContent).toContain(`last ${formatDate(lastAt, 'dateTime')}`);
 		await fireEvent.click(screen.getByRole('button', { name: 'Add hops.example.lan' }));
 		// In the list (not saved yet), and no longer offered.
-		expect(rowOf().classList.contains('dirty')).toBe(true);
+		await waitFor(() => expect(rowOf().classList.contains('dirty')).toBe(true));
 		expect(screen.getByTestId('turned-away').textContent).not.toContain('hops.example.lan');
 		expect(screen.getByTestId('turned-away').textContent).toContain('junk.example');
 		await fireEvent.click(button(rowOf(), 'Save')!);
@@ -113,8 +117,36 @@ describe('/settings/global: Other names for HOPS', () => {
 		const input = (await screen.findByLabelText('Other names for HOPS')) as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: 'hops.home.lan:8080' } });
 		await fireEvent.click(button(rowOf(), 'Add')!);
+		await waitFor(() => expect(rowOf().classList.contains('dirty')).toBe(true));
 		await fireEvent.click(button(rowOf(), 'Save')!);
 		await waitFor(() => expect(rowOf().textContent).toContain('type the name without a port (the : and the number after it): hops.home.lan.'));
 		expect(rowOf().classList.contains('dirty')).toBe(true);
+	});
+
+	// Task 5.A8b, W8: Add checks the entry at once, in Save's own sentence; nothing goes in the list.
+	it('Add refuses a whole address at once, in Save\'s sentence, and the list stays as it was', async () => {
+		listSettings.mockResolvedValue({ settings: [NAMES] });
+		const said = '"http://hops.example.lan:18431/": that is a whole address. Type only the name in it: hops.example.lan.';
+		checkHostName.mockResolvedValueOnce({ problem: said });
+		render(Page);
+		const input = (await screen.findByLabelText('Other names for HOPS')) as HTMLInputElement;
+		await fireEvent.input(input, { target: { value: 'http://hops.example.lan:18431/' } });
+		await fireEvent.click(button(rowOf(), 'Add')!);
+		await waitFor(() => expect(rowOf().querySelector('.field-error')?.textContent).toBe(said));
+		expect(checkHostName).toHaveBeenCalledWith('http://hops.example.lan:18431/');
+		expect(rowOf().querySelectorAll('.cidr-chip').length).toBe(0);
+		expect(rowOf().classList.contains('dirty')).toBe(false);
+	});
+
+	it('a check HOPS couldn\'t make says so, and adds nothing', async () => {
+		listSettings.mockResolvedValue({ settings: [NAMES] });
+		checkHostName.mockRejectedValueOnce(new Error('HOPS could not be reached.'));
+		render(Page);
+		const input = (await screen.findByLabelText('Other names for HOPS')) as HTMLInputElement;
+		await fireEvent.input(input, { target: { value: 'hops.example.lan' } });
+		await fireEvent.click(button(rowOf(), 'Add')!);
+		await waitFor(() => expect(rowOf().querySelector('.field-error')?.textContent).toBe(
+			"Couldn't check that name just now (HOPS could not be reached), so it wasn't added. Click Add again."));
+		expect(rowOf().querySelectorAll('.cidr-chip').length).toBe(0);
 	});
 });

@@ -1887,6 +1887,17 @@ export async function sendSyslogTestLine(): Promise<{ ok: boolean; text: string 
 }
 
 /**
+ * Check one entry of Other names for HOPS as Save checks the list (GET /api/host-name-check; nothing is stored):
+ * `name` as HOPS keeps it, or `problem`, Save's own sentence for it (Task 5.A8b, W8).
+ */
+export async function checkHostName(name: string): Promise<{ name?: string; problem?: string }> {
+  const r = (await fetchAPI(`/host-name-check?name=${encodeURIComponent(name)}`)) as { name?: unknown; problem?: unknown } | null;
+  if (r && typeof r.problem === 'string' && r.problem) return { problem: r.problem };
+  if (r && typeof r.name === 'string' && r.name) return { name: r.name };
+  throw new Error("HOPS sent an answer this page can't read. Reload the page.");
+}
+
+/**
  * Save one setting (chosen from now on, even when it equals the default). The value goes as text: a
  * number input hands over a number, so it is made text here. The answer's `warning` is said to the
  * admin: the setting was saved, but HOPS couldn't start using it at once.

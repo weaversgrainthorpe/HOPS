@@ -14,7 +14,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
-  import { listSettings, restartHops, sendSyslogTestLine, type SettingRow as Setting, type SettingSaved, type SettingsAnswer, type SettingsRuntime } from '$lib/utils/api';
+  import { checkHostName, listSettings, restartHops, sendSyslogTestLine, type SettingRow as Setting, type SettingSaved, type SettingsAnswer, type SettingsRuntime } from '$lib/utils/api';
   import { resetGlobalSetting, saveGlobalSetting, saveGlobalSettingList, settingsReturn } from '$lib/stores/config';
   import { bytesToMBText, formatMB, parseMBInput } from '$lib/utils/uploadLimits';
   import { splitHours, parseHoursDays, formatHours, type HourUnit } from '$lib/utils/hoursDays';
@@ -1065,12 +1065,24 @@
   }
 
   // --- Other names for HOPS (Task 5.A5c): the names HOPS answers to besides those it always knows ---
-  // A quick check of what is typed: the server checks each name on Save, and says what to type instead of a
-  // whole address or a port; here the name is only tidied as HOPS keeps it (lower-cased, no final dot).
+  // Add asks HOPS to check the entry as Save will (Task 5.A8b, W8), so a whole address or a port is refused at once,
+  // in Save's own sentence, never taken into the list only for Save to refuse it.
   const hostNameKept = (v: string) => v.trim().toLowerCase().replace(/\.$/, '');
-  function addHostName(s: Setting, typed?: string) {
-    const candidate = hostNameKept(typed ?? cidrDrafts[s.key] ?? '');
-    if (!candidate) return;
+  async function addHostName(s: Setting, typed?: string) {
+    const raw = (typed ?? cidrDrafts[s.key] ?? '').trim();
+    if (!hostNameKept(raw)) return;
+    let candidate: string;
+    try {
+      const r = await checkHostName(raw);
+      if (r.problem) {
+        cidrInputErrors[s.key] = r.problem;
+        return;
+      }
+      candidate = r.name ?? hostNameKept(raw);
+    } catch (e) {
+      cidrInputErrors[s.key] = `Couldn't check that name just now (${errorReasonInline(e)}), so it wasn't added. Click Add again.`;
+      return;
+    }
     const current = listDrafts[s.key] ?? [];
     if (current.includes(candidate)) {
       cidrInputErrors[s.key] = 'Already in the list.';
@@ -1749,7 +1761,10 @@
     max-width: 100%;
   }
 
+  /* A long entry wraps inside its chip, and its × stays beside it, never under another button (R10; Task 5.A8b, W8). */
   .cidr-chip code {
+    min-width: 0;
+    overflow-wrap: anywhere;
     background: transparent;
     padding: 0;
     font-family: var(--font-mono);
@@ -1757,6 +1772,7 @@
   }
 
   .cidr-remove {
+    flex-shrink: 0;
     background: transparent;
     border: none;
     color: var(--text-secondary);

@@ -113,12 +113,23 @@ func hostLabelProblem(label string, whole bool) string {
 // HostNameEntry answers, as the domain setting is kept lower-cased).
 func checkHostNames(list []string) error {
 	for _, v := range list {
-		if _, err := HostNameEntry(v); err != nil {
-			why := err.Error()
-			return fmt.Errorf("%s: %s", quoteEntry(v), strings.ToLower(why[:1])+why[1:])
+		if _, err := HostNameCheck(v); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// HostNameCheck is one entry checked as Save checks the list: the entry as kept, or Save's own sentence for it
+// ("\"http://hops.example.lan:18431/\": that is a whole address. Type only the name in it: hops.example.lan."),
+// so Add can say it at once (Task 5.A8b, W8).
+func HostNameCheck(v string) (string, error) {
+	kept, err := HostNameEntry(v)
+	if err != nil {
+		why := err.Error()
+		return "", fmt.Errorf("%s: %s", quoteEntry(v), strings.ToLower(why[:1])+why[1:])
+	}
+	return kept, nil
 }
 
 // quoteEntry is an entry as a refusal names it (cut short when very long, so a refusal stays readable).

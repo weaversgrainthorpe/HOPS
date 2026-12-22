@@ -585,6 +585,8 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/about", r.protected(r.handleGetAbout))
 	r.handle("/api/upload-limits", r.protected(r.handleUploadLimits))
 	r.handle("/api/settings/", r.protected(r.handleSetting))
+	// One entry of Other names for HOPS checked as Save checks it (admin, GET, nothing stored).
+	r.handle("/api/host-name-check", r.protected(r.handleHostNameCheck))
 	// Restart HOPS (admin): applies the settings marked "Applies after restart".
 	r.handle("/api/restart", r.protected(r.handleRestart))
 	// Who else a restart, a restore or a factory reset reaches (admin): the confirm's "Also affected".
