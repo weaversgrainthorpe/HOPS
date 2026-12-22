@@ -9,12 +9,12 @@
   {
    "field": "name",
    "value": "   ",
-   "want": "A dashboard name is required"
+   "want": "A dashboard needs a name."
   },
   {
    "field": "name",
    "value": "",
-   "want": "A dashboard name is required"
+   "want": "A dashboard needs a name."
   },
   {
    "field": "name",

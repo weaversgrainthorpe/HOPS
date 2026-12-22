@@ -140,7 +140,7 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 	name := strings.TrimSpace(body.Name)
 	switch {
 	case name == "":
-		writeJSONError(w, "A dashboard name is required", http.StatusBadRequest)
+		writeJSONError(w, "A dashboard needs a name.", http.StatusBadRequest)
 		return
 	case utf8.RuneCountInString(name) > MaxDashboardNameRunes:
 		writeJSONError(w, store.DashboardNameTooLong(name, store.NameInFront), http.StatusBadRequest)

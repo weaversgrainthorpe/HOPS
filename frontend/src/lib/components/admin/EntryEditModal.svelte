@@ -620,9 +620,13 @@
   const foundOffered = $derived(!forRow && kind === 'link' && foundIcon !== '' && !(editedEntry.icon ?? '').trim());
   let iconSaveError = $state('');
   let iconSaving = $state(false);
+  /** The name left empty: said under it (Task 5.A8c, S5; the folder dialog's "A folder needs a name."). */
+  let nameProblem = $state('');
   async function handleSave() {
     if (iconSaving) return;
     iconSaveError = '';
+    nameProblem = (editedEntry.name ?? '').trim() ? '' : isNote ? 'A note needs a name.' : 'A tile needs a name.';
+    if (nameProblem) return;
     if (foundOffered) {
       iconSaving = true;
       try {
@@ -812,7 +816,9 @@
         bind:value={editedEntry.name}
         required
         placeholder={isNote ? 'Note heading' : 'e.g. Router'}
+        aria-invalid={nameProblem ? 'true' : undefined}
       />
+      {#if nameProblem}<p class="field-error" role="alert">{nameProblem}</p>{/if}
     </div>
 
     <div class="form-group full-width">
@@ -862,7 +868,7 @@
 >
   <!-- The folder dialog's parts in its order (item 19): the item itself, then Colour, Display, Status
        check and Move or copy, each a section with its own heading. -->
-  <form id="entry-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }}>
+  <form id="entry-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }} novalidate>
     <div class="form-grid">
       <div class="form-group full-width">
         <label for="entry-type">Tile type</label>

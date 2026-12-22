@@ -682,10 +682,10 @@ describe('DashboardEditModal Name section', () => {
 		open(onClose);
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(nameBox(), { target: { value: '   ' } });
-		expect(screen.getByText('A dashboard name is required')).toBeInTheDocument();
+		expect(screen.getByText('A dashboard needs a name.')).toBeInTheDocument();
 		expect(nameBox()).toHaveAttribute('aria-invalid', 'true');
 		await fireEvent.input(nameBox(), { target: { value: 'Fine' } });
-		expect(screen.queryByText('A dashboard name is required')).toBeNull();
+		expect(screen.queryByText('A dashboard needs a name.')).toBeNull();
 		await fireEvent.input(pathBox(), { target: { value: '/settings' } });
 		expect(screen.getByText(/\/settings is one of HOPS's own pages/)).toBeInTheDocument();
 		await fireEvent.input(pathBox(), { target: { value: '/other' } });

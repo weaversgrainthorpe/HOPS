@@ -75,7 +75,7 @@ describe('suggestDashboardPath', () => {
 describe('dashboardNameProblem', () => {
 	it('needs a name, at most 200 characters', () => {
 		expect(dashboardNameProblem('Home')).toBe('');
-		expect(dashboardNameProblem('  ')).toBe('A dashboard name is required');
+		expect(dashboardNameProblem('  ')).toBe('A dashboard needs a name.');
 		expect(dashboardNameProblem('x'.repeat(200))).toBe('');
 		expect(dashboardNameProblem('x'.repeat(201))).toBe(
 			'Its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer'

@@ -86,7 +86,7 @@ export function onePartPath(p: string): string {
  * checks before anything is written; the server checks again (its wording contains this one).
  */
 export function dashboardNameProblem(name: string): string {
-	if (!name.trim()) return 'A dashboard name is required';
+	if (!name.trim()) return 'A dashboard needs a name.';
 	// The part of the server's refusal every path says (store.NameTooLongCore): the dialog is the dashboard's own.
 	if ([...name].length > MAX_DASHBOARD_NAME)
 		return `Its name is longer than ${MAX_DASHBOARD_NAME} characters, the most HOPS allows; shorten it to ${MAX_DASHBOARD_NAME} characters or fewer`;

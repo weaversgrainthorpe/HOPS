@@ -117,8 +117,11 @@
     return true;
   }
 
+  /** The name left empty: said under it (Task 5.A8c, S5; the folder dialog's words), never a silent refusal. */
+  let problem = $state('');
   function handleSave() {
-    if (!name.trim()) return;
+    problem = name.trim() ? '' : 'A tab needs a name.';
+    if (problem) return;
     const bg = stagedBackground ? (stagedBackground.value ?? null) : undefined;
     // Only a changed choice is written.
     const sc = statusSetting !== initialStatus ? statusSetting === 'disabled' : undefined;
@@ -149,7 +152,7 @@
   onBeforeClose={handleBeforeClose}
   size="medium"
 >
-  <form id="tab-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }}>
+  <form id="tab-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }} novalidate>
     <div class="form-group">
       <label for="name">Name *</label>
       <input
@@ -159,6 +162,7 @@
         required
         placeholder="e.g., Home, Work, Media"
       />
+      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     </div>
 
     <!-- Icon: THE icon field (the tile dialog's): Edit icon opens the one icon editor; No icon beside it. -->
@@ -246,6 +250,12 @@
     padding: 0;
   }
 
+  /* As the folder dialog's (FolderEditModal .problem): 4.5:1 on every preset. */
+  .problem {
+    margin: 0;
+    color: var(--color-error-text);
+    font-size: var(--font-small);
+  }
   .colour-problem {
     margin: 0.5rem 0 0;
     font-size: var(--font-small);

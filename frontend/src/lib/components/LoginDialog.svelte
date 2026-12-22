@@ -39,9 +39,17 @@
   // A failure from before this dialog opened is not this dialog's failure.
   onMount(() => loginError.set(''));
 
+  /** The password box left empty (Task 5.A8c, S5): HOPS's own words, never the browser's. */
+  let emptyProblem = $state('');
+
   async function handleSubmit(e: Event) {
     e.preventDefault();
     if ($isLoggingIn) return;
+    emptyProblem = password ? '' : 'Type the password, then click Sign in.';
+    if (emptyProblem) {
+      passwordEl?.focus();
+      return;
+    }
     // The dialog shows the reason itself ($loginError), so login() sends no second copy to a toast.
     const ok = await login(password, { quietErrors: true });
     if (ok) {
@@ -73,7 +81,7 @@
   initialFocus={`#${passwordId}`}
 >
   <p class="intro">{intro}</p>
-  <form id={formId} onsubmit={handleSubmit}>
+  <form id={formId} onsubmit={handleSubmit} novalidate>
     <input type="text" name="username" value={passwordManagerName} autocomplete="username" hidden />
 
     <div class="form-group">
@@ -88,10 +96,10 @@
       />
     </div>
 
-    {#if $loginError}
+    {#if emptyProblem || $loginError}
       <div class="error-message" role="alert">
         <Icon icon="mdi:alert-circle-outline" width="18" />
-        <span>{$loginError}</span>
+        <span>{emptyProblem || $loginError}</span>
       </div>
     {/if}
   </form>

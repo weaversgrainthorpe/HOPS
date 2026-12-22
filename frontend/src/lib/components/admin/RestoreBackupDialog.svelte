@@ -46,14 +46,20 @@
     };
   });
 
+  /** Restore (or Enter) was pressed: an empty box says what to type (Task 5.A8c, S5), never the browser's words. */
+  let tried = $state(false);
+  const passwordProblem = $derived((password || tried) && !passwordCheck.valid ? (passwordCheck.message ?? '') : '');
+  const confirmProblem = $derived(tried && !confirmPassword ? 'Type the new password again.' : confirmPassword && !matchCheck.valid ? (matchCheck.message ?? '') : '');
+
   function submit(e: Event) {
     e.preventDefault();
+    tried = true;
     if (ready) onrestore(password);
   }
 </script>
 
 <Modal id="restore-backup" {title} titleIcon="mdi:alert-outline" size="small" onClose={oncancel} contentClass="confirm-dialog confirm-warning" initialFocus="#restore-new-password">
-  <form id="restore-backup-form" class="dialog-form" onsubmit={submit}>
+  <form id="restore-backup-form" class="dialog-form" onsubmit={submit} novalidate>
     <p>
       Every dashboard and setting goes back to how it was in this backup. Icons and backgrounds you added since stay in your lists on
       Settings › Icons and Settings › Backgrounds, and the list of backups and their pins stays as it is. HOPS first makes a safety backup
@@ -74,18 +80,18 @@
         required
         autocomplete="new-password"
         describedby="restore-password-rules"
-        invalid={!!password && !passwordCheck.valid}
+        invalid={!!passwordProblem}
       />
       <span class="hint" id="restore-password-rules">{NEW_PASSWORD_WORDS}.</span>
-      {#if password && !passwordCheck.valid}
-        <span class="field-error">{passwordCheck.message}</span>
+      {#if passwordProblem}
+        <span class="field-error">{passwordProblem}</span>
       {/if}
     </div>
     <div class="form-group">
       <label for="restore-confirm-password">Confirm new admin password</label>
-      <PasswordField id="restore-confirm-password" bind:value={confirmPassword} required autocomplete="new-password" invalid={!!confirmPassword && !matchCheck.valid} />
-      {#if confirmPassword && !matchCheck.valid}
-        <span class="field-error">{matchCheck.message}</span>
+      <PasswordField id="restore-confirm-password" bind:value={confirmPassword} required autocomplete="new-password" invalid={!!confirmProblem} />
+      {#if confirmProblem}
+        <span class="field-error">{confirmProblem}</span>
       {/if}
     </div>
     <p class="confirm-note" data-testid="restore-also-affected">{also}</p>

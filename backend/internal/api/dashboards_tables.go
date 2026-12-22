@@ -240,7 +240,7 @@ func dashboardBounds(d, prev *store.Dashboard, where store.NameWhere, also ...*s
 		return newAPIError(http.StatusBadRequest, "Give the dashboard an address, e.g. /home")
 	}
 	if (prev == nil || d.Name != prev.Name) && strings.TrimSpace(d.Name) == "" {
-		return newAPIError(http.StatusBadRequest, "A dashboard name is required")
+		return newAPIError(http.StatusBadRequest, "A dashboard needs a name.")
 	}
 	if utf8.RuneCountInString(d.Name) > MaxDashboardNameRunes {
 		return newAPIError(http.StatusBadRequest, store.DashboardNameTooLong(d.Name, where))
