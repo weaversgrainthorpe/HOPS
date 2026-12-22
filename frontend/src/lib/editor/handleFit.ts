@@ -30,7 +30,8 @@ export const CENTRE_CLEAR_PX = 4;
  * and size, a note of any shape, a folder open, minimised or open inside another) is a 24 px badge INSIDE its item's
  * top-left corner, a few px in from both edges: the edit handle's own inset, mirrored (2–4 px by the item's size). It
  * never reaches past its item, so it never touches a neighbour, its edit handle or the item above. Nothing moves or
- * shrinks to make room for it, in view or edit mode; it may cover the first letter or two of a long name (accepted).
+ * shrinks to make room for it, in view or edit mode. A tile with an icon (and a minimised folder) has it over its
+ * icon's top-left corner instead, so it covers no text (Task 5.A8c, W7, owner 2026-12-22: "a"; tickBadgeSpot's icon).
  */
 export const TICK_BADGE_PX = 24;
 /** The least inset from the item's edges (px): the badge never lies on the item's edge line. */
@@ -69,11 +70,38 @@ export function tickInset(widthPx: number, heightPx: number, radiusPx = 0): numb
  * The tick box's place from its item's top-left corner (px): tickInset in from both edges, moved further in by
  * `moveX` / `moveY` px where TickBox finds something it must not cover (a neighbour's resize grip reaching onto the
  * corner, or the badge of the folder open in place the item is in). The one rule for every kind of item.
+ *
+ * A tile with an icon (and a minimised folder, drawn as a tile is: its preview is its icon) passes `icon`, its icon's
+ * box's top-left corner from the item's outer top-left (px). Its badge then lies over that corner of the icon
+ * instead (Task 5.A8c, W7, owner 2026-12-22: "a"), so it covers no text: the name is above the icon and the
+ * description below it (R9: "Text is never covered by a tick box"). It is an overlay of edit mode only: nothing in
+ * the tile moves or shrinks for it, in view or edit mode. It stays wholly inside the tile (a tile too short for it
+ * under its name keeps it at its bottom edge), and left of the tile's own edit handle where the two would meet (a
+ * Small tile with a one-line name). A tile with no icon (No icon: its text centred) and a note keep the corner.
  */
-export function tickBadgeSpot(widthPx: number, heightPx: number, radiusPx = 0, moveX = 0, moveY = 0): { leftPx: number; topPx: number } {
+export function tickBadgeSpot(
+  widthPx: number, heightPx: number, radiusPx = 0, moveX = 0, moveY = 0, icon: { leftPx: number; topPx: number } | null = null
+): { leftPx: number; topPx: number } {
   const c = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
   const i = tickInset(widthPx, heightPx, radiusPx);
-  return { leftPx: i + c(moveX), topPx: i + c(moveY) };
+  const at = icon ? tickOverIcon(widthPx, heightPx, i, icon) : null;
+  return { leftPx: (at?.leftPx ?? i) + c(moveX), topPx: (at?.topPx ?? i) + c(moveY) };
+}
+
+/** tickBadgeSpot's place over an icon's corner, or null when the item or the icon isn't measured (no layout yet). */
+function tickOverIcon(w: number, h: number, inset: number, icon: { leftPx: number; topPx: number }): { leftPx: number; topPx: number } | null {
+  const ok = (v: number) => Number.isFinite(v) && v > 0;
+  if (!ok(w) || !ok(h) || !Number.isFinite(icon.leftPx) || !Number.isFinite(icon.topPx) || (icon.leftPx <= 0 && icon.topPx <= 0)) return null;
+  const within = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  // Up to TICK_INSET_MIN_PX from the bottom and right edges: a Small tile's two-line name leaves just that room.
+  let left = within(icon.leftPx, inset, w - TICK_INSET_MIN_PX - TICK_BADGE_PX);
+  const top = within(icon.topPx, inset, h - TICK_INSET_MIN_PX - TICK_BADGE_PX);
+  // Its own edit handle, in the top-right corner (cornerHandleFit): where the badge would meet it, the badge goes left.
+  const f = cornerHandleFit(w, h);
+  const handleLeft = w - f.rightPx - f.sizePx;
+  if (top < f.offsetPx + f.sizePx && left + TICK_BADGE_PX > handleLeft - 1) left = Math.max(inset, handleLeft - 1 - TICK_BADGE_PX);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  return { leftPx: r2(left), topPx: r2(top) };
 }
 
 /**

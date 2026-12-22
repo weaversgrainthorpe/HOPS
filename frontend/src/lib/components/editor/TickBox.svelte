@@ -54,8 +54,9 @@
    * inside another folder) it sits INSIDE the item's top-left corner, a few px in from both edges (placement
    * "corner", handleFit's tickBadgeSpot: one rule, the same spot for every kind; Task 134, owner 2026-11-22, revising
    * Task 120's badge half outside the corner). It never reaches past its item, so it never touches the item above or
-   * left of it. Nothing moves or shrinks for it, in view or edit mode; it may cover the first letter or two of a long
-   * name. On a dashboard tab it sits in its tab (placement "inline"). Shown while the item is hovered or holds focus,
+   * left of it. Nothing moves or shrinks for it, in view or edit mode. A tile with an icon, and a minimised folder
+   * (drawn as a tile, its preview its icon), has it over its icon's top-left corner instead, so it covers no text
+   * (Task 5.A8c, W7, owner 2026-12-22: "a"; R9). On a dashboard tab it sits in its tab (placement "inline"). Shown while the item is hovered or holds focus,
    * always on touch (coarse pointers), and on every item once multi-select is on (`ticking`). A click ticks or unticks
    * the item without clearing the rest. Its pointerdown is left alone, so a press on it still drags the item; only its
    * click (and double-click) stop here, so ticking never also selects only this item, opens a folder or edits.
@@ -99,7 +100,10 @@
   let size = $state({ w: 0, h: 0, r: 0 });
   /** How far a neighbour's grip (or the badge of the folder it is in) moves the badge further in (px). */
   let move = $state({ x: 0, y: 0 });
-  const spot = $derived(tickBadgeSpot(size.w, size.h, size.r, move.x, move.y));
+  /** A tile's icon's box (its top-left corner from the host's outer edge), where the badge lies (Task 5.A8c); null:
+   *  no icon (the corner). */
+  let icon = $state<{ leftPx: number; topPx: number } | null>(null);
+  const spot = $derived(tickBadgeSpot(size.w, size.h, size.r, move.x, move.y, icon));
   /**
    * The host's own border (a folder's 1 px edge): an absolutely placed child is placed from inside it, so the spot
    * is counted from the outer edge, as for every other item.
@@ -115,6 +119,30 @@
   /** The face whose corner the badge sits in: a tile's or minimised folder's face, else the host itself. */
   function faceOf(host: HTMLElement): HTMLElement {
     return host.querySelector<HTMLElement>(':scope > [data-item-face], :scope > * > [data-item-face]') ?? host;
+  }
+
+  /**
+   * A tile's (or minimised folder's) icon box (TileContent's .tc-icon), its top-left corner from the host's outer
+   * edge, by layout offsets (so a hovered tile's lift or a drooping note's turn never moves it); null when the item has
+   * no icon (No icon, a note without one, an open folder).
+   */
+  function iconCorner(host: HTMLElement, face: HTMLElement): { leftPx: number; topPx: number } | null {
+    if (face === host) return null;
+    const ic = face.querySelector<HTMLElement>('.tc-icon');
+    if (!ic || ic.closest('[data-node-id]') !== host) return null;
+    let x = host.clientLeft, y = host.clientTop;
+    let e: HTMLElement | null = ic;
+    while (e && e !== host) {
+      x += e.offsetLeft;
+      y += e.offsetTop;
+      const p = e.offsetParent as HTMLElement | null;
+      if (p && p !== host) {
+        x += p.clientLeft;
+        y += p.clientTop;
+      }
+      e = p;
+    }
+    return e === host ? { leftPx: x, topPx: y } : null;
   }
 
   /**
@@ -135,7 +163,8 @@
       const border = { x: host.clientLeft, y: host.clientTop };
       const r = parseFloat(getComputedStyle(faceOf(host)).borderTopLeftRadius) || 0;
       const now = { w: host.offsetWidth, h: host.offsetHeight, r };
-      const base = tickBadgeSpot(now.w, now.h, now.r);
+      const nowIcon = iconCorner(host, faceOf(host));
+      const base = tickBadgeSpot(now.w, now.h, now.r, 0, 0, nowIcon);
       const hr = host.getBoundingClientRect();
       const at = { left: hr.left + base.leftPx, top: hr.top + base.topPx };
       let x = 0, y = 0;
@@ -165,7 +194,9 @@
       y = r2(y);
       return () => {
         if (border.x !== edge.x || border.y !== edge.y) edge = border;
-        const resized = now.w !== size.w || now.h !== size.h || now.r !== size.r;
+        const iconMoved = nowIcon?.leftPx !== icon?.leftPx || nowIcon?.topPx !== icon?.topPx;
+        if (iconMoved) icon = nowIcon;
+        const resized = now.w !== size.w || now.h !== size.h || now.r !== size.r || iconMoved;
         if (resized) size = now;
         if (resized || x !== move.x || y !== move.y) {
           move = { x, y };

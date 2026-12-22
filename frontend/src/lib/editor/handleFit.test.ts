@@ -96,6 +96,30 @@ describe('the edit handle and the tick box', () => {
     expect(tickBadgeSpot(NaN, 0)).toEqual({ leftPx: 4, topPx: 4 });
   });
 
+  // Task 5.A8c (W7, owner 2026-12-22: "a"): a tile's tick box lies over the top-left corner of its icon, so it covers
+  // no text (R9: the name above the icon, the description below it), kept inside the tile and clear of its edit handle.
+  it('a tile with an icon: over the icon\'s top-left corner, inside the tile, clear of its edit handle', () => {
+    // Medium at 1366 px (107 px): the icon's box at (26, 26).
+    expect(tickBadgeSpot(107, 107, 0, 0, 0, { leftPx: 26, topPx: 26 })).toEqual({ leftPx: 26, topPx: 26 });
+    // Large: (46, 49).
+    expect(tickBadgeSpot(214, 214, 0, 0, 0, { leftPx: 46, topPx: 49 })).toEqual({ leftPx: 46, topPx: 49 });
+    // Small with a two-line name (54 px, the icon's box at (5, 29)): it still fits inside the tile, under the name.
+    expect(tickBadgeSpot(54, 54, 0, 0, 0, { leftPx: 5, topPx: 29 })).toEqual({ leftPx: 5, topPx: 29 });
+    // Small with a one-line name (the icon's box at (5, 20)): its edit handle reaches down to 26 px, so it moves left,
+    // clear of the handle by a px.
+    const f = cornerHandleFit(54, 54);
+    const s = tickBadgeSpot(54, 54, 0, 0, 0, { leftPx: 5, topPx: 20 });
+    expect(s.topPx).toBe(20);
+    expect(s.leftPx + TICK_BADGE_PX).toBeLessThanOrEqual(54 - f.rightPx - f.sizePx - 1);
+    // Too low for the tile (a tiny tile): kept inside it.
+    expect(tickBadgeSpot(40, 40, 0, 0, 0, { leftPx: 4, topPx: 30 })).toEqual({ leftPx: 1, topPx: 40 - 1 - TICK_BADGE_PX });
+    // Not measured (no layout yet), or no icon: the corner, as every other item.
+    expect(tickBadgeSpot(0, 0, 0, 0, 0, { leftPx: 0, topPx: 0 })).toEqual(tickBadgeSpot(0, 0));
+    expect(tickBadgeSpot(107, 107, 0, 0, 0, null)).toEqual(tickBadgeSpot(107, 107));
+    // A neighbour's grip still moves it further in.
+    expect(tickBadgeSpot(107, 107, 0, 3, 0, { leftPx: 26, topPx: 26 })).toEqual({ leftPx: 29, topPx: 26 });
+  });
+
   it('always wholly inside the item, never on its edge line, at every size', () => {
     for (const [w, h] of sizes(26).filter(([, h]) => h >= 26)) {
       const s = tickBadgeSpot(w, h);
