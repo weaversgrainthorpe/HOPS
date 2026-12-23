@@ -1,6 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, flourishesDone, readDashboard, seedDashboard } from '../helpers';
 import type { Item as WireItem, Note, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
+import { tickSpotPx } from '../tickInset';
 
 // Task 108 in a REAL browser: a note on a tab is made wide by dragging its right edge (the folder's width
 // handle); its height follows its text, the neighbour it grows over moves aside, and the SAVED layout has
@@ -259,8 +260,8 @@ test('a note whose text does not fit says so: it fades out, and More… shows al
 });
 
 // Task 110 (owner BN2), Task 120, Task 134 (inside the corner): in edit mode a note's tick box sits in the same place on every
-// shape, with or without an icon, at every size and wide: a Rounded note's, inside its top-left corner (within
-// 2 px, measured from the tile's outer box). Its edit handle too. Screenshots of every shape with the tick showing go
+// shape at every size and wide: a Rounded note's, inside its top-left corner (within 2 px, measured from the tile's
+// outer box); with an icon, over that icon's corner, as on a tile. Its edit handle too. Screenshots of every shape with the tick showing go
 // to each test's folder under test-results.
 const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
 
@@ -285,7 +286,7 @@ async function importShapes(page: Page, context: BrowserContext) {
 }
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`${theme}: a note's tick box and edit handle sit where a plain note's do, on every shape, at Small, Medium, Large and wide (Task 110)`, async ({ page, context }) => {
+  test(`${theme}: a note's tick box (over its icon's corner when it has one) and edit handle sit where a plain note's do, on every shape, at Small, Medium, Large and wide (Task 110)`, async ({ page, context }) => {
     test.setTimeout(90_000);
     await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
     await page.setViewportSize({ width: 1920, height: 1100 });
@@ -305,14 +306,27 @@ for (const theme of ['dark', 'light'] as const) {
       // The tick from the left and top edges (the badge on the corner); the handle from the right and top edges.
       return { tl: tb.x - nb.x, tt: tb.y - nb.y, hr: nb.x + nb.width - (hb.x + hb.width), ht: hb.y - nb.y };
     };
+    // A note with an icon is drawn as a tile is, so its tick box lies over its icon's corner (Task 5.A8c, W7, owner
+    // 2026-12-22: "a"; tickSpotPx). Measured with the pointer away, so a hovered note's lift counts for nothing.
+    const overIcon = async (id: string, h: { hr: number; ht: number }) => {
+      await page.mouse.move(1, 1);
+      const n = node(page, id);
+      const nb = (await n.boundingBox())!;
+      const ib = (await n.locator('.tc-icon').first().boundingBox())!;
+      const hb = (await n.locator(':scope > [data-edit-handle]').boundingBox())!;
+      const s = tickSpotPx(nb.width, nb.height, { left: ib.x - nb.x, top: ib.y - nb.y }, { left: nb.width - h.hr - hb.width, bottom: h.ht + hb.height });
+      return { ...h, tl: s.left, tt: s.top };
+    };
+    const ICON = ['I', 'SI', 'MI'];
     const groups: Record<string, string[]> = { L: ['L', 'I'], W: ['W'], S: ['S', 'SI'], M: ['M', 'MI'] };
     for (const kind of Object.keys(groups)) {
       const ref = await spot(f.id(`${kind}-plain`));
       for (const s of SHAPES) {
         for (const k of groups[kind]) {
           const got = await spot(f.id(`${k}-${s}`));
+          const want = ICON.includes(k) ? await overIcon(f.id(`${k}-${s}`), ref) : ref;
           for (const key of ['tl', 'tt', 'hr', 'ht'] as const) {
-            expect(Math.abs(got[key] - ref[key]), `${theme} ${k}-${s} ${key}: ${got[key]} vs plain ${ref[key]}`).toBeLessThanOrEqual(2);
+            expect(Math.abs(got[key] - want[key]), `${theme} ${k}-${s} ${key}: ${got[key]}, expected ${want[key]}`).toBeLessThanOrEqual(2);
           }
         }
       }

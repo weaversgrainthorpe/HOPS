@@ -227,6 +227,8 @@ test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are r
     await expect(refusal.last()).toBeVisible();
     await expect(refusal.last().getByRole('button', { name: 'Take over editing' })).toBeVisible();
     await expect(row).toBeVisible();
+    // It stays until it is dismissed, over the last row's buttons on a page too short to scroll them clear.
+    while (await y.locator('.toast').count()) await y.locator('.toast').first().getByRole('button', { name: 'Dismiss' }).click();
 
     // Rename (the Edit dashboard dialog): refused, the dialog stays open and says why.
     await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();

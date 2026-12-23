@@ -169,7 +169,7 @@ test.describe('backups never fail silently', () => {
 		await expect(msg).toBeVisible();
 		await expect(msg).toContainText("Couldn't take a safety backup first, so nothing was restored");
 		// The cause in plain words (Task 30), never the raw SQLite / OS error.
-		await expect(msg).toContainText(/couldn't create a file it needs|isn't allowed to write/);
+		await expect(msg).toContainText(/couldn't create a file it needs|isn't allowed to use a file/);
 		// Nothing was staged and the server is still up (no restart).
 		expect(fs.existsSync(path.join(dataDir, 'hops.db.restore-pending'))).toBe(false);
 		expect((await fetch(`${BASE}/api/health`)).ok).toBe(true);

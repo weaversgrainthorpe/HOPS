@@ -256,9 +256,8 @@ test.describe('opening a folder in edit mode', () => {
     const isMinimised = (fid: string) => expect(face(page, id(fid))).toBeVisible();
 
     for (const fid of ['sc-f-min-s', 'sc-f-min-m', 'sc-f-min-l']) {
-      // 1. A click on its face: clear of its edit handle in the top-right corner and of its tick box, which sits in
-      // its top-left corner (Task 134: every tick box inside its item's top-left corner; on a Small face that
-      // corner reaches 30 % in).
+      // 1. A click on its face: clear of its edit handle in the top-right corner and of its tick box, over its
+      // preview's top-left corner (Task 5.A8c).
       await face(page, id(fid)).scrollIntoViewIfNeeded();
       const b = (await face(page, id(fid)).boundingBox())!;
       const onName = { x: b.width * 0.5, y: b.height * 0.7 };
@@ -295,7 +294,7 @@ test.describe('opening a folder in edit mode', () => {
     const sub = face(page, id('sc-f-large-sub'));
     await sub.scrollIntoViewIfNeeded();
     const sb = (await sub.boundingBox())!;
-    await page.mouse.click(sb.x + sb.width * 0.25, sb.y + sb.height * 0.3);
+    await page.mouse.click(sb.x + sb.width * 0.5, sb.y + sb.height * 0.7);
     const inset = node(page, id('sc-f-large')).locator(`[data-open-in-place="${id('sc-f-large-sub')}"]`);
     await expect(inset.locator(':scope > .inplace-header')).toContainText('Small-contents sub-folder');
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -306,7 +305,7 @@ test.describe('opening a folder in edit mode', () => {
     // Opening goes into the draft: open one by a click and save — it is stored open.
     await face(page, id('sc-f-min-m')).scrollIntoViewIfNeeded();
     const mb = (await face(page, id('sc-f-min-m')).boundingBox())!;
-    await page.mouse.click(mb.x + mb.width * 0.25, mb.y + mb.height * 0.3);
+    await page.mouse.click(mb.x + mb.width * 0.5, mb.y + mb.height * 0.7);
     await isOpen('sc-f-min-m');
     const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
     await toolbar.getByRole('button', { name: /Save/ }).click();
