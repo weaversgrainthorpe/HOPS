@@ -246,7 +246,10 @@ body {
 
 /* THE link (UI rulebook 1): underlined everywhere, in the accent text colour. Hover goes darker on light
    themes and lighter on dark ones, so it only ever gains contrast (--accent-text is >= 4.5:1 on every
-   preset). Visited looks the same. No component keeps a link style of its own (linkGuard.test.ts). */
+   preset). Visited looks the same. No component keeps a link style of its own (linkGuard.test.ts).
+   In a layer, so it is the weakest rule there is: whatever has colours of its own (a menu item, the cog, a
+   link in a banner or toast) keeps them under the pointer too, in light and dark alike. */
+@layer plain-link {
 a {
   color: var(--accent-text);
   text-decoration: underline;
@@ -260,6 +263,7 @@ a:not(.btn):hover {
 }
 [data-theme="light"] a:not(.btn):hover {
   color: color-mix(in srgb, var(--accent-text) 70%, black);
+}
 }
 
 /* Inside problem, warning or information text (a banner, alert, information box, field error, careful

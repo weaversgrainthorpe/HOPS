@@ -267,6 +267,30 @@ test.describe('settings: sidebar and separate pages', () => {
     expect(y, 'the page did scroll').toBeGreaterThan(0);
   });
 
+  // Batch 5 A8j: the light theme's hover colour for a plain link outranked every other link's own, so the item you are
+  // on, and the cog, turned dark blue on blue under the pointer (2.0:1).
+  test('pointing at the page you are on, or at the cog, leaves it readable, light and dark', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.goto('/settings/backups');
+    for (const mode of ['light', 'dark']) {
+      await page.evaluate((m) => localStorage.setItem('hops_theme', m), mode);
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+      for (const [what, link] of [['the current item', sideItem(page, 'Backups')], ['the cog', page.locator('a.admin-link')]] as const) {
+        await link.hover();
+        const own = await link.evaluate((el) => {
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--on-accent)';
+          el.parentElement!.appendChild(probe);
+          const c = getComputedStyle(probe).color;
+          probe.remove();
+          return c;
+        });
+        await expect(link, `${what}, ${mode}: the text colour made for the accent`).toHaveCSS('color', own);
+      }
+    }
+  });
+
   test('a tall window: the whole list fits, with no scrollbar', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1400 });
     await page.goto('/settings/backups');
