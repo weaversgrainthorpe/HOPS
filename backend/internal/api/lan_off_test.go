@@ -130,6 +130,23 @@ func keepOffTheLAN() {
 	ownNetworksOf = testsOwnNetworks
 }
 
+// withOwnNetworks makes HOPS's computer have the given interface addresses for the test. Tests that start a scan of
+// 192.0.2.0/30 (addresses nobody has) put HOPS on that network, as a scan of an internet address is refused.
+func withOwnNetworks(t *testing.T, cidrs ...string) {
+	t.Helper()
+	var addrs []net.Addr
+	for _, c := range cidrs {
+		ip, n, err := net.ParseCIDR(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		addrs = append(addrs, &net.IPNet{IP: ip, Mask: n.Mask})
+	}
+	old := ownNetworksOf
+	ownNetworksOf = func() ([]net.Addr, error) { return addrs, nil }
+	t.Cleanup(func() { ownNetworksOf = old })
+}
+
 // lanSendsSince is the refused sends after the first n, one per line (for a test's failure message).
 func lanSendsSince(n int) string { return strings.Join(lanSendsRefused()[n:], "\n") }
 

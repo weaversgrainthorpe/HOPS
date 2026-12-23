@@ -235,3 +235,16 @@ test.describe('Discovery is a normal Settings section', () => {
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(720);
 	});
 });
+
+// Owner, 2026-12-23: HOPS scans only the home network. 203.0.113.0/24 is a documentation range nobody has.
+test('New scan refuses an address on the internet, says why and what to do, and starts nothing', async ({ page }) => {
+	const latest = async () => (await (await page.request.get('/api/discovery/scan')).json()).scan?.startedAt ?? null;
+	const before = await latest();
+	await page.goto('/settings/discovery/new?targets=203.0.113.0%2F24&intensity=light');
+	await expect(page.locator('.chips code')).toHaveText(['203.0.113.0/24']);
+	await page.getByRole('button', { name: /^Start scan/ }).click();
+	await expect(page.getByText("Couldn't start the scan: 203.0.113.0/24 is on the internet, not your home network, so HOPS won't scan it. " +
+		'Check it for a typing mistake. To add internet sites, use Settings › Discovery › Sites from a file.')).toBeVisible();
+	await expect(page).toHaveURL(/\/settings\/discovery\/new/);
+	expect(await latest()).toBe(before);
+});

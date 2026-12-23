@@ -72,6 +72,7 @@ func latestScanOrNil(t *testing.T, c *apiClient) map[string]any {
 // M1's route half: a scan is started by its run before the answer: 201, the scan as the latest (the previous
 // one's results gone at once, R3), no old scan row; its domain is tried and remembered for the next New scan form.
 func TestAScanIsStartedByItsRunAndAnswersTheLatestScan(t *testing.T) {
+	withOwnNetworks(t, "192.0.2.1/24")
 	r, c, tables := latestScanRouter(t, nil)
 	t.Cleanup(r.discoveryOrch.Stop)
 	_, oldID := finishedInTables(t, tables)
@@ -115,6 +116,7 @@ func TestAScanIsStartedByItsRunAndAnswersTheLatestScan(t *testing.T) {
 // refused (400; the domain under its field) and change nothing: the previous scan stays, the remembered domain is
 // kept. A start while a scan or check holds the slot is 409, saying which.
 func TestAStartIsRefusedForWhatItCantScanAndWhileOneRuns(t *testing.T) {
+	withOwnNetworks(t, "192.0.2.1/24")
 	r, c, tables := latestScanRouter(t, nil)
 	t.Cleanup(r.discoveryOrch.Stop)
 	if _, err := r.settings.Set(context.Background(), settings.KeyDiscoveryDomain, "example.org"); err != nil {
@@ -176,6 +178,7 @@ func TestAStartIsRefusedForWhatItCantScanAndWhileOneRuns(t *testing.T) {
 // Port of TestCreateScanBody_IgnoresHomeDomain: a page from before Task 110 sending a home domain still starts its
 // scan, without it (the body has no field for it); the one domain field is Your domain.
 func TestTheStartBodyTakesNoHomeDomain(t *testing.T) {
+	withOwnNetworks(t, "192.0.2.1/24")
 	var body startScanBody
 	if err := json.NewDecoder(strings.NewReader(`{"ranges":"192.0.2.0/30","intensity":"light","internalDomain":"example.lan"}`)).Decode(&body); err != nil {
 		t.Fatal(err)
@@ -206,6 +209,7 @@ func TestTheStartBodyTakesNoHomeDomain(t *testing.T) {
 // M1: a start that fails is refused in the engine's words: the clear failed (the last scan still there, the
 // domain memory untouched) or it failed after the clear (the tables say it didn't start). The slot is free again.
 func TestAScanThatCantStartIsRefusedInItsWords(t *testing.T) {
+	withOwnNetworks(t, "192.0.2.1/24")
 	for _, tc := range []struct {
 		err  error
 		want string
@@ -310,6 +314,7 @@ func holdMDNS(t *testing.T) (asked, release chan struct{}) {
 
 // A running scan's worker is stopped by Cancel, found by the scan's run: the tables then say it was cancelled.
 func TestCancelStopsTheRunningScan(t *testing.T) {
+	withOwnNetworks(t, "192.0.2.1/24")
 	r, c, _ := latestScanRouter(t, nil)
 	t.Cleanup(r.discoveryOrch.Stop)
 	asked, release := holdMDNS(t)
@@ -431,6 +436,7 @@ func TestClearEmptiesTheLatestScan(t *testing.T) {
 
 // Clear forgets the scan's warnings the tables couldn't take (held in memory), so nothing of it is left.
 func TestClearForgetsTheScansUnsavedWarnings(t *testing.T) {
+	withOwnNetworks(t, "192.0.2.1/24")
 	r, c, _ := latestScanRouter(t, func(s store.ScanSink) scanfacts.Sink { return warningsFailSink{s} })
 	t.Cleanup(r.discoveryOrch.Stop)
 	if code, resp := c.do(http.MethodPost, "/api/discovery/scan", map[string]any{"ranges": "192.0.2.0/30", "intensity": "passive"}); code != http.StatusCreated {
@@ -452,6 +458,7 @@ func TestClearForgetsTheScansUnsavedWarnings(t *testing.T) {
 // Owner, 2026-12-11: the scan's own working data is not backed up. Starting a scan, a file check, Cancel, Clear and a change to a result (b8) make no
 // backup first; a dashboard's save still does (TestBackupsTablesBackupBeforeEachChange).
 func TestDiscoveryScanChangesMakeNoBackup(t *testing.T) {
+	withOwnNetworks(t, "192.0.2.1/24")
 	for _, mp := range [][2]string{{http.MethodPost, "/api/discovery/scan"}, {http.MethodDelete, "/api/discovery/scan"},
 		{http.MethodPost, "/api/discovery/scan/cancel"}, {http.MethodPost, "/api/discovery/scan/file"},
 		{http.MethodPatch, "/api/discovery/scan/results/12"}} {
@@ -564,4 +571,35 @@ func TestAClearedFileCheckLeavesNoNoticeAboutItsAddresses(t *testing.T) {
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// An address on the internet is refused before anything starts (owner, 2026-12-23): in words, naming it, with the
+// latest scan left as it was. One HOPS can't tell, as it can't read its own networks, is said as that.
+func TestAScanOfTheInternetIsRefused(t *testing.T) {
+	r, c, tables := fileCheckRouterNoOld(t)
+	run := startedInTables(t, tables)
+	if _, err := tables.Finish(context.Background(), run, scanfacts.ScanEnd{State: discovery.StateComplete, At: 2}); err != nil {
+		t.Fatal(err)
+	}
+	before := latestRead(t, c)
+	for _, intensity := range []string{discovery.IntensityPassive, discovery.IntensityLight, discovery.IntensityFull} {
+		code, resp := c.do(http.MethodPost, "/api/discovery/scan", map[string]any{"ranges": "192.168.1.0/30, 203.0.113.0/30", "intensity": intensity})
+		if code != http.StatusBadRequest || !strings.HasPrefix(fmt.Sprint(resp["error"]), "203.0.113.0/30 is on the internet, not your home network") {
+			t.Errorf("%s: %d %v", intensity, code, resp)
+		}
+	}
+	old := ownNetworksOf
+	ownNetworksOf = func() ([]net.Addr, error) { return nil, errors.New("netlink refused") }
+	t.Cleanup(func() { ownNetworksOf = old })
+	if code, resp := c.do(http.MethodPost, "/api/discovery/scan", map[string]any{"ranges": "203.0.113.0/30", "intensity": "light"}); code != http.StatusInternalServerError ||
+		resp["error"] != discovery.OwnNetworksScanText {
+		t.Errorf("own networks unreadable: %d %v", code, resp)
+	}
+	if after := latestRead(t, c); !reflect.DeepEqual(after, before) {
+		t.Errorf("the latest scan was touched: %v, was %v", after, before)
+	}
+	if !r.discoveryOrch.Reserve() {
+		t.Fatal("the scan slot is taken")
+	}
+	r.discoveryOrch.Release()
 }

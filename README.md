@@ -415,7 +415,8 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 
 ### Network Discovery
 - **Scan your network**: an IP range (`192.168.1.0/24`, `192.168.1.1-50`,
-  single addresses, or a mix). Skip anything with a `!` prefix
+  single addresses, or a mix). Skip anything with a `!` prefix. HOPS scans
+  only your home network, never the internet
 - **Recognises 90+ common homelab services** with no setup: Pi-hole, Plex,
   Proxmox, Home Assistant, the *arr apps, UniFi, OPNsense/pfSense, TrueNAS,
   Synology, Vaultwarden, Immich, Grafana, Traefik, AI tools such as Open

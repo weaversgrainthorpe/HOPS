@@ -2957,6 +2957,12 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
 
   HOPS suggests your own network. The **Start scan** button shows how many
   addresses the scan will check, after exclusions.
+
+  HOPS scans only your home network: private addresses (such as
+  `192.168.x.x` or `10.x.x.x`), Tailscale ones, and any network the computer
+  it runs on is connected to. It refuses an address on the internet, and says
+  which one, so a mistyped number never scans strangers' computers. To add
+  internet sites, use [Sites from a file](#sites-from-a-file).
 - **Your domain (optional)**: the domain your sites are also reached by,
   for example `example.com` (see [Your domain](#your-domain) below). It
   starts filled with the domain your last scan used; leave it empty for no

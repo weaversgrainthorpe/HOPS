@@ -208,6 +208,15 @@ func (r *Router) handleStartScan(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// Never a scan of the internet (owner, 2026-12-23).
+	if err := discovery.CheckHomeTargets(ranges); errors.Is(err, discovery.ErrOwnNetworks) {
+		slog.Error("discovery: a scan wasn't started: couldn't read this computer's network addresses", "component", "discovery", "error", err)
+		writeJSONError(w, discovery.OwnNetworksScanText, http.StatusInternalServerError)
+		return
+	} else if err != nil {
+		writeJSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	intensity := body.Intensity
 	if intensity == "" {
 		intensity = discovery.IntensityLight

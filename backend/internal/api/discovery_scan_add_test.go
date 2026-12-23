@@ -486,6 +486,7 @@ func TestAddFromTheLatestScanRequestChecks(t *testing.T) {
 
 // While the latest scan (or file check) is running, Add is refused, saying which: nothing added.
 func TestAddFromTheLatestScanWaitsForTheScan(t *testing.T) {
+	withOwnNetworks(t, "192.0.2.1/24")
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	t.Cleanup(r.discoveryOrch.Stop)
 	seedTransfer(t, r)

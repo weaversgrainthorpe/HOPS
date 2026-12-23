@@ -358,7 +358,7 @@
         (<code>192.168.1.5</code>). Press Enter or comma to add.
         Start one with <code>!</code> (or <code>NOT&nbsp;</code>) to skip it — e.g.
         <code>!192.168.1.8-12</code> skips those addresses.
-        Up to 65,536 addresses in all.
+        Up to 65,536 addresses in all, on your home network: HOPS doesn't scan the internet.
         {#if draftError}<span class="err">{draftError}</span>{/if}
       </div>
       {#if targets.length === 0 && cidrProblem}
