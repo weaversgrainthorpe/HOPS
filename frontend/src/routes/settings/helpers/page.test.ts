@@ -45,6 +45,7 @@ import { globalAnimations } from '$lib/settings/globalAnimations';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { SOFT_PULSE_MS, APPEAR_MS, PULSE_RING_GAP_MS } from '$lib/editor/drag/flourishes';
 import type { Computer, InstallInfo } from '$lib/helper/computers';
+import { whereToRun } from '$lib/helper/computers';
 import { formatDate } from '$lib/utils/dateTime';
 import { get } from 'svelte/store';
 import { pageUnsaved } from '$lib/stores/editSession';
@@ -90,7 +91,7 @@ function info(over: Partial<InstallInfo> = {}): InstallInfo {
 
 const lineOf = (p: 'linux' | 'windows') => document.querySelector(`code[data-platform="${p}"]`)?.textContent ?? null;
 const row = (name: string) => screen.getByRole('listitem', { name });
-// The Windows uninstall asks Windows for administrator itself (UAC), so it is pasted into an ordinary PowerShell.
+// Pasted into a PowerShell opened as administrator, like the install (Task 5.A8g).
 const WIN_UNINSTALL = `try { & ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1'))) } catch { "Couldn't get the uninstall from HOPS, so nothing was changed: $($_.Exception.Message)" }`;
 const LINUX_UPDATE = "if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; fi | sh";
 /** Manage ▾ › one of its jobs, on that computer's entry. */
@@ -809,6 +810,19 @@ describe('/settings/helpers: your computers', () => {
 	});
 });
 
+describe('/settings/helpers: a computer that never connected (Task 5.A8g)', () => {
+	it('says so on that computer only, not on one that is just offline', async () => {
+		api.getHelperComputers.mockResolvedValue([
+			computer({ id: 'n1', name: 'winbox', os: 'windows', online: false, lastSeen: null, link: 0 }),
+			computer({ id: 'n2', name: 'nas', online: false })
+		]);
+		render(Page);
+		await waitFor(() => expect(row('winbox')).toBeTruthy());
+		expect(within(row('winbox')).getByTestId('never-connected').textContent).toContain('its HOPS helper has never connected');
+		expect(within(row('nas')).queryByTestId('never-connected')).toBeNull();
+	});
+});
+
 describe('/settings/helpers: Add a computer', () => {
 	it("this browser's system is chosen; where and which account first, then the command; one hour; Copy; switch system", async () => {
 		vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
@@ -824,7 +838,7 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(screen.getByText(/Works once, for 1 hour \(about \d+ minutes left\)\./)).toBeTruthy();
 		// Windows: run it as the account the scripts run as, an administrator.
 		expect(screen.getByTestId('where').textContent?.trim()).toBe(
-			'On that computer, signed in to the account the scripts should run as, open PowerShell (click Start, type powershell, press Enter), paste this command and press Enter. That account must be an administrator there: Windows asks once to allow it.'
+			whereToRun('windows')
 		);
 		expect(screen.getByText('Waiting for the computer to connect…')).toBeTruthy();
 

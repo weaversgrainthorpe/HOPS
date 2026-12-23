@@ -80,9 +80,19 @@ var installPs1Text string
 // The uninstall script is the same for every request: nothing is put into it.
 //
 //go:embed helper_uninstall.ps1
-var uninstallPs1Text string
+var uninstallPs1Body string
 
-var installFuncs = template.FuncMap{"shq": shellQuote, "psq": psQuote}
+// What both Windows scripts use: the administrator check and the private
+// folder the helper is run from. Neither script starts another PowerShell:
+// security software takes a hidden one, started as administrator with
+// encoded commands, for malware (Task 5.A8g).
+//
+//go:embed helper_windows_common.ps1
+var windowsCommonText string
+
+var uninstallPs1Text = windowsCommonText + "\n" + uninstallPs1Body
+
+var installFuncs = template.FuncMap{"shq": shellQuote, "psq": psQuote, "windowsCommon": func() string { return windowsCommonText }}
 
 var (
 	installShTmpl  = template.Must(template.New("install.sh").Funcs(installFuncs).Parse(installShText))
@@ -325,8 +335,8 @@ func (r *Router) handleHelperInstallScript(w http.ResponseWriter, req *http.Requ
 // handleHelperUninstallScript: GET /api/helpers/uninstall.ps1, the Windows
 // uninstall line's script. It needs no code or key, on purpose: it is a fixed
 // text with nothing from HOPS in it (no address, no secret, nothing from the
-// request), and all it does is ask Windows for administrator and run the
-// helper program already on that computer with "uninstall". Anyone who can
+// request), and all it does, in a PowerShell opened as administrator, is run
+// the helper program already on that computer with "uninstall". Anyone who can
 // reach it could do exactly that by hand, so it opens nothing; the fetch is
 // rate-limited like the install scripts, and served the same way (no-store,
 // nosniff).

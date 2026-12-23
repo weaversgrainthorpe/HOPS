@@ -289,104 +289,40 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 		"$argv += @('--folder', $Folder)",
 		"$argv += @('--default-folder', (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'HOPS actions'))",
 		"if ($env:OS -ne 'Windows_NT')",
-		"Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru",
-		"'-EncodedCommand', $enc",
-		"$stageName = 'hops-helper-' + [guid]::NewGuid().ToString('N')",
-		"$elevated = $elevated.Replace('@@NAME@@', (Quote $stageName))",
-		"Get-Content -LiteralPath $result",
-		"$p.ExitCode",
 		"Install-HopsHelper -Folder $Folder",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("install.ps1 lacks %q", want)
 		}
 	}
-	// H1: the account that runs the line must be an administrator itself
-	// (its group membership, deny-only under UAC included), checked before
-	// anything is downloaded or elevated.
+	noSecondPowerShell(t, "install.ps1", s)
+	checksForAdmin(t, "install.ps1", s, "Nothing was installed.", "Invoke-WebRequest")
+	// H1: a standard account can't be helped by "Run as administrator" (the
+	// scripts would run as the administrator who said yes), so it is told apart.
 	check := strings.Index(s, "$me.Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }")
 	refuse := strings.Index(s, "on Windows that account must be an administrator. $who isn't one. Sign in to an administrator account "+
 		"(the one the scripts should run as), or make $who an administrator, and run the line again. Nothing was installed.")
-	if check < 0 || refuse < check || refuse > strings.Index(s, "Invoke-WebRequest") || refuse > strings.Index(s, "-Verb RunAs") {
+	if check < 0 || refuse < check || refuse > strings.Index(s, "Invoke-WebRequest") {
 		t.Errorf("the administrator check is missing or comes too late (check %d, refusal %d)", check, refuse)
 	}
-	// The elevated part (I1): its own admin-only folder, made fresh, the
-	// download copied there and checked again, run and written only there;
-	// nothing of the account's temp folder but the copy's source.
-	el := s[strings.Index(s, "$elevated = @'\n"):strings.Index(s, "\n'@\n")]
-	for _, want := range []string{
-		"if (Test-Path -LiteralPath $stage) { exit 90 }",
-		"$sec.SetOwner($admins)",
-		"$sec.SetAccessRuleProtection($true, $false)",
-		"if ($name -cnotmatch '^hops-helper-[0-9a-f]{32}$') { exit 90 }",
-		"$stage = Join-Path (Join-Path ([Environment]::GetFolderPath('Windows')) 'Temp') $name",
-		"[IO.Directory]::CreateDirectory($stage, $sec)",
-		"[IO.FileAttributes]::ReparsePoint",
-		"GetOwner([Security.Principal.SecurityIdentifier]) -ne $admins",
+	// I1: the download goes straight into the private folder, is checked
+	// there before it runs, and nothing passes through the account's own
+	// temp folder, where a program of the account could swap it.
+	hasPrivateFolder(t, "install.ps1", s)
+	inOrder(t, "install.ps1", s,
+		"$stage = New-HopsHelperFolder",
 		"$exe = Join-Path $stage 'hops-helper.exe'",
-		"$result = Join-Path $stage 'install-result.txt'",
-		"Copy-Item -LiteralPath $src -Destination $exe",
-		"if ($got -ne $sum)",
+		"Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $exe",
+		"Get-FileHash -Algorithm SHA256 -LiteralPath $exe",
+		"if ($got -ne $sum) {",
 		"& $exe @argv 2>&1",
-	} {
-		if !strings.Contains(el, want) {
-			t.Errorf("the elevated part lacks %q", want)
-		}
-	}
-	// N1: the account gets nothing until the copy (and all but the result)
-	// is gone: its only grant comes after the removal step, and a copy that
-	// fails its check is removed at once.
-	removal := strings.Index(el, "# REMOVAL:")
-	grant := strings.Index(el, "# GRANT:")
-	if removal < 0 || grant < removal {
-		t.Fatalf("removal at %d, grant at %d", removal, grant)
-	}
-	if n := strings.Count(el, "$user"); n != 2 || strings.Index(el, "Rule $user") < grant {
-		t.Errorf("the account is named %d times, first grant at %d (removal step at %d)", n, strings.Index(el, "Rule $user"), removal)
-	}
-	// W1: the account may delete the result file whatever that file's own
-	// ACL is (FILE_DELETE_CHILD on the stage), so an install from an
-	// ordinary window leaves nothing in Windows' Temp folder; it still gets
-	// no right to create or change anything there.
-	if !strings.Contains(el, "(Rule $user 'Delete, DeleteSubdirectoriesAndFiles, Read')") {
-		t.Error("the account can't delete the result file, so the stage would be left behind")
-	}
-	for _, never := range []string{"Write", "Modify", "FullControl', $user", "CreateFiles", "AppendData", "ChangePermissions", "TakeOwnership"} {
-		if i := strings.Index(el, "Rule $user"); i >= 0 && strings.Contains(el[i:i+strings.Index(el[i:], "\n")], never) {
-			t.Errorf("the account's grant includes %q", never)
-		}
-	}
-	// If removal still fails, the line says what is left and what to do, in a sentence.
-	left := "(The folder $stage was left behind: Windows said $($_.Exception.Message.TrimEnd('.')). It holds only install-result.txt, " +
-		"the text shown above, and nothing uses it. You can leave it, or delete that folder in File Explorer, which asks for administrator permission.)"
-	if !strings.Contains(s, left) || strings.Contains(s, "It is harmless") {
-		t.Error("a stage that couldn't be removed isn't explained in words")
-	}
-	// Exits 90, 93 and 94 keep the folder from the account: their own message is the only word on
-	// it (the "left behind" line, which says the result was shown, isn't printed then), and 93/94
-	// say how to read the result.
-	// The stage goes by plain deletes: Remove-Item -Force rewrites attributes first, a right
-	// the account isn't given, and real Windows refused it ("Access is denied", on a Windows test machine).
-	if !strings.Contains(s, "[IO.File]::Delete($left)") || !strings.Contains(s, "[IO.Directory]::Delete($stage)") ||
-		strings.Contains(s, "Remove-Item -LiteralPath $stage") {
-		t.Error("the stage isn't removed by plain deletes")
-	}
-	for _, code := range []string{"if ($p.ExitCode -eq 90) {\n            $keepStage = $true", "if ($p.ExitCode -eq 93 -or $p.ExitCode -eq 94) {\n            $keepStage = $true"} {
-		if !strings.Contains(s, code) {
-			t.Errorf("install.ps1 lacks %q", code)
-		}
-	}
-	if !strings.Contains(s, "if (-not $keepStage -and (Test-Path -LiteralPath $stage)) {") ||
-		!strings.Contains(s, "To read the result, open PowerShell as administrator (click Start, type powershell, click `\"Run as administrator`\" on the right, click Yes), then run: Get-Content '$result'.") {
-		t.Error("exit 93/94 doesn't keep its folder, or doesn't say how to read the result")
-	}
-	if !regexp.MustCompile(`if \(\$got -ne \$sum\) \{\s+#[^\n]*\n\s+Remove-Item -LiteralPath \$exe -Force`).MatchString(el) {
-		t.Error("a copy that fails its check isn't removed first")
-	}
-	for _, never := range []string{"GetTempPath", "$env:TEMP", "$dir", "$env:SystemRoot", "@@STAGE@@"} {
-		if strings.Contains(el, never) {
-			t.Errorf("the elevated part uses %q", never)
-		}
+		"$code = $LASTEXITCODE",
+		"} finally {",
+		"Remove-HopsHelperFolder $stage",
+	)
+	// Stopped part way with nothing said (security software): says where to look.
+	if !strings.Contains(s, "If this computer's security software stopped it, its notifications say so.") {
+		t.Error("an install that is stopped from outside doesn't say where to look")
 	}
 	for _, f := range g.rt.helperBundle.Files {
 		if f.OS != "windows" {
@@ -434,6 +370,69 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 		if d != 0 {
 			t.Errorf("%c unbalanced by %d", r, d)
 		}
+	}
+}
+
+// Task 5.A8g: Bitdefender on Windows 11 stopped an install whose script
+// started a second PowerShell (hidden, encoded, past the script policy, as
+// administrator), which is what malware does. The Windows lines are pasted
+// into a PowerShell opened as administrator, so no script starts another
+// program than the HOPS helper.
+func noSecondPowerShell(t *testing.T, name, s string) {
+	t.Helper()
+	for _, never := range []string{"Start-Process", "RunAs", "EncodedCommand", "ToBase64String", "ExecutionPolicy", "WindowStyle", "powershell.exe",
+		"Invoke-Expression", "iex ", "GetTempPath", "$env:TEMP", "$env:SystemRoot"} {
+		if strings.Contains(strings.ToLower(s), strings.ToLower(never)) {
+			t.Errorf("%s uses %q", name, never)
+		}
+	}
+}
+
+// checksForAdmin: a PowerShell not opened as administrator is refused before
+// before (and before the private folder is made), saying how to open one.
+func checksForAdmin(t *testing.T, name, s, outcome, before string) {
+	t.Helper()
+	inOrder(t, name, s,
+		"[Security.Principal.WindowsBuiltInRole]::Administrator",
+		"if (-not (Test-HopsAdministrator)) {",
+		"This line needs PowerShell opened as administrator, and this one isn't. "+outcome+
+			" Click Start, type powershell, click `\"Run as administrator`\" on the right, click Yes, then paste the line again there.",
+		"$stage = New-HopsHelperFolder",
+		before,
+	)
+}
+
+// hasPrivateFolder: made new in Windows' own Temp folder, owned by
+// Administrators, open to SYSTEM and Administrators only, and checked.
+func hasPrivateFolder(t *testing.T, name, s string) {
+	t.Helper()
+	inOrder(t, name, s,
+		"function New-HopsHelperFolder {",
+		"[Environment]::GetFolderPath('Windows')) 'Temp') ('hops-helper-' + [guid]::NewGuid().ToString('N'))",
+		"if (Test-Path -LiteralPath $dir) { throw",
+		"$sec.SetOwner($admins)",
+		"$sec.SetAccessRuleProtection($true, $false)",
+		"foreach ($who in $system, $admins) {",
+		"[IO.FileSystemAclExtensions]::CreateDirectory($sec, $dir)", // PowerShell 7
+		"[IO.Directory]::CreateDirectory($dir, $sec)",               // Windows PowerShell
+		"[IO.FileAttributes]::ReparsePoint",
+		"GetOwner([Security.Principal.SecurityIdentifier]) -ne $admins",
+	)
+	if n := strings.Count(s, "AddAccessRule("); n != 1 {
+		t.Errorf("%s gives access in %d places", name, n)
+	}
+}
+
+func inOrder(t *testing.T, name, s string, parts ...string) {
+	t.Helper()
+	at := 0
+	for _, p := range parts {
+		i := strings.Index(s[at:], p)
+		if i < 0 {
+			t.Errorf("%s lacks %q (or it comes too early)", name, p)
+			continue
+		}
+		at += i + len(p)
 	}
 }
 
@@ -993,15 +992,26 @@ func TestUninstallPs1IsFixedAndPublic(t *testing.T) {
 		t.Errorf("no nosniff header")
 	}
 	s := w.Body.String()
-	for _, want := range []string{
-		"Start-Process powershell.exe -Verb RunAs -ErrorAction Stop",
-		"uninstall; Read-Host 'Press Enter to close this window'",
-		"hops-helper.exe",
-		"You clicked No, so nothing was changed.",
-		"The uninstall didn't start, so nothing was changed: $($e.Message)",
-		"$e.InnerException -and $e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223",
-		"cancell?ed by the user",
+	noSecondPowerShell(t, "uninstall.ps1", s)
+	checksForAdmin(t, "uninstall.ps1", s, "Nothing was changed.", "Copy-Item")
+	hasPrivateFolder(t, "uninstall.ps1", s)
+	// It runs from a copy, so the installed program can be deleted straight
+	// away (a running one can't delete itself, and would leave that to a
+	// hidden PowerShell).
+	inOrder(t, "uninstall.ps1", s,
 		"$env:ProgramW6432",
+		"HOPS helper\\hops-helper.exe",
+		"$stage = New-HopsHelperFolder",
+		"Copy-Item -LiteralPath $exe -Destination $copy",
+		"& $copy uninstall 2>&1",
+		"$code = $LASTEXITCODE",
+		"} finally {",
+		"Remove-HopsHelperFolder $stage",
+	)
+	for _, want := range []string{
+		"The HOPS helper isn't installed here (there is no program at $exe), so nothing was changed.",
+		// Its program taken away (by security software, say) but not the rest.
+		"The HOPS helper's program is gone from $exe, but its settings are still in $left.",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("uninstall.ps1 lacks %q", want)

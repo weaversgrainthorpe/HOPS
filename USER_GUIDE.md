@@ -1115,12 +1115,14 @@ Click **Add a computer**. It goes step by step:
   The helper's log is `/Library/Logs/HOPS helper/state/helper.log` (also
   in the Console app, under Log Reports); anything it says before that log
   opens, or a crash, goes to `/Library/Logs/HOPS helper/stderr.log`.
-- **Windows.** Paste the command in PowerShell, signed in to the account the
-  scripts should run as. That account must be an administrator on that
-  computer: Windows asks once (Yes or No) to allow the install. A standard
-  account is stopped before anything downloads, and so is an install
-  approved with another administrator's password: the scripts must run as
-  the account that ran the command. The helper's log is
+- **Windows.** Signed in to the account the scripts should run as, open
+  PowerShell as administrator: click **Start**, type *powershell*, click
+  **Run as administrator** on the right, then click **Yes**. Paste the
+  command there. In an ordinary PowerShell it installs nothing and says how
+  to open the right one. The account must be an administrator on that
+  computer. If Windows asks for a name and password instead of **Yes**, it
+  isn't one: click **No**, or the scripts would run as the account whose
+  password you type. The helper's log is
   `C:\ProgramData\HOPS helper\state\helper.log` (ProgramData is hidden:
   paste the folder's path in File Explorer's address bar and press Enter).
 
@@ -1128,6 +1130,14 @@ Each command works once, for 1 hour, and says how long it has left. Once it
 expires it is struck through and can't be copied: **Get a new command**
 gives a fresh one. If a first install fails, it takes its computer back out
 of HOPS, so you can simply run a new command.
+
+**If security software stops the install.** The command downloads a new
+program, sets it to start with the computer, and that program runs scripts.
+Some security software takes that for an attack. If the install stops part
+way, look at the software's notifications to see what it stopped. HOPS can't
+take its computer back out then, so the computer stays in the list with a
+note that its helper *has never connected*. Once the install works, remove
+that entry if the same computer is listed twice.
 
 **Options** (folded away under the command; most people never need them):
 
@@ -1175,6 +1185,9 @@ itself up to date (there's nothing to refresh):
   **Retry** under it asks again. When its helper was uninstalled, it says so
   instead, and **Manage ▾** holds only **Remove from HOPS**. When the helper can't read the folder, it
   says why and what to do.
+- When it was added but its helper *has never connected*, a banner says so
+  from 2 minutes after it was added: the install probably didn't finish on
+  that computer. It says where to look and what to do next.
 - When its helper is older (or newer) than HOPS, a banner says so, with
   **Show how**. A helper too old for this HOPS gets no runs.
 
@@ -1200,15 +1213,13 @@ says when you'd use it, and opens its command only when you choose it:
 - **Uninstall the helper from** *its name*: takes the HOPS helper off that
   computer (not the one you're browsing on).
   The HOPS actions folder and your scripts are kept. On Linux and macOS it
-  uses `sudo`, which asks for your password. On Windows, paste the short
-  line into an ordinary PowerShell: it fetches the uninstall from HOPS (so
-  that computer must reach HOPS at the address you saved for helpers), then
-  Windows asks to allow it (click **Yes**, or enter an administrator's name
-  and password if it asks), and the
-  uninstall runs in a new window that shows what happened and stays open
-  until you press Enter. A message at the end says when its program is
-  deleted. If you click **No**, the command says *You clicked No, so nothing
-  was changed.*
+  uses `sudo`, which asks for your password. On Windows, open PowerShell as
+  administrator (click **Start**, type *powershell*, click **Run as
+  administrator** on the right, then click **Yes**, or enter an
+  administrator's name and password if it asks) and paste the short line: it
+  fetches the uninstall from HOPS (so that computer must reach HOPS at the
+  address you saved for helpers), runs it and says what happened. In an
+  ordinary PowerShell it changes nothing and says how to open the right one.
   If the helper isn't installed there, it says *The HOPS helper isn't
   installed here* and changes nothing. If that computer can't reach HOPS,
   the line says *Couldn't get the uninstall from HOPS, so nothing was
@@ -1216,7 +1227,7 @@ says when you'd use it, and opens its command only when you choose it:
   as administrator and running
   `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`. Over plain
   http, anyone on the network could change the uninstall the line fetches
-  (it runs as administrator once you click Yes), so on a network you don't
+  (it runs as administrator), so on a network you don't
   trust use that direct command, or an https address.
   It ends by saying whether HOPS still lists the computer. HOPS keeps a
   computer that has ever linked, so you usually remove it here too with
@@ -5312,9 +5323,11 @@ command as an administrator. The scripts run as the account that runs it.
 2. HOPS picks the kind of computer you're browsing from; click another if
    the script computer is different. Click **Copy** to copy the command.
 3. On the script computer, signed in as the account the scripts should run
-   as, paste the command (in a terminal, Terminal on a Mac, or PowerShell
-   on Windows) and press Enter. It asks for your password, then installs
-   the **HOPS helper**.
+   as, paste the command and press Enter: in a terminal, or Terminal on a
+   Mac, where it asks for your password; or on Windows in PowerShell opened
+   as administrator (click **Start**, type *powershell*, click **Run as
+   administrator** on the right, then click **Yes**). It installs the
+   **HOPS helper**.
 4. Back in HOPS, wait until it says the computer *is connected*, then close
    that note with the **×** at its top right. The install has put 4 example scripts in the computer's
    **HOPS actions** folder.

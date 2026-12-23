@@ -49,6 +49,7 @@
     WINDOWS_UNINSTALL_OFFLINE,
     updateLine,
     updateNote,
+    neverConnectedNote,
     whereToRun,
     savedAddressText,
     updateLead,
@@ -872,6 +873,10 @@
                 </span>
                 <Button variant="secondary" size="small" onclick={() => void askRemove(c)}>Remove this one</Button>
               </div>
+            {/if}
+
+            {#if neverConnectedNote(c, now)}
+              <div class="banner warn" data-testid="never-connected"><span>{neverConnectedNote(c, now)}</span></div>
             {/if}
 
             {#if note}

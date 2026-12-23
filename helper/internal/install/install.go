@@ -215,12 +215,12 @@ type Sys interface {
 // Messages.
 const (
 	needsSudoText  = "This needs administrator rights (it sets up a service that starts at boot). Run the same line again with sudo and a space in front of it; sudo asks for your password."
-	needsAdminText = "This needs administrator rights (it sets up a task that starts when Windows starts). The install line from HOPS asks Windows for them itself. " + adminHowText
+	needsAdminText = "This needs administrator rights (it sets up a task that starts when Windows starts). " + adminHowText
 	unSudoText     = "This needs administrator rights (it removes the HOPS helper's service). Run the same line again with sudo and a space in front of it; sudo asks for your password."
-	unAdminText    = "This needs administrator rights (it removes the HOPS helper's startup task). The uninstall line in HOPS (Settings › HOPS helpers, the computer's Manage menu) asks Windows for them itself. " + adminHowText
+	unAdminText    = "This needs administrator rights (it removes the HOPS helper's startup task). " + adminHowText
 	// adminHowText says how to open an administrator PowerShell (Windows 10 and 11), in one sentence.
 	// A standard account is asked for an administrator's name and password instead of Yes.
-	adminHowText    = `To run this program directly instead, open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the line again.`
+	adminHowText    = `Open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the line again.`
 	rootText        = "There is no sudo user, so scripts would run as root. To allow that, run the install line again with --as-root at its end; otherwise sign in to your own account and run the line from there (sudo asks for your password)."
 	noCodeText      = "This install line has no pairing code, and the HOPS helper on this computer isn't linked to a HOPS yet. Get a line in HOPS: Settings › HOPS helpers › Add a computer."
 	otherHOPSText   = "This HOPS helper is linked to HOPS at %s, not %s. If HOPS has moved to %[2]s, run this computer's Move line from HOPS (Settings › HOPS helpers): it keeps the computer and its tiles. For another HOPS, use a line from its Add a computer."
@@ -1435,7 +1435,7 @@ func Uninstall(sys Sys) (Result, error) {
 			} else {
 				res.Later = true
 			}
-		} else if err := os.Remove(sys.Local(lay.Binary)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		} else if err := removeProgram(goos, sys, lay.Binary); err != nil {
 			errs = append(errs, fmt.Errorf("removing %s: %w", lay.Binary, err))
 		} else if goos == "windows" {
 			if err := cleanInstallFolder(sys.Local(dirPath(goos, lay.Binary))); err != nil {
@@ -1458,6 +1458,21 @@ func Uninstall(sys Sys) (Result, error) {
 		res.Text = joinLines("The HOPS helper's service and settings are removed. Its program is deleted as soon as this command ends; a message will say when that's done.", listed)
 	}
 	return res, nil
+}
+
+// removeProgram deletes the installed program. On Windows a program that was
+// just stopped may be held for a moment.
+func removeProgram(goos string, sys Sys, binary string) error {
+	for i := 0; ; i++ {
+		err := os.Remove(sys.Local(binary))
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if goos != "windows" || i == 20 {
+			return err
+		}
+		sys.Sleep(500 * time.Millisecond)
+	}
 }
 
 // unpairWord asks HOPS to drop the computer (it does only for one that never

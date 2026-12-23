@@ -1,9 +1,11 @@
 # The HOPS helper's install script, from HOPS for this computer.
-# It downloads the HOPS helper for this Windows from HOPS, checks it, then
-# runs its install as administrator (Windows asks once). Scripts run as the
-# account that ran this line. -Folder PATH chooses the HOPS actions folder.
+# Run it in a PowerShell opened as administrator. It downloads the HOPS
+# helper for this Windows from HOPS, checks it, then runs its install.
+# Scripts run as the account that runs this line.
+# -Folder PATH chooses the HOPS actions folder.
 param([string]$Folder = '')
 
+{{windowsCommon}}
 function Install-HopsHelper([string]$Folder) {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
@@ -28,41 +30,38 @@ function Install-HopsHelper([string]$Folder) {
         return
     }
 
-    # The account that ran this line, before Windows elevates: scripts run as it.
+    # The account running this line: scripts run as it.
     $me = [Security.Principal.WindowsIdentity]::GetCurrent()
     $who = $me.Name
-    $sid = $me.User.Value
 
-    # That account must itself be an administrator (a member of the local
-    # Administrators group): Windows sets the helper's startup task up only
-    # for the account that sets it up, so another administrator approving it
-    # would fail later. UAC may leave the group out of this window's rights
-    # (a deny-only group), which is fine: its claims still list it. If they
-    # can't be read here, the helper checks again once elevated.
-    $isAdmin = $true
-    try {
-        $isAdmin = @($me.Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count -gt 0
-    } catch { }
-    if (-not $isAdmin) {
-        Write-Host "The HOPS helper runs scripts as the account that installs it, and on Windows that account must be an administrator. $who isn't one. Sign in to an administrator account (the one the scripts should run as), or make $who an administrator, and run the line again. Nothing was installed." -ForegroundColor Red
+    if (-not (Test-HopsAdministrator)) {
+        # A standard account is told apart from an administrator's ordinary
+        # window: opening PowerShell as administrator from a standard account
+        # takes another account's password, and scripts would run as that
+        # other account. An administrator's ordinary window still lists the
+        # group (as deny-only) in its claims.
+        $isAdmin = $true
+        try {
+            $isAdmin = @($me.Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count -gt 0
+        } catch { }
+        if (-not $isAdmin) {
+            Write-Host "The HOPS helper runs scripts as the account that installs it, and on Windows that account must be an administrator. $who isn't one. Sign in to an administrator account (the one the scripts should run as), or make $who an administrator, and run the line again. Nothing was installed." -ForegroundColor Red
+            return
+        }
+        Write-Host "This line needs PowerShell opened as administrator, and this one isn't. Nothing was installed. Click Start, type powershell, click `"Run as administrator`" on the right, click Yes, then paste the line again there." -ForegroundColor Red
         return
     }
 
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $dir = Join-Path ([IO.Path]::GetTempPath()) ('hops-helper-' + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $dir | Out-Null
-    # The elevated part works only in a folder of its own that only
-    # administrators can change: it copies the download there, checks it
-    # again, runs it from there and writes its result there. Nothing it runs
-    # or writes is in a place this account can change.
-    # The elevated side finds Windows' Temp folder itself and takes only this name.
-    $stageName = 'hops-helper-' + [guid]::NewGuid().ToString('N')
-    $stage = Join-Path (Join-Path ([Environment]::GetFolderPath('Windows')) 'Temp') $stageName
-    # Set when the elevated side kept the folder from this account (exit 90,
-    # 93, 94): its message is the only word on it, and it isn't touched.
-    $keepStage = $false
     try {
-        $exe = Join-Path $dir 'hops-helper.exe'
+        $stage = New-HopsHelperFolder
+    } catch {
+        Write-Host "The install couldn't make a private folder of its own to work in: $($_.Exception.Message.TrimEnd('.')). Nothing was installed. Run the line again." -ForegroundColor Red
+        return
+    }
+    $encoding = $null
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $exe = Join-Path $stage 'hops-helper.exe'
         Write-Host "Downloading the HOPS helper $version for windows/$arch from $hops ..."
         try {
             Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $exe
@@ -78,12 +77,7 @@ function Install-HopsHelper([string]$Folder) {
             Write-Host "The download isn't the HOPS helper HOPS has (its SHA-256 is $got, not $sum). Nothing was installed. Run the line again." -ForegroundColor Red
             return
         }
-
-        # Each value goes to the elevated PowerShell in single quotes (any
-        # kind of single quote in it doubled), encoded, so no character in
-        # a folder name or address can change the command.
-        function Quote([string]$s) { "'" + ($s -replace "[\u0027\u2018\u2019\u201A\u201B]", '$0$0') + "'" }
-{{- if .Code}}
+{{if .Code}}
         $argv = @('install', '--hops', $hops, '--code', {{psq .Code}}, '--account', $who)
         if ($Folder) {
             $argv += @('--folder', $Folder)
@@ -96,130 +90,24 @@ function Install-HopsHelper([string]$Folder) {
         $argv = @('install', '--hops', $hops, '--account', $who)
         if ($Folder) { $argv += @('--folder', $Folder) }
 {{- end}}
-        $result = Join-Path $stage 'install-result.txt'
-        $elevated = @'
-$ErrorActionPreference = 'Stop'
-$src = @@SRC@@
-$sum = @@SUM@@
-$name = @@NAME@@
-$user = New-Object Security.Principal.SecurityIdentifier(@@SID@@)
-$argv = @(@@ARGV@@)
-$admins = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
-$system = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
-$inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
-$none = [Security.AccessControl.PropagationFlags]::None
-function Rule($who, $rights) { New-Object Security.AccessControl.FileSystemAccessRule($who, [Security.AccessControl.FileSystemRights]$rights, $inherit, $none, 'Allow') }
-# A folder of its own, in Windows' Temp folder (found here, never taken from
-# the line): only a hops-helper-<32 hex> name is taken; it must not be there
-# yet, and is made owned by Administrators with a protected ACL that gives
-# only SYSTEM and Administrators any access.
-if ($name -cnotmatch '^hops-helper-[0-9a-f]{32}$') { exit 90 }
-$stage = Join-Path (Join-Path ([Environment]::GetFolderPath('Windows')) 'Temp') $name
-if (Test-Path -LiteralPath $stage) { exit 90 }
-try {
-    $sec = New-Object Security.AccessControl.DirectorySecurity
-    $sec.SetOwner($admins)
-    $sec.SetAccessRuleProtection($true, $false)
-    $sec.AddAccessRule((Rule $system 'FullControl'))
-    $sec.AddAccessRule((Rule $admins 'FullControl'))
-    [IO.Directory]::CreateDirectory($stage, $sec) | Out-Null
-    $item = Get-Item -LiteralPath $stage -Force
-    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ((Get-Acl -LiteralPath $stage).GetOwner([Security.Principal.SecurityIdentifier]) -ne $admins)) { exit 90 }
-} catch { exit 90 }
-$result = Join-Path $stage 'install-result.txt'
-$exe = Join-Path $stage 'hops-helper.exe'
-$code = 0
-try {
-    Copy-Item -LiteralPath $src -Destination $exe
-    $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
-    if ($got -ne $sum) {
-        # Not the download that was checked: removed at once, never run.
-        Remove-Item -LiteralPath $exe -Force
-        "The HOPS helper changed after it was downloaded (its SHA-256 was $got, not $sum). Nothing was installed. Run the line again." | Out-File -LiteralPath $result -Encoding utf8
-        $code = 91
-    } else {
-        # Everything the helper prints is kept: with 'Stop', Windows
-        # PowerShell would end at its first error line and lose the rest.
-        $ErrorActionPreference = 'Continue'
         # The helper prints UTF-8 (e.g. an arrow in "Settings > HOPS helpers"); read with
         # the console's old code page it would arrive garbled.
-        try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
-        & $exe @argv 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $result -Encoding utf8
+        try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+        Write-Host "Installing it to run scripts as $who ..."
+        # Everything the helper prints is shown: with 'Stop', Windows
+        # PowerShell would end at its first error line and lose the rest.
+        $ErrorActionPreference = 'Continue'
+        & $exe @argv 2>&1 | ForEach-Object { Write-Host "$_" }
         $code = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
-    }
-} catch {
-    "The install as administrator failed: $($_.Exception.Message)" | Out-File -LiteralPath $result -Encoding utf8 -Append
-    $code = 92
-}
-# REMOVAL: everything but the result goes before the account may see anything.
-try {
-    Get-ChildItem -LiteralPath $stage -Force | Where-Object { $_.Name -ne 'install-result.txt' } | Remove-Item -Recurse -Force
-    if (@(Get-ChildItem -LiteralPath $stage -Force | Where-Object { $_.Name -ne 'install-result.txt' }).Count -ne 0) { throw 'something is still there' }
-} catch {
-    # The account is never let in to a folder that still holds anything else.
-    exit 93
-}
-# GRANT: only now may the account read the result and remove the folder.
-# DeleteSubdirectoriesAndFiles lets it delete the result file whatever that
-# file's own ACL says (it was written before this grant, so it may not
-# carry it); none of these rights lets it create or change anything here.
-try {
-    $acl = Get-Acl -LiteralPath $stage
-    $acl.AddAccessRule((Rule $user 'Delete, DeleteSubdirectoriesAndFiles, Read'))
-    Set-Acl -LiteralPath $stage -AclObject $acl
-} catch {
-    exit 94
-}
-exit $code
-'@
-        $elevated = $elevated.Replace('@@SRC@@', (Quote $exe))
-        $elevated = $elevated.Replace('@@SUM@@', (Quote $sum))
-        $elevated = $elevated.Replace('@@NAME@@', (Quote $stageName))
-        $elevated = $elevated.Replace('@@SID@@', (Quote $sid))
-        $elevated = $elevated.Replace('@@ARGV@@', (($argv | ForEach-Object { Quote $_ }) -join ', '))
-        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($elevated))
-
-        Write-Host 'Windows asks to let the HOPS helper make changes: it sets up a task that starts when Windows starts.'
-        try {
-            $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -WindowStyle Hidden `
-                -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $enc)
-        } catch {
-            Write-Host "The install didn't start as administrator ($($_.Exception.Message)). Nothing was installed." -ForegroundColor Red
-            return
+        if ($code -ne 0) {
+            Write-Host "The install didn't finish (exit code $code). If nothing above says why, something else on this computer stopped it. If this computer's security software stopped it, its notifications say so." -ForegroundColor Red
         }
-        if ($p.ExitCode -eq 90) {
-            $keepStage = $true
-            Write-Host "The install as administrator couldn't make a private folder of its own ($stage), so it ran nothing. Nothing was installed. Run the line again." -ForegroundColor Red
-            return
-        }
-        if ($p.ExitCode -eq 93 -or $p.ExitCode -eq 94) {
-            $keepStage = $true
-            Write-Host "The install as administrator ran, but its folder $stage couldn't be cleared (or opened to you), so its result can't be shown here, and the folder is left there. To read the result, open PowerShell as administrator (click Start, type powershell, click `"Run as administrator`" on the right, click Yes), then run: Get-Content '$result'. Check Settings > HOPS helpers in HOPS to see whether this computer is online." -ForegroundColor Red
-            return
-        }
-        if (Test-Path -LiteralPath $result) {
-            Get-Content -LiteralPath $result -Encoding UTF8 | ForEach-Object { Write-Host $_ }
-        } else {
-            Write-Host 'The install as administrator printed nothing.' -ForegroundColor Red
-        }
-        if ($p.ExitCode -ne 0) {
-            Write-Host "The install didn't finish (exit code $($p.ExitCode))." -ForegroundColor Red
-        }
+    } catch {
+        Write-Host "The install didn't finish: $($_.Exception.Message.TrimEnd('.')). If this computer's security software stopped it, its notifications say so." -ForegroundColor Red
     } finally {
-        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
-        if (-not $keepStage -and (Test-Path -LiteralPath $stage)) {
-            # Plain deletes: the account holds only Delete, DeleteSubdirectoriesAndFiles and
-            # Read here. Remove-Item -Force first rewrites attributes (WriteAttributes, which
-            # it hasn't got), so on a real Windows it was refused with "Access is denied".
-            try {
-                $left = Join-Path $stage 'install-result.txt'
-                if (Test-Path -LiteralPath $left) { [IO.File]::Delete($left) }
-                [IO.Directory]::Delete($stage)
-            } catch {
-                Write-Host "(The folder $stage was left behind: Windows said $($_.Exception.Message.TrimEnd('.')). It holds only install-result.txt, the text shown above, and nothing uses it. You can leave it, or delete that folder in File Explorer, which asks for administrator permission.)"
-            }
-        }
+        if ($encoding) { try { [Console]::OutputEncoding = $encoding } catch { } }
+        Remove-HopsHelperFolder $stage
     }
 }
 

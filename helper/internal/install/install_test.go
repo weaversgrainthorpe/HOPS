@@ -536,16 +536,16 @@ func TestWindowsNeedsAdmin(t *testing.T) {
 	f.priv = false
 	before := f.files()
 	// W2: every "needs administrator" says how to open an administrator PowerShell.
-	how := `To run this program directly instead, open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the line again.`
+	how := `Open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the line again.`
 	if _, err := Install(firstLine(), f); err == nil || !strings.HasSuffix(err.Error(), " "+how) ||
-		!strings.Contains(err.Error(), "The install line from HOPS asks Windows for them itself. To run") || strings.Contains(err.Error(), ": Open") {
+		!strings.Contains(err.Error(), "starts when Windows starts). Open") {
 		t.Errorf("err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) {
 		t.Errorf("left %v", f.files())
 	}
 	if _, err := Uninstall(f); err == nil || !strings.HasSuffix(err.Error(), " "+how) ||
-		!strings.Contains(err.Error(), "The uninstall line in HOPS (Settings › HOPS helpers, the computer's Manage menu) asks Windows for them itself. To run") || strings.Contains(err.Error(), ": Open") {
+		!strings.Contains(err.Error(), "startup task). Open") {
 		t.Errorf("uninstall err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) {
@@ -1054,6 +1054,25 @@ func TestWindowsUninstallByTheInstalledProgram(t *testing.T) {
 	}
 	if f.exists(dirPath("windows", settingsOf("windows"))) {
 		t.Error("settings left")
+	}
+}
+
+// Run from a copy (HOPS's uninstall line does that), the program goes at once
+// and nothing is left for after it: no hidden PowerShell (Task 5.A8g).
+func TestWindowsUninstallFromACopy(t *testing.T) {
+	f := windowsBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Uninstall(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Later || len(f.removeLate) != 0 || !strings.HasPrefix(res.Text, UninstalledText) {
+		t.Errorf("result %+v, remove later %q", res, f.removeLate)
+	}
+	if f.exists(f.binary()) || f.exists(dirPath("windows", f.binary())) {
+		t.Error("the program or its folder is left")
 	}
 }
 

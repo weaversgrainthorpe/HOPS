@@ -221,6 +221,20 @@ export function pillText(c: Computer, state: ComputerState, now: number): string
 	}
 }
 
+/** How long a computer that has just been added has to connect before HOPS says it hasn't. */
+export const FIRST_CONNECT_MS = 2 * 60_000;
+
+/**
+ * The banner on a computer that was added but whose helper has never connected ('' when it has, or is still within
+ * its first minutes): an install cut off part way looks just like a computer that is switched off otherwise.
+ */
+export function neverConnectedNote(c: Computer, now: number): string {
+	if (c.online || c.uninstalledAt || c.lastSeen || c.link !== 0) return '';
+	const paired = Date.parse(c.pairedAt);
+	if (!Number.isNaN(paired) && now - paired < FIRST_CONNECT_MS) return '';
+	return `"${c.name}" was added, but its HOPS helper has never connected, so no script can run on it. The install probably didn't finish there. On that computer, look at what the install said, and at its security software's notifications, which can stop an install. Then use Add a computer to get a new command and run it there.`;
+}
+
 /** The banner on a computer whose helper needs an update ('' when it doesn't). */
 export function updateNote(c: Computer, hopsVersion: string): string {
 	if (computerState(c, hopsVersion) === 'uninstalled' || !needsUpdate(c, hopsVersion)) return '';
@@ -319,8 +333,8 @@ export function updateLine(platform: Platform, addr: string, updateKey: string):
 export function uninstallLine(platform: Platform, addr = ''): string {
 	switch (platform) {
 		case 'windows': {
-			// HOPS serves the script (like the install line), so this stays short; the script asks Windows for
-			// administrator itself (UAC), so it works pasted into an ordinary PowerShell. It needs HOPS's saved
+			// HOPS serves the script (like the install line), so this stays short. It is pasted into a PowerShell
+			// opened as administrator, and says so in an ordinary one. It needs HOPS's saved
 			// address: with none there is no line ('' - the page asks for the address instead of showing a broken line).
 			// The try/catch turns PowerShell's red error (HOPS unreachable, a wrong address answering with a page,
 			// too many fetches) into one plain sentence with the reason; the direct command is in the note under the line.
@@ -343,14 +357,20 @@ export function uninstallLine(platform: Platform, addr = ''): string {
 export function whereToRun(platform: Platform, uninstall = false): string {
 	if (platform === 'windows') {
 		return uninstall
-			? `On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. ${WINDOWS_UNINSTALL_ASKS}`
-			: `On that computer, signed in to ${SCRIPTS_ACCOUNT}, open PowerShell (click Start, type powershell, press Enter), paste this command and press Enter. That account must be an administrator there: Windows asks once to allow it.`;
+			? `On that computer, open PowerShell as administrator ${WINDOWS_UNINSTALL_HOW}`
+			: `On that computer, signed in to ${SCRIPTS_ACCOUNT}, open PowerShell as administrator (${OPEN_AS_ADMIN}), paste this command and press Enter. If Windows asks for a name and password instead of Yes, that account isn't an administrator: click No, and sign in to one that is.`;
 	}
 	const where = platform === 'macos' ? 'In Terminal on that Mac' : 'In a terminal on that computer';
 	return `${where}${uninstall ? '' : `, signed in as ${SCRIPTS_ACCOUNT}`}, paste this command and press Enter (it asks for your password).`;
 }
 
 const SCRIPTS_ACCOUNT = 'the account the scripts should run as';
+
+/** How to open PowerShell as administrator (Windows 10 and 11). */
+const OPEN_AS_ADMIN = 'click Start, type powershell, click Run as administrator on the right, then click Yes';
+
+/** The rest of "open PowerShell as administrator…" for the Windows uninstall line. */
+const WINDOWS_UNINSTALL_HOW = `(${OPEN_AS_ADMIN}, or enter an administrator's name and password if it asks), paste this command and press Enter. It fetches the uninstall from HOPS, runs it and says what happened.`;
 
 /** HOPS saved an address with the command, because the command needs one: who saved what, and how to change it. */
 export function savedAddressText(address: string): string {
@@ -368,19 +388,15 @@ export function updateLead(c: Computer, hopsVersion: string): string {
 
 /** Under the Windows uninstall line: what to do when that computer can't reach HOPS to fetch the uninstall. */
 export const WINDOWS_UNINSTALL_OFFLINE =
-	"If that computer can't reach HOPS, the line says so. You can still uninstall directly: open PowerShell as administrator there (click Start, type powershell, right-click Windows PowerShell, choose Run as administrator) and run: & 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall";
-
-/** What Windows asks when the uninstall line runs, and what happens then (after "…and paste this."). */
-const WINDOWS_UNINSTALL_ASKS =
-	"The line fetches the uninstall from HOPS, then Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter.";
+	"If that computer can't reach HOPS, the line says so. You can still uninstall directly: open PowerShell as administrator there (click Start, type powershell, click Run as administrator on the right, then click Yes) and run: & 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall";
 
 /**
  * How to take the helper off a computer HOPS no longer lists, as ONE sentence that starts with
  * `lead` (e.g. "To take the HOPS helper off that computer (its HOPS actions folder is kept)") and
- * ends before the uninstall line; on Windows, what Windows then asks follows.
+ * ends before the uninstall line; on Windows, what the line does follows.
  */
 export function takeOffText(platform: Platform, lead: string): string {
-	if (platform === 'windows') return `${lead}, open PowerShell on it (click Start, type powershell, press Enter) and paste this. ${WINDOWS_UNINSTALL_ASKS}`;
+	if (platform === 'windows') return `${lead}, open PowerShell as administrator on it ${WINDOWS_UNINSTALL_HOW}`;
 	if (platform === 'macos') return `${lead}, paste this in Terminal on that Mac (it asks for your password):`;
 	return `${lead}, paste this in a terminal on that computer (it asks for your password):`;
 }

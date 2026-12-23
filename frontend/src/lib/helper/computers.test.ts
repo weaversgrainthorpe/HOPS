@@ -24,6 +24,8 @@ import {
 	updateLine,
 	updateNote,
 	whereToRun,
+	neverConnectedNote,
+	FIRST_CONNECT_MS,
 	takeOffText,
 	type Computer
 } from './computers';
@@ -126,21 +128,35 @@ describe('lines', () => {
 	});
 	it('where to run: on Windows, signed in to the account scripts run as, which must be an administrator', () => {
 		expect(whereToRun('windows')).toBe(
-			'On that computer, signed in to the account the scripts should run as, open PowerShell (click Start, type powershell, press Enter), paste this command and press Enter. That account must be an administrator there: Windows asks once to allow it.'
+			'On that computer, signed in to the account the scripts should run as, open PowerShell as administrator (click Start, type powershell, click Run as administrator on the right, then click Yes), paste this command and press Enter. If Windows asks for a name and password instead of Yes, that account isn\'t an administrator: click No, and sign in to one that is.'
 		);
 		expect(whereToRun('windows', true)).toBe(
-			"On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. The line fetches the uninstall from HOPS, then Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter."
+			"On that computer, open PowerShell as administrator (click Start, type powershell, click Run as administrator on the right, then click Yes, or enter an administrator's name and password if it asks), paste this command and press Enter. It fetches the uninstall from HOPS, runs it and says what happened."
 		);
 		expect(whereToRun('linux')).toBe('In a terminal on that computer, signed in as the account the scripts should run as, paste this command and press Enter (it asks for your password).');
 		expect(whereToRun('macos')).toBe('In Terminal on that Mac, signed in as the account the scripts should run as, paste this command and press Enter (it asks for your password).');
 		expect(whereToRun('macos', true)).toBe('In Terminal on that Mac, paste this command and press Enter (it asks for your password).');
+	});
+	it('a computer that was added but never connected is said, after its first minutes (Task 5.A8g)', () => {
+		const at = Date.parse('2026-12-23T08:28:44Z');
+		const c = (over: Partial<Computer>) =>
+			({ id: 'a', name: 'winbox', link: 0, lastSeen: null, uninstalledAt: null, online: false, pairedAt: '2026-12-23T08:28:44Z', ...over }) as Computer;
+		expect(neverConnectedNote(c({}), at + FIRST_CONNECT_MS - 1)).toBe('');
+		expect(neverConnectedNote(c({}), at + FIRST_CONNECT_MS)).toBe(
+			'"winbox" was added, but its HOPS helper has never connected, so no script can run on it. The install probably didn\'t finish there. On that computer, look at what the install said, and at its security software\'s notifications, which can stop an install. Then use Add a computer to get a new command and run it there.'
+		);
+		// A time HOPS can't read doesn't hide it.
+		expect(neverConnectedNote(c({ pairedAt: '' }), at)).toContain('has never connected');
+		// It has connected (also when HOPS couldn't save when), or its helper is gone.
+		for (const over of [{ online: true }, { lastSeen: '2026-12-23T08:29:00Z' }, { link: LINK_VERSION }, { uninstalledAt: '2026-12-23T08:40:00Z' }])
+			expect(neverConnectedNote(c(over), at + 10 * FIRST_CONNECT_MS)).toBe('');
 	});
 	it('taking the helper off a computer HOPS no longer lists: one sentence for every system, no doubled lead-in', () => {
 		const lead = 'To take the HOPS helper off that computer (its HOPS actions folder is kept)';
 		expect(takeOffText('linux', lead)).toBe(`${lead}, paste this in a terminal on that computer (it asks for your password):`);
 		expect(takeOffText('macos', lead)).toBe(`${lead}, paste this in Terminal on that Mac (it asks for your password):`);
 		expect(takeOffText('windows', lead)).toBe(
-			`${lead}, open PowerShell on it (click Start, type powershell, press Enter) and paste this. The line fetches the uninstall from HOPS, then Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter.`
+			`${lead}, open PowerShell as administrator on it (click Start, type powershell, click Run as administrator on the right, then click Yes, or enter an administrator's name and password if it asks), paste this command and press Enter. It fetches the uninstall from HOPS, runs it and says what happened.`
 		);
 		for (const p of ['linux', 'macos', 'windows'] as const) expect(takeOffText(p, lead)).not.toMatch(/: [A-Z]/);
 	});

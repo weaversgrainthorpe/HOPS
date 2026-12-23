@@ -79,7 +79,7 @@ var routeClasses = map[string]routeRule{
 	"/":                          {class: classPublic, reason: "the embedded SPA shell and its static assets"},
 	"/api/helpers/install.sh":    {class: classPublic, reason: "the Linux install script an Add a computer line pipes to sh: GET/HEAD only, and only with an unused pairing code under an hour old or an update key HOPS signed (401 otherwise; helper_install_test.go)"},
 	"/api/helpers/install.ps1":   {class: classPublic, reason: "the Windows install script an Add a computer line runs: GET/HEAD only, same code or update key as install.sh"},
-	"/api/helpers/uninstall.ps1": {class: classPublic, reason: "the Windows uninstall script: GET/HEAD only, fixed text with no secret and nothing from the request, only asks Windows for administrator and runs the helper program already on that computer; rate-limited like the install scripts"},
+	"/api/helpers/uninstall.ps1": {class: classPublic, reason: "the Windows uninstall script: GET/HEAD only, fixed text with no secret and nothing from the request, only runs the helper program already on that computer, in a PowerShell the person opened as administrator; rate-limited like the install scripts"},
 	"/api/helpers/download/":     {class: classPublic, reason: "the HOPS helper downloads the install scripts fetch: GET/HEAD only, with an admin session, an unused pairing code under an hour old, or an update key (401 otherwise)"},
 
 	// ---- csrf-exempt ----
