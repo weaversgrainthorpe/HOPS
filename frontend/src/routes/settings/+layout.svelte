@@ -65,6 +65,23 @@
     return () => ro.disconnect();
   });
 
+  // The menu scrolls by itself when it is taller than the window, so it follows the page: the item in view (a
+  // section, or its group or page) is kept in the menu's own view. Never while the pointer is on the menu: you
+  // are choosing there, and it must not move under you. Only the menu's own scroll position is set, so a page
+  // that is gliding to a group is not stopped.
+  let menuEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    void [pathname, $globalNav.active, $globalNav.groups];
+    if (!menuEl || menuEl.matches(':hover')) return;
+    const item = menuEl.querySelector('[aria-current="location"]') ?? menuEl.querySelector('[aria-current="page"]');
+    if (!item) return;
+    const menu = menuEl.getBoundingClientRect();
+    const at = item.getBoundingClientRect();
+    const spare = 8;
+    if (at.top < menu.top + spare) menuEl.scrollTop -= menu.top + spare - at.top;
+    else if (at.bottom > menu.bottom - spare) menuEl.scrollTop += at.bottom - (menu.bottom - spare);
+  });
+
   // Where Cancel on the sign-in dialog goes: the page you came from, else "/". Never an admin
   // page (another settings page included): signed out, it would send you straight back here
   // (a loop you can't leave). The shell stays mounted across the settings pages, so moving
@@ -186,7 +203,7 @@
 <div class="settings-shell" class:has-sidebar={showShell} hidden={$editTooNarrow} inert={$editTooNarrow}>
   {#if showShell}
     <aside class="sidebar">
-      <div class="sidebar-inner">
+      <div class="sidebar-inner" bind:this={menuEl}>
         <h1 class="sidebar-title">Settings</h1>
         <nav aria-label="Settings sections">
           <ul>
@@ -355,10 +372,38 @@
     padding: 1.5rem 0.75rem;
   }
 
-  /* The menu stays in view below the sticky navbar while a long page scrolls. */
+  /* The menu stays in view below the sticky navbar while a long page scrolls. Taller than the window, it scrolls
+     by itself, with a scrollbar at the sidebar's edge that always shows (so you can see there is more). The bar's
+     room is always kept, in place of part of the padding, so the items don't move when a sub-list opens. */
   .sidebar-inner {
+    --sb-bar: 10px;
     position: sticky;
     top: 5.5rem;
+    max-height: calc(100vh - var(--navbar-height) - 1.5rem - 0.5rem);
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem calc(0.75rem - var(--sb-bar) + 4px);
+    padding-bottom: 4px; /* the last item clears the edge when scrolled to the end */
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  /* The page scrollbar's own colours (--scrollbar-thumb is >= 3:1 on --bg-primary in every theme). */
+  .sidebar-inner::-webkit-scrollbar {
+    width: var(--sb-bar);
+  }
+  .sidebar-inner::-webkit-scrollbar-track {
+    background: var(--bg-primary);
+  }
+  .sidebar-inner::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 5px;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .sidebar-inner {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) var(--bg-primary);
+    }
   }
 
   .sidebar-title {
@@ -557,6 +602,10 @@
       flex-basis: 11.5rem;
       padding-inline: 0.5rem;
     }
+    .sidebar-inner {
+      margin-inline: -0.5rem;
+      padding-inline: 0.5rem 4px;
+    }
     .settings-main {
       padding: 1.25rem 1rem 3rem;
     }
@@ -577,6 +626,10 @@
 
     .sidebar-inner {
       position: static;
+      max-height: none;
+      margin-inline: 0;
+      padding-inline: 0;
+      overflow: visible;
     }
 
     /* Phones: the sub-pages are a chip row on the page instead. */

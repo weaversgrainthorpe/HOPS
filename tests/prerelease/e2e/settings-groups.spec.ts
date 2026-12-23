@@ -284,6 +284,11 @@ test.describe('every global setting still saves', () => {
         wantList = [...entries(s), '10.99.0.0/16'];
         await input.fill('10.99.0.0/16');
         await row.getByRole('button', { name: 'Add' }).click();
+      } else if (s.type === 'host_list') {
+        want = '';
+        wantList = [...entries(s), 'hops.example.lan'];
+        await input.fill('hops.example.lan');
+        await row.getByRole('button', { name: 'Add', exact: true }).click();
       } else if (s.key === 'status.dead_after_hours' || s.key === 'auth.session_lifetime_hours') {
         // Set in hours or days, stored in hours: 2 days → 48.
         want = s.value === '48' ? '72' : '48';

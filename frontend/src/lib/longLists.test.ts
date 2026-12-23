@@ -11,8 +11,9 @@ import { join, relative, resolve } from 'node:path';
 
 const SRC = resolve(process.cwd(), 'src');
 
-// The scrolling views (file, selector): exactly the four the owner allowed (owner, 2026-12-08, R24-8: "yes"), each a
-// view that scrolls by its nature, never a list a count or a Delete stands for. Nothing else may join without his yes.
+// The scrolling views (file, selector): exactly the five the owner allowed (four on 2026-12-08, R24-8: "yes"; the
+// Settings menu on 2026-12-23), each a view that scrolls by its nature, never a list a count or a Delete stands for.
+// Nothing else may join without his yes.
 const SCROLLING_VIEWS: Array<[string, string]> = [
   // Search results (owner, 2026-12-08, R24-8).
   ['lib/components/SearchModal.svelte', '.search-results'],
@@ -21,7 +22,11 @@ const SCROLLING_VIEWS: Array<[string, string]> = [
   // The "where to" folder tree (owner, 2026-12-08, R24-8).
   ['lib/components/editor/DestinationTree.svelte', '.tree'],
   // The Settings › Logs viewer (owner, 2026-12-08, R24-8).
-  ['routes/settings/logs/+page.svelte', '.log-box']
+  ['routes/settings/logs/+page.svelte', '.log-box'],
+  // The Settings menu on the left, with a scrollbar that always shows (owner, 2026-12-23: "it can sometimes be
+  // difficult to scroll the Settings section on the left, or even to know there are more below/above - can a
+  // scrollbar be added").
+  ['routes/settings/+layout.svelte', '.sidebar-inner']
 ];
 
 function files(dir: string): string[] {
@@ -67,8 +72,8 @@ describe('long lists are in the page, never in a box that scrolls on its own', (
     expect(found).toEqual([]);
   });
 
-  it('allows exactly the four views the owner said yes to', () => {
-    expect(SCROLLING_VIEWS).toHaveLength(4);
+  it('allows exactly the five views the owner said yes to', () => {
+    expect(SCROLLING_VIEWS).toHaveLength(5);
   });
 
   // Review R24-8: OrderList's own scrolling box was never used (both callers flowed with the page), so it is gone.

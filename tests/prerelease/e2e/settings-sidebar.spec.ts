@@ -224,6 +224,58 @@ test.describe('settings: sidebar and separate pages', () => {
     expect(after).toBeLessThanOrEqual(w.view);
   });
 
+  // Owner, 2026-12-23: "it can sometimes be difficult to scroll the Settings section on the left, or even to know
+  // there are more below/above". Taller than the window, the list scrolls by itself, with a scrollbar.
+  const list = (p: Page) => p.locator('.sidebar-inner');
+  const listBox = (p: Page) => list(p).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, bar: (el as HTMLElement).offsetWidth - el.clientWidth, over: el.scrollHeight - el.clientHeight, at: el.scrollTop, view: window.innerHeight };
+  });
+
+  test('a short window: the list has its own scrollbar, reaches Sign out without moving the page, and is never cut off', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await page.goto('/settings/global');
+    await expect(page.locator('.row').first()).toBeVisible();
+    await expect(sidebar(page).locator('.sub-item').first()).toBeVisible();
+    const top = await listBox(page);
+    expect(top.over, 'the list is taller than its room').toBeGreaterThan(0);
+    expect(top.bottom, 'its bottom edge is inside the window').toBeLessThanOrEqual(top.view);
+    expect(top.bar, 'a scrollbar you can see and drag').toBeGreaterThanOrEqual(8);
+
+    // The wheel over the list moves the list, not the page.
+    await sideItem(page, 'Dashboards').hover();
+    await page.mouse.wheel(0, 3000);
+    const signOut = sidebar(page).getByRole('button', { name: 'Sign out' });
+    await expect(signOut).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY), 'the page stayed where it was').toBe(0);
+  });
+
+  test('a short window: the list follows the group in view as the page scrolls', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await page.goto('/settings/global');
+    await expect(page.locator('.row').first()).toBeVisible();
+    const subs = sidebar(page).locator('.sub-item');
+    await expect(subs.first()).toBeVisible();
+    await page.mouse.move(900, 300);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(subs.last()).toHaveAttribute('aria-current', 'location');
+    await expect(subs.last()).toBeInViewport({ ratio: 1 });
+    const y = await page.evaluate(() => window.scrollY);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(subs.first()).toHaveAttribute('aria-current', 'location');
+    await expect(subs.first()).toBeInViewport({ ratio: 1 });
+    expect(y, 'the page did scroll').toBeGreaterThan(0);
+  });
+
+  test('a tall window: the whole list fits, with no scrollbar', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    await page.goto('/settings/backups');
+    await expectOn(page, PAGES[2]);
+    const b = await listBox(page);
+    expect(b.over, 'nothing to scroll').toBeLessThanOrEqual(0);
+    expect(b.bottom).toBeLessThanOrEqual(b.view);
+  });
+
   test('logged out, a deep settings address asks for the password in place and then shows that page', async ({ browser }) => {
     const { page: anon, ctx } = await anonPage(browser);
     try {
