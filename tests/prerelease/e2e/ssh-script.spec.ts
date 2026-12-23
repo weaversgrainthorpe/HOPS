@@ -27,6 +27,8 @@ const SCRIPTS: Record<string, string> = {
 	'fail.sh': '#!/bin/sh\necho "about to fail" >&2\nexit 3\n',
 	'slow.sh': '#!/bin/sh\necho started\nsleep 30\necho done\n',
 	'wait.sh': '#!/bin/sh\necho waiting\nsleep 8\necho done\n',
+	// More lines than the window shows at any size.
+	'long.sh': '#!/bin/sh\ni=1\nwhile [ $i -le 200 ]; do echo "line $i"; i=$((i+1)); done\n',
 	// 5 MiB with no newline at all (the helper splits it into 64 KiB pieces), over about 4 s.
 	'blob.sh': "#!/bin/sh\ni=0\nwhile [ $i -lt 80 ]; do head -c 65536 /dev/zero | tr '\\000' 'x'; sleep 0.05; i=$((i+1)); done\necho\necho blob done\n",
 };
@@ -113,6 +115,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			scriptTile('t-open', 'Open', computerId, 'say-hello', 8),
 			scriptTile('t-private', 'Private', computerId, 'wait', 9, { signedInOnly: true }),
 			scriptTile('t-ghost', 'Ghost', awayId, 'say-hello', 10),
+			scriptTile('t-long', 'Long', computerId, 'long', 11),
 		]);
 	});
 
@@ -138,7 +141,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await expect(computer.locator('option')).toHaveText(['Choose a computer…', COMPUTER, `${AWAY} (offline)`]);
 		await computer.selectOption(computerId);
 		const action = dlg.getByRole('combobox', { name: 'Script *' });
-		await expect(action.locator('option')).toHaveText(['Choose a script…', 'blob', 'fail', 'say-hello', 'slow', 'wait']);
+		await expect(action.locator('option')).toHaveText(['Choose a script…', 'blob', 'fail', 'long', 'say-hello', 'slow', 'wait']);
 		await action.selectOption('say-hello');
 		await expect(dlg.locator('input#name')).toHaveValue('say-hello');
 		await expect(dlg.getByTestId('script-in-short')).toContainText(`In short: clicking this tile runs say-hello on ${COMPUTER}`);
@@ -199,7 +202,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await expect(dot(page, 't-ghost').getByRole('img')).toHaveAttribute('title', `"${AWAY}" is offline: this tile can't run until it connects.`);
 			// Same place and look as a link tile's status dot.
 			await expect(page.locator('[data-node-id="t-open"] .status-badge')).toHaveCount(1);
-			// Asks for the whole dashboard, never one per tile (eleven script tiles here): at load, and again
+			// Asks for the whole dashboard, never one per tile (twelve script tiles here): at load, and again
 			// once sign-in is known (the poll is 15 s away).
 			expect(asks).toBeGreaterThan(0);
 			expect(asks).toBeLessThanOrEqual(2);
@@ -410,6 +413,45 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await expect(toastWith(p, '"Private"')).toHaveCount(0);
 		} finally {
 			await closeContext(anon);
+		}
+	});
+
+	// Batch 5 A8i (owner, 2026-12-23): the output box had one height at every window size, so in a short window the
+	// script window scrolled as well as the output: two scrollbars, both in the browser's white on a dark theme.
+	test('a short window: only the output scrolls, in the theme\'s colours, and the last line shows, in a tall window too', async () => {
+		try {
+			for (const height of [560, 720, 1000]) {
+				await page.setViewportSize({ width: 1280, height });
+				await page.goto(dash.path);
+				await tileButton(page, 't-long').click();
+				const dlg = popup(page, 'Long');
+				await expect(dlg.getByTestId('run-state')).toHaveText(/^Finished in /);
+				await expect(dlg.getByRole('button', { name: 'Run again' })).toBeInViewport({ ratio: 1 });
+				await expect(dlg.getByText('line 200', { exact: true }), `the last line at ${height} px`).toBeInViewport({ ratio: 1 });
+				const m = await dlg.getByRole('log', { name: 'Output' }).evaluate((log) => {
+					const body = log.closest('.modal-body')!;
+					const box = log.getBoundingClientRect();
+					return {
+						bodyExtra: body.scrollHeight - body.clientHeight,
+						logExtra: log.scrollHeight - log.clientHeight,
+						logHeight: box.height,
+						pastBody: box.bottom - body.getBoundingClientRect().bottom,
+						toEnd: log.scrollHeight - log.scrollTop - log.clientHeight,
+						colours: [body, log].map((e) => getComputedStyle(e).scrollbarColor),
+						auto: getComputedStyle(document.documentElement).getPropertyValue('--scrollbar-thumb').trim(),
+					};
+				});
+				expect(m.bodyExtra, `the window itself doesn't scroll at ${height} px`).toBeLessThanOrEqual(0);
+				expect(m.logExtra, 'the output does').toBeGreaterThan(100);
+				expect(m.logHeight, 'with room to read it').toBeGreaterThanOrEqual(120);
+				expect(m.pastBody, 'inside the window').toBeLessThanOrEqual(0);
+				expect(m.toEnd, 'still at its newest line once Run again shows').toBeLessThanOrEqual(1);
+				const rgb = [1, 3, 5].map((i) => parseInt(m.auto.slice(i, i + 2), 16)).join(', ');
+				for (const c of m.colours) expect(c, 'the theme colour, on the surface it scrolls').toBe(`rgb(${rgb}) rgba(0, 0, 0, 0)`);
+				await closePopup(page, 'Long');
+			}
+		} finally {
+			await page.setViewportSize({ width: 1280, height: 800 });
 		}
 	});
 

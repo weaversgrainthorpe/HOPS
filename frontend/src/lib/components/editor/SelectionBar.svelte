@@ -458,6 +458,7 @@
     padding: 2px 0.5rem 0 0.25rem;
     overflow-x: auto;
     overflow-y: hidden;
+    scrollbar-color: auto; /* not the page's: its own, below (app.css body) */
   }
   /* A visible, thin scrollbar in the bar's own colours (it sits in the 6px under the buttons). */
   .row::-webkit-scrollbar {

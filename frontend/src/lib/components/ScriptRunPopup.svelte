@@ -67,6 +67,16 @@
     void run?.lines;
     if (logEl && pinned) logEl.scrollTop = logEl.scrollHeight;
   });
+  // The box gives way when the window shrinks or Run again appears: still at the newest line then.
+  $effect(() => {
+    const el = logEl;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const sized = new ResizeObserver(() => {
+      if (pinned) el.scrollTop = el.scrollHeight;
+    });
+    sized.observe(el);
+    return () => sized.disconnect();
+  });
 
   const close = () => runs.closePopup();
 </script>
@@ -137,17 +147,24 @@
           {/each}
         </div>
       {/if}
+      {#if active}<p class="muted keeps-running" data-testid="run-keeps-running">Closing this leaves the script running.</p>{/if}
     </div>
-    {#if active}<p class="muted keeps-running" data-testid="run-keeps-running">Closing this leaves the script running.</p>{/if}
   </Modal>
 {/if}
 
 <style>
+  /* The output takes the room the window has and scrolls by itself: the window scrolls too only when it is too
+     short for even the output's least height. */
+  :global(.script-run-modal .modal-body) {
+    display: flex;
+    flex-direction: column;
+  }
   .script-run {
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
     min-width: 0;
+    min-height: 0;
   }
   .where {
     margin: -0.35rem 0 0;
@@ -220,7 +237,8 @@
     border: 1px solid var(--border);
     border-radius: 0.5rem;
     padding: 0.5rem 0.75rem;
-    height: min(55vh, 28rem);
+    height: 28rem;
+    min-height: 8rem;
     overflow: auto;
     overscroll-behavior: contain;
   }

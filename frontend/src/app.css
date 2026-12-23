@@ -9,8 +9,8 @@
   /* A hovered secondary button: set per preset and mode in lib/stores/theme.ts (secondaryHover),
      text >= 4.5:1 on it, never the page or panel colour. These are the default preset's values. */
   --btn-secondary-hover: #556173;
-  /* The page scrollbar's thumb: the default preset's (theme.ts scrollbarThumb), >= 3:1 on --bg-primary. */
-  --scrollbar-thumb: #596576;
+  /* The scrollbars' thumb: the default preset's (theme.ts scrollbarThumb), >= 3:1 on every --bg-* surface. */
+  --scrollbar-thumb: #89929f;
 
   /* Text colors
    * --text-secondary contrast against backgrounds (dark theme):
@@ -181,7 +181,7 @@
   --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--text-secondary) 25%);
   --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--text-primary) 25%);
   --map-band-land: color-mix(in oklab, var(--bg-tertiary), var(--accent-solid-hover) 90%);
-  --scrollbar-thumb: #838a97; /* the default preset's (theme.ts scrollbarThumb) */
+  --scrollbar-thumb: #79808d; /* the default preset's (theme.ts scrollbarThumb) */
   --bg-primary: #f8fafc;
   --bg-secondary: #f1f5f9;
   --bg-tertiary: #e2e8f0;
@@ -230,10 +230,11 @@ html {
   scrollbar-color: var(--scrollbar-thumb) var(--bg-primary);
 }
 
-/* scrollbar-color inherits, and a non-auto value turns off every ::-webkit-scrollbar rule below it (the
-   ticked row's 4 px scrollbar): only the page's own scrollbar takes the theme's colours. */
+/* Everything that scrolls inside the page (a dialog, a menu, a list, a text field) inherits the same thumb, on
+   its own surface: never a white bar on a dark theme. A non-auto value turns off an element's own
+   ::-webkit-scrollbar rules, so one that draws its own scrollbar (the ticked row, the Settings menu) says auto. */
 body {
-  scrollbar-color: auto;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 body {

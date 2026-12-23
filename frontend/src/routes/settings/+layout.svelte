@@ -386,9 +386,10 @@
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-gutter: stable;
+    scrollbar-color: auto; /* not the page's: its own, below (app.css body) */
   }
 
-  /* The page scrollbar's own colours (--scrollbar-thumb is >= 3:1 on --bg-primary in every theme). */
+  /* In every scrollbar's colours (--scrollbar-thumb is >= 3:1 on --bg-primary in every theme). */
   .sidebar-inner::-webkit-scrollbar {
     width: var(--sb-bar);
   }

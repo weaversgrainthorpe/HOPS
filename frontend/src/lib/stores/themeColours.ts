@@ -310,19 +310,19 @@ export function disabledOpacity(c: { primary: string; secondary: string; tertiar
   return DISABLED_OPACITY_CEIL;
 }
 
-/** The least contrast the page scrollbar's thumb has against its track (the page colour). */
+/** The least contrast the scrollbars' thumb has against every surface one is drawn on. */
 export const SCROLLBAR_THUMB_CONTRAST = 3;
 
 /**
- * The page scrollbar's thumb (--scrollbar-thumb, app.css html scrollbar-color; its track is the page colour
- * --bg-primary): the raised surface colour (--bg-tertiary) stepped towards the page text, 5 % at a time, until
- * it reads >= SCROLLBAR_THUMB_CONTRAST against the page — in every preset and mode (Task 38 review 2, I4).
+ * The scrollbars' thumb (--scrollbar-thumb, app.css scrollbar-color): the raised surface colour (--bg-tertiary)
+ * stepped towards the page text, 5 % at a time, until it reads >= SCROLLBAR_THUMB_CONTRAST against the page, a
+ * dialog (--bg-secondary) and a raised surface, in every preset and mode (Task 38 review 2, I4; Batch 5 A8i).
  */
-export function scrollbarThumb(c: { primary: string; tertiary: string }, mode: 'light' | 'dark'): string {
+export function scrollbarThumb(c: { primary: string; secondary: string; tertiary: string }, mode: 'light' | 'dark'): string {
   const text = TEXT_PRIMARY[mode];
   for (let t = 0; t <= 1 + 1e-9; t = Math.round((t + 0.05) * 100) / 100) {
     const thumb = mix(c.tertiary, text, t);
-    if (contrast(thumb, c.primary) >= SCROLLBAR_THUMB_CONTRAST) return thumb;
+    if ([c.primary, c.secondary, c.tertiary].every((on) => contrast(thumb, on) >= SCROLLBAR_THUMB_CONTRAST)) return thumb;
   }
   return text;
 }
