@@ -356,7 +356,7 @@ describe('New discovery scan: Before you scan', () => {
     await waitFor(() => expect(words()).toContain('Docker'));
     expect(words()).toContain('block the HOPS server.');
     expect(words()).toContain("allow the HOPS server's address in the firewall");
-    expect(words()).toContain("HOPS runs in Docker, so it can't see that address: it is the one of the computer Docker runs on.");
+    expect(words()).toContain("HOPS runs in Docker, so it can't see the HOPS server's address. Use the address of the computer Docker runs on.");
     expect(words()).not.toContain('172.17');
   });
 
@@ -367,8 +367,8 @@ describe('New discovery scan: Before you scan', () => {
     given();
     state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=light');
     render(Page);
-    await waitFor(() => expect(words()).toContain("HOPS couldn't work out that address."));
-    expect(words()).toContain('On the computer HOPS runs on, open a terminal and type hostname -I (Linux), ifconfig (macOS) or ipconfig (Windows).');
+    await waitFor(() => expect(words()).toContain("HOPS couldn't work out the HOPS server's address."));
+    expect(words()).toContain('To find it, open a terminal on the computer HOPS runs on and type hostname -I (Linux), ifconfig (macOS) or ipconfig (Windows).');
     expect(words()).toContain("allow the HOPS server's address in the firewall");
   });
 

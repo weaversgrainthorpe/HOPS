@@ -298,13 +298,17 @@
       <p>
         To avoid this, allow {seenAs || "the HOPS server's address"} in the firewall on any computer in the scan range,
         or leave that computer out: add its address below with <code>!</code> in front, e.g. <code>!192.168.1.50</code>.
-        {#if inDocker}
-          HOPS runs in Docker, so it can't see that address: it is the one of the computer Docker runs on.
-        {:else if seenUnknown}
-          HOPS couldn't work out that address. On the computer HOPS runs on, open a terminal and type
-          <code>hostname -I</code> (Linux), <code>ifconfig</code> (macOS) or <code>ipconfig</code> (Windows).
-        {/if}
       </p>
+      {#if inDocker}
+        <p>
+          HOPS runs in Docker, so it can't see the HOPS server's address. Use the address of the computer Docker runs on.
+        </p>
+      {:else if seenUnknown}
+        <p>
+          HOPS couldn't work out the HOPS server's address. To find it, open a terminal on the computer HOPS runs on and
+          type <code>hostname -I</code> (Linux), <code>ifconfig</code> (macOS) or <code>ipconfig</code> (Windows).
+        </p>
+      {/if}
       <p>Only scan networks you own or have permission to scan.</p>
     </div>
   </div>
