@@ -202,7 +202,9 @@ const measureTicks = (page: Page, ids: string[]) => page.evaluate((ids) => Objec
   const out = pts.find(([x, y]) => x < r.left || x > r.right || y < r.top || y > r.bottom) ?? [r.left + r.width / 2, r.top + r.height / 2];
   const at = document.elementFromPoint(out[0], out[1]);
   const eh = h.querySelector<HTMLElement>(':scope > [data-edit-handle]')?.getBoundingClientRect();
+  const middleTicks = document.elementFromPoint(hb.left + hb.width / 2, hb.top + hb.height / 2)?.closest('[data-tick-box]') === t;
   return [id, {
+    middleTicks,
     box: rel(r), hit: rel(hit), item: [hb.width, hb.height], shown: getComputedStyle(t).opacity === '1',
     hitReaches: !!at?.closest('[data-tick-box]') && at.closest('[data-tick-box]') === t, handle: eh && eh.width > 0 ? rel(eh) : null
   }];
@@ -308,6 +310,9 @@ for (const width of [1920, 1366, 1280, 1024, 720]) {
       if (hl < -0.5 || ht < -0.5 || hr > w + 0.5 || hb > h + 0.5) target.push(`${k}: its target reaches past its item (${hl.toFixed(1)}, ${ht.toFixed(1)}, ${hr.toFixed(1)}, ${hb.toFixed(1)}) on ${w.toFixed(0)} px`);
       const e = t!.handle;
       if (e && w >= 50 && Math.min(hr, e[2]) - Math.max(hl, e[0]) > 0.5 && Math.min(hb, e[3]) - Math.max(ht, e[1]) > 0.5) target.push(`${k}: its target meets its edit handle`);
+      // The middle of the item is the item's: a click there opens a folder or selects a tile (an item under about 50 px
+      // has no room for that). Asked of the browser, which gives a click to what starts up to a px after it.
+      if (Math.min(w, h) >= 49.9 && t!.middleTicks) target.push(`${k}: a click in the middle of its ${w.toFixed(1)} px item reaches its tick box`);
       if (!t!.hitReaches) target.push(`${k}: a press inside its target doesn't reach the tick box`);
       const v = JSON.stringify(view[id].text.map((q) => q.map((n) => Math.round(n)))), ed = JSON.stringify(edit[id].text.map((q) => q.map((n) => Math.round(n))));
       if (v !== ed) moved.push(`${k}: its text was at ${v} in view mode and ${ed} in edit mode`);

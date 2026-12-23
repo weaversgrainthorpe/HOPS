@@ -263,12 +263,14 @@ describe('the tick box covers no text (R9)', () => {
 
   it('its 24 px target: around the smaller badge, inside the item, clear of the edit handle', () => {
     for (const w of [39.4, 50, 53.6, 59, 64.1, 75, 76.7, 80.4]) for (const at of [
-      { leftPx: 2, topPx: 2, sizePx: 12 }, { leftPx: 5, topPx: w - 1 - 19, sizePx: 19 }, { leftPx: 1, topPx: w / 2 + 1, sizePx: 14 }
+      { leftPx: 2, topPx: 2, sizePx: 12 }, { leftPx: 5, topPx: w - 1 - 19, sizePx: 19 }, { leftPx: 1, topPx: w / 2 + 1, sizePx: 14 },
+      // Close to the middle on one side: left of it, below it, above it.
+      ...(w < 50 ? [] : [{ leftPx: w / 2 - 1 - 18, topPx: w / 2 - 9, sizePx: 18 }, { leftPx: 4, topPx: w / 2 - 1 - 13, sizePx: 13 }])
     ]) {
       const t = tickTargetSpot(w, w, at);
       const left = at.leftPx + t.leftPx, top = at.topPx + t.topPx;
-      expect(left, `${w}: inside`).toBeGreaterThanOrEqual(0);
-      expect(top, `${w}: inside`).toBeGreaterThanOrEqual(0);
+      expect(left, `${w}: inside`).toBeGreaterThanOrEqual(-0.01);
+      expect(top, `${w}: inside`).toBeGreaterThanOrEqual(-0.01);
       expect(left + TICK_TARGET_PX, `${w}: inside`).toBeLessThanOrEqual(w + 0.01);
       expect(top + TICK_TARGET_PX, `${w}: inside`).toBeLessThanOrEqual(w + 0.01);
       // It holds the whole badge.
@@ -284,5 +286,24 @@ describe('the tick box covers no text (R9)', () => {
     }
     // A 24 px badge is its own target.
     expect(tickTargetSpot(100, 100, { leftPx: 4, topPx: 4, sizePx: 24 })).toEqual({ leftPx: 0, topPx: 0 });
+  });
+
+  // A9 (2026-12-23): a 50 px minimised folder at half a pixel: its tick box's target began 1 px below its middle, and the
+  // browser gave it a click in the middle, which ticked the folder instead of opening it.
+  it('the badge and its target keep off the item\'s middle, wherever its icon and text are, from 50 px', () => {
+    let n = 0;
+    const onMiddle: string[] = [], lost: string[] = [], onHandle: string[] = [];
+    for (let w = 50; w <= 110; w += 0.7) for (let il = 2; il < w - 12; il += 5) for (let top = 10; top < w - 8; top += 4) for (const lines of [1, 2]) for (const tw of [0.5, 0.75, 0.98]) {
+      const text = Array.from({ length: lines }, (_, k) => line(w / 2 - (w * tw) / 2, 3 + k * 13, w / 2 + (w * tw) / 2, 15 + k * 13));
+      const b = tickBadgeSpot(w, w, 8, 0, 0, { leftPx: il, topPx: top }, text, true);
+      const t = tickTargetSpot(w, w, b), x = b.leftPx + t.leftPx, y = b.topPx + t.topPx, c = w / 2, f = cornerHandleFit(w, w);
+      const what = `${w.toFixed(1)} px, icon (${il}, ${top}), ${lines} line(s) ${tw}: ${JSON.stringify(b)} target (${x}, ${y})`;
+      if (x < c + 1.48 && x + 24 > c + 0.02 && y < c + 1.48 && y + 24 > c + 0.02) onMiddle.push(what);
+      if (x > b.leftPx + 0.02 || y > b.topPx + 0.02 || x + 24 < b.leftPx + b.sizePx - 0.02 || y + 24 < b.topPx + b.sizePx - 0.02) lost.push(what);
+      if (b.sizePx < 24 && y < f.offsetPx + f.sizePx - 0.02 && x + 24 > w - f.rightPx - f.sizePx) onHandle.push(what);
+      n++;
+    }
+    expect({ onMiddle: onMiddle.slice(0, 5), lost: lost.slice(0, 5), onHandle: onHandle.slice(0, 5) }).toEqual({ onMiddle: [], lost: [], onHandle: [] });
+    expect(n).toBeGreaterThan(20_000);
   });
 });

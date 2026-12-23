@@ -125,29 +125,67 @@ function covers(at: { leftPx: number; topPx: number }, s: number, text: readonly
 
 /**
  * tickBadgeSpot's place clear of text: the largest side from 24 px down to `least` that has a place covering none of
- * `text`, at the first such place (over the icon's corner, the item's top-left corner, its bottom-left corner), each
- * kept inside the item, off its edit handle and off its centre as tickOverIcon keeps them. Null: none has room.
+ * `text`, at the first such place (over the icon's corner, the item's top-left corner, its bottom-left corner; each else
+ * a little further left), each kept inside the item, off its edit handle and off its centre as tickOverIcon keeps
+ * them, with a place for its 24 px target off the centre too (an item under about 50 px has none: there, without).
+ * Null: none has room.
  */
 function tickClearOfText(
   w: number, h: number, inset: number, icon: { leftPx: number; topPx: number } | null, text: readonly TickText[], least: number
 ): { leftPx: number; topPx: number; sizePx: number } | null {
   const ok = (v: number) => Number.isFinite(v) && v > 0;
   if (!ok(w) || !ok(h)) return null;
-  for (let s = TICK_BADGE_PX; s >= least; s--) {
+  for (const withTarget of [true, false]) for (let s = TICK_BADGE_PX; s >= least; s--) {
     const places = [
       icon ? tickOverIcon(w, h, inset, icon, s) : null,
       tickOverIcon(w, h, inset, { leftPx: inset, topPx: inset }, s),
       tickOverIcon(w, h, inset, { leftPx: inset, topPx: h }, s)
     ];
-    for (const p of places) if (p && !covers(p, s, text) && !onCentre(w, h, p, s)) return { ...p, sizePx: s };
+    for (const p of places) {
+      if (!p) continue;
+      const beside = Math.round(besideMiddle(w / 2, s, inset) * 100) / 100;
+      for (const q of beside >= TICK_INSET_MIN_PX && beside < p.leftPx ? [p, { leftPx: beside, topPx: p.topPx }] : [p]) {
+        if (!covers(q, s, text) && !onCentre(w, h, q, s) && (!withTarget || targetPlace(w, h, { ...q, sizePx: s }))) return { ...q, sizePx: s };
+      }
+    }
   }
   return null;
 }
 
-/** Whether a badge of side `s` at `at` lies over the item's centre (a click there must reach the item). */
+/**
+ * Where a badge's 24 x 24 px target goes, from the item's top-left (px): the nearest place to centred on the badge that
+ * holds the whole badge, inside the item, left of or below its edit handle and off its middle. Null: there is none.
+ */
+function targetPlace(w: number, h: number, at: { leftPx: number; topPx: number; sizePx: number }): { leftPx: number; topPx: number } | null {
+  const T = TICK_TARGET_PX, half = (T - at.sizePx) / 2;
+  const f = cornerHandleFit(w, h);
+  const handleLeft = w - f.rightPx - f.sizePx, handleBottom = f.offsetPx + f.sizePx;
+  const left = Math.max(0, Math.min(at.leftPx - half, w - T)), top = Math.max(0, Math.min(at.topPx - half, h - T));
+  const within = (vs: number[], badge: number, item: number) => vs.filter((v) => v >= Math.max(0, badge + at.sizePx - T) - 0.01 && v <= Math.min(badge, item - T) + 0.01);
+  const xs = within([left, handleLeft - 1 - T, w / 2 - 1 - T, w / 2 - T, w / 2 + MIDDLE_AFTER_PX], at.leftPx, w);
+  const ys = within([top, handleBottom, h / 2 - 1 - T, h / 2 - T, h / 2 + MIDDLE_AFTER_PX], at.topPx, h);
+  let best: { leftPx: number; topPx: number } | null = null, least = Infinity;
+  for (const x of xs) for (const y of ys) {
+    if ((y < handleBottom && x + T > handleLeft - 1 + 0.01) || onCentre(w, h, { leftPx: x, topPx: y }, T)) continue;
+    const off = Math.abs(x - left) + Math.abs(y - top);
+    if (off < least) [best, least] = [{ leftPx: x, topPx: y }, off];
+  }
+  return best;
+}
+
+/**
+ * How far right of or below the item's middle a badge or its target must start (px): the browser gives a click to what
+ * starts up to a px after it (measured in Chromium, A9). Left of or above the middle it may end right at it.
+ */
+const MIDDLE_AFTER_PX = 1.5;
+
+/** The left of a badge of side `s` just left of the middle `cx`: a px clear of it, or right at it where the inset leaves no px. */
+const besideMiddle = (cx: number, s: number, inset: number) => (cx - 1 - s >= inset ? cx - 1 - s : Math.min(inset, cx - s));
+
+/** Whether a badge of side `s` at `at` can take a click on the item's centre (which must reach the item). */
 function onCentre(w: number, h: number, at: { leftPx: number; topPx: number }, s: number): boolean {
-  const cx = w / 2, cy = h / 2;
-  return at.leftPx < cx && cx < at.leftPx + s && at.topPx < cy && cy < at.topPx + s;
+  const over = (start: number, c: number) => start < c + MIDDLE_AFTER_PX - 0.01 && start + s > c + 0.01;
+  return over(at.leftPx, w / 2) && over(at.topPx, h / 2);
 }
 
 /**
@@ -169,9 +207,9 @@ function tickOverIcon(w: number, h: number, inset: number, icon: { leftPx: numbe
   // selects a tile), as for the edit handle: it goes left of the centre, else below it.
   const cx = w / 2, cy = h / 2;
   let spot = { left, top };
-  if (left < cx && cx < left + s && top < cy && cy < top + s) {
-    if (cx - 1 - s >= inset) spot = { left: cx - 1 - s, top };
-    else if (cy + 1 + s <= h - TICK_INSET_MIN_PX) spot = { left, top: cy + 1 };
+  if (onCentre(w, h, { leftPx: left, topPx: top }, s)) {
+    if (cx - s >= TICK_INSET_MIN_PX) spot = { left: besideMiddle(cx, s, inset), top };
+    else if (cy + MIDDLE_AFTER_PX + s <= h - TICK_INSET_MIN_PX) spot = { left, top: cy + MIDDLE_AFTER_PX };
     // (An item under about 50 px has no such room: it keeps the spot over its icon, as its corner would cover the
     // centre too, and its name.)
   }
@@ -182,20 +220,23 @@ function tickOverIcon(w: number, h: number, inset: number, icon: { leftPx: numbe
 /**
  * Where a tick box drawn under 24 px puts its 24 x 24 px click target (TICK_TARGET_PX), from the badge's own top-left
  * (px): centred on the badge, moved in so it stays wholly inside its item, and left of the item's edit handle where the
- * two would meet (an item under 50 px may have no room for that: the named exception, as for the badge). Its click
- * never reaches a neighbour. A badge drawn at 24 px is its own target.
+ * two would meet (an item under 50 px may have no room for that: the named exception, as for the badge). It is kept off
+ * the item's middle, as the badge is, so a click there opens a folder or selects a tile (an item under about 50 px has no
+ * room for that either). Its click never reaches a neighbour. A badge drawn at 24 px is its own target.
  */
 export function tickTargetSpot(widthPx: number, heightPx: number, at: { leftPx: number; topPx: number; sizePx: number }): { leftPx: number; topPx: number } {
   const ok = (v: number) => Number.isFinite(v) && v > 0;
   if (!ok(widthPx) || !ok(heightPx) || at.sizePx >= TICK_TARGET_PX) return { leftPx: 0, topPx: 0 };
-  const within = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const place = targetPlace(widthPx, heightPx, at);
+  if (place) return { leftPx: r2(place.leftPx - at.leftPx), topPx: r2(place.topPx - at.topPx) };
+  // No room for all of that (an item under about 50 px): inside the item, and left of its edit handle.
   const half = (TICK_TARGET_PX - at.sizePx) / 2;
-  let left = within(at.leftPx - half, 0, Math.max(0, widthPx - TICK_TARGET_PX));
-  const top = within(at.topPx - half, 0, Math.max(0, heightPx - TICK_TARGET_PX));
+  let left = Math.max(0, Math.min(at.leftPx - half, widthPx - TICK_TARGET_PX));
+  const top = Math.max(0, Math.min(at.topPx - half, heightPx - TICK_TARGET_PX));
   const f = cornerHandleFit(widthPx, heightPx);
   const handleLeft = widthPx - f.rightPx - f.sizePx;
   if (top < f.offsetPx + f.sizePx && left + TICK_TARGET_PX > handleLeft - 1) left = Math.max(0, Math.min(left, handleLeft - 1 - TICK_TARGET_PX));
-  const r2 = (v: number) => Math.round(v * 100) / 100;
   return { leftPx: r2(left - at.leftPx), topPx: r2(top - at.topPx) };
 }
 

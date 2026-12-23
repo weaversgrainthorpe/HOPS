@@ -26,7 +26,11 @@ export function tickSpotPx(
     : Math.min(4, Math.max(1, Math.min(Math.min(4, Math.max(2, Math.round(Math.min(w, h) * 0.04))), Math.floor(w) - 49)));
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const within = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-  const onCentre = (p: { left: number; top: number }, s: number) => p.left < w / 2 && w / 2 < p.left + s && p.top < h / 2 && h / 2 < p.top + s;
+  // It may end at the middle, or start 1.5 px after it (handleFit MIDDLE_AFTER_PX).
+  const by = (start: number, s: number, c: number) => start < c + 1.5 - 0.01 && start + s > c + 0.01;
+  const onCentre = (p: { left: number; top: number }, s: number) => by(p.left, s, w / 2) && by(p.top, s, h / 2);
+  // Just left of the middle: a px clear of it, or right at it where the inset leaves no px (handleFit besideMiddle).
+  const beside = (s: number) => (w / 2 - 1 - s >= i ? w / 2 - 1 - s : Math.min(i, w / 2 - s));
   // Over a corner (the icon's, or the item's own), for a badge of side s: inside, off the handle, off the centre.
   const over = (at: { left: number; top: number }, s: number) => {
     if (!(w > 0 && h > 0) || !Number.isFinite(at.left) || !Number.isFinite(at.top) || (at.left <= 0 && at.top <= 0)) return null;
@@ -35,18 +39,30 @@ export function tickSpotPx(
     if (top < handle.bottom && left + s > handle.left - 1) left = Math.max(i, handle.left - 1 - s);
     let p = { left, top };
     if (onCentre(p, s)) {
-      if (w / 2 - 1 - s >= i) p = { left: w / 2 - 1 - s, top };
-      else if (h / 2 + 1 + s <= h - 1) p = { left, top: h / 2 + 1 };
+      if (w / 2 - s >= 1) p = { left: beside(s), top };
+      else if (h / 2 + 1.5 + s <= h - 1) p = { left, top: h / 2 + 1.5 };
     }
     return { left: r2(p.left), top: r2(p.top) };
   };
   const covers = (p: { left: number; top: number }, s: number) =>
     text.some((q) => Math.min(p.left + s, q.right) - Math.max(p.left, q.left) > 0 && Math.min(p.top + s, q.bottom) - Math.max(p.top, q.top) > 0);
+  // Whether the 24 px target of a badge of side s at p has a place that holds the badge, inside, off the handle and the middle.
+  const targetFits = (p: { left: number; top: number }, s: number) => {
+    const fits = (vs: number[], at: number, side: number) => vs.filter((v) => v >= Math.max(0, at + s - 24) - 0.01 && v <= Math.min(at, side - 24) + 0.01);
+    const half = (24 - s) / 2;
+    const xs = fits([Math.max(0, Math.min(p.left - half, w - 24)), handle.left - 25, w / 2 - 25, w / 2 - 24, w / 2 + 1.5], p.left, w);
+    const ys = fits([Math.max(0, Math.min(p.top - half, h - 24)), handle.bottom, h / 2 - 25, h / 2 - 24, h / 2 + 1.5], p.top, h);
+    return xs.some((x) => ys.some((y) => !(y < handle.bottom && x + 24 > handle.left - 0.99) && !onCentre({ left: x, top: y }, 24)));
+  };
   const first = (icon ? over(icon, 24) : null) ?? { left: i, top: i };
   if (text.length && covers(first, 24) && w > 0 && h > 0) {
-    for (let s = 24; s >= (mayShrink ? 12 : 24); s--) {
+    for (const withTarget of [true, false]) for (let s = 24; s >= (mayShrink ? 12 : 24); s--) {
       for (const p of [icon ? over(icon, s) : null, over({ left: i, top: i }, s), over({ left: i, top: h }, s)]) {
-        if (p && !covers(p, s) && !onCentre(p, s)) return { left: p.left, top: p.top, size: s };
+        if (!p) continue;
+        const l = r2(beside(s));
+        for (const q of l >= 1 && l < p.left ? [p, { left: l, top: p.top }] : [p]) {
+          if (!covers(q, s) && !onCentre(q, s) && (!withTarget || targetFits(q, s))) return { left: q.left, top: q.top, size: s };
+        }
       }
     }
   }
