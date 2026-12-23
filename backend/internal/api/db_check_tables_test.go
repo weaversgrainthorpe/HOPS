@@ -202,11 +202,11 @@ func TestTheStartCheckOfAnUpgradeIsALineOfItsReport(t *testing.T) {
 	if report == nil {
 		t.Fatalf("no report: %v", ns)
 	}
-	want := fmt.Sprintf("Your saved data: HOPS checked it when it started and found %d problems. The check changed nothing, "+
+	want := fmt.Sprintf("HOPS checked it when it started and found %d problems. The check changed nothing, "+
 		"and HOPS keeps making backups. To see the problems and what to do: Settings › Database.", found)
 	var line map[string]any
 	for _, raw := range report["lines"].([]any) {
-		if l := raw.(map[string]any); l["text"] == want {
+		if l := raw.(map[string]any); l["text"] == want && l["topic"] == "Your saved data" {
 			line = l
 		}
 	}
@@ -357,7 +357,7 @@ func TestALaterStartsFindingsNeverGoIntoAnOldReportWithNoFile(t *testing.T) {
 		}
 		n := 0
 		for _, raw := range report["lines"].([]any) {
-			if strings.HasPrefix(fmt.Sprint(raw.(map[string]any)["text"]), "Your saved data: HOPS checked it when it started") {
+			if strings.HasPrefix(fmt.Sprint(raw.(map[string]any)["text"]), "HOPS checked it when it started") {
 				n++
 			}
 		}
@@ -436,9 +436,9 @@ func TestTheStartCheckOfARestoreIsALineOfItsReport(t *testing.T) {
 	if report == nil {
 		t.Fatalf("no restore report: %v", ns)
 	}
-	want := fmt.Sprintf("Your saved data: HOPS checked it when it started and found %d problems. The check changed nothing, "+
+	want := fmt.Sprintf("HOPS checked it when it started and found %d problems. The check changed nothing, "+
 		"and HOPS keeps making backups. To see the problems and what to do: Settings › Database.", found)
-	if l := reportLine(report, "Your saved data: HOPS checked it"); l == nil || l["text"] != want || l["group"] != string(store.LineGroup(true)) {
+	if l := reportLine(report, "HOPS checked it"); l == nil || l["topic"] != "Your saved data" || l["text"] != want || l["group"] != string(store.LineGroup(true)) {
 		t.Fatalf("report %v: want the line %q to look at", report, want)
 	}
 }
@@ -455,8 +455,8 @@ func TestDamageAtAnUpgradesStartIsItsReportLineAndOneRedNotice(t *testing.T) {
 	if report == nil {
 		t.Fatalf("no report: %v", ns)
 	}
-	l := reportLine(report, "Your database: HOPS checked it when it started and found it damaged.")
-	if l == nil || l["group"] != string(store.LineGroup(true)) || l["atText"] != store.MomentMark || l["at"] != report["at"] ||
+	l := reportLine(report, "HOPS checked it when it started and found it damaged.")
+	if l == nil || l["topic"] != "Your database" || l["group"] != string(store.LineGroup(true)) || l["atText"] != store.MomentMark || l["at"] != report["at"] ||
 		!strings.Contains(fmt.Sprint(l["text"]), "Restore a recent backup: on Settings › Backups, click "+dbcheck.RestoreButton+
 			" on the row of one from before "+store.MomentMark+".") {
 		t.Fatalf("report %v: want the damage line, with how to put it right at the report's moment", report)

@@ -71,6 +71,9 @@ type NoticeLine struct {
 	// Group: in the upgrade's list, LineGroupLookAt or LineGroupNothingToDo (the page puts each group under its small
 	// heading; owner, 2026-12-06); "" in any other list (no headings).
 	Group string `json:"group,omitempty" ts:"LineGroup"`
+	// Topic: in a report, the small heading the line is under in its group ("Backups"; LineTopics), which Text then
+	// doesn't say again; the lines come in the order they show, each topic's together (owner, 2026-12-23).
+	Topic string `json:"topic,omitempty"`
 }
 
 // The upgrade's list's two groups (Ruling R29's two classes, Change.LookAt), each under its own small heading inside

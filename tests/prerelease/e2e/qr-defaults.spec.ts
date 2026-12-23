@@ -111,7 +111,7 @@ test.describe('settings at an old default move to the new default', () => {
 	let dataDir = '';
 
 	async function start() {
-		child = spawn(...hopsCommand(dataDir), { stdio: 'ignore' });
+		child = spawn(...hopsCommand(dataDir), { stdio: 'ignore', env: { ...process.env, TZ: 'UTC' } }); // no time zone saved: the notice asks
 		const deadline = Date.now() + 20_000;
 		for (;;) {
 			try {
@@ -205,10 +205,10 @@ c.commit()
 			// Owner, 2026-12-05: the list's two small headings, each over its own lines.
 			const group = (heading: string) =>
 				notice.locator('.line-group').filter({ has: page.locator('.line-group-heading', { hasText: heading }) }).locator('li');
-			const moved = `Settings: "Largest background" was at the old default, 50 MB, so it now has HOPS 3.2's default, 25 MB. To change it:`;
+			const moved = `"Largest background" was at the old default, 50 MB, so it now has HOPS 3.2's default, 25 MB. To change it:`;
 			// Owner, 2026-12-09 ("much better"): the settings line says only that nothing else changed, as another line
 			// (the limit moved) reports a settings change.
-			const left = 'Settings: no other changes. Nothing to do.';
+			const left = 'No other changes. Nothing to do.';
 			async function saysTheMove() {
 				await expect(notice).toHaveCount(1);
 				await notice.getByText('Show the report', { exact: true }).click();
@@ -217,8 +217,27 @@ c.commit()
 				await expect(lines.filter({ hasText: '"Largest icon"' })).toHaveCount(0);
 				await expect(group('You may want to look at').filter({ hasText: moved })).toHaveCount(1);
 				await expect(group('Nothing to do').filter({ hasText: left })).toHaveCount(1);
+				// Owner, 2026-12-23: in each group the lines are gathered by what they are about, each heading once.
+				for (const g of await notice.locator('.line-group').all()) {
+					const topics = await g.locator('.line-topic-heading').allTextContents();
+					expect(topics.length).toBeGreaterThan(0);
+					expect(new Set(topics).size, `each heading once: ${topics.join(', ')}`).toBe(topics.length);
+					expect(topics).not.toContain('Other');
+				}
+				await expect(notice.locator('.line-topic').filter({ has: page.locator('.line-topic-heading', { hasText: 'Settings' }) })
+					.locator('li').filter({ hasText: moved })).toHaveCount(1);
 			}
 			await saysTheMove();
+
+			// Owner, 2026-12-23 ("There appears no way of getting rid of" the time zone notice): Dismiss hides it
+			// for good.
+			const utc = page.locator('.server-notice').filter({ hasText: 'HOPS is using UTC for dates and times' });
+			await expect(utc).toHaveCount(1);
+			await utc.getByRole('button', { name: 'Dismiss' }).click();
+			await expect(utc).toHaveCount(0);
+			await page.reload();
+			await expect(notice).toHaveCount(1);
+			await expect(utc).toHaveCount(0);
 
 			const bg = page.getByLabel('Largest background', { exact: true });
 			await expect(bg).toHaveValue('25');

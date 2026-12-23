@@ -1025,6 +1025,19 @@ details.list ul {
 * + .line-group {
   margin-top: 0.5rem;
 }
+/* In a report's group, the lines about one thing under its name (owner, 2026-12-23): a heading below the group's, in
+   the words' own colour, so the two never look alike. */
+.line-topic {
+  margin-top: 0.35rem;
+}
+.line-topic > .line-topic-heading {
+  display: block;
+  font-weight: 600;
+  color: inherit;
+}
+.line-topic > .line-topic-heading + ul {
+  margin: 0.1rem 0 0;
+}
 /* A card whose words are a title, a summary and lines, in groups or not (.status-banner.boxed.lines: the Import
    dialog's result boxes, a Discovery scan's warnings, the notices at the top of a page): one look, shared, never
    copied (review 3.6c list r10, R10-12; r11, R11-6; tenet 12). Its lists' indent, the icon at the top, the summary

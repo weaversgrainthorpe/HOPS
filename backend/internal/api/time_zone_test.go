@@ -56,9 +56,9 @@ func TestTimeZone_UTCNoticeUntilSaved(t *testing.T) {
 	applyZone(t, "", "Etc/UTC")
 	ns := timeZoneNotices(t, getView(t, c))
 	// Owner finding, 2026-12-09: the notice says briefly why HOPS picked that zone, and keeps its link.
-	if len(ns) != 1 || ns[0]["id"] != "time-zone-utc" || ns[0]["sticky"] != true || ns[0]["text"] != "HOPS is using UTC "+
-		"for dates and times, because that is the time zone of the computer it runs on. If that isn't yours: Settings › "+
-		"Global settings › Time zone, choose yours and click Save. If it is right, click Save there and this notice goes." ||
+	if len(ns) != 1 || ns[0]["id"] != "time-zone-utc" || ns[0]["sticky"] == true || ns[0]["text"] != "HOPS is using UTC "+
+		"for dates and times, because that is the time zone of the computer it runs on. If UTC is right, click Dismiss. "+
+		"If it isn't: Settings › Global settings › Time zone, choose yours and click Save." ||
 		ns[0]["link"] == nil {
 		t.Fatalf("computer in UTC: notices %v", ns)
 	}
@@ -66,8 +66,8 @@ func TestTimeZone_UTCNoticeUntilSaved(t *testing.T) {
 	applyZone(t, "", "")
 	ns = timeZoneNotices(t, getView(t, c))
 	if len(ns) != 1 || ns[0]["text"] != "HOPS couldn't read the time zone of the computer it runs on, so it is using UTC "+
-		"for dates and times. If UTC isn't yours: Settings › Global settings › Time zone, choose yours and click Save. If "+
-		"it is right, click Save there and this notice goes." {
+		"for dates and times. If UTC is right, click Dismiss. If it isn't: Settings › Global settings › "+
+		"Time zone, choose yours and click Save." {
 		t.Fatalf("computer zone unreadable: notices %v", ns)
 	}
 
@@ -89,6 +89,26 @@ func TestTimeZone_UTCNoticeUntilSaved(t *testing.T) {
 	router.ServeHTTP(w, httptest.NewRequest("GET", "/api/config", nil))
 	if strings.Contains(w.Body.String(), "time-zone-utc") {
 		t.Fatal("a signed-out viewer got the time-zone notice")
+	}
+}
+
+// Owner, 2026-12-23: "There appears no way of getting rid of" the notice about UTC. Dismiss hides it for good; the one
+// about a saved zone HOPS doesn't know still shows.
+func TestTimeZone_UTCNoticeDismissed(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	c := newClient(t, router)
+	applyZone(t, "", "Etc/UTC")
+	if ns := timeZoneNotices(t, getView(t, c)); len(ns) != 1 {
+		t.Fatalf("before: %v", ns)
+	}
+	if code, body := c.do("POST", "/api/notices/time-zone-utc/dismiss", nil); code != 200 {
+		t.Fatalf("dismiss: %d %v", code, body)
+	}
+	for _, computer := range []string{"Etc/UTC", ""} {
+		applyZone(t, "", computer)
+		if ns := timeZoneNotices(t, getView(t, c)); len(ns) != 0 {
+			t.Fatalf("dismissed, computer zone %q: %v", computer, ns)
+		}
 	}
 }
 

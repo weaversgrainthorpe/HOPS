@@ -656,7 +656,7 @@ function readConfigDocument(resp: any, what: string): Config {
         (l): l is { text: string } => !!l && typeof (l as { text?: unknown }).text === 'string'
       ).map((l) => {
         // A line keeps only the fields this page shows (owner, 2026-12-08: no Details on a list).
-        const rl = l as { text: string; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown; group?: unknown };
+        const rl = l as { text: string; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown; group?: unknown; topic?: unknown };
         // The upgrade's two groups (look at / nothing to do, review 3.6c list): a line whose group this build doesn't
         // know goes under "You may want to look at" (the safe side: it may ask something of the reader), is counted,
         // so the notice says so (review 3.6c list fixes, M8), and is written here for whoever looks into it.
@@ -671,7 +671,9 @@ function readConfigDocument(resp: any, what: string): Config {
           ...(typeof rl.at === 'string' && typeof rl.atText === 'string' ? { at: rl.at, atText: rl.atText } : {}),
           // A line about one backup: when it was made, shown as a backup's time is (with its seconds; review L16).
           ...(typeof rl.backupAt === 'string' && typeof rl.backupAtText === 'string' ? { backupAt: rl.backupAt, backupAtText: rl.backupAtText } : {}),
-          ...(group ? { group } : {})
+          ...(group ? { group } : {}),
+          // A report's small heading in its group ("Backups"), which the line's words don't say again.
+          ...(typeof rl.topic === 'string' && rl.topic ? { topic: rl.topic } : {})
         };
       });
       const linesUnreadable = rawLines.length - lines.length;

@@ -57,8 +57,9 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, noticeGoneText, http.StatusBadRequest)
 		return
 	}
-	// A stored notice's row is deleted (the tables, phase 3.6c); the rest are facts, sticky, with no Dismiss.
-	if !r.dismissStored(w, req, id) {
+	// A stored notice's row is deleted (the tables, phase 3.6c); the one about UTC is remembered as dismissed; the
+	// rest are facts, sticky, with no Dismiss.
+	if !r.dismissUTC(w, req, id) && !r.dismissStored(w, req, id) {
 		writeJSONError(w, noticeGoneText, http.StatusNotFound)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -81,7 +82,10 @@ func TestTheReportIsWrittenToAFileInTheDataFolder(t *testing.T) {
 		t.Fatalf("the file's lead: %q", text)
 	}
 	for _, l := range rep.Lines {
-		if !strings.Contains(text, "\n- "+strings.ReplaceAll(l.Text, store.MomentMark, "")[:20]) {
+		if !strings.Contains(text, "\n  "+l.Topic+"\n  - ") {
+			t.Errorf("the file lacks the heading %q:\n%s", l.Topic, text)
+		}
+		if !strings.Contains(text, "\n  - "+withMoments(l.Text, l.At, l.AtText, l.BackupAt, l.BackupAtText, settings.DateStyleNamed)+"\n") {
 			t.Errorf("the file lacks the line %q:\n%s", l.Text, text)
 		}
 	}
@@ -137,7 +141,7 @@ func TestAReportThatCouldntBeWrittenSaysSoAndIsStillWhole(t *testing.T) {
 	}
 	found := false
 	for _, l := range rep.Lines {
-		found = found || strings.HasPrefix(l.Text, "Your saved data: HOPS checked it when it started and found ")
+		found = found || strings.HasPrefix(l.Text, "HOPS checked it when it started and found ")
 	}
 	if len(rep.Lines) != len(before.Lines)+1 || !found {
 		t.Fatalf("%d lines, before %d, want the start check's line too: %+v", len(rep.Lines), len(before.Lines), rep.Lines)

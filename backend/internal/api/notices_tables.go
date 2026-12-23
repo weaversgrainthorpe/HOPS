@@ -22,7 +22,7 @@ import (
 // The admin's notices. Each notice is either a row of the store's notices (raised once, with its list, worded when
 // shown, gone when dismissed: Dismiss deletes the row) or worked out each time from a fact that lasts (backups and
 // the database's health, settings, the status checks, syslog, the built-in sets): those are sticky and go when their
-// cause does.
+// cause does (but the one about UTC, timeZoneNotice).
 //
 // What an upgrade of older data changed (tiles set to Medium, HOPS 2's settings, folders made bigger, pictures from
 // other sites, address keys, values clamped or left out) is said by the upgrade's own list, from the data it
@@ -57,6 +57,7 @@ func storedNotice(n store.ShownNotice) notice {
 			line := noticeLine{Text: sentence(it.Words)}
 			if n.Report {
 				line.Group = store.LineGroup(it.LookAt) // under its small heading (owner, 2026-12-06)
+				line.Topic, line.Text = store.LineTopic(it.Kind, line.Text)
 			}
 			if strings.Contains(line.Text, store.MomentMark) {
 				// A line that names the notice's own moment (the check at start's damage: a backup from before it).
@@ -67,6 +68,9 @@ func storedNotice(n store.ShownNotice) notice {
 				line.BackupAt, line.BackupAtText = hopstime.Stamp(time.UnixMilli(it.BackupAt)), store.BackupMomentMark
 			}
 			out.Lines = append(out.Lines, line)
+		}
+		if n.Report {
+			store.SortLines(out.Lines)
 		}
 	}
 	return out
@@ -161,12 +165,11 @@ func (r *Router) wireStored(n store.ShownNotice, now time.Time) notice {
 		// The worked-out line is a line of the list like the others, so the report's count includes it (review B15),
 		// in its group: with the lines to look at when it asks something of the reader (R29).
 		if line, lookAt, ok := r.firstCleanupLine(now); ok {
-			at := len(w.Lines)
 			if lookAt {
-				at = n.LookAt
 				n.LookAt++
 			}
-			w.Lines = append(w.Lines[:at], append([]noticeLine{line}, w.Lines[at:]...)...)
+			w.Lines = append(w.Lines, line)
+			store.SortLines(w.Lines)
 			w.Text = sentence(store.ReportWords(n.Kind, n.Subject, n.When, n.BackupWhen, n.LookAt))
 		}
 	}
@@ -256,7 +259,9 @@ func (r *Router) firstCleanupLine(now time.Time) (line noticeLine, lookAt, ok bo
 		text += firstCleanupDeletes(len(plan.Delete)) + ". To keep one: Settings › Backups, click its pin"
 		lookAt = true
 	}
-	return noticeLine{Text: text + ".", At: hopstime.Stamp(at), AtText: atText, Group: store.LineGroup(lookAt)}, lookAt, true
+	line = noticeLine{At: hopstime.Stamp(at), AtText: atText, Group: store.LineGroup(lookAt)}
+	line.Topic, line.Text = store.LineTopic("", text+".")
+	return line, lookAt, true
 }
 
 // firstCleanupDeletes says how many backups the first clean-up would delete, in the one number style (review R5).

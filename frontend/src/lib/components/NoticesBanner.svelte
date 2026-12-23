@@ -42,6 +42,18 @@
     }
   }
 
+  // A group's lines under their topics, in the order they come (each topic's lines are together).
+  function byTopic(lines: NoticeLine[]): Array<{ topic: string; lines: NoticeLine[] }> {
+    const out: Array<{ topic: string; lines: NoticeLine[] }> = [];
+    for (const l of lines) {
+      const topic = l.topic ?? '';
+      const last = out[out.length - 1];
+      if (last && last.topic === topic) last.lines.push(l);
+      else out.push({ topic, lines: [l] });
+    }
+    return out;
+  }
+
   async function dismiss(id: string) {
     if (dismissing[id]) return;
     dismissing[id] = true;
@@ -122,9 +134,15 @@
               {#if inGroup.length}
                 <div class="line-group">
                   <strong class="line-group-heading">{LINE_GROUP_HEADINGS[group]}</strong>
-                  <ul>
-                    {#each inGroup as line, i (i)}{@render listLine(line)}{/each}
-                  </ul>
+                  <!-- In each group, a report's lines are gathered by what they are about (owner, 2026-12-23). -->
+                  {#each byTopic(inGroup) as t, k (k)}
+                    <div class="line-topic">
+                      {#if t.topic}<strong class="line-topic-heading">{t.topic}</strong>{/if}
+                      <ul>
+                        {#each t.lines as line, i (i)}{@render listLine(line)}{/each}
+                      </ul>
+                    </div>
+                  {/each}
                 </div>
               {/if}
             {/each}

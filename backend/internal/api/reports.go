@@ -81,29 +81,24 @@ func (r *Router) withReportFile(w *notice, n store.ShownNotice) {
 	}
 }
 
-// reportText is report w as plain text, in the words the page shows: the lead, then each group under its heading,
-// one line each; every moment as the page shows it (controller, 2026-12-08, R29-3): the one formatter's words in the
+// reportText is report w as plain text, in the words the page shows: the lead, then each group under its heading and
+// in it each topic under its own, one line each; every moment as the page shows it (controller, 2026-12-08, R29-3): the one formatter's words in the
 // Date and time style (style), in the HOPS time zone, to the minute, a backup's time with its seconds; no zone name.
 func reportText(w notice, style string) string {
 	var b strings.Builder
 	b.WriteString(withMoments(w.Text, w.At, w.AtText, w.BackupAt, w.BackupAtText, style))
 	b.WriteString("\n")
-	for _, g := range store.LineGroups {
-		var lines []string
-		for _, l := range w.Lines {
-			if l.Group == g {
-				lines = append(lines, l.Text)
-			}
+	group, topic := "", ""
+	for _, l := range w.Lines { // in the order the page shows them (store.SortLines)
+		if l.Group != group {
+			b.WriteString("\n" + store.LineGroupHeadings[l.Group] + "\n")
+			group, topic = l.Group, ""
 		}
-		if len(lines) == 0 {
-			continue
+		if l.Topic != topic {
+			b.WriteString("\n  " + l.Topic + "\n")
+			topic = l.Topic
 		}
-		b.WriteString("\n" + store.LineGroupHeadings[g] + "\n")
-		for _, l := range w.Lines {
-			if l.Group == g {
-				b.WriteString("- " + withMoments(l.Text, l.At, l.AtText, l.BackupAt, l.BackupAtText, style) + "\n")
-			}
-		}
+		b.WriteString("  - " + withMoments(l.Text, l.At, l.AtText, l.BackupAt, l.BackupAtText, style) + "\n")
 	}
 	return b.String()
 }

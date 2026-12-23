@@ -367,6 +367,21 @@ describe('NoticesBanner: a notice with a list', () => {
     expect(text).not.toMatch(/\{when\}|\{backup made\}/);
   });
 
+  // Owner, 2026-12-23: "reported elements should be grouped by type: Dashboard. Backups, Tidy-up, etc".
+  it('gathers a report\'s lines under what they are about, inside each group', () => {
+    config.set({ ...cfg(), notices: [{ id: 'stored-8', text: 'HOPS upgraded your data.', report: true, lines: [
+      { text: 'Your scans were cleared.', group: 'look-at', topic: 'Discovery' },
+      { text: 'HOPS keeps 10.', group: 'nothing-to-do', topic: 'Backups' },
+      { text: 'The first clean-up waits.', group: 'nothing-to-do', topic: 'Backups' },
+      { text: '30 settings were removed.', group: 'nothing-to-do', topic: 'Tidy-up' }] }] });
+    const { container } = render(NoticesBanner);
+    const groups = [...container.querySelectorAll('.line-group')].map((g) => [...g.querySelectorAll('.line-topic')].map((t) => [
+      t.querySelector('.line-topic-heading')!.textContent, ...[...t.querySelectorAll('li')].map((li) => li.textContent!.trim())]));
+    expect(groups).toEqual([
+      [['Discovery', 'Your scans were cleared.']],
+      [['Backups', 'HOPS keeps 10.', 'The first clean-up waits.'], ['Tidy-up', '30 settings were removed.']]]);
+  });
+
   // Owner, 2026-12-06 ("ok to both"): inside Show the list, a small heading "You may want to look at" above the lines
   // to look at and "Nothing to do" above the rest, each only when its group has lines; a list with no groups (a
   // restore's) has no headings.

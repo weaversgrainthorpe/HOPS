@@ -212,12 +212,18 @@ function expectOwnExport(doc: any, what: string): void {
 	expect([doc.format, doc.version, doc.config], what).toEqual(['hops', 1, undefined]);
 }
 
+/** A report's line with the heading it is under ("Backups: HOPS keeps …"); one that names its dashboard needs none. */
+function lineWords(l: { topic?: string; text: string }): string {
+	expect(l.topic, `the report's line has a heading: ${l.text}`).toBeTruthy();
+	return l.topic === 'Dashboards' && l.text.startsWith('Dashboard "') ? l.text : `${l.topic}: ${l.text}`;
+}
+
 /** The lines of the candidate's upgrade report, as its notice carries them (Settings › Global settings, "Show the report"). */
 async function upgradeLines(api: Api): Promise<string[]> {
 	const cfg = await api.ok('GET', '/api/config');
 	const n = (cfg.notices ?? []).filter((x: { kind?: string }) => x.kind === 'upgrade-changes');
 	expect(n.length, 'the candidate has one upgrade report').toBe(1);
-	return (n[0].lines as { text: string }[]).map((l) => l.text);
+	return (n[0].lines as NoticeLine[]).map(lineWords);
 }
 
 /** A browser signed in to the running HOPS as the admin; any request that leaves 127.0.0.1 is aborted and fails the test. */
@@ -1821,7 +1827,7 @@ async function upgradeList(api: Api): Promise<NoticeLine[]> {
 	const cfg = await api.ok('GET', '/api/config');
 	const n = (cfg.notices ?? []).filter((x: { kind?: string }) => x.kind === 'upgrade-changes');
 	expect(n.length, 'the candidate has one upgrade report').toBe(1);
-	return n[0].lines as NoticeLine[];
+	return (n[0].lines as NoticeLine[]).map((l) => ({ ...l, text: lineWords(l) }));
 }
 
 /** A line the upgrade's list must hold: the group the page shows it under, its words, and what in the source causes it. */
@@ -2410,7 +2416,7 @@ for (const src of SOURCES) {
 		const cfg = (await (await api.call('GET', '/api/config')).json()) as any;
 		// Round 29: the restore's one report (never a notice of its own beside it).
 		const reportLines = (cfg.notices ?? []).filter((n: { report?: boolean }) => n.report)
-			.flatMap((n: { lines?: { text: string }[] }) => (n.lines ?? []).map((l) => l.text));
+			.flatMap((n: { lines?: NoticeLine[] }) => (n.lines ?? []).map(lineWords));
 		for (const l of reportLines) result(`restore of ${src.name}'s own backup: report line: ${l}`);
 		// No released HOPS kept the backgrounds list in a backup: the restore says so, not silent.
 		expect(reportLines.some((t: string) => t.includes('made before backups held the backgrounds list')),
@@ -2813,7 +2819,7 @@ print(sqlite3.connect(sys.argv[1]).execute("SELECT value FROM app_settings WHERE
 		const notice = admin.page.locator('.server-notice').filter({ hasText: 'HOPS upgraded your data to' });
 		await expect(notice).toHaveCount(1);
 		await notice.getByText('Show the report', { exact: true }).click();
-		await expect(notice.locator('details.list li').filter({ hasText: CLAMP_LINE })).toHaveCount(1);
+		await expect(notice.locator('details.list li').filter({ hasText: CLAMP_LINE.slice('Settings: '.length) })).toHaveCount(1);
 	} finally {
 		await admin.done();
 	}
@@ -2839,12 +2845,12 @@ function lines3(release: '3.0.1' | '3.1.0', closed: number): WantLine[] {
 	return [
 		none('Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2"', 'every upgrade adds the 3.2 Sample'),
 		none(`Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one setting, where ${was} had several.`, "the release's own backup settings, at their defaults"),
-		none('Settings: no other changes. Nothing to do.', "the release's own settings, at defaults 3.2 keeps"),
-		none('Signing in: the upgrade signed everyone out once', "the seed's sign-in"),
-		none(`Your dashboards: ${closed} folders inside other folders were closed`, "the open folders inside folders (the Sample's, and the fixture's)"),
+		none('Settings: No other changes. Nothing to do.', "the release's own settings, at defaults 3.2 keeps"),
+		none('Signing in: The upgrade signed everyone out once', "the seed's sign-in"),
+		none(`Dashboards: ${closed} folders inside other folders were closed`, "the open folders inside folders (the Sample's, and the fixture's)"),
 		none('Backups: HOPS removed your old admin password and every sign-in from the 2 backups your older HOPS made', "the release's own 2 backups (at its start and before the fixture's import)"),
 		none('Tidy-up: HOPS removed 6 settings that were saved but never showed. Everything looks exactly as before. They were on: dashboard "Sample"; dashboard "Sample", tab "Home". Nothing to do.', "the release's own Sample (its backgrounds' unused slideshow settings)"),
-		none('Backups: the first automatic clean-up of your backups waits until {when}', 'backups made by the old release')
+		none('Backups: The first automatic clean-up of your backups waits until {when}', 'backups made by the old release')
 	];
 }
 /** The lines every upgrade of 2.2.1's own fresh install (its one backup, its upload limits at their defaults) says. */
@@ -2852,8 +2858,8 @@ const lines2: WantLine[] = [
 	none('Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2"', 'every upgrade adds the 3.2 Sample'),
 	look('Settings: "Largest background" was at the old default, 50 MB, so it now has HOPS 3.2\'s default, 25 MB.', "2.2.1's own default"),
 	look('Settings: "Largest icon" was at the old default, 8 MB, so it now has HOPS 3.2\'s default, 2 MB.', "2.2.1's own default"),
-	none('Settings: no other changes. Nothing to do.', "2.2.1's other settings, at defaults 3.2 keeps"),
-	none('Signing in: the upgrade signed everyone out once', "the seed's sign-in"),
+	none('Settings: No other changes. Nothing to do.', "2.2.1's other settings, at defaults 3.2 keeps"),
+	none('Signing in: The upgrade signed everyone out once', "the seed's sign-in"),
 	none('Backups: HOPS has no record of which pictures your backup from {backup made} uses', "2.2.1's own backup at its start (2.2.1 kept no such record)"),
 	none('Backups: HOPS removed your old admin password and every sign-in from the backup your older HOPS made', "2.2.1's own backup")
 ];
@@ -2861,16 +2867,16 @@ const LISTING_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {
 	'2.2.1': [...lines2,
 		look('Dashboard "V2 listing", tab "Removed": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
 		none('Dashboard "V2 listing", tab "Copied": the tab used a picture from a website as its icon. HOPS now keeps its own copy', 'the tab icon the proof serves'),
-		none('Icons: your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice'),
+		none('Icons: Your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice'),
 		none('Icons: HOPS\'s built-in icon "Media" was one you had changed, so HOPS keeps your changed copy (you named it "My Media")', 'the built-in icon renamed'),
 		none('Icons: HOPS\'s built-in icon category "Media & Streaming" was one you had changed, so HOPS keeps your changed copy (you named it "Films and TV")', 'the built-in category renamed')],
 	...Object.fromEntries((['3.0.1', '3.1.0'] as const).map((r) => [r, [...lines3(r, 5),
-		look('Discovery: the results of your earlier scan were cleared', 'the Discovery scan'),
+		look('Discovery: The results of your earlier scan were cleared', 'the Discovery scan'),
 		look('Dashboard "Listing groups", tab "Removed": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
 		look('Dashboard "Listing groups", tab "Removed": the folder "Own colour" had both a colour of its own and an old colour background', 'the folder with a colour and a colour background'),
 		none('Dashboard "Listing groups", tab "Copied": the tab used a picture from a website as its icon. HOPS now keeps its own copy', 'the tab icon the proof serves'),
 		none('Dashboard "Listing groups", tab "Removed": the folder "Colour behind" had an old colour background, which is now its own colour', 'the folder with only a colour background'),
-		none('Icons: your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice')]]))
+		none('Icons: Your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice')]]))
 } as Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]>;
 /** What the main fixtures' in-place upgrade must list (fixtures/v3-layouts.json, v2-layouts.json, in each release's own fresh install). */
 const INPLACE_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -247,7 +248,9 @@ func TestTheUpgradeNoticeCountsEveryLineItShows(t *testing.T) {
 	r.startBackups()
 	for _, n := range r.tablesNoticeList(time.Now()) {
 		if n.Report {
-			if last := n.Lines[len(n.Lines)-1]; !strings.HasPrefix(last.Text, "Backups: the first automatic clean-up of your backups waits until") {
+			if !slices.ContainsFunc(n.Lines, func(l noticeLine) bool {
+				return l.Topic == "Backups" && strings.HasPrefix(l.Text, "The first automatic clean-up of your backups waits until")
+			}) {
 				t.Fatalf("no worked-out line: %+v", n.Lines)
 			}
 			// Round 29: the report's lead counts the lines to look at, the worked-out one among them when it is.
@@ -267,8 +270,8 @@ func TestTheUpgradeNoticeCountsEveryLineItShows(t *testing.T) {
 }
 
 // Review L4: when the worked-out first clean-up line asks something of the reader (it will delete backups, or HOPS
-// couldn't work out how many), it sits right after the stored lines to look at, before the lines that need nothing,
-// and the lead counts it among them (K + 1).
+// couldn't work out how many), it is with the lines to look at, before the lines that need nothing, and the lead
+// counts it among them (K + 1). Either way it is under Backups, each topic's lines together (owner, 2026-12-23).
 func TestTheFirstCleanUpLineJoinsTheLinesToLookAt(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -321,17 +324,24 @@ func TestTheFirstCleanUpLineJoinsTheLinesToLookAt(t *testing.T) {
 				}
 				at := -1
 				for i, l := range w.Lines {
-					if strings.HasPrefix(l.Text, "Backups: the first automatic clean-up of your backups waits until") {
+					if strings.HasPrefix(l.Text, "The first automatic clean-up of your backups waits until") {
 						at = i
 					}
 				}
-				// With the lines to look at, right after them, when it asks something; else the last line.
-				wantAt, wantK, group := k, k+1, store.LineGroupLookAt
+				wantK, group := k+1, store.LineGroupLookAt
 				if !tc.lookAt {
-					wantAt, wantK, group = n, k, store.LineGroupNothingToDo
+					wantK, group = k, store.LineGroupNothingToDo
 				}
-				if at != wantAt {
-					t.Fatalf("the first clean-up line is line %d, want %d (%d lines to look at): %+v", at, wantAt, k, w.Lines)
+				if at < 0 || w.Lines[at].Topic != "Backups" || (at < wantK) != tc.lookAt {
+					t.Fatalf("the first clean-up line is line %d (%d lines to look at), want it under Backups in its group: %+v", at, wantK, w.Lines)
+				}
+				seen := map[string]bool{}
+				for i, l := range w.Lines {
+					key := l.Group + "/" + l.Topic
+					if l.Topic == "" || l.Topic == "Other" || (seen[key] && w.Lines[i-1].Topic != l.Topic) {
+						t.Fatalf("line %d (%s) isn't with the others about the same thing: %+v", i, key, w.Lines)
+					}
+					seen[key] = true
 				}
 				if !strings.Contains(w.Lines[at].Text, tc.says) || w.Lines[at].Group != group {
 					t.Fatalf("%q (group %q) doesn't say %q in group %q", w.Lines[at].Text, w.Lines[at].Group, tc.says, group)

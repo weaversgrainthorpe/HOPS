@@ -726,6 +726,7 @@ export interface NoticeLine {
   backupAt?: string;
   backupAtText?: string;
   group?: LineGroup;
+  topic?: string;
 }
 
 /** Go: store.ScanAnswer */

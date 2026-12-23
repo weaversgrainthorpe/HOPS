@@ -23,7 +23,7 @@ func TestTheReportsFileSaysItsMomentsInTheNoticesWords(t *testing.T) {
 	at := time.Date(2026, 12, 8, 15, 18, 53, 0, time.UTC)
 	made := time.Date(2026, 12, 1, 9, 5, 7, 0, time.UTC)
 	w := notice{Text: "HOPS restored a backup (" + store.MomentMark + "): 1 thing to look at.", At: hopstime.Stamp(at),
-		AtText: store.MomentMark, Lines: []store.NoticeLine{{Text: "Backups: your backup from " + store.BackupMomentMark + " is kept",
+		AtText: store.MomentMark, Lines: []store.NoticeLine{{Topic: "Backups", Text: "Your backup from " + store.BackupMomentMark + " is kept",
 			BackupAt: hopstime.Stamp(made), BackupAtText: store.BackupMomentMark, Group: store.LineGroups[0]}}}
 	was := hopstime.Current()
 	defer hopstime.Restore(was)
@@ -38,7 +38,7 @@ func TestTheReportsFileSaysItsMomentsInTheNoticesWords(t *testing.T) {
 		if !strings.HasPrefix(text, "HOPS restored a backup ("+want[0]+"): 1 thing to look at.\n") {
 			t.Errorf("%s: the lead isn't the notice's words: %q", style, text)
 		}
-		if !strings.Contains(text, "\n- Backups: your backup from "+want[1]+" is kept\n") {
+		if !strings.Contains(text, "\n  Backups\n  - Your backup from "+want[1]+" is kept\n") {
 			t.Errorf("%s: the backup's time isn't as the page shows it: %q", style, text)
 		}
 		if strings.Contains(text, "UTC") || strings.Contains(text, ":53") {

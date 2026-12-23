@@ -74,8 +74,8 @@ test.describe('restoring a backup, and a factory reset', () => {
 	/** Restore through the dialog, up to the click on Restore. */
 	async function askRestore(name: string) {
 		await openBackups();
-		await backupsDialog().locator(`[data-backup-name="${name}"]`).getByRole('button', { name: /^Restore the backup from / }).click();
-		const dlg = page.getByRole('dialog', { name: /^Restore the backup from / });
+		await backupsDialog().locator(`[data-backup-name="${name}"]`).getByRole('button', { name: /^Restore the backup (from|you added on) / }).click();
+		const dlg = page.getByRole('dialog', { name: /^Restore the backup (from|you added on) / });
 		await dlg.getByLabel('New admin password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
 		await dlg.getByLabel('Confirm new admin password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
 		await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
@@ -272,7 +272,7 @@ c.close()
 			const report = page.locator('.server-notice').filter({ hasText:
 				/HOPS restored (the backup from \d{1,2} \w{3} \d{4}, \d{2}:\d{2}:\d{2}( \(Before [^)]*\))? on|a backup \() ?\d{1,2} \w{3} \d{4}, \d{2}:\d{2}\)?: / });
 			await expect(report).toHaveCount(1);
-			await expect(report).toContainText(/The same report is in the file "hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt", in the reports folder of HOPS's data folder \(About HOPS, ⓘ in the top bar, shows where\)\./);
+			await expect(report).toContainText(/The same report is in the file "hops-restore-report-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z\.txt", in the reports folder of HOPS's data folder \(About HOPS, ⓘ in the top bar, shows where\)\./);
 			await expect(page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' })).toHaveCount(0);
 			await expect(page.locator('.server-notice').filter({ hasText: 'was made before backups held the backgrounds list' })
 				.filter({ hasNotText: 'HOPS restored ' })).toHaveCount(0);
