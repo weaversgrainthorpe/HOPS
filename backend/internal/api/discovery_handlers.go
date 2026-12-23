@@ -155,7 +155,48 @@ func (r *Router) handleSuggestCIDR(w http.ResponseWriter, _ *http.Request) {
 			out["gatewayUnknown"] = true
 		}
 	}
+	// Task 5.A8e: the page's "Before you scan" names the address to allow in
+	// a firewall. With none here it says HOPS couldn't work it out.
+	if inDockerNetwork() {
+		out["inDocker"] = true
+	} else if own := ownAddresses(); len(own) > 0 {
+		out["ownAddresses"] = own
+	}
 	writeJSON(w, out)
+}
+
+// inDockerNetwork is discovery.InDockerNetwork; a variable for tests.
+var inDockerNetwork = discovery.InDockerNetwork
+
+// ownAddress is one of this computer's IPv4 addresses and the network it is on.
+type ownAddress struct {
+	Address string `json:"address"`
+	Network string `json:"network"`
+}
+
+// ownAddresses is this computer's IPv4 addresses that another computer can see
+// a scan come from: never loopback or link-local. Interfaces that can't be
+// read give none.
+func ownAddresses() []ownAddress {
+	addrs, err := interfaceAddrs()
+	if err != nil {
+		slog.Error("discovery: couldn't read this computer's own addresses", "component", "discovery", "error", err)
+		return nil
+	}
+	var out []ownAddress
+	for _, a := range addrs {
+		ipnet, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip4 := ipnet.IP.To4()
+		if ip4 == nil || !ip4.IsGlobalUnicast() {
+			continue
+		}
+		ones, _ := ipnet.Mask.Size()
+		out = append(out, ownAddress{Address: ip4.String(), Network: fmt.Sprintf("%s/%d", ip4.Mask(ipnet.Mask), ones)})
+	}
+	return out
 }
 
 // interfaceAddrs is this computer's addresses; a variable for tests.

@@ -2971,6 +2971,14 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
     and it can upset some IoT devices. Use it when you suspect something is
     on an unusual port.
 
+**Before you scan**, at the top of the page, names the HOPS server's address.
+Security software on a computer in the range may take a Light or Thorough scan
+for an attack and block that address: that computer then can't reach HOPS,
+while your other devices still can. Allow the address in that computer's
+firewall, or leave the computer out with `!`. If a computer has already
+blocked HOPS, see [Network Discovery and security
+software](README.md#network-discovery-and-security-software).
+
 Click **Start scan**. HOPS opens **Settings › Discovery**, where the scan's
 results fill in while it runs. HOPS runs the scan itself, so you can leave
 the page and come back. A new scan replaces your latest scan or file check:

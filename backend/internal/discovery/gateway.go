@@ -157,6 +157,11 @@ func NoGateway() (string, error) { return "", errNoDefaultRoute }
 // the address, so the label can be checked.
 var dockerBridged = func() bool { return DetectContainerIn("/") && !hostNetworkSeen() }
 
+// InDockerNetwork reports whether HOPS runs in a container on the container's
+// own network (dockerBridged): its addresses are then the container's, which no
+// other computer on the home network sees.
+func InDockerNetwork() bool { return dockerBridged() }
+
 // hostNetworkSeen: this computer's interfaces include the Docker host's own
 // (docker0, a compose network's br-…, or a container's veth…), so a
 // container shares the host's network.

@@ -13,7 +13,7 @@
   import { startScan, FieldError, listSettings, suggestDiscoveryCIDR } from '$lib/utils/api';
   import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import { DOMAIN_HELP, DOMAIN_KEY, DOMAIN_PLACEHOLDER, normaliseDomain } from '$lib/settings/domainLinks';
-  import { effectiveHostCount, ipToInt, parseTarget, targetSets } from '$lib/settings/discoveryTargets';
+  import { effectiveHostCount, ipToInt, parseTarget, scanSeenFrom, targetSets, type OwnAddress } from '$lib/settings/discoveryTargets';
 
   // Targets are chips — each chip is a CIDR ("10.0.0.0/24"), a range
   // ("10.0.0.1-50" shorthand or "10.0.0.1-10.0.0.50" full), or a single
@@ -76,6 +76,9 @@
       gateway = r.gateway ?? '';
       gatewayKind = r.gatewayKind ?? 'router';
       gatewayUnknown = !!r.gatewayUnknown;
+      ownAddresses = r.ownAddresses ?? [];
+      inDocker = !!r.inDocker;
+      ownAsked = true;
       if (!seeded) {
         if (suggested) targets = [suggested];
         // Empty `suggested`: no home network found on this computer, or its addresses couldn't be read.
@@ -85,6 +88,7 @@
     } catch (e) {
       // The gateway can't be known either: the count says it may be one short.
       gatewayUnknown = true;
+      ownAsked = true; // nor HOPS's own address: Before you scan says so
       // Don't block the form if the suggest API errored — the user
       // can still type a CIDR — but surface a non-blocking toast
       // so they understand WHY the field isn't pre-populated.
@@ -196,6 +200,15 @@
   });
   const scanCount = $derived(effectiveCount + (gatewayAdded ? 1 : 0));
 
+  // Before you scan (Task 5.A8e): the address to allow in a firewall is the one the range chosen sees. Until HOPS has
+  // been asked it is only called the HOPS server's address; one it can't work out is said, with how to find it.
+  let ownAddresses = $state<OwnAddress[]>([]);
+  let inDocker = $state(false);
+  let ownAsked = $state(false);
+  const seenFrom = $derived(scanSeenFrom(rangeSets, ownAddresses, gateway));
+  const seenAs = $derived(seenFrom.unsure ? '' : seenFrom.addresses.join(' and '));
+  const seenUnknown = $derived(ownAsked && !inDocker && seenFrom.unsure);
+
   function removeTarget(t: string) {
     targets = targets.filter((x) => x !== t);
   }
@@ -270,6 +283,31 @@
     replaces your latest scan or check; its results show on Settings › Discovery.
   </p>
 
+  <div class="status-banner boxed lines before" data-testid="before-you-scan">
+    <Icon icon="mdi:alert-outline" width="20" />
+    <div>
+      <strong>Before you scan</strong>
+      <p>
+        A Light or Thorough scan checks many ports on each device. Security software may see this as a port scan and
+        block the HOPS server{seenAs ? ` (${seenAs})` : ''}.
+      </p>
+      <p>
+        If that happens, the computer that blocked it can't reach HOPS or anything else on the HOPS server, even though
+        the rest of your network works normally.
+      </p>
+      <p>
+        To avoid this, allow {seenAs || "the HOPS server's address"} in the firewall on any computer in the scan range,
+        or leave that computer out: add its address below with <code>!</code> in front, e.g. <code>!192.168.1.50</code>.
+        {#if inDocker}
+          HOPS runs in Docker, so it can't see that address: it is the one of the computer Docker runs on.
+        {:else if seenUnknown}
+          HOPS couldn't work out that address. On the computer HOPS runs on, open a terminal and type
+          <code>hostname -I</code> (Linux), <code>ifconfig</code> (macOS) or <code>ipconfig</code> (Windows).
+        {/if}
+      </p>
+      <p>Only scan networks you own or have permission to scan.</p>
+    </div>
+  </div>
 
   <form onsubmit={submit} class="form">
     <div class="field">
@@ -406,6 +444,7 @@
   /* Width, title and header layout come from the settings shell. */
   .page { color: var(--text-primary); }
 
+  .before { margin-bottom: 1.2rem; }
   .form { display: flex; flex-direction: column; gap: 1.2rem; }
   .field { display: flex; flex-direction: column; gap: 0.4rem; }
   .field input {

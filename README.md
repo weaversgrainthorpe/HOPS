@@ -445,6 +445,39 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 > until you accept it. It also sees less from inside Docker; see
 > [Network Discovery on Docker](DEPLOY.md#network-discovery-on-docker--important).
 
+### Network Discovery and security software
+
+A Light or Thorough scan checks many ports on each device in the range, so
+firewalls and security software may treat it as a port scan. Some then block
+the HOPS server's IP address.
+
+**Symptom:** after a scan, one computer can't reach the HOPS server by ping,
+SSH or web browser, but other devices still can.
+
+**Before you scan**, do one of these:
+
+- Allow the HOPS server's IP address in the firewall on any computer in the
+  scan range. **Settings › Discovery › New scan** shows the address to allow.
+- Leave those computers out of the scan: under **Addresses to scan**, add each
+  one with `!` in front, such as `!192.168.1.50`.
+
+**If a computer has already blocked HOPS**
+
+1. On that computer, look in the security software's notifications for a "port
+   scan blocked" message naming the HOPS server's IP address.
+2. Add a firewall rule that allows that address for all applications, any
+   protocol and both directions.
+3. If it is still blocked, turn the firewall off and straight back on, or
+   restart the computer. An existing block can remain after the rule is added.
+
+These steps were tested with Bitdefender on Windows 11. Other products will
+differ.
+
+Allow only the HOPS server's address. Don't turn off port scan protection
+altogether.
+
+Only scan networks you own or have permission to scan.
+
 ### Settings (signed in)
 - Create, duplicate, reorder, rename, export and delete dashboards; put each
   dashboard's tabs in order (**Tab order**); a **QR code** for each; mark a

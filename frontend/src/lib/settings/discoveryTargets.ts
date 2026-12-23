@@ -86,3 +86,33 @@ export function effectiveHostCount(sets: { includes: Set<number>; excludes: Set<
   for (const ip of sets.includes) if (!sets.excludes.has(ip)) count++;
   return count;
 }
+
+/** One of the HOPS server's own addresses, and the network it is on ("192.168.1.0/24"). */
+export interface OwnAddress { address: string; network: string }
+
+/**
+ * The HOPS server's addresses that the computers in the range see a scan come from: its address on the
+ * network each one is on or, for a network it isn't on, its address on the gateway's network (the way out).
+ * In the order of `own`. unsure: for some of the range it couldn't be worked out.
+ */
+export function scanSeenFrom(
+  sets: { includes: Set<number>; excludes: Set<number> }, own: readonly OwnAddress[], gateway: string
+): { addresses: string[]; unsure: boolean } {
+  const nets = own.map(({ address, network }) => {
+    const [base, prefix] = network.split('/');
+    const size = 2 ** (32 - Number(prefix));
+    return { address, ip: ipToInt(address), first: ipToInt(base), size };
+  }).sort((a, b) => a.size - b.size); // the smallest network that holds an address is the one used
+  const on = (ip: number) => nets.find((n) => ip >= n.first && ip < n.first + n.size)?.address;
+  const wayOut = gateway ? on(ipToInt(gateway)) : undefined;
+  const itself = new Set(nets.map((n) => n.ip));
+  const seen = new Set<string>();
+  let unsure = false;
+  for (const ip of sets.includes) {
+    if (sets.excludes.has(ip) || itself.has(ip) || ip >>> 24 === 127) continue; // this computer isn't blocked by itself
+    const from = on(ip) ?? wayOut;
+    if (from) seen.add(from);
+    else unsure = true;
+  }
+  return { addresses: own.map((o) => o.address).filter((a) => seen.has(a)), unsure };
+}

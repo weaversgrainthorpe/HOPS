@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"reflect"
 	"testing"
 )
 
@@ -37,6 +38,55 @@ func TestSuggestLocalCIDRNeverMadeUp(t *testing.T) {
 	interfaceAddrs = nets("100.64.3.7/10", "192.168.7.20/16")
 	if c, why := suggestLocalCIDR(); c != "192.168.7.0/24" || why != "" {
 		t.Errorf("home network: %q %q", c, why)
+	}
+}
+
+// Task 5.A8e: New scan's warning names the address other computers see HOPS
+// scan from, so the answer lists this computer's own addresses, each with its
+// network. Loopback, link-local and IPv6 ones are never what a scan comes from.
+// In a container on Docker's own network they are the container's, which no
+// other computer sees: it says so and lists none. Unreadable gives none.
+func TestSuggestCIDRGivesOwnAddresses(t *testing.T) {
+	oldAddrs, oldDocker := interfaceAddrs, inDockerNetwork
+	t.Cleanup(func() { interfaceAddrs, inDockerNetwork = oldAddrs, oldDocker })
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	t.Cleanup(r.discoveryOrch.Stop)
+	c := newClient(t, h)
+	get := func() map[string]interface{} {
+		t.Helper()
+		code, m := c.do(http.MethodGet, "/api/discovery/suggest-cidr", nil)
+		if code != http.StatusOK {
+			t.Fatalf("suggest-cidr: %d %v", code, m)
+		}
+		return m
+	}
+	inDockerNetwork = func() bool { return false }
+	interfaceAddrs = func() ([]net.Addr, error) {
+		var out []net.Addr
+		for _, c := range []string{"127.0.0.1/8", "192.168.7.20/16", "169.254.3.4/16", "fd00::5/64", "203.0.113.5/24"} {
+			ip, n, err := net.ParseCIDR(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, &net.IPNet{IP: ip, Mask: n.Mask})
+		}
+		return out, nil
+	}
+	want := []interface{}{
+		map[string]interface{}{"address": "192.168.7.20", "network": "192.168.0.0/16"},
+		map[string]interface{}{"address": "203.0.113.5", "network": "203.0.113.0/24"},
+	}
+	if m := get(); !reflect.DeepEqual(m["ownAddresses"], want) || m["inDocker"] != nil {
+		t.Fatalf("own addresses = %v", m)
+	}
+	inDockerNetwork = func() bool { return true }
+	if m := get(); m["ownAddresses"] != nil || m["inDocker"] != true {
+		t.Fatalf("in Docker = %v", m)
+	}
+	inDockerNetwork = func() bool { return false }
+	interfaceAddrs = func() ([]net.Addr, error) { return nil, errors.New("no permission") }
+	if m := get(); m["ownAddresses"] != nil || m["cidrProblem"] != cidrProblemUnreadable {
+		t.Fatalf("unreadable = %v", m)
 	}
 }
 

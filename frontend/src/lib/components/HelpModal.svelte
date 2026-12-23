@@ -372,6 +372,7 @@
                   <li>Type the addresses to look at (for example 192.168.1.1-254), choose how thorough, and click <strong>Start scan</strong>. The results fill in on Settings › Discovery, and you can leave the page while it runs.</li>
                   <li>Tick what you want in the results and click <strong>Add … to dashboard</strong>; each kind of thing gets its own folder.</li>
                 </ul>
+                <p>If one computer can't reach HOPS after a scan but others can, its security software has probably blocked the HOPS server, taking the scan for an attack. In that software, allow the HOPS server's address. To leave a computer out of a scan, add its address with ! in front, such as !192.168.1.50.</p>
                 <p>Nothing is added until you tick it. It's a head start, not a full list: expect a few misses and a few wrong guesses.</p>
               </div>
             </div>

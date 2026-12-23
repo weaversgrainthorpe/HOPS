@@ -317,3 +317,66 @@ describe('New discovery scan: no guess is said, never made up', () => {
     expect(screen.queryByTestId('cidr-problem')).toBeNull();
   });
 });
+
+// Task 5.A8e (owner, 2026-12-23): a scan can make a computer's security software block the HOPS server, so New scan
+// says so before one is started, names the address to allow, and says how to leave a computer out.
+describe('New discovery scan: Before you scan', () => {
+  const words = () => (screen.getByTestId('before-you-scan').textContent ?? '').replace(/\s+/g, ' ').trim();
+  const own = [{ address: '192.0.2.10', network: '192.0.2.0/24' }, { address: '198.51.100.10', network: '198.51.100.0/24' }];
+
+  it('comes before the addresses, and says what can happen, what to allow and how to leave a computer out', async () => {
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24', ownAddresses: own });
+    render(Page);
+    await waitFor(() => expect(words()).toContain('192.0.2.10'));
+    expect(words()).toBe(
+      'Before you scan ' +
+      'A Light or Thorough scan checks many ports on each device. Security software may see this as a port scan and block ' +
+      'the HOPS server (192.0.2.10). ' +
+      "If that happens, the computer that blocked it can't reach HOPS or anything else on the HOPS server, even though the " +
+      'rest of your network works normally. ' +
+      'To avoid this, allow 192.0.2.10 in the firewall on any computer in the scan range, or leave that computer out: add ' +
+      'its address below with ! in front, e.g. !192.168.1.50. ' +
+      'Only scan networks you own or have permission to scan.');
+    const note = screen.getByTestId('before-you-scan');
+    expect(note.compareDocumentPosition(document.getElementById('target-input')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('names the address the range chosen will see, and each one when there are 2', async () => {
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24', ownAddresses: own });
+    render(Page);
+    await waitFor(() => expect(words()).toContain('allow 192.0.2.10 in the firewall'));
+    await fireEvent.input(document.getElementById('target-input')!, { target: { value: '198.51.100.0/24' } });
+    await fireEvent.click(screen.getByRole('button', { name: /^Add/ }));
+    await waitFor(() => expect(words()).toContain('allow 192.0.2.10 and 198.51.100.10 in the firewall'));
+  });
+
+  it('in Docker, says it is the address of the computer Docker runs on, which HOPS can\'t see', async () => {
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '172.17.0.0/24', inDocker: true });
+    render(Page);
+    await waitFor(() => expect(words()).toContain('Docker'));
+    expect(words()).toContain('block the HOPS server.');
+    expect(words()).toContain("allow the HOPS server's address in the firewall");
+    expect(words()).toContain("HOPS runs in Docker, so it can't see that address: it is the one of the computer Docker runs on.");
+    expect(words()).not.toContain('172.17');
+  });
+
+  it.each([
+    ['the server couldn\'t read them', () => m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '', cidrProblem: 'x' })],
+    ['the server couldn\'t be asked', () => m.suggestDiscoveryCIDR.mockRejectedValue(new Error('busy'))],
+  ])('says it couldn\'t work the address out, and how to find it, when %s', async (_why, given) => {
+    given();
+    state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=light');
+    render(Page);
+    await waitFor(() => expect(words()).toContain("HOPS couldn't work out that address."));
+    expect(words()).toContain('On the computer HOPS runs on, open a terminal and type hostname -I (Linux), ifconfig (macOS) or ipconfig (Windows).');
+    expect(words()).toContain("allow the HOPS server's address in the firewall");
+  });
+
+  it('while HOPS is still being asked, never says it couldn\'t', async () => {
+    m.suggestDiscoveryCIDR.mockReturnValue(new Promise(() => {}));
+    render(Page);
+    await waitFor(() => expect(m.suggestDiscoveryCIDR).toHaveBeenCalled());
+    expect(words()).toContain("allow the HOPS server's address in the firewall");
+    expect(words()).not.toContain("couldn't");
+  });
+});
