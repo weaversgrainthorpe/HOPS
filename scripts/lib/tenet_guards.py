@@ -43,6 +43,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -450,7 +451,46 @@ def rebuild_frontend(root: Path) -> str:
     return ""
 
 
+# How long the guard waits for another build: the hook that runs every guard has 5 minutes in all.
+BUILD_LOCK_WAIT_S = 180
+
+
+def lock_build(root: Path, wait_s: float = BUILD_LOCK_WAIT_S):
+    """scripts/lib/ui-build.sh's lock (flock on the frontend folder), so this never builds, or reads, the page while a
+    HOPS build is writing it: a build rewrites the icon lists first, which makes the finished page look stale, and a
+    rebuild then mixes the 2 (Task 5.A8d). Answers the held descriptor (close it to let go), or None when the other build
+    is still running after wait_s."""
+    import fcntl
+    fd = os.open(root / "frontend", os.O_RDONLY)
+    until, said = time.monotonic() + wait_s, False
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except BlockingIOError:
+            if time.monotonic() >= until:
+                os.close(fd)
+                return None
+            if not said:
+                print("    … another HOPS build is running in this folder: waiting for it to finish", flush=True)
+                said = True
+            time.sleep(0.5)
+
+
 def scan_outside_build(root: Path, opts) -> Outcome:
+    if opts.canary:
+        return scan_built_files(root, opts)
+    lock = lock_build(root)
+    if lock is None:
+        return Outcome(couldnt=f"another HOPS build has been running in this folder for over {BUILD_LOCK_WAIT_S // 60} "
+                               f"minutes, so the built UI can't be checked. Let it finish, then run the guards again.")
+    try:
+        return scan_built_files(root, opts)
+    finally:
+        os.close(lock)
+
+
+def scan_built_files(root: Path, opts) -> Outcome:
     build = root / "frontend" / "build"
     if not opts.canary:
         stale = build_is_stale(root)
