@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -362,6 +363,9 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 	tree, err = startTree(cmd)
 	if err != nil {
 		ru.startDetail = err.Error()
+		if r.goos == "windows" && errors.Is(err, errorElevationRequired) {
+			return fail(StatusCouldNotStart, needsAdminWords(a.File))
+		}
 		return fail(StatusCouldNotStart, r.cantStartWords(a.File))
 	}
 	if r.ledger != nil {
@@ -397,6 +401,17 @@ func (r *Runner) LogWords() string {
 		return "the HOPS helper's log (helper.log) on that computer"
 	}
 	return "the HOPS helper's log, " + r.LogPath + " on that computer,"
+}
+
+// errorElevationRequired is Windows' ERROR_ELEVATION_REQUIRED: the program
+// itself says it runs only as administrator.
+const errorElevationRequired = syscall.Errno(740)
+
+// needsAdminWords: a program that runs only as administrator can't run from a
+// tile, as scripts get the account's ordinary rights (running it by hand would
+// work, after Windows' question, so cantStartWords would mislead).
+func needsAdminWords(file string) string {
+	return fmt.Sprintf("%s runs only as administrator, so it wasn't run: scripts on that computer run with the account's ordinary rights. Use a script that doesn't need administrator rights.", file)
 }
 
 // cantStartWords is the reason for a script the OS wouldn't start.

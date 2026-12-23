@@ -4,6 +4,7 @@ package runner
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"syscall"
 	"time"
@@ -46,7 +47,7 @@ func startTree(cmd *exec.Cmd) (*procTree, error) {
 		windows.CloseHandle(job)
 		return nil, fmt.Errorf("setting up the job object: %w", err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startOrdinary(cmd); err != nil {
 		windows.CloseHandle(job)
 		return nil, err
 	}
@@ -70,6 +71,24 @@ func startTree(cmd *exec.Cmd) (*procTree, error) {
 		return abandon("resuming the script", err)
 	}
 	return &procTree{job: job}, nil
+}
+
+// startOrdinary starts the script with the account's ordinary rights, never
+// with administrator ones the helper itself has (rights_windows.go).
+func startOrdinary(cmd *exec.Cmd) error {
+	tok, err := ordinaryToken()
+	if err != nil {
+		return fmt.Errorf("giving the script the account's ordinary rights, so it wasn't run: %w", err)
+	}
+	if tok != 0 {
+		defer tok.Close()
+		cmd.SysProcAttr.Token = syscall.Token(tok)
+		if cmd.Env == nil {
+			// The helper's own, as without a token (Go would make another from the token).
+			cmd.Env = os.Environ()
+		}
+	}
+	return cmd.Start()
 }
 
 // resumeProcess resumes the threads of a process started suspended.

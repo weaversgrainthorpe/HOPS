@@ -1299,7 +1299,10 @@ account's files, SSH keys and settings, and with nobody signed in.
 - They are not run as administrator. On Linux and macOS, `sudo` in a
   script works only for commands that account may run without a password
   (a `NOPASSWD` rule), because nobody is there to type one. On Windows, a
-  script gets the account's ordinary rights, not the elevated ones.
+  script gets the account's ordinary rights, not the elevated ones, even
+  though that account is an administrator. So it can't do what Windows
+  would ask you to allow, such as restarting a Windows service or changing
+  files in `C:\Program Files`.
 - **Windows: no network-share credentials.** The helper runs from a
   start-at-boot scheduled task that stores no password ("S4U"). That's
   safer, but it means a script can't use that account's saved credentials

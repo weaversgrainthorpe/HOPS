@@ -359,3 +359,68 @@ func TestWindowsLargeOutput(t *testing.T) {
 		t.Errorf("kept cost %d is over the cap %d", cost, testCap)
 	}
 }
+
+// Scripts run with the account's ordinary rights, whatever the helper has
+// (Task 5.A8h): run this from an administrator's window, or as the helper's
+// startup task, to prove it. The script says what it may do, what it can't
+// (write where only administrators may), and who owns what it makes.
+func TestWindowsScriptsRunWithOrdinaryRights(t *testing.T) {
+	var self windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &self); err != nil {
+		t.Fatal(err)
+	}
+	defer self.Close()
+	full, err := elevated(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("this test itself has administrator rights: %v", full)
+
+	r := New(testCap)
+	dir := t.TempDir()
+	outside := filepath.Join(os.Getenv("SystemRoot"), "hops-rights-test.txt")
+	defer os.Remove(outside)
+	a := winScript(t, dir, "Rights.ps1", strings.Join([]string{
+		"$me = [Security.Principal.WindowsIdentity]::GetCurrent()",
+		"'admin ' + (New-Object Security.Principal.WindowsPrincipal($me)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)",
+		"'medium ' + [bool](whoami /groups | Select-String -SimpleMatch 'S-1-16-8192')",
+		"'powers ' + @(whoami /priv | Select-String 'SeDebug|SeBackup|SeRestore|SeTakeOwnership|SeLoadDriver|SeImpersonate').Count",
+		"try { Set-Content -LiteralPath '" + outside + "' -Value x -ErrorAction Stop; 'outside written' } catch { 'outside refused' }",
+		"Set-Content -LiteralPath (Join-Path $PSScriptRoot 'made.txt') -Value x",
+		"'owner ' + ((Get-Acl -LiteralPath (Join-Path $PSScriptRoot 'made.txt')).Owner -eq $me.Name)",
+		"'child ' + (& powershell -NoProfile -Command '(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)')",
+		"'env ' + [bool]$env:USERPROFILE",
+	}, "\r\n"))
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := collect(t, r, id, 60*time.Second)
+	if end := endOf(t, ev); end.Status != StatusFinished {
+		t.Errorf("end = %+v (err %q)", end, lines(ev, "err"))
+	}
+	want := "admin False|medium True|powers 0|outside refused|owner True|child False|env True"
+	if got := strings.Join(lines(ev, "out"), "|"); got != want {
+		t.Errorf("the script says %q, want %q (err %q)", got, want, lines(ev, "err"))
+	}
+}
+
+// A program that runs only as administrator is refused in words that say so.
+func TestWindowsAdminOnlyProgram(t *testing.T) {
+	r := New(testCap)
+	dir := t.TempDir()
+	b, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "System32", "dcomcnfg.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Admin only.exe"), b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := r.Start("d/1", actions.Action{Name: "Admin only", File: "Admin only.exe"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end := endOf(t, collect(t, r, id, 20*time.Second)); end.Status != StatusCouldNotStart || end.Reason != needsAdminWords("Admin only.exe") {
+		t.Errorf("end = %+v", end)
+	}
+}
