@@ -83,6 +83,6 @@ test('a new link tile: Tab follows the field order, and leaving the Address fill
   // Couldn't reach: said, nothing filled.
   await dlg.locator('#url').fill(`http://127.0.0.1:${closedPort}/`);
   await dlg.locator('#url').press('Tab');
-  await expect(status).toHaveText(/^Couldn't reach 127\.0\.0\.1 — fill in the name and icon yourself\./);
+  await expect(status).toHaveText(new RegExp(`^Couldn't reach 127\\.0\\.0\\.1:${closedPort} — fill in the name and icon yourself\\.`));
   await expect(dlg.locator('#name')).toHaveValue('My storage');
 });
