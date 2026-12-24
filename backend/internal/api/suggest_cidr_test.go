@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // Task 161 (H4): New scan's suggestion is never a made-up range. No
@@ -125,5 +127,26 @@ func TestSuggestCIDRGivesGateway(t *testing.T) {
 	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "169.254.0.1", nil })
 	if m := get(); m["gateway"] != nil {
 		t.Fatalf("link-local = %v", m)
+	}
+}
+
+// New scan says a typed address is on the internet before Start scan, so the answer lists the networks this computer
+// is on, in Docker too; unreadable ones are left out (Start scan says so), never an empty list.
+func TestSuggestCIDRGivesOwnNetworks(t *testing.T) {
+	oldNetworks, oldDocker := ownIPv4Networks, inDockerNetwork
+	t.Cleanup(func() { ownIPv4Networks, inDockerNetwork = oldNetworks, oldDocker })
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	t.Cleanup(r.discoveryOrch.Stop)
+	c := newClient(t, h)
+	inDockerNetwork = func() bool { return true }
+	ownIPv4Networks = func() ([]string, error) { return []string{"127.0.0.0/8", "172.17.0.0/16"}, nil }
+	if _, m := c.do(http.MethodGet, "/api/discovery/suggest-cidr", nil); !reflect.DeepEqual(m["ownNetworks"], []interface{}{"127.0.0.0/8", "172.17.0.0/16"}) {
+		t.Fatalf("own networks = %v", m)
+	}
+	ownIPv4Networks = func() ([]string, error) { return nil, discovery.ErrOwnNetworks }
+	if _, m := c.do(http.MethodGet, "/api/discovery/suggest-cidr", nil); m["cidr"] == nil {
+		t.Fatalf("no answer: %v", m)
+	} else if _, sent := m["ownNetworks"]; sent {
+		t.Fatalf("unreadable networks sent as %v", m["ownNetworks"])
 	}
 }

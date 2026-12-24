@@ -9,6 +9,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"slices"
 	"sort"
@@ -1588,6 +1589,23 @@ var errScanTimeLimit = errors.New("discovery: maximum scan duration reached")
 // wrong.
 const maxScanHosts = 65536
 
+// The words for a scan's targets that can't be used. The New scan page says the same as they are typed (targetsProblem,
+// frontend/src/lib/settings/discoveryTargets.ts); shared cases: testdata/target_problem_cases.json.
+const (
+	noTargetsText      = "Add at least one address to scan."
+	onlySkippedText    = "Everything listed is set to skip. Add at least one address to scan (without !)."
+	skipEverythingText = "The addresses to skip cover everything, so nothing would be scanned. Remove one that starts with !."
+	skipNothingText    = "! needs an address after it, e.g. !192.168.1.50."
+	tooManyHostsText   = "These addresses add up to more than 65,536, the most one scan can have. Remove some, or choose a smaller range."
+	rangeTooBigText    = "The range %s has more than 65,536 addresses, the most one scan can have. Choose a smaller range."
+	rangeBackwardsText = "The range %s runs backwards. Put the lower address first."
+	rangeNoEndText     = "The range %s has no end. Write it like 192.168.1.10-50."
+	rangeBadEndText    = "The range %s can't end at %s. Its last number must be 0 to 255, like 192.168.1.10-50."
+	notAddressText     = "%s isn't an address HOPS can scan. It must be 4 numbers from 0 to 255, like 192.168.1.5."
+	notNetworkText     = "%s isn't a network HOPS can scan. Write it like 192.168.1.0/24, with a number from 16 to 32 after the /."
+	neverScannedText   = "HOPS never scans %s: it is kept for special uses, not for a device on your network. Remove it, or add !%s to skip it."
+)
+
 // expandTargets parses the targets field of a scan and returns the
 // deduplicated, capped list of IPv4 host addresses to probe. The input
 // is a comma-separated string where each target is one of:
@@ -1614,6 +1632,7 @@ func expandTargets(input string) ([]string, error) {
 	includes := make(map[string]struct{})
 	excludes := make(map[string]struct{})
 	var ordered []string // preserves include insertion order for deterministic scans
+	tooMany := false     // said only when every piece is one HOPS can read
 
 	for _, raw := range strings.Split(input, ",") {
 		piece := strings.TrimSpace(raw)
@@ -1622,11 +1641,20 @@ func expandTargets(input string) ([]string, error) {
 		}
 		exclude, rest := stripExcludePrefix(piece)
 		if rest == "" {
-			return nil, fmt.Errorf("target %q is empty after stripping exclusion prefix", piece)
+			return nil, errors.New(skipNothingText)
 		}
 		hosts, err := expandOneTarget(rest)
+		var big *tooBigError
+		if errors.As(err, &big) && !exclude {
+			// Said as what it is first: a smaller one would only be refused for the internet next.
+			for _, a := range []netip.Addr{big.first, big.last} {
+				if !homeAddrIP(a) && !netguard.Blocked(a) {
+					return nil, fmt.Errorf(partOnInternetText, rest, a)
+				}
+			}
+		}
 		if err != nil {
-			return nil, fmt.Errorf("target %q: %w", piece, err)
+			return nil, err
 		}
 		dest := includes
 		if exclude {
@@ -1640,13 +1668,19 @@ func expandTargets(input string) ([]string, error) {
 			if !exclude {
 				ordered = append(ordered, h)
 				if len(ordered) > maxScanHosts {
-					return nil, fmt.Errorf("targets expand to more than %d hosts (raise the cap or narrow the input)", maxScanHosts)
+					tooMany = true
+					break
 				}
 			}
 		}
 	}
-	if len(includes) == 0 {
-		return nil, fmt.Errorf("no include targets supplied (at least one target without a ! / NOT prefix is required)")
+	switch {
+	case len(includes) == 0 && len(excludes) == 0:
+		return nil, errors.New(noTargetsText)
+	case len(includes) == 0:
+		return nil, errors.New(onlySkippedText)
+	case tooMany:
+		return nil, errors.New(tooManyHostsText)
 	}
 
 	// Subtract excludes from includes, preserving order.
@@ -1658,7 +1692,7 @@ func expandTargets(input string) ([]string, error) {
 		out = append(out, h)
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("after applying exclusions, no hosts remain to scan")
+		return nil, errors.New(skipEverythingText)
 	}
 	// SSRF policy (internal/netguard): a scan never probes link-local /
 	// cloud-metadata, multicast, broadcast, reserved or unspecified
@@ -1666,7 +1700,7 @@ func expandTargets(input string) ([]string, error) {
 	// the admin can narrow the range or exclude it with "!".
 	for _, h := range out {
 		if a, ok := netguard.ParseIP(h); !ok || netguard.Blocked(a) {
-			return nil, fmt.Errorf("targets include %s, which is never scanned (link-local, cloud metadata, multicast, broadcast, reserved or unspecified) — narrow the range or exclude it with !%s", h, h)
+			return nil, fmt.Errorf(neverScannedText, h, h)
 		}
 	}
 	return out, nil
@@ -1697,6 +1731,19 @@ func stripExcludePrefix(s string) (exclude bool, rest string) {
 	return false, trimmed
 }
 
+// tooBigError: one target has more addresses than a scan can; first and last are its ends.
+type tooBigError struct {
+	words       string
+	first, last netip.Addr
+}
+
+func (e *tooBigError) Error() string { return e.words }
+
+func tooBig(words string, first, last uint32) error {
+	addr := func(n uint32) netip.Addr { a, _ := netip.AddrFromSlice(uint32ToIP(n).To4()); return a }
+	return &tooBigError{words, addr(first), addr(last)}
+}
+
 func expandOneTarget(s string) ([]string, error) {
 	switch {
 	case strings.Contains(s, "/"):
@@ -1712,18 +1759,19 @@ func expandOneTarget(s string) ([]string, error) {
 // CIDR. Network and broadcast addresses are excluded for prefixes /30 and
 // larger; for /31 and /32 every address is included.
 func expandCIDR(cidr string) ([]string, error) {
+	base, _, _ := strings.Cut(cidr, "/")
+	if base = strings.TrimSpace(base); !isIPv4(base) {
+		return nil, fmt.Errorf(notAddressText, base)
+	}
 	_, ipnet, err := net.ParseCIDR(cidr)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf(notNetworkText, cidr)
 	}
-	if ipnet.IP.To4() == nil {
-		return nil, fmt.Errorf("only IPv4 CIDRs are supported in this release")
-	}
-
 	ones, bits := ipnet.Mask.Size()
 	hostBits := bits - ones
 	if hostBits > 16 {
-		return nil, fmt.Errorf("CIDR too large (max /16, got /%d)", ones)
+		first := ipToUint32(ipnet.IP)
+		return nil, tooBig(fmt.Sprintf(notNetworkText, cidr), first, first|(uint32(1)<<hostBits-1))
 	}
 
 	start := ipToUint32(ipnet.IP)
@@ -1749,39 +1797,34 @@ func expandCIDR(cidr string) ([]string, error) {
 // Caps the range at maxScanHosts addresses to refuse pathological input
 // before the orchestrator wastes work on it.
 func expandRange(s string) ([]string, error) {
-	parts := strings.SplitN(s, "-", 2)
-	if len(parts) != 2 {
-		return nil, fmt.Errorf("range needs start-end format")
+	startStr, endStr, _ := strings.Cut(s, "-")
+	startStr, endStr = strings.TrimSpace(startStr), strings.TrimSpace(endStr)
+	if !isIPv4(startStr) {
+		return nil, fmt.Errorf(notAddressText, startStr)
 	}
-	start := net.ParseIP(strings.TrimSpace(parts[0]))
-	if start == nil || start.To4() == nil {
-		return nil, fmt.Errorf("invalid start IP")
+	startV4 := net.ParseIP(startStr).To4()
+	if endStr == "" {
+		return nil, fmt.Errorf(rangeNoEndText, s)
 	}
-	startV4 := start.To4()
-
-	endStr := strings.TrimSpace(parts[1])
 	var endV4 net.IP
-	if strings.Contains(endStr, ".") {
-		end := net.ParseIP(endStr)
-		if end == nil || end.To4() == nil {
-			return nil, fmt.Errorf("invalid end IP")
-		}
-		endV4 = end.To4()
-	} else {
-		n, err := strconv.Atoi(endStr)
-		if err != nil || n < 0 || n > 255 {
-			return nil, fmt.Errorf("invalid end octet %q (must be 0-255)", endStr)
+	if n, err := strconv.ParseUint(endStr, 10, 64); err == nil {
+		if n > 255 {
+			return nil, fmt.Errorf(rangeBadEndText, s, endStr)
 		}
 		endV4 = net.IPv4(startV4[0], startV4[1], startV4[2], byte(n)).To4()
+	} else if !isIPv4(endStr) {
+		return nil, fmt.Errorf(notAddressText, endStr)
+	} else {
+		endV4 = net.ParseIP(endStr).To4()
 	}
 
 	startU := ipToUint32(startV4)
 	endU := ipToUint32(endV4)
 	if endU < startU {
-		return nil, fmt.Errorf("range end is before start")
+		return nil, fmt.Errorf(rangeBackwardsText, s)
 	}
 	if uint64(endU)-uint64(startU)+1 > maxScanHosts {
-		return nil, fmt.Errorf("range covers more than %d addresses", maxScanHosts)
+		return nil, tooBig(fmt.Sprintf(rangeTooBigText, s), startU, endU)
 	}
 	// Count by offset from the start: a counter compared with endU itself
 	// wraps past 255.255.255.255 to 0 and never ends (pen test F2).
@@ -1796,11 +1839,16 @@ func expandRange(s string) ([]string, error) {
 // expandSingleIP returns a single-host list for a bare IPv4 input. Used
 // for "scan exactly this address" entries in the target list.
 func expandSingleIP(s string) ([]string, error) {
-	ip := net.ParseIP(strings.TrimSpace(s))
-	if ip == nil || ip.To4() == nil {
-		return nil, fmt.Errorf("invalid IPv4 address")
+	if s = strings.TrimSpace(s); !isIPv4(s) {
+		return nil, fmt.Errorf(notAddressText, s)
 	}
-	return []string{ip.To4().String()}, nil
+	return []string{s}, nil
+}
+
+// isIPv4: s is an IPv4 address written the usual way (192.168.1.5).
+func isIPv4(s string) bool {
+	a, err := netip.ParseAddr(s)
+	return err == nil && a.Is4()
 }
 
 func ipToUint32(ip net.IP) uint32 {

@@ -380,3 +380,45 @@ describe('New discovery scan: Before you scan', () => {
     expect(words()).not.toContain("couldn't");
   });
 });
+
+// Owner, 2026-12-24: a range that wasn't one (52.0.0.0-25.256.256.256) was taken into the list and blamed on addresses
+// to skip, and one on the internet counted 16,777,216 addresses to scan. Both are said at once, in the server's words.
+describe('New discovery scan: what is wrong with the addresses is said as they are typed', () => {
+  const box = () => document.getElementById('target-input') as HTMLInputElement;
+  const type = (value: string) => fireEvent.input(box(), { target: { value } });
+  const add = () => screen.getByRole('button', { name: /^Add/ }) as HTMLButtonElement;
+  const chips = () => [...document.querySelectorAll('.chip code')].map((c) => c.textContent);
+  beforeEach(() => {
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.168.1.0/24', ownNetworks: ['127.0.0.0/8', '192.168.1.0/24'] });
+  });
+
+  it.each([
+    ['52.0.0.0-25.256.256.256', "25.256.256.256 isn't an address HOPS can scan. It must be 4 numbers from 0 to 255, like 192.168.1.5."],
+    ['52.0.0.1-52.255.255.255', "52.0.0.1-52.255.255.255 includes addresses on the internet, such as 52.0.0.1, so HOPS won't scan it. Check it for a typing mistake. To add internet sites, use Settings › Discovery › Sites from a file."],
+  ])('%s is never taken into the list, and Start scan never leaves it out quietly', async (typed, why) => {
+    render(Page);
+    await waitFor(() => expect(chips()).toEqual(['192.168.1.0/24']));
+    await type(typed);
+    expect(screen.getByText(why)).toBeTruthy();
+    expect(add().disabled).toBe(true);
+    await fireEvent.click(screen.getByRole('button', { name: /^Start scan/ }));
+    expect(m.startScan).not.toHaveBeenCalled();
+    expect(screen.getAllByText(why)).toHaveLength(2); // under the box, and beside Start scan
+    expect(chips()).toEqual(['192.168.1.0/24']);
+  });
+
+  it('an internet address in the list is said under it, in place of the count, and nothing starts', async () => {
+    render(Page);
+    await waitFor(() => expect(chips()).toEqual(['192.168.1.0/24']));
+    await type('203.0.113.0/24');
+    await fireEvent.click(add());
+    expect(screen.getByTestId('targets-problem').textContent).toMatch(/^203\.0\.113\.0\/24 is on the internet, not your home network, so HOPS won't scan it\./);
+    expect(document.querySelector('.count-good')).toBeNull();
+    const start = screen.getByRole('button', { name: /^Start scan/ }) as HTMLButtonElement;
+    expect([start.disabled, start.textContent?.trim()]).toEqual([true, 'Start scan']);
+    // Taken out again, the rest can be scanned.
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove 203.0.113.0/24' }));
+    expect(screen.queryByTestId('targets-problem')).toBeNull();
+    expect([start.disabled, start.textContent?.trim()]).toEqual([false, 'Start scan (254 addresses)']);
+  });
+});

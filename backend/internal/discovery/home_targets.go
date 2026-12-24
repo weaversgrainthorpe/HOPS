@@ -14,6 +14,12 @@ const OwnNetworksScanText = "HOPS couldn't read the network addresses of the com
 	"some of these addresses are on your home network or on the internet. The scan wasn't started, and your latest scan " +
 	"or check is still there, as it was. " + plainerr.TryAgain
 
+const (
+	wontScanText       = "so HOPS won't scan it. Check it for a typing mistake. To add internet sites, use Settings › Discovery › Sites from a file."
+	onInternetText     = "%s is on the internet, not your home network, " + wontScanText
+	partOnInternetText = "%s includes addresses on the internet, such as %s, " + wontScanText
+)
+
 // CheckHomeTargets refuses a scan of the internet (owner, 2026-12-23). A network scan knocks on every address it is
 // given, so it is only for the home network (IsHomeIP) and the networks HOPS's own computer is on, whatever their
 // addresses: the file check's home zone (zoneOfIP). A mistyped number must not turn into a scan of strangers'
@@ -52,7 +58,6 @@ func CheckHomeTargets(input string) error {
 	if first == "" {
 		return nil
 	}
-	const todo = "so HOPS won't scan it. Check it for a typing mistake. To add internet sites, use Settings › Discovery › Sites from a file."
 	for _, raw := range strings.Split(input, ",") {
 		exclude, typed := stripExcludePrefix(strings.TrimSpace(raw))
 		if exclude || typed == "" {
@@ -66,9 +71,25 @@ func CheckHomeTargets(input string) error {
 			continue
 		}
 		if slices.ContainsFunc(of, func(h string) bool { return !onInternet[h] }) {
-			return fmt.Errorf("%s includes addresses on the internet, such as %s, %s", typed, first, todo)
+			return fmt.Errorf(partOnInternetText, typed, first)
 		}
-		return fmt.Errorf("%s is on the internet, not your home network, %s", typed, todo)
+		return fmt.Errorf(onInternetText, typed)
 	}
-	return fmt.Errorf("%s is on the internet, not your home network, %s", first, todo)
+	return fmt.Errorf(onInternetText, first)
+}
+
+// OwnIPv4Networks is the IPv4 networks HOPS's own computer is on, as CheckHomeTargets sees them, so the New scan page
+// can say a typed address is on the internet before Start scan (which checks it again).
+func OwnIPv4Networks() ([]string, error) {
+	own, err := ownNetworks()
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, p := range own {
+		if p.Addr().Is4() {
+			out = append(out, p.Masked().String())
+		}
+	}
+	return out, nil
 }

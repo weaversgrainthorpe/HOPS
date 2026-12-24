@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -162,11 +161,21 @@ func (r *Router) handleSuggestCIDR(w http.ResponseWriter, _ *http.Request) {
 	} else if own := ownAddresses(); len(own) > 0 {
 		out["ownAddresses"] = own
 	}
+	// The networks this computer is on (in Docker, the container's), so the page can say a typed address is on the
+	// internet at once. Not sent when unreadable: Start scan then refuses it, saying so.
+	if own, err := ownIPv4Networks(); err != nil {
+		slog.Error("discovery: couldn't read this computer's networks for New scan", "component", "discovery", "error", err)
+	} else {
+		out["ownNetworks"] = own
+	}
 	writeJSON(w, out)
 }
 
 // inDockerNetwork is discovery.InDockerNetwork; a variable for tests.
 var inDockerNetwork = discovery.InDockerNetwork
+
+// ownIPv4Networks is discovery.OwnIPv4Networks; a variable for tests.
+var ownIPv4Networks = discovery.OwnIPv4Networks
 
 // ownAddress is one of this computer's IPv4 addresses and the network it is on.
 type ownAddress struct {
@@ -254,130 +263,4 @@ func isPrivateIPv4(ip net.IP) bool {
 		return true
 	}
 	return false
-}
-
-// validateTargets accepts the scan-targets input — a comma-separated
-// list of CIDRs, ranges ("10.0.0.1-50" or "10.0.0.1-10.0.1.50"), and
-// single IPs — and rejects malformed or forbidden entries before the
-// orchestrator picks the scan up. Link-local / multicast / unspecified
-// addresses are blocked at the API edge so the orchestrator never has
-// to wonder why the SSRF dial guard refused one of its own hosts.
-func validateTargets(input string) error {
-	input = strings.TrimSpace(input)
-	if input == "" {
-		return errors.New("Add at least one address to scan.")
-	}
-	pieces := strings.Split(input, ",")
-	sawInclude := false
-	sawAny := false
-	for _, raw := range pieces {
-		p := strings.TrimSpace(raw)
-		if p == "" {
-			continue
-		}
-		sawAny = true
-		// Strip a leading `!` or `NOT ` exclusion marker before validating
-		// the underlying CIDR / range / single-IP form. The orchestrator
-		// re-parses the prefix when expanding; we just need to validate
-		// the address part here.
-		isExclude := false
-		body := p
-		if strings.HasPrefix(body, "!") {
-			isExclude = true
-			body = strings.TrimSpace(strings.TrimPrefix(body, "!"))
-		} else if low := strings.ToLower(body); strings.HasPrefix(low, "not ") {
-			isExclude = true
-			body = strings.TrimSpace(body[len("not "):])
-		}
-		if body == "" {
-			return fmt.Errorf("%q: \"!\" needs an address after it", p)
-		}
-		if err := validateOneTarget(body); err != nil {
-			return fmt.Errorf("%q: %v", p, err)
-		}
-		if !isExclude {
-			sawInclude = true
-		}
-	}
-	if !sawAny {
-		return errors.New("Add at least one address to scan.")
-	}
-	if !sawInclude {
-		return errors.New("Everything listed is set to skip. Add at least one address to scan (without !).")
-	}
-	// The authoritative check: the exact expansion the scan worker runs
-	// (size cap, blocked addresses after exclusions).
-	return discovery.ValidateTargets(input)
-}
-
-func validateOneTarget(t string) error {
-	switch {
-	case strings.Contains(t, "/"):
-		_, ipnet, err := net.ParseCIDR(t)
-		if err != nil {
-			return errors.New("write a network like 192.168.1.0/24")
-		}
-		if ipnet.IP.To4() == nil {
-			return errors.New("only IPv4 networks like 192.168.1.0/24 can be scanned")
-		}
-		ones, _ := ipnet.Mask.Size()
-		if ones < 16 {
-			return fmt.Errorf("that network is too big: the number after / must be 16 to 32 (it is %d)", ones)
-		}
-		if ipnet.IP.IsLinkLocalUnicast() || ipnet.IP.IsMulticast() || ipnet.IP.IsUnspecified() {
-			return errors.New("HOPS doesn't scan that kind of address (it's not a normal device address)")
-		}
-		return nil
-	case strings.Contains(t, "-"):
-		// Range form. The orchestrator's expandRange does the real
-		// parsing; we sanity-check the format AND that end ≥ start
-		// here so the API can reject obvious mistakes before scan
-		// creation. Both forms ("A.B.C.D-X" octet shorthand and
-		// "A.B.C.D-W.X.Y.Z" full IP) are validated.
-		parts := strings.SplitN(t, "-", 2)
-		if len(parts) != 2 {
-			return errors.New("write a range like 192.168.1.10-50")
-		}
-		start := net.ParseIP(strings.TrimSpace(parts[0]))
-		if start == nil || start.To4() == nil {
-			return errors.New("the start of the range isn't an address HOPS can scan (e.g. 192.168.1.10)")
-		}
-		if start.IsLinkLocalUnicast() || start.IsMulticast() || start.IsUnspecified() {
-			return errors.New("HOPS doesn't scan that kind of address (it's not a normal device address)")
-		}
-		endStr := strings.TrimSpace(parts[1])
-		startV4 := start.To4()
-		var endV4 net.IP
-		if strings.Contains(endStr, ".") {
-			endIP := net.ParseIP(endStr)
-			if endIP == nil || endIP.To4() == nil {
-				return errors.New("the end of the range isn't an address HOPS can scan (e.g. 192.168.1.50)")
-			}
-			endV4 = endIP.To4()
-		} else {
-			// Octet shorthand: "10.0.0.1-50" → end = 10.0.0.50
-			n, err := strconv.Atoi(endStr)
-			if err != nil || n < 0 || n > 255 {
-				return fmt.Errorf("the last number of a range must be 0 to 255 (it is %q)", endStr)
-			}
-			endV4 = net.IPv4(startV4[0], startV4[1], startV4[2], byte(n)).To4()
-		}
-		// Compare as uint32 so ordering is unambiguous across octet
-		// boundaries.
-		startNum := uint32(startV4[0])<<24 | uint32(startV4[1])<<16 | uint32(startV4[2])<<8 | uint32(startV4[3])
-		endNum := uint32(endV4[0])<<24 | uint32(endV4[1])<<16 | uint32(endV4[2])<<8 | uint32(endV4[3])
-		if endNum < startNum {
-			return fmt.Errorf("the range ends (%s) before it starts (%s)", endV4, startV4)
-		}
-		return nil
-	default:
-		ip := net.ParseIP(t)
-		if ip == nil || ip.To4() == nil {
-			return errors.New("that isn't an address HOPS can scan (e.g. 192.168.1.5)")
-		}
-		if ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
-			return errors.New("HOPS doesn't scan that kind of address (it's not a normal device address)")
-		}
-		return nil
-	}
 }

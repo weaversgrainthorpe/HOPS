@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import cases from '../../../../backend/internal/discovery/testdata/target_count_cases.json';
-import { effectiveHostCount, scanSeenFrom, targetSets } from './discoveryTargets';
+import problems from '../../../../backend/internal/discovery/testdata/target_problem_cases.json';
+import { effectiveHostCount, scanSeenFrom, targetProblem, targetSets, targetsProblem } from './discoveryTargets';
 
 // THE scan-targets count's shared cases, run by the server's tests too (decision 16):
 // backend/internal/discovery/testdata/target_count_cases.json. The page keeps each target as a chip;
@@ -12,6 +13,26 @@ describe('the New scan count: the shared cases (target_count_cases.json)', () =>
       const chips = c.targets.split(',').map((t) => t.trim()).filter(Boolean);
       expect(effectiveHostCount(targetSets(chips)), c.targets).toBe(c.count);
     }
+  });
+});
+
+// What is wrong with a scan's targets, in the server's own words: the server's tests run the same cases.
+describe("what stops a scan: the shared cases (target_problem_cases.json)", () => {
+  const chips = (targets: string) => targets.split(',').map((t) => t.trim()).filter(Boolean);
+  const said = (targets: string[], own?: string[]) => targetsProblem(targets, targetSets(targets), own);
+
+  it("says every case as the server does", () => {
+    expect(problems.cases.length).toBeGreaterThan(0);
+    for (const c of problems.cases) expect(said(chips(c.targets), problems.own), c.targets).toBe(c.problem);
+  });
+  it("leaves an internet address to Start scan while the HOPS computer's networks aren't known", () => {
+    expect(said(['203.0.113.0/24'])).toBe('');
+  });
+  it('one chip as it is typed: only what is wrong with it alone', () => {
+    expect(targetProblem('192.168.1.10-50')).toBe('');
+    expect(targetProblem('!192.168.1.8-12')).toBe('');
+    expect(targetProblem('52.0.0.0-25.256.256.256')).toContain("25.256.256.256 isn't an address HOPS can scan.");
+    expect(targetProblem('0.0.0.0-255.255.255.255')).toContain('has more than 65,536 addresses');
   });
 });
 

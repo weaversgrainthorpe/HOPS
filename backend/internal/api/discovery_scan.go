@@ -204,7 +204,7 @@ func (r *Router) handleStartScan(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, noRangesText, http.StatusBadRequest)
 		return
 	}
-	if err := validateTargets(ranges); err != nil {
+	if err := discovery.ValidateTargets(ranges); err != nil {
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
 		return
 	}

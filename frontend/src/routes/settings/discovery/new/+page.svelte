@@ -13,7 +13,7 @@
   import { startScan, FieldError, listSettings, suggestDiscoveryCIDR } from '$lib/utils/api';
   import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import { DOMAIN_HELP, DOMAIN_KEY, DOMAIN_PLACEHOLDER, normaliseDomain } from '$lib/settings/domainLinks';
-  import { effectiveHostCount, ipToInt, parseTarget, scanSeenFrom, targetSets, type OwnAddress } from '$lib/settings/discoveryTargets';
+  import { effectiveHostCount, ipToInt, parseTarget, scanSeenFrom, targetProblem, targetSets, targetsProblem, type OwnAddress } from '$lib/settings/discoveryTargets';
 
   // Targets are chips — each chip is a CIDR ("10.0.0.0/24"), a range
   // ("10.0.0.1-50" shorthand or "10.0.0.1-10.0.0.50" full), or a single
@@ -29,6 +29,7 @@
   // The remembered domain couldn't be read: said under the box (the form still works; the box starts empty).
   let domainMemoryError = $state('');
   let domainInput = $state<HTMLInputElement | null>(null);
+  let targetInput = $state<HTMLInputElement | null>(null);
   let submitting = $state(false);
   let formError = $state('');
 
@@ -78,6 +79,7 @@
       gatewayUnknown = !!r.gatewayUnknown;
       ownAddresses = r.ownAddresses ?? [];
       inDocker = !!r.inDocker;
+      ownNetworks = r.ownNetworks;
       ownAsked = true;
       if (!seeded) {
         if (suggested) targets = [suggested];
@@ -119,38 +121,8 @@
   }
 
 
-  // Permissive client-side check covering the three accepted forms.
-  // The server runs strict validation on submit; this is just to gate
-  // the "Add" button so the user gets a fast error before round-trip.
-  function targetError(v: string): string {
-    const { body } = parseTarget(v);
-    const s = body;
-    if (!s) return 'Enter an address to scan, e.g. 192.168.1.0/24';
-    if (s.includes('/')) {
-      const m = /^(\d{1,3}\.){3}\d{1,3}\/(\d{1,2})$/.exec(s);
-      if (!m) return 'Write a network like 192.168.1.0/24';
-      const prefix = Number(m[2]);
-      if (prefix < 16 || prefix > 32) return 'That network is too big: the number after / must be 16 to 32';
-      return '';
-    }
-    if (s.includes('-')) {
-      const [start, endRaw] = s.split('-').map((p) => p.trim());
-      if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(start)) return 'Range start must be an IPv4 like 10.0.0.1';
-      if (!endRaw) return 'Range missing end';
-      // End can be a full IP or a single octet (shorthand).
-      if (/^\d{1,3}$/.test(endRaw)) {
-        const n = Number(endRaw);
-        if (n < 0 || n > 255) return 'The last number of a range must be 0 to 255';
-        return '';
-      }
-      if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(endRaw)) return "That isn't an address HOPS can scan (e.g. 192.168.1.5)";
-      return '';
-    }
-    if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(s)) return "That isn't an address HOPS can scan (e.g. 192.168.1.5)";
-    return '';
-  }
-
-  let draftError = $derived(draft.trim() ? targetError(draft) : '');
+  // What is wrong with the address being typed, by itself (the server's rules and words; Start scan checks them again).
+  let draftError = $derived(draft.trim() ? targetProblem(draft) : '');
 
   function addDraft() {
     const v = draft.trim();
@@ -168,13 +140,16 @@
     formError = '';
   }
 
-  const includeCount = $derived(targets.filter((t) => !parseTarget(t).exclude).length);
-
   // The effective host count: (union of includes) − (union of excludes), as the server's
   // expandTargets counts it ($lib/settings/discoveryTargets).
   const rangeSets = $derived(targetSets(targets));
 
   const effectiveCount = $derived(effectiveHostCount(rangeSets));
+
+  // Why these addresses can't be scanned, said under the list as soon as they are in it: the server's words. An
+  // internet address waits for the HOPS server's networks (it may be on one).
+  let ownNetworks = $state<string[] | undefined>(undefined);
+  const listProblem = $derived(targetsProblem(targets, rangeSets, ownNetworks));
 
   // Task 116: every scan also checks this computer's gateway (usually the router), even outside the
   // range, unless it is Listen only, covers only this computer (127.x), or skips the gateway with !.
@@ -211,6 +186,7 @@
 
   function removeTarget(t: string) {
     targets = targets.filter((x) => x !== t);
+    formError = '';
   }
 
   function handleDraftKeydown(e: KeyboardEvent) {
@@ -231,19 +207,17 @@
 
     // If there's a pending draft, commit it first so users who hit
     // Submit without pressing Enter don't lose their typing.
-    if (draft.trim() && !draftError) {
+    if (draft.trim()) {
+      if (draftError) {
+        // Never a scan without what is typed: it is put right, or cleared, first.
+        formError = draftError;
+        targetInput?.focus();
+        return;
+      }
       addDraft();
     }
-    if (targets.length === 0) {
-      formError = 'Add at least one address to scan.';
-      return;
-    }
-    if (includeCount === 0) {
-      formError = 'Everything listed is set to skip. Add at least one address to scan (without !).';
-      return;
-    }
-    if (effectiveCount === 0) {
-      formError = 'The addresses to skip cover everything, so nothing would be scanned. Remove one that starts with !.';
+    if (listProblem) {
+      formError = listProblem;
       return;
     }
     if (domainError) {
@@ -345,6 +319,7 @@
           id="target-input"
           type="text"
           bind:value={draft}
+          bind:this={targetInput}
           onkeydown={handleDraftKeydown}
           placeholder="e.g. 192.168.1.0/24"
           autocomplete="off"
@@ -365,10 +340,8 @@
         <div class="count-bad" data-testid="cidr-problem">{cidrProblem}</div>
       {/if}
       {#if targets.length > 0}
-        {#if includeCount === 0}
-          <div class="count-bad">Everything listed is set to skip. Add at least one address to scan (without !).</div>
-        {:else if effectiveCount === 0}
-          <div class="count-bad">The addresses to skip cover everything, so nothing would be scanned. Remove one that starts with !.</div>
+        {#if listProblem}
+          <div class="count-bad" data-testid="targets-problem">{listProblem}</div>
         {:else}
           <div class="count-good">
             {formatCount(scanCount)} address{scanCount === 1 ? '' : 'es'} will be scanned{#if gatewayAdded}, including
@@ -437,8 +410,8 @@
 
     <div class="actions">
       <ActionButton action="cancel" onclick={() => goto('/settings/discovery')} />
-      <Button type="submit" variant="primary" icon="mdi:radar" disabled={submitting || targets.length === 0 || effectiveCount === 0 || includeCount === 0 || !!domainError}>
-        {submitting ? 'Starting…' : `Start scan (${formatCount(scanCount)} address${scanCount === 1 ? '' : 'es'})`}
+      <Button type="submit" variant="primary" icon="mdi:radar" disabled={submitting || !!listProblem || !!domainError}>
+        {submitting ? 'Starting…' : listProblem ? 'Start scan' : `Start scan (${formatCount(scanCount)} address${scanCount === 1 ? '' : 'es'})`}
       </Button>
     </div>
   </form>

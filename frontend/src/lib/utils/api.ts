@@ -2148,6 +2148,8 @@ export async function uploadFileCheck(file: File | string): Promise<FileCheckAns
  * gatewayKind what it is; gatewayUnknown: this computer's routes couldn't be read.
  * ownAddresses: the HOPS server's own addresses, each with its network (none when they couldn't be read);
  * inDocker: HOPS runs on Docker's own network, so it can't see the address other computers see.
+ * ownNetworks: the networks the HOPS server is on ("192.168.1.0/24"), which a scan may reach whatever their addresses;
+ * not there when they couldn't be read.
  */
 export async function suggestDiscoveryCIDR(): Promise<{
   /** '' when HOPS found no home network on this computer; cidrProblem then says why (Task 161). */
@@ -2158,6 +2160,7 @@ export async function suggestDiscoveryCIDR(): Promise<{
   gatewayUnknown?: boolean;
   ownAddresses?: import('$lib/settings/discoveryTargets').OwnAddress[];
   inDocker?: boolean;
+  ownNetworks?: string[];
 }> {
   return fetchAPI('/discovery/suggest-cidr');
 }

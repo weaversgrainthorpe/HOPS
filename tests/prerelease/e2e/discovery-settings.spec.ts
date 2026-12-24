@@ -242,9 +242,21 @@ test('New scan refuses an address on the internet, says why and what to do, and 
 	const before = await latest();
 	await page.goto('/settings/discovery/new?targets=203.0.113.0%2F24&intensity=light');
 	await expect(page.locator('.chips code')).toHaveText(['203.0.113.0/24']);
-	await page.getByRole('button', { name: /^Start scan/ }).click();
-	await expect(page.getByText("Couldn't start the scan: 203.0.113.0/24 is on the internet, not your home network, so HOPS won't scan it. " +
-		'Check it for a typing mistake. To add internet sites, use Settings › Discovery › Sites from a file.')).toBeVisible();
-	await expect(page).toHaveURL(/\/settings\/discovery\/new/);
+	const why = "203.0.113.0/24 is on the internet, not your home network, so HOPS won't scan it. " +
+		'Check it for a typing mistake. To add internet sites, use Settings › Discovery › Sites from a file.';
+	await expect(page.getByTestId('targets-problem')).toHaveText(why);
+	await expect(page.getByRole('button', { name: /^Start scan/ })).toBeDisabled();
+	// Out of the list, it can go; a range far too big for one scan is said as on the internet too, as it is typed.
+	await page.getByRole('button', { name: 'Remove 203.0.113.0/24' }).click();
+	await page.locator('#target-input').fill('52.0.0.1-52.255.255.255');
+	await expect(page.getByText('52.0.0.1-52.255.255.255 includes addresses on the internet, such as 52.0.0.1,')).toBeVisible();
+	await page.locator('#target-input').fill('52.0.0.0-25.256.256.256');
+	await expect(page.getByText("25.256.256.256 isn't an address HOPS can scan. It must be 4 numbers from 0 to 255, like 192.168.1.5.")).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+	// And HOPS itself refuses one sent to it all the same.
+	const sent = await page.request.post('/api/discovery/scan', {
+		headers: { 'X-CSRF-Token': await getCsrfToken(page.context()) }, data: { ranges: '203.0.113.0/24', intensity: 'light' },
+	});
+	expect([sent.status(), await sent.text()]).toEqual([400, expect.stringContaining(why)]);
 	expect(await latest()).toBe(before);
 });
