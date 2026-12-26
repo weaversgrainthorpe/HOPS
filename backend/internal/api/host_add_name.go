@@ -62,7 +62,7 @@ type nameAdder interface {
 // The page's words (plain words, R4; R29: what is wrong, what it did, what to do and where).
 const (
 	addNameSafeModeNote = "HOPS can't start right now, so this page can't add the name. Open HOPS by its address (step 1) to see why."
-	addNameNoPassword   = "This HOPS has no password yet, so this page can't add the name. Open HOPS by its address first (step 1) and sign in to set it up."
+	addNameNoPassword   = "This HOPS still has its first password, so this page can't add the name. Open HOPS by its address first (step 1), sign in and choose a password of your own. Then open this page again."
 	addNameUpgradeNote  = "HOPS couldn't finish its upgrade, so this page can't add the name now. Open HOPS by its address (step 1) and sign in to see what to do."
 	addNameUncheckable  = "HOPS couldn't check its sign-in just now, so this page can't add the name. Reload the page to try again; " + plainerr.IfItKeepsHappeningWithLogFile + "."
 	addNameUnreadable   = "HOPS couldn't read what this page sent, so you aren't signed in and nothing was added. Reload the page and try again."

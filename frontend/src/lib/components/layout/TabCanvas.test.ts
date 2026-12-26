@@ -306,7 +306,7 @@ describe('an empty tab', () => {
     const { dash, tab } = mk([]);
     render(TabCanvas, { dashboard: dash, tab });
     await tick();
-    expect(screen.getByRole('status').textContent?.trim()).toBe('No tiles yet. To add one, click the pencil at the top right, then Add tile at the bottom of the page.');
+    expect(screen.getByRole('status').textContent?.trim()).toBe('No tiles yet. To add one, click the pencil in the top bar, then Add tile in the toolbar at the bottom of the screen.');
   });
   it('the admin in edit mode: Add tile', async () => {
     isAuthenticated.set(true);
@@ -314,7 +314,7 @@ describe('an empty tab', () => {
     const { dash, tab } = mk([]);
     render(TabCanvas, { dashboard: dash, tab, editing: true });
     await tick();
-    expect(screen.getByRole('status').textContent?.trim()).toBe('No tiles yet. To add one, click Add tile at the bottom of the page.');
+    expect(screen.getByRole('status').textContent?.trim()).toBe('No tiles yet. To add one, click Add tile in the toolbar at the bottom of the screen.');
   });
   it('a tab with tiles says nothing of the kind', async () => {
     const { dash, tab } = mk([tile('e1', 'Solo', 0, 0)]);

@@ -394,7 +394,7 @@ func TestTheRefusalPage(t *testing.T) {
 		"so that other websites can't reach it through your browser. Nothing has changed.",
 		`<a href="http://192.168.7.20:8080/">http://192.168.7.20:8080/</a> or <a href="http://192.168.1.10:8080/">http://192.168.1.10:8080/</a>`,
 		"Go to Settings › Global settings › Sign-in &amp; security › Other names for HOPS.",
-		"click Add beside <code>hops.example.lan</code> (or type <code>hops.example.lan</code> in the box and click Add), then click Save.",
+		"click Add beside <code>hops.example.lan</code> (or type <code>hops.example.lan</code> yourself and click Add), then click Save.",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q:\n%s", want, body)

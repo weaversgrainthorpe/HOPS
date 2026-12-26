@@ -361,7 +361,7 @@ func TestNoPasswordYetNoFormAndNothingAdded(t *testing.T) {
 	if strings.Contains(body, "<form") || strings.Contains(body, `type="password"`) {
 		t.Fatalf("a form on a HOPS with no password yet:\n%s", body)
 	}
-	if !strings.Contains(body, "This HOPS has no password yet, so this page can't add the name. Open HOPS by its address first (step 1) and sign in to set it up.") {
+	if !strings.Contains(body, "This HOPS still has its first password, so this page can't add the name. Open HOPS by its address first (step 1), sign in and choose a password of your own. Then open this page again.") {
 		t.Errorf("the page doesn't say what to do:\n%s", body)
 	}
 	before := sessionCount(t, db)

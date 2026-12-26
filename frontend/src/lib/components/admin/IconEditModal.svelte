@@ -318,10 +318,10 @@
   );
 
   /** Why a typed name can't be used, and where to pick one; for a web address, how to use a picture from one. A
-   *  name several of the suggestions have says to pick one of them; one only one of them has is never refused. */
+   *  name several of the suggestions have says to pick one of them, in the list a click on the name opens again; one only one of them has is never refused. */
   function notIncludedWords(name: string): string {
     if (namedPick) return '';
-    if (sameNamed.length > 1) return `Several icons are called "${name}": click the one you want in the list under the box.`;
+    if (sameNamed.length > 1) return `Several icons are called "${name}": click the name you typed, then the one you want in the list below it.`;
     const web = /^https?:\/\//i.test(name)
       ? ' To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
       : '';
@@ -552,6 +552,7 @@
           oninput={() => { deletedNotice = ''; if (iconUrl) onIconUrlChange(undefined); onEntryChange?.(undefined); openSuggestions(); }}
           onkeydown={handleIconKeydown}
           onblur={fieldBlurred}
+          onclick={() => { if (sameNamed.length > 1 && !listShown) openSuggestions(); }}
           placeholder="server"
           aria-label="Icon name, such as server"
           disabled={isUploadingIcon}

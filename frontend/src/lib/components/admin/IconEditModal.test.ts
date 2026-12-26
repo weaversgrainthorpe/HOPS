@@ -248,7 +248,12 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 		await fireEvent.input(input, { target: { value: 'router' } });
 		await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2));
 		await waitFor(() => expect(document.getElementById('icon-preview-status')?.textContent).toBe(
-			'Several icons are called "router": click the one you want in the list under the box.'), { timeout: 2000 });
+			'Several icons are called "router": click the name you typed, then the one you want in the list below it.'), { timeout: 2000 });
+		// Task 6.1, R5-18: leaving the field closes the list, so a click on the name opens it again: the list is there.
+		await fireEvent.blur(input);
+		await waitFor(() => expect(screen.queryAllByRole('option').length).toBe(0));
+		await fireEvent.click(input);
+		await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2));
 	});
 	it('with no picture, Save is refused for another set\'s name', async () => {
 		const props = { iconUrl: '', icon: '', onIconChange: vi.fn(), onIconUrlChange: vi.fn(), onIconBgColorChange: vi.fn(), onSave: vi.fn(), onClose: vi.fn() };

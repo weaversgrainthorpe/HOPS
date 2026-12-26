@@ -103,7 +103,7 @@ func hostLabelProblem(label string, whole bool) string {
 			return "Only *. at the very start is allowed, for every name in a domain: for example *.example.lan."
 		}
 		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
-			return fmt.Sprintf("A name has only letters a to z, numbers, hyphens and dots, so %q can't be in it: %s.", string(r), hostNameExample)
+			return fmt.Sprintf("A name has only letters a to z, numbers, hyphens (-), underscores (_) and dots, so %q can't be in it: %s.", string(r), hostNameExample)
 		}
 	}
 	return ""

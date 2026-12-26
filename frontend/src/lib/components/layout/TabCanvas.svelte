@@ -32,9 +32,9 @@
    */
   const emptyText = $derived(
     editing
-      ? 'No tiles yet. To add one, click Add tile at the bottom of the page.'
+      ? 'No tiles yet. To add one, click Add tile in the toolbar at the bottom of the screen.'
       : $isAuthenticated && !$editTooNarrow
-        ? 'No tiles yet. To add one, click the pencil at the top right, then Add tile at the bottom of the page.'
+        ? 'No tiles yet. To add one, click the pencil in the top bar, then Add tile in the toolbar at the bottom of the screen.'
         : 'This tab has no tiles yet.'
   );
 

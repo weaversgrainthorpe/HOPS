@@ -395,7 +395,7 @@ var unknownNamePage = template.Must(template.New("unknown-name").Parse(`<!doctyp
 {{end}}</li>
 {{if .Name}}<li>Sign in.</li>
 <li>Go to {{.Place}}.</li>
-<li>Under "Names HOPS turned away", click Add beside <code>{{.Name}}</code> (or type <code>{{.Name}}</code> in the box and click Add), then click Save.</li>
+<li>Under "Names HOPS turned away", click Add beside <code>{{.Name}}</code> (or type <code>{{.Name}}</code> yourself and click Add), then click Save.</li>
 <li>Open <code>{{.Name}}</code> again.</li>
 {{end}}</ol>
 {{with .Add}}{{if .Form}}<h2>Or sign in here to add it</h2>
