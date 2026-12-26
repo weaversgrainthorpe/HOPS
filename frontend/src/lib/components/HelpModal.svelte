@@ -11,27 +11,46 @@
   let { onClose }: Props = $props();
 
   const appVersion = __APP_VERSION__;
-  let activeTab = $state<'shortcuts' | 'editing' | 'features'>('shortcuts');
+  const SECTIONS = [
+    { id: 'shortcuts', label: 'Shortcuts', icon: 'mdi:keyboard' },
+    { id: 'editing', label: 'Editing', icon: 'mdi:pencil' },
+    { id: 'features', label: 'Features', icon: 'mdi:star' }
+  ] as const;
+  let activeTab = $state<(typeof SECTIONS)[number]['id']>('shortcuts');
+
+  /** Left and Right move between the sections, as in Edit dashboard. */
+  function onTabKey(e: KeyboardEvent, i: number) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const next = SECTIONS[(i + (e.key === 'ArrowRight' ? 1 : SECTIONS.length - 1)) % SECTIONS.length];
+    activeTab = next.id;
+    document.getElementById(`help-tab-${next.id}`)?.focus();
+  }
 </script>
 
 <Modal id="help-modal" title="Help" titleIcon="mdi:help-circle-outline" {onClose}>
     <!-- Stays at the top of the dialog while the help scrolls. -->
-    <div class="tabs">
-      <button class="tab" class:active={activeTab === 'shortcuts'} onclick={() => activeTab = 'shortcuts'}>
-        <Icon icon="mdi:keyboard" width="18" />
-        Shortcuts
-      </button>
-      <button class="tab" class:active={activeTab === 'editing'} onclick={() => activeTab = 'editing'}>
-        <Icon icon="mdi:pencil" width="18" />
-        Editing
-      </button>
-      <button class="tab" class:active={activeTab === 'features'} onclick={() => activeTab = 'features'}>
-        <Icon icon="mdi:star" width="18" />
-        Features
-      </button>
+    <div class="tabs" role="tablist" aria-label="Help sections">
+      {#each SECTIONS as s, i (s.id)}
+        <button
+          type="button"
+          role="tab"
+          id="help-tab-{s.id}"
+          class="tab"
+          class:active={activeTab === s.id}
+          aria-selected={activeTab === s.id}
+          aria-controls="help-panel"
+          tabindex={activeTab === s.id ? 0 : -1}
+          onclick={() => (activeTab = s.id)}
+          onkeydown={(e) => onTabKey(e, i)}
+        >
+          <Icon icon={s.icon} width="18" />
+          {s.label}
+        </button>
+      {/each}
     </div>
 
-    <div class="help-body">
+    <div class="help-body" role="tabpanel" id="help-panel" aria-labelledby="help-tab-{activeTab}">
       {#if activeTab === 'shortcuts'}
         <div class="help-section">
           <h3>Viewing</h3>
@@ -824,6 +843,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 1rem;
     padding: 0.75rem 1rem;
     background: var(--bg-tertiary);
     border-radius: 0.5rem;

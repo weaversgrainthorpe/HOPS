@@ -11,10 +11,13 @@
   import Entry from './Entry.svelte';
   import type { TileItem as EntryT } from '$lib/types';
   import type { TreeDashboard } from '$lib/types/layout';
-  import { liveTiles, loadRecent, rankRecent, recentVersion, clearRecent, setRecentOn } from '$lib/utils/recentTiles';
+  import { liveTiles, loadRecent, rankRecent, recentVersion, setRecentOn } from '$lib/utils/recentTiles';
   import { theme } from '$lib/stores/theme';
   import { hiddenRecentText } from '$lib/utils/recentTiles';
   import { toast } from '$lib/stores/toast';
+  import { askClearRecent } from '$lib/stores/clearRecent';
+  import { menuKeydown } from '$lib/utils/menuKeys';
+  import { tick } from 'svelte';
 
   let { dashboard, editing = false }: { dashboard: TreeDashboard; editing?: boolean } = $props();
 
@@ -35,12 +38,21 @@
     menuOpen = false;
     if (refocus) menuBtn?.focus();
   }
-  function onMenuKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      closeMenu(true);
-    }
+  // As the Manage menu of Settings › HOPS helpers: opening it goes to its first item, the arrows move, Escape closes it
+  // wherever the focus is, and so does tabbing out of it.
+  function toggleMenu() {
+    menuOpen = !menuOpen;
+    if (menuOpen) void tick().then(() => menuEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
+  }
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !menuOpen) return;
+    e.preventDefault();
+    closeMenu(true);
+  }
+  /** Only when the focus moves to a real element outside it: a click gives none in Safari (onWindowDown closes it). */
+  function onFocusOut(e: FocusEvent) {
+    const to = e.relatedTarget as Node | null;
+    if (menuOpen && to && !(e.currentTarget as HTMLElement).contains(to)) closeMenu();
   }
   function onWindowDown(e: PointerEvent) {
     if (!menuOpen) return;
@@ -57,7 +69,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={onWindowDown} />
+<svelte:window onpointerdown={onWindowDown} onkeydown={onWindowKey} />
 
 {#if shown.length > 0}
   <section
@@ -77,7 +89,7 @@
         </li>
       {/each}
     </ul>
-    <div class="recent-menu-wrap">
+    <div class="recent-menu-wrap" onfocusout={onFocusOut}>
       <button
         type="button"
         class="recent-menu-btn"
@@ -86,14 +98,13 @@
         title="Recently used options"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        onclick={() => (menuOpen = !menuOpen)}
+        onclick={toggleMenu}
       >
         <Icon icon="mdi:dots-horizontal" width="20" height="20" />
       </button>
       {#if menuOpen && !editing}
-        <!-- svelte-ignore a11y_interactive_supports_focus -->
-        <div class="recent-menu" role="menu" tabindex="-1" bind:this={menuEl} onkeydown={onMenuKey}>
-          <button type="button" role="menuitem" onclick={() => { clearRecent(); closeMenu(); }}>
+        <div class="recent-menu" role="menu" tabindex="-1" aria-label="Recently used options" bind:this={menuEl} onkeydown={menuKeydown}>
+          <button type="button" role="menuitem" onclick={() => { closeMenu(true); void askClearRecent(); }}>
             <Icon icon="mdi:history" width="18" height="18" /> Clear history
           </button>
           <button type="button" role="menuitem" onclick={hideRow}>

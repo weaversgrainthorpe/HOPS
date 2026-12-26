@@ -2,6 +2,7 @@
   import { HELPER_NAME_MAX } from '$lib/generated/limits';
   import { hopsAddressProblem } from '$lib/utils/tileUrl';
   import { errorReason, errorReasonShort } from '$lib/utils/errors';
+  import { menuKeydown } from '$lib/utils/menuKeys';
   import { onDestroy, onMount, tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
@@ -594,16 +595,6 @@
     menuFor = menuFor === id ? null : id;
     if (menuFor) void tick().then(() => document.getElementById(`manage-menu-${id}`)?.querySelector<HTMLElement>('button')?.focus());
   }
-  /** Up and Down (and Home, End) move between the menu's jobs. */
-  function menuKey(e: KeyboardEvent) {
-    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    const to = e.key === 'ArrowDown' ? (i + 1) % items.length : e.key === 'ArrowUp' ? (i - 1 + items.length) % items.length
-      : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
-    if (to < 0) return;
-    e.preventDefault();
-    items[to]?.focus();
-  }
   function closeMenu(focusButton: boolean) {
     const id = menuFor;
     menuFor = null;
@@ -817,7 +808,7 @@
                 >Manage <Icon icon="mdi:chevron-down" width="16" /></Button>
                 {#if menuFor === c.id}
                   <!-- A menu (rulebook 36): its jobs are menu items, moved between with the arrow keys. -->
-                  <div class="menu" id="manage-menu-{c.id}" role="menu" tabindex="-1" aria-label="Manage {c.name}" onkeydown={menuKey}>
+                  <div class="menu" id="manage-menu-{c.id}" role="menu" tabindex="-1" aria-label="Manage {c.name}" onkeydown={menuKeydown}>
                     {#if platform && state !== 'uninstalled'}
                       <button type="button" role="menuitem" onclick={() => choose(c, 'update')}><span class="t">Update the helper</span><span class="d">After you update HOPS. Keeps everything.</span></button>
                       <button type="button" role="menuitem" onclick={() => choose(c, 'move')}><span class="t">HOPS has a new address</span><span class="d">Points this computer at it. Keeps its tiles.</span></button>
@@ -1293,6 +1284,7 @@
   /* Manage */
   .manage {
     position: relative;
+    margin-left: auto; /* at the right on a line of its own too, so its menu (which opens leftwards) stays in the window */
   }
   :global(.manage-btn) {
     display: inline-flex;

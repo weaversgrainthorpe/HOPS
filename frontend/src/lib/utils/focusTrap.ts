@@ -18,6 +18,39 @@ const FOCUSABLE_SELECTORS = [
 export interface FocusTrapOptions {
   /** Selector (inside the container) of the element to focus first; default: the first focusable one. */
   initialFocus?: string;
+  /**
+   * With no initialFocus: the part of the container (a selector) whose first field is focused, when it has one
+   * (firstField); it has none, the first focusable element as before.
+   */
+  fieldsIn?: string;
+}
+
+/** What a form asks for: a box to type in, a list, a tick or radio, or a choice drawn as buttons (radio, pressed). */
+const FIELD_SELECTORS = [
+  'input:not([disabled]):not([readonly]):not([type="hidden"]):not([type="file"])',
+  'select:not([disabled])',
+  'textarea:not([disabled]):not([readonly])',
+  '[role="radio"]:not([disabled])',
+  'button[aria-pressed]:not([disabled])',
+  '[role="treeitem"][tabindex="0"]'
+].join(', ');
+
+const shown = (el: HTMLElement): boolean =>
+  !el.closest('[hidden], [inert]') && (typeof el.checkVisibility !== 'function' || el.checkVisibility());
+
+/** The first field on show inside `root`; for a group of radio choices, the chosen one (where Tab would go). */
+export function firstField(root: ParentNode | null): HTMLElement | null {
+  const fields = [...(root?.querySelectorAll<HTMLElement>(FIELD_SELECTORS) ?? [])].filter(shown);
+  const first = fields[0];
+  if (!first) return null;
+  if (first instanceof HTMLInputElement && first.type === 'radio') {
+    return fields.find((f) => f instanceof HTMLInputElement && f.type === 'radio' && f.name === first.name && f.checked) ?? first;
+  }
+  if (first.getAttribute('role') === 'radio') {
+    const group = first.closest('[role="radiogroup"]');
+    return fields.find((f) => f.getAttribute('aria-checked') === 'true' && f.closest('[role="radiogroup"]') === group) ?? first;
+  }
+  return first;
 }
 
 /**
@@ -94,7 +127,9 @@ export function createFocusTrap(container: HTMLElement, options: FocusTrapOption
         if (active && active !== container && container.contains(active)) return;
         const preferred = options.initialFocus
           ? container.querySelector<HTMLElement>(options.initialFocus)
-          : null;
+          : options.fieldsIn
+            ? firstField(container.querySelector(options.fieldsIn))
+            : null;
         (preferred ?? focusableElements[0]).focus();
       });
     } else {

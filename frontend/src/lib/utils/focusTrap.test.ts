@@ -33,3 +33,32 @@ describe('focusTrap initial focus', () => {
 		t.destroy?.();
 	});
 });
+
+describe('fieldsIn: the first field of a part (a dialog\'s body)', () => {
+	const opened = async (body: string, initialFocus?: string) => {
+		const el = document.createElement('div');
+		el.innerHTML = `<div class="head"><button id="x">×</button></div><div class="body">${body}</div><div class="foot"><button id="del">Delete</button></div>`;
+		document.body.appendChild(el);
+		focusTrap(el, { fieldsIn: '.body', initialFocus });
+		await frame();
+		return document.activeElement?.id;
+	};
+	it('a box to type in, a list or a tick, past anything that is not a field', async () => {
+		expect(await opened('<a href="/x" id="l">x</a><button id="b">Do</button><input id="i" />')).toBe('i');
+		expect(await opened('<select id="s"></select><input id="i" />')).toBe('s');
+		expect(await opened('<input type="hidden" id="h" /><input type="file" id="f" /><input id="off" disabled /><input id="ro" readonly /><textarea id="t"></textarea>')).toBe('t');
+	});
+	it('a hidden part is passed over', async () => {
+		expect(await opened('<div hidden><input id="i" /></div><div inert><input id="j" /></div><input id="k" />')).toBe('k');
+	});
+	it('a group of choices: the chosen one', async () => {
+		expect(await opened('<input type="radio" name="a" id="r1" /><input type="radio" name="a" id="r2" checked />')).toBe('r2');
+		expect(await opened('<div role="radiogroup"><button role="radio" aria-checked="false" id="c1"></button><button role="radio" aria-checked="true" id="c2"></button></div><input type="checkbox" id="z" />')).toBe('c2');
+	});
+	it('no field: the first focusable element as before, never the Delete button', async () => {
+		expect(await opened('<p>Gone for good.</p><button id="b">Do</button>')).toBe('x');
+	});
+	it('initialFocus wins', async () => {
+		expect(await opened('<input id="i" />', '#del')).toBe('del');
+	});
+});

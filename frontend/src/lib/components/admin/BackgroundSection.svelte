@@ -511,7 +511,7 @@
   <label id="bg-type-label">{caps.typeLabel}</label>
   <div class="type-buttons" role="group" aria-labelledby="bg-type-label">
     {#each caps.pictureTypes as t (t)}
-      <button class="type-btn" class:active={backgroundType === t} onclick={() => (backgroundType = t)}>
+      <button type="button" class="type-btn" class:active={backgroundType === t} aria-pressed={backgroundType === t} onclick={() => (backgroundType = t)}>
         <Icon icon={TYPE_BUTTONS[t].icon} width="24" />
         <span>{TYPE_BUTTONS[t].label}</span>
       </button>
@@ -541,7 +541,7 @@
     <label id="image-fit-label">Background fit</label>
     <div class="fit-buttons" role="group" aria-labelledby="image-fit-label" aria-describedby="image-fit-hint">
       {#each BACKGROUND_FITS as fit (fit)}
-        <button class="fit-btn" class:active={backgroundFit === fit} onclick={() => backgroundFit = fit}>
+        <button type="button" class="fit-btn" class:active={backgroundFit === fit} aria-pressed={backgroundFit === fit} onclick={() => backgroundFit = fit}>
           <Icon icon={FIT_LOOKS[fit].icon} width="20" />
           <span>{FIT_LOOKS[fit].label}</span>
         </button>
@@ -669,85 +669,85 @@
     <!-- svelte-ignore a11y_label_has_associated_control -->
     <label id="transition-effect-label">Transition effect</label>
     <div class="transition-buttons" role="group" aria-labelledby="transition-effect-label" aria-describedby="transition-effect-hint">
-      <button class="transition-btn" class:active={transitionEffect === 'crossfade'} onclick={() => transitionEffect = 'crossfade'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'crossfade'} aria-pressed={transitionEffect === 'crossfade'} onclick={() => transitionEffect = 'crossfade'}>
         <Icon icon="mdi:blur" width="20" />
         <span>Crossfade</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'slide'} onclick={() => transitionEffect = 'slide'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'slide'} aria-pressed={transitionEffect === 'slide'} onclick={() => transitionEffect = 'slide'}>
         <Icon icon="mdi:arrow-right-bold" width="20" />
         <span>Slide</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'slide-up'} onclick={() => transitionEffect = 'slide-up'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'slide-up'} aria-pressed={transitionEffect === 'slide-up'} onclick={() => transitionEffect = 'slide-up'}>
         <Icon icon="mdi:arrow-up-bold" width="20" />
         <span>Slide up</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'slide-down'} onclick={() => transitionEffect = 'slide-down'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'slide-down'} aria-pressed={transitionEffect === 'slide-down'} onclick={() => transitionEffect = 'slide-down'}>
         <Icon icon="mdi:arrow-down-bold" width="20" />
         <span>Slide down</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'zoom'} onclick={() => transitionEffect = 'zoom'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'zoom'} aria-pressed={transitionEffect === 'zoom'} onclick={() => transitionEffect = 'zoom'}>
         <Icon icon="mdi:magnify-plus" width="20" />
         <span>Zoom in</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'zoom-out'} onclick={() => transitionEffect = 'zoom-out'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'zoom-out'} aria-pressed={transitionEffect === 'zoom-out'} onclick={() => transitionEffect = 'zoom-out'}>
         <Icon icon="mdi:magnify-minus" width="20" />
         <span>Zoom out</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'fade-black'} onclick={() => transitionEffect = 'fade-black'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'fade-black'} aria-pressed={transitionEffect === 'fade-black'} onclick={() => transitionEffect = 'fade-black'}>
         <Icon icon="mdi:circle" width="20" />
         <span>Fade black</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'blur'} onclick={() => transitionEffect = 'blur'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'blur'} aria-pressed={transitionEffect === 'blur'} onclick={() => transitionEffect = 'blur'}>
         <Icon icon="mdi:blur-radial" width="20" />
         <span>Blur</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'flip'} onclick={() => transitionEffect = 'flip'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'flip'} aria-pressed={transitionEffect === 'flip'} onclick={() => transitionEffect = 'flip'}>
         <Icon icon="mdi:rotate-3d-variant" width="20" />
         <span>Flip</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'swirl'} onclick={() => transitionEffect = 'swirl'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'swirl'} aria-pressed={transitionEffect === 'swirl'} onclick={() => transitionEffect = 'swirl'}>
         <Icon icon="mdi:rotate-right" width="20" />
         <span>Swirl</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'wipe'} onclick={() => transitionEffect = 'wipe'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'wipe'} aria-pressed={transitionEffect === 'wipe'} onclick={() => transitionEffect = 'wipe'}>
         <Icon icon="mdi:chevron-double-right" width="20" />
         <span>Wipe</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'curtain'} onclick={() => transitionEffect = 'curtain'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'curtain'} aria-pressed={transitionEffect === 'curtain'} onclick={() => transitionEffect = 'curtain'}>
         <Icon icon="mdi:curtains" width="20" />
         <span>Curtain</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'circle'} onclick={() => transitionEffect = 'circle'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'circle'} aria-pressed={transitionEffect === 'circle'} onclick={() => transitionEffect = 'circle'}>
         <Icon icon="mdi:circle-outline" width="20" />
         <span>Circle</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'diamond'} onclick={() => transitionEffect = 'diamond'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'diamond'} aria-pressed={transitionEffect === 'diamond'} onclick={() => transitionEffect = 'diamond'}>
         <Icon icon="mdi:rhombus-outline" width="20" />
         <span>Diamond</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'dissolve'} onclick={() => transitionEffect = 'dissolve'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'dissolve'} aria-pressed={transitionEffect === 'dissolve'} onclick={() => transitionEffect = 'dissolve'}>
         <Icon icon="mdi:grain" width="20" />
         <span>Dissolve</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'flash'} onclick={() => transitionEffect = 'flash'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'flash'} aria-pressed={transitionEffect === 'flash'} onclick={() => transitionEffect = 'flash'}>
         <Icon icon="mdi:white-balance-sunny" width="20" />
         <span>Flash</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'glitch'} onclick={() => transitionEffect = 'glitch'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'glitch'} aria-pressed={transitionEffect === 'glitch'} onclick={() => transitionEffect = 'glitch'}>
         <Icon icon="mdi:television-classic" width="20" />
         <span>Glitch</span>
       </button>
       {#if caps.kenBurns}
-      <button class="transition-btn" class:active={transitionEffect === 'kenburns'} onclick={() => transitionEffect = 'kenburns'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'kenburns'} aria-pressed={transitionEffect === 'kenburns'} onclick={() => transitionEffect = 'kenburns'}>
         <Icon icon="mdi:movie" width="20" />
         <span>Ken Burns</span>
       </button>
       {/if}
-      <button class="transition-btn" class:active={transitionEffect === 'none'} onclick={() => transitionEffect = 'none'}>
+      <button type="button" class="transition-btn" class:active={transitionEffect === 'none'} aria-pressed={transitionEffect === 'none'} onclick={() => transitionEffect = 'none'}>
         <Icon icon="mdi:flash-off" width="20" />
         <span>Instant</span>
       </button>
-      <button class="transition-btn special" class:active={transitionEffect === 'random'} onclick={() => transitionEffect = 'random'}>
+      <button type="button" class="transition-btn special" class:active={transitionEffect === 'random'} aria-pressed={transitionEffect === 'random'} onclick={() => transitionEffect = 'random'}>
         <Icon icon="mdi:shuffle-variant" width="20" />
         <span>Random</span>
       </button>

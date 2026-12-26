@@ -41,7 +41,10 @@
     footer?: Snippet;
     /** Called before close - return false to prevent closing (e.g. to close a nested modal first) */
     onBeforeClose?: () => boolean;
-    /** Selector (inside the dialog) of the element to focus on open; default: the first focusable one */
+    /**
+     * Selector (inside the dialog) of the element to focus on open. Default: the first field of the body (rulebook 29),
+     * or the first focusable element (the ×) of a dialog with none.
+     */
     initialFocus?: string;
     /**
      * What Escape does, when it is not simply "close" (the icon picker closes an open form first).
@@ -114,7 +117,7 @@
     aria-modal="true"
     aria-labelledby="{id}-title"
     tabindex="-1"
-    use:focusTrap={{ initialFocus }}
+    use:focusTrap={{ initialFocus, fieldsIn: ':scope > .modal-body' }}
     data-size={size}
     style:--modal-max-width={SIZES[size]}
   >

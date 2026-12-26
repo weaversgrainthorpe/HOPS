@@ -34,7 +34,7 @@ describe('HelpModal', () => {
   const features = async () => {
     vi.stubGlobal('__APP_VERSION__', 'test');
     const { container } = render(HelpModal, { onClose: () => {} });
-    await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
+    await fireEvent.click(screen.getByRole('tab', { name: /Features/ }));
     return container.ownerDocument.body;
   };
   const textOf = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -157,5 +157,21 @@ describe('HelpModal', () => {
     const text = textOf(body);
     expect(text).not.toMatch(/Open a scan|what's new or changed|backgrounds and scans stay/);
     expect(text).toContain('backgrounds and latest Discovery scan stay');
+  });
+});
+
+describe("Help's sections are tabs, as Edit dashboard's are (tenet 12)", () => {
+  it('says which is open, and the arrow keys move between them', async () => {
+    render(HelpModal, { onClose: () => {} });
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    expect(screen.getByRole('tablist', { name: 'Help sections' })).toBeTruthy();
+    expect(tab('Shortcuts').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel', { name: 'Shortcuts' })).toBeTruthy();
+    await fireEvent.keyDown(tab('Shortcuts'), { key: 'ArrowLeft' });
+    expect(tab('Features').getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tab('Features'));
+    await fireEvent.keyDown(tab('Features'), { key: 'ArrowRight' });
+    expect(tab('Shortcuts').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
   });
 });

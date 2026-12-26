@@ -306,3 +306,17 @@ describe('a colour background shows the overlay darkness and blur (B1)', () => {
     expect(screen.queryByText(/^Overlay darkness/)).toBeNull();
   });
 });
+
+describe('which choice is on is said, not only coloured (R10)', () => {
+  it('Type, Background fit and Transition effect: the chosen button alone is pressed, and it follows a click', async () => {
+    render(BackgroundSection, { level: 'dashboard', runtime: BACKGROUND_CASES[0].runtime, background: slideshow(), onOpenDashboardSettings: () => {} });
+    const pressed = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button')
+      .filter((b) => { expect(b).toHaveAttribute('aria-pressed'); return b.getAttribute('aria-pressed') === 'true'; }).map((b) => b.textContent?.trim());
+    const type = document.getElementById('bg-type-label')!.textContent!.trim();
+    expect(pressed(type)).toEqual(['Slideshow']);
+    expect(pressed('Transition effect')).toEqual(['Ken Burns']);
+    expect(pressed('Background fit')).toHaveLength(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(pressed('Transition effect')).toEqual(['Zoom out']);
+  });
+});

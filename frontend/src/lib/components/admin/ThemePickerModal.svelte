@@ -8,7 +8,8 @@
   import { browser } from '$app/environment';
   import Modal from '$lib/components/shared/Modal.svelte';
   import { createGridKeyboardHandler } from '$lib/utils/gridKeyboardNav';
-  import { recentOn, setRecentOn, clearRecent } from '$lib/utils/recentTiles';
+  import { recentOn, setRecentOn } from '$lib/utils/recentTiles';
+  import { askClearRecent } from '$lib/stores/clearRecent';
   import { toast } from '$lib/stores/toast';
 
   interface Props {
@@ -216,10 +217,7 @@
   onDestroy(revert);
   // "Recently used" row (this browser only): applied with the theme, like every choice here.
   let showRecent = $state($recentOn);
-  function clearRecentHistory() {
-    clearRecent();
-    toast.success('Recently used history cleared in this browser');
-  }
+
 
   function handleApply() {
     saved = true;
@@ -346,7 +344,7 @@
           <span>{showRecent ? 'On' : 'Off'}</span>
         </label>
         <p class="recent-note">A row of the tiles you open most, above the tabs. Kept in this browser only; HOPS doesn't store it.</p>
-        <Button variant="secondary" class="recent-clear" onclick={clearRecentHistory}>
+        <Button variant="secondary" class="recent-clear" onclick={() => void askClearRecent()}>
           <Icon icon="mdi:history" width="18" />
           Clear history
         </Button>
@@ -392,6 +390,7 @@
     gap: 1rem;
     padding: 1rem;
     background: var(--bg-secondary);
+    color: var(--text-primary); /* its icon: else a plain button's, meant for the accent colour */
     border: 2px solid var(--border);
     border-radius: 0.5rem;
     cursor: pointer;

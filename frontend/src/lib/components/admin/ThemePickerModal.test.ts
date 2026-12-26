@@ -5,6 +5,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
+import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
+import { loadRecent, recordTileOpen, setRecentOn } from '$lib/utils/recentTiles';
 import ThemePickerModal from './ThemePickerModal.svelte';
 import { theme, applyThemePreset, themeTokens } from '$lib/stores/theme';
 
@@ -95,5 +97,21 @@ describe('Theme settings: preview as you click', () => {
     unmount();
     expect(bg()).toBe(themeTokens('forest', 'dark')!['--bg-primary']);
     expect(localStorage.getItem('hops_theme_preset')).toBe('forest');
+  });
+});
+
+describe('Theme settings: Clear history', () => {
+  it('asks first (Cancel of the dialog can\'t bring the history back), and Cancel keeps it', async () => {
+    setRecentOn(true);
+    recordTileOpen('d', 'a');
+    open();
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear history' }));
+    expect(get(confirmModalState).options?.title).toBe('Clear the Recently used history?');
+    closeConfirmModal(false);
+    await tick();
+    expect(loadRecent('d')).toHaveLength(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear history' }));
+    closeConfirmModal(true);
+    await vi.waitFor(() => expect(loadRecent('d')).toHaveLength(0));
   });
 });
