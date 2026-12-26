@@ -539,9 +539,24 @@ Assuming HOPS lives in `C:\hops` (the program plus a `data` folder):
 > backslash.
 
 1. Download NSSM from [nssm.cc/download](https://nssm.cc/download), unzip
-   it, and put `win64\nssm.exe` somewhere handy, such as `C:\hops`.
+   it, and put `win64\nssm.exe` in `C:\hops`.
 
-2. From an **Administrator** PowerShell, create and configure the service:
+2. Open PowerShell as administrator (click **Start**, type `powershell`,
+   click **Run as administrator** on the right, then click **Yes**), and use
+   it for every command below. First, make the folder private:
+
+   ```powershell
+   icacls C:\hops /inheritance:r /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+   ```
+
+   Windows lets every account on the computer read and change the files in a
+   new folder on `C:`. That would include HOPS's data and the program itself,
+   which the service runs with full rights. After this line, only
+   administrators and Windows itself can, and Windows asks for permission
+   when you open the folder. If HOPS is already installed as a service, run
+   the line too: HOPS keeps working, and nothing in it changes.
+
+3. Create and configure the service:
 
    ```powershell
    C:\hops\nssm.exe install HOPS C:\hops\hops-windows-amd64.exe
@@ -550,27 +565,42 @@ Assuming HOPS lives in `C:\hops` (the program plus a `data` folder):
    C:\hops\nssm.exe set HOPS Start SERVICE_AUTO_START
    ```
 
-3. (Optional) Keep HOPS's log output in a file as well:
+4. (Optional) Keep HOPS's log output in a file as well. The first line makes
+   its folder; without the folder, Windows writes no log and doesn't say so:
 
    ```powershell
+   mkdir C:\hops\logs
    C:\hops\nssm.exe set HOPS AppStdout C:\hops\logs\hops.log
    C:\hops\nssm.exe set HOPS AppStderr C:\hops\logs\hops.log
    ```
 
-4. Start it:
+5. Start it:
 
    ```powershell
    C:\hops\nssm.exe start HOPS
    ```
 
+   *Unexpected status SERVICE_START_PENDING* only means it is still starting.
+   `C:\hops\nssm.exe status HOPS` says `SERVICE_RUNNING` a few seconds later.
+
 HOPS now starts at boot and restarts if it stops, which a backup restore
 relies on: under a service manager, HOPS exits after a restore and NSSM
-starts it again. Manage it with `nssm stop HOPS`, `nssm restart HOPS` and
-`nssm status HOPS`, or from the **Services** app (`services.msc`).
+starts it again. Manage it with `C:\hops\nssm.exe stop HOPS`,
+`C:\hops\nssm.exe restart HOPS` and `C:\hops\nssm.exe status HOPS`, or from the
+**Services** app (click **Start**, type `services`).
 
-Then open **http://localhost:8080** to check it's running. If other
-machines can't reach it, allow HOPS (or its port) through Windows
-Firewall.
+Then open **http://localhost:8080** on that computer to check it's running.
+For other computers to reach it, let HOPS's port through Windows Firewall
+(if HOPS uses another port, put it in place of `8080`):
+
+```powershell
+New-NetFirewallRule -DisplayName "HOPS" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private
+```
+
+It covers networks Windows calls **Private**. To check yours, open **Settings
+› Network & internet**, click your connection's **Properties**, and look at
+**Network profile type**. To take the rule away again, run
+`Remove-NetFirewallRule -DisplayName "HOPS"`.
 
 ### macOS
 
@@ -730,7 +760,10 @@ that opened HOPS on its own port found nothing there until HOPS was ready).
   while HOPS is updating your data it waits for it (see [Linux install
   script](#linux-install-script-installsh)).
 - **Binary download:** stop HOPS, replace the program file, and start it
-  again with the same `--data` folder.
+  again with the same `--data` folder. As a Windows service: in PowerShell
+  opened as administrator, run `C:\hops\nssm.exe stop HOPS`, copy the new
+  `hops-windows-amd64.exe` over the old one in `C:\hops`, then run
+  `C:\hops\nssm.exe start HOPS`.
 - **Docker:** `docker compose pull && docker compose up -d`. (If you pinned
   a version tag, change it first.)
 
@@ -755,7 +788,9 @@ changes on screen: every tile and folder keeps its place and size.
   so a service that keeps restarting cannot fill the disk with copies. If
   that copy can't be read, HOPS takes a new one and logs a warning.
 - That backup is never deleted automatically. It is your
-  way back to 3.1.0.
+  way back to 3.1.0, except for the icons and backgrounds you added: it
+  doesn't hold those. If you may want to go back, copy the whole data folder
+  while HOPS is stopped, before you upgrade (see [Manual backup](#manual-backup)).
 - Once your data is converted, HOPS removes the files 3.1 kept in the data
   folder that 3.2 no longer uses (the `icons/` and `backgrounds/` folders,
   `backgrounds.json`, `attic/`), each only once HOPS's own copy of every
@@ -772,8 +807,18 @@ changes on screen: every tile and folder keeps its place and size.
 3.2 stores dashboards on a finer grid that 3.1 can't open. Started on 3.2
 data, 3.1.0 shows its failure page, saying the data is from a pre-release
 build of HOPS 3 with no update path and suggesting you import a 2.x export.
-That advice is wrong for this case: your data is fine, and the fix is to
-restore the copy taken before the upgrade (step 3 below). To go back:
+That advice is wrong for this case: your data is fine.
+
+**If you copied the whole data folder before you upgraded,** stop HOPS, put
+that copy back in place of the data folder, put the 3.1.0 program back and
+start it. Everything is as it was, your password included.
+
+**If you didn't,** use the backup HOPS took before the upgrade. It brings back
+your dashboards and settings, but not the icons and backgrounds you added:
+3.2 moved those to a place of its own that 3.1.0 doesn't know, so 3.1.0
+shows an empty frame for each and you add them again. On Windows, run these
+commands in PowerShell opened as administrator, from the HOPS folder, with
+`.\hops-windows-amd64.exe` where they say `hops`:
 
 1. Stop HOPS.
 2. Unpack the copy: with the 3.2 program still in place, run
@@ -868,7 +913,13 @@ To move it to the install.sh layout afterwards (optional):
 #### Rolling back from 3.x to 2.2.1
 
 HOPS 3 stores dashboards in a new format that 2.x cannot read (2.x would
-show empty or broken dashboards). To go back:
+show empty or broken dashboards). If you copied the whole data folder before
+you upgraded, stop HOPS, put that copy and the 2.2.1 program back, and start
+it: everything is as it was.
+
+Otherwise, use the backup HOPS took before the upgrade. It brings back your
+dashboards and settings, but if the upgrade was to 3.2 or later, not the icons
+and backgrounds you added: add them again in 2.2.1. To go back:
 
 1. Stop HOPS.
 2. If the copy ends in `.db.gz` (made by 3.2 or later), unpack it first with
@@ -1050,8 +1101,9 @@ sudo userdel hops
 `docker volume rm hops-data`) deletes it too.
 
 **Binary download:** stop HOPS and delete the program and its data folder.
-On Windows with NSSM, first run `nssm stop HOPS` and
-`nssm remove HOPS confirm`.
+On Windows with NSSM, first open PowerShell as administrator and run
+`C:\hops\nssm.exe stop HOPS`, then `C:\hops\nssm.exe remove HOPS confirm`. If you
+added the firewall rule, run `Remove-NetFirewallRule -DisplayName "HOPS"`.
 
 ---
 
@@ -1140,7 +1192,7 @@ you started it:
   `docker compose logs hops`.
 - **Windows (NSSM):** the file you named with `AppStdout` (for example
   `C:\hops\logs\hops.log`). Without it, Windows keeps no copy: set it as in
-  [Windows (NSSM)](#windows-nssm) step 3, then restart the service.
+  [Windows (NSSM)](#windows-nssm) step 4, then restart the service.
 - **macOS, or run by hand:** the terminal window HOPS runs in (or the
   file your launchd job's `StandardOutPath` names).
 
