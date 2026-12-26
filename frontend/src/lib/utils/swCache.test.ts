@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ZONE_MAP_FILES } from '$lib/settings/zoneMap';
+import { getConfigFor } from './api';
+import { HOPS_UNREACHABLE } from './errors';
 import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, keptTime, fetchAndKeep, dropKeptConfigReads, keepIconFamily, answerStatic, isUnchanging, HOPS_ANSWER_HEADER, answerNavigation, fromGatewayNotHops, installRequests } from './swCache';
 
 const res = (ok: boolean, cc?: string) => ({ ok, headers: new Headers(cc ? { 'Cache-Control': cc } : {}) });
@@ -158,6 +160,7 @@ describe('answerNavigation', () => {
     expect(await proxied.text()).toBe('Bad Gateway');
     const offline = await answerNavigation(async () => { throw new TypeError('Failed to fetch'); }, async () => undefined);
     expect(offline.status).toBe(503);
+    expect(await offline.text()).toBe(HOPS_UNREACHABLE);
   });
   it('a kept page that cannot be read is the same as none, with a warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -319,7 +322,7 @@ describe('networkOrKept', () => {
     net.reject(new TypeError('failed'));
     const res = await answer;
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: 'offline' });
+    expect(await res.text()).toBe(''); // no words: none are HOPS's
   });
 
   it('a network failure inside the limit answers from the kept copy at once, marked', async () => {
@@ -337,7 +340,18 @@ describe('networkOrKept', () => {
     net.reject(new TypeError('failed'));
     const res = await answer;
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: 'offline' });
+    expect(await res.text()).toBe(''); // no words: none are HOPS's
+  });
+
+  it("with nothing kept, a dashboard that can't be read says HOPS couldn't be reached and what to do, never the bare word offline", async () => {
+    const offline = await networkOrKept(Promise.reject(new TypeError('failed')), none, KEPT_WAIT_MS);
+    const real = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => offline) as unknown as typeof fetch;
+    try {
+      await expect(getConfigFor('home')).rejects.toThrow(HOPS_UNREACHABLE);
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 
   it('an error answer from the server is passed on, not swapped for a kept copy', async () => {

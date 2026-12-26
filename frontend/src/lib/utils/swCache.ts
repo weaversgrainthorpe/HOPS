@@ -1,4 +1,5 @@
 import { familyUrlsOf } from '$lib/icons/iconVariant';
+import { HOPS_UNREACHABLE } from '$lib/utils/errors';
 
 /**
  * Whether the service worker may keep a copy of this API response for offline use. A response
@@ -183,7 +184,7 @@ export function fromGatewayNotHops(res: Response): boolean {
  * unavailable) included. When HOPS can't be reached, or a proxy in front says it is down (fromGatewayNotHops), the
  * page kept at install (`shell`, SHELL_PATH) answers, so a deep link still opens and the app shows its own offline
  * banner and saved copy. It is not marked (KEPT_HEADER): a page can't read its own load's headers, and the app learns
- * it is offline from its own reads. With no kept page: the proxy's answer, or the 503 "Offline" when HOPS can't be
+ * it is offline from its own reads. With no kept page: the proxy's answer, or a 503 that says so when HOPS can't be
  * reached. A kept page that can't be read is the same as none (with a warning).
  */
 export async function answerNavigation(
@@ -194,7 +195,7 @@ export async function answerNavigation(
   try {
     answer = await fetcher();
   } catch {
-    return (await readKept(shell)) ?? new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+    return (await readKept(shell)) ?? new Response(HOPS_UNREACHABLE, { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
   if (!fromGatewayNotHops(answer)) return answer;
   return (await readKept(shell)) ?? answer;
@@ -215,7 +216,8 @@ export function markKept(res: Response): Response {
  * marked, at once. A read still running after `waitMs` (null: no limit) gets the kept copy, marked,
  * while `network` carries on: the caller's promise still finishes and refreshes the copy. With no
  * copy to give it keeps waiting, so a slow read never fails earlier than it would have without the
- * limit. Nothing kept and nothing from the server: the 503 the app shows as offline.
+ * limit. Nothing kept and nothing from the server: a 503 with no words (they would be taken as HOPS's own), so the
+ * app says that HOPS couldn't be reached and what to do.
  */
 export async function networkOrKept(
   network: Promise<Response>,
@@ -241,10 +243,7 @@ export async function networkOrKept(
     // A copy that can't be read is the same as none: the app's offline answer, never a rejection.
     const kept = await keptCopy().catch(() => undefined); // nsf: allow A kept copy that can't be read is the same as none.
     if (kept) return markKept(kept);
-    return new Response(JSON.stringify({ error: 'offline' }), {
-      status: 503,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(null, { status: 503 });
   } finally {
     clearTimeout(timer);
   }
