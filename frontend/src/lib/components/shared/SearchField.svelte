@@ -15,7 +15,6 @@
     placeholder: string;
     /** The <input>, for Clear to put focus back. */
     input?: HTMLInputElement;
-    id?: string;
     /** The layout class the list's toolbar gives its fields (e.g. "field grow"). */
     class?: string;
     /** How many the search and filters leave, and how many there are with none on. */
@@ -27,11 +26,11 @@
   }
 
   let {
-    value = $bindable(''), placeholder, input = $bindable(), id, class: className = '', found, total, narrowed = false, oninput
+    value = $bindable(''), placeholder, input = $bindable(), class: className = '', found, total, narrowed = false, oninput
   }: Props = $props();
 
   const ownId = $props.id();
-  const inputId = $derived(id ?? `${ownId}-search`);
+  const inputId = `${ownId}-search`;
   const counting = $derived(found !== undefined && total !== undefined);
   const showFound = $derived(counting && (found! < total! || narrowed || value.trim() !== ''));
 </script>

@@ -609,7 +609,7 @@
         <p id="add-lookup" class="small lookup" class:muted={!lookupFailed} class:error={lookupFailed} role="status" data-testid="add-lookup">{lookupStatus}</p>
 
         <span class="field-label">Icon</span>
-        <TileIconField holdsPointer bind:pointer={icon} pointerFor="this tile" bind:iconBgColor ownerName={name}
+        <TileIconField bind:pointer={icon} pointerFor="this tile" bind:iconBgColor ownerName={name}
           bind:entry={iconEntry} found={foundOffered ? found : undefined} />
 
         {#if error}<p class="error" role="alert" id="add-error">{error}</p>{/if}

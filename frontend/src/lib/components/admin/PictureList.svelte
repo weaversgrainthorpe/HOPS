@@ -30,7 +30,7 @@
     PictureInUseError,
     type PictureKind
   } from '$lib/utils/api';
-  import type { ListCategory, PictureAdded, PictureList, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
+  import type { PictureAdded, PictureList, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
   import { errorReason } from '$lib/utils/errors';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -93,8 +93,6 @@
     actionsInTitleRow?: boolean;
     /** Out: an upload is running. */
     busyUploading?: boolean;
-    /** Out: the list's categories as the server sent them (Manage categories reads them). */
-    categories?: ListCategory[];
     /** Out: the built-in Sources with their counts (Settings › Icons' "All icons are inside HOPS"). */
     sources?: PictureList['sources'];
     /** Out: why the list couldn't be read ('' when it was): Settings › Icons says its counts couldn't be worked out. */
@@ -109,7 +107,7 @@
 
   let {
     kind, mode = 'manage', onchoose, chosen = [], multiple = false, ondeleted, oneditplace, actionsInTitleRow = false,
-    busyUploading = $bindable(false), categories = $bindable([]), sources = $bindable([]), loadError = $bindable(''), belowToolbar, dialogZ,
+    busyUploading = $bindable(false), sources = $bindable([]), loadError = $bindable(''), belowToolbar, dialogZ,
     ownerName = ''
   }: Props = $props();
 
@@ -189,7 +187,6 @@
       }
       list = l;
       listError = '';
-      categories = l.categories;
       sources = l.sources;
       return l;
     } catch (e) {

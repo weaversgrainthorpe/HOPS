@@ -26,11 +26,8 @@
     error?: string | null;
     /** The box's width, for the expected value (default: 6rem). */
     width?: string;
-    readonly?: boolean;
     disabled?: boolean;
     oninput?: (text: string) => void;
-    onchange?: (text: string) => void;
-    onkeydown?: (e: KeyboardEvent) => void;
   }
 
   let {
@@ -44,11 +41,8 @@
     describedby,
     error = null,
     width = '6rem',
-    readonly = false,
     disabled = false,
-    oninput,
-    onchange,
-    onkeydown
+    oninput
   }: Props = $props();
 
   const unitId = $derived(unit ? `${id}-unit` : undefined);
@@ -64,16 +58,12 @@
     autocomplete="off"
     style:width
     value={value ?? ''}
-    {readonly}
     {disabled}
     aria-label={ariaLabel}
     aria-labelledby={ariaLabelledby}
-    aria-readonly={readonly ? 'true' : undefined}
     aria-invalid={error ? 'true' : undefined}
     aria-describedby={described}
     oninput={(e) => { value = e.currentTarget.value; oninput?.(value); }}
-    onchange={(e) => onchange?.(e.currentTarget.value)}
-    {onkeydown}
   />
   {#if unitChoice}
     {@render unitChoice()}

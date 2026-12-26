@@ -6,8 +6,6 @@
     onSelect: (color: string | undefined) => void;
     /** Heading shown above the swatch grid. Defaults to "Colour". */
     label?: string;
-    /** Title for the "no colour" swatch. Defaults to "None (use theme default)". */
-    noneTitle?: string;
     /**
      * The label is not shown (a heading above already says it) but stays the swatch group's
      * accessible name.
@@ -27,7 +25,6 @@
     selectedColor,
     onSelect,
     label = 'Colour',
-    noneTitle = 'None (use theme default)',
     hideLabel = false,
     allowNone = true,
     savedColor = undefined,
@@ -130,9 +127,9 @@
       class="color-swatch none"
       class:selected={!selectedColor}
       onclick={() => onSelect(undefined)}
-      aria-label={noneTitle}
+      aria-label="None (use theme default)"
       aria-pressed={!selectedColor}
-      title={noneTitle}
+      title="None (use theme default)"
     >
       <span class="none-icon">—</span>
     </button>

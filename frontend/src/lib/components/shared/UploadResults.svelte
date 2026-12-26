@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * THE results of an upload (UI rulebook 27): a bordered card with a bold summary, one line per
-   * thing to say, an optional link onwards, and Dismiss. Two forms, one look:
+   * thing to say, and Dismiss. Two forms, one look:
    *  - files (Settings › Icons, Settings › Backgrounds): `results` + `noun`; the summary is
    *    `uploadSummary`, one line per file (a failed one in the error colour, with why). It is an alert
    *    when any file failed, so a failure is never only a quiet line;
@@ -19,14 +19,13 @@
     summary?: string;
     lines?: readonly string[];
     warn?: boolean;
-    link?: { href: string; label: string };
     heading?: HTMLElement | null;
     ondismiss: () => void;
     [attr: `data-${string}`]: string | boolean | undefined;
   }
 
   let {
-    results, noun, summary, lines, warn = false, link, heading = $bindable(null), ondismiss, ...rest
+    results, noun, summary, lines, warn = false, heading = $bindable(null), ondismiss, ...rest
   }: Props = $props();
 
   let failed = $derived(results?.some((r) => !r.ok) ?? false);
@@ -47,7 +46,6 @@
     </ul>
   {/if}
   <div class="results-actions">
-    {#if link}<a href={link.href}>{link.label}</a>{/if}
     <ActionButton action="dismiss" small onclick={ondismiss} />
   </div>
 </div>

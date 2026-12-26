@@ -168,7 +168,7 @@
     <!-- Icon: THE icon field (the tile dialog's): Edit icon opens the one icon editor; No icon beside it. -->
     <div class="form-group">
       <span class="label">Icon</span>
-      <TileIconField holdsPointer bind:pointer={icon} bind:entry={iconEntry} pointerFor="this tab" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
+      <TileIconField bind:pointer={icon} bind:entry={iconEntry} pointerFor="this tab" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
     </div>
 
     <ColourBlock idPrefix="tab" {color} onColor={(c) => (color = c)}

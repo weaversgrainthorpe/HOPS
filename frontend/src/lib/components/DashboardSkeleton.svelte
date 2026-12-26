@@ -4,15 +4,6 @@
    * Shows placeholder tiles while dashboard data is loading
    */
   import Skeleton from './Skeleton.svelte';
-
-  interface Props {
-    /** Number of groups to show */
-    groups?: number;
-    /** Number of tiles per group */
-    tilesPerGroup?: number;
-  }
-
-  let { groups = 2, tilesPerGroup = 6 }: Props = $props();
 </script>
 
 <div class="dashboard-skeleton">
@@ -21,14 +12,14 @@
   </div>
 
   <div class="skeleton-content">
-    {#each Array(groups) as _, groupIndex}
+    {#each Array(2) as _}
       <div class="skeleton-group">
         <div class="skeleton-group-header">
           <Skeleton width="150px" height="1.5rem" />
           <Skeleton width="24px" height="24px" radius="50%" />
         </div>
         <div class="skeleton-tiles">
-          {#each Array(tilesPerGroup) as _, tileIndex}
+          {#each Array(6) as _}
             <div class="skeleton-tile">
               <Skeleton width="48px" height="48px" radius="0.5rem" />
               <Skeleton width="80%" height="1rem" />

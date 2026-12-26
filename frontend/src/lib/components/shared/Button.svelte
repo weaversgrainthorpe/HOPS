@@ -10,12 +10,8 @@
     variant?: 'primary' | 'secondary' | 'danger' | 'warning';
     /** small: rows, toolbars and notices (app.css .btn-sm); medium: dialog footers and title rows. */
     size?: 'small' | 'medium';
-    /** Whether the button takes full width */
-    fullWidth?: boolean;
     /** Icon to display before the text (Iconify format) */
     icon?: string;
-    /** Icon size (default: auto based on button size) */
-    iconSize?: number;
     /** Whether the button is disabled */
     disabled?: boolean;
     /** Whether to show a loading spinner */
@@ -37,9 +33,7 @@
   let {
     variant = 'primary',
     size = 'medium',
-    fullWidth = false,
     icon,
-    iconSize,
     disabled = false,
     loading = false,
     type = 'button',
@@ -51,12 +45,12 @@
     ...rest
   }: Props = $props();
 
-  const defaultIconSizes = {
+  const iconSizes = {
     small: 16,
     medium: 18
   };
 
-  const effectiveIconSize = $derived(iconSize || defaultIconSizes[size]);
+  const iconSize = $derived(iconSizes[size]);
   const isDisabled = $derived(disabled || loading);
 </script>
 
@@ -66,7 +60,6 @@
   {form}
   class="btn btn-{variant} {className}"
   class:btn-sm={size === 'small'}
-  class:full-width={fullWidth}
   class:loading
   disabled={isDisabled}
   aria-busy={loading ? true : (rest['aria-busy'] ?? undefined)}
@@ -74,9 +67,9 @@
   onclick={onclick}
 >
   {#if loading}
-    <Icon icon="mdi:loading" width={effectiveIconSize} class="spin" />
+    <Icon icon="mdi:loading" width={iconSize} class="spin" />
   {:else if icon}
-    <Icon {icon} width={effectiveIconSize} />
+    <Icon {icon} width={iconSize} />
   {/if}
   {#if children}
     {@render children()}
@@ -86,10 +79,6 @@
 <style>
   /* The look is app.css's .btn-* (UI rulebook 15): this component keeps no copy of it. */
   /* How its words fit: app.css's one button rule (one line when they fit, wrapped and centred when not). */
-
-  .full-width {
-    width: 100%;
-  }
 
   .loading {
     pointer-events: none;

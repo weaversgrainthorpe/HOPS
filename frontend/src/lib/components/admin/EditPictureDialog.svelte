@@ -32,19 +32,15 @@
     /** Its stored name and category. */
     name: string;
     category: string;
-    /** The category the list starts on, when not the stored one (that category is gone). */
-    startCategory?: string;
-    /** Said under the Category list (why it starts where it does). */
-    categoryNote?: string;
     categories: readonly Category[];
     firstIds?: readonly string[];
     /** The picture, large. */
     preview: Snippet;
     /** One line under it: where it comes from and its size. */
     facts: string;
-    /** Saves the changes (only what changed); a failure throws. */
     /** Opened away from the Settings page that manages these: the link to it, under the Category drop-down. */
     manage?: ManagePlace;
+    /** Saves the changes (only what changed); a failure throws. */
     save: (changes: { name?: string; category?: string; file?: File }) => Promise<void>;
     /** One of yours: Replace picture, with the kinds an upload takes and its check of a chosen file ('' when fine). */
     replace?: { accept: readonly string[]; problem: (file: File) => string | null };
@@ -55,7 +51,7 @@
   }
 
   let {
-    id, noun, name, category, startCategory, categoryNote = '', categories, firstIds, preview, facts, manage, save, replace, onsaved, onclose, zIndex
+    id, noun, name, category, categories, firstIds, preview, facts, manage, save, replace, onsaved, onclose, zIndex
   }: Props = $props();
 
   // Replace picture: the file chosen, and its picture to show (a data: address: the page may show no other kind). A
@@ -92,12 +88,11 @@
   // The title names the picture as the dialog opened: "Edit icon: plex", "Edit background: Racks" (Task 124).
   const heading = $derived(editTitle(noun, name));
   // svelte-ignore state_referenced_locally
-  let editCategory = $state(startCategory ?? category);
+  let editCategory = $state(category);
   let error = $state('');
   let saving = $state(false);
   const formId = $derived(`${id}-form`);
   const categoryId = $derived(`${id}-category`);
-  const noteId = $derived(`${id}-category-note`);
 
   async function submit() {
     const problem = nameProblem(editName, noun);
@@ -172,9 +167,8 @@
     </label>
     <div class="field">
       <label for={categoryId}>Category</label>
-      <CategorySelect id={categoryId} {categories} {firstIds} bind:value={editCategory} aria-describedby={categoryNote ? noteId : undefined} />
+      <CategorySelect id={categoryId} {categories} {firstIds} bind:value={editCategory} />
     </div>
-    {#if categoryNote}<p class="muted small" id={noteId}>{categoryNote}</p>{/if}
     {#if manage}<ManageLink to={manage} />{/if}
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   </form>

@@ -36,13 +36,6 @@ describe('Button component', () => {
 		expect(medium.container.querySelector('button')).not.toHaveClass('btn-sm');
 	});
 
-	it('applies full-width modifier', () => {
-		const { container } = render(Button, {
-			props: { fullWidth: true, children: textSnippet('Wide') }
-		});
-		expect(container.querySelector('button')).toHaveClass('full-width');
-	});
-
 	it('disabled prop disables the button', () => {
 		render(Button, { props: { disabled: true, children: textSnippet('No') } });
 		expect(screen.getByRole('button')).toBeDisabled();

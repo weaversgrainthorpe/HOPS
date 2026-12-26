@@ -22,8 +22,6 @@
   interface Props {
     background?: Background;
     scope?: 'viewport' | 'box';
-    /** 0–1 opacity of this whole layer; defaults to background.opacity, then 1. */
-    opacity?: number;
     /** false: the current image (first, initially), still — no interval, no transitions. */
     animate?: boolean;
     /** true: load nothing and stop every timer (a fully opaque layer covers this one); resumes where it was. */
@@ -39,7 +37,6 @@
   let {
     background,
     scope = 'viewport',
-    opacity,
     animate = true,
     paused = false,
     onError,
@@ -91,8 +88,9 @@
     return 'cover';
   });
 
+  /** 0–1 opacity of this whole layer: the background's own, else 1. */
   const layerOpacity = $derived.by(() => {
-    const o = opacity ?? background?.opacity;
+    const o = background?.opacity;
     if (typeof o !== 'number' || !Number.isFinite(o)) return undefined;
     return String(Math.min(1, Math.max(0, o)));
   });

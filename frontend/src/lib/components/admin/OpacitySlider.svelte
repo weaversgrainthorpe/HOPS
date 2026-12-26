@@ -19,8 +19,6 @@
     id?: string;
     /** The value shown for an unset field and restored by Reset (default 0.95). */
     defaultValue?: number;
-    /** Reset writes this value instead of clearing the field (the field has no "unset"). */
-    resetValue?: number;
     /** The words at the two ends. Opacity: "See-through" and "Solid". */
     minLabel?: string;
     maxLabel?: string;
@@ -44,7 +42,6 @@
     label = 'Opacity',
     id = 'opacity',
     defaultValue = 0.95,
-    resetValue,
     minLabel = 'See-through',
     maxLabel = 'Solid',
     hint,
@@ -80,18 +77,13 @@
   }
 
   function handleReset() {
-    if (resetValue !== undefined) {
-      shown = toShown(resetValue);
-      onSelect(resetValue);
-    } else {
-      shown = toShown(defaultValue);
-      onSelect(undefined);
-    }
+    shown = toShown(defaultValue);
+    onSelect(undefined);
   }
 
   // Decision 5 (phase 3.2b step 14): a value at its default is stored absent, and an absent one says "Default" (its
   // track still shows where the default sits).
-  const isDefault = $derived(resetValue === undefined && !(typeof opacity === 'number' && Number.isFinite(opacity)));
+  const isDefault = $derived(!(typeof opacity === 'number' && Number.isFinite(opacity)));
   const valueText = $derived(
     isDefault ? 'Default' : isAmount ? (unit ? `${shown} ${unit}` : `${shown}`) : `${Math.round(shown)}%`
   );

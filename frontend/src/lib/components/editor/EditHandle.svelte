@@ -14,8 +14,6 @@
     /** The item's name, for the accessible label "Edit <name>". */
     name: string;
     onEdit: () => void;
-    /** Optional visible text beside the pencil (the "Dashboard" handle). */
-    label?: string;
     /**
      * corner: pinned inside the host's top-right (the host is positioned); inline: in the flow
      * (an open folder's title bar, which every open folder has —).
@@ -24,7 +22,7 @@
     /** Tab order: 0 (default) is a Tab stop; -1 for a roving group's other members. */
     tabindex?: 0 | -1;
   }
-  let { name, onEdit, label, placement = 'corner', tabindex = 0 }: Props = $props();
+  let { name, onEdit, placement = 'corner', tabindex = 0 }: Props = $props();
 
   /**
    * A corner handle is sized to its host, inside its top-right corner and never over the host's
@@ -89,16 +87,14 @@
 <button
   type="button"
   class="edit-handle {placement}"
-  class:labelled={!!label}
   data-edit-handle
   {tabindex}
   aria-label={aria}
   title={aria}
   use:ownEvents
-  use:fitCorner={placement === 'corner' && !label}
+  use:fitCorner={placement === 'corner'}
 >
   <Icon icon="mdi:pencil" width="16" />
-  {#if label}<span class="text">{label}</span>{/if}
 </button>
 
 <style>
@@ -136,9 +132,6 @@
     height: var(--eh-size, 1.75rem);
     padding: 0;
   }
-  .edit-handle.labelled {
-    padding: 0 0.6rem;
-  }
   .edit-handle:hover {
     background: var(--accent-solid);
     color: var(--on-accent);
@@ -152,8 +145,7 @@
      INNERMOST item's: a folder hides its handle while an item inside it is hovered / focused. */
   :global(*:hover:not(:has([data-node-id]:hover))) > .edit-handle,
   :global(*:focus-within:not(:has([data-node-id]:focus-within))) > .edit-handle,
-  .edit-handle:focus,
-  .edit-handle.labelled {
+  .edit-handle:focus {
     opacity: 1;
     pointer-events: auto;
   }

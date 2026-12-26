@@ -6,56 +6,17 @@
 
   interface Props {
     /** Width of the skeleton (CSS value) */
-    width?: string;
+    width: string;
     /** Height of the skeleton (CSS value) */
-    height?: string;
+    height: string;
     /** Border radius (CSS value) */
     radius?: string;
-    /** Display multiple lines */
-    lines?: number;
-    /** Variant: 'text' | 'rect' | 'circle' | 'tile' */
-    variant?: 'text' | 'rect' | 'circle' | 'tile';
   }
 
-  let {
-    width = '100%',
-    height = '1rem',
-    radius = '0.25rem',
-    lines = 1,
-    variant = 'rect'
-  }: Props = $props();
-
-  // Use $derived to create reactive variant styles
-  const style = $derived(() => {
-    const variantStyles = {
-      text: { height: '1em', radius: '0.25rem' },
-      rect: { height, radius },
-      circle: { height, radius: '50%' },
-      tile: { height: '150px', radius: '0.5rem' }
-    };
-    return variantStyles[variant];
-  });
+  let { width, height, radius = '0.25rem' }: Props = $props();
 </script>
 
-{#if lines > 1}
-  <div class="skeleton-lines">
-    {#each Array(lines) as _, i}
-      <div
-        class="skeleton"
-        style:width={i === lines - 1 ? '70%' : width}
-        style:height={style().height}
-        style:border-radius={style().radius}
-      ></div>
-    {/each}
-  </div>
-{:else}
-  <div
-    class="skeleton"
-    style:width={width}
-    style:height={variant === 'tile' ? '150px' : height}
-    style:border-radius={variant === 'circle' ? '50%' : radius}
-  ></div>
-{/if}
+<div class="skeleton" style:width style:height style:border-radius={radius}></div>
 
 <style>
   .skeleton {
@@ -67,12 +28,6 @@
     );
     background-size: 200% 100%;
     animation: skeleton-pulse 1.5s ease-in-out infinite;
-  }
-
-  .skeleton-lines {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
   }
 
   @keyframes skeleton-pulse {

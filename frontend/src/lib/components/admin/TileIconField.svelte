@@ -16,18 +16,13 @@
   import NoIconButton from '../editor/NoIconButton.svelte';
   import IconShortcutButton from '../editor/IconShortcutButton.svelte';
   import { iconUrlSummary, DISCOVERED_PLACE } from '$lib/icons/iconManage';
-  import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import { iconSetIncluded } from '$lib/icons/iconSets';
   import { config } from '$lib/stores/config';
   import { NO_ICON, PAGE_ICON, drawnIcon, entryLists, iconEntriesGetter, type PageIconChoice } from '$lib/icons/iconPointer';
   import type { PictureEntry, PictureRow } from '$lib/generated/wire';
 
   interface Props {
-    icon?: string;
-    iconUrl?: string;
     iconBgColor?: string;
-    /** The tile is drawn as text only (no icon). */
-    noIcon?: boolean;
     /**
      * Nothing chosen means no icon (a note, a folder, a tab, a detector…): never "text only" or a
      * default icon, and No icon shows only when it has one.
@@ -35,8 +30,6 @@
     emptyIsNoIcon?: boolean;
     /** The icon editor offers an icon background colour (off where the thing stores none). */
     background?: boolean;
-    /** The field can't be changed now (the reason is said beside it). */
-    disabled?: boolean;
     /** The tile's name: an upload's name when its file name gives none. */
     ownerName?: string;
     /** The icon picker is open (the dialog's Escape closes it first). */
@@ -44,48 +37,41 @@
     /** The icon editor's title, saying what the icon is for (`Icon for icon category "Pets"`); "Edit icon" when not given. */
     editorTitle?: string;
     /**
-     * A dashboard's tile, folder or tab (or a pictures table's category): the field holds its ONE icon pointer
-     * (`pointer`, iconPointer.ts), not `icon`/`iconUrl`/`noIcon`. A pick from the icon list is kept by its row's
+     * The field holds the thing's ONE icon pointer (iconPointer.ts). A pick from the icon list is kept by its row's
      * pointer, a set icon typed by its name; the icon one already has is kept as it is.
      */
-    holdsPointer?: boolean;
     pointer?: string;
     /**
-     * Out (pointer fields): the picked row's entry, as the server sent it, so the field draws it and its dialog adds
+     * Out: the picked row's entry, as the server sent it, so the field draws it and its dialog adds
      * it to the draft's icons list as it is (a dashboard's) on Save. Undefined when the pick has none (a set icon).
      */
     entry?: PictureEntry;
     /** What the icon is for, in the refusal ("this tile"). */
     pointerFor?: string;
     /**
-     * Pointer fields: the page's own icon an address lookup offers (a data:image address), shown while the pointer
+     * The page's own icon an address lookup offers (a data:image address), shown while the pointer
      * is empty. It is not a pointer: the dialog saves it as one of your icons when the tile is saved.
      */
     found?: string;
     /**
-     * Pointer fields of a Discovery result's Edit… only: the site's own page icon can be chosen, held as the pointer
+     * A Discovery result's Edit… only: the site's own page icon can be chosen, held as the pointer
      * "page" (PAGE_ICON). Drawn from HOPS's held copy, or its words say why no picture shows. Absent: the site has none.
      */
     page?: PageIconChoice;
     /**
-     * Pointer fields of a Discovery result's Edit… only: what an icon cleared by hand in Edit icon stands for, HOPS's
+     * A Discovery result's Edit… only: what an icon cleared by hand in Edit icon stands for, HOPS's
      * own icon for the row (rowHopsPointer), so the field draws and names what Add gives. "": the tile's default icon.
      */
     emptyPointer?: string;
   }
 
   let {
-    icon = $bindable(),
-    iconUrl = $bindable(),
     iconBgColor = $bindable(),
-    noIcon = $bindable(),
     emptyIsNoIcon = false,
     background = true,
-    disabled = false,
     ownerName = '',
     open = $bindable(false),
     editorTitle,
-    holdsPointer = false,
     pointer = $bindable(),
     entry = $bindable(),
     pointerFor = 'this',
@@ -98,23 +84,23 @@
   // fields the picker shows. One this HOPS can't draw shows as nothing chosen, and is kept until another is picked.
   const ownIconEntries = iconEntriesGetter();
   /** A Discovery result's page icon is the one chosen (pointer "page"): drawn from `page`, never as a name. */
-  const pageChosen = $derived(holdsPointer && !!page && pointer === PAGE_ICON);
+  const pageChosen = $derived(!!page && pointer === PAGE_ICON);
   /** The held page icon didn't load (gone since the page was read): its words say so. */
   let pageNotLoaded = $state(false);
-  const drawnPointer = $derived(pageChosen ? {} : holdsPointer ? drawnIcon(pointer, [entry ? [entry] : undefined, ...entryLists(ownIconEntries(), $config)]) : {});
-  const curIcon = $derived(holdsPointer ? (drawnPointer.missing ? undefined : drawnPointer.name) : icon);
-  /** The page's own icon is offered (pointer fields, nothing chosen): drawn as it will be used. */
-  const foundShown = $derived(holdsPointer && !!found && !(pointer ?? '').trim());
-  const curUrl = $derived(holdsPointer ? (pageChosen ? page?.address : foundShown ? found : drawnPointer.address) : iconUrl);
-  const curNoIcon = $derived(holdsPointer ? pointer === NO_ICON && !emptyIsNoIcon : noIcon);
+  const drawnPointer = $derived(pageChosen ? {} : drawnIcon(pointer, [entry ? [entry] : undefined, ...entryLists(ownIconEntries(), $config)]));
+  const curIcon = $derived(drawnPointer.missing ? undefined : drawnPointer.name);
+  /** The page's own icon is offered (nothing chosen): drawn as it will be used. */
+  const foundShown = $derived(!!found && !(pointer ?? '').trim());
+  const curUrl = $derived(pageChosen ? page?.address : foundShown ? found : drawnPointer.address);
+  const curNoIcon = $derived(pointer === NO_ICON && !emptyIsNoIcon);
   /** A pointer HOPS can't draw any more (an app icon gone, a picture of yours whose file is lost): said, and kept. */
-  const missing = $derived(holdsPointer && drawnPointer.missing === true);
+  const missing = $derived(drawnPointer.missing === true);
   /** A Save the pointer can't hold (a backstop: the picker refuses such a pick at once), said in the picker. */
   let pickRefusal = $state('');
 
   // A pointer's picture is named from its entry ("Your icon: <name>"), as the server sent it.
   const pointerName = $derived.by(() => {
-    if (!holdsPointer || !pointer) return '';
+    if (!pointer) return '';
     for (const l of [entry ? [entry] : undefined, ...entryLists(ownIconEntries(), $config)]) {
       const e = l?.find((x) => x.ref === pointer);
       if (e) return e.name ?? '';
@@ -145,17 +131,10 @@
   function pictureDeleted(row: PictureRow) {
     const ref = row.entry.ref;
     if (draft.entry?.ref === ref) draft.entry = undefined;
-    if (holdsPointer) {
-      if (ref !== pointer) return;
-      deletedPicture = pointerName || row.name || 'your icon';
-      pointer = undefined;
-      entry = undefined;
-      return;
-    }
-    // A field that holds a picture by its address (a detector's): the same, by the deleted row's picture.
-    if (!row.entry.address || row.entry.address !== iconUrl) return;
-    deletedPicture = row.name || 'your icon';
-    iconUrl = undefined;
+    if (ref !== pointer) return;
+    deletedPicture = pointerName || row.name || 'your icon';
+    pointer = undefined;
+    entry = undefined;
   }
   $effect(() => {
     if (curIcon || curUrl || curNoIcon) deletedPicture = '';
@@ -163,43 +142,31 @@
 
   function saveDraft() {
     iconBgColor = draft.iconBgColor;
-    if (holdsPointer) {
-      if (draft.noIcon) pointer = emptyIsNoIcon ? undefined : NO_ICON;
-      // A pointer HOPS can't draw, and nothing picked: kept as it is (never dropped without a word).
-      else if (missing && !draft.icon && !draft.iconUrl) { /* unchanged */ }
-      // The page's own icon, and nothing else picked: kept (its picture may not be held, so there may be none drawn).
-      else if (pageChosen && !draft.icon && (!draft.iconUrl || draft.iconUrl === curUrl)) { /* unchanged */ }
-      // A row picked from the icon list: its pointer, and its entry as the server sent it. The dialog that holds
-      // this field adds the entry to the draft's icons when IT is saved (never here: its Cancel leaves the draft).
-      else if (draft.entry) {
-        pointer = draft.entry.ref;
-        entry = draft.entry;
-      }
-      // The picture it already has (one of yours too) is kept as it is.
-      else if (draft.iconUrl && draft.iconUrl === curUrl) { /* unchanged */ }
-      // A set icon typed by its name; none (cleared by hand) is what an empty icon is here.
-      else if (!draft.iconUrl) pointer = draft.icon?.trim() || emptyPointer || undefined;
-      // A picture with no row (never sent by the icon list): said, and nothing changes.
-      else {
-        pickRefusal = PICK_AGAIN;
-        return;
-      }
-      open = false;
+    if (draft.noIcon) pointer = emptyIsNoIcon ? undefined : NO_ICON;
+    // A pointer HOPS can't draw, and nothing picked: kept as it is (never dropped without a word).
+    else if (missing && !draft.icon && !draft.iconUrl) { /* unchanged */ }
+    // The page's own icon, and nothing else picked: kept (its picture may not be held, so there may be none drawn).
+    else if (pageChosen && !draft.icon && (!draft.iconUrl || draft.iconUrl === curUrl)) { /* unchanged */ }
+    // A row picked from the icon list: its pointer, and its entry as the server sent it. The dialog that holds
+    // this field adds the entry to the draft's icons when IT is saved (never here: its Cancel leaves the draft).
+    else if (draft.entry) {
+      pointer = draft.entry.ref;
+      entry = draft.entry;
+    }
+    // The picture it already has (one of yours too) is kept as it is.
+    else if (draft.iconUrl && draft.iconUrl === curUrl) { /* unchanged */ }
+    // A set icon typed by its name; none (cleared by hand) is what an empty icon is here.
+    else if (!draft.iconUrl) pointer = draft.icon?.trim() || emptyPointer || undefined;
+    // A picture with no row (never sent by the icon list): said, and nothing changes.
+    else {
+      pickRefusal = PICK_AGAIN;
       return;
     }
-    icon = draft.icon;
-    iconUrl = draft.iconUrl;
-    noIcon = draft.noIcon;
     open = false;
   }
 
   /** Said if a picture arrives without its row (the icon list always sends one): pick it again. */
   const PICK_AGAIN = "HOPS couldn't tell which icon that is. Click Browse and choose it again from the list.";
-
-  // An icon at an outside address (put in the database by hand: HOPS copies them in or removes them
-  // only when old data arrives, Task 195): it shows HOPS's plain icon, and a save refuses it, so the
-  // field says so before the admin tries.
-  const webIcon = $derived(!!curUrl && isOutsidePicture(curUrl));
 
   function choosePageIcon() {
     pointer = PAGE_ICON;
@@ -207,23 +174,17 @@
     pageNotLoaded = false;
   }
 
-  const noIconOffered = $derived(!textOnlyChosen && (!emptyIsNoIcon || !!curIcon || !!curUrl || !!drawnPointer.missing) && !disabled);
+  const noIconOffered = $derived(!textOnlyChosen && (!emptyIsNoIcon || !!curIcon || !!curUrl || !!drawnPointer.missing));
   /** A Discovery result's Edit… with another icon chosen: the site's own page icon can be chosen again. */
-  const pageOffered = $derived(!!page && !pageChosen && !disabled);
+  const pageOffered = $derived(!!page && !pageChosen);
 
   function chooseNoIcon() {
-    if (holdsPointer) {
-      pointer = emptyIsNoIcon ? undefined : NO_ICON;
-      return;
-    }
-    icon = '';
-    iconUrl = undefined;
-    if (!emptyIsNoIcon) noIcon = true;
+    pointer = emptyIsNoIcon ? undefined : NO_ICON;
   }
 </script>
 
 <div class="icon-row" class:page-shortcut={pageOffered}>
-  <button type="button" class="icon-summary" onclick={() => (open = true)} {disabled}>
+  <button type="button" class="icon-summary" onclick={() => (open = true)}>
     <span class="icon-preview-tile"
           class:has-bg={iconBgColor && !nothingChosen}
           class:no-icon={nothingChosen}
@@ -294,12 +255,6 @@
   <p class="alert-warning field-note" role="status" data-testid="icon-missing-note">HOPS doesn't have this icon any more, so its plain icon shows. Click Edit icon and pick another, or click No icon.</p>
 {/if}
 
-{#if webIcon && !deletedPicture && !textOnlyChosen}
-  <p class="alert-warning field-note" role="status" data-testid="icon-outside-note">
-    This icon is a picture at a web address on another site, so it shows HOPS's plain icon and can't be saved. Click Edit icon and pick another, or copy the picture in with From address there.
-  </p>
-{/if}
-
 {#if foundShown && !deletedPicture}
   <small class="found-note" data-testid="found-icon-note">Added to {DISCOVERED_PLACE} when the tile is saved, and the tile uses it from there.</small>
 {/if}
@@ -315,7 +270,7 @@
     {ownerName}
     icon={draft.icon}
     iconUrl={draft.iconUrl}
-    pointer={holdsPointer && !pageChosen ? pointer : undefined}
+    pointer={!pageChosen ? pointer : undefined}
     iconBgColor={draft.iconBgColor}
     {background}
     onIconChange={(v) => { draft.icon = v ?? ''; if (v) { draft.noIcon = undefined; pickRefusal = ''; } }}
@@ -390,12 +345,7 @@
     transition: border-color 0.15s, background 0.15s;
   }
 
-  .icon-summary:disabled {
-    cursor: not-allowed;
-    opacity: var(--disabled-opacity);
-  }
-
-  .icon-summary:hover:not(:disabled) {
+  .icon-summary:hover {
     border-color: var(--accent);
     background: var(--bg-tertiary);
   }

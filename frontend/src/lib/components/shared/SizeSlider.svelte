@@ -20,14 +20,14 @@
     /** Extra ids the input is described by (a field error); the hint is linked by itself. */
     describedby?: string;
     hint?: string;
-    /** What Reset to default sets (HOPS's default size, Medium). */
-    defaultValue?: ItemSize;
     onchange?: (v: ItemSize) => void;
   }
 
   let {
-    value, label = 'Size', labelHidden = false, id, disabled = false, invalid = false, describedby, hint, defaultValue = 'medium', onchange
+    value, label = 'Size', labelHidden = false, id, disabled = false, invalid = false, describedby, hint, onchange
   }: Props = $props();
+  /** What Reset to default sets: HOPS's default size. */
+  const defaultValue: ItemSize = 'medium';
   const ownId = $props.id();
   const inputId = $derived(id ?? `${ownId}-size`);
   const hintId = $derived(hint ? `${inputId}-hint` : undefined);

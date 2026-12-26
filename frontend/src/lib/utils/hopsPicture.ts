@@ -29,20 +29,6 @@ export function isHopsPicture(url: unknown): url is string {
 }
 
 /**
- * Whether a stored picture points outside HOPS (Task 195; the server's isOutsidePicture): written with a
- * scheme other than a picture inside the page (http:, HTTPS:, https:host, javascript:, …), or starting
- * like a host (//host, /\host). HOPS copies these in or removes them when old data arrives; one left was
- * put in by hand, and a save refuses it.
- */
-export function isOutsidePicture(url: unknown): boolean {
-	if (typeof url !== 'string') return false;
-	const s = cleanAddress(url);
-	if (s === '') return false;
-	if (/^(\/\/|\/\\|\\\\|\\\/)/.test(s)) return true;
-	return /^[A-Za-z][A-Za-z0-9+.-]*:/.test(s) && !/^data:image\//i.test(s);
-}
-
-/**
  * HOPS's plain icon (the one a tile with no icon shows, mdi:application), as a picture inside the
  * page: drawn in place of an icon that isn't HOPS's own copy. A mid grey that reads on light and dark.
  */

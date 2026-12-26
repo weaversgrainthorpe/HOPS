@@ -272,7 +272,7 @@
       <span class="label">Icon</span>
       <!-- THE icon field (the tile dialog's): Edit icon opens the one icon editor; No icon beside it. -->
       <div class="icon-field">
-        <TileIconField holdsPointer bind:pointer={icon} bind:entry={iconEntry} pointerFor="this folder" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
+        <TileIconField bind:pointer={icon} bind:entry={iconEntry} pointerFor="this folder" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
       </div>
       <span id="folder-min-icon-legend" class="label">When minimised, show</span>
       <div class="choice-row" role="radiogroup" aria-labelledby="folder-min-icon-legend">

@@ -14,29 +14,27 @@
     name,
     first,
     last,
-    busy = false,
     onMove
   }: {
     /** What is being moved, for the buttons' accessible names. */
     name: string;
     first: boolean;
     last: boolean;
-    busy?: boolean;
     onMove: (move: ReorderMove) => void;
   } = $props();
 </script>
 
 <span class="reorder">
-  <Button variant="secondary" data-ctl="top" aria-label="Move {name} to the top" title="To the top" disabled={first || busy} onclick={() => onMove('top')}>
+  <Button variant="secondary" data-ctl="top" aria-label="Move {name} to the top" title="To the top" disabled={first} onclick={() => onMove('top')}>
     <Icon icon="mdi:arrow-collapse-up" width="20" />
   </Button>
-  <Button variant="secondary" data-ctl="up" aria-label="Move {name} up" title="Up" disabled={first || busy} onclick={() => onMove('up')}>
+  <Button variant="secondary" data-ctl="up" aria-label="Move {name} up" title="Up" disabled={first} onclick={() => onMove('up')}>
     <Icon icon="mdi:arrow-up" width="20" />
   </Button>
-  <Button variant="secondary" data-ctl="down" aria-label="Move {name} down" title="Down" disabled={last || busy} onclick={() => onMove('down')}>
+  <Button variant="secondary" data-ctl="down" aria-label="Move {name} down" title="Down" disabled={last} onclick={() => onMove('down')}>
     <Icon icon="mdi:arrow-down" width="20" />
   </Button>
-  <Button variant="secondary" data-ctl="bottom" aria-label="Move {name} to the bottom" title="To the bottom" disabled={last || busy} onclick={() => onMove('bottom')}>
+  <Button variant="secondary" data-ctl="bottom" aria-label="Move {name} to the bottom" title="To the bottom" disabled={last} onclick={() => onMove('bottom')}>
     <Icon icon="mdi:arrow-collapse-down" width="20" />
   </Button>
 </span>

@@ -23,7 +23,6 @@ vi.mock('$lib/stores/confirmModal', async () => ({
 
 import TileIconField from './TileIconField.svelte';
 import type { PageIconChoice } from '$lib/icons/iconPointer';
-import { GENERIC_ICON_PICTURE } from '$lib/utils/hopsPicture';
 import { narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 /** One of yours on the fake server: an upload in Uploads, its file at /pictures/1.png. */
@@ -49,21 +48,21 @@ async function typeIn(value: string) {
 
 describe('TileIconField: the icon dialog changes the field only on Save', () => {
 	it('Cancel keeps the old icon', async () => {
-		render(TileIconField, { props: { icon: 'mdi:home' } });
+		render(TileIconField, { props: { pointer: 'mdi:home' } });
 		const dlg = await typeIn('mdi:server');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:home');
 	});
 	it('the × keeps the old icon', async () => {
-		render(TileIconField, { props: { icon: 'mdi:home' } });
+		render(TileIconField, { props: { pointer: 'mdi:home' } });
 		const dlg = await typeIn('mdi:server');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Close' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:home');
 	});
 	it('Save takes the new icon', async () => {
-		render(TileIconField, { props: { icon: 'mdi:home' } });
+		render(TileIconField, { props: { pointer: 'mdi:home' } });
 		const dlg = await typeIn('mdi:server');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -72,54 +71,31 @@ describe('TileIconField: the icon dialog changes the field only on Save', () => 
 });
 
 describe('TileIconField: a deleted picture is never kept (R2)', () => {
-	// The field holds the picture as a detector's does (its address), or as a tile's does (its pointer).
-	const holdings = [
-		['its address', { iconUrl: '/pictures/1.png' }],
-		['its pointer', { holdsPointer: true, pointer: 'yours:1', entry: alpha.entry, pointerFor: 'this tile' }]
-	] as const;
 	for (const close of ['Cancel', 'Close', 'Escape'] as const) {
-		for (const [holding, props] of holdings) {
-			it(`the picture the field holds (by ${holding}), deleted in the picker, then ${close}: shown as missing with what to do, never the old picture`, async () => {
-				server.rows = [structuredClone(alpha)];
-				api.getPictureUsage.mockResolvedValue(pictureUsage({ 'yours:1': [{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] }));
-				api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha".', changed: 1 });
-				render(TileIconField, { props: { ...props } });
-				await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
-				const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
-				await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
-				await screen.findByRole('button', { name: 'Choose Alpha' });
-				await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
-				const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
-				server.rows = [];
-				await fireEvent.click(within(del).getByRole('button', { name: 'Delete anyway' }));
-				await screen.findByTestId('icon-deleted-notice');
-				await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
-				const edit = screen.getByRole('dialog', { name: 'Edit icon' });
-				if (close === 'Escape') await fireEvent.keyDown(edit, { key: 'Escape' });
-				else await fireEvent.click(within(edit).getAllByRole('button', { name: close })[0]);
-				await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
-				expect(screen.queryByTestId('icon-summary-image')).toBeNull();
-				expect(screen.getByTestId('icon-summary-text').textContent).toContain('Icon deleted');
-				expect(screen.getByTestId('icon-deleted-note').textContent).toBe('That icon ("Alpha") was deleted. Choose another, or No icon.');
-			});
-		}
+		it(`the picture the field holds, deleted in the picker, then ${close}: shown as missing with what to do, never the old picture`, async () => {
+			server.rows = [structuredClone(alpha)];
+			api.getPictureUsage.mockResolvedValue(pictureUsage({ 'yours:1': [{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] }));
+			api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha".', changed: 1 });
+			render(TileIconField, { props: { pointer: 'yours:1', entry: alpha.entry, pointerFor: 'this tile' } });
+			await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+			const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+			await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
+			await screen.findByRole('button', { name: 'Choose Alpha' });
+			await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
+			const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+			server.rows = [];
+			await fireEvent.click(within(del).getByRole('button', { name: 'Delete anyway' }));
+			await screen.findByTestId('icon-deleted-notice');
+			await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
+			const edit = screen.getByRole('dialog', { name: 'Edit icon' });
+			if (close === 'Escape') await fireEvent.keyDown(edit, { key: 'Escape' });
+			else await fireEvent.click(within(edit).getAllByRole('button', { name: close })[0]);
+			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
+			expect(screen.queryByTestId('icon-summary-image')).toBeNull();
+			expect(screen.getByTestId('icon-summary-text').textContent).toContain('Icon deleted');
+			expect(screen.getByTestId('icon-deleted-note').textContent).toBe('That icon ("Alpha") was deleted. Choose another, or No icon.');
+		});
 	}
-});
-
-// Task 195: an icon at another site's address (put in by hand: HOPS copies them in or removes them only
-// when older data arrives) is never shown, says so, and has no Retry (HOPS never tries again by itself).
-describe('TileIconField: an icon at another site', () => {
-	const WEB = 'https://cdn.example.invalid/logo.png';
-	it('shows HOPS\'s plain icon and says what to do, with no Retry', async () => {
-		render(TileIconField, { props: { iconUrl: WEB } });
-		expect(screen.getByTestId('icon-outside-note').textContent).toContain(
-			"This icon is a picture at a web address on another site, so it shows HOPS's plain icon and can't be saved. Click Edit icon and pick another, or copy the picture in with From address there."
-		);
-		expect(screen.getByTestId('icon-summary-image').getAttribute('src')).toBe(GENERIC_ICON_PICTURE);
-		expect(document.body.innerHTML).not.toContain('src="https://cdn.example.invalid');
-		expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-		expect(document.body.textContent).not.toContain('Not copied into HOPS yet');
-	});
 });
 
 // Phase 3.2b step 12 (controller ruling, 2026-12-01): a dashboard's tile, folder or tab holds ONE icon pointer. Rework
@@ -129,7 +105,7 @@ describe('TileIconField holding a dashboard pointer', () => {
 	for (const what of ['this tile', 'this folder', 'this tab']) {
 		it(`a new pick from your icons is used as its pointer for ${what}, with no refusal; Save keeps it`, async () => {
 			server.rows = [structuredClone(alpha)];
-			render(TileIconField, { props: { holdsPointer: true, pointer: 'mdi:home', pointerFor: what } });
+			render(TileIconField, { props: { pointer: 'mdi:home', pointerFor: what } });
 			await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
 			const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
 			await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
@@ -147,7 +123,7 @@ describe('TileIconField holding a dashboard pointer', () => {
 		});
 	}
 	it('a set icon is taken by its name, and the refusal goes once one is picked', async () => {
-		render(TileIconField, { props: { holdsPointer: true, pointer: undefined, pointerFor: 'this tile' } });
+		render(TileIconField, { props: { pointer: undefined, pointerFor: 'this tile' } });
 		const dlg = await typeIn('mdi:server');
 		expect(screen.queryByTestId('icon-pick-refusal')).toBeNull();
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
@@ -162,7 +138,7 @@ describe('TileIconField holding a dashboard pointer', () => {
 describe('TileIconField holding a pointer HOPS can\'t draw', () => {
 	for (const [what, emptyIsNoIcon] of [['this tile', false], ['this folder', true], ['this tab', true]] as const) {
 		it(`${what}: the plain icon, "Icon missing" and where to fix it; a no-pick Save keeps the pointer`, async () => {
-			render(TileIconField, { props: { holdsPointer: true, pointer: 'yours:404', pointerFor: what, emptyIsNoIcon } });
+			render(TileIconField, { props: { pointer: 'yours:404', pointerFor: what, emptyIsNoIcon } });
 			expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Icon missing');
 			expect(screen.getByTestId('icon-missing-note').textContent).toBe(
 				"HOPS doesn't have this icon any more, so its plain icon shows. Click Edit icon and pick another, or click No icon."
@@ -182,7 +158,7 @@ describe('TileIconField holding a pointer HOPS can\'t draw', () => {
 describe("TileIconField: a Discovery result's page icon", () => {
 	const held = { address: '/api/discovery/scan/results/5/page-icon', notShown: 'Not held.', notLoaded: 'Not loaded.' };
 	const notHeld = { notShown: 'Not held.', notLoaded: 'Not loaded.' };
-	const props = (pointer: string | undefined, page: PageIconChoice) => ({ holdsPointer: true, pointer, pointerFor: 'this tile', page });
+	const props = (pointer: string | undefined, page: PageIconChoice) => ({ pointer, pointerFor: 'this tile', page });
 
 	it("chosen and held: the held picture, named as the page's own, with nothing to choose it again", () => {
 		render(TileIconField, { props: props('page', held) });
@@ -264,7 +240,7 @@ describe("TileIconField: a Discovery result's page icon", () => {
 	});
 
 	it('a field with no page icon offers none, and "page" means nothing special there', () => {
-		render(TileIconField, { props: { holdsPointer: true, pointer: 'mdi:server', pointerFor: 'this tile' } });
+		render(TileIconField, { props: { pointer: 'mdi:server', pointerFor: 'this tile' } });
 		expect(screen.queryByRole('button', { name: "Use the page's own icon" })).toBeNull();
 	});
 });

@@ -120,7 +120,6 @@
     <div class="field">
       <span class="label-text">Icon</span>
       <TileIconField
-        holdsPointer
         bind:pointer
         bind:entry={pickedEntry}
         pointerFor={`this ${kind} category`}

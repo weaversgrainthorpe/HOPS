@@ -34,8 +34,6 @@
     places: Array<{ label: string; usage: UsagePlace }>;
     /** What the places show once it is gone (after "If you delete it: "). */
     afterText: string;
-    /** The verb, where it isn't a delete: "If you <verb> it", "<Verb> anyway". */
-    verb?: string;
     /** Said first, when it matters ("It has been put on a dashboard since this list was read."). */
     note?: string;
     /** A failed delete, shown in the dialog. */
@@ -53,7 +51,7 @@
     ondelete?: () => void;
   }
 
-  let { id, title, places, afterText, verb = 'delete', note = '', error = '', busy = false, zIndex, locate = true, refused = '', more = 0, moreWhat = 'place', oncancel, ondelete }: Props = $props();
+  let { id, title, places, afterText, note = '', error = '', busy = false, zIndex, locate = true, refused = '', more = 0, moreWhat = 'place', oncancel, ondelete }: Props = $props();
   let total = $derived(places.length + more);
   // Tiles are said as tiles; a mix (a tab, a folder, a Settings page) as places.
   let what = $derived(places.every((p) => p.usage.kind === 'tile') && (more === 0 || moreWhat === 'tile') ? 'tile' : 'place');
@@ -88,13 +86,13 @@
     <p>{#if note}{note}{' '}{/if}It is used by {total === 1 ? `this ${what}` : `these ${countWords(total, what)}`}:</p>
     <PlacesList label="Where it is used" places={shown} onlocate={oncancel} />
     {#if more > 0}<p>…and {countWords(more, `more ${moreWhat}`)}.</p>{/if}
-    {#if refused}<p>{refused}</p>{:else}<p>If you {verb} it: {afterText}</p>{/if}
+    {#if refused}<p>{refused}</p>{:else}<p>If you delete it: {afterText}</p>{/if}
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   </div>
   {#snippet footer()}
     <ActionButton action="cancel" onclick={oncancel} />
     {#if !refused && ondelete}
-      <ActionButton action="delete" label={`${verb[0].toUpperCase()}${verb.slice(1)} anyway`} {busy} onclick={ondelete} />
+      <ActionButton action="delete" label="Delete anyway" {busy} onclick={ondelete} />
     {/if}
   {/snippet}
 </Modal>

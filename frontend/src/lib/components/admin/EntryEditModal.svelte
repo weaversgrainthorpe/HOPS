@@ -1160,7 +1160,7 @@
            background. It holds the tile's icon pointer (a Discovery row's too, where "page" is the site's own icon). -->
       <div class="form-group full-width">
         <span class="label">Icon</span>
-        <TileIconField holdsPointer bind:pointer={editedEntry.icon} bind:entry={iconEntry} pointerFor={isNote ? 'this note' : 'this tile'}
+        <TileIconField bind:pointer={editedEntry.icon} bind:entry={iconEntry} pointerFor={isNote ? 'this note' : 'this tile'}
           bind:iconBgColor={editedEntry.iconBgColor}
           bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
           found={foundOffered ? foundIcon : undefined} page={forRow ? pageIcon : undefined}

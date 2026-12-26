@@ -34,9 +34,4 @@ describe('ReorderButtons', () => {
     expect(btn('to the bottom').disabled).toBe(true);
     expect(btn('up').disabled).toBe(false);
   });
-
-  it('every move is off while busy', () => {
-    render(ReorderButtons, { name: 'Home', first: false, last: false, busy: true, onMove: () => {} });
-    expect(screen.getAllByRole('button').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
-  });
 });

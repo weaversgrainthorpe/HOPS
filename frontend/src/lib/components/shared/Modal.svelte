@@ -47,11 +47,6 @@
      */
     initialFocus?: string;
     /**
-     * What Escape does, when it is not simply "close" (the icon picker closes an open form first).
-     * The close button and the backdrop still close the dialog.
-     */
-    onEscape?: () => void;
-    /**
      * Every keydown inside the dialog (header, body and footer), before Escape handling: e.g.
      * Ctrl+Enter saves wherever focus is. Call preventDefault() to stop the default handling.
      */
@@ -73,7 +68,6 @@
     footer,
     onBeforeClose,
     initialFocus,
-    onEscape,
     onKeydown
   }: Props = $props();
 
@@ -84,18 +78,13 @@
     onClose();
   }
 
-  function escape() {
-    if (onEscape) onEscape();
-    else tryClose();
-  }
-
   let contentEl = $state<HTMLElement>();
 
   // Escape is handled on the content element (the focused, innermost dialog closes; no key
   // leaves it — see dialogKeys). The window listener is the fallback for focus outside every
   // dialog, and only the topmost dialog acts on it.
   function handleWindowKeydown(e: KeyboardEvent) {
-    dialogWindowEscape(e, contentEl, escape);
+    dialogWindowEscape(e, contentEl, tryClose);
   }
 </script>
 
@@ -112,7 +101,7 @@
     bind:this={contentEl}
     class="modal-content {contentClass}"
     onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => { onKeydown?.(e); dialogContentKeydown(e, escape); }}
+    onkeydown={(e) => { onKeydown?.(e); dialogContentKeydown(e, tryClose); }}
     role="dialog"
     aria-modal="true"
     aria-labelledby="{id}-title"

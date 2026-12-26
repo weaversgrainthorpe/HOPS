@@ -529,11 +529,10 @@ describe('BackgroundLayer', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('opacity applies to the layer root only', async () => {
+  it('the background\'s opacity applies to the layer root only', async () => {
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']),
-      scope: 'box',
-      opacity: 0.4
+      background: { ...slideshow(['/pictures/a.jpg', '/pictures/b.jpg']), opacity: 0.4 },
+      scope: 'box'
     });
     await settle();
     img('/pictures/a.jpg').load();

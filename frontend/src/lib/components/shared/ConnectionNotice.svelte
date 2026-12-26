@@ -25,12 +25,10 @@
     onretry?: () => unknown;
     /** More buttons after Retry (Sign in). */
     actions?: Snippet;
-    class?: string;
   }
 
   let {
-    title, detail, tone = 'warning', bar = false, role = 'alert', icon = 'mdi:cloud-off-outline', onretry, actions,
-    class: className = ''
+    title, detail, tone = 'warning', bar = false, role = 'alert', icon = 'mdi:cloud-off-outline', onretry, actions
   }: Props = $props();
 
   let busy = $state(false);
@@ -46,7 +44,7 @@
 </script>
 
 <div
-  class="connection-notice tone-{tone} {className}"
+  class="connection-notice tone-{tone}"
   class:bar
   {role}
   aria-live={role === 'status' ? 'polite' : undefined}

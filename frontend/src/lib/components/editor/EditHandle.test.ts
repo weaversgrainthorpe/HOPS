@@ -67,13 +67,9 @@ describe('EditHandle (one editing flow)', () => {
     host.remove();
   });
 
-  it('without a label it is icon-only; with one ("Dashboard") the label is visible text', () => {
-    const { unmount } = render(EditHandle, { name: 'Box', onEdit: () => {} });
+  it('is icon-only', () => {
+    render(EditHandle, { name: 'Box', onEdit: () => {} });
     expect(screen.getByRole('button', { name: 'Edit Box' }).textContent?.trim()).toBe('');
-    unmount();
-    render(EditHandle, { name: 'this dashboard', label: 'Dashboard', onEdit: () => {} });
-    const btn = screen.getByRole('button', { name: 'Edit this dashboard' });
-    expect(btn.textContent?.trim()).toBe('Dashboard');
   });
 
   it('carries the shared class so hosts show it on hover / focus-within (always under hover:none)', () => {

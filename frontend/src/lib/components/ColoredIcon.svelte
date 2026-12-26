@@ -7,11 +7,10 @@
   interface Props {
     icon: string;
     width?: number | string;
-    height?: number | string;
     color?: string;
   }
 
-  let { icon: wanted, width = 24, height = width, color }: Props = $props();
+  let { icon: wanted, width = 24, color }: Props = $props();
 
   // A built-in icon HOPS couldn't send shows the plain icon, never a blank space; so does a name from
   // an icon set HOPS doesn't include (Task 166: never fetched; the icon dialog says why).
@@ -23,7 +22,7 @@
 </script>
 
 {#if finalColor}
-  <Icon {icon} {width} {height} style="color: {finalColor}" />
+  <Icon {icon} {width} height={width} style="color: {finalColor}" />
 {:else}
-  <Icon {icon} {width} {height} />
+  <Icon {icon} {width} height={width} />
 {/if}

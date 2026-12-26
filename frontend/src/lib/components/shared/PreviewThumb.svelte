@@ -17,7 +17,7 @@
    * hover card's action marks a tile (utils/hoverCard.ts HOVER_POPUP_ATTR).
    */
   import type { Snippet } from 'svelte';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { FOCUS_SCROLL_MS, HOVER_DELAY_MS, placeCard, visibleView } from '$lib/utils/hoverCard';
 
   interface Props {
@@ -33,11 +33,9 @@
     shape?: 'icon' | 'picture';
     /** A picture's width ÷ height, so the large one keeps its proportions. */
     aspect?: number | null;
-    /** Called each time the preview opens (e.g. to look up a file size). */
-    onopen?: () => void;
   }
 
-  let { name, source = '', picture, size = 32, largeSize = 160, shape = 'icon', aspect = null, onopen }: Props = $props();
+  let { name, source = '', picture, size = 32, largeSize = 160, shape = 'icon', aspect = null }: Props = $props();
 
   const popId = $props.id();
   let btn = $state<HTMLButtonElement | null>(null);
@@ -125,7 +123,6 @@
       pos = null;
       return;
     }
-    untrack(() => onopen?.());
     place();
     // Escape closes it wherever focus is: a preview opened by pointing has no focus of its own
     // (WCAG 1.4.13, content on hover is dismissible).

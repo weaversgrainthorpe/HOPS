@@ -30,8 +30,6 @@
     tabRect?: InsetRect | null;
     /** Nested with a tabRect: where its body starts (its front panel never starts below it). */
     nestedFrontMaxPx?: number;
-    /** The background's mode: a minimised tile and a preview are still. */
-    mode?: 'animated' | 'still';
     /** A given size (the dialog's previews); on a canvas the shape is measured instead. */
     widthPx?: number;
     heightPx?: number;
@@ -46,9 +44,11 @@
      */
     edge?: boolean;
   }
-  let { look, variant, dashboardId, tabRect = null, nestedFrontMaxPx, mode = variant === 'minimised' ? 'still' : 'animated', widthPx, heightPx, onSize, miniTab = null, edge = false }: Props = $props();
+  let { look, variant, dashboardId, tabRect = null, nestedFrontMaxPx, widthPx, heightPx, onSize, miniTab = null, edge = false }: Props = $props();
 
   const uid = $props.id();
+  /** The background's mode: a minimised tile's is still. */
+  const mode = $derived(variant === 'minimised' ? 'still' : 'animated');
   let w = $state(0);
   let h = $state(0);
   const measure = getContext<ShapeMeasure | undefined>(SHAPE_MEASURE_CONTEXT);
