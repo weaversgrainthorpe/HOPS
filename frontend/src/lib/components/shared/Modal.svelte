@@ -3,6 +3,7 @@
   import CloseButton from './CloseButton.svelte';
   import { focusTrap } from '$lib/utils/focusTrap';
   import { portal } from '$lib/utils/portal';
+  import { backdropClose } from '$lib/utils/backdropClose';
   import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
   import type { Snippet } from 'svelte';
 
@@ -93,12 +94,6 @@
   function handleWindowKeydown(e: KeyboardEvent) {
     dialogWindowEscape(e, contentEl, escape);
   }
-
-  function handleBackdropClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) {
-      tryClose();
-    }
-  }
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} />
@@ -106,8 +101,8 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
   use:portal
+  use:backdropClose={tryClose}
   class="modal-backdrop"
-  onclick={handleBackdropClick}
   style:--modal-z-index={zIndex}
 >
   <div

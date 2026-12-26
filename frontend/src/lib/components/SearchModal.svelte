@@ -13,6 +13,7 @@
   import OtherDashboardsStatus from './OtherDashboardsStatus.svelte';
   import { showOnDashboard } from '$lib/utils/showIt';
   import { portal } from '$lib/utils/portal';
+  import { backdropClose } from '$lib/utils/backdropClose';
   import { named } from '$lib/utils/untitled';
   import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
   import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
@@ -221,8 +222,8 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   use:portal
+  use:backdropClose={onClose}
   class="search-backdrop"
-  onclick={onClose}
   onkeydown={handleKeydown}
 >
   <div
