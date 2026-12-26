@@ -17,6 +17,16 @@ describe('HeaderSection', () => {
     expect(value()).toEqual({ left: 'none' });
   });
 
+  it('each switch has its On or Off word, which follows its box', async () => {
+    form();
+    const word = (name: string) => screen.getByRole('checkbox', { name }).closest('label')!.textContent!.trim();
+    expect(word('Show left section')).toBe('On');
+    expect(word('Show centre title')).toBe('On');
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Show centre title' }));
+    expect(word('Show centre title')).toBe('Off');
+    expect(word('Show left section')).toBe('On');
+  });
+
   it('a custom left text writes the left side as its own; emptied, the HOPS logo (absent)', async () => {
     const value = form();
     await fireEvent.input(screen.getByLabelText('Custom text (optional)'), { target: { value: ' Our flat ' } });

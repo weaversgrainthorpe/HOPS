@@ -55,6 +55,16 @@ beforeEach(() => {
 describe('ImportModal', () => {
   // The counts over 999 in the description are checked on importFileDescription without drawing 1,500 rows
   // (review 3.6c list r3, P13); here a few rows show that the dialog uses it and draws a row's count in the one style.
+  it('Auto-match icons says On or Off after its box, and follows it', async () => {
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    const tick = screen.getByRole('checkbox', { name: /^Auto-match icons/ }) as HTMLInputElement;
+    const word = () => tick.closest('label')!.textContent!.trim();
+    const [was, other] = tick.checked ? ['On', 'Off'] : ['Off', 'On'];
+    expect(word()).toBe(was);
+    await fireEvent.click(tick);
+    expect(word()).toBe(other);
+  });
+
   it('over 999 dashboards and clashes: every count in the description and the rows uses the one number style', async () => {
     const many = Array.from({ length: 1500 }, (_, i) => ({ clash: i < 1200 ? { id: `x${i}` } : null }));
     expect(importFileDescription(many)).toContain('1,500 dashboards in this file. 1,200 have the same name as a dashboard you already have.');

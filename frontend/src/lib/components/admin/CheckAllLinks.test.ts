@@ -66,6 +66,14 @@ describe('Check all links now', () => {
     expect(screen.getAllByRole('button', { name: 'Locate' })).toHaveLength(2);
   });
 
+  it('while HOPS starts the check, the button looks busy, not only off', async () => {
+    vi.mocked(api.startLinkCheck).mockReturnValue(new Promise(() => {}));
+    render(CheckAllLinks);
+    const start = screen.getByRole('button', { name: 'Check all links now' });
+    await fireEvent.click(start);
+    expect(start.getAttribute('aria-busy')).toBe('true');
+  });
+
   it('zero link tiles is said plainly', async () => {
     vi.mocked(api.startLinkCheck).mockResolvedValue(check({ total: 0, checked: 0 }));
     render(CheckAllLinks);

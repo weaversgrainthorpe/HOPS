@@ -104,6 +104,22 @@ describe('Add to HOPS and the address lookup', () => {
     expect(tile).not.toHaveProperty('iconUrl');
   });
 
+  it('while the tile is being added, Add looks busy, not only off', async () => {
+    vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Proxmox', nameSource: 'app' } as never);
+    let answer!: (v: unknown) => void;
+    vi.mocked(api.saveDashboard).mockImplementationOnce(() => new Promise((r) => (answer = r)) as never);
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Proxmox'));
+    const add = document.querySelector('button[type="submit"]') as HTMLButtonElement;
+    add.click();
+    await waitFor(() => expect(add.getAttribute('aria-busy')).toBe('true'));
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled(), { timeout: 4000 });
+    answer({ revision: 4, layout: whole() });
+    await screen.findByText(/^Added "Proxmox" to /);
+  });
+
   it('says so in words when the address could not be looked up, and still adds the tile', async () => {
     vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: false, error: 'the name could not be found' });
     vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: whole() } as never);
