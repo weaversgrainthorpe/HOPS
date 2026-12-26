@@ -67,7 +67,7 @@ func SettingLabel(key string) string {
 }
 
 // PageSettingLabels is the label of every setting that has a row on Settings › Global settings (a
-// setting with a column, or one of the two lists), by key. Syslog's old On/Off has none: its label is
+// setting with a column, or one of the three lists), by key. Syslog's old On/Off has none: its label is
 // kept above only for the upgrade's listing.
 func PageSettingLabels() map[string]string {
 	out := map[string]string{}

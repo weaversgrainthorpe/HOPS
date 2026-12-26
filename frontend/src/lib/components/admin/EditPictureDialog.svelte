@@ -3,8 +3,8 @@
   import { errorReason } from '$lib/utils/errors';
   /**
    * THE "Edit picture" dialog: rename an icon or a background picture and change its category.
-   * Edit icon (IconManageDialogs: Settings › Icons and the icon picker) and Edit background
-   * (Settings › Backgrounds) are this one dialog, so both check, save and fail the same way:
+   * Edit icon (Settings › Icons and the icon picker) and Edit background (Settings › Backgrounds and the
+   * background picker) are this one dialog (PictureList opens it), so both check, save and fail the same way:
    *   - the picture large (the caller's `preview` snippet) with a facts line under it;
    *   - Name and Category, checked as the server checks them (`nameProblem`);
    *   - nothing changed: it closes without saving;

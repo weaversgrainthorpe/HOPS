@@ -16,7 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
-// addressKey orders machines as today's lists do (discovery's sortKeyForIP): an IPv4 address by its number,
+// addressKey orders machines as the lists do: an IPv4 address by its number,
 // so 192.168.1.2 comes before 192.168.1.10; anything else after them (review 1, finding 11).
 func addressKey(host string) uint64 {
 	if ip := net.ParseIP(host).To4(); ip != nil {

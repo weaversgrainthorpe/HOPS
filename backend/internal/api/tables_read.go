@@ -274,7 +274,7 @@ func readIndexAndOne(ctx context.Context, r *Router, pick func([]store.IndexEntr
 	return store.ReadIndexAndOne(ctx, db, pick)
 }
 
-// tablesReadStart is what every read starts with (as loadPublicView): the answer varies by session, an
+// tablesReadStart is what every read starts with: the answer varies by session, an
 // admin's is private, and a failed start-up stops it.
 func (r *Router) tablesReadStart(w http.ResponseWriter, req *http.Request) (signedIn, ok bool) {
 	w.Header().Add("Vary", "Cookie")
@@ -343,7 +343,7 @@ func (r *Router) tablesView(index []store.IndexEntry, trees []*store.Tree, signe
 	h := sha256.New()
 	for i, e := range visible {
 		if !signedIn {
-			e.Position = i // a viewer never sees how many Admin only dashboards sit between (renumberVisibleOrder)
+			e.Position = i // a viewer never sees how many Admin only dashboards sit between
 		}
 		display := r.wireDisplay(e.Settings)
 		fp, _ := json.Marshal([]any{e.ID, e.Path, e.Name, e.Position, e.Revision, display}) // plain values: can't fail

@@ -2252,7 +2252,7 @@
   }
   /* Its bar is first, so it always shows (its close and page arrows reachable). Only in a page too short
      for even its padding (deep nesting in a tiny box) does its body run past the block: clipped at its
-     edge, never over its parent's items; its items there are drawn smaller and named (inPlace.pagedBlock). */
+     edge, never over its parent's items; its items there are drawn smaller and named (inPlace.pagedFolder). */
   .inplace-body {
     position: relative;
     padding: 0.5rem;

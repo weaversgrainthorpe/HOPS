@@ -656,7 +656,7 @@ func ownBackground(c Change) bool {
 // changeIt is the "To change it" step for a value of the thing.
 func changeIt(c Change) string { return "To change it: " + editWords(c.Place) }
 
-// noLongerShown: the thing looks as it did.
+// looksTheSame: the thing looks as it did.
 func looksTheSame(c Change) string {
 	return upperFirst(thingAlone(c.Place)) + " looks exactly as before"
 }

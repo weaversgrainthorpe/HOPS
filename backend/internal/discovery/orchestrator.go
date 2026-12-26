@@ -1057,12 +1057,10 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	// per-host concurrency stays modest so a /24 doesn't multiply
 	// up into thousands of in-flight sockets.
 	//
-	// A TCP-open port is recorded regardless of HTTP outcome. Binary-
-	// protocol services (Postgres, SSH, …) live on tcpOnlyPorts and
-	// skip the HTTP fetch entirely; on every other port HTTP failure
-	// still records the open port so detectors that match on port
-	// alone can run (the HTTPResponses map just won't have an entry
-	// for that port).
+	// A TCP-open port is recorded regardless of HTTP outcome. HTTP
+	// failure still records the open port so detectors that match on
+	// port alone can run (the HTTPResponses map just won't have an
+	// entry for that port).
 	type portHit struct {
 		port   int
 		snap   *HTTPSnapshot

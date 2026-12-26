@@ -27,7 +27,7 @@ import (
 // (dropUnusedPictureSets).
 
 // BackupChangeMaxChars is the most characters a backup's before_change holds (tables.go): the change's words name at
-// most a few things, each shortened (api's backupChangeName), so a label never reaches it unless a file was altered.
+// most a few things, each shortened (api's quoteChangeName), so a label never reaches it unless a file was altered.
 const BackupChangeMaxChars = 300
 
 // usableBackupChange: s fits before_change (BackupChangeMaxChars at most, no control characters), as HOPS writes it.

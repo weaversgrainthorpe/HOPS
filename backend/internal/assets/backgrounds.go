@@ -2,8 +2,7 @@ package assets
 
 // The built-in backgrounds (written once, here; R28). The browser's copy,
 // frontend/src/lib/generated/backgrounds.ts, is generated from these lists (backend/cmd/twinsgen),
-// and the server's background categories start from BuiltInBackgroundCategories
-// (api.defaultCategories).
+// and the server's background categories start from BuiltInBackgroundCategories.
 //
 // An entry's id never changes (and a saved place keeps the picture's address), but its name and
 // category may: each name says what its picture shows (Task 58), and no two names are the same,
@@ -138,7 +137,7 @@ var BuiltInBackgrounds = []BuiltInBackground{
 }
 
 // BuiltInBackgroundCategories are the built-in categories every built-in background is in, in the
-// order the lists show them. (Uploads, where an upload goes, is the server's own: api.defaultCategories.)
+// order the lists show them. (Uploads, where an upload goes, is the server's own.)
 var BuiltInBackgroundCategories = []BuiltInBackgroundCategory{
 	{ID: "network", Name: "Network", Icon: "mdi:network"},
 	{ID: "servers", Name: "Servers", Icon: "mdi:server"},

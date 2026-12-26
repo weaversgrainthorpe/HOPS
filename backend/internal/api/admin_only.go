@@ -14,10 +14,10 @@ import (
 // about its tiles (status, script runs and their computers). To such a caller it is exactly as if
 // it did not exist: every answer is the one an unknown id gets.
 //
-// visibleDoc is THE one filter. Every public read of the dashboards goes through it:
+// visibleEntries is THE one filter. Every public read of the dashboards goes through it:
 //
-//	GET /api/config (and ?dashboard=)    publicDoc
-//	GET /api/config/dashboard/{id}       publicDoc (loadPublicView)
+//	GET /api/config (and ?dashboard=)    handleGetConfigFromTables
+//	GET /api/config/dashboard/{id}       handleConfigDashboardFromTables
 //
 // Status badges and script runs read the tables, which decide (an Admin only dashboard there is unknown to a viewer):
 //

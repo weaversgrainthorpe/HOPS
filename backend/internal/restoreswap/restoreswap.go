@@ -336,7 +336,7 @@ var removeFile = os.Remove
 var lstatFile = os.Lstat
 
 // ClearLeftoverJournal removes a journal left by a completed restore (state
-// "applied", nothing moved aside, nothing staged). RestoreBackup calls it
+// "applied", nothing moved aside, nothing staged). Staging a restore calls it
 // before staging; a journal it can't remove refuses the new restore.
 func ClearLeftoverJournal(dbPath string) error {
 	raw, err := os.ReadFile(dbPath + restoreJournalSuffix) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input

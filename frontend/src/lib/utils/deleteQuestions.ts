@@ -1,6 +1,6 @@
 /**
  * The words of the delete questions shared by icons, background pictures and helper computers
- * (IconManageDialogs, BackgroundDeleteDialogs, InUseDeleteDialog, Settings › HOPS helpers' Remove from
+ * (PictureList, InUseDeleteDialog, Settings › HOPS helpers' Remove from
  * HOPS), so all say the same thing.
  */
 

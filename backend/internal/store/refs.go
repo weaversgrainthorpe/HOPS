@@ -117,7 +117,7 @@ func sweepThin(ctx context.Context, q querier, table string, ids ...int64) error
 // resolvePicture is the row id in table (icons or backgrounds) for pointer ref; ok is false for a
 // row of yours that isn't there (a "yours:<id>" naming a built-in's thin row isn't yours either). A
 // built-in's thin row is added if it has none (decision 2). Whether the built-in is one this HOPS has
-// is the caller's check (CheckDashboard, or knownPictureRef).
+// is the caller's check (CheckDashboard).
 func resolvePicture(ctx context.Context, q querier, now int64, table, ref string) (int64, bool, error) {
 	var id int64
 	if mine, ok := parseYours(ref); ok {

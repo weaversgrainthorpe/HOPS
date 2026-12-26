@@ -90,7 +90,7 @@ type CheckResult struct {
 	// DamagedReason is the damage in plain words, for the health record (store.RecordDatabaseDamage; never sent: the page
 	// says "HOPS's database is damaged" in its own words, round 29).
 	DamagedReason string `json:"-"`
-	// Count is every problem found; Findings the first maxKeptFindings.
+	// Count is every problem found; Findings the first of them (store's maxCheckFindings).
 	Count    int            `json:"count"`
 	Findings []CheckFinding `json:"findings"`
 	// Unchecked names each part that couldn't run, with why, in plain words.

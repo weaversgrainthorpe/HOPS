@@ -9,7 +9,7 @@ import (
 )
 
 // Other names for HOPS (Task 5.A5c, owner 2026-12-20: "yes - add the known names list"): HOPS answers only a
-// visit whose name it knows (api.hostGuard), and this list holds the names the admin adds. Each entry is a host
+// visit whose name it knows (api.HostCheck), and this list holds the names the admin adds. Each entry is a host
 // name on its own (hops.example.lan), or *. and a domain for every name in it (*.example.lan). It is kept one row
 // each, lower-cased and without a final dot, as a browser sends it; CheckList checks each one with HostNameEntry.
 

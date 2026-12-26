@@ -225,7 +225,7 @@ func decodeWireDashboard(raw json.RawMessage, id string) (*store.Dashboard, *api
 	return &d, nil
 }
 
-// tablesDashboardChecks are the save's checks that are the API's, as today's (prepareDashboardWrite): the
+// tablesDashboardChecks are the save's checks that are the API's: the
 // address (said as path_taken when another dashboard has it), and the bounds on names and descriptions (a
 // description stored before the bound, on prev or on also, is kept while unchanged: an Undo puts back tiles from
 // the other dashboard). The address is stored in its one form.
@@ -514,7 +514,7 @@ func (r *Router) deleteDashboardInTables(w http.ResponseWriter, req *http.Reques
 	r.deleteInTables(w, req, []store.IDRevision{{ID: id, Revision: int64(rev)}}, "", dashboardGoneText)
 }
 
-// deleteDashboardsInTables is POST /api/dashboards/delete: several at once, all or none (as handleDeleteDashboards).
+// deleteDashboardsInTables is POST /api/dashboards/delete: several at once, all or none.
 func (r *Router) deleteDashboardsInTables(w http.ResponseWriter, req *http.Request) {
 	var body deleteDashboardsRequest
 	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {

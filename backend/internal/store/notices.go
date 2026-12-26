@@ -129,7 +129,7 @@ const DamagedCopyKeysStillWork = "still holds keys that work, which would let an
 // noticeKinds is every kind this HOPS raises. Phase 1.6 names the kinds the backups, the restore, the
 // database check and the picture passes raise; phase 3.6c the restore's outcome and start-up's records.
 var noticeKinds = map[string]NoticeKind{
-	// Subject: the cause (restoreCauses); AboutAt: when the backup was made (0: not known).
+	// Subject: the cause (restoreCauseWords); AboutAt: when the backup was made (0: not known).
 	"restore-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		which := "a backup"
 		if n.BackupWhen != "" {

@@ -23,7 +23,7 @@ import (
 // Their ports and their nine rule lists are rows (today eleven JSON columns).
 //
 // Wired since phase 3.7b (b12): Settings › Discovery › Detectors and every scan read and write detectors here; the
-// old user_detectors table is read only when old data is upgraded (oldtables). Checking a detector's patterns and signatures (discovery's ValidateDetector) stays the caller's job; this file keeps
+// old user_detectors table is read only when old data is upgraded (oldtables). Checking a detector's patterns and signatures stays the caller's job; this file keeps
 // what the database holds right.
 //
 // Keep rule: yours are capped at maxDetectorsOfYours; changed built-ins are bounded by HOPS's own list; a

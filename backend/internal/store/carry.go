@@ -109,13 +109,13 @@ var carryClears = []string{"sessions", "server_secrets", "tile_status"}
 // applies it finds is the database check's (phase 3.6d), never a stored notice.
 var restoreReplaces = []string{"pictures-missing"}
 
-// restoreRefused is a carry that couldn't go on: the staged file is the problem (cause, one of restoreCauses);
+// restoreRefused is a carry that couldn't go on: the staged file is the problem (cause, one restoreCauseWords knows);
 // nothing was changed.
 func restoreRefused(cause, detail string) *Refused {
 	return &Refused{What: restoreCauseText(cause), Cause: cause, Technical: detail}
 }
 
-// carryFailed: the carry failed for a cause that isn't the staged file's (RestoreFailedWords says what to do).
+// carryFailed: the carry failed for a cause that isn't the staged file's.
 const carryFailed = "HOPS couldn't carry today's backups and settings into the restored data"
 
 // Carry carries today's facts into the staged file (see above). It never writes to livePath. picturesDir is
@@ -503,8 +503,8 @@ func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
 }
 
 // writeHealth: the health record was the replaced database's, so the restored one starts with none — never
-// fully checked, not known to be damaged (review 1, ruling 2, as today: database/attic_versions.go "review M5";
-// review 2, R2-1: the full check too). Damage on record is kept as history in a notice. The restored database
+// fully checked, not known to be damaged (review 1, ruling 2; review 2, R2-1: the full check
+// too). Damage on record is kept as history in a notice. The restored database
 // is checked at the start (phase 3.6).
 func writeHealth(ctx context.Context, q querier, d groupData, now int64) error {
 	if _, err := q.ExecContext(ctx, `DELETE FROM db_health`); err != nil {

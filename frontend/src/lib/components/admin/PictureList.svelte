@@ -555,7 +555,7 @@
   // Every built-in icon the page doesn't carry comes from HOPS itself (hopsIcons.ts), whether or not this browser
   // has the internet (Task 171). The page's names are asked for once the page has been stable for a pause, in one
   // batch (nothing per keystroke); until then a loading mark shows, and one HOPS couldn't send shows "Preview
-  // unavailable", never a blank (as the built-in list did before the one list, PackagedIcons).
+  // unavailable", never a blank.
   let previewTick = $state(0);
   const iconPreviews = new SuggestionPreviewLoader({
     load: (names, done) =>

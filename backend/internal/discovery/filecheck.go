@@ -739,8 +739,8 @@ func effectivePort(a FileAddress, scheme string) int {
 	return 80
 }
 
-// fileNameOutcome is what one name's lookup gave (KeepHome's lookups, seen
-// through classifyLookup), so each ignored address can say why.
+// fileNameOutcome is what one name's lookup gave (KeepHome's lookups), so
+// each ignored address can say why.
 type fileNameOutcome int
 
 const (
@@ -1277,7 +1277,7 @@ feed:
 }
 
 // notChecked puts addresses the check didn't open in their group, with why:
-// it stopped first (FileNotChecked), or they are past the limit (FileSiteLimit).
+// it stopped first (FileNotChecked), or they are past the limit (FileAddressLimit).
 func (r *fileCheckRun) notChecked(addrs []FileAddress, why string) {
 	for _, a := range addrs {
 		r.mu.Lock()

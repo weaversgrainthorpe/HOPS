@@ -122,7 +122,7 @@ func (l *LiveSettings) TrustedProxies() []string {
 }
 
 // HostNames is Other names for HOPS in use (the caller's own copy): read from memory, never the database, so
-// the check of every visit (api.hostGuard) costs nothing.
+// the check of every visit (api.HostCheck) costs nothing.
 func (l *LiveSettings) HostNames() []string {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
@@ -143,7 +143,7 @@ func subscribable(key string) bool {
 }
 
 // Subscribe has fn called after every save that changed key's value in effect. A key that is neither
-// a setting with a column nor one of the two lists is a fault in HOPS's code: it panics.
+// a setting with a column nor one of the three lists is a fault in HOPS's code: it panics.
 func (l *LiveSettings) Subscribe(key string, fn func()) {
 	if !subscribable(key) {
 		panic("store: setting " + key + " can't be subscribed to: it has no column and isn't a list")

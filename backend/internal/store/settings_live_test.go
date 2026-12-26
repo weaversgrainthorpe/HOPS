@@ -8,7 +8,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// Phase 3.5: the live settings service: the one settings row and its two lists, held in memory, with
+// Phase 3.5: the live settings service: the one settings row and its three lists, held in memory, with
 // change notices, so every reader (background jobs included) sees a save without a restart.
 
 func openLive(t *testing.T) *LiveSettings {

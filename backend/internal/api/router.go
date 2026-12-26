@@ -990,8 +990,7 @@ func (r *Router) loggingMiddleware(next http.Handler) http.Handler {
 // cross-origin clients today — the SPA is served from the same origin as the
 // API — so preflight OPTIONS get a 403 and no Access-Control-* headers are
 // emitted. If cross-origin access is ever needed, this is the place to surface
-// it (likely as a new settings entry rather than re-introducing the dead
-// AllowedOrigins config field).
+// it (likely as a new settings entry).
 func (r *Router) corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Method == http.MethodOptions {

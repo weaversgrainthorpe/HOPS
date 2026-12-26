@@ -15,7 +15,7 @@ import (
 // changed. Uses lists where a picture or category is used, when that is why.
 type Refused struct {
 	What string // plain: what couldn't be done, why, and what to do
-	// Cause: for a restore's refusal, which of restoreCauses it is (the restore-failed notice keeps it, worded
+	// Cause: for a restore's refusal, which cause it is, by its key (restoreCauseWords) (the restore-failed notice keeps it, worded
 	// when shown); "" for any other refusal.
 	Cause     string
 	Technical string

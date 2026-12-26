@@ -1,8 +1,8 @@
 <script lang="ts">
   import { errorReason } from '$lib/utils/errors';
   /**
-   * THE "delete a category" flow, shared by Settings › Icons, the icon picker (through
-   * IconManageDialogs) and Settings › Backgrounds:
+   * THE "delete a category" flow, shared by Settings › Icons and Settings › Backgrounds
+   * (PictureCategoryManager) and Settings › Discovery:
    *   - an empty category: the shared delete question (Delete "X"?), once;
    *   - one that holds icons or pictures: a dialog asking where they go ("Move icons and delete").
    *     They are never deleted with it, and never moved without being asked.

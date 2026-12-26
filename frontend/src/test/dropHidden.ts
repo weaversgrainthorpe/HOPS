@@ -28,7 +28,7 @@ function note(n: Obj, at: string, out: string[]) {
   if (n.shape !== 'sticky') gone('noteFold');
 }
 
-/** With no icon drawn, no icon background or icon opacity (a tab's or an item's look; the server's noIconDrawn, Task
+/** With no icon drawn, no icon background or icon opacity (a tab's or an item's look; the server's dropIconLook, Task
  *  5.A3c): a link or script tile draws none only with No icon, a tab and a note only with an icon chosen, a folder
  *  is left to its own rules. `kind` is 'tab' or the item's kind. */
 function iconLook(o: Obj, kind: unknown, at: string, out: string[]) {

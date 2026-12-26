@@ -730,7 +730,7 @@
       if (!link.url) delete link.url;
       editedEntry.link = $state.snapshot(link);
     }
-    // With no icon drawn there is no icon look (a tile with No icon, a note with none: the server's noIconDrawn,
+    // With no icon drawn there is no icon look (a tile with No icon, a note with none: the server's dropIconLook,
     // Task 5.A3c): its icon background and icon opacity are not saved (cleared, so the save removes them).
     if (isNote ? !hasIcon(editedEntry.icon) : editedEntry.icon === NO_ICON) {
       editedEntry.iconBgColor = undefined;

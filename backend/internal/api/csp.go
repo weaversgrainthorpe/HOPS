@@ -177,7 +177,7 @@ func imgSrcDirective(csp string) string {
 //
 // Referrer-Policy is same-origin: HOPS's own requests keep the referrer, but
 // nothing (dashboard names in the URL, the admin paths) leaks to the services
-// tiles link to, nor to the Iconify CDN. Permissions-Policy turns off the
+// tiles link to. Permissions-Policy turns off the
 // powerful features HOPS never uses, for HOPS and for anything it frames.
 func setSecurityHeaders(w http.ResponseWriter, csp string) {
 	w.Header().Set("Content-Security-Policy", csp)

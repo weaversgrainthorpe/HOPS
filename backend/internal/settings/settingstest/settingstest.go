@@ -1,6 +1,6 @@
 // Package settingstest is a settings.Reader for tests of the packages that can't use the real one
 // (store.LiveSettings: the store imports configdoc and discovery). It is as strict as the real one: a
-// key that isn't a setting with a value of its own (no such setting, one of the two lists, syslog's old
+// key that isn't a setting with a value of its own (no such setting, one of the three lists, syslog's old
 // On/Off), or one read as the wrong kind, panics; and only a setting with a value or a list can be
 // followed. Only test files import it.
 package settingstest

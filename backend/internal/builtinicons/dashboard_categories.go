@@ -12,7 +12,7 @@ import (
 
 // Task 154: which HOPS category each app icon (Dashboard Icons logo) HOPS puts in its library goes in.
 //
-// The rules, in order (presetCategory):
+// The rules, in order (appIconRules.Category):
 //  1. The Dashboard Icons project's own category, through dashboardToHOPS, where it maps clearly.
 //  2. Otherwise HOPS's own guess from the name (keywordGuess), only when a name or keyword matched.
 //  3. Otherwise the built-in "Other apps" category.
@@ -179,7 +179,7 @@ func newAppIconRules(data map[string][]string, cats map[string]categoryRow) appI
 	return r
 }
 
-// Category is presetCategory for these categories: ok is false only when no rule places the icon and
+// Category is the category an app icon goes in by these rules: ok is false only when no rule places the icon and
 // Other apps can't be used.
 func (r appIconRules) Category(file string) (string, bool) {
 	// HOPS's own hand-picked app names (specificApps, or a keyword that is the whole name) are the

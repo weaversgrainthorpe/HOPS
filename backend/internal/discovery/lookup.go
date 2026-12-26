@@ -75,7 +75,7 @@ type LookupResult struct {
 	// App is the recognised app's name (NameSource "app").
 	App string `json:"app,omitempty"`
 	// Icon is an Iconify name, IconURL a packaged dashboard icon; at most one
-	// is set, routed like a promoted discovery result (resultToTile).
+	// is set.
 	Icon    string `json:"icon,omitempty"`
 	IconURL string `json:"iconUrl,omitempty"`
 	// IconSource says where the icon came from: IconFromApp (a recognised
@@ -643,7 +643,7 @@ type lookupIcon struct {
 	found FoundIcon
 	// failed: an icon request failed (iconFetchFailed); unusable: the icon the
 	// page declares answered but can't be used (not an image, or too big to
-	// keep whole). Both as a scan's pageIconRead says them.
+	// keep whole).
 	failed, unusable bool
 }
 

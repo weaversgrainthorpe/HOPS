@@ -74,7 +74,7 @@ function storeOf(dashboardId: string): Writable<OpenMap> {
 
 /**
  * The page each folder open in place shows when it is bigger than a whole page of its parent and pages
- * its own items (inPlace.pagedBlock; batch D): per open folder id, its page (> 0 only). Viewing state,
+ * its own items (inPlace.pagedFolder; batch D): per open folder id, its page (> 0 only). Viewing state,
  * like the box's page, but never written to storage: it is forgotten when the folder closes (and on
  * reload, which closes it), so reopening shows its first page.
  */

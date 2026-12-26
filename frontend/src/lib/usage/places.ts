@@ -38,7 +38,7 @@ export interface UsagePlace {
 	dashboardName?: string;
 	/**
 	 * A dashboard, tab or folder on Settings › Backgrounds: Locate, and Edit… for its background, saved
-	 * straight to the dashboard with the reports' revision-checked save (PlaceBackgroundActions).
+	 * straight to the dashboard with the reports' revision-checked save (PlaceBackgroundEditor).
 	 */
 	background?: BackgroundPlaceRef;
 }

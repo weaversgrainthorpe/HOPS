@@ -764,7 +764,7 @@ p.muted {
    Stopped motion ends at once. A transition is none, not near zero: every element's transition-property is all
    by default, so a near-zero one made every style change a transition (Task 107). An animation keeps 0.01 ms so it
    still reaches its end state (fill-mode forwards); a spinner shows a still icon. Components declare their motion
-   plainly and never test for reduced motion themselves (motionGuard in textLookGuard.test.ts). */
+   plainly and never test for reduced motion themselves (textLookGuard.test.ts checks it). */
 :root[data-motion="off"] *,
 :root[data-motion="off"] *::before,
 :root[data-motion="off"] *::after {

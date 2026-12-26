@@ -176,7 +176,7 @@ var Definitions = []Definition{
 			"the real visitor's address and whether they used https. Without it, HOPS treats every visitor as the proxy itself. " +
 			"Leave empty if you open HOPS directly.",
 	},
-	// Task 5.A5c (owner, 2026-12-20): HOPS answers only to names it knows (api.hostGuard). A list, read live: a
+	// Task 5.A5c (owner, 2026-12-20): HOPS answers only to names it knows (api.HostCheck). A list, read live: a
 	// name added works at once, and one removed is turned away at once.
 	{
 		Key: KeyServerOtherNames, Type: "host_list", Default: "", // a list: none
@@ -243,7 +243,7 @@ var Definitions = []Definition{
 	// 1 MB. A stored value outside the bounds is never used quietly: the
 	// store says so (store.Settings.Unusable). Pictures inside an
 	// import or an uploaded backup are limited by the background and icon
-	// ceilings (Max), not by these settings (api.archivedPictureLimit).
+	// ceilings (Max), not by these settings.
 	{
 		Key: KeyUploadMaxBytesImport, Type: "bytes", Default: strconv.Itoa(50 * MB),
 		Description: "Files bigger than this are refused when you import dashboards (Settings › Dashboards › Import) or check a " +

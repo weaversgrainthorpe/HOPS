@@ -1,8 +1,8 @@
 <script lang="ts">
   import { errorReason } from '$lib/utils/errors';
   /**
-   * THE "delete something that is in use" question, shared by icons (IconManageDialogs), background
-   * pictures (BackgroundDeleteDialogs) and helper computers (Settings › HOPS helpers' Remove from HOPS,
+   * THE "delete something that is in use" question, shared by icons and background
+   * pictures (PictureList) and helper computers (Settings › HOPS helpers' Remove from HOPS,
    * refused: see below), so all ask it the same way:
    *   - every place that uses it, each with Locate where it can be shown;
    *   - "If you delete it: …", what those places show afterwards;

@@ -175,7 +175,7 @@ func convertAny(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool)
 type ConvertRefusal struct {
 	Problems []Problem
 	// HOPSFault: HOPS's own conversion failed its own check, which no data makes happen: HOPS's fault, never the
-	// file's or the data's (Plain and ImportPlain say so, ask for a report and point to Settings › Logs).
+	// file's or the data's (Plain and convertImportRefused say so, ask for a report and point to Settings › Logs).
 	HOPSFault bool
 	// from: the release whose data HOPS couldn't convert ("HOPS 2", "HOPS 3.0 or 3.1"; couldntConvert), so an import
 	// says it of the file, and the start-up of your data; "" for a refusal of a value of the data.
@@ -1004,7 +1004,7 @@ func (c *converter) nameFits(x *rd, name string) {
 }
 
 // stops is a tab's or folder's status-check switch: false stops the checks here (decision 7). A value
-// of the wrong type stopped them too (configdoc's SourceInvalid), so it still does, and is listed.
+// of the wrong type stopped them too, so it still does, and is listed.
 func (c *converter) stops(x *rd) bool {
 	switch v := x.take("statusChecksEnabled"); v {
 	case nil, true:

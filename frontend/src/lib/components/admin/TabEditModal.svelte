@@ -129,7 +129,7 @@
     for (const e of stagedBackground?.entries ?? []) addPictureEntry('backgrounds', e);
     // The icon picked for it likewise (never at the pick).
     if (iconEntry && iconEntry.ref === icon) addPictureEntry('icons', iconEntry);
-    // A tab draws an icon only with one chosen, so with none it keeps no icon look (the server's noIconDrawn, Task
+    // A tab draws an icon only with one chosen, so with none it keeps no icon look (the server's dropIconLook, Task
     // 5.A3c): its icon background and icon opacity are not saved.
     const drawn = hasIcon(icon);
     onSave(name.trim(), icon || undefined, drawn ? iconBgColor : undefined, color, opacity, bg, sc, textColor === 'auto' ? undefined : textColor,
