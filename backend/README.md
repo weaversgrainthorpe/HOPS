@@ -64,8 +64,8 @@ The tables are written once, in Go, in `internal/store` (`tables.go`, with `disc
 - each fact is in one place, in normalised tables with typed columns and checks, and no JSON in any column;
 - dashboards, tabs, folders and tiles are rows of their own; each picture file is kept once, named by its
   fingerprint, and the icons and backgrounds point at it;
-- the settings are one row, one column for each setting (empty means its default), and the two lists
-  (trusted proxies, syslog certificates) are rows of their own tables;
+- the settings are one row, one column for each setting (empty means its default), and the three lists
+  (trusted proxies, Other names for HOPS, syslog certificates) are rows of their own tables;
 - the admin, the sessions, the backups, the notices, the upgrade's list, Discovery's scans and the paired
   computers have tables of their own.
 

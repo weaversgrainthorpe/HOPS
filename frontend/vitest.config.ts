@@ -22,11 +22,6 @@ export default defineConfig({
 		environment: 'jsdom',
 		globals: true,
 		setupFiles: ['./src/test/setup.ts'],
-		include: ['src/**/*.{test,spec}.{js,ts}'],
-		coverage: {
-			reporter: ['text', 'html'],
-			include: ['src/lib/**/*.{ts,svelte}'],
-			exclude: ['src/lib/**/*.test.ts', 'src/test/**']
-		}
+		include: ['src/**/*.{test,spec}.{js,ts}']
 	}
 });

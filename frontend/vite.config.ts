@@ -64,15 +64,11 @@ export default defineConfig({
 				target: 'http://localhost:8080',
 				changeOrigin: true
 			},
-			'/backgrounds': {
+			'/pictures/': {
 				target: 'http://localhost:8080',
 				changeOrigin: true
 			},
 			'/presets': {
-				target: 'http://localhost:8080',
-				changeOrigin: true
-			},
-			'/icons': {
 				target: 'http://localhost:8080',
 				changeOrigin: true
 			}
