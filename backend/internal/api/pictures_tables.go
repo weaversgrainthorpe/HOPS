@@ -122,8 +122,15 @@ func (r *Router) addPicture(w http.ResponseWriter, req *http.Request, k pictureR
 		pictureError(w, err, "add the "+k.what)
 		return
 	}
+	warning := backupWarning(req)
+	if added.Reused {
+		// Already one of yours, which keeps its name and category: nothing changed, so the backup made for it goes, and
+		// one that couldn't be made is nothing to say.
+		markNothingChanged(req)
+		warning = ""
+	}
 	writeJSON(w, store.PictureAdded{Entry: added.Entry(), Reused: added.Reused, Notice: added.Notice, SameName: added.SameName,
-		Warning: backupWarning(req)})
+		Warning: warning})
 }
 
 // uploadName is an upload's name: the one typed, as it is (the door holds it to the one name rule and refuses it
@@ -290,11 +297,22 @@ func (r *Router) picturesFromAddress(k pictureRoutes, preview func(http.Response
 			return
 		}
 		if body.DataURL == "" {
+			markNothingChanged(req) // one addressPreviewOnly couldn't tell (an over-long body): the backup made for it goes
 			preview(w, req, body.URL)
 			return
 		}
 		r.picturesAddDataURL(w, req, k, store.AddedByAddress, body)
 	}
+}
+
+// addressPreviewOnly: the request is From address's Preview (no picture in its body, as picturesFromAddress reads it),
+// which changes nothing, so HOPS takes no backup before it (withBackupBefore).
+func addressPreviewOnly(req *http.Request) bool {
+	if req.Method != http.MethodPost || (req.URL.Path != "/api/icons/from-address" && req.URL.Path != "/api/backgrounds/from-address") {
+		return false
+	}
+	var body pictureDataBody
+	return peekJSON(req, &body) && body.DataURL == ""
 }
 
 // ---- Edit… and Delete ----------------------------------------------------------------------------------------

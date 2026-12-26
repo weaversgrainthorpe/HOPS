@@ -69,7 +69,7 @@ func backupWarning(req *http.Request) string {
 // change that went ahead runs the clean-up; a refused one (400 and up) deletes the backup made for it, so a
 // refused change leaves no backup and deletes no older one (as before the rework).
 func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx context.Context, status int)) {
-	if !tablesChange(req.Method, req.URL.Path) || importPreviewOnly(req) {
+	if !tablesChange(req.Method, req.URL.Path) || importPreviewOnly(req) || addressPreviewOnly(req) {
 		return req, nil
 	}
 	warning := ""
@@ -114,7 +114,7 @@ func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx co
 
 type nothingChangedKey struct{}
 
-// markNothingChanged: the change went ahead but changed nothing (an import with every dashboard skipped), so the
+// markNothingChanged: the change went ahead but changed nothing (an import with every dashboard skipped, a preview), so the
 // backup made before it goes, as a refused change's does (withBackupBefore).
 func markNothingChanged(req *http.Request) {
 	if p, _ := req.Context().Value(nothingChangedKey{}).(*bool); p != nil {

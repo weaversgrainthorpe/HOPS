@@ -121,7 +121,7 @@ func discoveryCategories(method, path string) bool {
 
 // tablesChange: the request changes the data in the tables, so HOPS backs it up first. The edit lease (a
 // memory-only mark) is open in the preview but changes no data. An import changes the dashboards (its preview,
-// importPreviewOnly, changes nothing: withBackupBefore leaves it out).
+// importPreviewOnly, changes nothing, nor does From address's, addressPreviewOnly: withBackupBefore leaves both out).
 func tablesChange(method, path string) bool {
 	if strings.HasSuffix(path, "/edit-lease") {
 		return false

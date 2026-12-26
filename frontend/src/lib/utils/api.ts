@@ -1385,9 +1385,12 @@ export async function addFoundIcon(dataUrl: string, name: string): Promise<Pictu
   return r;
 }
 
-/** POST …/from-address with a picture already fetched by Preview: kept as one of yours (From an address). */
+/**
+ * POST …/from-address with a picture already fetched by Preview: kept as one of yours (From an address). The name goes
+ * first: HOPS names the backup before the change by it, and reads only the start of so long a request for that.
+ */
 export async function addPictureFromAddress(kind: PictureKind, dataUrl: string, name: string): Promise<PictureAdded> {
-  return sayPictureWarning((await fetchAPI(`${PICTURES[kind].list}/from-address`, { method: 'POST', body: JSON.stringify({ dataUrl, name }) })) as PictureAdded);
+  return sayPictureWarning((await fetchAPI(`${PICTURES[kind].list}/from-address`, { method: 'POST', body: JSON.stringify({ name, dataUrl }) })) as PictureAdded);
 }
 
 /** PUT /api/icons/{ref} or /api/backgrounds/{ref}: Edit… (the name and category; a built-in's "" is HOPS's own). */

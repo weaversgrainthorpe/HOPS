@@ -134,11 +134,10 @@ func (r *Router) pictureChange(req *http.Request, table, what, root string) stri
 	case "/found":
 		return "adding a site's own icon to your icons"
 	case "/from-address":
-		var body struct {
-			URL string `json:"url"`
-		}
-		if peekJSON(req, &body) && cleanChangeName(body.URL) != "" {
-			return "adding the " + what + " at " + trunc(cleanChangeName(body.URL), backupChangeNameChars)
+		// The name typed, never the address (a password or key can be in one). Its Preview takes no backup
+		// (addressPreviewOnly).
+		if n := cleanChangeName(peekName(req)); n != "" {
+			return "adding the " + what + " " + quoteChangeName(n) + " from an address"
 		}
 		return "adding " + aOrAn(what) + " from an address"
 	}
@@ -154,7 +153,7 @@ func (r *Router) pictureChange(req *http.Request, table, what, root string) stri
 	case sub == "picture" && table == "icons":
 		return "replacing the picture of " + name
 	case sub == "picture": // a background is never a "picture" in its words (owner 2026-11-21)
-		return "replacing the file of " + name
+		return "replacing " + name
 	case req.Method == http.MethodDelete:
 		return "deleting " + name
 	}
@@ -296,16 +295,47 @@ func aOrAn(what string) string {
 // (whatever was read, then the rest, with the same errors: an over-long body still meets the change's own limit).
 // false: the body is longer than backupChangeBodyPeek, or not the JSON v expects.
 func peekJSON(req *http.Request, v any) bool {
+	buf, whole := peekBody(req)
+	return whole && json.Unmarshal(buf, v) == nil
+}
+
+// peekBody is the first backupChangeBodyPeek of req's body (whole: all of it), put back for the change itself.
+func peekBody(req *http.Request) (buf []byte, whole bool) {
 	if req.Body == nil {
-		return false
+		return nil, false
 	}
 	buf, err := io.ReadAll(io.LimitReader(req.Body, backupChangeBodyPeek+1))
 	req.Body = struct {
 		io.Reader
 		io.Closer
 	}{io.MultiReader(bytes.NewReader(buf), req.Body), req.Body}
-	if err != nil || len(buf) > backupChangeBodyPeek {
-		return false
+	return buf, err == nil && len(buf) <= backupChangeBodyPeek
+}
+
+// peekName is the "name" of req's JSON body, read from its first backupChangeBodyPeek: the page sends it before the
+// picture, which is far longer. "" when it isn't there.
+func peekName(req *http.Request) string {
+	buf, _ := peekBody(req)
+	dec := json.NewDecoder(bytes.NewReader(buf))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return ""
 	}
-	return json.Unmarshal(buf, v) == nil
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return ""
+		}
+		if key == "name" {
+			var name string
+			if dec.Decode(&name) != nil {
+				return ""
+			}
+			return name
+		}
+		var skipped json.RawMessage
+		if dec.Decode(&skipped) != nil {
+			return ""
+		}
+	}
+	return ""
 }

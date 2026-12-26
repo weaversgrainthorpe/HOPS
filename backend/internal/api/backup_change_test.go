@@ -2,8 +2,12 @@ package api
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"io"
+	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -85,7 +89,9 @@ func TestEveryChangeHasItsBackupLabel(t *testing.T) {
 		{"POST", "/api/config/import", nil, "importing a file"},
 		{"POST", "/api/icons/upload", nil, "uploading icons"},
 		{"POST", "/api/icons/found", nil, "adding a site's own icon to your icons"},
-		{"POST", "/api/icons/from-address", map[string]any{"url": "http://192.0.2.7/logo.png"}, "adding the icon at http://192.0.2.7/logo.png"},
+		{"POST", "/api/icons/from-address", map[string]any{"name": "router", "dataUrl": "data:image/png;base64,AA=="}, `adding the icon "router" from an address`},
+		{"POST", "/api/icons/from-address", map[string]any{"dataUrl": "data:image/png;base64,AA=="}, "adding an icon from an address"},
+		{"POST", "/api/icons/from-address", map[string]any{"url": "http://192.0.2.7/logo.png?token=SECRET123"}, "adding an icon from an address"},
 		{"PUT", "/api/icons/" + icon, map[string]any{"name": "switch"}, `changing the icon "router"`},
 		{"DELETE", "/api/icons/" + icon, nil, `deleting the icon "router"`},
 		{"PUT", "/api/icons/replace-picture/" + icon, nil, `replacing the picture of the icon "router"`},
@@ -94,9 +100,9 @@ func TestEveryChangeHasItsBackupLabel(t *testing.T) {
 		{"PUT", "/api/icon-categories/" + catRef, map[string]any{"name": "Net"}, `changing the icon category "Network"`},
 		{"DELETE", "/api/icon-categories/" + catRef, nil, `deleting the icon category "Network"`},
 		{"POST", "/api/backgrounds", nil, "uploading backgrounds"},
-		{"POST", "/api/backgrounds/from-address", map[string]any{"url": "http://192.0.2.7/sky.jpg"}, "adding the background at http://192.0.2.7/sky.jpg"},
+		{"POST", "/api/backgrounds/from-address", map[string]any{"name": "Sky", "dataUrl": "data:image/png;base64,AA=="}, `adding the background "Sky" from an address`},
 		{"DELETE", "/api/backgrounds/yours:999", nil, "deleting a background"},
-		{"PUT", "/api/backgrounds/replace-picture/yours:999", nil, "replacing the file of a background"},
+		{"PUT", "/api/backgrounds/replace-picture/yours:999", nil, "replacing a background"},
 		{"POST", "/api/backgrounds/categories", map[string]any{"name": "Skies"}, `adding the background category "Skies"`},
 		{"DELETE", "/api/backgrounds/categories/yours:999", nil, "deleting a background category"},
 		{"POST", "/api/discovery/scan/add", map[string]any{"target": map[string]any{"dashboardId": "d1"}, "ids": []int{1, 2}}, `adding 2 tiles from Discovery to "Home"`},
@@ -124,6 +130,123 @@ func TestEveryChangeHasItsBackupLabel(t *testing.T) {
 		req := httptest.NewRequest(c.method, c.path, body)
 		if got := r.backupChange(req); got != c.want {
 			t.Errorf("%s %s: the label is %q, want %q", c.method, c.path, got, c.want)
+		}
+	}
+}
+
+// From address's Preview changes nothing, so it makes no backup at all; its Add makes one, named with the name typed
+// (also when the picture is far longer than the label reads) and never with an address or what is in it (Task 6.1,
+// R5-1).
+func TestFromAddressPreviewMakesNoBackup(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	noise := image.NewRGBA(image.Rect(0, 0, 200, 200))
+	rand.New(rand.NewSource(1)).Read(noise.Pix)
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, noise); err != nil {
+		t.Fatal(err)
+	}
+	if pic.Len() < backupChangeBodyPeek {
+		t.Fatalf("the picture is %d bytes: too short to prove a long body", pic.Len())
+	}
+	srv := pictureSite(t, pic.Bytes())
+	made := func() []string {
+		rows, err := db.Query(`SELECT coalesce(before_change, '') FROM backups WHERE reason = 'before-save' ORDER BY id`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	for _, c := range []struct{ route, name, label string }{
+		{"/api/icons/from-address", "router", `adding the icon "router" from an address`},
+		{"/api/backgrounds/from-address", "Sky", `adding the background "Sky" from an address`},
+	} {
+		before := len(made())
+		b, _ := json.Marshal(map[string]any{"url": srv.URL + "/logo.png?token=SECRET123"})
+		req := httptest.NewRequest(http.MethodPost, c.route, bytes.NewReader(b))
+		if _, done := r.withBackupBefore(req); done != nil {
+			t.Errorf("%s: its Preview has a backup made before it", c.route)
+			done(req.Context(), http.StatusBadRequest)
+		}
+		code, prev := send(t, h, http.MethodPost, c.route, map[string]any{"url": srv.URL + "/logo.png?token=SECRET123"}, session, csrf)
+		if code != http.StatusOK {
+			t.Fatalf("%s preview: %d %v", c.route, code, prev)
+		}
+		if got := made(); len(got) != before {
+			t.Errorf("%s: a Preview left a backup: %q", c.route, got[before:])
+		}
+		// The page's own order: the name, then the picture.
+		data, _ := json.Marshal(prev["dataUrl"])
+		if code, saved := send(t, h, http.MethodPost, c.route, json.RawMessage(`{"name":"`+c.name+`","dataUrl":`+string(data)+`}`), session, csrf); code != http.StatusOK {
+			t.Fatalf("%s add: %d %v", c.route, code, saved)
+		}
+		got := made()
+		if len(got) != before+1 || got[len(got)-1] != c.label {
+			t.Errorf("%s: the Add's backup is %q, want one more, %q", c.route, got[before:], c.label)
+		}
+	}
+}
+
+// Adding a picture that is already one of yours changes nothing (its entry keeps its name and category), so it keeps
+// no backup, by any of the ways to add one, and says nothing about one (Task 6.1, R5-1).
+func TestAddingAPictureAlreadyThereKeepsNoBackup(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	data := pngBytes(t)
+	entries := func() string {
+		var out string
+		if err := db.QueryRow(`SELECT group_concat(t, ' ') FROM (
+SELECT id || ':' || name || ':' || category_id || ':' || added_by || ':' || added_at AS t FROM icons WHERE picture_sha256 IS NOT NULL
+UNION ALL SELECT id || ':' || name || ':' || category_id || ':' || added_by || ':' || added_at FROM backgrounds WHERE picture_sha256 IS NOT NULL)`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	backups := func() int { return tableCount(t, db, `SELECT count(*) FROM backups WHERE reason = 'before-save'`) }
+	if code, b := uploadTo(t, h, "/api/icons/upload", "router.png", "image/png", data, map[string]string{"name": "router"}, session, csrf); code != http.StatusOK {
+		t.Fatalf("upload: %d %v", code, b)
+	}
+	if code, b := uploadTo(t, h, "/api/backgrounds", "sky.png", "image/png", data, map[string]string{"name": "Sky"}, session, csrf); code != http.StatusOK {
+		t.Fatalf("upload: %d %v", code, b)
+	}
+	made, had := backups(), entries()
+	if made == 0 {
+		t.Fatal("the first adds made no backup, so this test proves nothing")
+	}
+	address := map[string]any{"name": "Other", "dataUrl": "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)}
+	for _, c := range []struct {
+		what string
+		add  func() (int, map[string]any)
+	}{
+		{"an icon uploaded again", func() (int, map[string]any) {
+			return uploadTo(t, h, "/api/icons/upload", "other.png", "image/png", data, map[string]string{"name": "Other"}, session, csrf)
+		}},
+		{"a background uploaded again", func() (int, map[string]any) {
+			return uploadTo(t, h, "/api/backgrounds", "other.png", "image/png", data, map[string]string{"name": "Other"}, session, csrf)
+		}},
+		{"a background from an address again", func() (int, map[string]any) {
+			return send(t, h, http.MethodPost, "/api/backgrounds/from-address", address, session, csrf)
+		}},
+	} {
+		code, b := c.add()
+		if code != http.StatusOK || b["reused"] != true {
+			t.Fatalf("%s: %d %v", c.what, code, b)
+		}
+		if n := backups(); n != made {
+			t.Errorf("%s: %d more backups, want none", c.what, n-made)
+			made = n
+		}
+		if now := entries(); now != had {
+			t.Errorf("%s changed your pictures: %s, had %s", c.what, now, had)
 		}
 	}
 }
