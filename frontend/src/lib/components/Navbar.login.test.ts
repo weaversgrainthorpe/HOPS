@@ -39,14 +39,15 @@ const signedOutDoc = vi.hoisted(() => () => ({
 
 import * as api from '$lib/utils/api';
 import { LoginError } from '$lib/utils/api';
-import { config, configError, showingKept } from '$lib/stores/config';
-import { isAuthenticated, mustChangePassword, clearMustChangePassword, authUnknown } from '$lib/stores/auth';
+import { config, configError, configLoading, showingKept } from '$lib/stores/config';
+import { isAuthenticated, mustChangePassword, clearMustChangePassword, authUnknown, authChecked } from '$lib/stores/auth';
 import { goto } from '$app/navigation';
 import { page } from '$app/stores';
 import type { Writable } from 'svelte/store';
 import { editMode, editEntry } from '$lib/stores/editMode';
 import { session, resetEditSessionForTests } from '$lib/stores/editSession';
 import { textSize } from '$lib/stores/textSize';
+import { toast } from '$lib/stores/toast';
 import Navbar from './Navbar.svelte';
 import type { Config } from '$lib/types';
 
@@ -60,6 +61,9 @@ function doc(): Config {
 		]
 	} as unknown as Config;
 }
+
+// The page's first sign-in check has answered, unless a test says it hasn't.
+beforeEach(() => authChecked.set(true));
 
 async function signInWith(pass: string) {
 	await fireEvent.input(screen.getByLabelText('Password'), { target: { value: pass } });
@@ -179,6 +183,93 @@ describe('Navbar pencil when logged out', () => {
 	});
 });
 
+// The page is up before HOPS has said who is signed in. A press then must not take a signed-in admin
+// for a visitor: it waits for that answer (and shows that it waits), then does what it says.
+describe('Navbar pencil pressed before the sign-in check has answered', () => {
+	beforeEach(() => {
+		config.set(null);
+		navigateTo('/d');
+		resetEditSessionForTests();
+		isAuthenticated.set(false);
+		mustChangePassword.set(false);
+		editMode.set(false);
+		config.set(doc());
+		authChecked.set(false);
+	});
+	const pencil = () => screen.getByRole('button', { name: 'Enter edit mode' });
+	const dialog = () => screen.queryByRole('dialog', { name: 'Sign in' });
+	const answer = (signedIn: boolean, mustChange = false) => {
+		isAuthenticated.set(signedIn);
+		mustChangePassword.set(mustChange);
+		authChecked.set(true);
+	};
+
+	it('a signed-in admin: no Sign in while it waits, the pencil says it is waiting, then editing starts', async () => {
+		render(Navbar, {});
+		expect(pencil().getAttribute('aria-busy')).toBe('false');
+		await fireEvent.click(pencil());
+		expect(dialog()).toBeNull();
+		expect(pencil().getAttribute('aria-busy')).toBe('true');
+		expect(pencil().getAttribute('aria-disabled')).toBe('true');
+		expect(pencil().getAttribute('title')).toBe('Checking sign-in…');
+		await fireEvent.click(pencil()); // a second press while it waits adds nothing
+		answer(true);
+		await waitFor(() => expect(get(editMode)).toBe(true));
+		expect(get(session)?.dashboardId).toBe('d');
+		expect(dialog()).toBeNull();
+	});
+
+	it('nobody signed in: Sign in opens once the answer is there, not before', async () => {
+		render(Navbar, {});
+		await fireEvent.click(pencil());
+		expect(dialog()).toBeNull();
+		answer(false);
+		await waitFor(() => expect(dialog()).toBeTruthy());
+		expect(pencil().getAttribute('aria-busy')).toBe('false');
+		expect(get(editMode)).toBe(false);
+	});
+
+	it('signed in, but the dashboards have not arrived yet: it waits for them, never "no dashboard here"', async () => {
+		config.set(null);
+		configLoading.set(true);
+		toast.clear();
+		render(Navbar, {});
+		answer(true);
+		await fireEvent.click(pencil());
+		expect(get(toast)).toEqual([]);
+		expect(pencil().getAttribute('aria-busy')).toBe('true');
+		expect(pencil().getAttribute('title')).toBe('Loading…');
+		config.set(doc());
+		configLoading.set(false);
+		await waitFor(() => expect(get(editMode)).toBe(true));
+		expect(get(toast)).toEqual([]);
+	});
+
+	it('the dashboards could not be loaded: it says so, never that there is no dashboard here', async () => {
+		config.set(null);
+		configLoading.set(true);
+		toast.clear();
+		render(Navbar, {});
+		answer(true);
+		await fireEvent.click(pencil());
+		configLoading.set(false);
+		await waitFor(() => expect(get(toast).map((t) => t.message)).toEqual(["Your dashboards couldn't be loaded, so editing can't start. This page says what to do."]));
+		expect(pencil().getAttribute('aria-busy')).toBe('false');
+		expect(get(editMode)).toBe(false);
+		toast.clear();
+	});
+
+	it('gone to another page meanwhile: the press no longer counts', async () => {
+		render(Navbar, {});
+		await fireEvent.click(pencil());
+		navigateTo('/e');
+		answer(false);
+		await waitFor(() => expect(pencil().getAttribute('aria-busy')).toBe('false'));
+		expect(dialog()).toBeNull();
+		expect(get(editMode)).toBe(false);
+	});
+});
+
 describe('Navbar after a sign-in that must change the password', () => {
 	afterEach(() => {
 		vi.mocked(api.getConfig).mockImplementation(async () => signedOutDoc() as unknown as Config);
@@ -210,6 +301,20 @@ describe('Navbar after a sign-in that must change the password', () => {
 		clearMustChangePassword();
 		await waitFor(() => expect(get(editMode)).toBe(true));
 		expect(get(session)?.dashboardId).toBe('d');
+	});
+
+	it('the pencil pressed before the sign-in check has answered: the same wait for the password, and no Sign in', async () => {
+		authChecked.set(false);
+		render(Navbar, {});
+		await fireEvent.click(screen.getByRole('button', { name: 'Enter edit mode' }));
+		isAuthenticated.set(true);
+		mustChangePassword.set(true);
+		authChecked.set(true);
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Enter edit mode' }).getAttribute('aria-busy')).toBe('false'));
+		expect(screen.queryByRole('dialog', { name: 'Sign in' })).toBeNull();
+		expect(get(editMode)).toBe(false);
+		clearMustChangePassword();
+		await waitFor(() => expect(get(editMode)).toBe(true));
 	});
 
 	it('a session that ends before the password is changed never starts editing', async () => {

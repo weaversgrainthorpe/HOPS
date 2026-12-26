@@ -216,6 +216,16 @@ function showFresh(): void {
 
 // Loading state
 export const configLoading = writable(true);
+/** Resolves once a first load of the dashboards has ended, well or not (at once when none runs). */
+export async function waitForFirstLoad(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const unsubscribe = configLoading.subscribe((loading) => {
+      if (loading) return;
+      setTimeout(() => unsubscribe(), 0); // never inside the subscribe call itself
+      resolve();
+    });
+  });
+}
 
 // Error state
 export const configError = writable<string | null>(null);

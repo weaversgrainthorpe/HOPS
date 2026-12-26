@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { dashboards, currentRoute, dashboardHref, signedOutButtonsHidden } from '$lib/stores/config';
+  import { config, configLoading, waitForFirstLoad, dashboards, currentRoute, dashboardHref, signedOutButtonsHidden } from '$lib/stores/config';
   import { visibleDashboards } from '$lib/stores/viewerVisible';
   import { page } from '$app/stores';
   import { tick, untrack } from 'svelte';
   import { visibleView } from '$lib/utils/hoverCard';
   import type { Header } from '$lib/generated/wire';
-  import { isAuthenticated, logout, sessionUnsettled, whenPasswordSettled } from '$lib/stores/auth';
+  import { isAuthenticated, authChecked, waitForAuthChecked, logout, sessionUnsettled, whenPasswordSettled } from '$lib/stores/auth';
   import { goto } from '$app/navigation';
   import { theme, toggleTheme } from '$lib/stores/theme';
   import { editMode, editEntry, toggleEditMode, enableEditMode } from '$lib/stores/editMode';
@@ -131,13 +131,30 @@
 
   // The pencil is on every dashboard page. Logged out, it signs in first, in
   // place (no trip to the admin page), then starts editing this dashboard.
-  function handlePencil() {
-    if ($editEntry?.busy) return;
-    if ($isAuthenticated) {
-      void toggleEditMode();
-      return;
+  // Pressed before the page knows enough, it waits, and shows that it does: for HOPS's answer to who is
+  // signed in (a signed-in admin is never asked to sign in), then for the dashboards' first load (never
+  // "no dashboard here" while they are on their way). Gone elsewhere meanwhile, the press no longer counts.
+  let pencilWait = $state<'' | 'Checking sign-in…' | 'Loading…'>('');
+  let pencilBusy = $derived(pencilWait !== '' || $editEntry?.busy === true);
+  async function handlePencil() {
+    if (pencilBusy) return;
+    const pressedOn = currentPath;
+    try {
+      if (!$isAuthenticated && !$authChecked) {
+        pencilWait = 'Checking sign-in…';
+        await waitForAuthChecked();
+      }
+      if ($isAuthenticated && !$config && $configLoading) {
+        pencilWait = 'Loading…';
+        await waitForFirstLoad();
+      }
+    } finally {
+      pencilWait = '';
     }
-    loginPath = currentPath;
+    if (currentPath !== pressedOn) return;
+    if (!$isAuthenticated) loginPath = currentPath;
+    else if ($editMode) void toggleEditMode();
+    else editOnceSettled(pressedOn);
   }
 
   // Editing starts once the user may act: a forced password change (its dialog can't be
@@ -146,12 +163,15 @@
   function handleLoginSuccess() {
     const signedInOn = loginPath;
     loginPath = null;
+    editOnceSettled(signedInOn);
+  }
+  function editOnceSettled(pressedOn: string | null) {
     cancelPendingEdit?.();
     cancelPendingEdit = whenPasswordSettled(() => {
       cancelPendingEdit = null;
       // Only the dashboard the pencil was pressed on: a forced password change may have
       // taken long enough for the user to go elsewhere.
-      if (currentPath === signedInOn) void enableEditMode();
+      if (currentPath === pressedOn) void enableEditMode();
     });
   }
   $effect(() => () => cancelPendingEdit?.());
@@ -824,12 +844,12 @@
           onclick={handlePencil}
           class="edit-toggle"
           class:active={$editMode}
-          aria-disabled={$editEntry?.busy === true}
-          aria-busy={$editEntry?.busy === true}
-          title={$editEntry?.busy ? "Loading the other dashboards…" : $editMode ? "Exit edit mode" : $isAuthenticated ? "Enter edit mode" : tooNarrow ? "Sign in" : "Sign in to edit this dashboard"}
+          aria-disabled={pencilBusy}
+          aria-busy={pencilBusy}
+          title={pencilWait || ($editEntry?.busy ? "Loading the other dashboards…" : $editMode ? "Exit edit mode" : $isAuthenticated ? "Enter edit mode" : tooNarrow ? "Sign in" : "Sign in to edit this dashboard")}
           aria-label={$editMode ? "Exit edit mode" : !$isAuthenticated && tooNarrow ? "Sign in" : "Enter edit mode"}
         >
-          {#if $editEntry?.busy}
+          {#if pencilBusy}
             <Icon icon="mdi:loading" width="32" height="32" class="spin" />
           {:else}
             <Icon icon={$editMode ? 'mdi:pencil-off' : 'mdi:pencil'} width="32" height="32" />

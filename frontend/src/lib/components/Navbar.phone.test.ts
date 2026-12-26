@@ -42,7 +42,7 @@ const signedOutDoc = vi.hoisted(() => () => ({
 
 import * as api from '$lib/utils/api';
 import { config } from '$lib/stores/config';
-import { isAuthenticated, mustChangePassword, authUnknown } from '$lib/stores/auth';
+import { isAuthenticated, mustChangePassword, authUnknown, authChecked } from '$lib/stores/auth';
 import { editMode } from '$lib/stores/editMode';
 import { resetEditSessionForTests } from '$lib/stores/editSession';
 import { textSize } from '$lib/stores/textSize';
@@ -110,6 +110,7 @@ beforeEach(() => {
 	resetEditSessionForTests();
 	isAuthenticated.set(false);
 	authUnknown.set(false);
+	authChecked.set(true); // the page's first sign-in check has answered
 	mustChangePassword.set(false);
 	editMode.set(false);
 	textSize.set('medium');

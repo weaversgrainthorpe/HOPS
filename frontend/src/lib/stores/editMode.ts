@@ -50,7 +50,11 @@ export async function enableEditMode(): Promise<boolean> {
   if (get(editTooNarrow)) return false;
   const id = routeDashboardId();
   if (!id) {
-    toast.error("There's no dashboard here to edit.");
+    toast.error(
+      get(config)
+        ? "There's no dashboard here to edit."
+        : "Your dashboards couldn't be loaded, so editing can't start. This page says what to do."
+    );
     return false;
   }
   if (get(editEntry)?.busy) return false;

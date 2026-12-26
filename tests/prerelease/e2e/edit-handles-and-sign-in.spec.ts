@@ -341,6 +341,56 @@ test.describe('editing changes in a real browser', () => {
     }
   });
 
+  test('signed in, the pencil pressed before HOPS has answered who is signed in: it waits, then edits, and never asks to sign in', async ({ page, context }) => {
+    const f = await importDash(page, context, [{ name: 'Main', children: (id) => [tile(id('a'), 'Alpha')] }]);
+    // The sign-in check is held back until the test lets it answer.
+    let letAnswer!: () => void;
+    const held = new Promise<void>((resolve) => { letAnswer = resolve; });
+    let asked = 0;
+    await page.route('**/api/auth/check', async (route) => {
+      asked++;
+      await held;
+      await route.continue();
+    });
+    await page.goto(f.path);
+    await expect(page.locator(`[data-node-id="${f.id('a')}"]`)).toBeVisible();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+
+    const pencil = page.getByRole('button', { name: 'Enter edit mode' });
+    await pencil.click();
+    await expect(pencil).toHaveAttribute('aria-busy', 'true');
+    await expect(pencil).toHaveAttribute('title', 'Checking sign-in…');
+    await expect(page.getByRole('dialog', { name: 'Sign in' })).toHaveCount(0);
+
+    letAnswer();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Sign in' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Exit edit mode' }).click();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toHaveCount(0);
+  });
+
+  test('signed in, the pencil pressed before the dashboards have arrived: it waits, then edits, with no error', async ({ page, context }) => {
+    const f = await importDash(page, context, [{ name: 'Main', children: (id) => [tile(id('a'), 'Alpha')] }]);
+    // Every read of the dashboards is held back until the test lets it answer.
+    let letAnswer!: () => void;
+    const held = new Promise<void>((resolve) => { letAnswer = resolve; });
+    await page.route(/\/api\/config(\?|$)/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(f.path);
+    const pencil = page.getByRole('button', { name: 'Enter edit mode' });
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible(); // the sign-in check has answered
+    await pencil.click();
+    await expect(pencil).toHaveAttribute('title', 'Loading…');
+    await expect(page.getByText("There's no dashboard here to edit.")).toHaveCount(0);
+
+    letAnswer();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+    await page.getByRole('button', { name: 'Exit edit mode' }).click();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toHaveCount(0);
+  });
+
   test('a parked draft is restored after signing back in through the pencil dialog', async ({ page, context, browser }) => {
     const f = await importDash(page, context, [{ name: 'Main', children: (id) => [tile(id('a'), 'Alpha')] }]);
     const { page: anon, ctx } = await loggedOutPage(browser);
