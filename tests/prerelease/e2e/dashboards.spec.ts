@@ -309,16 +309,11 @@ test('dashboard hierarchy + folder background colour renders after reload (the r
   await page.waitForLoadState('networkidle');
   await page.getByRole('tab', { name: `Switch to ${tabName} tab` }).click();
 
-  // The folder colour is applied via the --group-bg CSS variable. Read the inline custom
-  // property directly — if the colour cascade pipeline broke, this will be empty or fall back
-  // to the theme default.
+  // The colour the folder is drawn in: its front. If the colour never got there, it is the theme's.
   const folder = page.getByRole('group', { name: `${folderName} folder` });
   await expect(folder).toBeVisible();
-  const inlineBg = await folder.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--group-bg'));
-  expect(inlineBg).not.toBe('');
-  expect(inlineBg).not.toBe('var(--bg-secondary)');
-  // The picked Pink swatch is #ec4899.
-  expect(inlineBg.toLowerCase()).toBe('#ec4899');
+  // The picked Pink swatch (#ec4899), a little darker so its white name can be read (folderColours.ts).
+  await expect(folder.locator('.panel').last()).toHaveCSS('fill', 'rgb(205, 63, 133)');
 });
 
 test('the Dashboards list orders the dashboards like Tab order: moves are unsaved until Save, Discard undoes them, leaving asks, Save keeps the order', async ({ page, context }) => {

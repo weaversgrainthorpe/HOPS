@@ -33,6 +33,9 @@ test('a folder colour set back to None is gone after Save and reload', async ({ 
   await create.getByRole('button', { name: /Create/ }).click();
   const folder = page.getByRole('group', { name: 'Cerise folder' });
   await expect(folder).toBeVisible();
+  // The colour it is drawn in: its front, Pink a little darker so its white name can be read (folderColours.ts).
+  const front = folder.locator('.panel').last();
+  await expect(front).toHaveCSS('fill', 'rgb(205, 63, 133)');
   await saveDraft(page);
   expect(JSON.stringify(await savedDashboard(page, dashName))).toContain('"color":"#ec4899"');
 
@@ -46,8 +49,8 @@ test('a folder colour set back to None is gone after Save and reload', async ({ 
 
   expect(JSON.stringify(await savedDashboard(page, dashName))).not.toContain('#ec4899');
   await page.reload();
-  const bg = await page.getByRole('group', { name: 'Cerise folder' }).evaluate((el) => (el as HTMLElement).style.getPropertyValue('--group-bg'));
-  expect(bg.toLowerCase()).not.toBe('#ec4899');
+  await expect(front).toBeVisible();
+  await expect(front).not.toHaveCSS('fill', 'rgb(205, 63, 133)');
 });
 
 test("a tile's away address cleared in the dialog is gone after Save", async ({ page }) => {

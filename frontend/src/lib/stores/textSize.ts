@@ -37,7 +37,6 @@ function applyTextSize(size: TextSize) {
   const config = textSizeConfigs[size];
   const root = document.documentElement;
 
-  root.style.setProperty('--text-size-base', config.fontSize);
   root.style.setProperty('--text-size-scale', config.scale.toString());
   root.style.fontSize = config.fontSize;
 

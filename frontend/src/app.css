@@ -71,7 +71,6 @@
                     hits WCAG AA (≥ 4.5:1) on the dark theme. */
   --color-error: #ef4444;
   --color-error-text: #fecaca;
-  --color-error-dark: #dc2626;
   --color-warning: #f59e0b;
   --log-warn-text: #fbbf24; /* Settings › Logs amber / red lines (theme.ts logText, checked per preset) */
   --log-error-text: #f87171;
@@ -97,7 +96,6 @@
   /* Z-index layers */
   --z-navbar: 100;
   --z-dropdown: 200;
-  --z-context-menu: 300;
   --z-modal: 1000;
   /* The editor's floating toolbar: above the page and the navbar, below menus, dialogs and toasts. */
   --z-edit-toolbar: 890;
@@ -138,7 +136,6 @@
   --transition-normal: 0.2s ease;
 
   /* Text size - controlled by user preference */
-  --text-size-base: 16px;
   --text-size-scale: 1;
 
   /* Heading scale — admin pages all use .page-title (h1) and .section-title
@@ -1130,15 +1127,6 @@ details.list ul {
   background: color-mix(in srgb, var(--color-error) 15%, transparent);
   border: 1px solid var(--color-error);
   color: var(--color-error-text);
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-md);
-  font-size: var(--font-small);
-}
-
-.alert-success {
-  background: color-mix(in srgb, var(--color-success) 15%, transparent);
-  border: 1px solid var(--color-success);
-  color: var(--color-success-text);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-md);
   font-size: var(--font-small);

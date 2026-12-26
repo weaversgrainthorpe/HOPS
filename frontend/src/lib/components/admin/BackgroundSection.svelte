@@ -995,7 +995,6 @@
   :global(:root) {
     --bgsec-field-text: var(--text-primary);
     --bgsec-field-placeholder: var(--text-secondary); /* as in Edit folder: >= 4.5:1 */
-    --bgsec-error-text: var(--color-error-text);
   }
 
   /* The fields sit in a .bg-field wrapper (AmountField draws its own input). */

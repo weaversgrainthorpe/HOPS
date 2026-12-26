@@ -99,8 +99,8 @@ describe('textSize store', () => {
 		expect(localStorage.getItem('hops_text_size')).toBe('large');
 	});
 
-	it('updates --text-size-base CSS variable on document root', () => {
+	it('sets the page\'s font size, which every size in rem follows', () => {
 		textSize.set('xlarge');
-		expect(document.documentElement.style.getPropertyValue('--text-size-base')).toBe('20px');
+		expect(document.documentElement.style.fontSize).toBe('20px');
 	});
 });

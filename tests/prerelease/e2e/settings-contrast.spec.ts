@@ -32,7 +32,7 @@ function presetTokens(): Record<string, Record<string, Record<string, string>>> 
 }
 
 /** --… properties other stores set on <html> that are not theme colours (textSize.ts: the Text size setting). */
-const NOT_THEME_TOKENS = new Set(['--text-size-base', '--text-size-scale']);
+const NOT_THEME_TOKENS = new Set(['--text-size-scale']);
 
 /**
  * What the app itself painted on <html> (applyThemePreset) must be exactly what presetTokens() builds:

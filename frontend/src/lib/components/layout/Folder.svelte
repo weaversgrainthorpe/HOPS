@@ -1119,7 +1119,6 @@
         }
       : undefined}
     oncontextmenu={editing ? menu : undefined}
-    style:--group-bg={folder.color || 'var(--bg-secondary)'}
     style:--nest-cell={block ? `${parent.unitPx}px` : undefined}
     style:color={inTab ? undefined : inPlaceText}
   >
@@ -1435,7 +1434,6 @@
       : undefined}
     oncontextmenu={editing ? menu : undefined}
     use:dragSource={{ id: folder.id, enabled: editing, onMenu: pressed }}
-    style:--group-bg={folder.color || 'var(--bg-secondary)'}
     style:color={textColor}
   >
     <FolderShape look={shapeLook} variant="open" dashboardId={dashboard.id} tabRect={topTab} />
