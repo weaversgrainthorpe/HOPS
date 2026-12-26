@@ -743,6 +743,12 @@ and click **Restart HOPS** on that page. Only then does HOPS believe the proxy's
 sign-in limit, the logs, and marking its cookies `Secure` over HTTPS. Left
 empty (the default), HOPS ignores those headers, so nobody can fake them.
 
+For a proxy on the same machine, give it HOPS's address as `127.0.0.1`, as the
+examples below do, not `localhost`: with `localhost` the proxy may reach HOPS
+from `::1`, which `127.0.0.1/32` doesn't cover, and HOPS then doesn't believe
+its headers. For a proxy on another computer, or in a container of its own, put
+HOPS's own address in place of `127.0.0.1` in the examples.
+
 If the proxy runs on the same machine, you can also make HOPS answer only
 programs on that machine: open HOPS through the proxy, then choose **This
 computer only** in **Settings › Global settings › Server › Listen on** and click **Restart HOPS**. Point the proxy
@@ -776,8 +782,8 @@ name it shows large is your own name for HOPS, type your HOPS password and
 click **Add *name* and open HOPS**. HOPS adds that name, signs you in and
 opens. The page adds only the name you opened it by, and it uses the same
 sign-in, with the same limit on wrong passwords, as HOPS's own. A HOPS that
-has no password yet (just installed) can't add a name this way: open it by
-its address first and set a password.
+still has its first password (just installed) can't add a name this way:
+open it by its address first, sign in and choose a password of your own.
 
 **SSH script tiles.** The HOPS helper on each computer, and the run window
 in the browser, keep a connection open to HOPS and stream over it. HOPS
@@ -792,11 +798,21 @@ directly. See
 
 ```
 hops.example.lan {
-    reverse_proxy localhost:8080
+    tls internal
+    reverse_proxy 127.0.0.1:8080
 }
 ```
 
-Caddy obtains and renews certificates automatically.
+Which certificate Caddy uses depends on the name:
+
+- **A name only your home knows** (such as `hops.example.lan`): keep the
+  `tls internal` line. Caddy then makes the certificate itself. Each browser
+  warns that it doesn't trust the certificate until you tell the browser, or
+  the computer or phone it runs on, to trust Caddy's root certificate: the
+  file `pki/authorities/local/root.crt` in Caddy's data folder.
+- **A real internet name that leads to Caddy** (such as `hops.example.com`):
+  leave out the `tls internal` line. Caddy then gets a certificate that
+  browsers already trust, and renews it, by itself.
 
 ### nginx
 
@@ -804,9 +820,10 @@ Caddy obtains and renews certificates automatically.
 server {
     listen 80;
     server_name hops.example.lan;
+    client_max_body_size 0;
 
     location / {
-        proxy_pass http://localhost:8080;
+        proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -814,6 +831,10 @@ server {
     }
 }
 ```
+
+Keep the `client_max_body_size 0;` line: without it, nginx refuses anything
+over 1 MB, so larger backgrounds, backups and imports fail. HOPS has its own
+limits, in **Settings › Global settings › Uploads**.
 
 ### Traefik
 
