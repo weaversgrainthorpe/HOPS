@@ -293,7 +293,7 @@ func run() bool {
 	apiRouter.SetStatusHealth(statusChecker.Health)
 	apiRouter.SetSyslog(syslogSender)
 	apiRouter.SetLinkScanner(statusChecker)
-	// About HOPS: the latest release on GitHub (Settings › Global settings › Server can turn it off).
+	// About HOPS: the latest release on GitHub (asked only when the admin clicks Check now).
 	apiRouter.SetVersionCheckClient(updatecheck.DefaultClient())
 	defer apiRouter.Stop()
 

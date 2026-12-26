@@ -8,8 +8,7 @@ import (
 )
 
 // The dashboard model (design §4.1): one typed Go model, and the one JSON tree the browser gets and
-// sends is this model written out. Phase 1.3: nothing in HOPS calls it yet (phase 3.1 switches reading
-// over, 3.2 saving).
+// sends is this model written out. Every dashboard HOPS reads or saves goes through it.
 //
 // How the tree is written (the wire rules):
 //   - A value that may be empty in its table (NULL = the default, decision 5) is absent from the tree

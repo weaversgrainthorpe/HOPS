@@ -2,7 +2,7 @@
 // rule and index, built in Go from the Go lists below, so each list is written once and the
 // database refuses any value outside it.
 //
-// Phase 1.1: the schema exists and is tested, but nothing in HOPS calls this package yet.
+// Everything HOPS keeps is read and saved through this package.
 package store
 
 import "github.com/weaversgrainthorpe/HOPS/internal/configdoc"

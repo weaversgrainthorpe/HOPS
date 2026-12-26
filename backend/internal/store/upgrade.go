@@ -45,7 +45,7 @@ import (
 //     every path.
 //  8. A second start finds data_facts and does nothing.
 //
-// Unwired: nothing in HOPS calls it yet (phase 3.1 does, from cmd/hops).
+// HOPS runs it as it starts (cmd/hops, upgradeAtStart).
 
 // The forms Upgrade can find, besides the old ones (OldForm).
 const (
