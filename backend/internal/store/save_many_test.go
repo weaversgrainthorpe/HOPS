@@ -27,7 +27,9 @@ func moveAway(t *testing.T, a, b *Dashboard) (*Dashboard, *Dashboard) {
 // answer is both dashboards as stored.
 func TestSaveDashboardsMovesBetweenTwo(t *testing.T) {
 	db, a, b := two(t)
-	if _, err := db.Exec(`INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('a', 1, 'ok')`); err != nil {
+	// A whole result, its redirect's address too: the badge and Dead links name that address (Task 6.2, R3-3).
+	if _, err := db.Exec(`INSERT INTO tile_status (item_id, checked_at, response_ms, outcome, http_code, failing_since_at, sent_to)
+  VALUES ('a', 1, 20, 'timeout', NULL, 1, 'http://moved.example.lan')`); err != nil {
 		t.Fatal(err)
 	}
 	src, dst := moveAway(t, a, b)
@@ -51,7 +53,8 @@ func TestSaveDashboardsMovesBetweenTwo(t *testing.T) {
 		}
 	}
 	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM tile_status WHERE item_id = 'a' AND outcome = 'ok'`).Scan(&n); err != nil || n != 1 {
+	if err := db.QueryRow(`SELECT count(*) FROM tile_status WHERE item_id = 'a' AND checked_at = 1 AND response_ms = 20 AND
+  outcome = 'timeout' AND http_code IS NULL AND failing_since_at = 1 AND sent_to = 'http://moved.example.lan'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("the moved tile's status result: %d rows (%v), want it kept", n, err)
 	}
 	// Moved back (an Undo): the giving dashboard first, the same rows again.
@@ -62,7 +65,7 @@ func TestSaveDashboardsMovesBetweenTwo(t *testing.T) {
 	if back[0].Dashboard.Revision != 3 || back[1].Dashboard.Revision != 3 {
 		t.Fatalf("revisions after moving back: %d, %d", back[0].Dashboard.Revision, back[1].Dashboard.Revision)
 	}
-	if err := db.QueryRow(`SELECT count(*) FROM tile_status WHERE item_id = 'a'`).Scan(&n); err != nil || n != 1 {
+	if err := db.QueryRow(`SELECT count(*) FROM tile_status WHERE item_id = 'a' AND sent_to = 'http://moved.example.lan'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("the status result after moving back: %d rows (%v)", n, err)
 	}
 }
