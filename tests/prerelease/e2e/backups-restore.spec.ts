@@ -82,6 +82,7 @@ test.describe('restoring a backup, and a factory reset', () => {
 		const dlg = page.getByRole('dialog', { name: /^Restore the backup (from|you added on) / });
 		await dlg.getByLabel('New admin password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
 		await dlg.getByLabel('Confirm new admin password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
+		await page.evaluate(() => { (window as unknown as { beforeRestore?: boolean }).beforeRestore = true; });
 		await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
 	}
 
@@ -95,6 +96,10 @@ test.describe('restoring a backup, and a factory reset', () => {
 				return false;
 			}
 		}, { timeout: 30_000 }).toBe(true);
+		// The page that asked for the restore opens Settings › Backups afresh by itself once it sees HOPS back: wait for
+		// that, so the test's own next page never cuts across it.
+		await page.waitForFunction(() => !(window as unknown as { beforeRestore?: boolean }).beforeRestore);
+		await page.waitForLoadState();
 		const login = await page.request.post('/api/auth/login', { data: { password: ADMIN_TEST_PASSWORD } });
 		expect(login.ok(), await login.text()).toBe(true);
 		await expect.poll(async () => (await list()).startupPending, { timeout: 20_000 }).toBe(false);
