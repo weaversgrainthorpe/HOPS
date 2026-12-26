@@ -37,6 +37,11 @@ func (r *Router) startBackups() {
 	r.backups.SetKeep(func() store.BackupKeep {
 		return store.BackupKeep{Count: r.settings.Int(settings.KeyBackupCount), Unusable: settingUnusable(r.settings, settings.KeyBackupCount)}
 	})
+	// A restore keeps HOPS on the port and Listen on it uses now (owner, 2026-12-26).
+	r.backups.SetListensAt(func() store.ListenAt {
+		at := r.servingNow()
+		return store.ListenAt{Port: at.Port, Listen: at.Listen}
+	})
 	// Start-up held the clean-ups until the number could be read (cmd/hops): it can now. After an upgrade that
 	// moved 3.0/3.1's three backup settings to one number, the first automatic clean-up waits a day after it
 	// (Task 172), so the upgrade's list says what it will delete first; a new install's don't wait. A record that

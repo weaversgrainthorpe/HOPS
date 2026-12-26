@@ -264,6 +264,8 @@ c.close()
 			// The restart page says the older backup is converted first.
 			await expect(backupsDialog().getByTestId('restore-status')).toContainText(
 				'An older HOPS made this backup, so HOPS converts it first and fetches any pictures it used from other addresses: this can take a few minutes.');
+			// HOPS comes back on the port it was on, not the backup's (8080, as HOPS 3.1 was set up), which nothing else
+			// uses here unless the tests run on it (owner, 2026-12-26).
 			await backAndSignIn(before);
 
 			// The backup's dashboards are back; today's are gone.

@@ -173,12 +173,14 @@ type BackupService struct {
 	lastStem string
 	lastN    int
 
-	mu     sync.Mutex // the fields below
-	keep   func() BackupKeep
-	hooks  BackupHooks
-	facts  backupFacts
-	made   map[string]bool // the reasons a backup was made for since HOPS started
-	checks *DatabaseChecks // the database check on this database (Checks)
+	mu   sync.Mutex // the fields below
+	keep func() BackupKeep
+	// listensAt is where HOPS listens now, which a restore keeps (StageRestore); nil: as saved in today's settings.
+	listensAt func() ListenAt
+	hooks     BackupHooks
+	facts     backupFacts
+	made      map[string]bool // the reasons a backup was made for since HOPS started
+	checks    *DatabaseChecks // the database check on this database (Checks)
 
 	oldFacts factsMemo // what reading each old file told (OldFiles; its own lock)
 }
@@ -197,6 +199,14 @@ func NewBackupService(db *sql.DB, dataDir string, pictures *Pictures, keep func(
 
 // Dir is the backups folder.
 func (s *BackupService) Dir() string { return filepath.Join(s.dataDir, BackupsFolder) }
+
+// SetListensAt says where HOPS listens now: the running HOPS knows, which can differ from what is saved (a change
+// waiting for a restart, or a port it couldn't use).
+func (s *BackupService) SetListensAt(at func() ListenAt) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.listensAt = at
+}
 
 // SetHooks sets the test seams.
 func (s *BackupService) SetHooks(h BackupHooks) {

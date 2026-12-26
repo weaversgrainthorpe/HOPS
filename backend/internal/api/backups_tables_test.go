@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -484,6 +486,41 @@ func TestBackupsTablesRestoreRefusalsSayNothingWasRestoredOnce(t *testing.T) {
 		t.Fatalf("file gone: %d %q", code, msg)
 	}
 	once("file gone", msg)
+}
+
+// A restore keeps HOPS on the port and Listen on it is using (owner, 2026-12-26), not the backup's, and not a change
+// saved since that waits for a restart.
+func TestBackupsTablesRestoreKeepsWhereHOPSListens(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	ctx := context.Background()
+	save := func(port string) {
+		t.Helper()
+		if err := store.SetSetting(ctx, db, settings.KeyServerPort, port); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("9000")
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	save("9500")
+	r.SetServing(Serving{Port: 8123, Listen: settings.ListenLocal})
+	code, b := send(t, h, http.MethodPost, "/api/backups/"+made["name"].(string), map[string]any{"password": "a-new-password-1"}, session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("restore: %d %v", code, b)
+	}
+	select {
+	case <-r.ShutdownRequested():
+	case <-time.After(5 * time.Second):
+		t.Fatal("no restart was asked for")
+	}
+	staged, err := sql.Open("sqlite", "file:"+r.backups.PendingRestorePath()+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = staged.Close() }()
+	if port, listen, err := store.SavedListen(ctx, staged); err != nil || port != 8123 || listen != settings.ListenLocal {
+		t.Fatalf("the restored HOPS will listen at %d %s (%v), want 8123 local", port, listen, err)
+	}
 }
 
 func TestBackupsTablesRestoreIsStagedAndCanBeCancelled(t *testing.T) {

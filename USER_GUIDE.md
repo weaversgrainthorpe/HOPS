@@ -3826,14 +3826,19 @@ pointer over it.
   browser that opens HOPS meanwhile sees **HOPS is updating**, which reloads
   by itself until HOPS is ready. A restore signs everyone out: once HOPS is
   back, the page asks you to sign in (with the new password), then opens
-  **Settings › Backups** again with the restored backups. If HOPS doesn't
+  **Settings › Backups** again with the restored backups. HOPS stays at the
+  address it has now: **Port HOPS answers on** and **Listen on** (**Settings ›
+  Global settings › Server**) don't change, whatever the backup held. If the
+  page doesn't see HOPS come back and can't reach it, it says so: wait a
+  minute, then reload the page. If HOPS doesn't
   restart within a minute, the page says "HOPS didn't restart, so the restore
   is still waiting." and shows the waiting restore under **Restart HOPS**
   near the top of the page, with **Restart HOPS** (which restarts HOPS and finishes the restore; it
   isn't offered while a dashboard is being edited, and changes made since you
   clicked Restore aren't included) and **Cancel the restore**. Under them,
   **Other ways to restart HOPS** lists the commands for your install.
-  Everything you made goes back to the backup's: dashboards, settings, and
+  Everything you made goes back to the backup's: dashboards, settings (but
+  not the port and **Listen on**, above), and
   the icons and backgrounds the backup holds, with their categories. Icons
   and backgrounds you added after that backup was made stay on **Settings ›
   Icons** and **Settings › Backgrounds**, in their categories (where the

@@ -15,6 +15,12 @@ func ListenOf(s *Settings) (port int, listen string) {
 	return s.Int(settings.KeyServerPort), s.mustGet(settings.KeyServerListen).Value
 }
 
+// ListenAt is where HOPS listens: the port, and the Listen on choice (settings.ListenAll or settings.ListenLocal).
+type ListenAt struct {
+	Port   int
+	Listen string
+}
+
 // SavedListen is where HOPS will listen when it starts on the data in db, read without changing anything: from
 // today's settings row, or from an older release's settings as the upgrade will carry them (carrySetting), so the
 // "HOPS is updating" and "can't start safely" pages answer where HOPS itself then will (controller, 2026-12-06). A

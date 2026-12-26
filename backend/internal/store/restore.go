@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-
 	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +19,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
@@ -28,9 +29,10 @@ import (
 //  1. Stage (StageRestore): the backup's file is unpacked beside the database as hops.db.restore-pending.tmp,
 //     checked (a HOPS backup in a form this HOPS reads, not damaged, not from a newer HOPS), scrubbed, and given
 //     the new admin password (R17: a backup never holds one; the new form's admin row, with today's admin name;
-//     an older form's users row, so its conversion keeps it and never makes "admin"/"admin", C5). Then the pinned
-//     safety backup "before a restore" of today's data; if it can't be made, nothing is restored. Then the stage
-//     is renamed into place. The backup's file was unpacked first, so the safety backup's clean-up can never
+//     an older form's users row, so its conversion keeps it and never makes "admin"/"admin", C5) and the port and
+//     Listen on HOPS uses now (owner, 2026-12-26: HOPS stays where it is listening; the "HOPS is updating" page
+//     reads them from the staged file too). Then the pinned safety backup "before a restore" of today's data; if it
+//     can't be made, nothing is restored. Then the stage is renamed into place. The backup's file was unpacked first, so the safety backup's clean-up can never
 //     delete the backup being restored.
 //  2. Apply (ApplyRestore, at the next start): an older form is converted in the staged file by the upgrade's
 //     own converter (ConvertRestored); today's facts are carried into it (Carry); then today's journal swap
@@ -218,7 +220,7 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	if err := nameOldPictures(ctx, s.db, b, tmp, form, restoreStageFailed); err != nil {
 		return nil, err
 	}
-	if err := s.giveStagePassword(ctx, tmp, form, adminHash); err != nil {
+	if err := s.giveStageTodays(ctx, tmp, form, adminHash); err != nil {
 		return nil, err
 	}
 	out := &Staged{Backup: *b}
@@ -342,12 +344,13 @@ func (s *BackupService) checkStage(ctx context.Context, b *Backup, path string) 
 	return form, err
 }
 
-// giveStagePassword gives the staged copy the new admin password: the new form's admin row (today's admin name,
-// "admin" when HOPS has none), or an older form's first user (the one its conversion keeps as the admin), a new
-// "admin" user when it has none. Must-change is off: the admin chose this password in the Restore dialog.
+// giveStageTodays gives the staged copy what a restore never takes from the backup: the new admin password
+// (stagePassword) and where HOPS listens now (stageListenAt), in one transaction. The password goes to the new form's
+// admin row (today's admin name, "admin" when HOPS has none), or an older form's first user (the one its conversion
+// keeps as the admin), a new "admin" user when it has none. Must-change is off: the admin chose this password in the Restore dialog.
 // Today's admin row that can't be read (a damaged database, the very case a restore mends) is never a reason to
 // refuse the restore: the restored admin is then named "admin" too (3.6b review S4). Sign-in asks only for the password.
-func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash string) error {
+func (s *BackupService) giveStageTodays(ctx context.Context, path, form, hash string) error {
 	username := auth.FreshAdminName
 	if form == FormNew {
 		if a, err := ReadAdmin(ctx, s.db); err == nil {
@@ -356,6 +359,10 @@ func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash 
 			slog.Warn("couldn't read the admin's name before a restore; the restored admin is named "+username,
 				"component", "backup", "error", err)
 		}
+	}
+	at, err := s.listensNow(ctx)
+	if err != nil {
+		return err
 	}
 	uri, err := sqlitefile.URI(path, "mode=rw")
 	if err != nil {
@@ -368,34 +375,92 @@ func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash 
 	defer func() { _ = db.Close() }() // the success path closes it and checks the error
 	db.SetMaxOpenConns(1)
 	err = inTxAs(ctx, db, restoreStageFailed, func(q querier) error {
-		if form == FormNew {
-			return SetAdmin(ctx, q, Admin{Username: username, PasswordHash: hash})
+		if err := stagePassword(ctx, q, form, username, hash); err != nil {
+			return err
 		}
-		// The old form's admin is auth.TheAdmin (the first user): the one its conversion keeps.
-		var id int64
-		err := q.QueryRowContext(ctx, `SELECT id `+auth.TheAdmin).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
-			_, err := q.ExecContext(ctx, `INSERT INTO users (username, password_hash) VALUES (?, ?)`, username, hash)
-			return wrapStage("adding the admin account", err)
-		}
-		if err != nil {
-			return stageFailed("reading the backup's admin account", err)
-		}
-		_, err = q.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id)
-		if err == nil {
-			// A HOPS 2 users table may have no must-change column: only set where it is there.
-			var n int
-			if err = q.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('users') WHERE name = 'must_change_password'`).Scan(&n); err == nil && n == 1 {
-				_, err = q.ExecContext(ctx, `UPDATE users SET must_change_password = 0 WHERE id = ?`, id)
-			}
-		}
-		return wrapStage("setting the new admin password", err)
+		return stageListenAt(ctx, q, form, at)
 	})
 	if err != nil {
 		return err
 	}
 	if err := db.Close(); err != nil {
 		return stageFailed("finishing the staged copy", err)
+	}
+	return nil
+}
+
+// stagePassword gives the staged copy its new admin password (giveStageTodays).
+func stagePassword(ctx context.Context, q querier, form, username, hash string) error {
+	if form == FormNew {
+		return SetAdmin(ctx, q, Admin{Username: username, PasswordHash: hash})
+	}
+	// The old form's admin is auth.TheAdmin (the first user): the one its conversion keeps.
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT id `+auth.TheAdmin).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		_, err := q.ExecContext(ctx, `INSERT INTO users (username, password_hash) VALUES (?, ?)`, username, hash)
+		return wrapStage("adding the admin account", err)
+	}
+	if err != nil {
+		return stageFailed("reading the backup's admin account", err)
+	}
+	_, err = q.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id)
+	if err == nil {
+		// A HOPS 2 users table may have no must-change column: only set where it is there.
+		var n int
+		if err = q.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('users') WHERE name = 'must_change_password'`).Scan(&n); err == nil && n == 1 {
+			_, err = q.ExecContext(ctx, `UPDATE users SET must_change_password = 0 WHERE id = ?`, id)
+		}
+	}
+	return wrapStage("setting the new admin password", err)
+}
+
+// listensNow is where HOPS listens now: what the running HOPS says (SetListensAt), else as saved in today's settings.
+func (s *BackupService) listensNow(ctx context.Context) (ListenAt, error) {
+	s.mu.Lock()
+	at := s.listensAt
+	s.mu.Unlock()
+	if at != nil {
+		return at(), nil
+	}
+	port, listen, err := SavedListen(ctx, s.db)
+	if err != nil {
+		return ListenAt{}, stageFailed("reading where HOPS listens", err)
+	}
+	return ListenAt{Port: port, Listen: listen}, nil
+}
+
+// stageListenAt gives the staged copy at, where HOPS listens now, in place of the backup's own port and Listen on. One
+// at HOPS's default is stored as such: empty in the new form; in an older form's settings, which its conversion
+// carries, the port as it is and no Listen on (3.1 and older had none).
+func stageListenAt(ctx context.Context, q querier, form string, at ListenAt) error {
+	for _, v := range []struct{ key, value string }{
+		{settings.KeyServerPort, strconv.Itoa(at.Port)}, {settings.KeyServerListen, at.Listen},
+	} {
+		isDefault := v.value == settingDefault(v.key)
+		if form != FormNew {
+			var err error
+			if isDefault && v.key == settings.KeyServerListen {
+				_, err = q.ExecContext(ctx, `DELETE FROM app_settings WHERE key = ?`, v.key)
+			} else {
+				_, err = q.ExecContext(ctx, `INSERT INTO app_settings (key, value) VALUES (?, ?)
+ON CONFLICT (key) DO UPDATE SET value = excluded.value`, v.key, v.value)
+			}
+			if err != nil {
+				return stageFailed("keeping "+v.key, err)
+			}
+			continue
+		}
+		col, arg, err := checkedSetting(v.key, v.value)
+		if err != nil {
+			return stageFailed("keeping "+v.key, err)
+		}
+		if isDefault {
+			arg = nil
+		}
+		if err := writeSetting(ctx, q, col, arg); err != nil {
+			return stageFailed("keeping "+v.key, err)
+		}
 	}
 	return nil
 }

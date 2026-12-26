@@ -147,6 +147,9 @@
     return `${lead}: ${msg}`;
   }
 
+  const RESTORE_OVER =
+    'The restore is no longer waiting: HOPS has restarted since, or the restore was cancelled. Anything that went wrong applying it is shown above.';
+
   /** Read the list and its state from HOPS. `quiet`: a re-read that keeps the list on screen meanwhile. */
   async function loadBackups(opts: { quiet?: boolean } = {}) {
     if (!opts.quiet) loading = true;
@@ -174,10 +177,7 @@
       // "HOPS didn't restart…" (or a failed Restart HOPS) is about a waiting restore: once HOPS says
       // none waits, it is no longer true, so it never stays on screen as if it were.
       if (restart.phase === 'failed' && !pendingRestore) {
-        restart = {
-          phase: 'over',
-          text: 'The restore is no longer waiting: HOPS has restarted since, or the restore was cancelled. Anything that went wrong applying it is shown above.'
-        };
+        restart = { phase: 'over', text: RESTORE_OVER };
       }
     } catch (err) {
       error = errorReason(err);
@@ -300,17 +300,30 @@
       toast.error(START_REFUSED_TEXT);
       return;
     }
-    await stillWaiting(bootId ? "HOPS didn't restart, so the restore is still waiting." : "HOPS didn't say which start it is, so this page can't tell whether it restarted: the restore may still be waiting.");
+    if (bootId) {
+      await stillWaiting(
+        "HOPS didn't restart, so the restore is still waiting.",
+        "This page didn't see HOPS come back, so it can't tell whether the restore finished. HOPS may still be starting: wait a minute, then reload this page."
+      );
+      return;
+    }
+    const noStart = "HOPS didn't say which start it is, so this page can't tell whether it restarted: the restore may still be waiting.";
+    await stillWaiting(noStart, noStart);
   }
 
-  /** The restart didn't come: say so, then read from HOPS whether the restore still waits (never assumed). */
-  async function stillWaiting(text: string) {
+  /**
+   * The restart wasn't seen: read from HOPS whether the restore still waits (never assumed), then say what is known:
+   * `waits` when it does, `unread` and why when HOPS couldn't be asked.
+   */
+  async function stillWaiting(waits: string, unread: string) {
+    await loadBackups({ quiet: true });
+    if (!error && !pendingRestore) {
+      restart = { phase: 'over', text: RESTORE_OVER };
+      return;
+    }
+    const text = error ? `${unread} Couldn't check whether the restore is still waiting: ${error}` : waits;
     restart = { phase: 'failed', text };
     toast.error(text);
-    await loadBackups({ quiet: true });
-    if (error && restart.phase === 'failed') {
-      restart = { phase: 'failed', text: `${text} Couldn't check whether the restore is still waiting: ${error}` };
-    }
   }
 
   /** Restart HOPS applies the waiting restore: refused (before and after the question) while any dashboard is being edited. */

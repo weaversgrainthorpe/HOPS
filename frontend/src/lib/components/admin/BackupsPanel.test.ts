@@ -131,7 +131,7 @@ describe('BackupsPanel', () => {
     await fireEvent.click(await screen.findByRole('button', { name: ROW_RESTORE }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(/^Restore the backup from .+\?/);
-    expect(dialog).toHaveTextContent('Every dashboard and setting goes back to how it was in this backup. Icons and backgrounds you added since stay in your lists on Settings › Icons and Settings › Backgrounds, and the list of backups and their pins stays as it is. HOPS first makes a safety backup of how things are now, then restarts. Everyone is signed out.');
+    expect(dialog).toHaveTextContent('Every dashboard and setting goes back to how it was in this backup, but HOPS stays at the address it has now: Port HOPS answers on and Listen on (Settings › Global settings) don\'t change. Icons and backgrounds you added since stay in your lists on Settings › Icons and Settings › Backgrounds, and the list of backups and their pins stays as it is. HOPS first makes a safety backup of how things are now, then restarts. Everyone is signed out.');
     expect(dialog).toHaveTextContent('A backup never holds the admin password, so choose the password to sign in with afterwards.');
     const restore = within(dialog).getByRole('button', { name: 'Restore' });
     // Dimmed until both boxes are filled and match, with the shared password rules.
@@ -743,10 +743,19 @@ describe('BackupsPanel', () => {
       render(BackupsPanel);
       await screen.findByRole('button', { name: ROW_RESTORE });
       vi.mocked(listBackups).mockRejectedValue(new Error('Your session has ended'));
+      const bad = vi.spyOn(toast, 'error');
+      bad.mockClear();
       await chooseRestore();
       await vi.waitFor(() =>
         expect(screen.getByTestId('restore-status')).toHaveTextContent("Couldn't check whether the restore is still waiting: Your session has ended")
       );
+      // It can't tell, so it says that, what may be going on and what to do; never that HOPS didn't restart, on the
+      // page or in the message in the corner.
+      const said = screen.getByTestId('restore-status').textContent!;
+      expect(said).toContain("This page didn't see HOPS come back, so it can't tell whether the restore finished. HOPS may still be starting: wait a minute, then reload this page.");
+      expect(said).not.toContain("didn't restart");
+      expect(bad).toHaveBeenCalledTimes(1);
+      expect(bad).toHaveBeenCalledWith(said);
       expect(screen.queryByTestId('restore-waiting')).toBeNull();
       listed({ backups: [backup], problems: [] });
     });

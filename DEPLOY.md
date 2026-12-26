@@ -898,8 +898,8 @@ place (see [HOPS isn't available right now](#hops-isnt-available-right-now)).
 Past 10 minutes, the page says the HOPS log says what it is doing:
 the log names the step when it starts and every 5 minutes while it runs. A
 normal start shows no such page. Both pages answer on the port HOPS itself
-is about to use: the one saved in your settings (for a restore, the restored
-backup's), even before HOPS has run on this data folder. If the page can't
+is about to use: the one saved in your settings (a restore keeps the port
+HOPS is on), even before HOPS has run on this data folder. If the page can't
 read that port, it answers on the port HOPS last used (else 8080), and once
 HOPS is up a notice at the top of the Settings pages says which port the page
 used, and whether that was the port HOPS answers on (when it wasn't, a browser
@@ -1248,6 +1248,7 @@ On **Settings › Backups** you can:
   inside it is dropped.
 - **Restore** a backup. The Restore dialog asks for a new admin password
   (twice): a backup never holds one, so the restored HOPS takes it. HOPS
+  stays on the port it uses now, whatever port the backup was made on. HOPS
   takes a safety backup of the current data first, then restarts and
   applies the restore before it opens the database. Changes made in the few seconds before the restart are not
   included. If the restore can't be applied, HOPS keeps running on its
