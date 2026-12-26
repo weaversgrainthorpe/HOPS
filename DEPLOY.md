@@ -890,17 +890,19 @@ yours once you sign out. **About HOPS** says which applies.
 
 ## Upgrading
 
-HOPS backs up its database when it starts (not after **Restart HOPS**, which
-changes no data). The first time a newer
-release starts on your data (3.2.0 to 3.2.1 or 3.3.0; test builds of the
-same release don't count), it first makes a safety backup, before it changes
-anything: pinned, and named *Before the upgrade to* the new release number
-on the Backups page (`hops-backup-<date>_pre-upgrade-to-<version>.db.gz`). If it
-can't be made, HOPS changes nothing and doesn't open your dashboards until the
-cause is put right: see [HOPS isn't available right
-now](#hops-isnt-available-right-now). It tries again
-each time it starts. Settings, dashboards and uploads are kept across
-upgrades.
+Your dashboards, settings, icons and backgrounds are kept when you upgrade.
+
+**HOPS makes a safety backup first.** The first time a new version starts on
+your data (for example, when you go from 3.1.0 to 3.2.0), it makes a backup
+before it changes anything. On **Settings › Backups** it is named *Before the
+upgrade to 3.2.0* (with the number of the version you upgraded to). It is
+pinned, so HOPS never deletes it. In the `backups/` folder its file is
+`hops-backup-<date>_pre-upgrade-to-3.2.0.db.gz`.
+
+**If HOPS can't make that backup, it changes nothing** and doesn't open your
+dashboards until the cause is put right. It tries again each time it starts.
+To see the cause and what to do, see [HOPS isn't available right
+now](#hops-isnt-available-right-now).
 
 While an upgrade, or a restore waiting from Settings › Backups, runs at
 start-up, HOPS answers every address with a page saying *HOPS is updating*

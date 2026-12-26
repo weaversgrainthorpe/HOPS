@@ -3733,10 +3733,10 @@ theme (each browser keeps its own).
 HOPS takes a backup:
 
 - when it starts (not after **Restart HOPS**, which changes no data);
-- the first time a newer release starts on your data (3.2.0 to 3.2.1 or
-  3.3.0; test builds of one release don't count), before it changes
-  anything, converting HOPS 2 data or a 3.0 or 3.1 layout included: pinned,
-  *Before the upgrade to* the release number. It is that start's backup;
+- the first time a new version starts on your data (for example, when you go
+  from 3.1.0 to 3.2.0), before it changes anything. This one is pinned and
+  named *Before the upgrade to 3.2.0* (with the number of the version you
+  upgraded to), and it takes the place of that start's usual backup;
 - before each change is saved (a save, an import, a delete);
 - before a restore;
 - before a factory reset;
@@ -4521,8 +4521,8 @@ HOPS says: *HOPS doesn't check by itself. Check now asks GitHub for the
 latest version; it sends nothing about you, and GitHub sees this server's IP
 address.* After a check it says what was found and when:
 
-- **A newer HOPS is available: 3.2.1.** with a **What's new and how to
-  upgrade →** link to that release's page on GitHub (it opens in a new
+- **A newer HOPS is available:** and its version number, with a **What's new
+  and how to upgrade →** link to that release's page on GitHub (it opens in a new
   tab). A small dot on ⓘ (or on ☰, when About HOPS is in its menu) says the same, for you only: people
   who aren't signed in never see it.
 - **You have the latest HOPS (checked 10:42).**
