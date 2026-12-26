@@ -40,7 +40,6 @@ import { isAuthenticated, mustChangePassword, authUnknown } from '$lib/stores/au
 import { editMode } from '$lib/stores/editMode';
 import { resetEditSessionForTests } from '$lib/stores/editSession';
 import { textSize } from '$lib/stores/textSize';
-import { toast } from '$lib/stores/toast';
 import { page } from '$app/stores';
 import Navbar from './Navbar.svelte';
 import type { Config } from '$lib/types';

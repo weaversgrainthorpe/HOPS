@@ -27,8 +27,6 @@ import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folde
 
 // t1's root: 48 columns of 25 px (square rows): a Medium tile (4 x 4) is a 100 px box.
 const GRID = containerMetrics(48, 1200);
-/** A folder's content: Medium items of 4 x 25 px, flowing 2 to a row. */
-const FLOW: ContainerMetrics = { columns: 8, unitPx: 25, rowPx: 25, innerWidthPx: 200, flow: { span: 4, perRow: 2 } };
 
 type Box = { left: number; top: number; width: number; height: number };
 type Where = { ref: ContainerRef; metrics: ContainerMetrics; layout: 'grid' | 'flow' | 'stacked' };

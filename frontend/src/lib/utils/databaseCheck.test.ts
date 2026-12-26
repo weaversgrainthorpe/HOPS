@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { parseCheckStatus, runningPartText, checkedLines, checkedHeadingWords, checkView, uncheckedList, backupsToLookAt } from './databaseCheck';
-import { formatDate, backupTime } from './dateTime';
+import { parseCheckStatus, runningPartText, checkedLines, checkedHeadingWords, checkView, backupsToLookAt } from './databaseCheck';
+import { backupTime } from './dateTime';
 
 // Task 178: what HOPS sends about each part of the database check, read strictly: anything this page
 // can't read is said as such, never shown as fine.

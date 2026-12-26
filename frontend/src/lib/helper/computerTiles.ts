@@ -3,7 +3,7 @@
  * stored dashboard, in dashboard, tab and reading order: what Remove from HOPS lists before it asks.
  * Each has its path (dashboard › tab › folders › tile) and where Locate goes. Pure.
  */
-import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { FolderItem, ConfigDashboard, TreeItem } from '$lib/types/layout';
 import type { Place } from '$lib/components/shared/PlacesList.svelte';
 import { named } from '$lib/utils/untitled';
 

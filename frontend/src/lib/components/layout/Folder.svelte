@@ -73,7 +73,7 @@
   import type { FolderItem, TreeDashboard, TreeTab, GridBox } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
-    NESTED_CHROME_CELLS, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
+    folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
   import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';

@@ -24,14 +24,12 @@
    */
   import type { Background } from '$lib/types';
   import ManageLink from '$lib/components/shared/ManageLink.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { presetUrl } from '$lib/utils/presetUrl';
   import PictureList from './PictureList.svelte';
   import type { PictureEntry, PictureRow } from '$lib/generated/wire';
   import Button from '$lib/components/shared/Button.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import Icon from '@iconify/svelte';
-  import { ACTIONS } from '../shared/actions';
   import { BACKGROUND_PRESETS } from '$lib/generated/backgrounds';
   import ColorPicker from './ColorPicker.svelte';
   import OpacitySlider from './OpacitySlider.svelte';

@@ -26,7 +26,6 @@ const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning:
 vi.mock('$lib/stores/toast', () => ({ toast: toastMock }));
 
 import CategoryManagerDialog from './CategoryManagerDialog.svelte';
-import CategoryAddForm from './CategoryAddForm.svelte';
 import type { CategoryKind } from '$lib/icons/categoryIcon';
 import { pictureList, pictureUsage } from '../../../test/pictureListFixture';
 

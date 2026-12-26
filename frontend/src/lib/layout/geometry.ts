@@ -1,6 +1,6 @@
 import { PIN_RED } from '$lib/constants/colors';
 import type {
-  FolderItem, FolderShape, ItemSize, TreeItem, TreeTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedItem, GridBox, TabPosition, Placement
+  FolderItem, FolderShape, ItemSize, TreeItem, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedItem, GridBox, TabPosition, Placement
 } from '../types/layout';
 import {
   ITEM_KINDS, ITEM_SIZES, FOLDER_SHAPES, FOLDER_SHAPES_WITH_TAB, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS,

@@ -10,7 +10,7 @@ import { editMode } from '$lib/stores/editMode';
 import { undo, session } from '$lib/stores/editSession';
 import { editTab } from '$lib/editor/editorActions';
 import { resetStatusBaseCache, refreshStatusBase } from '$lib/stores/statusCheckBase';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, folder, tile, p, at } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, folder, tile, p } from './editorTestKit';
 import type { FolderItem, TileItem } from '$lib/types/layout';
 
 // A tile's status check is On / Off; a dashboard, tab or folder is a gate, Enabled / Disabled.

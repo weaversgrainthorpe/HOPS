@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { TextColorMode } from '$lib/generated/lists';
   import { clamp01 } from '$lib/utils/opacity';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';

@@ -6,8 +6,7 @@ import {
 	decreaseTextSize,
 	canIncrease,
 	canDecrease,
-	textSizeConfigs,
-	type TextSize
+	textSizeConfigs
 } from './textSize';
 
 describe('textSize store', () => {

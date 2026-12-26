@@ -2,7 +2,7 @@ import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTilesLimits, maxTilesOf, tileUnitCells, itemSizingOf, itemSpan, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
 import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox } from './geometry';
-import { NAME_MIN_PX, NAV_ARROWS_ONLY, PAGE_BAR_COMPACT, fitNav, innerArrowsFit, innerBarFreePx, innerFolderDrawable, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navParts, navWidthPx } from './pageNav';
+import { NAME_MIN_PX, PAGE_BAR_COMPACT, fitNav, innerArrowsFit, innerBarFreePx, innerFolderDrawable, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderItem, FolderShape, ItemSize, TreeItem } from '../types/layout';
 

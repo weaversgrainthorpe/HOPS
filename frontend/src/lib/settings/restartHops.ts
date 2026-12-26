@@ -6,7 +6,7 @@
  * restore of an older backup, before it serves), HOPS is answering, so the wait goes on.
  */
 export type RestartOutcome = { ok: true } | { ok: false; reason: 'timeout' | 'unsafe' };
-import { errorReason, errorReasonInline } from '$lib/utils/errors';
+import { errorReasonInline } from '$lib/utils/errors';
 import { formatDuration } from '$lib/utils/dateTime';
 
 export interface WaitOptions {

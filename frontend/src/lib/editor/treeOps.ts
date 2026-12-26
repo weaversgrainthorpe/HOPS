@@ -748,7 +748,7 @@ function onTab(d: TreeDashboard, id: string, what: string): { node: TreeItem; re
  */
 export function resizedPlacement(d: TreeDashboard, id: string, w: number, h: number): GridBox {
   if (!Number.isFinite(w) || !Number.isFinite(h)) throw new TreeOpError('That size is not valid.');
-  const { node, r } = onTab(d, id, 'resized');
+  const { node } = onTab(d, id, 'resized');
   const cols = ROOT_COLUMNS;
   if (node.kind === 'note') {
     // A note (Task 108): never narrower than its Size; as wide as the tab allows. At its Size's width it is
@@ -837,7 +837,7 @@ export function resizeNode(
 export function placeNode(
   d: TreeDashboard, id: string, at: GridBox, push?: Map<string, GridBox>
 ): TreeDashboard {
-  const { node, ref, r } = onTab(d, id, 'placed');
+  const { node, ref } = onTab(d, id, 'placed');
   const placed = placedOnTab(node, at, ROOT_COLUMNS, false);
   const changed = new Set<string>([id, ...(push ? push.keys() : [])]);
   return editContainer(d, ref, (c) => {

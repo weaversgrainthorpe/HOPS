@@ -33,7 +33,7 @@ vi.mock('$lib/stores/config', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { resetGlobalSetting, saveGlobalSetting, saveGlobalSettingList, settingsReturn } from '$lib/stores/config';
+import { resetGlobalSetting, saveGlobalSetting, settingsReturn } from '$lib/stores/config';
 import { get } from 'svelte/store';
 import { replaceState } from '$app/navigation';
 import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
@@ -50,7 +50,6 @@ import { HEIGHT, project } from '../../../../scripts/generate-zone-map.mjs';
 
 const listSettings = answering(api.listSettings);
 const save = saveGlobalSetting as unknown as ReturnType<typeof vi.fn>;
-const saveList = saveGlobalSettingList as unknown as ReturnType<typeof vi.fn>;
 const resetSetting = resetGlobalSetting as unknown as ReturnType<typeof vi.fn>;
 const loadMap = loadZoneMap as unknown as ReturnType<typeof vi.fn>;
 

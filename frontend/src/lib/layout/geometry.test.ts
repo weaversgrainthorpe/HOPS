@@ -4,7 +4,7 @@ import { readingOrder, clampPlacement, previewChildren, previewCount, planCanvas
 import {
   containerMetrics, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging, folderFlowMetrics, ROOT_COLUMNS, pointToCell
 } from './geometry';
-import type { FolderItem, TreeItem, TreeTab, GridBox } from '../types/layout';
+import type { FolderItem, TreeItem, GridBox } from '../types/layout';
 
 const p = (x: number, y: number, w = 1, h = 1): GridBox => ({ x, y, w, h });
 /** A tile; `pl` only on a tab (folder contents have no placements). */
@@ -13,8 +13,6 @@ const tile = (id: string, pl?: GridBox): TreeItem =>
 const folder = (children: TreeItem[] = []): FolderItem => { const it = ({
   kind: 'folder', id: 'f', name: 'f', folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p(0, 0)
 }) as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
-const tab = (over: Partial<TreeTab> = {}): TreeTab =>
-  ({ id: 't', name: 't', stopsStatusChecks: false, items: [], ...over });
 
 describe('readingOrder (tab level)', () => {
   it('orders by y then x', () => {
@@ -81,9 +79,6 @@ describe('robustness', () => {
     for (const w of [0, NaN, -10, Infinity]) {
       expect(planCanvas(w)).toMatchObject({ kind: 'stacked' });
     }
-    for (const columns of [0, -1, NaN]) {
-      expect(planCanvas(1440)).toEqual({ kind: 'grid', cellPx: 30 });
-    }
     expect(planCanvas(1440)).toEqual({ kind: 'grid', cellPx: 30 });
   });
   const bad = [null, 'str', { kind: 'link', id: 'np' }] as unknown as { placement?: GridBox }[];
@@ -105,11 +100,6 @@ describe('robustness', () => {
 });
 
 // ---- one geometry source (containerMetrics / nodeBox / FOLDER_CHROME) ----
-
-const ffold = (over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => ({
-  kind: 'folder', id: 'ff', name: 'ff', size: 'medium',
-  placement: p(0, 0, 5, 4), ...over, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...over.folder }
-});
 
 describe('containerMetrics: one columns fallback everywhere', () => {
   for (const bad of [0, -2, undefined, NaN]) {

@@ -1,7 +1,7 @@
 import { isKept, keptTime, dropKeptConfigReads } from '$lib/utils/swCache';
 import { notePortAtLoad } from '$lib/settings/restartHops';
 import { writable, derived, get, type Readable } from 'svelte/store';
-import type { Config, DashboardSettings } from '$lib/types';
+import type { Config } from '$lib/types';
 import type { ConfigDashboard, TreeConfig, TreeDashboard } from '$lib/types/layout';
 import type { FreshLayout } from '$lib/utils/api';
 import {
@@ -397,8 +397,6 @@ export function resetPartialLoadingForTests(): void {
   dashboardFetches.set({});
   keptFailure.set(null);
 }
-
-const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
 /** The route's dashboard segment ("" on "/"): what a reload of the index asks for. */
 function viewerKey(): string {

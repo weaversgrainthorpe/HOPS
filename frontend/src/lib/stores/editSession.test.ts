@@ -1322,8 +1322,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		// No answer at all: after the timeout the editor is freed, saying so, and the layout reloads.
 		moved();
 		vi.useFakeTimers();
-		let answer!: (v: Awaited<ReturnType<typeof api.undoTransfer>>) => void;
-		vi.mocked(api.undoTransfer).mockReturnValue(new Promise((r) => { answer = r; }));
+		vi.mocked(api.undoTransfer).mockReturnValue(new Promise(() => {}));
 		vi.mocked(api.getConfig).mockClear();
 		const err = vi.spyOn(toast, 'error');
 		const pending = undoCrossMove();

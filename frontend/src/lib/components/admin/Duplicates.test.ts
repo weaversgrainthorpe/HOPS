@@ -26,8 +26,6 @@ function withGroups(n: number) {
   } as unknown as Config);
 }
 
-const groups = () => document.querySelectorAll('[data-dup-group]');
-
 beforeEach(() => localStorage.clear());
 
 describe('Duplicates merge and the signed-out view', () => {

@@ -2,7 +2,7 @@
 // card, and a stored colour background (backgrounds only at folder level, never dropped silently).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { tick } from 'svelte';
-import { render, screen, fireEvent, within } from '@testing-library/svelte';
+import { render, screen, fireEvent } from '@testing-library/svelte';
 import FolderEditModal from './FolderEditModal.svelte';
 import LookPreview, { PREVIEW_CARD, previewNeedsEdge, MIN_NON_TEXT_CONTRAST } from './LookPreview.svelte';
 import type { FolderItem } from '$lib/types/layout';

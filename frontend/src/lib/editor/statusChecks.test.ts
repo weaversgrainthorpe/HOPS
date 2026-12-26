@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import checkableCases from '../../../../backend/internal/store/testdata/checkable_tile_cases.json';
 import gateCases from '../../../../backend/internal/store/testdata/status_checks_cases.json';
 import {
-  dashboardBase, isCheckableTile, tileSetting, gateSetting, gatesAbove, gatePlace, levelNameIn,
+  isCheckableTile, tileSetting, gateSetting, gatesAbove, gatePlace, levelNameIn,
   disabledTooltip, tileMayBeChecked
 } from './statusChecks';
 import type { TreeDashboard } from '$lib/types/layout';

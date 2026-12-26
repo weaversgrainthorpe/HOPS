@@ -1,7 +1,6 @@
 <script lang="ts">
   import { isWholeDashboard } from '$lib/types/layout';
   import { formatCount } from '$lib/utils/formatCount';
-  import Button from '$lib/components/shared/Button.svelte';
   import { forgetTemporaryFolderViews } from '$lib/stores/folderView';
   import DestinationTree, { type TreeRow } from '$lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '$lib/utils/tileUrl';
@@ -42,7 +41,6 @@
   import TileIconField from '$lib/components/admin/TileIconField.svelte';
   import { NO_ICON, drawnIcon } from '$lib/icons/iconPointer';
   import { iconUrlSummary } from '$lib/icons/iconManage';
-  import { get } from 'svelte/store';
   import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '$lib/utils/addressLookup';
   import { blankTile, withNewTile } from '$lib/editor/editorActions';
   import { newItemWords, showNewOnArrival, showSafely } from '$lib/editor/showCopies';

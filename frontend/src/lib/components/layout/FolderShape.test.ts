@@ -5,7 +5,7 @@
 import { allowOddConfigThisTest } from '../../../test/configShapeCheck';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '$lib/generated/wire';
-import { render, screen, fireEvent, within } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';

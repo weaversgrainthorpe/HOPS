@@ -38,7 +38,7 @@ import SelectionBar from './SelectionBar.svelte';
 import { PASTE_ON_CUT, SELECTION_ACTION_IDS, FOLDER_SELECTION_ACTION_IDS, ONE_TAB_ACTION_IDS, TAB_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
 import { editMode } from '$lib/stores/editMode';
 import EditorDialogs from './EditorDialogs.svelte';
-import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p, cells } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p } from './editorTestKit';
 import { toast } from '$lib/stores/toast';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import type { FolderItem } from '$lib/types/layout';

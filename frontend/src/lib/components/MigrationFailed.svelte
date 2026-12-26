@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '$lib/stores/config';
+  import { migrationFailureKind, migrationFailureHint, migrationFailureReport } from '$lib/stores/config';
   import { isAuthenticated, mustChangePassword } from '$lib/stores/auth';
   import { phoneScreen } from '$lib/stores/phoneScreen';
   import Icon from '@iconify/svelte';

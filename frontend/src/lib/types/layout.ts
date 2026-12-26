@@ -1,13 +1,7 @@
-import type { Background } from './index';
-import type { TreeItem } from './views';
 export type { ConfigDashboard, TreeConfig, GridBox, FolderItem, FolderPart, IndexDashboard, PlacedItem, TileItem, TileKind, TreeDashboard, TreeItem, TreeTab } from './views';
-import type { ConfigDashboard } from './views';
 export { isFolderItem, isTileItem, isWholeDashboard } from './views';
 /** A tile's or folder's placement, as the server sends it (a tile's is its corner). */
 export type { Placement } from '$lib/generated/wire';
-import type { DateStyle } from '$lib/utils/dateTime';
-import type { DashSettings, PictureEntry } from '$lib/generated/wire';
-import type { FolderMinimisedIcon, ItemKind, ItemSize, FolderShape, TextColorMode, ItemSizing, TabPosition } from '$lib/generated/lists';
 
 /*
  * The choice lists' types are generated from the server's Go lists ($lib/generated/lists.ts): the

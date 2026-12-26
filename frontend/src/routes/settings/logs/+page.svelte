@@ -5,13 +5,11 @@
   import Icon from '@iconify/svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import { downloadBlob, downloadName } from '$lib/utils/download';
+  import { downloadBlob } from '$lib/utils/download';
   import { errorReason } from '$lib/utils/errors';
   import { onMount, tick } from 'svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { toast } from '$lib/stores/toast';
   import { getLogs } from '$lib/utils/api';
   import {
     LEVEL_OPTIONS,

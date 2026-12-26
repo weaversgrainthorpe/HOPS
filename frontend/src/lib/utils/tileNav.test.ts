@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { navigateTiles } from './tileNav';
 
 function box(el: HTMLElement, x: number, y: number) {

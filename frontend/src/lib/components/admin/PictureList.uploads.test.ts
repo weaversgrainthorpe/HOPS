@@ -2,7 +2,6 @@
 // holds `rows`; it answers `at` (the page that holds an entry) as store.ListIcons does. Made-up names only.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
-import type { PictureRow } from '$lib/generated/wire';
 import { narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 const server = vi.hoisted(() => ({ rows: [] as import('$lib/generated/wire').PictureRow[], atFails: false }));

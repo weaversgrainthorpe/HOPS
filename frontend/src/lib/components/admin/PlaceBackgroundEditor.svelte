@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason, errorReasonShort } from '$lib/utils/errors';
+  import { errorReasonShort } from '$lib/utils/errors';
   // Edit… on a dashboard's, tab's or folder's row on Settings › Backgrounds: that place's background
   // picker (the dialog the tab and folder editors use, the same Background section as the dashboard's),
   // saved straight to its dashboard through the reports' revision-checked save

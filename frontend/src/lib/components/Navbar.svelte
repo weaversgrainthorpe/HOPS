@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { config, configLoading, waitForFirstLoad, dashboards, currentRoute, dashboardHref, signedOutButtonsHidden } from '$lib/stores/config';
+  import { config, configLoading, waitForFirstLoad, currentRoute, dashboardHref, signedOutButtonsHidden } from '$lib/stores/config';
   import { visibleDashboards } from '$lib/stores/viewerVisible';
   import { page } from '$app/stores';
   import { tick, untrack } from 'svelte';

@@ -3,9 +3,9 @@
   import { get } from 'svelte/store';
   import {
     config, configLoading, configError, resolveDashboardRoute, loadConfig, dashboardFetches, fetchDashboard,
-    hasPartialDashboards, otherDashboards, movedDashboardHref, forgetMovedAddress, dashboards, dashboardHref
+    hasPartialDashboards, otherDashboards, movedDashboardHref, forgetMovedAddress, dashboardHref
   } from '$lib/stores/config';
-  import type { ConfigDashboard, TreeDashboard } from '$lib/types/layout';
+  import type { ConfigDashboard } from '$lib/types/layout';
   import ViewerNotice from '$lib/components/ViewerNotice.svelte';
   import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';

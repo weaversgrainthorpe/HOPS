@@ -17,7 +17,7 @@ import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import SelectionBar from './SelectionBar.svelte';
 import { clearSelection, selectedNodes, tickNode, toggleNode } from '$lib/stores/nodeSelection';
-import { resetEditSessionForTests, apply, holdBusy, undo, recordCrossMove, undoCrossMove, sessionBusy } from '$lib/stores/editSession';
+import { apply, holdBusy, undo, recordCrossMove, undoCrossMove, sessionBusy } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import * as kit from './editorTestKit';
 import { confirmModalState } from '$lib/stores/confirmModal';

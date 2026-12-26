@@ -10,7 +10,6 @@
   import { createGridKeyboardHandler } from '$lib/utils/gridKeyboardNav';
   import { recentOn, setRecentOn } from '$lib/utils/recentTiles';
   import { askClearRecent } from '$lib/stores/clearRecent';
-  import { toast } from '$lib/stores/toast';
 
   interface Props {
     onClose: () => void;

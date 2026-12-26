@@ -13,7 +13,6 @@
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { toast } from '$lib/stores/toast';
-  import { confirm } from '$lib/stores/confirmModal';
   import { checkHostName, listSettings, restartHops, sendSyslogTestLine, type SettingRow as Setting, type SettingSaved, type SettingsAnswer, type SettingsRuntime } from '$lib/utils/api';
   import { resetGlobalSetting, saveGlobalSetting, saveGlobalSettingList, settingsReturn } from '$lib/stores/config';
   import { bytesToMBText, formatMB, parseMBInput } from '$lib/utils/uploadLimits';

@@ -4,7 +4,6 @@ import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import ZoneMap from './ZoneMap.svelte';
 import { hourBands, loadedZoneMap, loadZoneMap, readPath, readZoneMap, type ZoneHours, type ZoneMapData } from '$lib/settings/zoneMap';
-import { readMapFileFromDisk } from '../../../test/zoneMapFiles';
 import { hoverCardState, resetHoverCard, HOVER_DELAY_MS } from '$lib/utils/hoverCard';
 import { forgetServerClock, noteServerClock } from '$lib/utils/dateTime';
 

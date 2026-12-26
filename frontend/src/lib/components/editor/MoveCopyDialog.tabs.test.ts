@@ -19,7 +19,7 @@ import { liveTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { MAX_TABS } from '$lib/editor/bounds';
-import { setLayout, resetEditor, startSession, draft, answerConfirm, home, other, tile, p, at } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, answerConfirm, home, other, tile, at } from './editorTestKit';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 // Task 18: ticked tabs, Delete N tabs, Duplicate, and Move or copy for whole tabs (the one dialog).

@@ -12,7 +12,7 @@
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import {
-    clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
+    clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes,
     tabTicking, ticking, toggleNode
   } from '$lib/stores/nodeSelection';
   import { selectionTargets, tabsTickedParts, theTickedTabs, tickedParts } from '$lib/editor/selection';

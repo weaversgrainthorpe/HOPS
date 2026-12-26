@@ -32,7 +32,7 @@ import { TRANSFER_TIMEOUT_MS } from '$lib/editor/editorActions';
 import { selectedNodes, tickNode } from '$lib/stores/nodeSelection';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, tile, p, at } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, tile, at } from './editorTestKit';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 /** A third dashboard with two tabs. */

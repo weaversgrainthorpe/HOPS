@@ -15,7 +15,7 @@ import {
 import { apply, holdBusy, redo, session, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import { liveSelection, selectionNotice, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import SelectionBar from '$lib/components/editor/SelectionBar.svelte';
 import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';

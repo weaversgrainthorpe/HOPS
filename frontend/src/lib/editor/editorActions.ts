@@ -614,7 +614,6 @@ export function extractAndDelete(id: string): boolean {
     forgetFolderMemory(d.id, [id]);
     if (parent) forgetMovedOutFolders(d, itemIds, parent);
   });
-  const n = itemIds.length;
   toast.success(`Moved ${countedIds(d, itemIds)} out of "${named(folder.name)}" and deleted the folder`);
   safely(() => playExtract(start));
   return true;

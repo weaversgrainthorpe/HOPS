@@ -37,7 +37,7 @@
   import { rememberComputerNames } from '$lib/helper/runs';
   import NoteLookPreview from '../editor/NoteLookPreview.svelte';
   import {
-    NOTE_FOLDS, NOTE_PIN_ATS, NOTE_PINS, NOTE_SHAPES, NOTE_TAILS, NOTE_TAPES, PIN_DEFAULT_COLOUR, PIN_METALS, isWideNote, noteFoldOf, noteShapeOf,
+    NOTE_FOLDS, NOTE_PINS, NOTE_SHAPES, NOTE_TAILS, NOTE_TAPES, PIN_DEFAULT_COLOUR, PIN_METALS, isWideNote, noteFoldOf, noteShapeOf,
     notePinAtOf, notePinOf, noteTailOf, noteTapeOf, pinColourOf, pinMetalOf
   } from '$lib/layout/geometry';
   import type { NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from '$lib/types/layout';

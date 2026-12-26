@@ -2,7 +2,6 @@
   import { errorReasonInline, errorReasonShort, endSentence } from '$lib/utils/errors';
   import { get } from 'svelte/store';
   import { toast } from '$lib/stores/toast';
-  import { confirm } from '$lib/stores/confirmModal';
   import { anyBeingEditedRefusal } from '$lib/stores/editSession';
   import { isBackendOffline } from '$lib/stores/backendStatus';
   import { resetConfig, EditLeaseError } from '$lib/utils/api';

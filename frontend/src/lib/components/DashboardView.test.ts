@@ -20,7 +20,6 @@ import { isAuthenticated } from '$lib/stores/auth';
 import { requestReveal, revealNavigation, revealRequest } from '$lib/stores/reveal';
 import { folderViewFor, folderNavFor, resetFolderViewsForTests } from '$lib/stores/folderView';
 import { inPlacePagesFor, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { applyThemePreset } from '$lib/stores/theme';
 import { toast } from '$lib/stores/toast';
 import type { Config } from '$lib/types';
 import type { TreeDashboard } from '$lib/types/layout';

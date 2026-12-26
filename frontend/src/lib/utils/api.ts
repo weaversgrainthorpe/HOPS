@@ -1653,7 +1653,7 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
 
 // Settings › Backups. The shapes are the server's own (generated), used as they are sent.
 import type {
-  BackupsAnswer, BackupRow, BackupProblem, BackupRetention, DamagedCopy, BackupMade, BackupPicturesPlan,
+  BackupsAnswer, BackupMade, BackupPicturesPlan,
   BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted, BackupNotDeleted, BackupNamed, BackupAlreadyHad, OldFile
 } from '$lib/generated/wire';
 import { LEFTOVER_KINDS } from '$lib/generated/wire';

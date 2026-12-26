@@ -19,7 +19,7 @@ import { transferSelection } from '$lib/editor/selectionActions';
 import { apply, dirty, session, sessionConflict, setOtherTabsEditing } from '$lib/stores/editSession';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, p } from './editorTestKit';
 import type { FolderItem, TreeDashboard } from '$lib/types/layout';
 
 /** d1 gets f1 > g1 > h1 (three deep); dashboard o gets of1 > of2 > of3. */

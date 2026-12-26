@@ -4,7 +4,7 @@
  * (mounted once by Dashboard in edit mode) renders it. Display state only:
  * the edits themselves go through editorActions → editSession.apply.
  */
-import { writable, get } from 'svelte/store';
+import { writable } from 'svelte/store';
 import type { ContainerRef } from './treeOps';
 import type { Cell } from './editorActions';
 

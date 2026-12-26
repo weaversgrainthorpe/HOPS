@@ -14,7 +14,6 @@
 
 /** A tile's or a folder's text colour choice (generated from the server's list). Missing = 'auto'. */
 export type { TextColorMode } from '$lib/generated/lists';
-import type { TextColorMode } from '$lib/generated/lists';
 
 /** WCAG AA for normal text. */
 export const MIN_TEXT_CONTRAST = 4.5;

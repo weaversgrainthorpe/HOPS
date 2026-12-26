@@ -25,7 +25,7 @@ import {
 } from './dragController';
 import * as api from '$lib/utils/api';
 import { save } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p, FakeRO, at } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, folder, tile, p, FakeRO, at } from '$lib/components/editor/editorTestKit';
 import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests, setDragPage } from '$lib/stores/openInPlace';
 import { applyDragOut, folderNavFor, setFolderPage } from '$lib/stores/folderView';
 import { flowIndex } from './targets';

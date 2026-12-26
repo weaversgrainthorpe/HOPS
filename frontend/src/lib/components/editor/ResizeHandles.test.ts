@@ -14,11 +14,11 @@ import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
 import EditToolbar from './EditToolbar.svelte';
 import DragLayer from '$lib/editor/drag/DragLayer.svelte';
 import { drag, setDragEnv, resetDragForTests, setActiveTab } from '$lib/editor/drag/dragController';
-import { session, undo, apply } from '$lib/stores/editSession';
+import { session, undo } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { toggleNode, clearSelection } from '$lib/stores/nodeSelection';
 import { setLayout, resetEditor, startSession, draft, nodeIn } from './editorTestKit';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 let width = 1440;
 class RO {
