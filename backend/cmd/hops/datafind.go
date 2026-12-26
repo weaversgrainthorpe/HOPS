@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -22,6 +23,7 @@ type dataSearch struct {
 	procDir   string                                     // Linux /proc; "" skips it
 	selfPID   int                                        // this process, never a candidate
 	ps        func() ([]byte, error)                     // macOS `ps -axo pid=,command=`; nil skips it
+	process   func(pid int) (macProcess, bool)           // macOS: all it tells of one program; false when it won't
 	unitDirs  []string                                   // systemd unit folders, highest priority first
 	systemctl func(args ...string) ([]byte, error)       // nil when there is no systemctl
 	services  func() ([]serviceCommand, []string, error) // Windows services and problems; nil skips it
@@ -124,7 +126,7 @@ func (s dataSearch) find() dataSearchResult {
 	}
 	if s.ps != nil {
 		out, err := s.ps()
-		cmds := runningFromPS(out, s.selfPID)
+		cmds := runningFromPS(out, s.selfPID, s.process)
 		if err != nil {
 			note("couldn't list running programs (%v)", err)
 		} else if len(cmds) == 0 {
@@ -345,29 +347,69 @@ func runningFromProc(procDir string, selfPID int) ([]runningHOPS, error) {
 	return out, nil
 }
 
-// runningFromPS reads `ps -axo pid=,command=` output (macOS). It is a best
-// effort: a path with a space in it is cut at the space, and a relative
-// --data cannot be resolved (ps does not say which folder the program runs
-// in).
-func runningFromPS(out []byte, selfPID int) []runningHOPS {
+// macProcess is what macOS tells of a running program: its file, its arguments (the first is the name it was started
+// by), and the folder it runs in ("" when it won't say).
+type macProcess struct {
+	exe  string
+	argv []string
+	dir  string
+}
+
+// runningFromPS reads `ps -axo pid=,command=` output (macOS) for running HOPS programs, and asks process about each
+// line that has "hops" in it, as ps joins the arguments with spaces and doesn't say which folder a program runs in.
+// For a program process can't read (another account's, without sudo), ps's words are all there is: a path with a
+// space in it is cut at the space, and a relative --data can't be resolved.
+func runningFromPS(out []byte, selfPID int, process func(pid int) (macProcess, bool)) []runningHOPS {
 	var res []runningHOPS
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
-		if len(f) < 2 {
+		if len(f) < 2 || !strings.Contains(strings.ToLower(sc.Text()), "hops") {
 			continue
 		}
 		pid, err := strconv.Atoi(f[0])
-		if err != nil || pid == selfPID || !isHOPSProgram(f[1]) || isResetRun(f[2:]) {
+		if err != nil || pid == selfPID {
 			continue
 		}
-		exe := ""
-		if filepath.IsAbs(f[1]) {
-			exe = f[1]
+		p, ok := macProcess{}, false
+		if process != nil {
+			p, ok = process(pid)
 		}
-		res = append(res, runningHOPS{pid: pid, serviceCommand: serviceCommand{exe: exe, args: f[2:]}})
+		if !ok || len(p.argv) == 0 {
+			p = macProcess{argv: f[1:]}
+			if filepath.IsAbs(f[1]) {
+				p.exe = f[1]
+			}
+		}
+		if (!isHOPSProgram(p.argv[0]) && (p.exe == "" || !isHOPSProgram(p.exe))) || isResetRun(p.argv[1:]) {
+			continue
+		}
+		res = append(res, runningHOPS{pid: pid, serviceCommand: serviceCommand{exe: p.exe, args: p.argv[1:], dir: p.dir}})
 	}
 	return res
+}
+
+// parseProcArgs2 reads macOS's answer to kern.procargs2: the number of arguments (4 bytes), the program's file, some
+// zero bytes, then each argument ended by one (the environment after them isn't read). ok is false for an answer that
+// stops before the last argument.
+func parseProcArgs2(b []byte) (exe string, argv []string, ok bool) {
+	if len(b) < 4 {
+		return "", nil, false
+	}
+	n := binary.LittleEndian.Uint32(b)
+	file, rest, whole := bytes.Cut(b[4:], []byte{0})
+	if !whole || n == 0 || int64(n) > int64(len(rest)) {
+		return "", nil, false
+	}
+	rest = bytes.TrimLeft(rest, "\x00")
+	for range n {
+		a, after, whole := bytes.Cut(rest, []byte{0})
+		if !whole {
+			return "", nil, false
+		}
+		argv, rest = append(argv, string(a)), after
+	}
+	return string(file), argv, true
 }
 
 // isResetRun reports whether a HOPS command line is a reset-password run

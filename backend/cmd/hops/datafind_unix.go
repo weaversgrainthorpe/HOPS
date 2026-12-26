@@ -38,6 +38,7 @@ func defaultDataSearch() dataSearch {
 			defer cancel()
 			return exec.CommandContext(ctx, "ps", "-axo", "pid=,command=").Output()
 		}
+		s.process = askMacProcess
 	}
 	return s
 }

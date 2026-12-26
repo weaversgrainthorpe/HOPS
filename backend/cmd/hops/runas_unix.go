@@ -5,6 +5,8 @@ package main
 import (
 	"os"
 	"os/user"
+	"runtime"
+	"slices"
 	"strconv"
 	"syscall"
 )
@@ -50,20 +52,40 @@ func lookupUser(uid int) (string, int, error) {
 	return u.Username, gid, nil
 }
 
+// macMaxGroups is how many groups macOS lets a program be given (NGROUPS_MAX). An admin account on a Mac is normally in
+// more (17 on a new macOS 14), and macOS then refuses them all, not only the ones too many (Task 5.B4: sudo hops
+// reset-password always stopped there). The helper has the same limit (helper/internal/install/sys_unix.go).
+const macMaxGroups = 16
+
+// groupsToSet is the account's groups to switch to, its own group first so that a Mac's limit never cuts it off.
+func groupsToSet(goos string, gid int, more []int) []int {
+	groups := []int{gid}
+	for _, g := range more {
+		if !slices.Contains(groups, g) {
+			groups = append(groups, g)
+		}
+	}
+	if goos == "darwin" && len(groups) > macMaxGroups {
+		groups = groups[:macMaxGroups]
+	}
+	return groups
+}
+
 // switchUser makes this process run as uid: its groups, then gid, then uid
 // (once the uid is dropped the others can no longer be changed). Go applies
 // each to every thread of the process.
 func switchUser(uid, gid int) error {
-	groups := []int{}
+	var more []int
 	if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
 		if ids, err := u.GroupIds(); err == nil {
 			for _, s := range ids {
 				if g, err := strconv.Atoi(s); err == nil {
-					groups = append(groups, g)
+					more = append(more, g)
 				}
 			}
 		}
 	}
+	groups := groupsToSet(runtime.GOOS, gid, more)
 	if err := syscall.Setgroups(groups); err != nil {
 		return err
 	}

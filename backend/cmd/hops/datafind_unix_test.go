@@ -254,3 +254,21 @@ func TestFindDataUnreadableUnitFolder(t *testing.T) {
 		t.Errorf("looked: %s", looked)
 	}
 }
+
+// macOS refuses more than 16 groups, and an admin account there is normally in more: the account's own is always kept.
+func TestSwitchingUserFitsAMacsGroupLimit(t *testing.T) {
+	var many []int
+	for g := 100; g < 117; g++ {
+		many = append(many, g)
+	}
+	many = append(many, 20, 100) // the account's own group last, and one twice
+	if got := groupsToSet("darwin", 20, many); len(got) != 16 || got[0] != 20 || got[15] != 114 {
+		t.Errorf("on a Mac: %v", got)
+	}
+	if got := groupsToSet("linux", 20, many); len(got) != 18 || got[0] != 20 {
+		t.Errorf("on Linux: %v", got)
+	}
+	if got := groupsToSet("darwin", 20, nil); len(got) != 1 || got[0] != 20 {
+		t.Errorf("no other groups: %v", got)
+	}
+}
