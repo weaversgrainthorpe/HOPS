@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,11 +54,11 @@ func nssmServices() ([]serviceCommand, []string, error) {
 		dir, derr := regString(k, "AppDirectory")
 		k.Close()
 		if perr != nil && perr != registry.ErrNotExist {
-			problems = append(problems, fmt.Sprintf("Windows service %s: couldn't read AppParameters (%v)", name, perr))
+			problems = append(problems, textf("Windows service %s: couldn't read AppParameters (%v)", name, perr))
 		}
 		if derr != nil || !filepath.IsAbs(dir) {
 			if derr != nil && derr != registry.ErrNotExist {
-				problems = append(problems, fmt.Sprintf("Windows service %s: couldn't read AppDirectory (%v)", name, derr))
+				problems = append(problems, textf("Windows service %s: couldn't read AppDirectory (%v)", name, derr))
 			}
 			dir = ""
 		}

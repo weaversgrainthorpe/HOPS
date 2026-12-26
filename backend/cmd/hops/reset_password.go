@@ -90,48 +90,48 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		// exact command to run instead.
 		notRoot := acct.euid != nil && acct.euid() > 0
 		if res.blocked > 0 && len(res.found) <= 1 && notRoot {
-			fmt.Fprintf(stderr, "This user isn't allowed to look inside the folder HOPS keeps its data in:\n")
+			say(stderr, "This user isn't allowed to look inside the folder HOPS keeps its data in:\n")
 			for _, d := range res.blockedDirs {
-				fmt.Fprintf(stderr, "  %s\n", d)
+				say(stderr, "  %s\n", d)
 			}
 			for _, c := range res.found {
-				fmt.Fprintf(stderr, "(It also found HOPS data in %s, so it can't tell which is yours.)\n", c.dir)
+				say(stderr, "(It also found HOPS data in %s, so it can't tell which is yours.)\n", c.dir)
 			}
-			fmt.Fprintf(stderr, "Nothing was changed. Run it with sudo:\n  sudo %s %s\n", shellQuote(program), resetPasswordCommand)
+			say(stderr, "Nothing was changed. Run it with sudo:\n  sudo %s %s\n", shellQuote(program), resetPasswordCommand)
 			return 1
 		}
 		switch {
 		case len(res.found) == 0 || (res.blocked > 0 && len(res.found) == 1):
 			if len(res.found) == 0 && res.blocked == 0 {
-				fmt.Fprintf(stderr, "Found no HOPS database (hops.db), so nothing was changed. Looked at:\n")
+				say(stderr, "Found no HOPS database (hops.db), so nothing was changed. Looked at:\n")
 			} else {
-				fmt.Fprintf(stderr, "Couldn't look inside every folder that might hold your data, so nothing was changed. Looked at:\n")
+				say(stderr, "Couldn't look inside every folder that might hold your data, so nothing was changed. Looked at:\n")
 			}
 			for _, c := range res.found {
-				fmt.Fprintf(stderr, "  %s (%s): has hops.db\n", c.dir, strings.Join(c.found, "; "))
+				say(stderr, "  %s (%s): has hops.db\n", c.dir, strings.Join(c.found, "; "))
 			}
 			for _, l := range res.looked {
-				fmt.Fprintf(stderr, "  %s\n", l)
+				say(stderr, "  %s\n", l)
 			}
-			fmt.Fprintf(stderr, "If your data is in another folder, run it again with --data <folder>:\n  %s %s --data <folder>\n", shellQuote(program), resetPasswordCommand)
+			say(stderr, "If your data is in another folder, run it again with --data <folder>:\n  %s %s --data <folder>\n", shellQuote(program), resetPasswordCommand)
 			return 1
 		case len(res.found) == 1:
 			dataDir = res.found[0].dir
-			fmt.Fprintf(stdout, "Data folder: %s (%s)\n", dataDir, strings.Join(res.found[0].found, "; "))
+			say(stdout, "Data folder: %s (%s)\n", dataDir, strings.Join(res.found[0].found, "; "))
 		default:
-			fmt.Fprintf(stderr, "Found HOPS data in %d folders, so nothing was changed:\n", len(res.found))
+			say(stderr, "Found HOPS data in %d folders, so nothing was changed:\n", len(res.found))
 			for _, c := range res.found {
-				fmt.Fprintf(stderr, "  %s (%s)\n", c.dir, strings.Join(c.found, "; "))
+				say(stderr, "  %s (%s)\n", c.dir, strings.Join(c.found, "; "))
 			}
 			if res.blocked > 0 {
-				fmt.Fprintf(stderr, "and could not look inside %d more (run it with sudo to see them):\n", res.blocked)
+				say(stderr, "and could not look inside %d more (run it with sudo to see them):\n", res.blocked)
 				for _, l := range res.looked {
 					if strings.Contains(l, "cannot look inside") {
-						fmt.Fprintf(stderr, "  %s\n", l)
+						say(stderr, "  %s\n", l)
 					}
 				}
 			}
-			fmt.Fprintf(stderr, "Choose one and run it again with that folder:\n  %s %s --data <folder>\n", shellQuote(program), resetPasswordCommand)
+			say(stderr, "Choose one and run it again with that folder:\n  %s %s --data <folder>\n", shellQuote(program), resetPasswordCommand)
 			return 1
 		}
 	}
@@ -139,10 +139,10 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	// The database that holds the admin's sign-in: hops.db's admin row.
 	dbPath := filepath.Join(dataDir, "hops.db")
 	if st, err := os.Stat(dbPath); errors.Is(err, fs.ErrNotExist) || (err == nil && !st.Mode().IsRegular()) {
-		fmt.Fprintf(stderr, "no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, run it again with --data <folder>.\n", dataDir)
+		say(stderr, "no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, run it again with --data <folder>.\n", dataDir)
 		return 1
 	} else if err != nil {
-		fmt.Fprintf(stderr, "cannot look inside %s (%s), so nothing was changed.\nRun it with sudo:\n  sudo %s %s --data %s\n", dataDir, errReason(err), shellQuote(program), resetPasswordCommand, shellQuote(dataDir))
+		say(stderr, "cannot look inside %s (%s), so nothing was changed.\nRun it with sudo:\n  sudo %s %s --data %s\n", dataDir, errReason(err), shellQuote(program), resetPasswordCommand, shellQuote(dataDir))
 		return 1
 	}
 
@@ -160,7 +160,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		if err == nil && !fi.symlink && fi.dev == first.dev && fi.ino == first.ino && fi.uid == first.uid {
 			return true
 		}
-		fmt.Fprintf(stderr, "%s changed while it was being checked, so nothing was changed.\n", dbPath)
+		say(stderr, "%s changed while it was being checked, so nothing was changed.\n", dbPath)
 		return false
 	}
 	if !same() {
@@ -173,19 +173,19 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	// it early and open a different, new file).
 	dsn, err := sqlitefile.URI(dbPath, "mode=rw&_txlock=immediate")
 	if err != nil {
-		fmt.Fprintf(stderr, "cannot open %s: %v\n", dbPath, err)
+		say(stderr, "cannot open %s: %v\n", dbPath, err)
 		return 1
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		fmt.Fprintf(stderr, "cannot open %s: %v\n", dbPath, err)
+		say(stderr, "cannot open %s: %v\n", dbPath, err)
 		return 1
 	}
 	defer db.Close()
 	// Same wait-for-lock setting and single connection as the app.
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
-		fmt.Fprintf(stderr, "cannot open %s: %v\n", dbPath, err)
+		say(stderr, "cannot open %s: %v\n", dbPath, err)
 		return 1
 	}
 	if !same() {
@@ -198,18 +198,18 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		case errors.Is(err, auth.ErrNoUser):
 			fmt.Fprint(stderr, noAdminWords(dataDir))
 		default:
-			fmt.Fprintf(stderr, "could not reset the password in %s: %v\nNothing was changed.\n", dbPath, err)
+			say(stderr, "could not reset the password in %s: %v\nNothing was changed.\n", dbPath, err)
 		}
 		return 1
 	}
 
 	if reset.OldForm == "" {
-		fmt.Fprintf(stdout, "Temporary password: %s\n\nSign in with this password, then choose a new one.\nEvery browser has been signed out.\n", reset.Temp)
+		say(stdout, "Temporary password: %s\n\nSign in with this password, then choose a new one.\nEvery browser has been signed out.\n", reset.Temp)
 	} else {
 		// Data a released older HOPS left (owner, 2026-12-17): that HOPS's sign-in asks for the user name too, and
 		// the folder is still its, untouched but for the password.
 		older := olderHOPS(reset.OldForm)
-		fmt.Fprintf(stdout, "User name: %s\nTemporary password: %s\n\n"+
+		say(stdout, "User name: %s\nTemporary password: %s\n\n"+
 			"Sign in with this temporary password (%s also asks for the user name), then choose a new password when HOPS asks.\n"+
 			"Every browser has been signed out.\n"+
 			"Nothing else in this data folder was changed: it is still as %s left it. "+
@@ -223,7 +223,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 // noAdminWords: the data folder's database has no admin to reset (HOPS has never started on it, or older data lost its
 // user), said from the admin's side with what to do (wording round W10): a start makes the admin, as a new install's.
 func noAdminWords(dataDir string) string {
-	return "The data in " + dataDir + " has no admin password to reset (HOPS hasn't been started on it, or its admin " +
+	return "The data in " + shown(dataDir) + " has no admin password to reset (HOPS hasn't been started on it, or its admin " +
 		"was removed), so nothing was changed. Start HOPS on that data folder: it makes the admin, and you sign in with " +
 		"the password admin and choose a new one when HOPS asks.\n"
 }
@@ -255,7 +255,7 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 	}
 	fi, err := acct.stat(dbPath, euid != 0)
 	if err != nil {
-		fmt.Fprintf(stderr, "cannot check %s (%v), so nothing was changed.\n", dbPath, err)
+		say(stderr, "cannot check %s (%v), so nothing was changed.\n", dbPath, err)
 		return fileInfo{}, false, false
 	}
 	name, gid, lookupErr := "", 0, error(nil)
@@ -266,53 +266,53 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 	}
 	sudoUser := name
 	if lookupErr != nil || name == "" {
-		name = fmt.Sprintf("user id %d", fi.uid)
-		sudoUser = fmt.Sprintf("#%d", fi.uid)
+		name = textf("user id %d", fi.uid)
+		sudoUser = textf("#%d", fi.uid)
 	}
-	command := fmt.Sprintf("sudo -u %s %s %s --data %s", shellQuote(sudoUser), shellQuote(program), resetPasswordCommand, shellQuote(dataDir))
+	command := textf("sudo -u %s %s %s --data %s", shellQuote(sudoUser), shellQuote(program), resetPasswordCommand, shellQuote(dataDir))
 
 	if euid != 0 {
 		if acct.writable == nil || (acct.writable(dbPath) && acct.writable(dataDir)) {
 			return fileInfo{}, false, true
 		}
-		fmt.Fprintf(stderr, "%s belongs to %s, and this user cannot change it, so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, command)
+		say(stderr, "%s belongs to %s, and this user cannot change it, so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, command)
 		return fileInfo{}, false, false
 	}
 
 	if fi.symlink {
-		fmt.Fprintf(stderr, "%s is a symbolic link, which is not followed when run as root, so nothing was changed.\nRun it with --data on the folder that really holds hops.db.\n", dbPath)
+		say(stderr, "%s is a symbolic link, which is not followed when run as root, so nothing was changed.\nRun it with --data on the folder that really holds hops.db.\n", dbPath)
 		return fileInfo{}, false, false
 	}
 	if !fi.regular {
-		fmt.Fprintf(stderr, "%s is not a regular file, so nothing was changed.\n", dbPath)
+		say(stderr, "%s is not a regular file, so nothing was changed.\n", dbPath)
 		return fileInfo{}, false, false
 	}
 	if fi.uid == 0 {
 		di, err := acct.stat(dataDir, true)
 		if err != nil {
-			fmt.Fprintf(stderr, "cannot check %s (%v), so nothing was changed.\n", dataDir, err)
+			say(stderr, "cannot check %s (%v), so nothing was changed.\n", dataDir, err)
 			return fileInfo{}, false, false
 		}
 		if di.uid != 0 {
-			owner := fmt.Sprintf("user id %d", di.uid)
+			owner := textf("user id %d", di.uid)
 			if acct.lookupUser != nil {
 				if n, _, err := acct.lookupUser(di.uid); err == nil && n != "" {
 					owner = n
 				}
 			}
-			fmt.Fprintf(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example sudo chown %s %s) and run it again.\n", dbPath, dataDir, owner, shellQuote(owner), shellQuote(dbPath))
+			say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example sudo chown %s %s) and run it again.\n", dbPath, dataDir, owner, shellQuote(owner), shellQuote(dbPath))
 			return fileInfo{}, false, false
 		}
 		return fi, true, true
 	}
 	if lookupErr != nil {
-		fmt.Fprintf(stderr, "%s belongs to %s, and that account could not be looked up (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, lookupErr, command)
+		say(stderr, "%s belongs to %s, and that account could not be looked up (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, lookupErr, command)
 		return fileInfo{}, false, false
 	}
 	if err := acct.switchTo(fi.uid, gid); err != nil {
-		fmt.Fprintf(stderr, "%s belongs to %s, and could not switch to that user (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, err, command)
+		say(stderr, "%s belongs to %s, and could not switch to that user (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, err, command)
 		return fileInfo{}, false, false
 	}
-	fmt.Fprintf(stdout, "Running as %s\n", name)
+	say(stdout, "Running as %s\n", name)
 	return fi, true, true
 }

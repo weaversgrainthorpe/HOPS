@@ -5,11 +5,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -63,7 +61,7 @@ func (s dataSearch) find() dataSearchResult {
 	var res dataSearchResult
 	index := map[string]int{}
 	checked := map[string]bool{}
-	note := func(format string, a ...any) { res.looked = append(res.looked, fmt.Sprintf(format, a...)) }
+	note := func(format string, a ...any) { res.looked = append(res.looked, textf(format, a...)) }
 	consider := func(dir, how string) {
 		abs, err := filepath.Abs(dir)
 		if err != nil {
@@ -88,7 +86,7 @@ func (s dataSearch) find() dataSearchResult {
 			note("%s (%s): no hops.db", abs, how)
 		case err != nil:
 			res.blocked++
-			res.blockedDirs = append(res.blockedDirs, fmt.Sprintf("%s (%s)", abs, how))
+			res.blockedDirs = append(res.blockedDirs, textf("%s (%s)", abs, how))
 			note("%s (%s): cannot look inside (%s) — run it with sudo", abs, how, errReason(err))
 		case !st.Mode().IsRegular():
 			note("%s (%s): hops.db is not a regular file", abs, how)
@@ -121,7 +119,7 @@ func (s dataSearch) find() dataSearchResult {
 			note("running programs: no other HOPS is running (or none this user may see)")
 		}
 		for _, c := range cmds {
-			command(c.serviceCommand, fmt.Sprintf("running HOPS, process %d", c.pid))
+			command(c.serviceCommand, textf("running HOPS, process %d", c.pid))
 		}
 	}
 	if s.ps != nil {
@@ -133,7 +131,7 @@ func (s dataSearch) find() dataSearchResult {
 			note("running programs: no other HOPS is running")
 		}
 		for _, c := range cmds {
-			command(c.serviceCommand, fmt.Sprintf("running HOPS, process %d", c.pid))
+			command(c.serviceCommand, textf("running HOPS, process %d", c.pid))
 		}
 	}
 
@@ -204,7 +202,7 @@ func (s dataSearch) systemdUnits() ([]systemdUnit, []string) {
 		entries, err := os.ReadDir(d)
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
-				problems = append(problems, fmt.Sprintf("%s: couldn't read the folder (%s)", d, errReason(err)))
+				problems = append(problems, textf("%s: couldn't read the folder (%s)", d, errReason(err)))
 			}
 			continue
 		}
@@ -217,7 +215,7 @@ func (s dataSearch) systemdUnits() ([]systemdUnit, []string) {
 	if s.systemctl != nil {
 		out, err := s.systemctl("list-unit-files", "--no-legend", "--plain", "hops*.service")
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("systemctl: couldn't list units (%v); reading the unit files instead", err))
+			problems = append(problems, textf("systemctl: couldn't list units (%v); reading the unit files instead", err))
 		}
 		sc := bufio.NewScanner(bytes.NewReader(out))
 		for sc.Scan() {
@@ -235,7 +233,7 @@ func (s dataSearch) systemdUnits() ([]systemdUnit, []string) {
 				units = append(units, systemdUnit{name: n, cmds: unitCommands(out)})
 				continue
 			} else {
-				problems = append(problems, fmt.Sprintf("service %s: systemctl cat failed (%v); reading its files instead", n, err))
+				problems = append(problems, textf("service %s: systemctl cat failed (%v); reading its files instead", n, err))
 			}
 		}
 		b, errs := s.unitFiles(n)
@@ -262,7 +260,7 @@ func (s dataSearch) unitFiles(name string) ([]byte, []string) {
 			break
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			problems = append(problems, fmt.Sprintf("%s: couldn't read it (%s)", filepath.Join(d, name), errReason(err)))
+			problems = append(problems, textf("%s: couldn't read it (%s)", filepath.Join(d, name), errReason(err)))
 		}
 	}
 	if main == nil {
@@ -274,7 +272,7 @@ func (s dataSearch) unitFiles(name string) ([]byte, []string) {
 		entries, err := os.ReadDir(dd)
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
-				problems = append(problems, fmt.Sprintf("%s: couldn't read the folder (%s)", dd, errReason(err)))
+				problems = append(problems, textf("%s: couldn't read the folder (%s)", dd, errReason(err)))
 			}
 			continue
 		}
@@ -295,7 +293,7 @@ func (s dataSearch) unitFiles(name string) ([]byte, []string) {
 	for _, k := range keys {
 		b, err := os.ReadFile(dropins[k]) // #nosec G304 -- a systemd drop-in found by name
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s: couldn't read it (%s)", dropins[k], errReason(err)))
+			problems = append(problems, textf("%s: couldn't read it (%s)", dropins[k], errReason(err)))
 			continue
 		}
 		all = append(append(all, '\n'), b...)
@@ -567,19 +565,4 @@ func splitCommandLine(s string, posix bool) []string {
 		words = append(words, cur.String())
 	}
 	return words
-}
-
-// shellQuote quotes a word for a command line when it needs it: '...' for
-// a Unix shell, "..." on Windows.
-func shellQuote(s string) string {
-	if runtime.GOOS == "windows" {
-		if s != "" && !strings.ContainsAny(s, " \t&()^%!") {
-			return s
-		}
-		return `"` + s + `"`
-	}
-	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!&;|<>()*?[]#~{}") {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

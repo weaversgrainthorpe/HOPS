@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 )
 
 // serviceKeyProblem is what a Windows service's unreadable Parameters key means: nothing when the key
@@ -13,5 +12,5 @@ func serviceKeyProblem(name string, err, notExist error) string {
 	if err == nil || errors.Is(err, notExist) {
 		return ""
 	}
-	return fmt.Sprintf("Windows service %s: couldn't read its settings (%v)", name, err)
+	return textf("Windows service %s: couldn't read its settings (%v)", name, err)
 }
