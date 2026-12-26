@@ -124,6 +124,20 @@ func (c *Checker) notePrune(err error) {
 	c.recordSaveErrorLocked(err)
 }
 
+// nothingToCheck records a pass that found no tile to check at all (status checks turned off, or no tile with one):
+// the last round's length says nothing any more, and with the old results cleaned up there is none left to save. No
+// round runs again to clear either, so without this "can't keep up" and "couldn't save" stayed until HOPS restarted.
+// Not for a pass with nothing due yet: its tiles are checked again (TestHealth_SaveErrorOutlivesAGoodPrune).
+func (c *Checker) nothingToCheck(cleaned bool) {
+	c.health.mu.Lock()
+	defer c.health.mu.Unlock()
+	c.health.h.Took, c.health.h.Interval = 0, 0
+	if cleaned {
+		c.health.h.SaveError = ""
+		c.health.h.SaveErrorAt = time.Time{}
+	}
+}
+
 // recordSaveErrorLocked keeps the first moment of a run of failures (as noteLoad does). c.health.mu is held.
 func (c *Checker) recordSaveErrorLocked(err error) {
 	if c.health.h.SaveError == "" {

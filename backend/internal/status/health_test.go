@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // manyConfig is one dashboard with n checked tiles: /t0 … /t(n-1).
@@ -209,5 +211,34 @@ func TestHealth_PruneFailureIsRecorded(t *testing.T) {
 	c.checkAllEntries()
 	if hh := c.Health(); hh.SaveError == "" || !hh.SaveErrorAt.Equal(t0) || strings.Contains(hh.SaveError, "tile_status") {
 		t.Fatalf("a failing prune: want SaveError in plain words since %v, got %+v", t0, hh)
+	}
+}
+
+// Task 6.2, R3-2: "status checks can't keep up" and "couldn't save the results" go once there is nothing to check at
+// all, as the first one's own advice (turn the checks off) leaves it: no round runs again that could clear them, so
+// they stayed until HOPS restarted. A clean-up that fails then keeps its own error.
+func TestHealth_NothingToCheckClearsTheNotices(t *testing.T) {
+	h := newHitCounter(t)
+	c, db, svc := newTestChecker(t, configWith(h.srv.URL))
+	t0 := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	n := 0
+	c.now = func() time.Time { n++; return t0.Add(time.Duration(n) * 20 * time.Minute) } // every look at the clock is 20 minutes on
+	mustExec(t, db, `CREATE TRIGGER no_results BEFORE INSERT ON tile_status BEGIN SELECT raise(ABORT, 'disk full'); END`)
+	c.checkAllEntries()
+	if hh := c.Health(); !hh.Behind(t0) || hh.SaveError == "" {
+		t.Fatalf("setup: a slow round that couldn't save: %+v", hh)
+	}
+	if err := svc.Set(settings.KeyStatusChecksEnabled, "false"); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, "ALTER TABLE tile_status RENAME TO tile_status_gone")
+	c.checkAllEntries()
+	if hh := c.Health(); hh.Behind(t0.Add(1000*time.Hour)) || hh.SaveError == "" {
+		t.Fatalf("nothing to check, and the clean-up failed: %+v, want not behind, and its error kept", hh)
+	}
+	mustExec(t, db, "ALTER TABLE tile_status_gone RENAME TO tile_status")
+	c.checkAllEntries()
+	if hh := c.Health(); hh.Behind(t0.Add(1000*time.Hour)) || hh.SaveError != "" || !hh.SaveErrorAt.IsZero() {
+		t.Fatalf("nothing to check: %+v, want neither notice", hh)
 	}
 }

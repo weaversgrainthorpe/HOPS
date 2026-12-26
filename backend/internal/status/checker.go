@@ -390,7 +390,12 @@ func (c *Checker) checkAllEntries() {
 	for i, e := range entries {
 		ids[i] = e.ID
 	}
-	c.notePrune(c.pruneResults(ids))
+	pruned := c.pruneResults(ids)
+	c.notePrune(pruned)
+	if len(entries) == 0 {
+		c.nothingToCheck(pruned == nil)
+		return
+	}
 
 	now := c.now()
 	var due []Entry
