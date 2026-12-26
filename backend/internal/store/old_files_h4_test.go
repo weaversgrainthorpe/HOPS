@@ -63,8 +63,8 @@ WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 func TestAPictureOnlyAnOlderBackupUsedIsSaidAsARestoreSeesIt(t *testing.T) {
 	// Shortened (owner, 2026-12-10, review 3.6e-h): whether HOPS has its own copy doesn't change what the admin does.
 	if want := "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: " +
-		"restoring that backup shows the plain icon or background in its place either way, and the restore's report says " +
-		"where"; OldBackupPictureRestore[OwnCopyNone] != want {
+		"if you restore that backup, what used this picture goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says " +
+		"where, whether you delete it or not"; OldBackupPictureRestore[OwnCopyNone] != want {
 		t.Fatalf("OldBackupPictureRestore none:\n got %q\nwant %q", OldBackupPictureRestore[OwnCopyNone], want)
 	}
 	if want := "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing " +
@@ -77,8 +77,8 @@ func TestAPictureOnlyAnOlderBackupUsedIsSaidAsARestoreSeesIt(t *testing.T) {
 	const free = "Nothing to do; to free the space, delete it on Settings › Backups under \"Old files HOPS no longer uses\""
 	const unused = "HOPS and its restores don't use it. " + free
 	lost := func(state string) string {
-		return "HOPS's data folder: HOPS's copy of a picture an older backup used is " + state + ". Restoring that backup " +
-			"shows the plain icon or background in its place, and the restore's report says where. Nothing to do. The old " +
+		return "HOPS's data folder: HOPS's copy of a picture an older backup used is " + state + ". If you restore that backup, " +
+			"what used that picture goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says where. Nothing to do. The old " +
 			"file left behind isn't used; to free the space, delete it on Settings › Backups under \"Old files HOPS no longer uses\""
 	}
 	for _, c := range []struct {

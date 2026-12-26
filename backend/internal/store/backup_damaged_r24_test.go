@@ -202,6 +202,9 @@ func newBackupFixtureWithout(t *testing.T) *backupFixture {
 	f := newBackupFixture(t)
 	mustExec(t, f.db, `DELETE FROM icons WHERE builtin_key IS NULL`)
 	mustExec(t, f.db, `DELETE FROM picture_files`)
+	if err := os.Remove(filepath.Join(f.p.Dir(), f.sha+".png")); err != nil { // its file too: a backup takes it from there
+		t.Fatal(err)
+	}
 	return f
 }
 
@@ -267,11 +270,11 @@ func TestAddedBackupWarningSaysWhatARestoreDoesWithMissingPictures(t *testing.T)
 	}{
 		{AddedBackup{}, ""},
 		{AddedBackup{PicturesLeftOut: 1}, "1 picture it uses was missing or damaged in the file, so HOPS kept the backup without it. If you restore it, " +
-			"what used that picture shows the plain icon or background, and the restore's report says where"},
+			"what used that picture goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says where"},
 		{AddedBackup{PicturesLeftOut: 3}, "3 pictures it uses were missing or damaged in the file, so HOPS kept the backup without them. If you restore it, " +
-			"what used those pictures shows the plain icon or background, and the restore's report says where"},
-		{AddedBackup{NoPictures: true}, "This file holds no pictures. If you restore it, any icon or background it uses that HOPS " +
-			"doesn't have shows the plain icon or background, and the restore's report says where"},
+			"what used those pictures goes without them (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says where"},
+		{AddedBackup{NoPictures: true}, "This file holds no pictures. If you restore it, what used an icon or background HOPS " +
+			"doesn't have goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says where"},
 	} {
 		if got := AddedWarning(&c.a); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.a, got, c.want)

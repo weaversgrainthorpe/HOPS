@@ -1050,7 +1050,7 @@ describe('BackupsPanel', () => {
       "HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of a background you uploaded. Delete it only once your backgrounds show as before: deleting it can't be undone."
     );
     expect(await asked(attic)).toBe(
-      "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: restoring that backup shows the plain icon or background in its place either way, and the restore's report says where. Deleting it can't be undone."
+      "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: if you restore that backup, what used this picture goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says where, whether you delete it or not. Deleting it can't be undone."
     );
     expect(await asked(atticUnread)).toBe(
       "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing for a restore. Deleting it can't be undone."

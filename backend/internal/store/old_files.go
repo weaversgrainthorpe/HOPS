@@ -746,18 +746,15 @@ var RenameOldPicture = map[string]string{
 // What an old picture file only an older backup used (in the folder of deleted pictures HOPS kept for backups, or with
 // an added backup) means (owner, 2026-12-10, review 3.6e-g H4; shortened, review 3.6e-h): a restore of an older backup
 // takes its pictures only from HOPS's own copies (restoredFolder; TestARestoreNeverTakesAPictureFromTheOldFolders), so
-// the file changes nothing for it, and what used a picture HOPS has no copy of backupPictureShows. Written once: the
-// report's lines (copyUncheckedWords) and the list's Delete question (OldBackupPictureRestore).
-func backupPictureShows(s some) string {
-	return s.pick("shows the plain icon or background in its place", "shows the plain icons or backgrounds in their place")
-}
-
+// the file changes nothing for it, and what used a picture HOPS has no copy of goes without it (restoreShows, which the
+// report's lines say too: copyUncheckedWords).
+//
 // OldBackupPictureRestore is the Delete question's words for an old picture file only an older backup used, by its
 // OwnCopy (wire.ts: OLD_BACKUP_PICTURE_RESTORE): whether HOPS has its own copy doesn't change what the admin does, but
-// only with no copy is the plain icon or background sure.
+// only with no copy is it sure that what used it goes without it.
 var OldBackupPictureRestore = map[string]string{
 	OwnCopyNone: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: " +
-		"restoring that backup " + backupPictureShows(some{1}) + " either way, and the restore's report says where",
+		"if you restore that backup, what used this picture " + restoreShows(false) + ", whether you delete it or not",
 	OwnCopyUnread: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing for " +
 		"a restore",
 }

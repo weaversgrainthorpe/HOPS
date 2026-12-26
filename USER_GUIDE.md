@@ -3801,9 +3801,9 @@ pointer over it.
   default) are refused, and so is a `.db.gz` that unpacks to more than that; that is the one size limit, and a
   picture inside a backup is never refused for its size. A `.zip` with a picture missing from inside it, or
   something in it that isn't a whole picture, is added without that picture, and says so (for example *1 picture
-  it uses was missing or damaged in the file, so HOPS kept the backup without it.*): if you restore it, each tile, folder,
-  tab or dashboard that used that picture shows the plain icon or background, and the restore's report names
-  each one. A `.zip` whose data is missing or damaged, or that can't be unpacked, is refused and nothing is added:
+  it uses was missing or damaged in the file, so HOPS kept the backup without it.*): if you restore it, a tile
+  that used that picture shows HOPS's plain icon, anything else that used it as its icon has no icon, and where it was
+  the background, what's behind it shows. The restore's report names each one. A `.zip` whose data is missing or damaged, or that can't be unpacked, is refused and nothing is added:
   use an undamaged copy, for example download it again from the HOPS it came from. A backup with a password in it (from
   HOPS 3.1 or older) is accepted, and its password is dropped.
 - **Restore** opens a dialog. A backup never holds the admin password, so it

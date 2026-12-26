@@ -541,7 +541,7 @@ func TestDataFolderBackups(t *testing.T) {
 	if n := count(t, run.db, `SELECT count(*) FROM backup_set_pictures`); n != 1+1+1+4 {
 		t.Errorf("%d rows of the sets' pictures, want 7 (the shared list of 4 once)", n)
 	}
-	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `Backups: your backup from {backup made} uses the picture "gone.png", which HOPS couldn't find. If you restore it, what used that picture shows the plain icon or background, and the restore's report says where. Nothing to do now`) ||
+	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `Backups: your backup from {backup made} uses the picture "gone.png", which HOPS couldn't find. If you restore it, what used that picture goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says where. Nothing to do now`) ||
 		!strings.Contains(run.details(ChangeBackupPictureGone), startup) || !strings.Contains(run.details(ChangeBackupPictureGone), "gone.png") {
 		t.Fatalf("%q", w)
 	}

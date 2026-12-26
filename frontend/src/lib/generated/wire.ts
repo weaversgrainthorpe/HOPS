@@ -20,7 +20,7 @@ export const KEEP_OLD_PICTURE = { icon: "first download it (the down-arrow butto
 export const RENAME_OLD_PICTURE = { icon: "HOPS doesn't know its name, so Upload icons names it after the file: rename it with its Edit… on Settings › Icons", background: "HOPS doesn't know its name, so Upload backgrounds names it after the file: rename it with its Edit… on Settings › Backgrounds" } as const;
 
 /** The Delete question's words for an old picture only an older backup used, by whether HOPS has its own copy (none) or couldn't read the file (unread); the report's lines agree (Go: store.OldBackupPictureRestore). */
-export const OLD_BACKUP_PICTURE_RESTORE = { none: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: restoring that backup shows the plain icon or background in its place either way, and the restore's report says where", unread: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing for a restore" } as const;
+export const OLD_BACKUP_PICTURE_RESTORE = { none: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: if you restore that backup, what used this picture goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says where, whether you delete it or not", unread: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing for a restore" } as const;
 
 /** How what to do ends when a start was refused: the start-up page and Settings › Backups say it in these words (Go: plainerr.ThenStartAgain). */
 export const THEN_START_AGAIN = "then start HOPS again";

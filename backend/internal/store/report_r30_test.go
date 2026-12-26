@@ -227,7 +227,7 @@ func TestABackupsMissingPictureSaysWhatARestoreDoes(t *testing.T) {
 	several := alikeAsOne([]Change{{Kind: ChangeBackupPictureGone, Old: "a.db", New: "router", At: 5},
 		{Kind: ChangeBackupPictureGone, Old: "b.db", New: "router", At: 5}})
 	want := `Backups: 2 of your backups from ` + BackupMomentMark + ` use the picture "router", which HOPS couldn't find. ` +
-		`If you restore one of them, what used that picture shows the plain icon or background, and the restore's report ` +
+		`If you restore one of them, what used that picture goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report ` +
 		`says where. Nothing to do now`
 	if len(several) != 1 || several[0].Words != want {
 		t.Errorf("got  %+v\nwant %q", several, want)
@@ -244,7 +244,7 @@ func TestABackupsMissingPictureSaysWhatARestoreDoes(t *testing.T) {
 // Review batch 2026-12-09, B-5 (tenet 12, shared not copied): what a restore does with a picture HOPS no longer has is
 // written once in the package, so Add a backup from a file's warning and the report's lines can't drift apart.
 func TestWhatARestoreDoesWithAMissingPictureIsWrittenOnce(t *testing.T) {
-	const words = "shows the plain icon or background, and the restore's report says where"
+	const words = "and the restore's report says where"
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)

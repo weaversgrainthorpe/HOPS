@@ -22,6 +22,26 @@ func lostIconNow(kind string, several bool) string {
 	return "now has no icon"
 }
 
+// goesWithout is what a restore does where its backup used a picture, or several, that HOPS no longer has, said when it
+// isn't known what used it: a tile, or anything else that has an icon, or a background (lostIconNow's facts).
+func goesWithout(several bool) string {
+	it := "it"
+	if several {
+		it = "them"
+	}
+	return "goes without " + it + " (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it)"
+}
+
+// restoreShows is goesWithout with where it is said which: written once, for Add a backup from a file's warning
+// (AddedWarning), the report's lines and the Delete question of an older backup's picture alike (review r30, R30-1;
+// batch 2026-12-09, B-5; tenet 12).
+func restoreShows(several bool) string {
+	return goesWithout(several) + ", and the restore's report says where"
+}
+
+// restoreShowsPlain is restoreShows said of one picture, as the report's lines say it.
+var restoreShowsPlain = "what used that picture " + restoreShows(false)
+
 // LostIconPlaces is what the n places that used an icon now show, tiles of them being tiles: "2 places that used it now
 // have no icon"; with both kinds, "of the 3 places that used it, tiles now show HOPS's plain icon and the others have no
 // icon" (mixed: the words then start with "of the").

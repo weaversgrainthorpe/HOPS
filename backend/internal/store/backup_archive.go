@@ -462,8 +462,8 @@ type AddedBackup struct {
 	// Pictures: how many pictures came with it.
 	Pictures int
 	// PicturesLeftOut: how many pictures the backup uses that it couldn't bring (missing from the file, broken, not a
-	// real picture, or not matching its record): it is kept without them, and a restore shows the plain icon or
-	// background in their place and lists where (owner "a", 2026-12-08).
+	// real picture, or not matching its record): it is kept without them, and after a restore what
+	// used them goes without them and is listed (restoreShows; owner "a", 2026-12-08).
 	PicturesLeftOut int
 	// OldForm: the backup is from an earlier HOPS ("" when it is in this HOPS's form); a restore converts it.
 	OldForm string
@@ -730,7 +730,7 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 					record = append(record, sha)
 				default:
 					// Neither the archive nor HOPS holds it (or a bare database, which holds no pictures): the backup
-					// comes without it, and a restore shows the plain icon or background in its place and lists where
+					// comes without it, and after a restore what used it goes without it (restoreShows) and it lists where
 					// (owner "a", 2026-12-08).
 					usedLeftOut++
 				}
@@ -764,7 +764,7 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 		out.PicturesLeftOut = len(leftOut)
 	}
 	for _, l := range leftOut { // logged once, here; the restore's report says where each was used
-		slog.Warn("an added backup came without one of its pictures; a restore shows the plain icon or background in its place",
+		slog.Warn("an added backup came without one of its pictures; after a restore, what used it goes without it",
 			"component", "backup", "backup", name, "picture", l.name, "why", l.why)
 	}
 	return out, nil
@@ -1227,16 +1227,15 @@ func readHead(path string, n int) ([]byte, error) {
 // AddedWarning is what Add a backup from a file says of pictures the backup couldn't bring ("" when it came whole):
 // how many, what a restore does with them, and where it says which (owner "a", 2026-12-08; R29).
 func AddedWarning(a *AddedBackup) string {
-	const after = restoreShows
 	switch {
 	case a.NoPictures:
-		return "This file holds no pictures. If you restore it, any icon or background it uses that HOPS doesn't have " + after
+		return "This file holds no pictures. If you restore it, what used an icon or background HOPS doesn't have " + restoreShows(false)
 	case a.PicturesLeftOut == 1:
 		return "1 picture it uses was missing or damaged in the file, so HOPS kept the backup without it. If you restore it, what used " +
-			"that picture " + after
+			"that picture " + restoreShows(false)
 	case a.PicturesLeftOut > 1:
 		return counted.Text(a.PicturesLeftOut) + " pictures it uses were missing or damaged in the file, so HOPS kept the backup without " +
-			"them. If you restore it, what used those pictures " + after
+			"them. If you restore it, what used those pictures " + restoreShows(true)
 	}
 	return ""
 }

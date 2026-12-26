@@ -369,8 +369,8 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		py('import sys,zipfile; open(sys.argv[2],"wb").write(zipfile.ZipFile(sys.argv[1]).read("hops.db"))', archivePath, legacy);
 		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(legacy);
 		await expect(addedToast('legacy.db')).toBeVisible();
-		await expect(warning).toContainText('legacy.db: This file holds no pictures. If you restore it, any icon or background it uses that HOPS ' +
-			"doesn't have shows the plain icon or background, and the restore's report says where.");
+		await expect(warning).toContainText('legacy.db: This file holds no pictures. If you restore it, what used an icon or background HOPS ' +
+			"doesn't have goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says where.");
 		expect((await list()).backups.length).toBe(1);
 		await deleteAllBackups();
 
@@ -409,7 +409,7 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		await expect(addedToast('tampered-new.zip')).toBeVisible();
 		await expect(err).toHaveCount(0);
 		await expect(warning).toContainText('tampered-new.zip: 1 picture it uses was missing or damaged in the file, so HOPS kept the backup ' +
-			"without it. If you restore it, what used that picture shows the plain icon or background, and the restore's report says where.");
+			"without it. If you restore it, what used that picture goes without it (a tile shows HOPS's plain icon, anything else has no icon, and a lost background shows what's behind it), and the restore's report says where.");
 		expect((await list()).backups.length).toBe(1);
 		expect(fs.existsSync(pictureFile(dFile)), 'the tampered picture is not kept under its listed name').toBe(false);
 		expect(picturesHeld(), 'the tampered picture is not kept under its own name').not.toContain(sha(tamperedBytes(heldD)) + '.png');

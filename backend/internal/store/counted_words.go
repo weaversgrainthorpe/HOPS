@@ -382,8 +382,8 @@ func backupOnlyWords(c Change, s some) string {
 		state = s.pick("is", "are") + " damaged"
 	}
 	return "HOPS's data folder: HOPS's " + s.pick("copy of a picture an older backup used", "copies of "+counted.Text(s.n)+
-		" pictures older backups used") + " " + state + ". Restoring " + s.pick("that backup", "those backups") + " " +
-		backupPictureShows(s) + ", and the restore's report says where. Nothing to do. The old " +
+		" pictures older backups used") + " " + state + ". If you restore " + s.pick("that backup", "one of those backups") + ", " +
+		"what used " + s.pick("that picture ", "those pictures ") + restoreShows(!s.one()) + ". Nothing to do. The old " +
 		s.pick("file left behind isn't used", "files left behind aren't used") + "; to free the space, delete " + it +
 		" on Settings › Backups under \"" + OldFilesHeading + "\""
 }
@@ -395,14 +395,6 @@ func backupOnlyWords(c Change, s some) string {
 func oldPictureKept(rel string, s some) string {
 	return "on Settings › Backups, under \"" + OldFilesHeading + "\", " + keepOldPictureWords(oldPictureKindOf(rel), s)
 }
-
-// restoreShows is what a restore does with a picture its backup uses that HOPS no longer has: written once, for Add a
-// backup from a file's warning (AddedWarning) and the report's lines alike (review r30, R30-1; batch 2026-12-09, B-5;
-// tenet 12).
-const restoreShows = "shows the plain icon or background, and the restore's report says where"
-
-// restoreShowsPlain is restoreShows said of one picture, as the report's lines say it.
-const restoreShowsPlain = "what used that picture " + restoreShows
 
 // copyLostWords says what shows now, and what to do, when HOPS's copies of old icons or backgrounds are lost (a picture
 // only an older backup used is said by restoreDoesntUse).
