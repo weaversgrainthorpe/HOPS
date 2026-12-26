@@ -85,7 +85,8 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 	defer conn.Close()
 
 	// Fire one M-SEARCH per target. Many devices only answer the
-	// specific search target their handler subscribes to.
+	// specific search target their handler subscribes to. One that can't
+	// be sent is counted and said, like mDNS's: its devices may be missing.
 	var sendErr error
 	sent := 0
 	for _, st := range ssdpSearchTargets {
@@ -141,15 +142,18 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 		pending[location] = pendingLocation{ip: ip, server: server}
 	}
 
-	out, fetchErr := fetchSSDPDevices(ctx, pending)
+	out, err := fetchSSDPDevices(ctx, pending)
 	if listenErr != nil {
-		return out, fmt.Errorf("listening for answers: %w", listenErr)
-	}
-	if capped {
+		err = fmt.Errorf("listening for answers: %w", listenErr)
+	} else if capped {
 		// Said with any failure to fetch a description, never instead of it (N1).
-		return out, &ssdpCapError{err: fetchErr}
+		err = &ssdpCapError{err: err}
 	}
-	return out, fetchErr
+	if unsent := len(ssdpSearchTargets) - sent; unsent > 0 {
+		// Said with whatever else failed, never instead of it.
+		return out, &partialSendError{unsent: unsent, total: len(ssdpSearchTargets), err: sendErr, also: err}
+	}
+	return out, err
 }
 
 // ssdpCapError: more devices answered than HOPS asks about (ssdpMaxFetches);

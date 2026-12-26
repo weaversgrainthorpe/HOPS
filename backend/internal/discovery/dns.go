@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -308,9 +309,11 @@ func attemptAXFR(ctx context.Context, resolverIP, zone string, allow hostAllowli
 	return nil
 }
 
-// resolverFromResolvConf returns the first non-loopback nameserver line
-// from /etc/resolv.conf. Returns "" with a nil error if none is found
-// — the AXFR sub-source then silently skips. systemd-resolved's
+// resolverFromResolvConf returns the first nameserver line of
+// /etc/resolv.conf with a home address (homeAddrIP): a public name server
+// is never sent the home's domain, and one HOPS never connects to is never
+// asked. Returns "" with a nil error if none is found, so the AXFR
+// sub-source isn't tried: nothing went wrong. systemd-resolved's
 // 127.0.0.53 is skipped because that stub doesn't forward AXFR
 // upstream; the operator would have to configure HOPS with a direct
 // resolver IP to make AXFR work in that environment.
@@ -347,6 +350,9 @@ func resolverFromResolvConf() (string, error) {
 		v4 := ip.To4()
 		if v4 == nil {
 			continue // IPv6 resolvers not supported by the AXFR path yet
+		}
+		if a, ok := netip.AddrFromSlice(v4); !ok || !homeAddrIP(a) {
+			continue
 		}
 		return v4.String(), nil
 	}

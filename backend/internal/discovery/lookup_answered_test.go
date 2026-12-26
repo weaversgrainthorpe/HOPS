@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/netip"
 	"strings"
 	"testing"
@@ -204,5 +205,33 @@ func TestLookup_SecureRefusalIsNotPlainHTTP(t *testing.T) {
 	r := lookupOf(t, "https://"+l.Addr().String()+"/", LookupDeps{})
 	if r.Reached || r.Answered || !strings.HasPrefix(r.Error, "the secure (https) connection could not be set up") {
 		t.Errorf("secure refusal: %+v", r)
+	}
+}
+
+// The second try over http:// goes out in the clear, so it asks only for "/": a key, a path or a user name in an
+// https:// address isn't sent with it.
+func TestLookup_PlainTryCarriesNothingOfTheAddress(t *testing.T) {
+	requests := make(chan string, 8)
+	addr := plainOnlyListener(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := httputil.DumpRequest(r, true)
+		if err != nil {
+			t.Error(err)
+		}
+		requests <- string(b)
+	}))
+	r := lookupOf(t, "https://keyuser:keypass@"+addr+"/keypath/page?apikey=keyvalue#keyfragment", LookupDeps{})
+	if !r.Answered || r.Reached {
+		t.Fatalf("not told as a plain http service: %+v", r)
+	}
+	select {
+	case got := <-requests:
+		if !strings.HasPrefix(got, "GET / HTTP/1.1\r\n") || strings.Contains(got, "key") || strings.Contains(got, "Authorization") {
+			t.Errorf("the try over http:// asked:\n%s", got)
+		}
+	default:
+		t.Fatal("nothing was asked over http://")
+	}
+	if len(requests) != 0 {
+		t.Errorf("asked over http:// more than once: %s", <-requests)
 	}
 }

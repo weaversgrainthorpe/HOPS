@@ -1395,6 +1395,14 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// Bounded by a 6s child ctx (listen window + fetch round-trips).
 	sctx, scancel := context.WithTimeout(ctx, ssdpListenWindow+3*time.Second)
 	devs, err := browseSSDP(sctx, allow)
+	var unsent *partialSendError
+	if errors.As(err, &unsent) {
+		// Only some of its questions couldn't be sent: said as that, with any other failure.
+		slog.Warn("discovery: SSDP browse only partly sent",
+			"component", "discovery", "error", unsent)
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSSDPPartial, Count: unsent.unsent, Total: unsent.total, Detail: plainerr.Reason(unsent.err)})
+		err = unsent.also
+	}
 	var capped *ssdpCapError
 	if errors.As(err, &capped) {
 		// More answered than HOPS asks about (Task 161, L5), said with any other failure (N1).

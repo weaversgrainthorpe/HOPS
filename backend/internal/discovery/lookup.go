@@ -490,7 +490,7 @@ func sentOnWords(address string, e sentOnNoAnswer) string {
 const plainHTTPWait = 3 * time.Second
 
 // answersPlainHTTP: an https:// address whose secure connection failed (or that hung up) answers over plain
-// http:// at the same host and port, asked once, never following a redirect (Task 5.A8b, W3). Many services
+// http:// at the same host and port, asked once for its first page ("/"), never following a redirect (Task 5.A8b, W3). Many services
 // answer a secure hello with something that isn't one, or hang up, rather than with an http answer Go can name
 // (scanfacts.NoAnswerPlainHTTP), so asking is the one way to tell "answered, but not over https" from "couldn't
 // set up a secure connection". false when the address was http:// already, the failure was another kind, or the
@@ -506,11 +506,12 @@ func answersPlainHTTP(ctx context.Context, err error, u *url.URL, lookup netguar
 	default:
 		return false
 	}
-	plain := *u
-	plain.Scheme = "http"
-	if plain.Port() == "" {
+	if u.Port() == "" {
 		return false // https's own port 443: http:// would ask port 80, another service
 	}
+	// It goes out in the clear, so nothing of the address goes with it but its host and port: a key typed into its
+	// path or after its ? was meant for a secure connection.
+	plain := url.URL{Scheme: "http", Host: u.Host, Path: "/"}
 	ctx, cancel := context.WithTimeout(ctx, plainHTTPWait)
 	defer cancel()
 	req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, plain.String(), nil)

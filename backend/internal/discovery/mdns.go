@@ -128,15 +128,16 @@ func browseMDNSForHosts(ctx context.Context, allow hostAllowlist) ([]mdnsInstanc
 	return collectMDNS(byKey, allow), nil
 }
 
-// partialSendError: some of mDNS's type questions couldn't be sent (the
-// first one was), so devices of those types may be missing.
+// partialSendError: some of the questions of an mDNS or SSDP browse couldn't be sent (at least one was),
+// so the devices they ask for may be missing. also is any other failure of the same browse (nil when none).
 type partialSendError struct {
 	unsent, total int
 	err           error
+	also          error
 }
 
 func (e *partialSendError) Error() string {
-	return fmt.Sprintf("%d of %d mDNS questions couldn't be sent: %v", e.unsent, e.total, e.err)
+	return fmt.Sprintf("%d of %d questions couldn't be sent: %v", e.unsent, e.total, e.err)
 }
 func (e *partialSendError) Unwrap() error { return e.err }
 

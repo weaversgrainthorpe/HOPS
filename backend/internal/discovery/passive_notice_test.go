@@ -313,3 +313,53 @@ func TestPassivePartialSaid(t *testing.T) {
 		}
 	}
 }
+
+// Smart TVs and media players: questions that couldn't be sent, more devices than HOPS asks, and a failure of
+// the same browse are each their own warning.
+func TestPassiveSSDPPartialSaid(t *testing.T) {
+	oldM, oldS, oldSn := browseMDNS, browseSSDP, snmpSweep
+	t.Cleanup(func() { browseMDNS, browseSSDP, snmpSweep = oldM, oldS, oldSn })
+	unreachable, unreadable := errors.New("network is unreachable"), errors.New("1 of 2 couldn't be read")
+	browseMDNS = func(context.Context, hostAllowlist) ([]mdnsInstance, error) { return nil, nil }
+	browseSSDP = func(context.Context, hostAllowlist) ([]ssdpDevice, error) {
+		return nil, &partialSendError{unsent: 2, total: 5, err: unreachable, also: &ssdpCapError{err: unreadable}}
+	}
+	snmpSweep = func(context.Context, []string) ([]snmpResult, error) { return nil, nil }
+	withARP(t, false, "/proc/net/arp")
+	o := NewOrchestrator(newRecordSink(), nil)
+	o.runPassivePrelude(context.Background(), "p1", newHostAllowlist(nil))
+	got := o.Warnings("p1")
+	for _, want := range []scanfacts.Warning{
+		{Kind: scanfacts.WarnSSDPPartial, Count: 2, Total: 5, Detail: plainerr.Reason(unreachable)},
+		{Kind: scanfacts.WarnSSDPCapped, Count: 64},
+		{Kind: scanfacts.WarnSSDPFailed, Detail: plainerr.Reason(unreadable)},
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("warnings lack %+v:\n%+v", want, got)
+		}
+	}
+}
+
+// The name server is asked for its list of names only when it has a home address: a public one is never sent
+// the home's domain, and is passed over like this computer's own, as if none were set.
+func TestZoneTransferAsksOnlyAHomeNameServer(t *testing.T) {
+	old := resolvConfPath
+	t.Cleanup(func() { resolvConfPath = old })
+	for _, c := range []struct{ name, conf, want string }{
+		{"a public name server", "search home.example.lan\nnameserver 203.0.113.53\n", ""},
+		{"a well-known public one", "nameserver 1.1.1.1\n", ""},
+		{"a public one, then one at home", "nameserver 1.1.1.1\nnameserver 192.168.1.1\n", "192.168.1.1"},
+		{"one at home", "nameserver 192.168.1.1\n", "192.168.1.1"},
+		{"this computer's own", "nameserver 127.0.0.53\n", ""},
+		{"an address HOPS never connects to", "nameserver 169.254.169.254\n", ""},
+	} {
+		resolvConfPath = filepath.Join(t.TempDir(), "resolv.conf")
+		if err := os.WriteFile(resolvConfPath, []byte(c.conf), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := resolverFromResolvConf()
+		if err != nil || got != c.want {
+			t.Errorf("%s: asked %q (err %v), want %q", c.name, got, err, c.want)
+		}
+	}
+}

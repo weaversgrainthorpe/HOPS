@@ -48,6 +48,7 @@ func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 	for kind, want := range map[string]string{
 		"names-missing": "Some device names may be missing: 1,500 of 2,000 addresses couldn't be looked up.",
 		"mdns-partial":  "Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send 1,500 of its 2,000 questions for them.",
+		"ssdp-partial":  "Some smart TVs and media players may be missing: HOPS couldn't send 1,500 of its 2,000 questions for them.",
 		"ssdp-capped":   "Some smart TVs and media players may be missing: more than 1,500 devices answered, and HOPS asks only the first 1,500 what they are.",
 	} {
 		if w, _ := warningWords(Warning{Kind: kind, Count: 1500, Total: 2000}); w != want {

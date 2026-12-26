@@ -502,6 +502,10 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	scanfacts.WarnSSDPFailed: func(w Warning, _ warningContext) string {
 		return "Smart TVs and media players may be missing: HOPS couldn't ask for them here" + reasonIn(w.Detail) + "."
 	},
+	scanfacts.WarnSSDPPartial: func(w Warning, _ warningContext) string {
+		return "Some smart TVs and media players may be missing: HOPS couldn't send " +
+			counted.Text(w.Count) + " of its " + counted.Words(w.Total, "question", "questions") + " for them" + reasonIn(w.Detail) + "."
+	},
 	scanfacts.WarnSNMPPartial: func(w Warning, _ warningContext) string {
 		return "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them" + reasonIn(w.Detail) + "."
 	},
