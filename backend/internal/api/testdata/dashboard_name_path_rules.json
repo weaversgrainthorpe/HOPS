@@ -141,6 +141,95 @@
   },
   {
    "field": "path",
+   "value": "/apple-touch-icon.png",
+   "reserved": "apple-touch-icon.png",
+   "want": "/apple-touch-icon.png is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/favicon-16.png",
+   "reserved": "favicon-16.png",
+   "want": "/favicon-16.png is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/favicon-32.png",
+   "reserved": "favicon-32.png",
+   "want": "/favicon-32.png is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/favicon.svg",
+   "reserved": "favicon.svg",
+   "want": "/favicon.svg is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/hops-icon-small.svg",
+   "reserved": "hops-icon-small.svg",
+   "want": "/hops-icon-small.svg is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/hops-icon.svg",
+   "reserved": "hops-icon.svg",
+   "want": "/hops-icon.svg is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/icon-192.png",
+   "reserved": "icon-192.png",
+   "want": "/icon-192.png is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/icon-512.png",
+   "reserved": "icon-512.png",
+   "want": "/icon-512.png is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/icon-maskable-512.png",
+   "reserved": "icon-maskable-512.png",
+   "want": "/icon-maskable-512.png is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/icon-maskable.svg",
+   "reserved": "icon-maskable.svg",
+   "want": "/icon-maskable.svg is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/logo.svg",
+   "reserved": "logo.svg",
+   "want": "/logo.svg is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/manifest.webmanifest",
+   "reserved": "manifest.webmanifest",
+   "want": "/manifest.webmanifest is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/robots.txt",
+   "reserved": "robots.txt",
+   "want": "/robots.txt is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/service-worker.js",
+   "reserved": "service-worker.js",
+   "want": "/service-worker.js is one of HOPS's own files, so a dashboard can't use it. Choose another address"
+  },
+  {
+   "field": "path",
+   "value": "/pictures",
+   "want": ""
+  },
+  {
+   "field": "path",
    "value": "/Settings/sub",
    "reserved": "settings",
    "want": "/settings is one of HOPS's own pages, so a dashboard can't use it. Choose another address"

@@ -88,11 +88,18 @@ var ReservedDashboardIDs = map[string]bool{"order": true, "transfer": true}
 // IsReservedDashboardID reports whether id is reserved (see ReservedDashboardIDs).
 func IsReservedDashboardID(id string) bool { return ReservedDashboardIDs[id] }
 
-// ReservedDashboardSegments are first address segments HOPS itself serves (frontend pages and server routes): a
-// dashboard there would be shadowed and unreachable.
+// ReservedDashboardSegments are first address segments HOPS itself serves (frontend pages, server routes and the files
+// at the root of the built page): a dashboard there would be shadowed and unreachable. "pictures" isn't one: a
+// dashboard named "Pictures" has it in released data, so /pictures answers with the page (the router), and only the
+// addresses under it are pictures. TestEveryAddressADashboardCanHaveOpensThePage holds this list to what the router
+// serves. The browser's copy is generated (frontend/src/lib/generated/addresses.ts).
 var ReservedDashboardSegments = map[string]bool{
 	"add": true, "admin": true, "settings": true, "api": true, "icons": true,
 	"backgrounds": true, "presets": true, "_app": true,
+	"apple-touch-icon.png": true, "favicon-16.png": true, "favicon-32.png": true, "favicon.svg": true,
+	"hops-icon-small.svg": true, "hops-icon.svg": true, "icon-192.png": true, "icon-512.png": true,
+	"icon-maskable-512.png": true, "icon-maskable.svg": true, "logo.svg": true, "manifest.webmanifest": true,
+	"robots.txt": true, "service-worker.js": true,
 }
 
 // OneAddressForm is a dashboard's address p in its one form: "/" and p without the slashes at its start or end. "x",
@@ -222,6 +229,16 @@ func HOPSPageOf(p string) string {
 		return "/" + first
 	}
 	return ""
+}
+
+// HOPSOwnWords is what page (HOPSPageOf's answer) is, in a message: "one of HOPS's own pages", or its files for a name
+// with an ending ("/robots.txt"). Twin of the browser's dashboardPathProblem (frontend/src/lib/utils/dashboardPath.ts);
+// shared cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
+func HOPSOwnWords(page string) string {
+	if strings.Contains(page, ".") {
+		return "one of HOPS's own files"
+	}
+	return "one of HOPS's own pages"
 }
 
 // renameDuplicates rewrites, in place, the id of every object that repeats

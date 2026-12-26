@@ -20,7 +20,7 @@ func DashboardAddressProblem(p string) string {
 		return why
 	}
 	if page := configdoc.HOPSPageOf(p); page != "" {
-		return fmt.Sprintf("%s is one of HOPS's own pages, so a dashboard can't use it. Choose another address", page)
+		return fmt.Sprintf("%s is %s, so a dashboard can't use it. Choose another address", page, configdoc.HOPSOwnWords(page))
 	}
 	if why := DashboardAddressCharacters(p); why != "" {
 		return why

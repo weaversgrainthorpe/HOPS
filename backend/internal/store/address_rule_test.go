@@ -134,6 +134,8 @@ func TestConvertGivesAnUnusableAddressAnother(t *testing.T) {
 		{"id": "ctl", "name": "Control", "path": "/c\u0007", "tabs": []},
 		{"id": "admin", "name": "Admin", "path": "/admin/x", "tabs": []},
 		{"id": "fine", "name": "Fine", "path": "/fine", "tabs": []},
+		{"id": "photos", "name": "Pictures", "path": "/pictures", "tabs": []},
+		{"id": "robots", "name": "Robots", "path": "/robots.txt", "tabs": []},
 		{"id": "settings", "name": "No address", "tabs": []}]}`), &doc); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +151,8 @@ func TestConvertGivesAnUnusableAddressAnother(t *testing.T) {
 		"slash": {"/slash", "its address had a backslash or another character an address can't have, so it now has /slash. Bookmarks to its old address don't open it: change them to /slash."},
 		"ctl":   {"/ctl", "its address had a backslash or another character an address can't have, so it now has /ctl. Bookmarks to its old address don't open it: change them to /ctl."},
 		"admin": {"/dashboard", "its address starts with /admin, one of HOPS's own pages, so it now has /dashboard. Bookmarks to its old address don't open it: change them to /dashboard."},
+		// A file HOPS serves at its root: such a dashboard never opened by its address (3.1.0 served the file too).
+		"robots": {"/robots", "its address starts with /robots.txt, one of HOPS's own files, so it now has /robots. Bookmarks to its old address don't open it: change them to /robots."},
 		// No address of its own, and the one it opened at (/<its id>) is one of HOPS's pages (b4w B5).
 		"settings": {"/dashboard-2", "it had no address of its own, and the one it opened at starts with /settings, one of HOPS's own pages, so it now has /dashboard-2. Bookmarks to its old address don't open it: change them to /dashboard-2."},
 	} {
@@ -168,6 +172,11 @@ func TestConvertGivesAnUnusableAddressAnother(t *testing.T) {
 		t.Errorf("fine: %q", p)
 	}
 	noChangeFor(t, got, "fine")
+	// "Pictures" keeps the address a released HOPS gave it: /pictures opens the page (Task 6.2).
+	if p := got.trees["photos"].Dashboard.Path; p != "/pictures" {
+		t.Errorf("photos: %q", p)
+	}
+	noChangeFor(t, got, "photos")
 }
 
 // A dashboard's address is stored in its one form, with no slash at its end either (layout review #5, Task 5.A3b): the

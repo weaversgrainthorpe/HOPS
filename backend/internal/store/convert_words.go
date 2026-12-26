@@ -1216,7 +1216,8 @@ func addressFault(addr, had string) string {
 	case DashboardAddressSpaces(addr) != "":
 		return had + " spaces at its start or end, which an address can't have"
 	case configdoc.HOPSPageOf(addr) != "":
-		return "starts with " + configdoc.HOPSPageOf(addr) + ", one of HOPS's own pages"
+		page := configdoc.HOPSPageOf(addr)
+		return "starts with " + page + ", " + configdoc.HOPSOwnWords(page)
 	}
 	return had + " a backslash or another character an address can't have"
 }

@@ -1,10 +1,9 @@
 // A new dashboard's address, suggested from its name ("Media Room" → /media-room) by the same rule the server uses
 // when it makes one. The server still checks every address it is given.
-import { ADDRESS_LETTER_FOLDS, ADDRESS_FROM_NAME_MAX_CHARS } from '$lib/generated/addresses';
+import { ADDRESS_LETTER_FOLDS, ADDRESS_FROM_NAME_MAX_CHARS, RESERVED_DASHBOARD_SEGMENTS } from '$lib/generated/addresses';
 
-/** First path segments HOPS serves itself. Mirrors reservedDashboardSegments in
- * backend/internal/configdoc/rename.go (ReservedDashboardSegments) — keep the two in step. */
-export const RESERVED = new Set(['add', 'admin', 'settings', 'api', 'icons', 'backgrounds', 'presets', '_app']);
+/** First path segments HOPS serves itself (generated from configdoc.ReservedDashboardSegments). */
+export const RESERVED = new Set(RESERVED_DASHBOARD_SEGMENTS);
 
 /** Each accented letter of the one table (generated from configdoc.AddressLetterFolds), by letter. */
 const FOLDS = new Map<string, string>(
@@ -109,7 +108,7 @@ export function dashboardPathProblem(
 	if (!path.replace(/^\/+/, '')) return 'Give the dashboard an address, e.g. /home';
 	if (path !== path.trim()) return 'Remove the spaces at the start or end of the address';
 	const first = path.replace(/^\/+/, '').split('/')[0].toLowerCase();
-	if (RESERVED.has(first)) return `/${first} is one of HOPS's own pages, so a dashboard can't use it. Choose another address`;
+	if (RESERVED.has(first)) return `/${first} is one of HOPS's own ${first.includes('.') ? 'files' : 'pages'}, so a dashboard can't use it. Choose another address`;
 	for (const ch of path) {
 		const c = ch.codePointAt(0)!;
 		if (ch === '\\') return 'The address has a backslash ("\\") in it';

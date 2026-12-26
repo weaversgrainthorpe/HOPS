@@ -10,7 +10,7 @@
 #   frontend/static/logo.svg                              (master; header and QR code logo)
 #   backend/internal/assets/dashboard-icons/hops.svg      (master; the packaged "HOPS" tile icon)
 #   frontend/static/icon-maskable.svg                     (master, full bleed, art in the safe zone)
-#   frontend/static/favicon-16x16.png, favicon-32x32.png  (small source)
+#   frontend/static/favicon-16.png, favicon-32.png  (small source)
 #   frontend/static/apple-touch-icon.png (180), icon-192.png, icon-512.png, icon-maskable-512.png
 #   helper/cmd/hops-helper/winres/icon-{16,24,32,48,64,256}.png
 #       the Windows helper's .ico sizes (16-32 from the small source); go-winres
@@ -57,7 +57,7 @@ svgs=(
   frontend/static/icon-maskable.svg
 )
 pngs=(
-  frontend/static/favicon-16x16.png frontend/static/favicon-32x32.png
+  frontend/static/favicon-16.png frontend/static/favicon-32.png
   frontend/static/apple-touch-icon.png frontend/static/icon-192.png frontend/static/icon-512.png
   frontend/static/icon-maskable-512.png
   "$winres"/icon-16.png "$winres"/icon-24.png "$winres"/icon-32.png
@@ -65,7 +65,7 @@ pngs=(
 )
 # The files behind the ?v= hash: every icon app.html and the manifest link to.
 linked=(
-  frontend/static/favicon.svg frontend/static/favicon-16x16.png frontend/static/favicon-32x32.png
+  frontend/static/favicon.svg frontend/static/favicon-16.png frontend/static/favicon-32.png
   frontend/static/apple-touch-icon.png frontend/static/icon-192.png frontend/static/icon-512.png
   frontend/static/icon-maskable-512.png "$master"
 )
@@ -96,8 +96,8 @@ grep -q 'scale(0.72)' "$tmp/frontend/static/icon-maskable.svg" ||
   die "the maskable icon wasn't made: $master must start with exactly <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">"
 
 png() { rsvg-convert -w "$2" -h "$2" "$1" -o "$tmp/$3" || die "rsvg-convert couldn't render $1 at $2 px"; }
-png "$small"  16  frontend/static/favicon-16x16.png
-png "$small"  32  frontend/static/favicon-32x32.png
+png "$small"  16  frontend/static/favicon-16.png
+png "$small"  32  frontend/static/favicon-32.png
 png "$master" 180 frontend/static/apple-touch-icon.png
 png "$master" 192 frontend/static/icon-192.png
 png "$master" 512 frontend/static/icon-512.png

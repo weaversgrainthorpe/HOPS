@@ -712,6 +712,9 @@ func (r *Router) setupRoutes() {
 	r.handle("/presets/", r.servePresets)
 	// The admin's own pictures, by fingerprint (data rework phase 3.1, tables_read.go).
 	r.handle(picturesPrefix, r.servePictures)
+	// A dashboard named "Pictures" is at /pictures: that address (and "/pictures/", servePictures) is the page. Without
+	// a route of its own the mux would send it on to picturesPrefix.
+	r.handle(strings.TrimSuffix(picturesPrefix, "/"), r.serveSPA)
 
 	// Static file serving (frontend) with SPA support
 	r.handle("/", r.serveSPA)

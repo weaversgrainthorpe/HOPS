@@ -76,6 +76,7 @@ var routeClasses = map[string]routeRule{
 	"/api/backgrounds":           {class: classProtected, reason: "the picture library (admin screens only, Task 93); dashboards load their pictures from /pictures/ and /presets/"},
 	"/presets/":                  {class: classPublic, reason: "bundled preset background images"},
 	"/pictures/":                 {class: classPublic, reason: "the admin's own icons and backgrounds by fingerprint, rendered on dashboards (sandboxing CSP)"},
+	"/pictures":                  {class: classPublic, reason: "the page, as at \"/\", for a dashboard whose address is /pictures"},
 	"/":                          {class: classPublic, reason: "the embedded SPA shell and its static assets"},
 	"/api/helpers/install.sh":    {class: classPublic, reason: "the Linux install script an Add a computer line pipes to sh: GET/HEAD only, and only with an unused pairing code under an hour old or an update key HOPS signed (401 otherwise; helper_install_test.go)"},
 	"/api/helpers/install.ps1":   {class: classPublic, reason: "the Windows install script an Add a computer line runs: GET/HEAD only, same code or update key as install.sh"},

@@ -39,7 +39,7 @@ describe('the HOPS icon sources', () => {
 	it('every icon is the one build-icons.sh made from the current sources', () => {
 		const lines = read('scripts/build-icons.sha256').trim().split('\n');
 		const files = lines.map((l) => l.split(/\s+\*?/)[1]);
-		for (const f of [MASTER, SMALL, 'frontend/static/favicon-16x16.png', 'frontend/static/icon-512.png',
+		for (const f of [MASTER, SMALL, 'frontend/static/favicon-16.png', 'frontend/static/icon-512.png',
 			'frontend/static/icon-maskable-512.png', 'helper/cmd/hops-helper/winres/icon-256.png']) {
 			expect(files, `${f} is recorded`).toContain(f);
 		}
@@ -54,14 +54,14 @@ describe('the HOPS icon sources', () => {
 	// The icon links carry a hash of the icons' bytes, so a browser can't keep an old icon under an
 	// unchanged URL (build-icons.sh writes it).
 	it('the app shell and manifest link the icons with ?v= the hash of their bytes', () => {
-		const linked = ['frontend/static/favicon.svg', 'frontend/static/favicon-16x16.png', 'frontend/static/favicon-32x32.png',
+		const linked = ['frontend/static/favicon.svg', 'frontend/static/favicon-16.png', 'frontend/static/favicon-32.png',
 			'frontend/static/apple-touch-icon.png', 'frontend/static/icon-192.png', 'frontend/static/icon-512.png',
 			'frontend/static/icon-maskable-512.png', MASTER];
 		const h = createHash('sha256');
 		for (const f of linked) h.update(readFileSync(resolve(repo, f)));
 		const v = h.digest('hex').slice(0, 10);
 		const html = read('frontend/src/app.html');
-		for (const f of ['favicon.svg', 'favicon-32x32.png', 'favicon-16x16.png', 'apple-touch-icon.png']) {
+		for (const f of ['favicon.svg', 'favicon-32.png', 'favicon-16.png', 'apple-touch-icon.png']) {
 			expect(html).toContain(`/${f}?v=${v}"`);
 		}
 		const manifest = JSON.parse(read('frontend/static/manifest.webmanifest'));

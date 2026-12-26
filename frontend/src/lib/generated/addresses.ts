@@ -8,6 +8,9 @@
 /** The most characters an address made from a name keeps after the "/". (Go: configdoc.AddressFromNameMaxChars) */
 export const ADDRESS_FROM_NAME_MAX_CHARS = 60;
 
+/** First address parts HOPS serves itself (its pages, routes and files), so no dashboard can have one. (Go: configdoc.ReservedDashboardSegments) */
+export const RESERVED_DASHBOARD_SEGMENTS: readonly string[] = ["_app","add","admin","api","apple-touch-icon.png","backgrounds","favicon-16.png","favicon-32.png","favicon.svg","hops-icon-small.svg","hops-icon.svg","icon-192.png","icon-512.png","icon-maskable-512.png","icon-maskable.svg","icons","logo.svg","manifest.webmanifest","presets","robots.txt","service-worker.js","settings"];
+
 /** Each plain spelling, and the accented letters, capital and small, folded to it. (Go: configdoc.AddressLetterFolds) */
 export const ADDRESS_LETTER_FOLDS = {
   a: "ÀÁÂÃÄÅàáâãäåĀāĂăĄą",

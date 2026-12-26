@@ -633,7 +633,7 @@ describe('answerStatic', () => {
   // This build's own files, kept at install in the cache named after the build (precacheList: the logo, favicons,
   // manifest), can't change until a new build, which starts a new cache: answered from it without asking HOPS.
   it("a file in this build's install-time cache is answered from it without asking HOPS", async () => {
-    const url = `${O}/favicon-32x32.png`;
+    const url = `${O}/favicon-32.png`;
     const fetcher = vi.fn(async () => new Response('server'));
     const res = await answer(keptCache(), url, fetcher, keptCache({ [url]: 'installed' }));
     expect(await res.text()).toBe('installed');

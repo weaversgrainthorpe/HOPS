@@ -422,6 +422,17 @@ func addresses(f *file) error {
 	f.line("// What the rule that makes a new dashboard's address from its name uses (the rule itself is two copies with")
 	f.line("// one shared case file, backend/internal/configdoc/testdata/address_from_name_cases.json: decision 16).")
 	f.number("configdoc.AddressFromNameMaxChars", "The most characters an address made from a name keeps after the \"/\".", "ADDRESS_FROM_NAME_MAX_CHARS", configdoc.AddressFromNameMaxChars)
+	reserved := make([]string, 0, len(configdoc.ReservedDashboardSegments))
+	for s := range configdoc.ReservedDashboardSegments {
+		reserved = append(reserved, s)
+	}
+	sort.Strings(reserved)
+	if len(reserved) == 0 {
+		return fmt.Errorf("configdoc.ReservedDashboardSegments is empty")
+	}
+	f.line("")
+	f.line("/** First address parts HOPS serves itself (its pages, routes and files), so no dashboard can have one. (Go: configdoc.ReservedDashboardSegments) */")
+	f.line("export const RESERVED_DASHBOARD_SEGMENTS: readonly string[] = %s;", js(reserved))
 	return f.nameMap("configdoc.AddressLetterFolds", "Each plain spelling, and the accented letters, capital and small, folded to it.", "ADDRESS_LETTER_FOLDS", configdoc.AddressLetterFolds)
 }
 

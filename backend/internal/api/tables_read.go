@@ -458,9 +458,14 @@ var pictureExtTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg",
 // (the sandbox CSP; nosniff on every answer, csp.go), so an SVG can never run as a page. Anything not named as
 // HOPS names its pictures is a 404, as is a file that is missing: the page then shows the plain icon (or
 // what's behind), as for a missing uploaded icon today, and the database check names it, with where it is used
-// (the check at start and Check database: Settings › Database).
+// (the check at start and Check database: Settings › Database). "/pictures/" itself names no picture: it is the page,
+// as "/pictures" is, for a dashboard at that address.
 func (r *Router) servePictures(w http.ResponseWriter, req *http.Request) {
 	name := strings.TrimPrefix(req.URL.Path, picturesPrefix)
+	if name == "" {
+		r.serveSPA(w, req)
+		return
+	}
 	sha, ext, ok := strings.Cut(name, ".")
 	ctype, known := pictureExtTypes[ext]
 	if !ok || !known || !isFingerprint(sha) {
