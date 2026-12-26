@@ -4800,177 +4800,114 @@ recommended.
 
 ## Upgrading from 3.0 or 3.1
 
-**First, if you open HOPS by a name** (a reverse proxy's, or one from your
-router or DNS server), read *Do you open HOPS by a name, not an address?* in
-the Installation & Deployment Guide's [Upgrading](DEPLOY.md#upgrading). From
-3.2, HOPS opens only by names it knows, so you may need to add that name once.
-An IP address, `localhost` and the name of the computer HOPS runs on work as
-before.
+The upgrade is automatic: your dashboards, settings, pictures and password come
+with you. **How to do it,** and what to check first, is in the Installation &
+Deployment Guide's [Upgrading](DEPLOY.md#upgrading). This chapter says what you
+see afterwards.
 
-**The upgrade is automatic.** Start HOPS 3.2 on your 3.0 or 3.1 data and it
-brings your dashboards to the finer grid on its first start. Your
-dashboards look as they did: every folder and tile is in the same place at
-the same size, and your folders keep showing their tiles and folders all at the same
-size. The folders that were open inside other folders are closed (in 3.1
-they always showed as their folder tile anyway). A few things do change, and
-**one notice, the upgrade's report, says everything the upgrade did**, at the
-top of every Settings page (the gear) once you sign in. It says how many
-things you may want to look at, for example *HOPS upgraded your data to
-3.2.0 (…): 4 things to look at.*, with the upgrade's date and time in the
-brackets, or *nothing for you to do*. Click **Show the report** in it to see
-each thing: the ones you may want to look at come first, under *You may want
-to look at*, and the rest under *Nothing to do*. The report also names the
-dashboards the upgrade added (see [The Sample](#the-sample)) and
-any picture it couldn't keep. **Download** saves the same report as a text
-file, and HOPS also writes it to the `reports` folder of its data folder
-(**About HOPS** shows where that is), with the same words and times as on
-screen, named like `hops-upgrade-report-2026-12-08_17-53-02Z.txt` (the time in
-UTC, as in a backup's file name); the notice names the
-file, or says HOPS couldn't save it there (the report on screen is whole
-either way, and HOPS tries again when it next starts). Backups don't hold
-these report files. Each line starts with where (*Dashboard "Home", tab "Apps"*,
-*Settings*, *Discovery*, *Backups*), says what happened to your things, and
-then says exactly where to click to change it, or *Nothing to do.* Each
-line is in plain words only; the technical words behind it were written to
-HOPS's log when HOPS made the change (**Settings › Logs** shows them until
-HOPS next restarts; the computer's own system log, and your syslog server if
-HOPS sends its logs to one, keep them). The notice stays until you dismiss
-it, across restarts.
+Your dashboards look as they did. Folders and tiles stay where they were, at the
+same size, apart from the few cases below. HOPS makes a safety backup before it
+changes anything, pinned on **Settings › Backups** as *Before the upgrade to
+3.2.0*.
 
-- **A folder that holds folders may be made bigger, once.** It needs room
-  for a folder to open inside it (see [Size and pages](#size-and-pages)).
-  Any that were smaller, minimised ones included, are enlarged, the tiles and folders
-  next to them move down as when you resize in edit mode, and the upgrade's
-  list names each one.
-- **Settings still at an older release's default** follow HOPS's default now,
-  and the list names each one whose default changed, with the old and the new
-  value. Settings you had changed yourself are kept. One line of the list
-  says so for all your settings, and needs nothing from you.
-- **A detector of yours with its own picture keeps it.** The picture is
-  added to your uploaded icons (**Settings › Icons**), and the detector still
-  uses it. If HOPS can't read the picture, the detector shows the plain icon
-  and the list says how to pick another.
-- **The 3 backup settings become one**, keeping what your old install
-  kept (see [Retention](#retention)).
-- **The page navigator** of a folder that pages has the new look
-  (« ‹ 1 2 3 › »).
-- **Settings left over from HOPS 2** that nothing uses any more are
-  cleared; nothing you see changes, and the protected backup below keeps
-  the originals.
-- **Sample 3.2 and Admin tools 3.2**, 2 dashboards, are added once, beside
-  your own dashboards, and the report says so in one line (see [The
-  Sample](#the-sample)).
-- **Everyone is signed out once**, and the backups your old HOPS made lose
-  the old admin password and sign-ins (see [Password and
-  sessions](#password-and-sessions)). A backup HOPS couldn't clean is a line
-  of the report, with how to delete it.
-- **If your old data had no admin HOPS could keep,** sign in with the
-  password `admin`: HOPS asks you to choose your own straight away. HOPS has
-  one admin, so a second user name isn't kept, and the report says whose
-  password signs in.
-- **A dashboard or tab name over 200 characters** is kept and listed. Until
-  it is shortened, a change to that dashboard can't be saved, and **Save**
-  says where to change the name. An import keeps and lists one the same way.
-- **The icon category *Found on your network* is now *Discovered*,** and
-  the background category *Uploaded* is now *Uploads*, unless you had
-  renamed them (see [Icons](#icons)). A category of yours with the same name as a built-in
-  one, or as another of yours in the same list, gets its release's number
-  added (*Other apps 3.1*), or *(HOPS 2)* when it came from HOPS 2
-  (*Other apps (HOPS 2)*); the upgrade's list says so.
-- **Icons and backgrounds at web addresses on other sites** are copied into
-  HOPS once, on that first start, or removed if HOPS can't copy them; a
-  notice says how many and links to the list (see [Pictures HOPS
+### The first time you sign in
+
+- **Everyone is signed out, once.** Sign in again with the same password. HOPS
+  no longer asks for a user name.
+- **If your password doesn't work,** try `admin`. HOPS 3.2 has one admin, and if
+  your old data had none it could keep, it goes back to that first password and
+  asks you to choose your own straight away. If your old HOPS had 2 user names,
+  only one of their passwords still works: try the other.
+- **Read the upgrade's report.** A notice at the top of every Settings page (the
+  gear) says how it went, for example *HOPS upgraded your data to 3.2.0 (…): 4
+  things to look at.* Click **Show the report**. What you may want to look at
+  comes first, and each line says what happened, where, and what to click to
+  change it. The rest is under *Nothing to do*.
+- **Keep or dismiss the notice.** It stays until you dismiss it. To keep the
+  report, click **Download**. HOPS also saves a copy in the `reports` folder of
+  its data folder (**About HOPS** shows where that is).
+
+### What may look different
+
+The report names each of your things that one of these changed.
+
+- **2 new dashboards,** *Sample 3.2* and *Admin tools 3.2*, are added beside
+  yours. Delete them if you don't want them (see [The Sample](#the-sample)).
+- **Some folders may be bigger.** A folder that holds other folders needs room
+  for one to open inside it (see [Size and pages](#size-and-pages)). If it was
+  too small, HOPS makes it bigger and moves what is next to it down.
+- **Folders with more than one page** have new page buttons (« ‹ 1 2 3 ›).
+- **Pictures from other websites** are copied into HOPS. One that HOPS couldn't
+  copy is removed, and a notice links to the list (see [Pictures HOPS
   removed](#pictures-hops-removed)).
-- **Each picture is kept once.** Icons or backgrounds of yours that were
-  the same picture become one, used everywhere the others were, and the
-  report names each place. Nothing you see changes. Iconoir icons you use
-  are kept, now from HOPS's own copy.
-- **Your earlier Discovery scans are cleared.** HOPS keeps only your latest
-  scan or file check (see [Your latest scan](#your-latest-scan)). Your
-  detectors, and the tiles you added from scans, are unchanged. To see
-  what's on your network again, click **New scan** on **Settings ›
-  Discovery**.
-- **An old folder colour background becomes the folder's own colour**
-  (set under **Colour** in the folder dialog). A folder that had a colour
-  of its own as well keeps its own, and the old background is removed. The
-  report names each folder. An import does the same.
-- **An icon from a set HOPS doesn't include** goes: a tile shows HOPS's plain
-  icon, a folder or tab has no icon, and the report names each place: choose
-  another in the icon editor (see [Icons](#icons)).
-- **An icon's own colour goes.** HOPS 3.1 showed it only in its icon
-  picker, never on a tile, so your tiles look the same; the report names
-  each icon. An import does the same, in one line.
-- **Settings your old HOPS kept but never showed** (a value another choice
-  hid, such as the pin of a note that isn't a pinned note) are removed, as
-  a save removes them (see [Saving and drafts](#saving-and-drafts)).
-  The report says how many, and on which dashboards and tabs; nothing you
-  see changes.
-- **Old files your old HOPS kept in its data folder** (its icons and
-  backgrounds folders, for example) are removed once HOPS has its own copy
-  of each picture. One it couldn't remove, or that may be the only copy of
-  a picture, is listed at the end of **Settings › Backups** under *Old
-  files HOPS no longer uses*, and the report says so.
+- **An icon from a set HOPS doesn't include** is removed. A tile shows HOPS's
+  plain icon instead, and a folder or tab has none. Choose another in the icon
+  editor (see [Icons](#icons)).
+- **A folder's old colour background** becomes the folder's own colour (**Colour**
+  in the folder dialog). If the folder already had a colour of its own, it keeps
+  that one.
+- **A Discovery detector whose picture HOPS couldn't read** shows the plain icon.
+  The report says how to pick another.
+- **2 categories have new names:** the icon category *Found on your network* is
+  now *Discovered*, and the background category *Uploaded* is now *Uploads*,
+  unless you had renamed them. A category of yours with the same name as another
+  gets a number added, such as *Other apps 3.1*.
+- **A dashboard or tab name over 200 characters** is kept, but you can't save
+  changes to that dashboard until you shorten it. **Save** says where.
 
-Before it changes anything, HOPS takes a **protected backup**, pinned in
-**Settings › Backups** as *Before the upgrade to 3.2.0*. It is never deleted
-automatically. If that backup can't be made, or the conversion itself fails,
-nothing is changed and HOPS 3.1 opens your data as before. HOPS then shows
-*HOPS isn't available right now*: sign in there to see why and what to do (see
-[HOPS isn't available right now](DEPLOY.md#hops-isnt-available-right-now)). A
-restart doesn't pile
-up more copies: when the newest such copy already holds the same
-dashboards and settings as your current data, HOPS reuses it. If that copy
-can't be read, HOPS takes a new one and notes it in the log.
+### What else changes
 
-While the upgrade runs, a browser that opens HOPS sees **HOPS is updating**
-and how long it has been updating. The page reloads by itself and opens HOPS
-once it is ready. If the upgrade fails, *HOPS isn't available right now* takes
-its place. Past 10 minutes, the page says that the HOPS log says what it is
-doing. The page answers on the port saved in your settings; if it couldn't
-read that port, it answers on the port HOPS last used, and a notice at the
-top of the Settings pages says so once HOPS is up.
+You don't need to do anything about these.
 
-To go back to 3.1.0, put that backup back by hand (steps in [Rolling back
-from 3.2 to 3.1.0](DEPLOY.md#rolling-back-from-32-to-310)). Changes made
-under 3.2 are not carried back. An export made by 3.2 can't be imported into
-3.1: 3.1 says *Could not detect the file format* and changes nothing. If you might go back, export
-from 3.1 first.
+- **Your earlier Discovery scans are cleared.** HOPS now keeps only the latest
+  (see [Your latest scan](#your-latest-scan)). Your detectors, and the tiles you
+  added from scans, stay. To see what is on your network, click **New scan** on
+  **Settings › Discovery**.
+- **3 backup settings become one,** set to what your old HOPS kept (see
+  [Retention](#retention)).
+- **Settings you never changed** follow 3.2's defaults, and the report lists any
+  whose default is different now. Settings you did change are kept.
+- **The same picture added twice** is kept once, and used everywhere the others
+  were.
+- **Leftovers are removed:** settings that did nothing, and icon colours that
+  3.1 never showed on a tile.
+- **Your older backups no longer hold the old password and sign-ins** (see
+  [Password and sessions](#password-and-sessions)). If HOPS couldn't clean one,
+  the report says how to delete it.
+- **The old picture folders are removed** once HOPS has its own copy of each
+  picture. A file it isn't sure about is kept and listed on **Settings ›
+  Backups** under *Old files HOPS no longer uses*.
+
+### If the upgrade doesn't work
+
+HOPS changes nothing, and shows *HOPS isn't available right now* instead of your
+dashboards. Sign in there to see why and what to do (see [HOPS isn't available
+right now](DEPLOY.md#hops-isnt-available-right-now)).
+
+### Going back to 3.1.0
+
+Follow [Rolling back from 3.2 to
+3.1.0](DEPLOY.md#rolling-back-from-32-to-310). It is easiest if you copied the
+whole data folder before you upgraded. Changes you made in 3.2 don't come with
+you, and 3.1 can't import a file exported by 3.2.
 
 ---
 
 ## Upgrading from HOPS 2
 
-HOPS 3 converts your HOPS 2 dashboards **automatically** the first time it
-starts with your existing data folder. You don't need to export or import
-anything.
+HOPS 3 moves your HOPS 2 dashboards over by itself, the first time it starts with
+your existing data folder. There is nothing to export or import. **How to do it,**
+and what to check first, is in the Installation & Deployment Guide's [Upgrading
+from 2.x](DEPLOY.md#upgrading-from-2x).
 
-**First, if you open HOPS by a name** (a reverse proxy's, or one from your
-router or DNS server), read *Do you open HOPS by a name, not an address?* in
-the Installation & Deployment Guide's [Upgrading](DEPLOY.md#upgrading): you may
-need to add that name once.
-
-1. Before it converts anything, HOPS takes a **protected backup** of the
-   whole HOPS 2 database, pinned in **Settings › Backups** as *Before the
-   upgrade to* that version. It is never deleted
-   automatically, and it is your way back to HOPS 2.
-2. If that backup fails, HOPS **refuses to convert**, and if the conversion
-   itself fails, nothing is changed either. Both ways your HOPS 2 data is left
-   exactly as it was, and HOPS 2.2.1 opens it as before. HOPS shows *HOPS isn't
-   available right now*: sign in there with your HOPS 2 password to see why and
-   what to do (see [HOPS isn't available right
-   now](DEPLOY.md#hops-isnt-available-right-now)).
-3. **Started HOPS 2 without `--data`?** HOPS 2 kept its data in `../data`
-   (from the folder it was started in); HOPS 3 uses a `data` folder next to
-   the program. If HOPS 3 finds no database in its own data folder but finds
-   HOPS 2's at `../data`, it does not start with a new, empty one, and creates
-   nothing. A browser shows only *HOPS isn't available right now*; HOPS's log
-   names the `--data` to start it with (see [Logs](DEPLOY.md#logs) in the
-   Installation & Deployment Guide).
-
-How to upgrade depends on how you installed HOPS; see
-[Upgrading](DEPLOY.md#upgrading),
-[Upgrading from v2 with install.sh](DEPLOY.md#upgrading-from-v2-with-installsh)
-and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
+- **HOPS makes a safety backup first,** pinned on **Settings › Backups** as
+  *Before the upgrade to 3.2.0* (with the number of the version you upgraded
+  to). HOPS never deletes it, and it is [your way back to
+  2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
+- **If the backup or the upgrade fails, nothing is changed,** and HOPS 2.2.1
+  still opens your data. HOPS shows *HOPS isn't available right now*: sign in
+  there with your HOPS 2 password to see why and what to do (see [HOPS isn't
+  available right now](DEPLOY.md#hops-isnt-available-right-now)).
 
 ### What changes
 

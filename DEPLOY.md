@@ -83,37 +83,25 @@ curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/i
   | `--port <n>` | The port to check health on. Default: the port HOPS last used, else 8080. This does **not** set HOPS's port (that is a Settings item); it must match it. |
   | `-h`, `--help` | Show the help. |
 
-- **Upgrading:** re-run the same command. The previous binary and unit are
-  kept as `/opt/hops/hops.prev` and `/etc/systemd/system/hops.service.prev`.
-  - While the new version says it is updating your data (see
-    [Upgrading](#upgrading): on a small computer or a big setup this can take
-    several minutes), install.sh keeps waiting, with no time limit, and says
-    how long it has been updating. You can stop it (Ctrl+C) at any time:
-    HOPS goes on updating by itself.
-  - If the new version fails before it changes your data (it doesn't answer
-    within 60 seconds, or says it can't start safely on your data), both
-    are put back and the script fails loudly (and says so if the old version
-    does not come back either). Your data was not changed.
-  - Once the new version has begun changing your data, install.sh never puts
-    the previous version back on its own: the previous version may not be
-    able to read the data (3.1 can't read 3.2's). If the new version then
-    stops answering or says it can't start safely, install.sh leaves it in
-    place, says what happened and where the safety backup of your data is
-    (HOPS makes it before it changes anything), and what to do: open HOPS's
-    address and sign in there to see what went wrong and what to do next (see
-    [HOPS isn't available right now](#hops-isnt-available-right-now)), or read
-    its log with `sudo journalctl -u hops -n 50`. To go back to the previous
-    version anyway, see [Upgrading](#upgrading) for that version (for 3.1,
-    [Rolling back from 3.2 to 3.1.0](#rolling-back-from-32-to-310)).
-- **Interrupted upgrades:** if an upgrade is interrupted after HOPS was
-  stopped (Ctrl+C, or your SSH session drops) and before the new version
-  changed your data, install.sh puts the previous binary and service unit
-  back, restarts HOPS if it was running, and checks it answers. Once the new
-  version has begun changing your data, it is left running and goes on by
-  itself. Either way install.sh records what it did in
-  `/opt/hops/install-interrupted.log`: if you lost the session, read that
-  file. The next run points to it, and a successful run moves it aside to
-  `install-interrupted.log.old`.
+- **Upgrading:** run the same command again. The version you had is kept as
+  `/opt/hops/hops.prev`, and its service file as
+  `/etc/systemd/system/hops.service.prev`.
+  - **While HOPS updates your data,** the script waits, for as long as it takes,
+    and says how long it has been. If you stop the script (Ctrl+C), HOPS goes on
+    by itself.
+  - **If the new version can't start,** the script puts the old one back and
+    says so. Your data was not changed.
+  - **If it goes wrong after HOPS has begun to update your data,** the script
+    leaves the new version in place, because the old one may not be able to read
+    the data any more. It says what happened and where your safety backup is.
+    Open HOPS's address and sign in there to see what to do next (see [HOPS isn't
+    available right now](#hops-isnt-available-right-now)). To go back to 3.1
+    instead, see [Rolling back from 3.2 to
+    3.1.0](#rolling-back-from-32-to-310).
+  - **If the upgrade is interrupted** (Ctrl+C, or your connection drops), the
+    script puts the old version back if your data hasn't been touched yet.
+    Otherwise the new one finishes by itself. What the script did is in
+    `/opt/hops/install-interrupted.log`.
 - **Customising the service:** do not edit `/etc/systemd/system/hops.service`.
   The installer rewrites it on every run and prints what it changed. If its
   `ExecStart` line was edited, the installer refuses to run until you move
@@ -179,8 +167,7 @@ from the host. It prints that address and the container ID.
   the message tells you how to remove it (`pct destroy <ID> --purge --force`).
 - Inside the container HOPS is an ordinary install.sh install: the program
   is `/opt/hops/hops`, the data `/var/lib/hops`.
-- **Upgrading:** `pct enter <ID>`, then run the install.sh command from
-  [Linux install script](#linux-install-script-installsh).
+- **Upgrading:** see [Put the new version in](#put-the-new-version-in).
 - HOPS starts on port 8080. Change it in HOPS under Settings, then run
   `systemctl restart hops` in the container.
 
@@ -890,121 +877,136 @@ yours once you sign out. **About HOPS** says which applies.
 
 ## Upgrading
 
-Your dashboards, settings, icons and backgrounds are kept when you upgrade.
+Your dashboards, settings, icons, backgrounds and password are kept when you
+upgrade. There is nothing to export or import.
 
-**HOPS makes a safety backup first.** The first time a new version starts on
-your data (for example, when you go from 3.1.0 to 3.2.0), it makes a backup
-before it changes anything. On **Settings › Backups** it is named *Before the
-upgrade to 3.2.0* (with the number of the version you upgraded to). It is
-pinned, so HOPS never deletes it. In the `backups/` folder its file is
-`hops-backup-<date>_pre-upgrade-to-3.2.0.db.gz`.
+1. [Before you upgrade](#before-you-upgrade): 2 things to check.
+2. [Put the new version in](#put-the-new-version-in): the steps for your
+   computer.
+3. [What you'll see](#what-youll-see): what HOPS does, and what to do if it
+   goes wrong.
 
-**If HOPS can't make that backup, it changes nothing** and doesn't open your
-dashboards until the cause is put right. It tries again each time it starts.
-To see the cause and what to do, see [HOPS isn't available right
-now](#hops-isnt-available-right-now).
+Coming from 3.0 or 3.1? See also [what is different
+afterwards](#upgrading-from-30-or-31). Coming from HOPS 2? Read [Upgrading
+from 2.x](#upgrading-from-2x) first.
 
-While an upgrade, or a restore waiting from Settings › Backups, runs at
-start-up, HOPS answers every address with a page saying *HOPS is updating*
-and how long it has been updating. The page reloads by itself and opens HOPS
-once it is ready; if the step fails, *HOPS isn't available right now* takes its
-place (see [HOPS isn't available right now](#hops-isnt-available-right-now)).
-Past 10 minutes, the page says the HOPS log says what it is doing:
-the log names the step when it starts and every 5 minutes while it runs. A
-normal start shows no such page. Both pages answer on the port HOPS itself
-is about to use: the one saved in your settings (a restore keeps the port
-HOPS is on), even before HOPS has run on this data folder. If the page can't
-read that port, it answers on the port HOPS last used (else 8080), and once
-HOPS is up a notice at the top of the Settings pages says which port the page
-used, and whether that was the port HOPS answers on (when it wasn't, a browser
-that opened HOPS on its own port found nothing there until HOPS was ready).
-
-- **install.sh or Proxmox:** run the install.sh command again (for Proxmox,
-  inside the container: `pct enter <ID>` first). It keeps the previous
-  version and puts it back if the new one fails before it changes your data;
-  while HOPS is updating your data it waits for it (see [Linux install
-  script](#linux-install-script-installsh)).
-- **Binary download:** stop HOPS, replace the program file, and start it
-  again with the same `--data` folder. As a Windows service: in PowerShell
-  opened as administrator, run `C:\hops\nssm.exe stop HOPS`, copy the new
-  `hops-windows-amd64.exe` over the old one in `C:\hops`, then run
-  `C:\hops\nssm.exe start HOPS`. As a Mac service: in Terminal, run these
-  one at a time (on an Intel Mac, with `hops-darwin-amd64` at the end of the
-  first), and go on only if the download worked:
-
-  ```bash
-  curl -fL -o /usr/local/hops/hops.new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-arm64
-  chmod +x /usr/local/hops/hops.new
-  mv /usr/local/hops/hops.new /usr/local/hops/hops
-  sudo launchctl kickstart -k system/lan.hops
-  ```
-
-  Don't download straight over the old program: macOS can then refuse to
-  start the new one.
-- **Docker:** `docker compose pull && docker compose up -d`. (If you pinned
-  a version tag, change it first.)
+### Before you upgrade
 
 **Do you open HOPS by a name, not an address?** From 3.2, HOPS opens only by
-names it knows. Check this before you upgrade from any older version:
+names it knows.
 
-- **Nothing changes** if you open HOPS by an IP address (such as
+- **There is nothing to do** if you open it by an IP address (such as
   `http://192.168.1.10:8080`), by `localhost`, or by the name of the computer
-  it runs on, alone or with `.local` after it (`myserver`, `myserver.local`).
-- **You need to add the name, once,** if you open HOPS by any other name: a
-  reverse proxy's (`hops.example.lan`), one from your router or DNS server
-  (`myserver.lan`), or, with HOPS in Docker, the name of the computer Docker
-  runs on. Until you do, everyone who opens HOPS by that name sees a page titled
-  **HOPS didn't open**. Your data is fine, and HOPS still opens by its address.
-- **To add it,** use that page: check that the name it shows large is yours,
-  type your HOPS password and click **Add *name* and open HOPS**. Or open HOPS
-  by its address and add the name under **Settings › Global settings › Sign-in
-  & security › Other names for HOPS**. Either way it works at once, for
-  everyone (see [The name you open HOPS by](#the-name-you-open-hops-by)).
+  it runs on (`myserver` or `myserver.local`).
+- **You add the name once** if you use any other name: a reverse proxy's
+  (`hops.example.lan`), one from your router or DNS server (`myserver.lan`),
+  or, with Docker, the name of the computer Docker runs on. After the upgrade,
+  that name shows a page titled **HOPS didn't open**. Check that the name it
+  shows large is yours, type your HOPS password and click **Add *name* and open
+  HOPS**. It then works for everyone. Until you do, HOPS still opens by its
+  address. More in [The name you open HOPS by](#the-name-you-open-hops-by).
 
-Within 3.x, upgrades are automatic. Coming from 3.0 or 3.1 to 3.2, HOPS
-first brings your dashboards to a finer grid (see [Upgrading from 3.0 or
-3.1](#upgrading-from-30-or-31)); from 3.2 onwards that's all there is to it.
+**Might you want to go back to the old version?** Stop HOPS and copy its whole
+data folder before you upgrade: see [Manual backup](#manual-backup), or [Data
+persistence](#data-persistence) with Docker. HOPS makes a backup of its own
+too, but that one doesn't bring back the icons and backgrounds you added.
+
+### Put the new version in
+
+Follow the one that matches how you installed HOPS.
+
+**Linux install script.** Run the same line again, on the same computer:
+
+```bash
+curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+```
+
+If the new version can't start, the script puts the old one back, unless HOPS
+has already begun to update your data. It then tells you what to do instead.
+
+**Proxmox container.** In the Proxmox host's shell, run these one at a time, with
+your container's number in place of `<ID>`:
+
+```bash
+pct enter <ID>
+curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | bash
+```
+
+**Docker.** In the folder that holds `docker-compose.yml`, run
+`docker compose pull && docker compose up -d`. If the `image:` line names a
+version, change it to the new one first.
+
+**Windows service.** Download the new `hops-windows-amd64.exe` from
+[Releases](https://github.com/weaversgrainthorpe/HOPS/releases). Open
+PowerShell as administrator (click **Start**, type `powershell`, click **Run as
+administrator**, then **Yes**), then:
+
+1. Run `C:\hops\nssm.exe stop HOPS`.
+2. Copy the new `hops-windows-amd64.exe` over the old one in `C:\hops`.
+3. Run `C:\hops\nssm.exe start HOPS`.
+
+**Mac service.** In Terminal, run these one at a time, and go on only if the
+download worked. On an Intel Mac, put `hops-darwin-amd64` at the end of the
+first one.
+
+```bash
+curl -fL -o /usr/local/hops/hops.new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-arm64
+chmod +x /usr/local/hops/hops.new
+mv /usr/local/hops/hops.new /usr/local/hops/hops
+sudo launchctl kickstart -k system/lan.hops
+```
+
+Don't download straight over the old program: macOS can then refuse to start
+the new one.
+
+**A program you start yourself.** Stop HOPS (**Ctrl+C** in its window),
+[download](#1-download) the new program, put it where the old one was, and
+start it the same way as before, with the same `--data` folder.
+
+### What you'll see
+
+**1. HOPS makes a safety backup.** The first time a new version starts on your
+data (for example, when you go from 3.1.0 to 3.2.0), it makes a backup before
+it changes anything. You'll find it on **Settings › Backups**, named *Before
+the upgrade to 3.2.0* (with the number of the version you upgraded to). It is
+pinned, so HOPS never deletes it.
+
+**2. A page may say *HOPS is updating*.** You see it if you open HOPS while it
+is still updating your data. Leave it open: HOPS opens by itself when it's
+ready. It is usually quick, but it can take several minutes on a small computer
+or with a lot of dashboards. If the page says it is taking longer than usual,
+HOPS's log shows what it is doing (see [Logs](#logs)).
+
+**3. HOPS opens with your dashboards.** Sign in and open **Settings**: if the
+upgrade changed anything of yours, a notice at the top says so, and **Show the
+report** lists each thing and what to do about it, if anything.
+
+**If you see *HOPS isn't available right now* instead,** the upgrade didn't
+work. Your data has not been changed. Sign in on that page to see what went
+wrong and what to do next (see [HOPS isn't available right
+now](#hops-isnt-available-right-now)).
 
 ### Upgrading from 3.0 or 3.1
 
-**First, if you open HOPS by a name** (a reverse proxy's, or one from your
-router or DNS server), read *Do you open HOPS by a name, not an address?*
-under [Upgrading](#upgrading): you need to add that name once.
+Follow [the steps above](#upgrading). Your dashboards look as they did, except
+that a few folders may be bigger. These are different afterwards:
 
-**The upgrade is automatic.** Start 3.2 on your existing data folder. On the
-first start, before it changes anything, HOPS takes a **protected
-backup**, its safety backup before the upgrade: *Before the upgrade to 3.2.0* on the Backups page, `hops-backup-<date>_pre-upgrade-to-3.2.0.db.gz` in `backups/`. Nothing
-changes on screen: every tile and folder keeps its place and size.
-
-- If that backup can't be made, or the conversion fails, nothing is changed and
-  3.1 opens your data as before. HOPS shows *HOPS isn't available right now*:
-  sign in there to see why and what to do (see [HOPS isn't available right
-  now](#hops-isnt-available-right-now)).
-- A restart does not take another copy while the newest
-  `pre-upgrade-to-3.2.0` copy already holds the same dashboards and settings as your current data,
-  so a service that keeps restarting cannot fill the disk with copies. If
-  that copy can't be read, HOPS takes a new one and logs a warning.
-- That backup is never deleted automatically. It is your
-  way back to 3.1.0, except for the icons and backgrounds you added: it
-  doesn't hold those. If you may want to go back, copy the whole data folder
-  while HOPS is stopped, before you upgrade (see [Manual backup](#manual-backup)).
-- Once your data is converted, HOPS removes the files 3.1 kept in the data
-  folder that 3.2 no longer uses (the `icons/` and `backgrounds/` folders,
-  `backgrounds.json`, `attic/`), each only once HOPS's own copy of every
-  picture in it is checked. Any file it couldn't remove, or kept because it
-  wasn't sure of it, is a line of the upgrade's report, and Settings ›
-  Backups lists it under *Old files HOPS no longer uses*, with **Delete**.
-- **Everyone is signed out once.** Backups made before 3.2 hold sign-ins,
-  so the first 3.2 start ends every sign-in and renews HOPS's secret keys:
-  sign-ins kept in older backups, on the HOPS computer or downloaded, can't
-  be used. Once you sign in again, the upgrade's report says so.
+- **Everyone is signed out, once.** Sign in again with the same password. HOPS
+  no longer asks for a user name.
+- **The report tells you what changed.** It is in the notice at the top of
+  Settings. The user guide explains [each change it can
+  list](USER_GUIDE.md#upgrading-from-30-or-31).
+- **The data folder is tidier.** HOPS keeps its pictures in one new place,
+  `pictures/`, and removes the old `icons/` and `backgrounds/` folders once it
+  has checked its own copy of every picture. If it isn't sure about a file, it
+  keeps it and lists it on **Settings › Backups** under *Old files HOPS no
+  longer uses*, where you can delete it.
 
 #### Rolling back from 3.2 to 3.1.0
 
-3.2 stores dashboards on a finer grid that 3.1 can't open. Started on 3.2
-data, 3.1.0 (and 2.2.1) stops at once: a browser can't connect, a service
-keeps restarting, and its log has a line with *failed to initialize database*
-and *no such column: is_preset*. Your data is fine, and 3.2 still opens it.
+3.1.0 can't open data that 3.2 has updated, so put your old data back as well as
+the old program. (If you put back only the program, the browser can't connect
+and HOPS keeps stopping. Your data is still fine, and 3.2 still opens it.)
 
 **If you copied the whole data folder before you upgraded,** stop HOPS, put
 that copy back in place of the data folder, put the 3.1.0 program back and
@@ -1076,31 +1078,22 @@ asks you to choose a new password.
 
 ### Upgrading from 2.x
 
-**First, if you open HOPS by a name** (a reverse proxy's, or one from your
-router or DNS server), read *Do you open HOPS by a name, not an address?*
-under [Upgrading](#upgrading): you need to add that name once.
+Start HOPS 3 on your HOPS 2 data folder, and it moves your dashboards and
+settings over by itself. There is nothing to export or import.
 
-**The upgrade is automatic.** Start HOPS 3 on your 2.x data folder and it
-converts your dashboards on its first start. Just before it does, it takes a
-**protected backup** of the whole 2.x database: *Before the upgrade to*
-that version on the Backups page,
-`hops-backup-<date>_pre-upgrade-to-<version>.db.gz` in `backups/` (made by
-3.0 or 3.1: `hops-backup-<date>_pre-v3-migration.db`). If that backup
-can't be made, HOPS does not convert anything.
+It makes a safety backup first, named *Before the upgrade to 3.2.0* on
+**Settings › Backups** (with the number of the version you upgraded to). HOPS
+never deletes it, and it is [your way back to
+2.2.1](#rolling-back-from-3x-to-221). If the backup or the upgrade fails,
+nothing is changed and 2.2.1 still opens your data.
 
-- The conversion is all-or-nothing. If it fails, or that backup can't be made,
-  nothing is changed and 2.2.1 opens your data as before. HOPS shows *HOPS
-  isn't available right now* instead of your dashboards: sign in there to see
-  why and what to do (see [HOPS isn't available right
-  now](#hops-isnt-available-right-now)).
-- That backup is never deleted automatically. It is your
-  way back to 2.x (see [Rolling back from 3.x to 2.2.1](#rolling-back-from-3x-to-221)).
-- After the upgrade, tiles that had status checks ticked in 2.x are set to
-  **On** and the rest to **Off**, so exactly the tiles 2.2.1 checked are
-  checked now.
-- You don't need to export and import. An export is not the upgrade path.
+Afterwards, HOPS checks the status of the same tiles as 2.2.1 did, and no
+others. What else is different is in the user guide's [Upgrading from HOPS
+2](USER_GUIDE.md#upgrading-from-hops-2).
 
-Before you start, check these, depending on how you ran 2.x:
+**Check these first,** as well as [the 2 things to check before any
+upgrade](#before-you-upgrade). Then follow [the steps for your
+computer](#put-the-new-version-in).
 
 - **Keep the same data folder.** HOPS 2 used `../data` (relative to the
   folder it was started from) when `--data` was not given; HOPS 3 uses a
@@ -1140,13 +1133,11 @@ To move it to the install.sh layout afterwards (optional):
 
 #### Rolling back from 3.x to 2.2.1
 
-HOPS 3 stores dashboards in a new format that 2.x cannot read: on data 3.2 or
-later has used, 2.2.1 stops at once (its log says *no such column:
-is_preset*), and on data only 3.0 or 3.1 has used, it would
-show empty or broken dashboards. Your data is fine. If you copied the whole
-data folder before
-you upgraded, stop HOPS, put that copy and the 2.2.1 program back, and start
-it: everything is as it was.
+HOPS 2 can't open data that HOPS 3 has updated, so put your old data back as well
+as the old program.
+
+**If you copied the whole data folder before you upgraded,** stop HOPS, put that
+copy and the 2.2.1 program back, and start it. Everything is as it was.
 
 Otherwise, use the backup HOPS took before the upgrade. It brings back your
 dashboards and settings, but if the upgrade was to 3.2 or later, not the icons
@@ -1198,50 +1189,41 @@ To put one back, restore it on **Settings › Backups**, or by hand as
 
 ### Automatic backups
 
-HOPS backs up its database by itself: when it starts (not after **Restart
-HOPS**, which changes no data), before every save,
-before a restore or a factory reset, and the first time a newer release
-starts on your data, before it changes anything (that start's backup,
-pinned; converting a 2.x configuration or a 3.0/3.1 layout included). Backups are in the data folder under
-`backups/`, stored compressed (`….db.gz`; backups made by 3.1 and older are
-plain `….db`). A backup holds the backgrounds list too, but never the admin
-password or a sign-in. Each one is checked as soon as it is made, and
-**Check database** (Settings › Database) checks them all.
+HOPS makes a backup by itself:
 
-A backup that fails is never silent: Settings shows a warning (with the
-time and the reason) until a backup succeeds. If the backup before an upgrade
-fails, HOPS changes nothing and doesn't open your dashboards until the cause is
-put right (see [HOPS isn't available right
-now](#hops-isnt-available-right-now)); it tries again each time it starts. A
-restore or factory
-reset whose safety backup fails is refused, and nothing is changed.
+- when it starts (but not after **Restart HOPS**, which changes nothing);
+- before every save;
+- before a restore or a factory reset;
+- before an upgrade changes anything.
 
-**Retention** is one number, **Number of backups kept** (default 100, from 3
-to 1,000), in **Settings › Global settings › Backups** (the link on the
-Backups page goes there). HOPS keeps every backup you pin, plus your newest
-that many others. A new backup is always made; then the unpinned backups
-older than the newest ones kept are deleted. A damaged backup never counts
-and is never deleted by HOPS.
+Backups are in the `backups/` folder of the data folder. They are compressed,
+so their names end in `.db.gz` (those made by 3.1 and older end in `.db`). A
+backup never holds the admin password. HOPS checks each one as soon as it is
+made, and **Check database** (**Settings › Database**) checks them all.
 
-Clean-up runs after every backup, once a day, and from **Clean up now** on
-the Backups page (shown only when it would delete something), which first
-lists exactly what it would delete.
+**If a backup fails,** Settings shows a warning, with the time and the reason,
+until one succeeds. A save still goes ahead. An upgrade, a restore and a factory
+reset don't: nothing is changed. After a failed upgrade, HOPS also doesn't open
+your dashboards until the cause is put right (see [HOPS isn't available right
+now](#hops-isnt-available-right-now)).
 
-Backups you **create** or **upload**, the safety backups before a restore or a
-factory reset, and the ones taken before an upgrade (*Before the upgrade to*
-the release, **pre-upgrade-to-<version>** in the file name; made by 3.0 or
-3.1: *Before an upgrade*, **pre-v3-migration**) start pinned: never deleted
-automatically, and not
-counted. The pin on the right of each row changes it, either way.
+**How many are kept:** set **Number of backups kept** in **Settings › Global
+settings › Backups** (100, unless you change it; from 3 to 1,000). HOPS keeps
+that many of the newest, plus every backup that is pinned. It deletes the others
+after each backup and once a day. **Clean up now** on the Backups page does it
+at once, and shows you what it would delete first. HOPS never deletes a damaged
+backup by itself, and doesn't count it.
 
-Upgrading from 3.0 or 3.1, which had 3 backup settings: the number
-becomes what the old install actually kept, its *Always keep the newest*
-(10 unless you changed it), no more than its *Never keep more than*. If
-*Also keep every backup newer than* was on, keeping by age has gone, and
-the upgrade's report (in its notice, under **Show the report**)
-says so; it names the number either way. The first automatic clean-up
-waits a day after the upgrade, and until then the list also says until
-when, and how many backups that aren't pinned it would delete.
+**Pinned backups** are never deleted automatically and don't count towards the
+number. These start pinned: the ones you create or add from a file, and the
+safety backups HOPS makes before an upgrade, a restore or a factory reset. The
+pin on the right of each row pins or unpins a backup.
+
+**After an upgrade from 3.0 or 3.1,** which had 3 backup settings, the number is
+what your old HOPS kept, and the upgrade's report says what it is. The first
+clean-up waits a day, so you have time to raise the number or pin backups. If
+your old HOPS also kept backups by their age, that has gone, and the report says
+so.
 
 HOPS checks its database before every backup and never backs up a damaged
 one; **Settings › Database** shows the last check and has **Check database**.
@@ -1279,16 +1261,12 @@ as long as a backup still uses it, so restoring an older backup brings its
 pictures back. **Clean up now** names those that go with the backups it
 deletes.
 
-If HOPS is stopped part-way through applying a restore, the next start
-finishes it or undoes it, and Settings says which. In the rare case where
-it can't tell which files are safe to keep, HOPS doesn't open its database
-at all (it would otherwise create an empty one), and nothing is deleted. A
-browser shows *HOPS isn't available right now*, on the port HOPS last used:
-sign in there for the files present and the exact steps to put your data back.
-If it has no password box, HOPS's log has them (see [HOPS isn't available right
-now](#hops-isnt-available-right-now)). Every address, including `/api/health`,
-answers 503 until the files
-are fixed and HOPS is restarted.
+**If HOPS is stopped partway through a restore,** the next start finishes the
+restore or undoes it, and Settings says which. If HOPS can't tell which files are
+safe to keep, it deletes nothing and doesn't open your dashboards: the browser
+shows *HOPS isn't available right now*. Sign in there for the steps to put your
+data back (see [HOPS isn't available right
+now](#hops-isnt-available-right-now)).
 
 ### Manual backup
 
