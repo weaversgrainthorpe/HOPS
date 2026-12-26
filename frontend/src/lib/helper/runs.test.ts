@@ -304,7 +304,7 @@ describe('running a tile', () => {
 				new RunError('helper-outdated', { computer: 'pgdev' }),
 				"The HOPS helper on \"pgdev\" is too old for this HOPS, so \"Restart Plex\" can't run. Update it (Settings › HOPS helpers)."
 			],
-			['unreachable', new RunError('unreachable', { reason: 'Failed to fetch' }), "HOPS couldn't be reached. Check the connection to HOPS, then try again."]
+			['unreachable', new RunError('unreachable'), "HOPS couldn't be reached. Check that it's running and your network is up, then try again."]
 		];
 		it.each(cases)('%s: in the pop-up', async (n, err, want) => {
 			if (n === 'sign-in-needed') f.signOut(); // signed in, it is the session ending (below)
@@ -531,10 +531,10 @@ describe("what runs on a dashboard (a reload, other browsers)", () => {
 	});
 
 	it('a failed look is said (never a silent "nothing is running"): one toast per tab session, a quiet marker until an answer', async () => {
-		f.deps.activeRuns.mockRejectedValue(new RunError('unreachable', { reason: 'Failed to fetch' }));
+		f.deps.activeRuns.mockRejectedValue(new RunError('unreachable'));
 		const r1 = createRuns(f.deps);
 		await r1.refresh('d1');
-		expect(get(r1.reattachProblem)).toMatchObject({ message: "HOPS couldn't be reached. Check the connection to HOPS, then try again." });
+		expect(get(r1.reattachProblem)).toMatchObject({ message: "HOPS couldn't be reached. Check that it's running and your network is up, then try again." });
 		expect(f.toasts).toHaveLength(1);
 		expect(f.toasts[0].kind).toBe('warning');
 		expect(f.toasts[0].text).toContain("HOPS couldn't say which SSH scripts are running on this dashboard.");

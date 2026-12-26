@@ -1,6 +1,6 @@
 <script lang="ts">
   import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-  import { errorReasonInline } from '$lib/utils/errors';
+  import { errorReasonInline, errorReasonShort } from '$lib/utils/errors';
   import { countWords } from '$lib/utils/formatCount';
   // THE Tab order dialog (Task 147): a list for big reorders of one dashboard's tabs (moving one tab
   // a long way, or rearranging many), in THE order list (OrderList, with its own Undo, Discard and
@@ -155,7 +155,7 @@
     if (get(configError) || !fresh || fresh.revision === oldRevision) {
       problem = fresh && !get(configError)
         ? 'Not saved: this dashboard was changed somewhere else, but its latest version could not be read. Your order is kept. Try Save again.'
-        : `Not saved: this dashboard was changed somewhere else, and its latest version could not be read${get(configError) ? ` (${get(configError)})` : ''}. Your order is kept. Reload the page before trying again.`;
+        : `Not saved: this dashboard was changed somewhere else, and its latest version could not be read${get(configError) ? ` (${errorReasonShort(get(configError))})` : ''}. Your order is kept. Reload the page before trying again.`;
       return;
     }
     applyMerge(fresh, 'Not saved: this dashboard was changed somewhere else');

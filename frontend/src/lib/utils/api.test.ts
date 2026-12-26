@@ -296,10 +296,10 @@ describe('exportConfig failure text', () => {
 		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: "HOPS couldn't read your saved dashboards, so nothing was exported. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)." }), { status: 500, statusText: 'Internal Server Error' })));
 		await expect(exportConfig('all-dashboards')).rejects.toThrow("HOPS couldn't read your saved dashboards, so nothing was exported. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).");
 	});
-	it('no words of its own: a plain sentence, not statusText', async () => {
+	it('no words of its own (a proxy says HOPS is down): a plain sentence, not statusText', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>bad gateway</html>', { status: 502, statusText: 'Bad Gateway' })));
 		const err = await exportConfig('all-dashboards').catch((e: Error) => e);
-		expect((err as Error).message).toBe('HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).');
+		expect((err as Error).message).toBe("HOPS couldn't be reached. Check that it's running and your network is up, then try again.");
 		expect((err as Error).message).not.toContain('Bad Gateway');
 	});
 	// Task 5.A7: the export is written as it goes, so it can stop after it began (HOPS cuts the download when a

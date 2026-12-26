@@ -6,7 +6,7 @@
   import DestinationTree, { type TreeRow } from '$lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '$lib/utils/tileUrl';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReason, errorReasonShort } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -330,7 +330,7 @@
         found = '';
         suggested = { ...suggested, icon: saved.entry.ref };
       } catch (err) {
-        const why = err instanceof Error && err.message ? err.message.trim().replace(/\.+$/, '') : "the page's icon couldn't be added to your icons";
+        const why = err instanceof Error && err.message ? errorReasonShort(err) : "the page's icon couldn't be added to your icons";
         error = `The tile was not added: ${why}. Choose another icon, or No icon, and click Add again.`;
         return;
       } finally {

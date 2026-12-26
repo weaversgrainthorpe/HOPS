@@ -18,7 +18,7 @@ import { get, writable } from 'svelte/store';
 import shapesUrl from './zoneMap/zone-shapes.json?url&no-inline';
 import hoursUrl from './zoneMap/zone-hours.json?url&no-inline';
 import { browserKnowsZone, dateStyle, formatTimeAtOffset, formatTimeInZone, hopsNow, monthDayAtOffset, zoneOffsetAt, zoneOffsetsInYear, type DateStyle } from '$lib/utils/dateTime';
-import { isBackendDownStatus } from '$lib/utils/errors';
+import { isBackendDownStatus, UNREACHABLE_SHORT } from '$lib/utils/errors';
 
 /** One time zone's area: its outline as an SVG path, and the same outline read for the inside test. */
 export interface ZoneShape {
@@ -245,9 +245,6 @@ export function readZoneMap(shapes: Raw, hoursFile: Raw): ZoneMapData {
 /** The addresses of the map's two built files: its zone areas, then its zones' hours. */
 export const ZONE_MAP_FILES: readonly [string, string] = [shapesUrl, hoursUrl];
 
-/** HOPS out of reach: no answer at all, or the service worker's (or a proxy's) 502/503/504 standing in for it. */
-const UNREACHABLE = "HOPS couldn't be reached";
-
 /** One of the map's files, from HOPS. HOPS out of reach, an answer that isn't the file, and one that isn't
  *  readable are each a failure, said in its own words. */
 export async function fetchMapFile(url: string): Promise<unknown> {
@@ -255,9 +252,9 @@ export async function fetchMapFile(url: string): Promise<unknown> {
 	try {
 		res = await fetch(url);
 	} catch {
-		throw new Error(UNREACHABLE);
+		throw new Error(UNREACHABLE_SHORT);
 	}
-	if (isBackendDownStatus(res.status)) throw new Error(UNREACHABLE);
+	if (isBackendDownStatus(res.status)) throw new Error(UNREACHABLE_SHORT);
 	if (!res.ok) throw new Error("HOPS didn't send the map's data");
 	try {
 		return await res.json();

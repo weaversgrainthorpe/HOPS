@@ -6,6 +6,7 @@
 import type { FolderPart, ItemSize, TreeDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
+import { errorReasonShort } from '$lib/utils/errors';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
 import { clearSelection, selectOnly, selectTabsOnly, selectionInDraft, selectionNotice, showTabKeepingSelection } from '$lib/stores/nodeSelection';
@@ -361,7 +362,7 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
   } else if (base === 'timeout') {
     parts.push("Couldn't tell whether status checks are on for the whole of HOPS (no answer from the server)");
   } else if (base?.state === 'error') {
-    parts.push(`Couldn't tell whether status checks are on for the whole of HOPS (${base.message})`);
+    parts.push(`Couldn't tell whether status checks are on for the whole of HOPS (${errorReasonShort(base.message)})`);
   }
   if (on && !globalOff) {
     const setIds = new Set(r.tiles);

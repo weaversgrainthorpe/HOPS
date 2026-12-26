@@ -5,6 +5,7 @@
 
 import { leaseRefusalText } from './editLeaseText';
 import { statusFallbackText, developerRefusalText, tooBigText } from './answerText';
+import { UPLOAD_CUT_OFF, noAnswer } from './errors';
 import { formatCount } from './formatCount';
 
 const API_BASE = '/api';
@@ -137,9 +138,6 @@ export async function sendUpload(url: string, init: RequestInit): Promise<Respon
 	try {
 		return await fetch(url, init);
 	} catch (e) {
-		const why = e instanceof Error && e.message ? ` (${e.message})` : '';
-		throw new Error(
-			`The upload was cut off before the server answered${why}. The file may be over the upload limit, or the connection dropped.`
-		);
+		throw noAnswer(e, url, init.signal, () => new Error(UPLOAD_CUT_OFF));
 	}
 }

@@ -415,7 +415,7 @@ describe('index-plus-one and one-dashboard reads', () => {
       await getConfig({ timeoutMs: 60_000 });
       expect(vi.getTimerCount()).toBe(0);
       vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-      await expect(getConfig({ timeoutMs: 60_000 })).rejects.toThrow('Failed to fetch');
+      await expect(getConfig({ timeoutMs: 60_000 })).rejects.toThrow("HOPS couldn't be reached. Check that it's running and your network is up, then try again.");
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();

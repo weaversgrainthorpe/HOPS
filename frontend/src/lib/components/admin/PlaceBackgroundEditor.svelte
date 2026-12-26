@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason, errorReasonInline } from '$lib/utils/errors';
+  import { errorReason, errorReasonShort } from '$lib/utils/errors';
   // Edit… on a dashboard's, tab's or folder's row on Settings › Backgrounds: that place's background
   // picker (the dialog the tab and folder editors use, the same Background section as the dashboard's),
   // saved straight to its dashboard through the reports' revision-checked save
@@ -74,7 +74,7 @@
       try {
         if (hasPartialDashboards(get(config))) await ensureFullConfig();
       } catch (e) {
-        onnotice(`Couldn't open the background of "${place.name}": the dashboards couldn't be read (${errorReasonInline(e)}). Reload the page and try again.`);
+        onnotice(`Couldn't open the background of "${place.name}": the dashboards couldn't be read (${errorReasonShort(e)}). Reload the page and try again.`);
         return onclose();
       }
       if (!get(config)) {

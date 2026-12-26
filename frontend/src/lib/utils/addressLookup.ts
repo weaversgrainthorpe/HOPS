@@ -1,4 +1,4 @@
-import { errorReasonInline } from '$lib/utils/errors';
+import { errorReasonShort } from '$lib/utils/errors';
 import { DISCOVERED_PLACE } from '$lib/icons/iconManage';
 /**
  * The tile dialog's "fill in Name and Icon from the Address" (batch T). The server looks the address
@@ -321,7 +321,7 @@ export function settleAddLookup(
 
 /** Add to HOPS: the line when HOPS itself could not do the lookup (the request failed). */
 export function addLookupFailedMessage(err: unknown): string {
-  const why = (err instanceof Error ? err.message : String(err)).replace(/[.\s]+$/, '');
+  const why = errorReasonShort(err);
   if (why === 'SESSION_EXPIRED') return "Couldn't look up this address: you are signed out. Sign in again, then click in the Address field and click outside it to look it up again, or choose a name and icon yourself.";
-  return `Couldn't look up this address: ${why || errorReasonInline(undefined)}. Choose a name and icon yourself.`;
+  return `Couldn't look up this address: ${why}. Choose a name and icon yourself.`;
 }

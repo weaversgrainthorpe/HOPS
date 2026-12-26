@@ -156,14 +156,21 @@ describe('ScriptRunPopup: a run', () => {
 		expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
 	});
 
-	it('a start HOPS refused: its own words and the reason', async () => {
-		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('unreachable', { reason: 'Failed to fetch' }))) });
+	it('a start HOPS never answered: what is wrong and what to do, with nothing raw under it', async () => {
+		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('unreachable'))) });
 		await runs.run(tileInfo(tile(), 'd1'));
 		await screen.findByRole('dialog', { name: 'Restart Plex' });
-		expect(screen.getByTestId('run-state').textContent).toBe("Couldn't run. HOPS couldn't be reached. Check the connection to HOPS, then try again.");
+		expect(screen.getByTestId('run-state').textContent).toBe("Couldn't run. HOPS couldn't be reached. Check that it's running and your network is up, then try again.");
 		expect(screen.getByTestId('run-status').classList.contains('tone-bad')).toBe(true);
-		expect(screen.getByRole('alert').textContent).toContain('Failed to fetch');
+		expect(screen.queryByRole('alert')).toBeNull();
 		expect(screen.queryByRole('log')).toBeNull();
+	});
+
+	it('a start HOPS refused with a reason: its own words and the reason', async () => {
+		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('server-error', { reason: 'The disk is full.' }))) });
+		await runs.run(tileInfo(tile(), 'd1'));
+		await screen.findByRole('dialog', { name: 'Restart Plex' });
+		expect(screen.getByRole('alert').textContent).toContain('The disk is full.');
 	});
 
 	it('an offline computer: "\'<computer>\' isn\'t connected to HOPS right now, so \'<name>\' can\'t run."', async () => {

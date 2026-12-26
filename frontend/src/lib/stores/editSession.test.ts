@@ -440,6 +440,21 @@ describe('save', () => {
 		expect(draft()).toBe(mine);
 		expect(err).toHaveBeenCalledWith(expect.stringContaining('too deep'));
 	});
+
+	it('HOPS out of reach: the edits stay in place, unsaved, and the message says what is wrong and what to do, once', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+		vi.mocked(api.saveDashboard).mockImplementation((await vi.importActual<typeof api>('$lib/utils/api')).saveDashboard);
+		begin('d');
+		apply('1', setName('mine'));
+		const mine = draft();
+		expect(await save()).toBe('error');
+		expect(draft()).toBe(mine);
+		expect(get(dirty)).toBe(true);
+		expect(get(toast).filter((t) => t.type === 'error').map((t) => t.message)).toEqual(["Not saved: HOPS couldn't be reached. Check that it's running and your network is up, then try again."]);
+		warn.mockRestore();
+		vi.unstubAllGlobals();
+	});
 });
 
 describe('end and edit mode', () => {

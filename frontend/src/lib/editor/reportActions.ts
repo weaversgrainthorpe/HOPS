@@ -29,7 +29,7 @@ import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
 import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
 import type { TreeDashboard, TreeConfig, TreeItem, TileItem } from '$lib/types/layout';
 import type { Background } from '$lib/types';
-import { errorReason, errorReasonInline } from '$lib/utils/errors';
+import { errorReason, errorReasonInline, errorReasonShort } from '$lib/utils/errors';
 
 /** A tile a report row is about: where it lives, enough to Locate, Edit and Delete it. */
 export interface ReportTile {
@@ -124,7 +124,7 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
         reloadError = errorReason(x);
       }
       const then = reloadError
-        ? `Reloading the dashboards failed too (${reloadError.replace(/\.$/, '')}): reload the page to see them as they are now.`
+        ? `Reloading the dashboards failed too (${errorReasonShort(reloadError)}): reload the page to see them as they are now.`
         : (words.conflictTail ?? REFRESHED_TAIL);
       return {
         ok: false, saved, savedIds, conflict: true, reloadError,

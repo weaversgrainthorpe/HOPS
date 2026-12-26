@@ -39,6 +39,38 @@ export const NO_REASON = `HOPS didn't say why. Try again; ${IF_IT_KEEPS_HAPPENIN
  */
 export const NO_REASON_SHORT = "HOPS didn't say why";
 
+/** HOPS out of reach, as a clause: for a reason in brackets, or one whose own message goes on to say what to do. */
+export const UNREACHABLE_SHORT = "HOPS couldn't be reached";
+/** The one sentence for a request HOPS never answered (or that a proxy says HOPS is down for): what is wrong, and what to do. */
+export const HOPS_UNREACHABLE = `${UNREACHABLE_SHORT}. Check that it's running and your network is up, then try again.`;
+/** HOPS answered, but the connection went before all of its answer came. */
+export const ANSWER_CUT_OFF = "HOPS's answer was cut off before it all arrived. Try again.";
+/** HOPS's answer came whole, but isn't one this page knows (a proxy's page, say). */
+export const ANSWER_UNREADABLE = "HOPS sent an answer this page can't read. Reload the page, then try again.";
+/**
+ * An upload with no answer. HOPS may refuse a file over the limit before reading it all, and the browser then reports
+ * only a dropped connection, so both causes are named.
+ */
+export const UPLOAD_CUT_OFF = `${UNREACHABLE_SHORT}, or the connection was cut off before the upload finished. Check that HOPS is running and your network is up, then try again. If it stops again, the file may be over the upload limit (Settings › Global settings › Uploads).`;
+
+/** A request HOPS never answered: "can't reach", never "answered, but failed" and never "nothing there". */
+export class HopsUnreachableError extends Error {
+  constructor() {
+    super(HOPS_UNREACHABLE);
+    this.name = 'HopsUnreachableError';
+  }
+}
+
+/**
+ * What to throw for a request that got no answer: `say()`, with the browser's own words ("Failed to fetch") in the
+ * console only. A request the page itself cancelled (or gave up on, with its own reason) keeps its own error.
+ */
+export function noAnswer(e: unknown, where: string, signal?: AbortSignal | null, say: () => Error = () => new HopsUnreachableError()): unknown {
+  if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) return e;
+  console.warn(`No answer from HOPS (${where}):`, e);
+  return say();
+}
+
 /** Why something failed, from a caught error: its message, or NO_REASON (or `fallback`) when it has none. */
 export function errorReason(e: unknown, fallback = NO_REASON): string {
   return e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : fallback;
@@ -47,6 +79,14 @@ export function errorReason(e: unknown, fallback = NO_REASON): string {
 /** errorReason without its closing full stop, for a reason that more words follow in the same message. */
 export function errorReasonInline(e: unknown): string {
   return errorReason(e).trim().replace(/\.+$/, '');
+}
+
+/**
+ * errorReasonInline for a reason in brackets, or in a message that itself goes on to say what to do: HOPS out of reach
+ * is then only that clause. Takes a kept reason (configError) as well as the error.
+ */
+export function errorReasonShort(e: unknown): string {
+  return e instanceof HopsUnreachableError || e === HOPS_UNREACHABLE ? UNREACHABLE_SHORT : errorReasonInline(e);
 }
 
 /** The text with a full stop at the end, unless it already ends a sentence. */

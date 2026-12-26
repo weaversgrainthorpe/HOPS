@@ -114,10 +114,10 @@ describe('oversize uploads', () => {
 // then reports a dropped connection, not the server's message. Say what that likely means.
 describe('sendUpload: a dropped upload is named, never a bare "Failed to fetch"', () => {
 	afterEach(() => vi.unstubAllGlobals());
-	it('a network failure mid-upload says the upload was cut off and may be over the limit', async () => {
+	it('a network failure mid-upload says HOPS may be out of reach, or the file over the limit, and what to do', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
 		await expect(sendUpload('/api/backgrounds', { method: 'POST' })).rejects.toThrow(
-			/upload was cut off.*may be over the upload limit/i
+			/^HOPS couldn't be reached, or the connection was cut off before the upload finished\. Check .* then try again\..*may be over the upload limit \(Settings › Global settings › Uploads\)\.$/
 		);
 	});
 	it('a response (even an error) is returned as it is', async () => {

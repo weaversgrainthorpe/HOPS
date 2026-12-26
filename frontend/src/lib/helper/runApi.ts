@@ -15,6 +15,7 @@
 import { SSEParser, type SSEMessage } from './sse';
 import { withCSRFHeader } from '$lib/utils/api';
 import { REFUSED_AS_INVALID } from '$lib/utils/answerText';
+import { HOPS_UNREACHABLE, UNREACHABLE_SHORT } from '$lib/utils/errors';
 import { formatDuration } from '$lib/utils/dateTime';
 import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
 
@@ -165,7 +166,7 @@ export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
 	'dashboard-unknown': "This dashboard isn't on HOPS any more. Reload the page.",
 	'sign-in-unreadable': "HOPS couldn't check your sign-in because it couldn't read its database, so nothing was run. Reload the page in a minute.",
 	csrf: "HOPS refused this because the page's sign-in check is out of date. Reload the page and try again.",
-	unreachable: "HOPS couldn't be reached. Check the connection to HOPS, then try again.",
+	unreachable: HOPS_UNREACHABLE,
 	http: `HOPS gave an answer this page didn't understand. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`,
 	'stream-lost': "HOPS stopped sending this run's output and couldn't be asked again. The script may still be running.",
 	'display-failed': "This page couldn't show the run's output. The script carries on; reload the page to see it again."
@@ -315,7 +316,8 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 				...(signal ? { signal } : {})
 			});
 		} catch (e) {
-			throw new RunError('unreachable', { reason: errText(e) });
+			console.warn(`No answer from HOPS (${path}):`, e); // the browser's own words: never shown
+			throw new RunError('unreachable');
 		}
 		heard(res);
 		if (!res.ok) throw await refusal(res);
@@ -452,9 +454,10 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 					});
 				} catch (e) {
 					if (stopped) return;
+					if (!idle) console.warn("No answer from HOPS (a run's output):", e);
 					lastProblem = idle
 						? `HOPS took the output stream but didn't answer for ${formatDuration(streamIdle)}.`
-						: `HOPS couldn't be reached (${errText(e)}).`;
+						: `${UNREACHABLE_SHORT}.`;
 					res = undefined;
 				} finally {
 					clearTimeout(headerTimer);
@@ -506,7 +509,7 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 						if (stopped) return;
 						lastProblem = idle
 							? `The output stream went quiet for ${formatDuration(streamIdle)}.`
-							: `The output stream dropped (${errText(e)}).`;
+							: 'The output stream dropped.';
 					}
 				}
 				if (progressed) failures = 0;

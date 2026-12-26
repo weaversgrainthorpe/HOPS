@@ -23,7 +23,7 @@ import { takeEditLease, releaseEditLease, EditLeaseError, httpStatusOf, setEditL
 import { toast } from './toast';
 import { confirm } from './confirmModal';
 import { takeOverQuestion } from '$lib/utils/editLeaseText';
-import { logError } from '$lib/utils/errors';
+import { errorReasonShort, logError } from '$lib/utils/errors';
 
 /** How often an open session renews its lease (the server lets one go after two minutes without). */
 export const LEASE_RENEW_MS = 60_000;
@@ -63,7 +63,7 @@ let inFlight: { dashboardId: string; p: Promise<EditLeaseError | null> } | null 
 /** A renewal failed for a reason other than a refusal: said once, until one works again. */
 let troubleSaid = false;
 
-const reasonOf = (e: unknown) => (e instanceof Error && e.message ? e.message.replace(/\.+$/, '') : 'no answer');
+const reasonOf = (e: unknown) => (e instanceof Error && e.message ? errorReasonShort(e) : 'no answer');
 
 /** Release `h` (never waits; a failure only means it expires by itself within two minutes). */
 function releaseHeld(h: { dashboardId: string; token: string }): void {

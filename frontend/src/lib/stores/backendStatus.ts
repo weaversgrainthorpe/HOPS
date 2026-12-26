@@ -1,6 +1,6 @@
 import { writable, derived } from 'svelte/store';
 import { getBackendVersion, HttpStatusError, ProbeTimeoutError } from '$lib/utils/api';
-import { isBackendDownStatus } from '$lib/utils/errors';
+import { HopsUnreachableError, isBackendDownStatus } from '$lib/utils/errors';
 
 // 'offline': can't reach it. 'error': reached it, it answered with an error. 'slow': reached or not, no reply in
 // time. Three different things, each shown as its own state.
@@ -16,12 +16,13 @@ interface BackendState {
 }
 
 /**
- * Whether a failed probe means the server can't be reached: fetch rejects with a TypeError, or a
+ * Whether a failed probe or request means the server can't be reached: it got no answer (api.ts says so with a
+ * HopsUnreachableError; the probe's own fetch rejects with a TypeError), or a
  * proxy in front answers 502/503/504 (the backend behind it is down). Any other error means the
  * backend answered, with an error (degraded). The two are shown differently.
  */
 export function isServerDown(e: unknown): boolean {
-  return e instanceof TypeError || (e instanceof HttpStatusError && isBackendDownStatus(e.status));
+  return e instanceof HopsUnreachableError || e instanceof TypeError || (e instanceof HttpStatusError && isBackendDownStatus(e.status));
 }
 
 /** The dot's words when HOPS answers but can't read its database (Task 162, M2). */

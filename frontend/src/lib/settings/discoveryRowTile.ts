@@ -5,7 +5,7 @@ import { getHeldPageIcon, heldPageIconAddress, type ShownResult, type Edits } fr
 import type { Link, PictureEntry } from '$lib/generated/wire';
 import type { TileItem } from '$lib/types';
 import type { DetectorSeed } from '$lib/settings/detectorPatterns';
-import { errorReason } from '$lib/utils/errors';
+import { errorReasonShort } from '$lib/utils/errors';
 import { NO_ICON, PAGE_ICON, type PageIconChoice } from '$lib/icons/iconPointer';
 
 /**
@@ -106,7 +106,7 @@ export async function detectorSeedFor(r: ShownResult): Promise<DetectorSeed> {
     try {
       seed.found = await getHeldPageIcon(r.id);
     } catch (e) {
-      seed.foundNote = `${errorReason(e).trim().replace(/\.+$/, '')}. ${CHOOSE_DETECTOR_ICON}`;
+      seed.foundNote = `${errorReasonShort(e)}. ${CHOOSE_DETECTOR_ICON}`;
     }
   } else if (r.pageIconUrl) {
     seed.foundNote = `${SITE_ICON_NOT_HELD}. ${CHOOSE_DETECTOR_ICON}`;

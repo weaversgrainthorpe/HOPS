@@ -4,7 +4,7 @@ import { editMode, disableEditMode, routeDashboardId } from './editMode';
 import { dirty } from './editSession';
 import { listSettings, getDashboardSettings } from '$lib/utils/api';
 import { currentRoute } from './config';
-import { errorReasonInline } from '$lib/utils/errors';
+import { errorReasonShort } from '$lib/utils/errors';
 import { formatMinutes } from '$lib/utils/dateTime';
 
 // Edit-mode idle timeout.
@@ -109,7 +109,7 @@ async function refreshFromGlobalSetting(): Promise<string> {
     return '';
   } catch (e) {
     console.warn('Could not load the global edit-mode idle timeout; keeping the previous timeout', e);
-    return errorReasonInline(e);
+    return errorReasonShort(e);
   }
 }
 
@@ -133,7 +133,7 @@ export async function refreshTimeoutFromSettings(): Promise<void> {
       dashboardWhy = "HOPS's answer isn't a number of minutes";
     } catch (e) {
       console.warn('Could not load dashboard settings for the edit-mode idle timeout; using the global setting', e);
-      dashboardWhy = errorReasonInline(e);
+      dashboardWhy = errorReasonShort(e);
     }
   }
   const globalWhy = await refreshFromGlobalSetting();

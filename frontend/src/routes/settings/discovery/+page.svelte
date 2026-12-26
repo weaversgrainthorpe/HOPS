@@ -12,7 +12,7 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { nothingMatches, clearLabel } from '$lib/utils/noMatch';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason, errorReasonInline, endSentence, NO_REASON } from '$lib/utils/errors';
+  import { errorReason, errorReasonShort, endSentence, NO_REASON } from '$lib/utils/errors';
   import { warningsHeading } from '$lib/utils/scanWarnings';
   import { onMount, onDestroy } from 'svelte';
   import { goto } from '$app/navigation';
@@ -628,7 +628,7 @@
           showPromote = false;
           return;
         }
-        toast.error(`Nothing was added: the changes to "${rowNameOf(r)}" weren't saved (${errorReasonInline(lastChangeError)})`);
+        toast.error(`Nothing was added: the changes to "${rowNameOf(r)}" weren't saved (${errorReasonShort(lastChangeError)})`);
         return;
       }
     }

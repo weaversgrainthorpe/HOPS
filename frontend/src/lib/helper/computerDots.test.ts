@@ -47,13 +47,12 @@ describe('the page asks about its dashboards', () => {
 		d.watch('d1');
 		await flush();
 		expect(dotFor({ id: 't1' }, get(d.dots).d1, true).look).toBe('online');
-		ask.mockRejectedValueOnce(new RunError('unreachable', { reason: 'Failed to fetch' }));
+		ask.mockRejectedValueOnce(new RunError('unreachable'));
 		vi.advanceTimersByTime(COMPUTER_POLL_MS);
 		await flush();
 		const dash = get(d.dots).d1;
 		expect(dash.tiles).toBeUndefined();
 		expect(dash.error).toContain("HOPS couldn't be reached");
-		expect(dash.error).toContain('Failed to fetch');
 		const dot = dotFor({ id: 't1' }, dash, true);
 		expect(dot.look).toBe('unsure');
 		expect(dot.text).toContain("HOPS couldn't say whether this tile's computer is connected");

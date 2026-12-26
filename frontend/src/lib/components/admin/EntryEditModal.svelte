@@ -22,7 +22,7 @@
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
   import { lookupAddress, addFoundIcon, checkFrame, type FrameVerdict } from '$lib/utils/api';
   import { FRAME_CHECKING, frameAskFailed, frameAskFailedNotice, frameLine, frameNotice, type FrameLine } from '$lib/utils/frameCheck';
-  import { errorReasonInline } from '$lib/utils/errors';
+  import { errorReasonShort } from '$lib/utils/errors';
   import { toast } from '$lib/stores/toast';
   import { safeFrameUrl } from '$lib/utils/url';
   import { addPictureEntry } from '$lib/stores/editSession';
@@ -531,7 +531,7 @@
     frameShown = null;
     const ask: Promise<FrameAnswer> = checkFrame(url).then(
       (v): FrameAnswer => ({ ...frameLine(v), verdict: v }),
-      (e): FrameAnswer => ({ ...frameAskFailed(errorReasonInline(e)), why: errorReasonInline(e) })
+      (e): FrameAnswer => ({ ...frameAskFailed(errorReasonShort(e)), why: errorReasonShort(e) })
     );
     frameAsk = ask;
     void ask.then((line) => {
@@ -635,7 +635,7 @@
         iconEntry = saved.entry;
         foundIcon = '';
       } catch (e) {
-        iconSaveError = `Not saved: ${e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : "the page's icon couldn't be added to your icons"}. Choose another icon, or No icon, and save again.`;
+        iconSaveError = `Not saved: ${e instanceof Error && e.message ? errorReasonShort(e) : "the page's icon couldn't be added to your icons"}. Choose another icon, or No icon, and save again.`;
         return;
       } finally {
         iconSaving = false;

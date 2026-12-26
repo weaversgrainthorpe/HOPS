@@ -1,7 +1,7 @@
 <script lang="ts">
   import { HELPER_NAME_MAX } from '$lib/generated/limits';
   import { hopsAddressProblem } from '$lib/utils/tileUrl';
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReason, errorReasonShort } from '$lib/utils/errors';
   import { onDestroy, onMount, tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
@@ -538,7 +538,7 @@
       removing = { computer: c, places: users, more: 0, note: '' };
       return;
     }
-    const why = users === null ? `the dashboards haven't loaded${$configError ? `: ${$configError}` : ''}` : '';
+    const why = users === null ? `the dashboards haven't loaded${$configError ? `: ${errorReasonShort($configError)}` : ''}` : '';
     const ok = await confirm({
       title: `Remove "${c.name}" from HOPS?`,
       message: `${removeEffect(c)} ${users === null ? uncheckedDeleteText(why, 'removing') : unusedDeleteText('tile')}`,

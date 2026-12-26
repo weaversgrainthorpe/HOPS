@@ -1,7 +1,7 @@
 import { writable, derived, get } from 'svelte/store';
 import { login as apiLogin, logout as apiLogout, checkAuth, setSessionExpiredHandler, LoginError } from '$lib/utils/api';
 import { toast } from './toast';
-import { logError, errorReason, endSentence } from '$lib/utils/errors';
+import { logError, errorReason, errorReasonShort, UNREACHABLE_SHORT, endSentence } from '$lib/utils/errors';
 import { phoneScreen } from './phoneScreen';
 import { end as endEditSession } from './editSession';
 import { signedOutButtonsHidden, config, loadConfig, forgetSignedInView, migrationFailure } from './config';
@@ -285,8 +285,8 @@ export async function logout(): Promise<boolean> {
   } catch (error) {
     // Never a silent "logged out": the server may still hold the session.
     logError('Logout', error);
-    const detail = error instanceof Error && error.message ? error.message : "HOPS couldn't be reached";
-    toast.error(`Signed out in this browser, but HOPS didn't confirm it (${detail.replace(/\.+$/, '')}), so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).`);
+    const detail = error instanceof Error && error.message ? errorReasonShort(error) : UNREACHABLE_SHORT;
+    toast.error(`Signed out in this browser, but HOPS didn't confirm it (${detail}), so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).`);
   } finally {
     isAuthenticated.set(false);
     mustChangePassword.set(false);

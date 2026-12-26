@@ -5,7 +5,7 @@
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
   import { dateStyle, dateStyleValue, formatDate, hopsMinute, setHopsTimeZone } from '$lib/utils/dateTime';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason, errorReasonInline } from '$lib/utils/errors';
+  import { errorReason, errorReasonInline, errorReasonShort } from '$lib/utils/errors';
   import { onMount, onDestroy, untrack } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
@@ -237,7 +237,7 @@
     } catch (e) {
       // Saved, but the banner can't be brought up to date: said, never a banner that silently lags. The
       // toast goes after a few seconds, so the page also keeps its "may be out of date" line, with Retry.
-      toast.error(`Saved, but couldn't read which settings wait for a restart: ${errorReasonInline(e)}. Click Retry at the top of the page.`);
+      toast.error(`Saved, but couldn't read which settings wait for a restart: ${errorReasonShort(e)}. Click Retry at the top of the page.`);
       returnError = errorReason(e);
     }
   }
@@ -891,7 +891,7 @@
     } catch (e) {
       // Saved, but the row can't say what it now uses: said, never a row that silently lags. The toast goes
       // after a few seconds, so the page also keeps its "may be out of date" line, with Retry.
-      toast.error(`Saved, but couldn't read ${what}: ${errorReasonInline(e)}. Click Retry at the top of the page.`);
+      toast.error(`Saved, but couldn't read ${what}: ${errorReasonShort(e)}. Click Retry at the top of the page.`);
       returnError = errorReason(e);
       return false;
     }
@@ -1080,7 +1080,7 @@
       }
       candidate = r.name ?? hostNameKept(raw);
     } catch (e) {
-      cidrInputErrors[s.key] = `Couldn't check that name just now (${errorReasonInline(e)}), so it wasn't added. Click Add again.`;
+      cidrInputErrors[s.key] = `Couldn't check that name just now (${errorReasonShort(e)}), so it wasn't added. Click Add again.`;
       return;
     }
     const current = listDrafts[s.key] ?? [];

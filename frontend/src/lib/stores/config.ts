@@ -32,7 +32,7 @@ import { toast } from './toast';
 import { dropStoredLeftovers } from './folderView';
 import { isBackendOffline } from './backendStatus';
 import { isOffline } from './network';
-import { logError, errorReason, errorReasonInline } from '$lib/utils/errors';
+import { logError, errorReason, errorReasonShort } from '$lib/utils/errors';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
 import { READ_FORMAT } from '$lib/generated/wire';
@@ -478,7 +478,7 @@ async function runLoad(seq: number, light: boolean, opts: LoadOptions) {
     if (hasPartialDashboards(get(config)) && (!quiet || get(otherDashboards) === 'loading')) {
       otherDashboards.set({ error: errorReason(error) });
     }
-    if (quiet && get(showingKept)) keptFailure.set(errorReason(error));
+    if (quiet && get(showingKept)) keptFailure.set(errorReasonShort(error));
   } finally {
     if (seq === loadSeq) configLoading.set(false);
   }
@@ -948,7 +948,7 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
       noteMigrationFailure(error);
       return;
     }
-    const why = errorReasonInline(error);
+    const why = errorReasonShort(error);
     if (opts.fromReturn) {
       returnReadFailed(why);
       return;

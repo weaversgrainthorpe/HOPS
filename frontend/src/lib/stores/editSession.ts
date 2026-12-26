@@ -21,7 +21,7 @@ import {
 } from './config';
 import { confirm, confirmChoice } from './confirmModal';
 import { toast } from './toast';
-import { logError, errorReason, notSaved } from '$lib/utils/errors';
+import { logError, errorReason, errorReasonShort, notSaved } from '$lib/utils/errors';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { named } from '$lib/utils/untitled';
 
@@ -1248,7 +1248,7 @@ export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: s
     } catch (e) {
       if (outcomeUnknown(e)) {
         unknownSaveAsNew = { draftName: (draft.name ?? '').trim(), namesBefore };
-        const why = e instanceof Error && e.message ? e.message.replace(/\.+$/, '') : 'no answer';
+        const why = e instanceof Error && e.message ? errorReasonShort(e) : 'no answer';
         throw new MaybeSavedError(
           `HOPS couldn't tell whether your changes were saved as a new dashboard (${why}). Check Settings › Dashboards for it before trying again: trying again here looks for it first`
         );
@@ -1262,7 +1262,7 @@ export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: s
     if (result.layout) applySavedLayout(result);
     else await loadConfig();
     const made = !get(configError) && (get(layoutDoc)?.dashboards ?? []).find((x) => x.id === id);
-    if (!made) return endAfterSavedAsNew(name, `HOPS couldn't open it${get(configError) ? ` (${get(configError)})` : ''}`);
+    if (!made) return endAfterSavedAsNew(name, `HOPS couldn't open it${get(configError) ? ` (${errorReasonShort(get(configError))})` : ''}`);
     toast.success(`Your changes were saved as a new dashboard, "${name}"`);
     return { name, path: made.path };
   } finally {

@@ -20,7 +20,7 @@ import { isIconUse, ICON_UPLOAD_TYPES } from '$lib/icons/iconManage';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, keptTime, noteKept } from './swCache';
-import { isBackendDownStatus } from './errors';
+import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HOPS_UNREACHABLE, HopsUnreachableError, isBackendDownStatus, noAnswer } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAssets } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
 import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE, LOGS_HAVE_REASON } from './reportWhere';
@@ -273,6 +273,39 @@ export { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVAL
 /** The dashboard routes' developer refusals (request shape, not the user's input): see fetchAPI. */
 const DEVELOPER_REFUSAL = /^Invalid JSON|^HOPS couldn't read that request \(it isn't valid JSON\)|query parameter required|\b(sourceId|targetId|nodeIds|tabIds|target\.tabId|source\.id|target\.id|source\.dashboard|target\.dashboard)\b|^Send either|must be empty for tabs|does not match its id/;
 
+/**
+ * fetch, for every request to HOPS's API whose failure is shown: one that never got an answer is thrown as
+ * HopsUnreachableError (its words, and what to do), never as the browser's own error. A cancelled request keeps its
+ * own. (The status dot's and the sign-in check's probes tell the cases apart themselves.)
+ */
+async function askHops(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (e) {
+    throw noAnswer(e, url, init.signal);
+  }
+}
+
+/** Reads a good answer's body with `read`: one cut off on its way, or that isn't one of HOPS's, is said as that. */
+async function readAnswer<T>(read: () => Promise<T>, where: string, signal?: AbortSignal | null): Promise<T> {
+  try {
+    return await read();
+  } catch (e) {
+    throw noAnswer(e, where, signal, () => new Error(e instanceof SyntaxError ? ANSWER_UNREADABLE : ANSWER_CUT_OFF));
+  }
+}
+
+/** What to throw for a failed answer with no words of HOPS's: a proxy that says HOPS is down is HOPS out of reach. */
+function wordlessFailure(status: number, unread = false): Error {
+  return isBackendDownStatus(status) ? new HopsUnreachableError() : new Error(statusFallbackText(status, unread));
+}
+
+/** A failed answer read outside fetchAPI, as the error to throw: HOPS's own words, else wordlessFailure's. */
+async function failedAnswer(response: Response): Promise<Error> {
+  const words = await failedAnswerText(response);
+  return withHttpStatus(words === HOPS_UNREACHABLE ? new HopsUnreachableError() : new Error(words), response.status);
+}
+
 async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const baseHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -280,7 +313,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   };
   const headers = withCSRFHeader(baseHeaders, options.method);
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await askHops(`${API_BASE}${endpoint}`, {
     ...options,
     headers,
     credentials: 'same-origin',
@@ -375,7 +408,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         throw new FieldError(serverMsg, parsedBody.field as string);
       }
       if (serverMsg) throw new Error(serverMsg);
-      throw new Error(statusFallbackText(response.status, unread));
+      throw wordlessFailure(response.status, unread);
     } catch (err) {
       if (err instanceof Error && hopsBody) withHopsAnswer(err);
       throw err instanceof Error ? withHttpStatus(err, response.status) : err;
@@ -388,7 +421,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   // is unreliable in HOPS because some handlers write the status line
   // before writeJSON sets the header, so Content-Type ends up sniffed
   // as text/plain even though the body is JSON. Try-parse is safer.
-  const text = await response.text();
+  const text = await readAnswer(() => response.text(), endpoint, options.signal);
   if (!text) return null;
   try {
     const answer = JSON.parse(text);
@@ -729,14 +762,14 @@ export async function dismissNotice(id: string): Promise<void> {
  * server gives its file (as the file in the reports folder of HOPS's data folder is named).
  */
 export async function downloadNoticeReport(id: string): Promise<{ blob: Blob; name: string }> {
-  const response = await fetch(`${API_BASE}/notices/${encodeURIComponent(id)}/report`, { credentials: 'same-origin' });
+  const response = await askHops(`${API_BASE}/notices/${encodeURIComponent(id)}/report`, { credentials: 'same-origin' });
   if (response.status === 401) {
     noteSessionExpired();
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
-  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
+  if (!response.ok) throw await failedAnswer(response);
   const named = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '');
-  return { blob: await response.blob(), name: named ? named[1] : downloadName('report', 'txt', { time: true }) };
+  return { blob: await readAnswer(() => response.blob(), 'report'), name: named ? named[1] : downloadName('report', 'txt', { time: true }) };
 }
 
 export async function getStatus(entryId: string) {
@@ -842,7 +875,7 @@ export async function login(password: string): Promise<{ mustChangePassword: boo
       credentials: 'same-origin',
     });
   } catch {
-    throw new LoginError('network', "Couldn't reach the HOPS server. Check that it's running and your network is up.");
+    throw new LoginError('network', HOPS_UNREACHABLE);
   }
   if (response.status === 401) {
     throw new LoginError('unauthorized', "That password is wrong, so you aren't signed in. Check it and try again.");
@@ -850,10 +883,12 @@ export async function login(password: string): Promise<{ mustChangePassword: boo
   if (response.status === 429) {
     throw new LoginError('rate-limited', 'Too many sign-in attempts. Wait a minute and try again.');
   }
+  // A proxy that says HOPS is down (HOPS never answers these itself).
+  if (response.status === 502 || response.status === 504) throw new LoginError('network', HOPS_UNREACHABLE);
   if (!response.ok) {
     throw new LoginError('unknown', `Sign-in failed: HOPS hit a problem. Try again; ${IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE}.`);
   }
-  const resp = await response.json();
+  const resp = await readAnswer(() => response.json(), 'sign-in');
   return { mustChangePassword: resp.mustChangePassword === true };
 }
 
@@ -1131,7 +1166,7 @@ export async function takeEditLease(
  * minutes; until then another browser is told who holds it.
  */
 export async function releaseEditLease(id: string, token: string): Promise<boolean> {
-  const response = await fetch(`${API_BASE}/dashboards/${encodeURIComponent(id)}/edit-lease`, {
+  const response = await askHops(`${API_BASE}/dashboards/${encodeURIComponent(id)}/edit-lease`, {
     method: 'DELETE',
     headers: withCSRFHeader({ 'Content-Type': 'application/json' }, 'DELETE'),
     credentials: 'same-origin',
@@ -1210,7 +1245,7 @@ export async function exportConfig(
     ? `${API_BASE}/config/export?scope=dashboards`
     : `${API_BASE}/config/export?dashboardId=${encodeURIComponent(dashboardId)}`;
 
-  const response = await fetch(url, {
+  const response = await askHops(url, {
     credentials: 'same-origin',
   });
 
@@ -1221,7 +1256,7 @@ export async function exportConfig(
   if (!response.ok) {
     // HOPS's own reason (its JSON `error`), never the bare HTTP status text. The caller leads
     // with "Couldn't export", unless the reason already does.
-    throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
+    throw await failedAnswer(response);
   }
 
   const missing = missingAssetsFromHeader(response.headers.get(MISSING_ASSETS_HEADER));
@@ -1303,7 +1338,7 @@ async function postImport(file: File, fields: Record<string, string>, query = ''
     throw withHttpStatus(new Error(await uploadErrorMessage(response, 'Not imported')), response.status);
   }
 
-  return response.json();
+  return readAnswer(() => response.json(), 'import');
 }
 
 // Pictures: Settings › Icons, Settings › Backgrounds, the icon and background pickers and Manage categories (the
@@ -1368,7 +1403,7 @@ export async function uploadPicture(kind: PictureKind, file: File, opts: { name?
     body: formData
   });
   if (!response.ok) throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
-  return sayPictureWarning((await response.json()) as PictureAdded);
+  return sayPictureWarning((await readAnswer(() => response.json(), 'upload')) as PictureAdded);
 }
 
 /**
@@ -1423,7 +1458,7 @@ export async function replacePicture(kind: PictureKind, ref: string, file: File,
     body: formData
   });
   if (!response.ok) throw new Error(await uploadErrorMessage(response, `Couldn't replace the ${kind === 'background' ? 'background' : 'picture'}`));
-  return sayPictureWarning((await response.json()) as PictureReplaced);
+  return sayPictureWarning((await readAnswer(() => response.json(), 'upload')) as PictureReplaced);
 }
 
 /** A refused delete whose places couldn't be read: nothing was deleted. */
@@ -1499,7 +1534,7 @@ export async function getLogs(opts: { limit: LineLimit; level: LogLevel }): Prom
 // page shows. A 401 is the admin's session ending, as everywhere else.
 async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Promise<unknown> {
   const headers = withCSRFHeader({ 'Content-Type': 'application/json' }, options.method);
-  const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers, credentials: 'same-origin' });
+  const response = await askHops(`${API_BASE}${endpoint}`, { ...options, headers, credentials: 'same-origin' });
   noteServerDateHeader(response.headers?.get?.('Date')); // HOPS's clock: "last seen" is worked out on it (tenet 13)
   if (response.status === 401) {
     noteSessionExpired();
@@ -1511,7 +1546,7 @@ async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Pro
   } catch {
     // A body cut off on its way: never a quiet empty answer (R2). On a refusal, the status's own
     // sentence below says what happened instead.
-    if (response.ok) throw new Error("HOPS's answer was cut off before it all arrived. Try again.");
+    if (response.ok) throw new Error(ANSWER_CUT_OFF);
   }
   let body: unknown = null;
   try {
@@ -1530,7 +1565,7 @@ async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Pro
     }
     if (b && typeof b.message === 'string' && b.message) throw new Error(b.message);
     if (b && typeof b.error === 'string' && b.error) throw new Error(b.error);
-    if (isBackendDownStatus(response.status)) throw new Error("HOPS isn't answering right now.");
+    if (isBackendDownStatus(response.status)) throw new HopsUnreachableError();
     throw new Error(`HOPS isn't answering properly (error ${response.status}). Try again in a moment.`);
   }
   if (response.status !== 204 && body === null) throw new Error("HOPS's answer isn't readable.");
@@ -1653,13 +1688,13 @@ export async function startDatabaseCheck(): Promise<{ started: boolean; status: 
  * `raw` (as it is, after the page's warning). A 409 for the scrubbed one means the damage stops the scrub.
  */
 export async function downloadDamagedCopy(name: string, raw: boolean): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/backups/damaged-copy?name=${encodeURIComponent(name)}${raw ? '&raw=1' : ''}`, { credentials: 'same-origin' });
+  const response = await askHops(`${API_BASE}/backups/damaged-copy?name=${encodeURIComponent(name)}${raw ? '&raw=1' : ''}`, { credentials: 'same-origin' });
   if (response.status === 401) {
     noteSessionExpired();
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
-  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
-  return response.blob();
+  if (!response.ok) throw await failedAnswer(response);
+  return readAnswer(() => response.blob(), 'download');
 }
 
 /** Delete a damaged copy (the page asks first). */
@@ -1717,13 +1752,13 @@ export async function discardPendingRestore(): Promise<void> {
 /** Where a backup downloads from (GET, admin session cookie): one .zip with the database and its images. */
 /** A backup file HOPS has no details of, as it is in the backups folder (to add it back with Add a backup from a file). */
 export async function downloadBackupLeftover(name: string): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/backups/leftover?name=${encodeURIComponent(name)}`, { credentials: 'same-origin' });
+  const response = await askHops(`${API_BASE}/backups/leftover?name=${encodeURIComponent(name)}`, { credentials: 'same-origin' });
   if (response.status === 401) {
     noteSessionExpired();
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
-  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
-  return response.blob();
+  if (!response.ok) throw await failedAnswer(response);
+  return readAnswer(() => response.blob(), 'download');
 }
 
 /**
@@ -1731,13 +1766,13 @@ export async function downloadBackupLeftover(name: string): Promise<Blob> {
  * chosen from the admin's own computer, so it is downloaded, then added again with Upload icons or Upload backgrounds.
  */
 export async function downloadOldFile(file: OldFile): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/backups/leftover?kind=${LEFTOVER_KINDS.oldFile}&name=${encodeURIComponent(file.path)}`, { credentials: 'same-origin' });
+  const response = await askHops(`${API_BASE}/backups/leftover?kind=${LEFTOVER_KINDS.oldFile}&name=${encodeURIComponent(file.path)}`, { credentials: 'same-origin' });
   if (response.status === 401) {
     noteSessionExpired();
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
-  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
-  return response.blob();
+  if (!response.ok) throw await failedAnswer(response);
+  return readAnswer(() => response.blob(), 'download');
 }
 
 export function backupDownloadUrl(name: string): string {
@@ -1799,7 +1834,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
     }
     throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
   }
-  const resp = await response.json();
+  const resp = await readAnswer(() => response.json(), 'upload');
   if (!resp || typeof resp.name !== 'string') throw new Error("HOPS didn't confirm the upload. Reload the page to check it's there.");
   return {
     name: resp.name,
@@ -2094,14 +2129,14 @@ const HELD_PAGE_ICON_KINDS: readonly string[] = [...ICON_UPLOAD_TYPES, 'image/x-
  * and its Save keep it as one of your icons (addFoundIcon). One HOPS no longer holds is thrown in the server's words.
  */
 export async function getHeldPageIcon(id: number): Promise<string> {
-  const response = await fetch(heldPageIconAddress(id), { credentials: 'same-origin' });
+  const response = await askHops(heldPageIconAddress(id), { credentials: 'same-origin' });
   if (response.status === 401) {
     noteSessionExpired();
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
-  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
+  if (!response.ok) throw await failedAnswer(response);
   const kind = (response.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = new Uint8Array(await readAnswer(() => response.arrayBuffer(), 'page icon'));
   if (!HELD_PAGE_ICON_KINDS.includes(kind) || bytes.length === 0) {
     throw new Error("HOPS sent something that isn't a picture for this site's icon. Reload the page and try again.");
   }

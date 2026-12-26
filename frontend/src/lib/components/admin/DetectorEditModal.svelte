@@ -12,6 +12,7 @@
     MAX_PATTERN_LEN, MIN_PATTERN_LEN, MIN_TITLE_TEXT_LEN, MAX_PER_LIST,
   } from '$lib/settings/detectorPatterns';
   import { countWords, formatCount } from '$lib/utils/formatCount';
+  import { errorReasonShort } from '$lib/utils/errors';
 
   interface Props {
     /** The detector Edit… opened, as the list sent it; null for a new one (Add detector, or made from a result). */
@@ -140,7 +141,7 @@
           iconEntry = kept.entry;
           found = '';
         } catch (e) {
-          saveError = `Not saved: ${e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : "the page's icon couldn't be added to your icons"}. Choose another icon, or No icon, and save again.`;
+          saveError = `Not saved: ${e instanceof Error && e.message ? errorReasonShort(e) : "the page's icon couldn't be added to your icons"}. Choose another icon, or No icon, and save again.`;
           return;
         }
       }

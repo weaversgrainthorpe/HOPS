@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReasonInline, endSentence } from '$lib/utils/errors';
+  import { errorReasonInline, errorReasonShort, endSentence } from '$lib/utils/errors';
   import { get } from 'svelte/store';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -58,7 +58,7 @@
     await loadConfig();
     const reloadError = get(configError);
     if (reloadError) {
-      toast.error(`The factory reset was done, but the dashboards couldn't be reloaded: ${reloadError}. Reload the page.`);
+      toast.error(`The factory reset was done, but the dashboards couldn't be reloaded: ${errorReasonShort(reloadError)}. Reload the page.`);
       return;
     }
     if (!warning) toast.success('Reset the dashboards to Sample 3.2 and Admin tools 3.2');

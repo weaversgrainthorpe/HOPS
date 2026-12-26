@@ -8,7 +8,7 @@ vi.mock('$lib/utils/api', () => {
   const getStatuses = vi.fn(async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await getStatus(id)]))));
   return { getStatus, getStatuses, STATUS_BATCH_MAX: 200, setSessionExpiredHandler: vi.fn() };
 });
-vi.mock('$lib/utils/errors', () => ({ logError: vi.fn() }));
+vi.mock('$lib/utils/errors', async (importOriginal) => ({ ...(await importOriginal<object>()), logError: vi.fn() }));
 
 import { getStatus } from '$lib/utils/api';
 import Entry from './Entry.svelte';

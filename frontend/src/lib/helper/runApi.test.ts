@@ -153,7 +153,10 @@ describe('calls', () => {
 		const fetch = vi.fn(async () => json(403, { error: 'Invalid CSRF token' }));
 		await expect(api(fetch).startRun('t', 'd')).rejects.toMatchObject({ code: 'csrf' });
 		fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-		await expect(api(fetch).startRun('t', 'd')).rejects.toMatchObject({ code: 'unreachable', reason: 'Failed to fetch' });
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		await expect(api(fetch).startRun('t', 'd')).rejects.toMatchObject({ code: 'unreachable', reason: undefined, message: "HOPS couldn't be reached. Check that it's running and your network is up, then try again." });
+		expect(String(warn.mock.calls[0][1])).toContain('Failed to fetch'); // the browser's own words: the console only
+		warn.mockRestore();
 		fetch.mockResolvedValueOnce(new Response('<html>', { status: 500 }));
 		await expect(api(fetch).startRun('t', 'd')).rejects.toMatchObject({ code: 'http' });
 		fetch.mockResolvedValueOnce(json(200, { runId: '' }));
@@ -232,7 +235,7 @@ describe('the event stream', () => {
 		const c = collect(api(fetch, { reconnectDelaysMs: [1, 1] }), 'r1');
 		await c.finished;
 		expect(fetch).toHaveBeenCalledTimes(3);
-		expect(c.events).toEqual([{ type: 'error', error: expect.objectContaining({ code: 'stream-lost', reason: "HOPS couldn't be reached (Failed to fetch)." }) }]);
+		expect(c.events).toEqual([{ type: 'error', error: expect.objectContaining({ code: 'stream-lost', reason: "HOPS couldn't be reached." }) }]);
 	});
 
 	it('a stream that goes quiet past the idle limit is asked again', async () => {
