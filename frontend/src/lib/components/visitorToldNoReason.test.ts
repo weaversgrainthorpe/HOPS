@@ -89,6 +89,16 @@ describe.each(['visitor', 'an admin who must first choose a new password'] as co
 		expect(document.body.textContent).not.toContain(WHY);
 	});
 
+	it('search in this dashboard alone, which did not load', async () => {
+		localStorage.setItem('hops_search_scope', 'this');
+		config.set({ ...get(config), dashboards: [{ ...home, tabs: undefined, partial: true }, lab] } as unknown as Config);
+		dashboardFetches.set({ d1: { error: WHY } });
+		render(SearchModal, { onClose: () => {} });
+		await settle();
+		expect(words(document.querySelector('.search-failed p'))).toBe("Couldn't load this dashboard. Click Retry in a minute.");
+		expect(document.body.textContent).not.toContain(WHY);
+	});
+
 	it('the banner over a saved copy', () => {
 		showingKept.set(true);
 		keptFailure.set(WHY);
@@ -156,6 +166,14 @@ describe('the signed-in admin is still told why', () => {
 		render(SearchModal, { onClose: () => {} });
 		await settle();
 		expect(document.body.textContent).toContain(`Not searched (couldn't load): Lab. ${WHY}`);
+		cleanup();
+
+		localStorage.setItem('hops_search_scope', 'this');
+		config.set({ ...get(config), dashboards: [{ ...home, tabs: undefined, partial: true }, lab] } as unknown as Config);
+		dashboardFetches.set({ d1: { error: WHY } });
+		render(SearchModal, { onClose: () => {} });
+		await settle();
+		expect(words(document.querySelector('.search-failed'))).toContain(WHY);
 		cleanup();
 
 		showingKept.set(true);
