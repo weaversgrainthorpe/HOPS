@@ -175,10 +175,18 @@ describe('dotFor: what a tile shows', () => {
 			look: 'offline',
 			text: "\"pgdev\" is offline: this tile can't run until it connects."
 		});
-		expect(dotFor({ id: 'ghost', script: { signedInOnly: false } }, dash, false)).toEqual({ look: 'offline', text: "This tile's computer isn't set up on this HOPS." });
+		expect(dotFor({ id: 'ghost', script: { signedInOnly: false } }, dash, true)).toEqual({ look: 'offline', text: "This tile's computer isn't set up on this HOPS." });
 		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, false).look).toBe('offline');
-		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, false).text).toContain("\"nas\" is too old");
-		expect(dotFor({ id: 'gone', script: { signedInOnly: false } }, dash, false).text).toContain('was uninstalled from "nas"');
+		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, true).text).toContain("\"nas\" is too old");
+		expect(dotFor({ id: 'gone', script: { signedInOnly: false } }, dash, true).text).toContain('was uninstalled from "nas"');
+	});
+
+	// Task 6.1, R5-8: a visitor can't set a computer up, so the dot says who can.
+	it.each(['ghost', 'old', 'gone'])('not signed in, a computer that has to be set up (%s): red, and who to tell', (id) => {
+		expect(dotFor({ id, script: { signedInOnly: false } }, dash, false)).toEqual({
+			look: 'offline',
+			text: "This tile can't run: the computer it runs on isn't set up for it now. Tell whoever runs this HOPS."
+		});
 	});
 
 	it('signed out, a tile without signedInOnly is signed-in only (safe by default): no dot', () => {

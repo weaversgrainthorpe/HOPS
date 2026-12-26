@@ -1399,8 +1399,8 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('winbox', 'Uninstall the helper from winbox');
 		const w = within(row('winbox')).getByText(/uses plain http/);
-		expect(w.textContent).toContain('change the uninstall the line fetches');
-		expect(w.textContent).not.toContain('install line installs');
+		expect(w.textContent).toContain('can change the uninstall the command fetches, and it runs as administrator as soon as you press Enter.');
+		expect(w.textContent).not.toContain('install command installs');
 		await manage('pgdev', 'Uninstall the helper from pgdev');
 		expect(within(row('pgdev')).queryByText(/uses plain http/)).toBeNull();
 	});

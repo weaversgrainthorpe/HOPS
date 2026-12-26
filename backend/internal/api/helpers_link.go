@@ -153,7 +153,7 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 	if errors.Is(err, store.ErrHelperProof) {
 		slog.Warn("helper re-pairing refused: its proof doesn't match the helper it names", "component", "helpers", "helper", body.HelperID, "client", r.clientIP(req))
 		writeCode(w, http.StatusUnauthorized, "repair-refused",
-			"This computer's pairing doesn't match what HOPS has for it. Remove the computer in HOPS (Settings › HOPS helpers), then run a new line from Add a computer.")
+			"This computer's pairing doesn't match what HOPS has for it. Remove the computer in HOPS (Settings › HOPS helpers), then run a new command from Add a computer.")
 		return
 	}
 	if err != nil {
@@ -657,7 +657,7 @@ func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, i
 	}
 	if h.UninstalledAt != 0 && !r.helperReg.Online(id) {
 		writeJSON(w, actionsView{Problem: fmt.Sprintf("The HOPS helper was uninstalled from \"%s\", so it has no scripts to run. "+
-			"Choose another computer, or add it again (Settings › HOPS helpers › Add a computer).", h.Name)})
+			"Choose another computer, or add that one again (Settings › HOPS helpers › Add a computer) and choose it here.", h.Name)})
 		return
 	}
 	if h.Protocol != 0 && h.Protocol != helpers.ProtocolVersion {

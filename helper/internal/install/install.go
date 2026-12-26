@@ -214,22 +214,22 @@ type Sys interface {
 
 // Messages.
 const (
-	needsSudoText  = "This needs administrator rights (it sets up a service that starts at boot). Run the same line again with sudo and a space in front of it; sudo asks for your password."
+	needsSudoText  = "This needs administrator rights (it sets up a service that starts at boot). Run the same command again with sudo and a space in front of it; sudo asks for your password."
 	needsAdminText = "This needs administrator rights (it sets up a task that starts when Windows starts). " + adminHowText
-	unSudoText     = "This needs administrator rights (it removes the HOPS helper's service). Run the same line again with sudo and a space in front of it; sudo asks for your password."
+	unSudoText     = "This needs administrator rights (it removes the HOPS helper's service). Run the same command again with sudo and a space in front of it; sudo asks for your password."
 	unAdminText    = "This needs administrator rights (it removes the HOPS helper's startup task). " + adminHowText
 	// adminHowText says how to open an administrator PowerShell (Windows 10 and 11), in one sentence.
 	// A standard account is asked for an administrator's name and password instead of Yes.
-	adminHowText    = `Open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the line again.`
-	rootText        = "There is no sudo user, so scripts would run as root. To allow that, run the install line again with --as-root at its end; otherwise sign in to your own account and run the line from there (sudo asks for your password)."
-	noCodeText      = "This install line has no pairing code, and the HOPS helper on this computer isn't linked to a HOPS yet. Get a line in HOPS: Settings › HOPS helpers › Add a computer."
-	otherHOPSText   = "This HOPS helper is linked to HOPS at %s, not %s. If HOPS has moved to %[2]s, run this computer's Move line from HOPS (Settings › HOPS helpers): it keeps the computer and its tiles. For another HOPS, use a line from its Add a computer."
-	pairedLeftText  = " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new line."
+	adminHowText    = `Open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the command again.`
+	rootText        = "There is no sudo user, so scripts would run as root. To allow that, run the install command again with --as-root at its end; otherwise sign in to your own account and run the command from there (sudo asks for your password)."
+	noCodeText      = "This install command has no pairing code, and the HOPS helper on this computer isn't linked to a HOPS yet. Get a command in HOPS: Settings › HOPS helpers › Add a computer."
+	otherHOPSText   = "This HOPS helper is linked to HOPS at %s, not %s. If HOPS has moved to %[2]s: in HOPS, open Settings › HOPS helpers, click Manage › HOPS has a new address on this computer, and run the command it gives; it keeps the computer and its tiles. For another HOPS, use a command from its Add a computer."
+	pairedLeftText  = " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new command."
 	notRunningText  = "The HOPS helper isn't running now."
 	notInstalledTxt = "The HOPS helper isn't installed on this computer, so there was nothing to remove."
-	untrustedLinux  = "%s isn't a folder owned by root, so the HOPS helper can't trust what is in it. Remove it (sudo rm -r %s), then run this line again."
-	untrustedWin    = "%s wasn't made by an administrator, so the HOPS helper can't trust what is in it. Delete that folder in File Explorer (it asks for administrator permission: click Continue), then run this line again."
-	groupTakenText  = "This computer already has a group named " + ServiceGroupName + ", with members (%s), that the HOPS helper didn't make. The helper needs that name for its own group. Remove or rename that group, then run this line again. Nothing was installed."
+	untrustedLinux  = "%s isn't a folder owned by root, so the HOPS helper can't trust what is in it. Remove it (sudo rm -r %s), then run this command again."
+	untrustedWin    = "%s wasn't made by an administrator, so the HOPS helper can't trust what is in it. Delete that folder in File Explorer (it asks for administrator permission: click Continue), then run this command again."
+	groupTakenText  = "This computer already has a group named " + ServiceGroupName + ", with members (%s), that the HOPS helper didn't make. The helper needs that name for its own group. Remove or rename that group, then run this command again. Nothing was installed."
 	// UninstalledText is followed by the folder's path.
 	UninstalledText = "The HOPS helper is uninstalled. Your HOPS actions folder was kept: "
 	// UninstallFailedText is followed by what went wrong.
@@ -247,7 +247,7 @@ const unpairedText = " HOPS had added this computer; it has been removed from HO
 const otherAdminText = "The HOPS helper runs scripts as the account that installs it, and on Windows that account must be an administrator " +
 	"installing it itself. This install was approved as %s, which isn't %s, and Windows won't let one account set the helper up for another. " +
 	"Sign in to the account the scripts should run as (it must be an administrator), or make %[2]s an administrator and sign in as it, " +
-	"and run the line again from there. Nothing was installed."
+	"and run the command again from there. Nothing was installed."
 
 // Waiting for the service: a first look after startSettle, then it must be
 // seen running twice in a row, startGap apart (longer than systemd's
@@ -588,7 +588,7 @@ func install(o Options, sys Sys) (Result, error) {
 	code := strings.TrimSpace(o.Code)
 	switch {
 	case code != "" && hops == "":
-		return res, errors.New(installFailedText + "the install line has a pairing code but no HOPS address (--hops).")
+		return res, errors.New(installFailedText + "the install command has a pairing code but no HOPS address (--hops).")
 	case code == "" && !linked:
 		return res, errors.New(noCodeText)
 	case code == "" && hops != "" && hops != strings.TrimRight(prev.HOPS, "/"):
@@ -735,7 +735,7 @@ func install(o Options, sys Sys) (Result, error) {
 	if paired && linked {
 		if err := saveRepair(sys, goos, lay, res.HOPS, id, secret); err != nil {
 			return res, fmt.Errorf("%sHOPS has paired this computer again, but the new pairing couldn't be saved in %s: %v. "+
-				"Run the line again with a new code (Settings › HOPS helpers › Add a computer).", installFailedText, lay.Settings, err)
+				"Run the command again with a new code (Settings › HOPS helpers › Add a computer).", installFailedText, lay.Settings, err)
 		}
 	}
 
@@ -1126,7 +1126,7 @@ func macPrivacyWarning(goos, folder, home string) string {
 	for _, p := range places {
 		if settings.PathWithin(goos, folder, p) { // case-insensitively, as the Mac's disk
 			return fmt.Sprintf("macOS keeps background services such as the HOPS helper out of %s, so it can't see the scripts in %s. "+
-				"Run the line again with --folder set to a folder elsewhere (the default is ~/HOPS actions), "+
+				"Run the command again with --folder set to a folder elsewhere (the default is ~/HOPS actions), "+
 				"or give "+macBinary+" Full Disk Access in System Settings › Privacy & Security.", p, folder)
 		}
 	}
@@ -1217,7 +1217,7 @@ func untrustedNow(goos, dir string) error {
 		how = "(sudo rm -r '" + strings.ReplaceAll(dir, "'", `'\''`) + "')"
 	}
 	return fmt.Errorf("%s isn't a plain folder made by the administrator (it was changed while the install ran, or by someone else); "+
-		"nothing was written into it. Delete it %s, then run this line again", dir, how)
+		"nothing was written into it. Delete it %s, then run this command again", dir, how)
 }
 
 // undo takes a failed first install back out: the service, the program

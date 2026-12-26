@@ -388,7 +388,7 @@ export function updateLead(c: Computer, hopsVersion: string): string {
 
 /** Under the Windows uninstall line: what to do when that computer can't reach HOPS to fetch the uninstall. */
 export const WINDOWS_UNINSTALL_OFFLINE =
-	"If that computer can't reach HOPS, the line says so. You can still uninstall directly: open PowerShell as administrator there (click Start, type powershell, click Run as administrator on the right, then click Yes) and run: & 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall";
+	"If that computer can't reach HOPS, the command says so. You can still uninstall directly: open PowerShell as administrator there (click Start, type powershell, click Run as administrator on the right, then click Yes) and run: & 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall";
 
 /**
  * How to take the helper off a computer HOPS no longer lists, as ONE sentence that starts with

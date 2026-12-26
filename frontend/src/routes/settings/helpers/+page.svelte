@@ -664,9 +664,9 @@
 
 {#snippet httpWarning(what: 'install' | 'uninstall' = 'install')}
   {#if plainHttp && what === 'uninstall'}
-    <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between that computer and HOPS can change the uninstall the line fetches, and it runs as administrator once you click Yes. On a network you don't trust, use the direct command below instead, or use an https address.</p>
+    <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between that computer and HOPS can change the uninstall the command fetches, and it runs as administrator as soon as you press Enter. On a network you don't trust, use the direct command below instead, or use an https address.</p>
   {:else if plainHttp}
-    <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between a computer and HOPS can read the key that lets it connect, and can change what an install line installs, which runs as administrator (root). Use an https address if you can.</p>
+    <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between a computer and HOPS can read the key that lets it connect, and can change what an install command installs, which runs as administrator (root). Use an https address if you can.</p>
   {/if}
 {/snippet}
 

@@ -62,13 +62,13 @@ const (
 
 // What the scripts and the download say when they can't go on.
 const (
-	helperCodeUsedText  = "This line has been used or is over an hour old. Get a new one in HOPS: Settings › HOPS helpers › Add a computer."
-	helperNoCodeText    = "This line has no pairing code. Get a line in HOPS: Settings › HOPS helpers › Add a computer."
-	helperUpdateOldText = "This update line is over an hour old, or isn't from this HOPS. Get a new one in HOPS: Settings › HOPS helpers."
-	helperBothText      = "This line has both a pairing code and an update key. Copy the line again from HOPS: Settings › HOPS helpers."
+	helperCodeUsedText  = "This command has been used or is over an hour old. Get a new one in HOPS: Settings › HOPS helpers › Add a computer."
+	helperNoCodeText    = "This command has no pairing code. Get a command in HOPS: Settings › HOPS helpers › Add a computer."
+	helperUpdateOldText = "This update command is over an hour old, or isn't from this HOPS. Get a new one in HOPS: Settings › HOPS helpers."
+	helperBothText      = "This command has both a pairing code and an update key. Copy the command again from HOPS: Settings › HOPS helpers."
 	helperNoAddressText = "HOPS has no address for helpers yet. Set it in HOPS: Settings › HOPS helpers › Add a computer."
-	helperCheckFailText = "HOPS couldn't check this line. " + plainerr.TryAgain
-	helperDownloadNeeds = "This download needs a line from HOPS that is under an hour old: Settings › HOPS helpers › Add a computer."
+	helperCheckFailText = "HOPS couldn't check this command. " + plainerr.TryAgain
+	helperDownloadNeeds = "This download needs a command from HOPS that is under an hour old: Settings › HOPS helpers › Add a computer."
 )
 
 //go:embed helper_install.sh.tmpl
@@ -266,7 +266,7 @@ func (r *Router) handleHelperInstallScript(w http.ResponseWriter, req *http.Requ
 		plainText(w, status, "printf '%s\\n' "+shellQuote(text)+" >&2\nexit 1\n")
 	}
 	if !r.scriptLimiter.Allow(r.clientIP(req)) {
-		refuse(http.StatusTooManyRequests, "Too many install lines from here in the last minute. Wait a minute, then run the line again.")
+		refuse(http.StatusTooManyRequests, "Too many install commands from here in the last minute. Wait a minute, then run the command again.")
 		return
 	}
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
@@ -342,7 +342,7 @@ func (r *Router) handleHelperInstallScript(w http.ResponseWriter, req *http.Requ
 // nosniff).
 func (r *Router) handleHelperUninstallScript(w http.ResponseWriter, req *http.Request) {
 	if !r.scriptLimiter.Allow(r.clientIP(req)) {
-		plainText(w, http.StatusTooManyRequests, "Too many uninstall lines from here in the last minute. Wait a minute, then run the line again.\n")
+		plainText(w, http.StatusTooManyRequests, "Too many uninstall commands from here in the last minute. Wait a minute, then run the command again.\n")
 		return
 	}
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
@@ -366,7 +366,7 @@ func (r *Router) handleHelperDownload(w http.ResponseWriter, req *http.Request) 
 	}
 	name := strings.TrimPrefix(req.URL.Path, helperDownloadPrefix)
 	if !r.downloadLimiter.Allow(r.clientIP(req)) {
-		plainText(w, http.StatusTooManyRequests, "Too many HOPS helper downloads from here in the last minute. Wait a minute, then run the line again.\n")
+		plainText(w, http.StatusTooManyRequests, "Too many HOPS helper downloads from here in the last minute. Wait a minute, then run the command again.\n")
 		return
 	}
 	admin, err := r.adminState(req)
@@ -476,7 +476,7 @@ func (r *Router) handleHelperInstallInfo(w http.ResponseWriter, req *http.Reques
 	secret, err := r.helperUpdateSecret()
 	if err != nil {
 		slog.Error("couldn't load the update-key secret", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make an update line. "+plainerr.TryAgain)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make an update command. "+plainerr.TryAgain)
 		return
 	}
 	exp := time.Now().Add(helperUpdateLife).UTC().Truncate(time.Second)

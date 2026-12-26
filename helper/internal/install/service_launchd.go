@@ -69,7 +69,7 @@ func plistText(spec ServiceSpec) string {
 		`<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">`,
 		`<!-- The HOPS helper: runs the scripts in this computer's HOPS actions folder`,
 		`     when a tile in HOPS asks. Written by "hops-helper install"; removed by`,
-		`     "hops-helper uninstall". Don't edit it: run the install line from HOPS again. -->`,
+		`     "hops-helper uninstall". Don't edit it: run the install command from HOPS again. -->`,
 		`<plist version="1.0">`,
 		`<dict>`,
 		"\t<key>Label</key>",

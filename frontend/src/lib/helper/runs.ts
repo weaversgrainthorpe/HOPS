@@ -17,7 +17,7 @@
 import { formatDuration, formatMinutes, hopsNow } from '$lib/utils/dateTime';
 import { writable, get, type Readable } from 'svelte/store';
 import type { TileItem } from '$lib/types';
-import { RunError, runApi, type EndInfo, type RunEvent, type RunInfo } from './runApi';
+import { RunError, runApi, visitorCantRun, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import { toast } from '$lib/stores/toast';
 import { confirm } from '$lib/stores/confirmModal';
 import { isAuthenticated } from '$lib/stores/auth';
@@ -295,6 +295,9 @@ export function shownFor(e: unknown, tile: { name: string }, signedIn: boolean, 
 	}
 	const q = `"${tile.name}"`;
 	const withReason = (message: string): Shown => (e.reason ? { message, reason: e.reason } : { message });
+	if (!signedIn && (e.code === 'helper-uninstalled' || e.code === 'computer-unknown' || e.code === 'helper-outdated')) {
+		return { message: visitorCantRun(q) };
+	}
 	switch (e.code) {
 		case 'computer-offline':
 			return {
@@ -309,12 +312,12 @@ export function shownFor(e: unknown, tile: { name: string }, signedIn: boolean, 
 					: e.message
 			};
 		case 'computer-unknown':
-			return signedIn ? { message: e.message, link: SETUP_LINK } : { message: e.message };
+			return { message: e.message, link: SETUP_LINK };
 		case 'helper-outdated': {
 			const message = e.computer
 				? `The HOPS helper on "${e.computer}" is too old for this HOPS, so ${q} can't run. Update it (Settings › HOPS helpers).`
 				: e.message;
-			return signedIn ? { message, link: UPDATE_LINK } : { message };
+			return { message, link: UPDATE_LINK };
 		}
 		case 'sign-in-needed':
 			// The page believed it was signed in: the session ended (the app's session-expired flow says so too).

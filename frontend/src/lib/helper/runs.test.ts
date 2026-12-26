@@ -280,6 +280,7 @@ describe('running a tile', () => {
 	});
 
 	describe('refusals: each its own words, in the pop-up (output on) or a toast (output off)', () => {
+		const VISITOR = "\"Restart Plex\" can't run: the computer it runs on isn't set up for it now. Tell whoever runs this HOPS.";
 		const cases: [string, RunError, string][] = [
 			[
 				'offline',
@@ -336,7 +337,16 @@ describe('running a tile', () => {
 			});
 			f.signOut();
 			await r.run(tileInfo(tile(), 'd1'));
-			expect(get(r.runs)[KEY].error).toEqual({ message: "This tile's computer isn't set up on this HOPS." });
+			expect(get(r.runs)[KEY].error).toEqual({ message: VISITOR });
+		});
+
+		// Task 6.1, R5-8: never sent to Settings, or to edit the tile.
+		it.each(['helper-uninstalled', 'helper-outdated', 'computer-unknown'] as const)('%s, not signed in: who to tell, no Settings and no link', async (code) => {
+			f.signOut();
+			f.deps.startRun.mockRejectedValue(new RunError(code, { computer: 'pgdev' }));
+			const r = createRuns(f.deps);
+			await r.run(tileInfo(tile(), 'd1'));
+			expect(get(r.runs)[KEY].error).toEqual({ message: VISITOR });
 		});
 	});
 

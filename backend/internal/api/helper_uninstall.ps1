@@ -7,7 +7,7 @@
 function Uninstall-HopsHelper {
     $ErrorActionPreference = 'Stop'
     if ($env:OS -ne 'Windows_NT') {
-        Write-Host 'This is the Windows line, and this system has no HOPS helper from it. On Linux or macOS, use their uninstall line from HOPS (Settings > HOPS helpers).' -ForegroundColor Red
+        Write-Host 'This is the Windows command, and this system has no HOPS helper from it. On Linux or macOS, use their uninstall command from HOPS (Settings > HOPS helpers).' -ForegroundColor Red
         return
     }
     # The 64-bit Program Files folder, even from a 32-bit PowerShell.
@@ -18,20 +18,20 @@ function Uninstall-HopsHelper {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
         $left = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HOPS helper'
         if (Test-Path -LiteralPath $left) {
-            Write-Host "The HOPS helper's program is gone from $exe, but its settings are still in $left. Security software may have removed the program: its notifications say so. Nothing was changed. To take the rest off, install the HOPS helper here again (in HOPS: Settings > HOPS helpers > Add a computer), then run this line again." -ForegroundColor Yellow
+            Write-Host "The HOPS helper's program is gone from $exe, but its settings are still in $left. Security software may have removed the program: its notifications say so. Nothing was changed. To take the rest off, install the HOPS helper here again (in HOPS: Settings > HOPS helpers > Add a computer), then run this command again." -ForegroundColor Yellow
             return
         }
         Write-Host "The HOPS helper isn't installed here (there is no program at $exe), so nothing was changed." -ForegroundColor Yellow
         return
     }
     if (-not (Test-HopsAdministrator)) {
-        Write-Host "This line needs PowerShell opened as administrator, and this one isn't. Nothing was changed. Click Start, type powershell, click `"Run as administrator`" on the right, click Yes, then paste the line again there." -ForegroundColor Red
+        Write-Host "This command needs PowerShell opened as administrator, and this one isn't. Nothing was changed. Click Start, type powershell, click `"Run as administrator`" on the right, click Yes, then paste the command again there." -ForegroundColor Red
         return
     }
     try {
         $stage = New-HopsHelperFolder
     } catch {
-        Write-Host "The uninstall couldn't make a private folder of its own to work in: $($_.Exception.Message.TrimEnd('.')). Nothing was changed. Run the line again." -ForegroundColor Red
+        Write-Host "The uninstall couldn't make a private folder of its own to work in: $($_.Exception.Message.TrimEnd('.')). Nothing was changed. Run the command again." -ForegroundColor Red
         return
     }
     $encoding = $null
@@ -48,7 +48,7 @@ function Uninstall-HopsHelper {
         $code = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         if ($code -ne 0) {
-            Write-Host "The uninstall didn't finish (exit code $code). If nothing above says why, something else on this computer stopped it. If this computer's security software stopped it, its notifications say so." -ForegroundColor Red
+            Write-Host "The uninstall didn't finish. If nothing above says why, something else on this computer stopped it. If this computer's security software stopped it, its notifications say so." -ForegroundColor Red
         }
     } catch {
         Write-Host "The uninstall didn't finish: $($_.Exception.Message.TrimEnd('.')). If this computer's security software stopped it, its notifications say so." -ForegroundColor Red

@@ -209,7 +209,8 @@ func unknownComputerAnswer(signedIn bool) *httptest.ResponseRecorder {
 func TestRunsRefusalWording(t *testing.T) {
 	g, f := linked(t)
 	g.putTiles(scriptTile("t1", f.id))
-	g.wantCode(unknownComputerAnswer(false), 409, "computer-unknown", "This tile's computer isn't set up on this HOPS.")
+	g.wantCode(unknownComputerAnswer(false), 409, "computer-unknown", visitorCantRun)
+	g.wantCode(unknownComputerAnswer(true), 409, "computer-unknown", "This tile's computer isn't set up on this HOPS.")
 
 	// Offline: refused at once.
 	f.cancel()
@@ -226,7 +227,8 @@ func TestRunsRefusalWording(t *testing.T) {
 
 	// A helper whose link protocol isn't 1.
 	f.link(2)
-	g.wantCode(g.startRun(false, "t1"), 409, "helper-outdated", "The helper on \"pgdev\" is too old for this HOPS. Update it (Settings › HOPS helpers).")
+	g.wantCode(g.startRun(false, "t1"), 409, "helper-outdated", visitorCantRun)
+	g.wantCode(g.startRun(true, "t1"), 409, "helper-outdated", "The helper on \"pgdev\" is too old for this HOPS. Update it (Settings › HOPS helpers).")
 }
 
 func TestRunsBusyOutput(t *testing.T) {

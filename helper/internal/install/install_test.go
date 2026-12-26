@@ -129,13 +129,13 @@ func TestLinuxNeedsSudo(t *testing.T) {
 	f.priv = false
 	before := f.files()
 	_, err := Install(firstLine(), f)
-	if err == nil || err.Error() != "This needs administrator rights (it sets up a service that starts at boot). Run the same line again with sudo and a space in front of it; sudo asks for your password." {
+	if err == nil || err.Error() != "This needs administrator rights (it sets up a service that starts at boot). Run the same command again with sudo and a space in front of it; sudo asks for your password." {
 		t.Fatalf("err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) || len(f.pairs) != 0 {
 		t.Errorf("something was done: %v, pairs %v", f.files(), f.pairs)
 	}
-	if _, err := Uninstall(f); err == nil || err.Error() != "This needs administrator rights (it removes the HOPS helper's service). Run the same line again with sudo and a space in front of it; sudo asks for your password." {
+	if _, err := Uninstall(f); err == nil || err.Error() != "This needs administrator rights (it removes the HOPS helper's service). Run the same command again with sudo and a space in front of it; sudo asks for your password." {
 		t.Errorf("uninstall err %v", err)
 	}
 }
@@ -187,7 +187,7 @@ func TestPairFailureLeavesNothing(t *testing.T) {
 		f.pairErr = link.ErrCodeInvalid
 		before := f.files()
 		_, err := Install(firstLine(), f)
-		if err == nil || err.Error() != "This line has been used or is over an hour old. Get a new one in HOPS: Settings › HOPS helpers › Add a computer." {
+		if err == nil || err.Error() != "This command has been used or is over an hour old. Get a new one in HOPS: Settings › HOPS helpers › Add a computer." {
 			t.Fatalf("%s: err %v", goos, err)
 		}
 		if !reflect.DeepEqual(f.files(), before) || len(f.svc.installs) != 0 || f.svc.stops != 0 {
@@ -257,7 +257,7 @@ func TestFailedUnpairSaysRemoveItThere(t *testing.T) {
 	f.svc.installErr = errors.New("systemctl enable: access denied")
 	f.unpairErr = link.Unreachable(testHOPS, refusedErr())
 	_, err := Install(firstLine(), f)
-	want := " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new line." +
+	want := " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new command." +
 		" (It couldn't be removed from here: can't reach HOPS at " + testHOPS + ": nothing answered at that address — is HOPS running, and is the address and port right?)"
 	if err == nil || !strings.Contains(err.Error(), want) || len(f.unpairs) != 1 {
 		t.Fatalf("err %v, unpairs %v", err, f.unpairs)
@@ -536,7 +536,7 @@ func TestWindowsNeedsAdmin(t *testing.T) {
 	f.priv = false
 	before := f.files()
 	// W2: every "needs administrator" says how to open an administrator PowerShell.
-	how := `Open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the line again.`
+	how := `Open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the command again.`
 	if _, err := Install(firstLine(), f); err == nil || !strings.HasSuffix(err.Error(), " "+how) ||
 		!strings.Contains(err.Error(), "starts when Windows starts). Open") {
 		t.Errorf("err %v", err)
@@ -635,7 +635,7 @@ func TestLineWithCodeForNewAddressMoves(t *testing.T) {
 	}
 	_, err = Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
 	if err == nil || !strings.Contains(err.Error(), "linked to HOPS at http://other.example.lan:8080, not "+testHOPS) ||
-		!strings.Contains(err.Error(), "Move line") {
+		!strings.Contains(err.Error(), "click Manage › HOPS has a new address on this computer, and run the command it gives") {
 		t.Errorf("err %v", err)
 	}
 }
@@ -844,7 +844,7 @@ func TestExampleWriteFailureWarnsAndIsRetried(t *testing.T) {
 	}
 	// Only that one failed: the install worked, the others are there, and
 	// the failure is told, naming the file.
-	want := "The example script " + dir + "example-slow-count.sh couldn't be written: disk full. Run the install line again to try again."
+	want := "The example script " + dir + "example-slow-count.sh couldn't be written: disk full. Run the install command again to try again."
 	if !strings.Contains(res.Warning, want) || !strings.Contains(res.Text, want) || len(res.Examples) != 3 ||
 		!strings.Contains(res.Text, "(3 example scripts are in it to try)") {
 		t.Errorf("warning %q, text %q, examples %q", res.Warning, res.Text, res.Examples)
@@ -894,7 +894,7 @@ func TestExampleRetryThatFailsAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "The example script " + dir + "example-fails.sh couldn't be written: disk full. Run the install line again to try again."
+	want := "The example script " + dir + "example-fails.sh couldn't be written: disk full. Run the install command again to try again."
 	if !reflect.DeepEqual(res.Examples, []string{dir + "example-slow-count.sh"}) || !strings.Contains(res.Text, want) ||
 		strings.Contains(res.Warning, "slow-count") {
 		t.Errorf("retry: %+v", res)
@@ -1610,7 +1610,7 @@ func TestMacInstallUsesSudoUser(t *testing.T) {
 		priv bool
 		sudo string
 		want string
-	}{{false, "jo", "Run the same line again with sudo and a space in front of it"}, {true, "", "--as-root"}, {true, "root", "--as-root"}} {
+	}{{false, "jo", "Run the same command again with sudo and a space in front of it"}, {true, "", "--as-root"}, {true, "root", "--as-root"}} {
 		g := macBox(t)
 		g.priv, g.sudo = c.priv, c.sudo
 		before := g.files()

@@ -295,7 +295,7 @@ func prepareLogRoot(dir, state string, a Account) (bool, error) {
 	// An ACL entry left on a folder taken over (one that lets the account
 	// add or delete in it) would undo the mode: every entry goes.
 	if err := clearACL(dir); err != nil {
-		return created, fmt.Errorf("the access list (ACL) on %s couldn't be cleared, so it can't be made root's alone: %w. Remove it (sudo rm -r '%s'), then run this line again", dir, err, dir)
+		return created, fmt.Errorf("the access list (ACL) on %s couldn't be cleared, so it can't be made root's alone: %w. Remove it (sudo rm -r '%s'), then run this command again", dir, err, dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {

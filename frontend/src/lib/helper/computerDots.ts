@@ -12,7 +12,7 @@
 
 import { writable, get, type Readable } from 'svelte/store';
 import { formatDuration, hopsNow } from '$lib/utils/dateTime';
-import { RunError, runApi, type ComputerState } from './runApi';
+import { RunError, runApi, visitorCantRun, type ComputerState } from './runApi';
 import { isAuthenticated } from '$lib/stores/auth';
 
 export interface DashboardComputers {
@@ -208,6 +208,7 @@ export function dotFor(
 		};
 	}
 	const name = s.computerName ?? '';
+	if (!signedIn && s.state !== 'online' && s.state !== 'offline') return { look: 'offline', text: visitorCantRun('This tile') };
 	switch (s.state) {
 		case 'online':
 			return { look: 'online', text: `"${name}" is connected.` };

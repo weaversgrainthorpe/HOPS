@@ -273,6 +273,13 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(text()).toContain("\"nas.example.lan\" is offline: the tile can't run until it's connected again.");
   });
 
+  // Task 6.1, R5-9: a computer added again is a new one to HOPS, so the tile has to choose it again.
+  it('a computer whose helper was uninstalled: choose another, or add it again and choose it here', async () => {
+    h.getHelperComputers.mockResolvedValue([pc({ online: false, uninstalledAt: '2026-11-09T12:00:00Z' })]);
+    open(script);
+    await waitFor(() => expect(text()).toContain("so the tile can't run there. Choose another computer, or add that one again (Settings › HOPS helpers › Add a computer) and choose it here."));
+  });
+
   it('choosing another computer lists its actions', async () => {
     open(script);
     await screen.findByRole('combobox', { name: 'Script *' });

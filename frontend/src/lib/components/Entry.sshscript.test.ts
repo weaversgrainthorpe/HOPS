@@ -89,7 +89,8 @@ describe('Entry: SSH script tile computer dot', () => {
     dots.store.set({ d1: { tiles: { t1: { state: 'unknown', computer: 'h1' } } } });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('offline');
-    expect(imgOf(container).getAttribute('title')).toBe("This tile's computer isn't set up on this HOPS.");
+    // Not signed in here: who to tell, never a set-up they can't do (Task 6.1, R5-8).
+    expect(imgOf(container).getAttribute('title')).toBe("This tile can't run: the computer it runs on isn't set up for it now. Tell whoever runs this HOPS.");
     unmount();
   });
 

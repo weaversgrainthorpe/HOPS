@@ -81,7 +81,11 @@ func (r *Router) dropStream(ip string) {
 const uninstalledNext = "To use this tile again, add the computer again (Settings › HOPS helpers › Add a computer), then choose it " +
 	"in the tile (in edit mode: the tile's Edit… › Computer)."
 
-// runErrorText is the wording for each run refusal.
+// visitorCantRun is what someone who isn't signed in reads when the tile's computer has to be set up first: they can't
+// do that, so it says who can (Task 6.1, R5-8; the page's own is runs.ts visitorCantRun).
+const visitorCantRun = "This tile can't run: the computer it runs on isn't set up for it now. Tell whoever runs this HOPS."
+
+// runErrorText is the wording for each run refusal, for the admin.
 func runErrorText(code, computer string) string {
 	switch code {
 	case helpers.CodeOffline:
@@ -130,7 +134,11 @@ func writeRunError(w http.ResponseWriter, err error, signedIn bool) {
 	if errors.As(err, &e) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(runErrorStatus(e.Code))
-		body := map[string]string{"error": e.Code, "message": runErrorText(e.Code, e.Computer)}
+		text := runErrorText(e.Code, e.Computer)
+		if !signedIn && (e.Code == helpers.CodeUninstalled || e.Code == helpers.CodeOutdated || e.Code == helpers.CodeUnknown) {
+			text = visitorCantRun
+		}
+		body := map[string]string{"error": e.Code, "message": text}
 		if e.Computer != "" {
 			body["computer"] = e.Computer
 		}

@@ -247,7 +247,7 @@ func TestPrepareFolderAndPending(t *testing.T) {
 
 	x := examples{goos: runtime.GOOS, local: id, configDir: t.TempDir()}
 	w := x.failed(folder, []ExampleErr{{Name: all[1], Err: "sync lock"}, {Name: all[3], Err: "disk full"}})
-	for _, s := range []string{path(all[1]) + " couldn't be written: sync lock.", path(all[3]) + " couldn't be written: disk full.", "Run the install line again"} {
+	for _, s := range []string{path(all[1]) + " couldn't be written: sync lock.", path(all[3]) + " couldn't be written: disk full.", "Run the install command again"} {
 		if !strings.Contains(w, s) {
 			t.Errorf("warning %q lacks %q", w, s)
 		}

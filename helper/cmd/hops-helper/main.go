@@ -42,12 +42,12 @@ const outputCap = 1 << 20
 
 const usage = `Usage:
   hops-helper run           run the HOPS helper (its service does this)
-  hops-helper install ...   install it on this computer as a service (use the line from HOPS: Settings › HOPS helpers › Add a computer)
+  hops-helper install ...   install it on this computer as a service (use the command from HOPS: Settings › HOPS helpers › Add a computer)
   hops-helper uninstall     remove it from this computer (the HOPS actions folder is kept)
   hops-helper --version     print the version`
 
 // notLinkedText: the service started, but no install has paired it.
-const notLinkedText = "This HOPS helper isn't linked to a HOPS yet. Run the install line from HOPS on this computer " +
+const notLinkedText = "This HOPS helper isn't linked to a HOPS yet. Run the install command from HOPS on this computer " +
 	"(Settings › HOPS helpers › Add a computer)."
 
 // devInstallText: a development build never installs itself.
@@ -148,7 +148,7 @@ func installOptions(args []string) (install.Options, int) {
 	fs.StringVar(&o.Folder, "folder", "", "the HOPS actions folder (a full path; default: the one in use, else ~/HOPS actions or Documents\\HOPS actions)")
 	fs.StringVar(&o.DefaultFolder, "default-folder", "", "the HOPS actions folder to use only if this computer has none yet and --folder isn't given (install.ps1 passes your Documents\\HOPS actions)")
 	fs.BoolVar(&o.AsRoot, "as-root", false, "Linux and macOS: run scripts as root when there is no sudo user")
-	fs.StringVar(&o.Account, "account", "", "Windows: the account scripts run as (the install line passes the signed-in one)")
+	fs.StringVar(&o.Account, "account", "", "Windows: the account scripts run as (the install command passes the signed-in one)")
 	if err := fs.Parse(args); err != nil {
 		return o, 2
 	}

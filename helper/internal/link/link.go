@@ -52,9 +52,9 @@ var (
 	// ErrRemoved: HOPS no longer knows this helper (it was removed there,
 	// or this HOPS never paired it). The helper stops trying.
 	ErrRemoved = errors.New("HOPS no longer knows this helper: it was removed in Settings › HOPS helpers. " +
-		"Run the install line from HOPS again (Settings › HOPS helpers › Add a computer) to link it.")
+		"Run the install command from HOPS again (Settings › HOPS helpers › Add a computer) to link it.")
 	// ErrCodeInvalid: the pairing code is unknown, used or expired.
-	ErrCodeInvalid = errors.New("This line has been used or is over an hour old. " +
+	ErrCodeInvalid = errors.New("This command has been used or is over an hour old. " +
 		"Get a new one in HOPS: Settings › HOPS helpers › Add a computer.")
 	// ErrUntrustedCert: HOPS's https certificate isn't trusted here. The
 	// error returned wraps the certificate error; errors.Is matches this.

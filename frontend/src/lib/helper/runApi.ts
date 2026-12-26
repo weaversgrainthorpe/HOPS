@@ -132,6 +132,13 @@ const SERVER_CODES = new Set<string>([
 ]);
 
 /**
+ * What someone who isn't signed in reads when the tile's computer has to be set up first: they can't do that, so it
+ * says who can (Task 6.1, R5-8). `what` is the tile: its name in quotes, or "This tile".
+ */
+export const visitorCantRun = (what: string): string =>
+	`${what} can't run: the computer it runs on isn't set up for it now. Tell whoever runs this HOPS.`;
+
+/**
  * Each code's own words. Those that name the tile or its computer ('computer-offline',
  * 'sign-in-needed', a vanished run) are worded with the tile in runs.ts; these are the plain ones.
  */

@@ -45,10 +45,11 @@ func TestUninstalledHelperIsSaidAsUninstalled(t *testing.T) {
 		t.Error("the list doesn't say it was uninstalled")
 	}
 	code, m := g.actions(f.id)
-	if p := actionsProblem(t, code, m); p != "The HOPS helper was uninstalled from \"pgdev\", so it has no scripts to run. Choose another computer, or add it again (Settings › HOPS helpers › Add a computer)." {
+	if p := actionsProblem(t, code, m); p != "The HOPS helper was uninstalled from \"pgdev\", so it has no scripts to run. Choose another computer, or add that one again (Settings › HOPS helpers › Add a computer) and choose it here." {
 		t.Errorf("its scripts: %q", p)
 	}
-	g.wantCode(g.startRun(false, "t1"), 409, "helper-uninstalled", "The HOPS helper was uninstalled from \"pgdev\", so its scripts can't run. "+uninstalledNext)
+	g.wantCode(g.startRun(false, "t1"), 409, "helper-uninstalled", visitorCantRun) // Task 6.1, R5-8
+	g.wantCode(g.startRun(true, "t1"), 409, "helper-uninstalled", "The HOPS helper was uninstalled from \"pgdev\", so its scripts can't run. "+uninstalledNext)
 	h, err := tableComputers{g.rt}.Computer(f.id)
 	if err != nil || !h.Uninstalled {
 		t.Errorf("the runs' computer: %+v %v", h, err)

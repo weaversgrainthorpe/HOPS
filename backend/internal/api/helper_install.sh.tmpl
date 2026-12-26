@@ -24,7 +24,7 @@ hash_fn='sha256_of() {
 	elif command -v shasum >/dev/null 2>&1; then
 		h=$(shasum -a 256 "$1") || h=""
 	else
-		echo "This computer has no sha256sum or shasum, so the download couldn'\''t be checked. Nothing was installed. Install coreutils (or shasum) and run the line again." >&2
+		echo "This computer has no sha256sum or shasum, so the download couldn'\''t be checked. Nothing was installed. Install coreutils (or shasum) and run the command again." >&2
 		exit 1
 	fi
 	h=${h%%[ 	]*}
@@ -32,7 +32,7 @@ hash_fn='sha256_of() {
 	*[!0-9a-f]*) h="" ;;
 	esac
 	if [ ${#h} -ne 64 ]; then
-		echo "Couldn'\''t check the download'\''s checksum. Nothing was installed. Run the line again." >&2
+		echo "Couldn'\''t check the download'\''s checksum. Nothing was installed. Run the command again." >&2
 		exit 1
 	fi
 	echo "$h"
@@ -77,7 +77,7 @@ root_dir() {
 	if [ ! -e "$1" ] && [ ! -L "$1" ]; then
 		mkdir -m "$2" "$1" || fail "Couldn'\''t make the folder $1. Nothing was installed."
 	fi
-	only_root "$1" || fail "$1 isn'\''t a folder only root can change. Remove it (sudo rm -r '\''$1'\''), then run the line again. Nothing was installed."
+	only_root "$1" || fail "$1 isn'\''t a folder only root can change. Remove it (sudo rm -r '\''$1'\''), then run the command again. Nothing was installed."
 	chmod "$2" "$1" || fail "Couldn'\''t make the folder $1 private. Nothing was installed."
 }
 case $(uname -s) in
@@ -101,7 +101,7 @@ got=$(sha256_of "$d/hops-helper") || {
 	rm -rf "$d"
 	exit 1
 }
-[ "$got" = "$sum" ] || fail "The downloaded program changed after it was checked. Nothing was installed. Run the line again."
+[ "$got" = "$sum" ] || fail "The downloaded program changed after it was checked. Nothing was installed. Run the command again."
 chmod 755 "$d/hops-helper" || fail "Couldn'\''t make the checked copy runnable. Nothing was installed."
 "$d/hops-helper" "$@"
 st=$?
@@ -174,7 +174,7 @@ main() {
 	elif command -v sudo >/dev/null 2>&1; then
 		sudo=sudo
 	else
-		say "This line needs sudo, and sudo isn't on this computer. Install sudo, or run the line as root (scripts then run as root: add --as-root)."
+		say "This command needs sudo, and sudo isn't on this computer. Install sudo, or run the command as root (scripts then run as root: add --as-root)."
 		return 1
 	fi
 
@@ -202,7 +202,7 @@ main() {
 		esac
 		tool=wget
 	else
-		say "This line needs curl or wget to download the HOPS helper, and this computer has neither. Install one (e.g. sudo apt install curl) and run the line again. Nothing was installed."
+		say "This command needs curl or wget to download the HOPS helper, and this computer has neither. Install one (e.g. sudo apt install curl) and run the command again. Nothing was installed."
 		return 1
 	fi
 	if [ -z "$status" ]; then
@@ -221,7 +221,7 @@ main() {
 	# root checks its own copy again before running it (root_stage).
 	got=$(sha256_of "$bin") || return 1
 	if [ "$got" != "$sum" ]; then
-		say "The download isn't the HOPS helper HOPS has (its SHA-256 is $got, not $sum). Nothing was installed. Run the line again."
+		say "The download isn't the HOPS helper HOPS has (its SHA-256 is $got, not $sum). Nothing was installed. Run the command again."
 		return 1
 	fi
 
@@ -230,7 +230,7 @@ main() {
 		return 1
 	}
 	if ! "$bin" --version >/dev/null 2>&1; then
-		say "The downloaded HOPS helper can't run from $tmp (is that folder's disk mounted noexec?). Make a folder of yours that can run programs (mkdir ~/tmp) and run the line again with '| TMPDIR=~/tmp sh' at its end in place of '| sh'. Only this first check uses it: the install itself runs a checked copy from a folder of root's. Nothing was installed."
+		say "The downloaded HOPS helper can't run from $tmp (is that folder's disk mounted noexec?). Make a folder of yours that can run programs (mkdir ~/tmp) and run the command again with '| TMPDIR=~/tmp sh' at its end in place of '| sh'. Only this first check uses it: the install itself runs a checked copy from a folder of root's. Nothing was installed."
 		return 1
 	fi
 

@@ -246,7 +246,7 @@ func (x examples) failed(folder string, errs []ExampleErr) string {
 		lines = append(lines, fmt.Sprintf("The example script %s couldn't be written: %s.", joinPath(x.goos, folder, e.Name), e.Err))
 		names = append(names, e.Name)
 	}
-	w := strings.Join(lines, "\n") + " Run the install line again to try again."
+	w := strings.Join(lines, "\n") + " Run the install command again to try again."
 	b, _ := json.Marshal(pendingRecord{Names: names})
 	if err := writeFileAtomic(x.record(), b, 0o600); err != nil {
 		w += fmt.Sprintf(" (The retry couldn't be recorded either: %v.)", err)

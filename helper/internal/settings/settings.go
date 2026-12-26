@@ -74,7 +74,7 @@ func Open(path string) (*Store, error) {
 			return nil, fmt.Errorf("the HOPS helper settings %s are damaged (%v) and couldn't be moved aside: %w", path, err, rerr)
 		}
 		st.problem = fmt.Sprintf("The HOPS helper's settings were damaged, so it started afresh (the old file is kept as %s). "+
-			"Run the install line from HOPS again (Settings › HOPS helpers › Add a computer) to link it.", filepath.Base(aside))
+			"Run the install command from HOPS again (Settings › HOPS helpers › Add a computer) to link it.", filepath.Base(aside))
 		return st, nil
 	}
 	st.s = f

@@ -44,7 +44,7 @@ func unitText(spec ServiceSpec) string {
 	return strings.Join([]string{
 		"# The HOPS helper: runs the scripts in this computer's HOPS actions folder",
 		"# when a tile in HOPS asks. Written by \"hops-helper install\"; removed by",
-		"# \"hops-helper uninstall\". Don't edit it: run the install line from HOPS again.",
+		"# \"hops-helper uninstall\". Don't edit it: run the install command from HOPS again.",
 		"[Unit]",
 		"Description=HOPS helper",
 		"Wants=network-online.target",

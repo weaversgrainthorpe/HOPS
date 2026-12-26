@@ -367,7 +367,7 @@ func TestPairSendsHelloAndStoresNothing(t *testing.T) {
 	if !errors.Is(err, ErrCodeInvalid) {
 		t.Fatalf("used code: %v, want ErrCodeInvalid", err)
 	}
-	if !strings.Contains(err.Error(), "This line has been used or is over an hour old.") {
+	if !strings.Contains(err.Error(), "This command has been used or is over an hour old.") {
 		t.Errorf("wording %q", err)
 	}
 

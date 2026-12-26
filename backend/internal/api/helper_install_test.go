@@ -290,6 +290,7 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 		"$argv += @('--default-folder', (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'HOPS actions'))",
 		"if ($env:OS -ne 'Windows_NT')",
 		"Install-HopsHelper -Folder $Folder",
+		"\"The install didn't finish. If nothing above says why, something else", // no raw exit code (Task 6.1, R5-16)
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("install.ps1 lacks %q", want)
@@ -301,7 +302,7 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 	// scripts would run as the administrator who said yes), so it is told apart.
 	check := strings.Index(s, "$me.Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }")
 	refuse := strings.Index(s, "on Windows that account must be an administrator. $who isn't one. Sign in to an administrator account "+
-		"(the one the scripts should run as), or make $who an administrator, and run the line again. Nothing was installed.")
+		"(the one the scripts should run as), or make $who an administrator, and run the command again. Nothing was installed.")
 	if check < 0 || refuse < check || refuse > strings.Index(s, "Invoke-WebRequest") {
 		t.Errorf("the administrator check is missing or comes too late (check %d, refusal %d)", check, refuse)
 	}
@@ -395,8 +396,8 @@ func checksForAdmin(t *testing.T, name, s, outcome, before string) {
 	inOrder(t, name, s,
 		"[Security.Principal.WindowsBuiltInRole]::Administrator",
 		"if (-not (Test-HopsAdministrator)) {",
-		"This line needs PowerShell opened as administrator, and this one isn't. "+outcome+
-			" Click Start, type powershell, click `\"Run as administrator`\" on the right, click Yes, then paste the line again there.",
+		"This command needs PowerShell opened as administrator, and this one isn't. "+outcome+
+			" Click Start, type powershell, click `\"Run as administrator`\" on the right, click Yes, then paste the command again there.",
 		"$stage = New-HopsHelperFolder",
 		before,
 	)
@@ -709,7 +710,7 @@ func TestInstallScriptsLimitedPerClient(t *testing.T) {
 	if w.Code != http.StatusTooManyRequests {
 		t.Fatalf("31st fetch: %d, want 429", w.Code)
 	}
-	if !says(w.Body.String(), "Too many install lines from here in the last minute. Wait a minute, then run the line again.") {
+	if !says(w.Body.String(), "Too many install commands from here in the last minute. Wait a minute, then run the command again.") {
 		t.Errorf("429 body: %q", w.Body)
 	}
 	shParses(t, w.Body.String())
@@ -799,11 +800,11 @@ func TestInstallShHashFailsClosed(t *testing.T) {
 	}
 	none := filepath.Join(dir, "none")
 	os.Mkdir(none, 0o755)
-	const noHasher = "This computer has no sha256sum or shasum, so the download couldn't be checked. Nothing was installed. Install coreutils (or shasum) and run the line again."
+	const noHasher = "This computer has no sha256sum or shasum, so the download couldn't be checked. Nothing was installed. Install coreutils (or shasum) and run the command again."
 	if out, errOut, err := run(none); exitCode(err) != 1 || out != "" || strings.TrimSpace(errOut) != noHasher {
 		t.Errorf("no hasher: %q %q %v", out, errOut, err)
 	}
-	const cantCheck = "Couldn't check the download's checksum. Nothing was installed. Run the line again."
+	const cantCheck = "Couldn't check the download's checksum. Nothing was installed. Run the command again."
 	for name, stub := range map[string]string{
 		"fails":   "#!/bin/sh\nexit 1\n",
 		"empty":   "#!/bin/sh\nexit 0\n",
@@ -907,7 +908,7 @@ func TestInstallShRootStageRefusesASwap(t *testing.T) {
 	other := filepath.Join(dir, "other")
 	os.WriteFile(other, []byte("the program that was checked"), 0o644)
 	errOut, code := runStage(t, stage, base, sha256File(t, other), fake, "install", "--hops", "x")
-	if code != 1 || strings.TrimSpace(errOut) != "The downloaded program changed after it was checked. Nothing was installed. Run the line again." {
+	if code != 1 || strings.TrimSpace(errOut) != "The downloaded program changed after it was checked. Nothing was installed. Run the command again." {
 		t.Errorf("status %d, stderr %q", code, errOut)
 	}
 	if _, err := os.Stat(record); !os.IsNotExist(err) {
@@ -1016,6 +1017,10 @@ func TestUninstallPs1IsFixedAndPublic(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("uninstall.ps1 lacks %q", want)
 		}
+	}
+	// No raw exit code: it gives the reader nothing to act on (Task 6.1, R5-16).
+	if !strings.Contains(s, "\"The uninstall didn't finish. If nothing above says why, something else") || strings.Contains(s, "(exit code") {
+		t.Error("uninstall.ps1 shows the uninstall's raw code")
 	}
 	// Nothing from the request or from HOPS's settings goes into it: the same
 	// bytes whatever is asked, and no address or code in it.

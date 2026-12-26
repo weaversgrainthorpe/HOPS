@@ -13,7 +13,7 @@ function Install-HopsHelper([string]$Folder) {
     $version = {{psq .Version}}
 
     if ($env:OS -ne 'Windows_NT') {
-        Write-Host 'This is the Windows line, and this system has no HOPS helper from it. On Linux, use the Linux line from HOPS (Settings > HOPS helpers).' -ForegroundColor Red
+        Write-Host 'This is the Windows command, and this system has no HOPS helper from it. On Linux, use the Linux command from HOPS (Settings > HOPS helpers).' -ForegroundColor Red
         return
     }
     $arch = $env:PROCESSOR_ARCHITEW6432
@@ -45,17 +45,17 @@ function Install-HopsHelper([string]$Folder) {
             $isAdmin = @($me.Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count -gt 0
         } catch { }
         if (-not $isAdmin) {
-            Write-Host "The HOPS helper runs scripts as the account that installs it, and on Windows that account must be an administrator. $who isn't one. Sign in to an administrator account (the one the scripts should run as), or make $who an administrator, and run the line again. Nothing was installed." -ForegroundColor Red
+            Write-Host "The HOPS helper runs scripts as the account that installs it, and on Windows that account must be an administrator. $who isn't one. Sign in to an administrator account (the one the scripts should run as), or make $who an administrator, and run the command again. Nothing was installed." -ForegroundColor Red
             return
         }
-        Write-Host "This line needs PowerShell opened as administrator, and this one isn't. Nothing was installed. Click Start, type powershell, click `"Run as administrator`" on the right, click Yes, then paste the line again there." -ForegroundColor Red
+        Write-Host "This command needs PowerShell opened as administrator, and this one isn't. Nothing was installed. Click Start, type powershell, click `"Run as administrator`" on the right, click Yes, then paste the command again there." -ForegroundColor Red
         return
     }
 
     try {
         $stage = New-HopsHelperFolder
     } catch {
-        Write-Host "The install couldn't make a private folder of its own to work in: $($_.Exception.Message.TrimEnd('.')). Nothing was installed. Run the line again." -ForegroundColor Red
+        Write-Host "The install couldn't make a private folder of its own to work in: $($_.Exception.Message.TrimEnd('.')). Nothing was installed. Run the command again." -ForegroundColor Red
         return
     }
     $encoding = $null
@@ -74,7 +74,7 @@ function Install-HopsHelper([string]$Folder) {
         }
         $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
         if ($got -ne $sum) {
-            Write-Host "The download isn't the HOPS helper HOPS has (its SHA-256 is $got, not $sum). Nothing was installed. Run the line again." -ForegroundColor Red
+            Write-Host "The download isn't the HOPS helper HOPS has (its SHA-256 is $got, not $sum). Nothing was installed. Run the command again." -ForegroundColor Red
             return
         }
 {{if .Code}}
@@ -101,7 +101,7 @@ function Install-HopsHelper([string]$Folder) {
         $code = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         if ($code -ne 0) {
-            Write-Host "The install didn't finish (exit code $code). If nothing above says why, something else on this computer stopped it. If this computer's security software stopped it, its notifications say so." -ForegroundColor Red
+            Write-Host "The install didn't finish. If nothing above says why, something else on this computer stopped it. If this computer's security software stopped it, its notifications say so." -ForegroundColor Red
         }
     } catch {
         Write-Host "The install didn't finish: $($_.Exception.Message.TrimEnd('.')). If this computer's security software stopped it, its notifications say so." -ForegroundColor Red
