@@ -107,6 +107,9 @@ for (const width of [900, 1280]) {
       await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
       await expect(inPlace(page, d.id('new'))).toBeVisible();
       for (let i = 0; i < 8; i++) {
+        // The first two copies play their animations; the rest are drawn at once (reduced motion), as eight in full took
+        // nearly all of the test's 30 seconds. Every copy is checked the same way, at rest.
+        if (i === 2) await page.emulateMedia({ reducedMotion: 'reduce' });
         await node(page, d.id('google')).click({ button: 'right' });
         await page.getByRole('menuitem', { name: 'Duplicate' }).click();
         await flourishesDone(page);

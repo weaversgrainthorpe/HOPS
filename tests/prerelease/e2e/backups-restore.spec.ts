@@ -23,9 +23,13 @@ const BASE = `http://localhost:${PORT}`;
 
 let child: ChildProcess | null = null;
 let dataDir = '';
+/** This spec's own HOPS's log, attached to a test that fails: it says what a restart did and where HOPS answers. */
+let logFile = '';
 
 async function startServer() {
-	child = spawn(...hopsCommand(dataDir), { stdio: 'ignore' });
+	const log = fs.openSync(logFile, 'a');
+	child = spawn(...hopsCommand(dataDir), { stdio: ['ignore', log, log] });
+	fs.closeSync(log); // the child has its own copy
 	await expect.poll(async () => {
 		try {
 			return (await fetch(`${BASE}/api/health`)).ok;
@@ -103,6 +107,7 @@ test.describe('restoring a backup, and a factory reset', () => {
 
 	test.beforeAll(async ({ browser }) => {
 		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-restore-'));
+		logFile = `${dataDir}.log`;
 		seedSettings(path.join(dataDir, 'hops.db'), { 'server.port': PORT });
 		await startServer();
 		ctx = await browser.newContext({ baseURL: BASE, serviceWorkers: 'block', acceptDownloads: true, storageState: { cookies: [], origins: [] } });
@@ -119,10 +124,15 @@ test.describe('restoring a backup, and a factory reset', () => {
 		await expect(page.getByRole('heading', { name: 'Set a new password' })).toHaveCount(0, { timeout: 15_000 });
 	});
 
+	test.afterEach(async ({}, testInfo) => {
+		if (testInfo.status !== testInfo.expectedStatus) await testInfo.attach("this spec's HOPS log", { path: logFile, contentType: 'text/plain' });
+	});
+
 	test.afterAll(async () => {
 		await ctx?.close();
 		await stopServer();
 		if (dataDir) fs.rmSync(dataDir, { recursive: true });
+		if (logFile && fs.existsSync(logFile)) fs.rmSync(logFile);
 	});
 
 	test('a restore through the dialog brings the backup back, after a pinned safety backup', async () => {
