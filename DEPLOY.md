@@ -309,14 +309,40 @@ Your database, backups, uploaded backgrounds and icons are in the `hops-data`
 volume, mounted at `/app/data`. It survives container restarts and image
 updates.
 
-To copy the volume to a file (stop HOPS first, so the database is not
-being written):
+Docker puts the name of the folder that holds `docker-compose.yml` in front
+of the volume's name: from a folder called `hops`, `docker volume ls` shows
+it as `hops_hops-data`. The commands below find it through the container, so
+you don't need its name.
+
+**To copy all of it to a file,** in the folder that holds
+`docker-compose.yml`, run these one at a time (HOPS is stopped first, so the
+database isn't being written):
 
 ```bash
 docker compose stop
-docker run --rm -v hops-data:/data -v "$(pwd)":/backup alpine tar czf /backup/hops-backup.tar.gz -C /data .
+docker run --rm --volumes-from hops -v "$(pwd)":/backup alpine tar czvf /backup/hops-backup.tar.gz -C /app/data .
 docker compose start
 ```
+
+The second one lists every file it copies: check that `./hops.db` is there.
+The file `hops-backup.tar.gz` is then in that folder. It holds your sign-in
+as well as your data, so keep it somewhere private.
+
+**To put that copy back,** put `hops-backup.tar.gz` in the same folder and
+run these one at a time. They replace everything HOPS has now:
+
+```bash
+docker compose stop
+docker run --rm --volumes-from hops -v "$(pwd)":/backup alpine sh -c "tar tzf /backup/hops-backup.tar.gz ./hops.db && find /app/data -mindepth 1 -delete && tar xzf /backup/hops-backup.tar.gz -C /app/data"
+docker compose start
+```
+
+The second one checks that the copy holds a HOPS database before it removes
+anything. If it says `not found in archive`, nothing was changed.
+
+(Until 26 December 2026 this guide gave a different command, with
+`-v hops-data:/data`. With the volume named as above, it made a file with
+nothing in it. If you have a copy made that way, make a new one.)
 
 ### Network Discovery on Docker — important
 
