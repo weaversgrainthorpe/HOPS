@@ -1036,12 +1036,12 @@
   :global([data-search-hit='still']) {
     outline-width: 5px;
   }
-  /* Motion: the ring pulses twice (2 × 1 s) while the item grows a little and settles (0.8 s). The
+  /* Motion: the ring pulses twice (2 × 1 s) while the item grows a little and settles (1.5 s, R23). The
      independent `scale` property leaves the item's own transform (its place, a flourish) alone. */
   :global([data-search-hit='pulse']) {
     animation:
       search-hit-ring 1s ease-in-out 2,
-      search-hit-grow 0.8s ease-out 1;
+      search-hit-grow 1.5s ease-out 1;
   }
   @keyframes search-hit-ring {
     0% { outline-offset: 3px; outline-width: 3px; }

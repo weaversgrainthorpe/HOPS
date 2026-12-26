@@ -159,4 +159,20 @@ describe('TabRail', () => {
     expect(scrollCalls.length).toBe(n);
     expect(strip().scrollLeft).toBe(2500);
   });
+
+  // A phone turned upright: the strip gets narrower, and the open tab was left off the screen.
+  it('the open tab is shown again when the strip\'s width changes, and only then', async () => {
+    Object.assign(m, { clientWidth: 2200, scrollWidth: 2200 });
+    open({ activeTabId: 't2' });
+    await tick();
+    expect(m.scrollLeft).toBe(0);
+    Object.assign(m, { clientWidth: 500 });
+    roCallbacks[0]([], {} as ResizeObserver);
+    expect(m.scrollLeft).toBeGreaterThanOrEqual(2100 - 500);
+    expect(m.scrollLeft).toBeLessThanOrEqual(2000);
+    // Scrolled away by hand: a tab renamed (the same strip width) never pulls it back.
+    m.scrollLeft = 0;
+    roCallbacks[0]([], {} as ResizeObserver);
+    expect(m.scrollLeft).toBe(0);
+  });
 });

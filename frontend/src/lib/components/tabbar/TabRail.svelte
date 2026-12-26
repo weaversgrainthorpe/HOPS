@@ -52,7 +52,16 @@
     if (!s) return;
     strip = s;
 
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    // A strip that got narrower or wider (a phone turned, a window resized) shows the open tab again.
+    let width = s.clientWidth;
+    const resized = () => {
+      update();
+      if (s.clientWidth === width) return;
+      width = s.clientWidth;
+      if (activeTabId) revealTab(s, activeTabId, false);
+      update();
+    };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resized) : null;
     const watch = () => {
       if (!ro) return;
       ro.disconnect();
