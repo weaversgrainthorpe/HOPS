@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/stores';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { get } from 'svelte/store';
   import {
     config, configLoading, configError, resolveDashboardRoute, loadConfig, dashboardFetches, fetchDashboard,
@@ -15,6 +14,7 @@
   import { phoneScreen } from '$lib/stores/phoneScreen';
   import { visibleDashboards } from '$lib/stores/viewerVisible';
   import Dashboard from '$lib/components/Dashboard.svelte';
+  import DashboardLoadFailed from '$lib/components/DashboardLoadFailed.svelte';
   import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
 
@@ -113,20 +113,24 @@
 {#if $configLoading}
   <DashboardSkeleton />
 {:else if $configError}
-  <div class="error" role="alert">
-    <h1>Error</h1>
-    <p>{$configError}</p>
-    <ActionButton action="retry" onclick={() => loadConfig({ dashboard: $page.params.dashboard ?? '' })} />
+  <div class="load-failed-page">
+    <DashboardLoadFailed
+      what="this dashboard"
+      reason={$configError}
+      onretry={() => loadConfig({ dashboard: $page.params.dashboard ?? '' })}
+    />
   </div>
 {:else if leaving}
   <DashboardSkeleton />
 {:else if shown?.partial === true}
   {#if typeof fetchFailed === 'object'}
-    <div class="error" role="alert">
-      <h1>Couldn't load {shown.name}</h1>
-      <p>{fetchFailed.error}</p>
-      <!-- Index and dashboard again: the failure may be that the dashboard has gone since the index. -->
-      <ActionButton action="retry" onclick={() => loadConfig({ background: true, dashboard: $page.params.dashboard ?? '' })} />
+    <!-- Index and dashboard again: the failure may be that the dashboard has gone since the index. -->
+    <div class="load-failed-page">
+      <DashboardLoadFailed
+        what={shown.name}
+        reason={fetchFailed.error}
+        onretry={() => loadConfig({ background: true, dashboard: $page.params.dashboard ?? '' })}
+      />
     </div>
   {:else}
     <DashboardSkeleton />
@@ -149,7 +153,10 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .error,
+  .load-failed-page {
+    padding: 2rem 1rem;
+  }
+
   .not-found {
     display: flex;
     flex-direction: column;
@@ -160,16 +167,7 @@
     padding: 2rem;
   }
 
-  .error {
-    color: var(--color-error-text);
-  }
-
   .not-found a {
     margin-top: 1rem;
-  }
-
-  .error :global(.action-btn) {
-    margin-top: 1rem;
-    min-height: 44px;
   }
 </style>

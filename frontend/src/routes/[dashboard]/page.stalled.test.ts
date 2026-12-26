@@ -18,6 +18,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate:
 
 import { LIGHT_READ_TIMEOUT_MS } from '$lib/utils/api';
 import { config, configLoading, configError, loadConfig, resetPartialLoadingForTests } from '$lib/stores/config';
+import { isAuthenticated } from '$lib/stores/auth';
 import Page from './+page.svelte';
 
 class FakeRO {
@@ -43,6 +44,7 @@ const stall = (init?: RequestInit) =>
 let reads: string[];
 
 beforeEach(() => {
+  isAuthenticated.set(true); // the admin, who is told why (a visitor: DashboardLoadFailed.test.ts)
   vi.useFakeTimers();
   vi.stubGlobal('ResizeObserver', FakeRO);
   vi.spyOn(console, 'error').mockImplementation(() => {}); // the failures below are expected

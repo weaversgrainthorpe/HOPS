@@ -25,6 +25,7 @@ vi.mock('$lib/utils/api', async (orig) => ({
 import * as api from '$lib/utils/api';
 import { config, configLoading, configError, loadConfig, otherDashboards, resetPartialLoadingForTests } from '$lib/stores/config';
 import { editEntry } from '$lib/stores/editMode';
+import { isAuthenticated } from '$lib/stores/auth';
 import Page from './+page.svelte';
 import type { TreeDashboard } from '$lib/types/layout';
 
@@ -52,6 +53,7 @@ const goTo = (seg: string) =>
   pageStore.set!({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
 
 beforeEach(() => {
+  isAuthenticated.set(true); // the admin, who is told why (a visitor: DashboardLoadFailed.test.ts)
   vi.stubGlobal('ResizeObserver', FakeRO);
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => {}); // the failures below are expected

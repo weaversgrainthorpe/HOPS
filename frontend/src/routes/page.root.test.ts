@@ -49,14 +49,14 @@ describe('/ (the home page)', () => {
 		expect(gotoMock).toHaveBeenCalledWith('/first', { replaceState: true });
 	});
 
-	it('a redirect that fails says so, with the reason and a plain link to the dashboard (never "Opening…" forever)', async () => {
+	it('a redirect that fails says so, with a plain link to the dashboard (never "Opening…" forever, never the raw reason)', async () => {
 		gotoMock.mockImplementationOnce(async () => { throw new Error('route failed to load'); });
 		config.set(doc([{ id: 'a', name: 'First', path: '/first', position: 0 }]));
 		configLoading.set(false);
 		render(Page);
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain("Couldn't open First");
-		expect(alert.textContent).toContain('route failed to load');
+		expect(alert.textContent).not.toContain('route failed to load');
 		expect(screen.getByRole('link', { name: /Open First/ }).getAttribute('href')).toBe('/first');
 		expect(screen.queryByText(/Opening First/)).toBeNull();
 	});
@@ -153,6 +153,7 @@ describe('/ (the home page)', () => {
 	});
 
 	it('a failed load is shown as a failure with Retry, never as "No dashboards yet"', async () => {
+		isAuthenticated.set(true);
 		configLoading.set(false);
 		configError.set("Couldn't reach the HOPS server");
 		render(Page);
@@ -166,6 +167,7 @@ describe('/ (the home page)', () => {
 
 	it('a failed load with an old document held does not redirect to it', async () => {
 		config.set(doc([{ id: 'a', name: 'First', path: '/first' }]));
+		isAuthenticated.set(true);
 		configLoading.set(false);
 		configError.set('boom');
 		render(Page);
@@ -217,6 +219,7 @@ describe('/ (the home page)', () => {
 	// Review R27-3: the server answered with an error, so Settings may not open: a real step, then the one report request
 	// that says where HOPS's log is (as the can't-start page does), never a command or "open Settings › Logs".
 	it('the server answered with an error: Retry, then the report request with where the log is', async () => {
+		isAuthenticated.set(true);
 		vi.mocked(getBackendVersion).mockResolvedValueOnce({} as never);
 		await backendStatus.check();
 		configError.set("HOPS couldn't load your dashboards.");
