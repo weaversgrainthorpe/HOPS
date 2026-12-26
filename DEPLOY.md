@@ -251,6 +251,12 @@ available right now*, and HOPS's log names the `--data` to start it with (see
 is created. Giving `--data` explicitly is still the clearest choice for
 a service.
 
+The data folder can be on a network share (`\\server\share\…`). If the share
+can't keep HOPS's database in its normal mode, which is slower, the log warns
+and Settings shows a notice. On any system, a `?` or `#` in the folder's path
+is fine. On Windows, don't end a path in quotes with a backslash:
+`--data "C:\HOPS Data"`, not `--data "C:\HOPS Data\"`.
+
 **Where is my data folder?**
 
 | Installed with | Data folder |
@@ -647,6 +653,9 @@ It covers networks Windows calls **Private**. To check yours, open **Settings
 **Network profile type**. To take the rule away again, run
 `Remove-NetFirewallRule -DisplayName "HOPS"`.
 
+**Following the README?** HOPS now starts with Windows. Next:
+[Going further](README.md#going-further) →
+
 ### macOS (launchd)
 
 On a Mac, run HOPS as shown in [Binary download](#binary-download), or run
@@ -732,6 +741,9 @@ the firewall off, as macOS comes.
 **System Settings › Energy Saver** and turn on **Prevent automatic sleeping
 when the display is off**. On a MacBook, it is in **System Settings ›
 Battery › Options**, and works while the MacBook is plugged in and open.
+
+**Following the README?** HOPS now starts with your Mac. Next:
+[Going further](README.md#going-further) →
 
 ---
 
