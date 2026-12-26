@@ -317,7 +317,7 @@ type sseEvent struct {
 }
 
 // readSSE reads a run's event stream until it ends.
-func (g *helperRig) readSSE(runID string, lastID string) (int, []sseEvent) {
+func (g *helperRig) readSSE(runID string, lastID string, on ...chan<- struct{}) (int, []sseEvent) {
 	g.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -330,6 +330,11 @@ func (g *helperRig) readSSE(runID string, lastID string) (int, []sseEvent) {
 		g.t.Fatal(err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == 200 {
+		for _, c := range on {
+			close(c)
+		}
+	}
 	if ct := resp.Header.Get("Content-Type"); resp.StatusCode == 200 && ct != "text/event-stream" {
 		g.t.Errorf("Content-Type %q", ct)
 	}
@@ -375,8 +380,9 @@ func TestRunsEventStream(t *testing.T) {
 
 	// Live: a viewer following from the start.
 	got := make(chan []sseEvent)
-	go func() { _, evs := g.readSSE(id, ""); got <- evs }()
-	g.waitViewers(id, 1) // following live before any output comes
+	on := make(chan struct{})
+	go func() { _, evs := g.readSSE(id, "", on); got <- evs }()
+	g.following(on) // following live before any output comes
 	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "a1"}, helpers.ReportEvent{RunID: id, Seq: 2, Kind: "err", Line: "b2"})
 	// The helper reconnects and resends from 1.
 	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "a1"}, helpers.ReportEvent{RunID: id, Seq: 2, Kind: "err", Line: "b2"},
@@ -445,15 +451,14 @@ func TestRunsEndedRunKeptThenReplaced(t *testing.T) {
 	}
 }
 
-// waitViewers waits until n viewers follow the run live.
-func (g *helperRig) waitViewers(runID string, n int) {
+// following waits until the viewer that closes on (readSSE) follows its run live: HOPS answers a viewer only once it
+// follows.
+func (g *helperRig) following(on <-chan struct{}) {
 	g.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for g.rt.helperRuns.Viewers(runID) < n {
-		if time.Now().After(deadline) {
-			g.t.Fatalf("%d viewers, want %d", g.rt.helperRuns.Viewers(runID), n)
-		}
-		time.Sleep(2 * time.Millisecond)
+	select {
+	case <-on:
+	case <-time.After(5 * time.Second):
+		g.t.Fatal("the viewer isn't following the run after 5 seconds")
 	}
 }
 
@@ -493,7 +498,6 @@ func TestRunsEventStreamsPerClient(t *testing.T) {
 		}
 		defer resp.Body.Close()
 	}
-	g.waitViewers(id, streamsPerClientMax)
 	req, _ := http.NewRequestWithContext(ctx, "GET", g.srv.URL+"/api/runs/"+id+"/events", nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -547,8 +551,9 @@ func TestShutdownEndsLinksAndStreams(t *testing.T) {
 	id, _ := runIDOf(t, g.startRun(false, "t1"))
 	f.next()
 	streamDone := make(chan struct{})
-	go func() { g.readSSE(id, ""); close(streamDone) }()
-	g.waitViewers(id, 1)
+	on := make(chan struct{})
+	go func() { g.readSSE(id, "", on); close(streamDone) }()
+	g.following(on)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

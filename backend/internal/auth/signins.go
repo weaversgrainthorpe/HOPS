@@ -5,7 +5,6 @@ import "time"
 // SignInService is what HOPS's server asks of the admin's sign-in: the store's SignIns, on the admin row and
 // sessions table of hops.db.
 type SignInService interface {
-	Login(password string, lifetimeHours int) (LoginResult, error)
 	LoginReplacing(password string, lifetimeHours int, priorSessionID string) (LoginResult, error)
 	MustChangePassword(userID int) (bool, error)
 	ValidateSession(sessionID string) (int, error)

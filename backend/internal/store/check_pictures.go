@@ -52,11 +52,6 @@ type PictureCheck struct {
 	CheckedRows, CheckedFiles, CheckedKeys int
 }
 
-// Clean reports whether the check found nothing.
-func (c *PictureCheck) Clean() bool {
-	return len(c.Missing) == 0 && len(c.WrongContent) == 0 && len(c.NoRow) == 0 && len(c.Temps) == 0 && len(c.UnknownKeys) == 0
-}
-
 // PictureProblem is one picture file with a problem, and who needs it.
 type PictureProblem struct {
 	File    string

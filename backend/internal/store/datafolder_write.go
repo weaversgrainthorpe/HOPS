@@ -34,7 +34,6 @@ type PlannedCopy struct {
 	To        string // the picture's file, in the data folder ("pictures/<sha256>.png")
 	SHA256    string // the fingerprint both must have: 2.4 refuses a file that doesn't
 	MediaType string
-	Bytes     int64
 }
 
 // removedEntry is one picture that couldn't be kept, with where it was used (the removed-pictures list).
@@ -670,7 +669,7 @@ func (r *FolderConverted) Finish(event string, docChanges []Change, now int64) (
 		}
 		if ok {
 			plan = append(plan, PlannedCopy{From: f.rel, To: "pictures/" + fileName(f.sha, f.media), SHA256: f.sha,
-				MediaType: f.media, Bytes: f.size})
+				MediaType: f.media})
 		}
 	}
 	return plan, nil

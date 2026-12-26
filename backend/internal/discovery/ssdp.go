@@ -65,8 +65,6 @@ type ssdpDevice struct {
 	Manufacturer string
 	ModelName    string
 	DeviceType   string
-	Location     string // the device-description XML URL
-	Server       string // SERVER header (e.g. "Roku UPnP/1.0 Roku/12.0.0")
 }
 
 // browseSSDPForHosts performs the M-SEARCH + listen + device-description
@@ -109,7 +107,7 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 	// Dedupe by LOCATION URL: many devices announce themselves under
 	// multiple search targets and we don't want to fetch the same XML
 	// five times.
-	pending := map[string]pendingLocation{}
+	pending := map[string]string{}
 
 	var listenErr error
 	capped := false
@@ -126,7 +124,7 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 		if !allow.contains(ip) {
 			continue
 		}
-		location, server := parseSSDPResponse(buf[:n])
+		location := parseSSDPResponse(buf[:n])
 		if location == "" {
 			continue
 		}
@@ -139,7 +137,7 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 			capped = true
 			break
 		}
-		pending[location] = pendingLocation{ip: ip, server: server}
+		pending[location] = ip
 	}
 
 	out, err := fetchSSDPDevices(ctx, pending)
@@ -168,25 +166,19 @@ func (e *ssdpCapError) Error() string {
 }
 func (e *ssdpCapError) Unwrap() error { return e.err }
 
-// pendingLocation is one SSDP responder whose device description is still
-// to be fetched.
-type pendingLocation struct {
-	ip     string
-	server string
-}
-
-// fetchSSDPDevices fetches each responder's device description. Devices
+// fetchSSDPDevices fetches the device description of each responder in pending
+// (its LOCATION → the IP address it answered from). Devices
 // that answered but whose description couldn't be read are counted and
 // reported (they won't be listed), never silently dropped.
-func fetchSSDPDevices(ctx context.Context, pending map[string]pendingLocation) ([]ssdpDevice, error) {
+func fetchSSDPDevices(ctx context.Context, pending map[string]string) ([]ssdpDevice, error) {
 	out := make([]ssdpDevice, 0, len(pending))
 	failed := 0
-	for loc, p := range pending {
+	for loc, ip := range pending {
 		if ctx.Err() != nil {
 			failed += len(pending) - len(out) - failed
 			break
 		}
-		dev, ok := fetchSSDPDeviceDescription(ctx, loc, p.ip, p.server)
+		dev, ok := fetchSSDPDeviceDescription(ctx, loc, ip)
 		if !ok {
 			failed++
 			continue
@@ -217,10 +209,10 @@ func sendSSDPMSearch(conn *net.UDPConn, dst *net.UDPAddr, st string) error {
 	return err
 }
 
-// parseSSDPResponse pulls LOCATION + SERVER from a UDP datagram that
+// parseSSDPResponse pulls LOCATION from a UDP datagram that
 // looks like an HTTP/1.1 response. Cheap line-scan — full HTTP parsing
 // would be overkill for these tiny, structured payloads.
-func parseSSDPResponse(raw []byte) (location, server string) {
+func parseSSDPResponse(raw []byte) (location string) {
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -230,14 +222,11 @@ func parseSSDPResponse(raw []byte) (location, server string) {
 		}
 		key := strings.ToLower(strings.TrimSpace(line[:colon]))
 		val := strings.TrimSpace(line[colon+1:])
-		switch key {
-		case "location":
+		if key == "location" {
 			location = val
-		case "server":
-			server = val
 		}
 	}
-	return location, server
+	return location
 }
 
 // fetchSSDPDeviceDescription fetches the LOCATION URL and parses its
@@ -245,7 +234,7 @@ func parseSSDPResponse(raw []byte) (location, server string) {
 // dialer (the resolved IP must match `expectedIP` — devices sometimes
 // advertise the LOCATION under a different IP they're multi-homed on,
 // which we refuse to chase across hosts).
-func fetchSSDPDeviceDescription(ctx context.Context, location, expectedIP, server string) (ssdpDevice, bool) {
+func fetchSSDPDeviceDescription(ctx context.Context, location, expectedIP string) (ssdpDevice, bool) {
 	fctx, cancel := context.WithTimeout(ctx, ssdpFetchTimeout)
 	defer cancel()
 
@@ -284,8 +273,6 @@ func fetchSSDPDeviceDescription(ctx context.Context, location, expectedIP, serve
 	}
 	dev := parseSSDPDeviceXML(body)
 	dev.Host = expectedIP
-	dev.Location = location
-	dev.Server = server
 	return dev, true
 }
 

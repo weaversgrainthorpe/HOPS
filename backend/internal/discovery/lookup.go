@@ -638,11 +638,9 @@ func lookupFetchAccept(ctx context.Context, client *http.Client, raw string, max
 	return snap, resp.Request.URL, nil
 }
 
-// lookupIcon is a looked-up page's site icon: the /favicon.ico answer, the
-// picture shown (pagePicture) and what went wrong reading it.
+// lookupIcon is a looked-up page's site icon: the picture shown (pagePicture) and what went wrong reading it.
 type lookupIcon struct {
-	favicon *HTTPSnapshot
-	found   FoundIcon
+	found FoundIcon
 	// failed: an icon request failed (iconFetchFailed); unusable: the icon the
 	// page declares answered but can't be used (not an image, or too big to
 	// keep whole). Both as a scan's pageIconRead says them.
@@ -659,7 +657,6 @@ func lookupPageIcon(ctx context.Context, client, noRedirect *http.Client, final,
 	var out lookupIcon
 	fav, favErr := lookupGetFavicon(ctx, noRedirect, final)
 	out.failed = iconFetchFailed(fav, favErr)
-	out.favicon = fav
 	out.found = pagePicture(declared, func(at *url.URL) *HTTPSnapshot {
 		snap, err := lookupGetIcon(ctx, client, at)
 		out.failed = out.failed || iconFetchFailed(snap, err)

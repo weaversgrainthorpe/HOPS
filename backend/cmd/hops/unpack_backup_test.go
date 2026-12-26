@@ -117,7 +117,7 @@ func TestResetPasswordWorksOnAnUnpackedBackup(t *testing.T) {
 	if code := runResetPassword(dir, nil, &out, &errOut); code != 0 {
 		t.Fatalf("reset-password: exit %d: %s", code, errOut.String())
 	}
-	res, err := newSignIns(check).Login(temporaryPassword(t, out.String()), 24)
+	res, err := newSignIns(check).LoginReplacing(temporaryPassword(t, out.String()), 24, "")
 	if err != nil || !res.MustChangePassword {
 		t.Fatalf("the temporary password: %+v %v", res, err)
 	}

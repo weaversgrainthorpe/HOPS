@@ -9,13 +9,7 @@ import (
 // its minimum (FolderMinCellsOf) and was enlarged on import. Never silent:
 // the import result lists every one.
 type FolderGrowth struct {
-	DashboardID string
-	TabID       string
-	// TabName is the tab's name when the folder grew ("Untitled" for none): an import gives clashing tabs new ids
-	// afterwards, so its line names the tab by this, never by a TabID that may be gone.
-	TabName    string
 	FolderID   string
-	FolderName string
 	OldW, OldH int
 	NewW, NewH int
 	// Moved is each neighbour pushed down to make room for the folder, at its new place: never moved
@@ -56,7 +50,6 @@ func ItemKindOf(n Obj) string {
 // verifier to refuse with the reason.
 func GrowFolderMinimums(d Obj) []FolderGrowth {
 	var out []FolderGrowth
-	dashID, _ := d["id"].(string)
 	tabs, _ := d["tabs"].([]any)
 	for _, t := range tabs {
 		tm, _ := t.(Obj)
@@ -86,12 +79,8 @@ func GrowFolderMinimums(d Obj) []FolderGrowth {
 				mx, my, _, _, _ := intRect(n["placement"])
 				moved = append(moved, MovedItem{ID: id, Name: nm, Kind: ItemKindOf(n), X: mx, Y: my})
 			}
-			tabID, _ := tm["id"].(string)
-			tabName, _ := tm["name"].(string)
-			tabName = Untitled(tabName)
 			fid, _ := f["id"].(string)
-			name, _ := f["name"].(string)
-			out = append(out, FolderGrowth{DashboardID: dashID, TabID: tabID, TabName: tabName, FolderID: fid, FolderName: name,
+			out = append(out, FolderGrowth{FolderID: fid,
 				OldW: w, OldH: h, NewW: nw, NewH: nh, Moved: moved})
 		}
 	}

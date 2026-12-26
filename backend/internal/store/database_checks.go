@@ -472,7 +472,8 @@ func (h *DatabaseChecks) Status(ctx context.Context) (dbcheck.CheckStatus, error
 	return s, nil
 }
 
-// Done is a channel closed when the running check ends (already closed when none is running).
+// Done is a channel closed when the running check ends (already closed when none is running). A test seam (tenet 2): only
+// tests in the api package wait on it, for a check HOPS started by itself.
 func (h *DatabaseChecks) Done() <-chan struct{} {
 	h.mu.Lock()
 	defer h.mu.Unlock()

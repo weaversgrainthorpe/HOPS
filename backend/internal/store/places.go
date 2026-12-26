@@ -76,9 +76,8 @@ type layoutNames struct {
 }
 
 type layoutItem struct {
-	kind, name     string
-	tab, parent    sql.NullString
-	parentIsFolder bool
+	kind, name  string
+	tab, parent sql.NullString
 }
 
 func readLayoutNames(ctx context.Context, q querier) (*layoutNames, error) {

@@ -87,7 +87,7 @@ func TestResetPasswordThenSignInWithTheTemporaryPassword(t *testing.T) {
 	db := openResetDB(t, dir, "")
 	defer db.Close()
 	signIns := newSignIns(db)
-	before, err := signIns.Login("oldpass", 24)
+	before, err := signIns.LoginReplacing("oldpass", 24, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,10 +99,10 @@ func TestResetPasswordThenSignInWithTheTemporaryPassword(t *testing.T) {
 	if _, err := signIns.ValidateSession(before.SessionID); err == nil {
 		t.Fatal("a browser signed in before the reset is still signed in")
 	}
-	if _, err := signIns.Login("oldpass", 24); !errors.Is(err, auth.ErrInvalidCredentials) {
+	if _, err := signIns.LoginReplacing("oldpass", 24, ""); !errors.Is(err, auth.ErrInvalidCredentials) {
 		t.Fatalf("the old password: %v", err)
 	}
-	res, err := signIns.Login(temp, 24)
+	res, err := signIns.LoginReplacing(temp, 24, "")
 	if err != nil {
 		t.Fatalf("the temporary password doesn't sign in: %v", err)
 	}

@@ -133,7 +133,7 @@ func TestSSDPLocationOffResponderNotFetched(t *testing.T) {
 		"http://localhost:" + port + "/desc.xml",
 		"http://169.254.169.254/latest/meta-data/",
 	} {
-		if _, ok := fetchSSDPDeviceDescription(context.Background(), loc, "10.0.0.9", ""); ok {
+		if _, ok := fetchSSDPDeviceDescription(context.Background(), loc, "10.0.0.9"); ok {
 			t.Errorf("%s: fetched", loc)
 		}
 	}

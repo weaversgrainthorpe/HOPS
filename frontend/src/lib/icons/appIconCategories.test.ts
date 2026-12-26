@@ -12,7 +12,7 @@ import { familyBase } from './iconVariant';
 
 const BACKEND = resolve(__dirname, '../../../../backend/internal/builtinicons');
 const dashboardData = (JSON.parse(readFileSync(resolve(BACKEND, 'dashboard_icon_categories.json'), 'utf8')) as { categories: Record<string, string[]> }).categories;
-const SEED_IDS = [...readFileSync(resolve(BACKEND, 'icon_seeds.go'), 'utf8').matchAll(/^\s*\{"([a-z]+)", "[^"]+", "mdi:[^"]+", \d+\},/gm)].map((m) => m[1]);
+const SEED_IDS = [...readFileSync(resolve(BACKEND, 'icon_seeds.go'), 'utf8').matchAll(/^\s*\{"([a-z]+)", "[^"]+", "mdi:[^"]+"\},/gm)].map((m) => m[1]);
 const GO_SRC = readFileSync(resolve(BACKEND, 'dashboard_categories.go'), 'utf8');
 /** The server's table, read from its Go source: [Dashboard Icons category, HOPS id] in order. */
 const GO_TABLE = [...GO_SRC.slice(GO_SRC.indexOf('var dashboardToHOPS'), GO_SRC.indexOf('var unmappedDashboardCategories')).matchAll(/\{"([^"]+)", "([a-z-]+)"\}/g)].map((m) => [m[1], m[2]] as const);

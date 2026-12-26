@@ -300,7 +300,7 @@ func TestSweepInFlightAndFailures(t *testing.T) {
 	if len(swept.NotRemoved) != 1 || !strings.Contains(swept.NotRemoved[0].Detail, "permission denied") {
 		t.Fatalf("a file the sweep couldn't delete isn't listed: %+v", swept)
 	}
-	plainWords(t, swept.NotRemoved[0].Plain)
+	plainWords(t, swept.NotRemoved[0].Why)
 	// It is then a file with no row, which Check database finds.
 	check, err := p.Check(ctx, db, false)
 	if err != nil {

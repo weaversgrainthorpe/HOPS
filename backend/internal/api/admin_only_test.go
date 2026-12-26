@@ -556,11 +556,12 @@ func TestAdminOnlyEndsAViewersOpenStream(t *testing.T) {
 		evs  []sseEvent
 	}
 	done := make(chan result, 1)
+	on := make(chan struct{})
 	go func() {
-		code, evs := g.readSSE(id, "")
+		code, evs := g.readSSE(id, "", on)
 		done <- result{code, evs}
 	}()
-	g.waitViewers(id, 1)
+	g.following(on)
 	home := g.inTables("home")
 	home.AdminOnly = true
 	g.saveInTables(home)

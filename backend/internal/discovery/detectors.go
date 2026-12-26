@@ -16,7 +16,7 @@ import (
 )
 
 // Detector inspects what's been probed on a host and emits zero or more
-// EmittedHits when it recognises a service. Detectors are stateless and
+// hits (EmittedHit) when it recognises a service. Detectors are stateless and
 // may be called concurrently across hosts.
 //
 // Two kinds:
@@ -26,12 +26,10 @@ import (
 //     the admin still sees mystery web responders. Suppressed by the
 //     orchestrator on any (host, port) tuple a specific detector claimed.
 //
-// IsFallback() is the discriminant. Implementations default to false via
-// the baseDetector embed; the generic HTTP detector overrides to true.
+// The Registry keeps the two kinds apart (Specific and Fallback).
 type Detector interface {
 	ID() string                                     // stable id, e.g. "core/proxmox"
 	Name() string                                   // human-readable
-	IsFallback() bool                               // true → only emit when no specific hit
 	Run(ctx context.Context, p *Probe) []EmittedHit // 0+ matches
 }
 
@@ -442,9 +440,8 @@ func (d httpFingerprintDetector) matchAnyPort(p *Probe, port int) *HTTPSnapshot 
 	return nil
 }
 
-func (d httpFingerprintDetector) ID() string       { return d.id }
-func (d httpFingerprintDetector) Name() string     { return d.name }
-func (d httpFingerprintDetector) IsFallback() bool { return false }
+func (d httpFingerprintDetector) ID() string   { return d.id }
+func (d httpFingerprintDetector) Name() string { return d.name }
 
 func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 	var hit *EmittedHit
@@ -651,9 +648,8 @@ func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, ce
 // the two flavours of fallback.
 type httpFallbackDetector struct{}
 
-func (d httpFallbackDetector) ID() string       { return "core/http-fallback" }
-func (d httpFallbackDetector) Name() string     { return "HTTP service" }
-func (d httpFallbackDetector) IsFallback() bool { return true }
+func (d httpFallbackDetector) ID() string   { return "core/http-fallback" }
+func (d httpFallbackDetector) Name() string { return "HTTP service" }
 
 func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 	out := make([]EmittedHit, 0)

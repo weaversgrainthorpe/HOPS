@@ -9,6 +9,11 @@ import (
 	"testing"
 )
 
+// Clean reports whether the check found nothing.
+func (c *PictureCheck) Clean() bool {
+	return len(c.Missing) == 0 && len(c.WrongContent) == 0 && len(c.NoRow) == 0 && len(c.Temps) == 0 && len(c.UnknownKeys) == 0
+}
+
 // A picture file gone from disk is found, with where it is used (ruling "missing picture files").
 func TestCheckFindsAMissingFile(t *testing.T) {
 	db, p, icon, _ := usedSetup(t)

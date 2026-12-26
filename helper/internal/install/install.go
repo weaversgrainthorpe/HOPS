@@ -924,7 +924,6 @@ type installer struct {
 	madeState       bool
 	settingsRaw     []byte // the settings file as it was before this install
 	prevFolder      string // the HOPS actions folder that file held ("": none)
-	hadSettingsFile bool
 	wroteSettings   bool
 	wroteRecord     bool
 	folderMade      bool
@@ -993,7 +992,6 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	in.wroteRecord = true
 
 	in.settingsRaw, _ = os.ReadFile(in.local(in.lay.Settings))
-	in.hadSettingsFile = in.settingsRaw != nil
 	in.wroteSettings = true
 	st, err := settings.Open(in.local(in.lay.Settings))
 	if err != nil {

@@ -20,6 +20,11 @@ import (
 // The store's SignIns is the server's sign-in service (auth.SignInService).
 var _ auth.SignInService = (*SignIns)(nil)
 
+// Login is a sign-in from a browser with no sign-in yet (LoginReplacing, with nothing to replace).
+func (s *SignIns) Login(password string, lifetimeHours int) (auth.LoginResult, error) {
+	return s.LoginReplacing(password, lifetimeHours, "")
+}
+
 // signInDB is the new form with the admin "admin", password "testpass".
 func signInDB(t *testing.T) *sql.DB {
 	t.Helper()

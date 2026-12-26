@@ -762,16 +762,6 @@ func (r *Runs) addLineLocked(ru *run, ev Event) {
 	}
 }
 
-// Viewers is how many viewers follow a run live.
-func (r *Runs) Viewers(runID string) int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if ru := r.runs[runID]; ru != nil {
-		return len(ru.subs)
-	}
-	return 0
-}
-
 func (r *Runs) finishLocked(ru *run, end *EndInfo, seq uint64) {
 	ru.end, ru.endSeq, ru.ended = end, seq, r.Now()
 	if ru.stopTimer != nil {

@@ -431,7 +431,6 @@ type Swept struct {
 // NotRemoved is a picture file the sweep couldn't delete.
 type NotRemoved struct {
 	File   string
-	Plain  string
 	Why    string // why, in plain words: "HOPS isn't allowed to change its pictures folder"
 	Detail string
 }
@@ -443,11 +442,6 @@ func removeWhy(err error) string {
 	}
 	return "the disk wouldn't let HOPS delete it"
 }
-
-// notRemovedWords: a picture file the sweep couldn't delete (listed on Settings › Backups with Delete,
-// design §2.4).
-const notRemovedWords = "HOPS couldn't delete a picture file it no longer needs; nothing uses it. " +
-	"Delete it on Settings › Backups"
 
 // Sweep deletes every picture file, and its row, that no icon, no background and no backup uses (design
 // §2.4: one sweep, after the commit that dropped the last use; after a backup rotation too). A file an
@@ -543,7 +537,7 @@ func (p *Pictures) sweep(ctx context.Context, db *sql.DB, only []string) *Swept 
 		var again int
 		// Not cut short by the caller's request going away: the rows are already gone.
 		if err := db.QueryRowContext(context.WithoutCancel(ctx), `SELECT count(*) FROM picture_files WHERE sha256 = ?`, g.sha).Scan(&again); err != nil {
-			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media), Plain: notRemovedWords,
+			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media),
 				Why: "HOPS couldn't check that nothing had just started using it, so it kept it", Detail: "checking the picture wasn't added again: " + err.Error()})
 			back[i] = true // not known: keep the file
 			continue
@@ -560,7 +554,7 @@ func (p *Pictures) sweep(ctx context.Context, db *sql.DB, only []string) *Swept 
 			continue // an add has it, or brought it in again; its row comes with it
 		}
 		if err := p.ops.remove(paths[i]); err != nil && !errors.Is(err, os.ErrNotExist) {
-			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media), Plain: notRemovedWords, Why: removeWhy(err), Detail: err.Error()})
+			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media), Why: removeWhy(err), Detail: err.Error()})
 			continue
 		}
 		out.Removed = append(out.Removed, fileName(g.sha, g.media))

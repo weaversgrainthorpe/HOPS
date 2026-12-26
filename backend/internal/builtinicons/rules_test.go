@@ -1,8 +1,6 @@
 package builtinicons
 
 import (
-	"os"
-	"regexp"
 	"sort"
 	"testing"
 )
@@ -99,13 +97,9 @@ func TestDashboardToHOPSTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := os.ReadFile("icon_seeds.go")
-	if err != nil {
-		t.Fatal(err)
-	}
 	seeded := map[string]bool{}
-	for _, m := range regexp.MustCompile(`\{"([a-z]+)", "[^"]+", "mdi:[^"]+", \d+\}`).FindAllStringSubmatch(string(src), -1) {
-		seeded[m[1]] = true
+	for _, c := range BuiltInIconCategories {
+		seeded[c.ID] = true
 	}
 	if !seeded["media"] || !seeded["virtualization"] {
 		t.Fatalf("seed ids not read: %v", seeded)

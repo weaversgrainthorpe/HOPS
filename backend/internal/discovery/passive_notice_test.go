@@ -278,9 +278,9 @@ func TestFetchSSDPDevices_ReportsUnreadable(t *testing.T) {
 		_, _ = w.Write([]byte(`<root><device><friendlyName>Ghost</friendlyName></device></root>`))
 	}))
 	defer bad.Close()
-	devs, err := fetchSSDPDevices(context.Background(), map[string]pendingLocation{
-		good.URL + "/desc.xml": {ip: "127.0.0.1"},
-		bad.URL + "/desc.xml":  {ip: "127.0.0.1"},
+	devs, err := fetchSSDPDevices(context.Background(), map[string]string{
+		good.URL + "/desc.xml": "127.0.0.1",
+		bad.URL + "/desc.xml":  "127.0.0.1",
 	})
 	if len(devs) != 1 || devs[0].FriendlyName != "TV" {
 		t.Errorf("devs = %+v, want just the TV", devs)

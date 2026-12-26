@@ -11,43 +11,41 @@ const foundIconsCategoryID = "found"
 // foundIconsCategoryName is that category's shown name (3.2: "Discovered").
 const foundIconsCategoryName = "Discovered"
 
-// BuiltInIconCategory is one of the icon categories HOPS ships: its id, shown name, icon and order
-// (-1: kept apart from the app categories).
+// BuiltInIconCategory is one of the icon categories HOPS ships: its id, shown name and icon.
 type BuiltInIconCategory struct {
-	ID    string
-	Name  string
-	Icon  string
-	Order int
+	ID   string
+	Name string
+	Icon string
 }
 
 // BuiltInIconCategories are the icon categories HOPS ships, written once, here: the built-in catalogue
-// (store.BuiltInCategory) reads them from here, never from a copy.
+// (store.BuiltInCategory) reads them from here, in this order, never from a copy.
 var BuiltInIconCategories = []BuiltInIconCategory{
 	// Where uploads go by default (Settings › Icons, the icon editor):
 	// built in, so it can't be renamed or deleted; no app meaning.
-	{uploadsCategoryID, "Uploads", "mdi:upload", -1},
+	{uploadsCategoryID, "Uploads", "mdi:upload"},
 	// Pages' own icons, saved when a tile is made with one: built in too.
-	{foundIconsCategoryID, foundIconsCategoryName, "mdi:lan", -1},
-	{"containers", "Containers", "mdi:docker", 0},
-	{"media", "Media & Streaming", "mdi:play-circle", 1},
-	{"downloads", "Downloads", "mdi:download", 2},
-	{"monitoring", "Monitoring", "mdi:chart-line", 3},
-	{"storage", "Storage & Cloud", "mdi:cloud", 4},
-	{"networking", "Networking", "mdi:network", 5},
-	{"databases", "Databases", "mdi:database", 6},
-	{"development", "Development", "mdi:code-tags", 7},
-	{"communication", "Communication", "mdi:forum", 8},
-	{"automation", "Automation", "mdi:home-automation", 9},
-	{"os", "Operating Systems", "mdi:desktop-tower", 10},
-	{"security", "Security", "mdi:shield-lock", 11},
-	{"cloud", "Cloud Providers", "mdi:cloud-outline", 12},
-	{"hardware", "Hardware", "mdi:chip", 13},
-	{"virtualization", "Virtualization", "mdi:server", 14},
-	{"audio", "Audio", "mdi:waveform", 15},
-	{"cameras", "Cameras & Surveillance", "mdi:cctv", 16},
-	{"sensors", "Smart Home & Sensors", "mdi:home-thermometer", 17},
+	{foundIconsCategoryID, foundIconsCategoryName, "mdi:lan"},
+	{"containers", "Containers", "mdi:docker"},
+	{"media", "Media & Streaming", "mdi:play-circle"},
+	{"downloads", "Downloads", "mdi:download"},
+	{"monitoring", "Monitoring", "mdi:chart-line"},
+	{"storage", "Storage & Cloud", "mdi:cloud"},
+	{"networking", "Networking", "mdi:network"},
+	{"databases", "Databases", "mdi:database"},
+	{"development", "Development", "mdi:code-tags"},
+	{"communication", "Communication", "mdi:forum"},
+	{"automation", "Automation", "mdi:home-automation"},
+	{"os", "Operating Systems", "mdi:desktop-tower"},
+	{"security", "Security", "mdi:shield-lock"},
+	{"cloud", "Cloud Providers", "mdi:cloud-outline"},
+	{"hardware", "Hardware", "mdi:chip"},
+	{"virtualization", "Virtualization", "mdi:server"},
+	{"audio", "Audio", "mdi:waveform"},
+	{"cameras", "Cameras & Surveillance", "mdi:cctv"},
+	{"sensors", "Smart Home & Sensors", "mdi:home-thermometer"},
 	// App icons no rule places (Task 154; BuiltInAppIcon).
-	{otherAppsCategoryID, otherAppsCategoryName, "mdi:apps", 18},
+	{otherAppsCategoryID, otherAppsCategoryName, "mdi:apps"},
 }
 
 // BuiltInIconPick is one of HOPS's picks: a Material Design icon HOPS puts in one of its own categories, under a

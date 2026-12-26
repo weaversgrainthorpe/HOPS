@@ -69,7 +69,7 @@ func signInAt(t *testing.T, dir, password string) (session string, ok bool) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	res, err := newSignIns(db).Login(password, 24)
+	res, err := newSignIns(db).LoginReplacing(password, 24, "")
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		return "", false
 	}

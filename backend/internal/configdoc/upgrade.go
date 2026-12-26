@@ -167,17 +167,11 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 
 // LayoutUpgradeError is why one dashboard's layout couldn't be upgraded, for
 // the reader's refusal: which dashboard (its place in dashboards; UpgradeLayout
-// sets it) and which tab (-1: not one tab's),
-// and, when the tab's grid isn't 3.1's 24 columns, the width it has. Error is
-// the technical side, as before.
+// sets it) and which tab (-1: not one tab's). Error is the technical side.
 type LayoutUpgradeError struct {
 	Dashboard int
 	Tab       int
-	// ColumnsWrong: the tab grid isn't 24 columns wide; Columns is its width,
-	// when it is a number (ColumnsKnown).
-	ColumnsWrong, ColumnsKnown bool
-	Columns                    float64
-	err                        error
+	err       error
 }
 
 func (e *LayoutUpgradeError) Error() string { return e.err.Error() }
@@ -204,9 +198,7 @@ func upgradeDashboardInPlace(d Obj, grow bool) (LayoutUpgrade, error) {
 			return res, layoutErr(j, "tabs[%d]: root is %T, want object", j, tm["root"])
 		}
 		if n, ok := numberValue(root["columns"]); !ok || n != legacyColumns {
-			e := layoutErr(j, "tabs[%d]: root columns is %s, want %d", j, trunc(show(root["columns"])), legacyColumns)
-			e.ColumnsWrong, e.Columns, e.ColumnsKnown = true, n, ok
-			return res, e
+			return res, layoutErr(j, "tabs[%d]: root columns is %s, want %d", j, trunc(show(root["columns"])), legacyColumns)
 		}
 		root["columns"] = RootColumns
 		kids, ok := asList(root["children"])

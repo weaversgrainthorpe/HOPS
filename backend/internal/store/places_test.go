@@ -190,7 +190,7 @@ func TestAFolderBackgroundPlaceIsNotAmongItsOwnFolders(t *testing.T) {
 		tab:  map[string][2]string{"t": {"d", "Media"}},
 		items: map[string]layoutItem{
 			"outer": {kind: "folder", name: "Outer", tab: valid("t")},
-			"svc":   {kind: "folder", name: "Services", parent: valid("outer"), parentIsFolder: true},
+			"svc":   {kind: "folder", name: "Services", parent: valid("outer")},
 		},
 	}
 	p, ok := choicePlace(l, valid(""), valid(""), valid("svc"))

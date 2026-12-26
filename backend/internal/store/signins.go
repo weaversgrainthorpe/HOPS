@@ -57,11 +57,6 @@ func (s *SignIns) idleMs() int64 {
 	return 0
 }
 
-// Login signs in the one admin with its password and makes a session. See LoginReplacing.
-func (s *SignIns) Login(password string, lifetimeHours int) (auth.LoginResult, error) {
-	return s.LoginReplacing(password, lifetimeHours, "")
-}
-
 // LoginReplacing signs in HOPS's one admin (whatever its name) with its password and makes a session with a
 // fresh random token. The token is always new, and priorSessionID, the session presented with the sign-in if
 // any, is deleted in the same transaction, so no token from before a sign-in survives it (no session fixation).
