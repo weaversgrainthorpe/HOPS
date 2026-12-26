@@ -44,7 +44,7 @@ export interface ImportPreviewRow {
   path: string;
   tabs: number;
   clash: ImportClash | null;
-  /** What it will be called and where once added, and why, when its own name or address is taken or is a HOPS page (one sentence). */
+  /** What it will be called and where once added, and why, when its own name or address is taken or is one of HOPS's own (one sentence). */
   addsAs?: string;
   /** Its pictures on other sites that will be copied into HOPS as it is imported. */
   copyBackgrounds?: number;

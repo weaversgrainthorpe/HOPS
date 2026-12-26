@@ -524,8 +524,8 @@ func addsAsWords(name, path string, at store.ImportPlaced) string {
 }
 
 // takenWords is why the clash rule moved a dashboard called name at path, naming only what was really taken (its name,
-// its address, or both) and by what: a dashboard of yours, or another dashboard in the file, or a HOPS page for its
-// address; "" for nothing. When both were taken, both reasons are said. A name that is one of yours is said as yours
+// its address, or both) and by what: a dashboard of yours, or another dashboard in the file, or one of HOPS's own pages
+// or files for its address; "" for nothing. When both were taken, both reasons are said. A name that is one of yours is said as yours
 // ("you already have a dashboard called …"), never as the name taken by itself. An address of several parts is said
 // first, and what was taken of it is its one part (store.ImportTaken.Parts).
 func takenWords(t store.ImportTaken, name, path string) string {
@@ -551,7 +551,7 @@ func takenWords(t store.ImportTaken, name, path string) string {
 	pathBy := ""
 	switch {
 	case t.Page != "":
-		pathWhy = t.Page + " is a HOPS page"
+		pathWhy = t.Page + " is " + configdoc.HOPSOwnWords(t.Page)
 	case !t.PathTaken:
 	case t.PathInFile:
 		pathBy = "another dashboard in the file"

@@ -394,7 +394,7 @@ func TestImportTablesNewAddressIsInBracketsAfterTheOneName(t *testing.T) {
 		`From a HOPS 2 export: added 2 dashboards, "House (4)" (at /d1-4, because /d1 is already taken by your dashboard "Home"; its name has the same number), "Work".`)
 	_, res = c.importFile(v2File(v2Dash("s", "Settings", "/settings")))
 	check("HOPS 2, a HOPS page's address", res["message"].(string),
-		`From a HOPS 2 export: added 1 dashboard, "Settings (2)" (at /settings-2, because /settings is a HOPS page; its name has the same number).`)
+		`From a HOPS 2 export: added 1 dashboard, "Settings (2)" (at /settings-2, because /settings is one of HOPS's own pages; its name has the same number).`)
 }
 
 // The preview says where a dashboard whose address is taken goes, and by what (one of yours, or a HOPS page), and the
@@ -413,7 +413,7 @@ func TestImportTablesPreviewSaysWhereATakenAddressGoes(t *testing.T) {
 	if r0["addsAs"] != `/d1 is already taken by your dashboard "Home", so it will be "Fresh name (2)" at /d1-2.` {
 		t.Errorf("taken address: %v", r0)
 	}
-	if r1["addsAs"] != `/settings is a HOPS page, so it will be "Settings page (2)" at /settings-2.` {
+	if r1["addsAs"] != `/settings is one of HOPS's own pages, so it will be "Settings page (2)" at /settings-2.` {
 		t.Errorf("HOPS page address: %v", r1)
 	}
 	code, res := c.importFileWith(file, map[string]string{"choices": `["add","add"]`, "targets": `["",""]`})
