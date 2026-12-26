@@ -12,7 +12,7 @@ Thanks for your interest in contributing to HOPS! This document covers the guide
 
 ### Prerequisites
 
-- Go 1.27.3+ (the `go` line in `backend/go.mod`)
+- Go 1.27.5+ (the `go` line in `backend/go.mod`)
 - Node.js 24+ with npm
 
 SQLite is built into HOPS (pure Go, `CGO_ENABLED=0`); there is nothing else
@@ -53,8 +53,15 @@ out of release binaries entirely (CI checks this). Today that is:
 
 - `--frontend <folder>`: serve the web UI from a folder on disk instead of
   the copy embedded in the binary;
-- `--no-lan-multicast`: Network Discovery sends no mDNS/SSDP onto the LAN
-  (used by the test suite).
+- `--no-lan-multicast`: Network Discovery sends no mDNS/SSDP onto the LAN and
+  doesn't check the real gateway (used by the test suite);
+- `--status-loopback-only`: status checks and link checks look up no name but
+  `localhost`, and file checks open nothing but this computer (used by the
+  test suite);
+- `--helper-bundle <folder>`: serve the HOPS helper downloads from a folder on
+  disk instead of the copy embedded in the binary;
+- `--test-helper-code-file <file>`: make one HOPS helper pairing code at start
+  and write it to this file (used by the test suite).
 
 Build with `go build -tags dev ./cmd/hops` to get them. A release build
 (`scripts/build.sh`, or `go build ./cmd/hops`) rejects them as unknown flags.
@@ -102,16 +109,20 @@ hops/
 │   └── internal/
 │       ├── api/               # HTTP handlers, routing, CSP and CSRF
 │       ├── assets/            # Embedded Dashboard Icons and background presets
-│       ├── auth/              # Sign-in and sessions
-│       ├── configdoc/         # The dashboard document: v3 format, v2→v3 conversion
+│       ├── auth/              # The password rules
+│       ├── configdoc/         # The dashboard document older versions saved, and its v2→v3 conversion
 │       ├── converters/        # Imports from Homer, Dashy, Heimdall
-│       ├── database/          # SQLite, backups, restore, retention
 │       ├── discovery/         # Network Discovery
+│       ├── helpers/           # HOPS's side of the HOPS helper
+│       ├── iconsets/          # The built-in icon sets
 │       ├── netguard/          # The outbound-connection (SSRF) guard
-│       ├── safemode/          # The "can't start safely" recovery page
+│       ├── restoreswap/       # Puts a restored database in place at start
+│       ├── safemode/          # The "can't start safely" and "HOPS is updating" pages
 │       ├── settings/          # Global settings (defaults, limits)
 │       ├── status/            # Status checks
-│       └── web/               # The embedded web UI
+│       ├── store/             # The SQLite database: tables, saving, upgrades, backups, restore
+│       ├── web/               # The embedded web UI
+│       └── …                  # Smaller packages
 ├── frontend/
 │   └── src/
 │       ├── lib/               # Components, editor, layout, stores, icons, utils
@@ -153,7 +164,8 @@ cd helper
 CGO_ENABLED=0 go test ./...
 ```
 
-CI runs these on every push, plus the icon-bundle and tenet checks.
+CI runs these on every push, plus the icon-bundle, map-data, generated-list,
+install-script and tenet checks.
 
 #### The Playwright suite
 
@@ -216,8 +228,8 @@ throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
   (`GOOS=darwin go test -c` each package, copy, run).
 - Reboot each computer: it comes back *Online* by itself with nobody
   signed in.
-- Run the four example scripts (*example-system-info* prints the four
-  facts; *example-slow-count* counts live and can be stopped;
+- Run the 4 example scripts (*example-say-hello* says hello and names the
+  computer; *example-system-info* prints its 4 facts; *example-slow-count* counts live and can be stopped;
   *example-fails* shows *Failed (exit 3)*);
   **Stop**; **Stop it after** (*Stopped after its time limit*); a `.ps1`;
   an `.exe`; a folder path with spaces; a `.bat` with `%` in its name; on

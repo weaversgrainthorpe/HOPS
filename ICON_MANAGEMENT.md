@@ -203,9 +203,10 @@ The upload size limit is shown under **Upload**.
   saying so.
 - PNG, JPG, GIF and WebP images are resized to 128×128 and stored as PNG.
   SVG files are kept as they are.
-- Uploaded icons are stored in the `icons/` folder inside HOPS's data folder.
-  They are included when you **Download** a backup, and travel inside an
-  export.
+- Uploaded icons are stored in the `pictures/` folder inside HOPS's data
+  folder, beside your own backgrounds. HOPS names each file there with a code,
+  not the icon's name. They are included when you **Download** a backup, and
+  the ones your dashboards use travel inside an export.
 - For safety, HOPS serves uploaded files with a policy that stops them
   running scripts, so an SVG with a script in it can't do anything.
 
