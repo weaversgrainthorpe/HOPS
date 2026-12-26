@@ -113,12 +113,26 @@ func TestPortCheckFindsARealBusyPort(t *testing.T) {
 	}
 }
 
+// In a container on the host's own network (network_mode: host, which the guide suggests for Discovery) there is no
+// port mapping: Port is changed here as on any computer (Task 5.B5; HOPS had no way at all to change it there).
+func TestPortIsChangedHereInAContainerOnTheHostsNetwork(t *testing.T) {
+	fakeListen(t, nil)
+	wasIn, wasMapped := inContainer, portMapped
+	inContainer, portMapped = func() bool { return true }, func() bool { return false }
+	t.Cleanup(func() { inContainer, portMapped = wasIn, wasMapped })
+	router, _ := setupTestRouter(t)
+	c := newClient(t, router)
+	if w := putValue(c, settings.KeyServerPort, "9090"); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
 // In a container the port mapping decides: Port and Listen on are never saved.
 func TestPortAndListenAreReadOnlyInAContainer(t *testing.T) {
 	fakeListen(t, nil)
-	old := inContainer
-	inContainer = func() bool { return true }
-	t.Cleanup(func() { inContainer = old })
+	old := portMapped
+	portMapped = func() bool { return true }
+	t.Cleanup(func() { portMapped = old })
 	router, _ := setupTestRouter(t)
 	c := newClient(t, router)
 	for key, value := range map[string]string{settings.KeyServerPort: "9090", settings.KeyServerListen: settings.ListenLocal} {

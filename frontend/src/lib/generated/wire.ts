@@ -468,6 +468,7 @@ export interface SettingsRuntime extends RestartRuntime {
   port: number;
   listen: string;
   hostOverride?: string;
+  portMapped: boolean;
   fallback?: ListenFallback;
   fallbackText?: string;
 }

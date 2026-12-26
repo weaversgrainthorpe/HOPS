@@ -85,7 +85,7 @@ type ListenFallback struct {
 // RestartRuntime is how this HOPS runs, for the pages that tell the admin how to restart it by hand
 // (Settings › Global settings and Settings › Backups send this one shape).
 type RestartRuntime struct {
-	// Container: HOPS runs in a Docker or Podman container (the port mapping decides its port).
+	// Container: HOPS runs in a Docker or Podman container.
 	Container bool `json:"container"`
 	// Os is the server's operating system ("linux", "windows", "darwin").
 	Os string `json:"os"`
@@ -103,6 +103,9 @@ type SettingsRuntime struct {
 	Listen string `json:"listen"`
 	// HostOverride: HOPS was started with --host, which decides where it listens.
 	HostOverride string `json:"hostOverride,omitempty"`
+	// PortMapped: HOPS runs in a container on the container's own network, so the container's port mapping decides
+	// its port and who can reach it. On the host's own network (network_mode: host) there is no mapping.
+	PortMapped bool `json:"portMapped"`
 	// Fallback: the saved address couldn't be used at start (FallbackText says it in plain words).
 	Fallback     *ListenFallback `json:"fallback,omitempty"`
 	FallbackText string          `json:"fallbackText,omitempty"`

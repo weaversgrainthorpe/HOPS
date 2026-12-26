@@ -41,11 +41,11 @@
 
   let settings = $state<Setting[]>([]);
   // What the running server uses: its port and where it listens, a container, --host, a start that fell back.
-  let runtime = $state<SettingsRuntime>({ container: false, os: '', port: 0, listen: '' });
+  let runtime = $state<SettingsRuntime>({ container: false, portMapped: false, os: '', port: 0, listen: '' });
   // Syslog is On exactly while a server is saved (HOPS says which; the group's other rows wait for it).
   let syslogOn = $state(false);
-  // HOPS runs in a Docker/Podman container: its port is set by the container's port mapping.
-  let inContainer = $derived(runtime.container === true);
+  // HOPS runs in a Docker/Podman container on its own network: its port is set by the container's port mapping.
+  let portMapped = $derived(runtime.portMapped === true);
   let drafts = $state<Record<string, string>>({});
   let savingKey = $state<string | null>(null);
   let perKeyError = $state<Record<string, string>>({});
@@ -371,8 +371,8 @@
    * is On"), and the note on the row that says what to do; null when it can be changed.
    */
   function unavailableFor(s: Setting): { why: string; note: string } | null {
-    if (s.key === 'server.port' && inContainer) return { why: CONTAINER_WHY, note: CONTAINER_PORT_NOTE };
-    if (s.key === 'server.listen' && inContainer) return { why: CONTAINER_WHY, note: CONTAINER_LISTEN_NOTE };
+    if (s.key === 'server.port' && portMapped) return { why: CONTAINER_WHY, note: CONTAINER_PORT_NOTE };
+    if (s.key === 'server.listen' && portMapped) return { why: CONTAINER_WHY, note: CONTAINER_LISTEN_NOTE };
     if (s.key === 'server.listen' && runtime.hostOverride)
       return {
         why: 'set by --host when HOPS starts',
@@ -1348,7 +1348,7 @@
                 <!-- Tied to the disabled control (aria-describedby), so a screen reader that lands on it is told why.
                      The Docker icon only where the container is the reason. -->
                 <p class="setting-note" role="note" id={`setting-${s.key}-why`} data-testid={s.key === 'server.port' ? 'container-port-note' : `read-only-${s.key}`}>
-                  <Icon icon={inContainer && (s.key === 'server.port' || s.key === 'server.listen') ? 'mdi:docker' : 'mdi:information-outline'} width="16" /> {readOnlyWhy(s)}
+                  <Icon icon={portMapped && (s.key === 'server.port' || s.key === 'server.listen') ? 'mdi:docker' : 'mdi:information-outline'} width="16" /> {readOnlyWhy(s)}
                 </p>
               {/if}
               {#if resetPending(s)}

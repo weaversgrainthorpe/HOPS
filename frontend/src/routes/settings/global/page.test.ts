@@ -177,7 +177,7 @@ describe('/settings/global', () => {
 	});
 
 	it('in a Docker container the port row says to change the port mapping instead', async () => {
-		listSettings.mockResolvedValue({ settings: [LOG, PORT], runtime: { container: true } });
+		listSettings.mockResolvedValue({ settings: [LOG, PORT], runtime: { container: true, portMapped: true } });
 		render(Page);
 		const note = await screen.findByTestId('container-port-note');
 		expect(note.textContent).toMatch(/change the ports: line in docker-compose\.yml/);
@@ -188,6 +188,16 @@ describe('/settings/global', () => {
 		expect(port.value).toBe('8080');
 		expect(port.closest('.row')!.querySelector('.label-text .unavailable-why')!.textContent?.trim()).toBe('— set by your container');
 		expect(port.closest('.row')!.querySelector('.row-actions button')).toBeNull();
+	});
+
+	it("in a container on the host's own network the port and Listen on are changed here: there is no port mapping", async () => {
+		const LISTEN = { key: 'server.listen', value: 'all', default: 'all', type: 'enum', enum: ['all', 'local'], description: 'Listen', restartRequired: true, inUse: 'all' };
+		listSettings.mockResolvedValue({ settings: [LOG, PORT, LISTEN], runtime: { container: true, portMapped: false } });
+		render(Page);
+		const port = (await screen.findByLabelText(/Port/)) as HTMLInputElement;
+		expect(port.disabled).toBe(false);
+		expect(screen.queryByTestId('container-port-note')).toBeNull();
+		expect(document.body.textContent).not.toMatch(/set by your container/);
 	});
 
 	it('outside a container there is no port-mapping note', async () => {
@@ -1002,7 +1012,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 
 	it('in a container Listen on is unavailable too, its name saying why', async () => {
 		const LISTEN = { key: 'server.listen', value: 'all', default: 'all', type: 'enum', enum: ['all', 'local'], description: 'Listen', restartRequired: true, inUse: 'all' };
-		listSettings.mockResolvedValue({ settings: [PORT, LISTEN], runtime: { container: true } });
+		listSettings.mockResolvedValue({ settings: [PORT, LISTEN], runtime: { container: true, portMapped: true } });
 		render(Page);
 		const sel = (await screen.findByLabelText(/Listen on/)) as HTMLSelectElement;
 		expect(sel.disabled).toBe(true);

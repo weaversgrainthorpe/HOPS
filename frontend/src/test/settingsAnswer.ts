@@ -11,7 +11,7 @@ export function settingsAnswer(a: { settings: object[]; runtime?: object; syslog
 		const row = r as SettingRow;
 		return { ...row, chosen: row.chosen ?? ((row.list?.length ?? 0) > 0 || row.value !== row.default) };
 	});
-	const runtime: SettingsRuntime = { container: false, os: 'linux', port: 8080, listen: 'all', ...a.runtime };
+	const runtime: SettingsRuntime = { container: false, portMapped: false, os: 'linux', port: 8080, listen: 'all', ...a.runtime };
 	return { settings: rows, runtime, syslogOn: a.syslogOn ?? false };
 }
 

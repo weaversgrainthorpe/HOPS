@@ -35,7 +35,7 @@ function setConfig(...ds: TreeDashboard[]) {
 function globalIs(v: string) {
   vi.mocked(api.listSettings).mockResolvedValue({
     settings: [{ key: 'status.checks_enabled', type: 'bool', value: v, chosen: false, default: 'true', restartRequired: false, description: '' }],
-    runtime: { container: false, os: 'linux', port: 8080, listen: 'all' },
+    runtime: { container: false, portMapped: false, os: 'linux', port: 8080, listen: 'all' },
     syslogOn: false
   });
 }

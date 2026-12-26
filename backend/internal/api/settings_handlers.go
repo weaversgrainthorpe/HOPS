@@ -17,9 +17,14 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// inContainer reports whether HOPS runs in a Docker or Podman container, where the port is set
-// by the container's port mapping rather than in Settings. A variable so tests can set it.
+// inContainer reports whether HOPS runs in a Docker or Podman container (how to restart it). A variable so tests can
+// set it.
 var inContainer = func() bool { return detectContainerIn("/") }
+
+// portMapped reports whether that container is on its own network, where the container's port mapping, not Settings,
+// decides HOPS's port and who can reach it. On the host's own network (network_mode: host, which the guide suggests
+// for Discovery) there is no mapping, and both are set here as on any computer. A variable so tests can set it.
+var portMapped = discovery.InDockerNetwork
 
 // detectContainerIn looks for the marker file Docker (/.dockerenv) or Podman
 // (/run/.containerenv) puts in a container's root (discovery.DetectContainerIn,
@@ -123,7 +128,7 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	serving := r.servingNow()
-	runtime := store.SettingsRuntime{RestartRuntime: restartRuntime(), Port: serving.Port, Listen: serving.Listen, HostOverride: serving.HostOverride}
+	runtime := store.SettingsRuntime{RestartRuntime: restartRuntime(), PortMapped: portMapped(), Port: serving.Port, Listen: serving.Listen, HostOverride: serving.HostOverride}
 	if serving.Fallback != nil {
 		runtime.Fallback = serving.Fallback
 		runtime.FallbackText = listenFallbackText(serving.Fallback)

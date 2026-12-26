@@ -108,7 +108,7 @@ func computerNames() ([]string, bool) {
 }
 
 // SetListening says how HOPS listens, for the refusal page's links: localOnly, only on this computer;
-// container, in Docker or Podman (the computer's own address is the way in). Either may be nil (no).
+// container on its own network, in Docker or Podman (the computer's own address is the way in). Either may be nil (no).
 func (h *HostCheck) SetListening(localOnly, container func() bool) {
 	yes := func(f func() bool) bool { return f != nil && f() }
 	h.links = func(r *http.Request) pageLinks { return linksFor(r, yes(localOnly), yes(container)) }
@@ -306,12 +306,12 @@ func (h *HostCheck) TurnedAway() []store.TurnedAwayName {
 type pageLinks struct {
 	Addresses []string // http://192.168.1.10:8080/, the same tab
 	LocalOnly string   // HOPS listens only on this computer: its address there
-	Container bool     // HOPS runs in a container: the computer's own address is the way in
+	Container bool     // HOPS runs in a container on its own network: the computer's own address is the way in
 }
 
 // linksFor offers HOPS's own addresses for this request: the address it came in on (unless that is this
 // computer's own loopback), then this computer's other home-network IPv4 addresses, at most 4, with the port
-// HOPS answers on. localOnly: HOPS listens only on this computer. container: HOPS runs in Docker or Podman.
+// HOPS answers on. localOnly: HOPS listens only on this computer. container: HOPS runs in Docker or Podman, on the container's own network.
 func linksFor(r *http.Request, localOnly, container bool) pageLinks {
 	if container {
 		return pageLinks{Container: true}
@@ -487,7 +487,7 @@ func newRouterHostCheck(r *Router, db *sql.DB) *HostCheck {
 			return err == nil && a.IsLoopback() || s.HostOverride == "localhost"
 		}
 		return s.Listen == settings.ListenLocal
-	}, inContainer)
+	}, portMapped)
 	return h
 }
 

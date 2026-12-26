@@ -4332,7 +4332,8 @@ on every Settings page: which port it uses, and why.
 
 In Docker or Podman the port and **Listen on** are read-only: change the
 `ports:` line in `docker-compose.yml` instead (see [Customising the
-port](DEPLOY.md#customising-the-port)).
+port](DEPLOY.md#customising-the-port)). With host networking there is no
+`ports:` line, and you change both here.
 
 If you used the install script, pass the new port when you next upgrade, so
 its health check looks in the right place:

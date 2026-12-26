@@ -206,7 +206,7 @@ describe('/settings/global: Send logs to a syslog server', () => {
 	});
 
 	it('a waiting row in a container says why with the ordinary icon: the container is not the reason', async () => {
-		listSettings.mockResolvedValue({ settings: [row('server.port', 'int', '8080', { min: 1, max: 65535 }), ...structuredClone(OFF)], runtime: { container: true } });
+		listSettings.mockResolvedValue({ settings: [row('server.port', 'int', '8080', { min: 1, max: 65535 }), ...structuredClone(OFF)], runtime: { container: true, portMapped: true } });
 		render(Page);
 		await screen.findByTestId('syslog-about');
 		const icon = (testid: string) => screen.getByTestId(testid).querySelector('svg, iconify-icon, [data-icon]');

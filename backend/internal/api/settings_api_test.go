@@ -322,28 +322,33 @@ func TestSetRateLimitUpdatesLimiterLive(t *testing.T) {
 	}
 }
 
-// Changing the port inside a Docker container breaks the compose port mapping, so the settings
-// list says whether HOPS runs in one (the UI warns on the port setting).
+// The settings list says whether HOPS runs in a container (how to restart it) and whether that container's port
+// mapping decides the port (the UI then turns the port setting off): on the host's own network it doesn't.
 func TestSettingsListReportsContainer(t *testing.T) {
-	for _, want := range []bool{true, false} {
-		old := inContainer
-		inContainer = func() bool { return want }
+	for _, c := range []struct{ want, mapped bool }{{true, true}, {true, false}, {false, false}} {
+		want := c.want
+		old, oldMapped := inContainer, portMapped
+		inContainer, portMapped = func() bool { return want }, func() bool { return c.mapped }
 		router, _ := setupTestRouter(t)
 		sessionToken, csrfToken := loginTestUserWithCSRF(t, router)
 		req := authedRequest("GET", "/api/settings", nil, sessionToken, csrfToken)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
-		inContainer = old
+		inContainer, portMapped = old, oldMapped
 		var resp struct {
 			Runtime struct {
-				Container *bool `json:"container"`
+				Container  *bool `json:"container"`
+				PortMapped *bool `json:"portMapped"`
 			} `json:"runtime"`
 		}
-		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || resp.Runtime.Container == nil {
-			t.Fatalf("runtime.container missing: %v %s", err, w.Body.String())
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || resp.Runtime.Container == nil || resp.Runtime.PortMapped == nil {
+			t.Fatalf("runtime.container or portMapped missing: %v %s", err, w.Body.String())
 		}
 		if *resp.Runtime.Container != want {
 			t.Errorf("container = %v, want %v", *resp.Runtime.Container, want)
+		}
+		if *resp.Runtime.PortMapped != c.mapped {
+			t.Errorf("portMapped = %v, want %v", *resp.Runtime.PortMapped, c.mapped)
 		}
 	}
 }

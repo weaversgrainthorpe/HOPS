@@ -212,13 +212,13 @@ var tryListen = func(host string, port int) error {
 
 // checkServerSetting refuses a Port or Listen on change that would lock you
 // out after the restart, with the reason in plain words: in a container
-// (the port mapping decides), while --host decides, a port HOPS can't use,
+// with a port mapping (it decides), while --host decides, a port HOPS can't use,
 // or "This computer only" chosen from another device. "" means it's fine.
 func (r *Router) checkServerSetting(req *http.Request, key, value string) string {
 	if key != settings.KeyServerPort && key != settings.KeyServerListen {
 		return ""
 	}
-	if inContainer() {
+	if portMapped() {
 		return "HOPS runs in a container, so its port and where it listens are set by the container's port mapping " +
 			"(for example \"3000:8080\" in docker-compose.yml), not here. Nothing was changed."
 	}
