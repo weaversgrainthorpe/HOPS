@@ -1,6 +1,7 @@
 <script lang="ts">
   import { statusStore, subscribeToStatus, isStatusStale, staleReason, now, type StatusInfo } from '$lib/stores/status';
   import { isOffline } from '$lib/stores/network';
+  import { toldWhy } from '$lib/stores/auth';
   import Icon from '@iconify/svelte';
   import { onMount, onDestroy, getContext } from 'svelte';
   import { FOLDER_VIEW_CONTEXT, type FolderViewContext } from '$lib/stores/folderView';
@@ -107,8 +108,8 @@
     class:stale
     style:--status-color={getStatusColor(status.status)}
     role="img"
-    aria-label={stale ? staleReason(status) : getStatusTitle(status)}
-    title={stale ? `${staleReason(status)} Last known: ${getStatusTitle(status)}` : getStatusTitle(status)}
+    aria-label={stale ? staleReason(status, $toldWhy) : getStatusTitle(status)}
+    title={stale ? `${staleReason(status, $toldWhy)} Last known: ${getStatusTitle(status)}` : getStatusTitle(status)}
   >
     <Icon icon={stale ? 'mdi:clock-alert-outline' : getStatusIcon(status.status)} width="75%" />
   </div>

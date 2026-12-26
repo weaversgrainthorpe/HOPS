@@ -7,7 +7,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import { getAbout, getBackendVersion } from '$lib/utils/api';
   import { offlineCopy, offlineCopyLine } from '$lib/stores/offlineCopy';
-  import { isAuthenticated } from '$lib/stores/auth';
+  import { isAuthenticated, toldWhy } from '$lib/stores/auth';
   import Button from '$lib/components/shared/Button.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason } from '$lib/utils/errors';
@@ -127,7 +127,7 @@
     </div>
 
     {#if versionError}
-      <LoadError what={versionError.what} error={versionError.error} onretry={loadVersion} />
+      <LoadError what={versionError.what} error={$toldWhy ? versionError.error : null} onretry={loadVersion} />
     {/if}
 
     <!-- The newer-version line and Check now: the signed-in admin's only. -->

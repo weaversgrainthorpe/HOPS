@@ -890,7 +890,9 @@ function returnReadFailed(why: string): void {
   const first = get(settingsStale) === null;
   settingsStale.set(why);
   if (first && !get(isBackendOffline) && !get(isOffline)) {
-    toast.error(`Couldn't refresh the settings on this page: ${why}. They may be out of date; reload the page to update them.`);
+    // Why is the admin's only (R2, who is told why): a visitor's page holds the signed-out view.
+    const reason = get(config)?.signedOutView ? '' : `: ${why}`;
+    toast.error(`Couldn't refresh the settings on this page${reason}. They may be out of date; reload the page to update them.`);
   }
 }
 

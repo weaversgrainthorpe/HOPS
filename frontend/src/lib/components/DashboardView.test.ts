@@ -188,6 +188,7 @@ describe('Dashboard view/edit rendering', () => {
     const broken = { ...layoutD1, tabs: [{ id: 't1', name: 'Main' } as unknown as TreeDashboard['tabs'][number]] };
     allowOddConfigThisTest('a tab with no items list: the page shows the load error instead of a blank canvas');
     config.set(cfg([broken]));
+    isAuthenticated.set(true); // the admin, who is told why (a visitor: visitorToldNoReason.test.ts)
     const { container } = render(Dashboard, { dashboard: broken });
     await tick();
     const banner = screen.getByRole('alert');

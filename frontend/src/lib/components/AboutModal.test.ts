@@ -121,8 +121,11 @@ describe('AboutModal data folder', () => {
 });
 
 describe('AboutModal backend version', () => {
-  // Can't reach HOPS: the shared couldn't-load look, with Retry (tenet 12; Task 193), for everyone.
+  // Can't reach HOPS: the shared couldn't-load look, with Retry (tenet 12; Task 193), for everyone; why, for the admin (R2).
   const DOWN = "Couldn't load the HOPS server's version: the server can't be reached.";
+  const DOWN_VISITOR = "Couldn't load the HOPS server's version. Click Retry in a minute.";
+  beforeEach(() => isAuthenticated.set(true));
+  afterEach(() => isAuthenticated.set(false));
   for (const signedIn of [false, true]) {
     it(`says it can't reach the server, with Retry, not a bare Error (${signedIn ? 'signed in' : 'signed out'})`, async () => {
       isAuthenticated.set(signedIn);
@@ -130,7 +133,7 @@ describe('AboutModal backend version', () => {
       render(AboutModal, { onClose: () => {} });
       const alert = await screen.findByRole('alert');
       expect(alert.hasAttribute('data-load-error')).toBe(true);
-      expect(alert.textContent).toContain(DOWN);
+      expect(alert.textContent).toContain(signedIn ? DOWN : DOWN_VISITOR);
       expect(screen.getByText('This page')).toBeTruthy();
       // Retry asks again; the answer replaces the message.
       vi.mocked(getBackendVersion).mockResolvedValueOnce({ version: __APP_VERSION__ } as never);

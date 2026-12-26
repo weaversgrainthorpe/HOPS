@@ -189,6 +189,19 @@ describe('settings changed in another tab', () => {
     expect(get(dateStyle)).toBe('us');
   });
 
+  it('a visitor is told the same, without the reason (R2, who is told why)', async () => {
+    const err = vi.spyOn(toast, 'error');
+    config.set(doc({ dateStyle: 'named', signedOutView: true }));
+    const tab = fakeTab();
+    tab.install();
+    vi.mocked(api.getConfig).mockRejectedValue(new Error('HOPS is not answering'));
+    vi.mocked(api.getConfigFor).mockRejectedValue(new Error('HOPS is not answering'));
+    tab.hide();
+    tab.show();
+    await settle();
+    expect(err).toHaveBeenCalledExactlyOnceWith("Couldn't refresh the settings on this page. They may be out of date; reload the page to update them.");
+  });
+
   it('a return read answered only by the kept (cached) copy is a failed read: nothing taken, said once (N2)', async () => {
     const err = vi.spyOn(toast, 'error');
     const tab = fakeTab();

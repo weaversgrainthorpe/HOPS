@@ -84,20 +84,20 @@ describe('isStatusStale', () => {
     expect(isStatusStale({ status: 'down', lastChecked: '2026-10-19T08:00:00Z', intervalMinutes: 180 }, now)).toBe(false);
   });
   it('Task 162 H1: the tooltip says when HOPS last checked and that a down tile may have recovered', () => {
-    const r = staleReason({ status: 'down', lastChecked: '2026-10-19T08:00:00Z' });
+    const r = staleReason({ status: 'down', lastChecked: '2026-10-19T08:00:00Z' }, true);
     expect(r).toMatch(/^Status is out of date: HOPS hasn't checked this tile since .+\. It may have recovered\.$/);
-    expect(staleReason({ status: 'up', lastChecked: '2026-10-19T08:00:00Z' })).not.toContain('recovered');
+    expect(staleReason({ status: 'up', lastChecked: '2026-10-19T08:00:00Z' }, true)).not.toContain('recovered');
   });
   it('Task 162 L7: an unreadable lastChecked is stale, never fresh, and says so', () => {
     for (const status of ['up', 'down', 'error'] as const) {
       expect(isStatusStale({ status, lastChecked: 'not a time' }, now)).toBe(true);
     }
-    expect(staleReason({ status: 'up', lastChecked: 'not a time' })).toBe(
+    expect(staleReason({ status: 'up', lastChecked: 'not a time' }, true)).toBe(
       "Status is out of date: HOPS couldn't read when it last checked this tile."
     );
   });
   it('explains why in the tooltip text', () => {
-    expect(staleReason({ status: 'up', fetchError: 'Config unavailable' })).toContain('Config unavailable');
+    expect(staleReason({ status: 'up', fetchError: 'Config unavailable' }, true)).toContain('Config unavailable');
   });
 });
 
@@ -200,7 +200,7 @@ describe('Task 34 fix round 1: one read for many tiles; a tile shown twice keeps
     const r = await fetchStatuses(['y1']);
     const info = r.get('y1')!;
     expect(isStatusStale(info)).toBe(true);
-    expect(staleReason(info)).toContain(words);
+    expect(staleReason(info, true)).toContain(words);
   });
   it('the same tile shown twice: one going away leaves it polled for the other', async () => {
     const { subscribeToStatus, statusSubscribersForTests } = await import('./status');

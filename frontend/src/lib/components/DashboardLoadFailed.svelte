@@ -8,7 +8,7 @@
   import Icon from '@iconify/svelte';
   import ActionButton from './shared/ActionButton.svelte';
   import { backendStatus, isBackendOffline } from '$lib/stores/backendStatus';
-  import { isAuthenticated, mustChangePassword } from '$lib/stores/auth';
+  import { toldWhy } from '$lib/stores/auth';
   import { HOPS_UNREACHABLE, endSentence } from '$lib/utils/errors';
   import { REPORT_WITH_LOG_FILE } from '$lib/utils/reportWhere';
 
@@ -26,8 +26,6 @@
   }
   let { what, reason, onretry, title, actions }: Props = $props();
 
-  const toldWhy = $derived($isAuthenticated && !$mustChangePassword);
-
   function retry() {
     backendStatus.check();
     void onretry();
@@ -37,7 +35,7 @@
 <div class="card load-failed" role="alert" data-testid="load-failed">
   <Icon icon={$isBackendOffline ? 'mdi:cloud-off-outline' : 'mdi:alert-circle-outline'} width="32" />
   <h1>{title ?? `Couldn't load ${what}`}</h1>
-  {#if !toldWhy}
+  {#if !$toldWhy}
     <p>{actions ? "It can't be opened right now. Try again in a minute." : 'HOPS can\'t show this right now. Click Retry in a minute.'}</p>
   {:else}
     <p>{endSentence(reason)}</p>

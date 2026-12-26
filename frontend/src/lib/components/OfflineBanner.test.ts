@@ -6,12 +6,14 @@ import * as configStore from '$lib/stores/config';
 import { keptAt, keptFailure, showingKept } from '$lib/stores/config';
 import { dateStyle, setHopsTimeZone, formatTimeOrDateTime, UNKNOWN_TIME, noteServerClock, forgetServerClock } from '$lib/utils/dateTime';
 import { pageUnsaved } from '$lib/stores/editSession';
+import { isAuthenticated } from '$lib/stores/auth';
 import * as network from '$lib/stores/network';
 import { backendStatus } from '$lib/stores/backendStatus';
 import OfflineBanner from './OfflineBanner.svelte';
 
 describe('OfflineBanner', () => {
   beforeEach(() => {
+    isAuthenticated.set(true); // the admin, who is told why (a visitor: visitorToldNoReason.test.ts)
     isOffline.set(false);
     showingKept.set(false);
     keptFailure.set(null);

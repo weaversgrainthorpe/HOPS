@@ -6,12 +6,15 @@ vi.mock('$lib/utils/api', async () => ({
 	HttpStatusError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).HttpStatusError,
 	ProbeTimeoutError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).ProbeTimeoutError,
 	BACKEND_PROBE_TIMEOUT_MS: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).BACKEND_PROBE_TIMEOUT_MS,
-	getBackendVersion: (...a: unknown[]) => getBackendVersion(...a)
+	getBackendVersion: (...a: unknown[]) => getBackendVersion(...a),
+	// auth.ts (who is told why) registers its session handler with api.ts.
+	setSessionExpiredHandler: vi.fn()
 }));
 
 import BackendStatus from './BackendStatus.svelte';
 import { backendStatus } from '$lib/stores/backendStatus';
 import { isOffline } from '$lib/stores/network';
+import { isAuthenticated } from '$lib/stores/auth';
 import { ProbeTimeoutError } from '$lib/utils/api';
 
 async function settle() {
@@ -20,6 +23,7 @@ async function settle() {
 
 describe('BackendStatus header dot', () => {
 	beforeEach(() => {
+		isAuthenticated.set(true); // the admin, who is told why (a visitor: visitorToldNoReason.test.ts)
 		backendStatus.reset();
 		getBackendVersion.mockReset();
 	});

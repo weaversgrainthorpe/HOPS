@@ -17,7 +17,7 @@
 import { formatDuration, formatMinutes, hopsNow } from '$lib/utils/dateTime';
 import { writable, get, type Readable } from 'svelte/store';
 import type { TileItem } from '$lib/types';
-import { RunError, runApi, visitorCantRun, type EndInfo, type RunEvent, type RunInfo } from './runApi';
+import { RunError, runApi, visitorCantRun, type EndInfo, type RunErrorCode, type RunEvent, type RunInfo } from './runApi';
 import { toast } from '$lib/stores/toast';
 import { confirm } from '$lib/stores/confirmModal';
 import { isAuthenticated } from '$lib/stores/auth';
@@ -293,13 +293,20 @@ export function tileInfo(entry: TileItem, dashboardId: string): ScriptTileInfo {
 const SETUP_LINK = { href: '/settings/helpers', text: 'Set it up in Settings › HOPS helpers' };
 const UPDATE_LINK = { href: '/settings/helpers', text: 'Update it in Settings › HOPS helpers' };
 
+/** Faults of HOPS itself: its own words for them (its database, its log) are the admin's. */
+const HOPS_FAULTS = new Set<RunErrorCode>(['sign-in-unreadable', 'config-unreadable', 'server-error', 'http']);
+
 /** Why a tile couldn't run (or be followed, or stopped), in its own words for each code. */
 export function shownFor(e: unknown, tile: { name: string }, signedIn: boolean, during: 'start' | 'follow' | 'stop' = 'start'): Shown {
 	if (!(e instanceof RunError)) {
 		return { message: 'This page hit a problem. Reload the page and try again.', reason: e instanceof Error ? e.message : String(e) };
 	}
 	const q = `"${tile.name}"`;
-	const withReason = (message: string): Shown => (e.reason ? { message, reason: e.reason } : { message });
+	// Why HOPS itself couldn't is the admin's only (R2, who is told why).
+	const withReason = (message: string): Shown => (e.reason && signedIn ? { message, reason: e.reason } : { message });
+	if (!signedIn && HOPS_FAULTS.has(e.code)) {
+		return { message: during === 'start' ? `HOPS can't run ${q} right now. Try again in a minute.` : "HOPS can't do that right now. Try again in a minute." };
+	}
 	if (!signedIn && (e.code === 'helper-uninstalled' || e.code === 'computer-unknown' || e.code === 'helper-outdated')) {
 		return { message: visitorCantRun(q) };
 	}

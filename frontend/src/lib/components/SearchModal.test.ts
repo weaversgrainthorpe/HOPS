@@ -22,6 +22,7 @@ import SearchModal from './SearchModal.svelte';
 import Dashboard from './Dashboard.svelte';
 import { config, otherDashboards, dashboardFetches, resetPartialLoadingForTests } from '$lib/stores/config';
 import * as api from '$lib/utils/api';
+import { isAuthenticated } from '$lib/stores/auth';
 import { editMode } from '$lib/stores/editMode';
 import { revealRequest } from '$lib/stores/reveal';
 import { folderViewFor, resetFolderViewsForTests } from '$lib/stores/folderView';
@@ -85,6 +86,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   revealRequest.set(null);
   config.set(null);
+  isAuthenticated.set(false);
 });
 
 describe('SearchModal recursive search', () => {
@@ -398,6 +400,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
   });
 
   it('after the fetch of the dashboard being opened failed, scoped search says so, not "Loading…"', async () => {
+    isAuthenticated.set(true); // the admin, who is told why (a visitor: visitorToldNoReason.test.ts)
     setPage({ dashboard: 'lab' });
     dashboardFetches.set({ d2: { error: 'HOPS hit an error' } });
     render(SearchModal, { onClose: () => {} });
@@ -774,6 +777,7 @@ describe('SearchModal title and scope switch', () => {
     });
 
     it('when the others failed to load: says so with Retry and names the dashboard that was not searched', async () => {
+      isAuthenticated.set(true); // the admin, who is told why (a visitor: visitorToldNoReason.test.ts)
       otherDashboards.set({ error: 'HOPS hit an error' });
       render(SearchModal, { onClose: () => {} });
       await tick();
@@ -783,6 +787,7 @@ describe('SearchModal title and scope switch', () => {
     });
 
     it('a dashboard whose own load failed: named with its own Retry, which loads it again', async () => {
+      isAuthenticated.set(true); // the admin, who is told why (a visitor: visitorToldNoReason.test.ts)
       for (const others of ['ready', 'loading'] as const) {
         otherDashboards.set(others);
         dashboardFetches.set({ d2: { error: 'HOPS hit an error' } });

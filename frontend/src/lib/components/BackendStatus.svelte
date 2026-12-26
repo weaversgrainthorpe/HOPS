@@ -5,6 +5,7 @@
   import { get } from 'svelte/store';
   import { backendStatus } from '$lib/stores/backendStatus';
   import { isOffline } from '$lib/stores/network';
+  import { toldWhy } from '$lib/stores/auth';
   import { formatDuration } from '$lib/utils/dateTime';
   import { BACKEND_PROBE_TIMEOUT_MS } from '$lib/utils/api';
 
@@ -105,13 +106,13 @@
         {#if $backendStatus.version}<span>v{$backendStatus.version}</span>{/if}
         {#if $backendStatus.responseTime !== null}<span>{$backendStatus.responseTime} ms</span>{/if}
       {:else if $backendStatus.status === 'offline'}
-        <span>Can't reach the HOPS server. Check that it's running, then press Retry.</span>
+        <span>{$toldWhy ? "Can't reach the HOPS server. Check that it's running, then press Retry." : 'Click Retry in a minute.'}</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'slow'}
         <span>No reply in {formatDuration(BACKEND_PROBE_TIMEOUT_MS)}</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'error'}
-        <span>{$backendStatus.problem ?? `HOPS answered with an error. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`}</span>
+        <span>{$toldWhy ? ($backendStatus.problem ?? `HOPS answered with an error. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`) : "HOPS isn't working properly right now. Click Retry in a minute."}</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {/if}
     </div>

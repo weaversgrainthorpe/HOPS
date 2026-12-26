@@ -3,6 +3,7 @@
   // dashboard (search across them, Settings): "Loading…", or "Couldn't load…" with Retry. Shows
   // nothing once they have arrived. Used only while the store holds index entries.
   import { otherDashboards, retryOtherDashboards } from '$lib/stores/config';
+  import { toldWhy } from '$lib/stores/auth';
   import LoadError from '$lib/components/shared/LoadError.svelte';
 
   let { onRetry = retryOtherDashboards }: { onRetry?: () => unknown } = $props();
@@ -12,7 +13,7 @@
   <p class="other-dashboards" role="status">Loading the other dashboards…</p>
 {:else if typeof $otherDashboards === 'object'}
   <div class="other-dashboards failed">
-    <LoadError what="the other dashboards" error={$otherDashboards.error} onretry={onRetry} />
+    <LoadError what="the other dashboards" error={$toldWhy ? $otherDashboards.error : null} onretry={onRetry} />
   </div>
 {/if}
 

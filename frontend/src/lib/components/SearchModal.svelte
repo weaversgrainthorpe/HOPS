@@ -11,6 +11,7 @@
   import { visibleLayoutDoc as layoutDoc } from '$lib/stores/viewerVisible';
   import { currentRoute, hasPartialDashboards, dashboardFetches, otherDashboards, sortedDashboards, fetchDashboard } from '$lib/stores/config';
   import OtherDashboardsStatus from './OtherDashboardsStatus.svelte';
+  import { toldWhy } from '$lib/stores/auth';
   import { showOnDashboard } from '$lib/utils/showIt';
   import { portal } from '$lib/utils/portal';
   import { backdropClose } from '$lib/utils/backdropClose';
@@ -293,7 +294,7 @@
       </div>
     {:else if scopedFailed && scopedId !== undefined}
       <div class="search-failed">
-        <LoadError what="this dashboard" error={scopedFailed} onretry={() => fetchDashboard(scopedId)} />
+        <LoadError what="this dashboard" error={$toldWhy ? scopedFailed : null} onretry={() => fetchDashboard(scopedId)} />
       </div>
     {:else if scopedLoading}
       <div class="search-no-results" role="status">Loading this dashboard…</div>
@@ -302,7 +303,7 @@
       <OtherDashboardsStatus />
       {#each notSearched.fetchFailed as d (d.id)}
         <div class="search-not-searched failed" role="status">
-          <span>Not searched (couldn't load): {d.name}. {d.error}</span>
+          <span>Not searched (couldn't load): {d.name}. {$toldWhy ? d.error : 'Click Retry in a minute.'}</span>
           <ActionButton action="retry" small ariaLabel={`Retry loading ${d.name}`} onclick={() => void fetchDashboard(d.id)} />
         </div>
       {/each}

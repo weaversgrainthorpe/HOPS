@@ -182,7 +182,8 @@ export function dotFor(
 	if (tile.script?.signedInOnly !== false && !signedIn) return { look: 'none', text: '' };
 	if (!dash) return { look: 'checking', text: "Checking whether this tile's computer is connected…" };
 	if (dash.error !== undefined) {
-		return { look: 'unsure', text: `HOPS couldn't say whether this tile's computer is connected: ${dash.error}` };
+		// Why is the admin's only (R2, who is told why).
+		return { look: 'unsure', text: `HOPS couldn't say whether this tile's computer is connected${signedIn ? `: ${dash.error}` : '.'}` };
 	}
 	const s = dash.tiles?.[tile.id];
 	// HOPS answers for the saved tile. One being edited (a new tile, or another computer chosen) isn't

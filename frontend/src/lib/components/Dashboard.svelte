@@ -15,6 +15,7 @@
   import PartyTime from './PartyTime.svelte';
   import { partyActive, endParty } from '$lib/stores/easterEggs';
   import { config, layoutStale, loadConfig, configError, stickyBarsFor } from '$lib/stores/config';
+  import { toldWhy } from '$lib/stores/auth';
   import { drawnIcon, entryLists, provideIconEntries } from '$lib/icons/iconPointer';
   import { provideBackgroundEntries } from '$lib/backgrounds/backgroundPointer';
   import { stickyBars, stuckHeight } from '$lib/layout/stickyBars';
@@ -956,7 +957,7 @@
       <div role="status" class="layout-refreshing">Refreshing layout…</div>
     {:else}
       <div class="layout-missing">
-        <LoadError what="this tab" error={$configError || 'HOPS sent it without its layout'} onretry={() => loadConfig()} />
+        <LoadError what="this tab" error={$toldWhy ? $configError || 'HOPS sent it without its layout' : null} onretry={() => loadConfig()} />
       </div>
     {/if}
   {:else}

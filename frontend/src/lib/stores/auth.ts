@@ -34,6 +34,13 @@ export const sessionUnsettled = derived(
 );
 
 /**
+ * Whether this page's reader is told why something of HOPS isn't there or doesn't work (R2, "Who is told why"): the
+ * signed-in admin only. A visitor, or an admin who must first choose a new password, reads that it isn't, and what to
+ * do. Every such reason a dashboard page can show asks this.
+ */
+export const toldWhy = derived([isAuthenticated, mustChangePassword], ([$signedIn, $mustChange]) => $signedIn && !$mustChange);
+
+/**
  * Block until initAuth() has resolved. Protected pages call this at the
  * top of their onMount before they read isAuthenticated, so a freshly
  * loaded page doesn't redirect to / while the initial /api/auth/check

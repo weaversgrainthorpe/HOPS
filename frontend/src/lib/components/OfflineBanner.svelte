@@ -5,6 +5,7 @@
   import { config, configReadRunning, keptAt, keptFailure, retryLoadForPage, showingKept } from '$lib/stores/config';
   import { dateStyle, formatTimeOrDateTime, hopsMinute, hopsNow, isKnownTime } from '$lib/utils/dateTime';
   import { pageUnsaved, session } from '$lib/stores/editSession';
+  import { toldWhy } from '$lib/stores/auth';
 
   async function retry() {
     if (configReadRunning()) return;
@@ -25,6 +26,13 @@
       : 'This is a saved copy, and may be out of date.'
   );
 
+  const canRetry = $derived($keptFailure !== null && $session === null && !$pageUnsaved);
+  const keptDetail = $derived(
+    !$keptFailure ? 'HOPS will update it when it can.'
+    : $toldWhy ? `Couldn't update it: ${$keptFailure}.`
+    : `Couldn't update it.${canRetry ? ' Click Retry in a minute.' : ''}`
+  );
+
   // Tiles are spoken of only when the page has some: a dashboard that couldn't load has none below.
   const offlineDetail = $derived(
     [$offlineSinceLabel && `Last reachable ${$offlineSinceLabel}.`, $config && 'Tiles below show their last known status.'].filter(Boolean).join(' ')
@@ -40,7 +48,7 @@
     bar
     role="status"
     title={keptTitle}
-    detail={$keptFailure ? `Couldn't update it: ${$keptFailure}.` : 'HOPS will update it when it can.'}
-    onretry={$keptFailure && $session === null && !$pageUnsaved ? retry : undefined}
+    detail={keptDetail}
+    onretry={canRetry ? retry : undefined}
   />
 {/if}

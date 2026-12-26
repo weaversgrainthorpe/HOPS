@@ -67,9 +67,9 @@ export function isStatusStale(info: StatusInfo, now: number = hopsNow()): boolea
   return now - checked > 2 * allowed * 60_000;
 }
 
-/** Human-readable reason a status is stale, for tooltips. */
-export function staleReason(info: StatusInfo): string {
-  if (info.fetchError) return `Status unavailable (${info.fetchError}) \u2014 showing the last known value.`;
+/** What a stale status's tooltip says; why HOPS couldn't be asked only for a reader who is told why (`toldWhy`, stores/auth). */
+export function staleReason(info: StatusInfo, why: boolean): string {
+  if (info.fetchError) return `Status unavailable${why ? ` (${info.fetchError})` : ''} \u2014 showing the last known value.`;
   const checked = parseServerTime(info.lastChecked);
   if (Number.isNaN(checked)) {
     return "Status is out of date: HOPS couldn't read when it last checked this tile.";

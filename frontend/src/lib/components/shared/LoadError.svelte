@@ -11,8 +11,8 @@
   interface Props {
     /** What didn't load, as it finishes "Couldn't load …": "the icons", "your backgrounds", "this dashboard's settings". */
     what: string;
-    /** Why, as HOPS or the browser said it. */
-    error: string;
+    /** Why, as HOPS or the browser said it. Null on a dashboard for someone who isn't told why (`toldWhy`, stores/auth). */
+    error: string | null;
     /** `error` is already HOPS's whole sentence saying what couldn't be read ("Couldn't count …"): shown as it is. */
     whole?: boolean;
     /** What was read earlier is still shown below it. */
@@ -39,7 +39,11 @@
     }
   }
 
-  const message = $derived(endSentence(whole && error ? error : withLead(`Couldn't load ${what}`, error || NO_REASON)));
+  const message = $derived(
+    error === null
+      ? `Couldn't load ${what}. Click Retry in a minute.`
+      : endSentence(whole && error ? error : withLead(`Couldn't load ${what}`, error || NO_REASON))
+  );
   const plural = $derived(what.replace(/^(the|your|these)\s+/i, ''));
   const outOfDate = $derived(staleNote ?? `The ${plural} below were loaded earlier and may be out of date.`);
 </script>

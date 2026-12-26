@@ -18,6 +18,7 @@ import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import { statusStore, type StatusInfo } from '$lib/stores/status';
 import { FOLDER_VIEW_CONTEXT } from '$lib/stores/folderView';
+import { isAuthenticated } from '$lib/stores/auth';
 import { setAnimationEnv } from '$lib/editor/drag/dropAnimation';
 
 // Only a tile that is On (or holds an invalid value) asks for its status; a 'disabled' answer
@@ -171,6 +172,7 @@ describe('status badge reason (detail)', () => {
   });
 
   it('a stale badge still shows the stale reason first', async () => {
+    isAuthenticated.set(true); // the admin, who is told why (a visitor: visitorToldNoReason.test.ts)
     vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: 'the service hit a problem (500)' });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Offline: the service hit a problem (500)'));
@@ -182,6 +184,9 @@ describe('status badge reason (detail)', () => {
     await tick();
     expect(badge(container)?.getAttribute('aria-label')).toMatch(/^Status unavailable \(network down\)/);
     expect(badge(container)?.getAttribute('title')).toContain('Last known: Offline: the service hit a problem (500)');
+    isAuthenticated.set(false);
+    await tick();
+    expect(badge(container)?.getAttribute('title')).toBe('Status unavailable — showing the last known value. Last known: Offline: the service hit a problem (500)');
   });
 });
 
