@@ -2,7 +2,7 @@
   import { isOffline, offlineSinceLabel, checkConnectionNow } from '$lib/stores/network';
   import ConnectionNotice from '$lib/components/shared/ConnectionNotice.svelte';
   import { backendStatus } from '$lib/stores/backendStatus';
-  import { configReadRunning, keptAt, keptFailure, retryLoadForPage, showingKept } from '$lib/stores/config';
+  import { config, configReadRunning, keptAt, keptFailure, retryLoadForPage, showingKept } from '$lib/stores/config';
   import { dateStyle, formatTimeOrDateTime, hopsMinute, hopsNow, isKnownTime } from '$lib/utils/dateTime';
   import { pageUnsaved, session } from '$lib/stores/editSession';
 
@@ -25,8 +25,9 @@
       : 'This is a saved copy, and may be out of date.'
   );
 
+  // Tiles are spoken of only when the page has some: a dashboard that couldn't load has none below.
   const offlineDetail = $derived(
-    `${$offlineSinceLabel ? `Last reachable ${$offlineSinceLabel}. ` : ''}Tiles below show their last known status.`
+    [$offlineSinceLabel && `Last reachable ${$offlineSinceLabel}.`, $config && 'Tiles below show their last known status.'].filter(Boolean).join(' ')
   );
 </script>
 

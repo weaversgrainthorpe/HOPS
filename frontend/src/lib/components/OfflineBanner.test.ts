@@ -41,6 +41,18 @@ describe('OfflineBanner', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
+  it('speaks of the tiles below only when the page has dashboards to show', async () => {
+    isOffline.set(true);
+    configStore.config.set(null);
+    render(OfflineBanner);
+    expect(screen.getByRole('status').textContent).toContain("Can't reach the HOPS server");
+    expect(screen.getByRole('status').textContent).not.toContain('Tiles below');
+    configStore.config.set({ dashboards: [] } as unknown as Parameters<typeof configStore.config.set>[0]);
+    await tick();
+    expect(screen.getByRole('status').textContent).toContain('Tiles below show their last known status.');
+    configStore.config.set(null);
+  });
+
   it('shows nothing when online with data from the server', () => {
     render(OfflineBanner);
     expect(screen.queryByRole('status')).toBeNull();
