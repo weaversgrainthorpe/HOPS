@@ -57,7 +57,7 @@ describe('linkGuard: one link look (rulebook 1)', () => {
     expect(app).toMatch(/\na \{\s*color: var\(--accent-text\);\s*text-decoration: underline;/);
     expect(app).toMatch(/\na:not\(\.btn\):hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, white\);/);
     expect(app).toMatch(/\[data-theme="light"\] a:not\(\.btn\):hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, black\);/);
-    expect(app).toMatch(/:where\(\.status-banner, \.alert-error, \.alert-warning, \.alert-success, \.info-box, \.field-error, \.lede-aside, \.toast\) a,/);
+    expect(app).toMatch(/:where\(\.status-banner, \.alert-error, \.alert-warning, \.info-box, \.field-error, \.lede-aside, \.toast\) a,/);
     expect(app).not.toMatch(/\.settings-link \{[^}]*color:/);
   });
 

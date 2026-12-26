@@ -266,11 +266,11 @@ a:not(.btn):hover {
 /* Inside problem, warning or information text (a banner, alert, information box, field error, careful
    intro or toast) a link takes the colour of the words around it, still underlined. :where() keeps
    this as weak as `a`, so a link drawn as a button (.btn-*) keeps its own colours. */
-:where(.status-banner, .alert-error, .alert-warning, .alert-success, .info-box, .field-error, .lede-aside, .toast) a,
-:where(.status-banner, .alert-error, .alert-warning, .alert-success, .info-box, .field-error, .lede-aside, .toast) a:hover {
+:where(.status-banner, .alert-error, .alert-warning, .info-box, .field-error, .lede-aside, .toast) a,
+:where(.status-banner, .alert-error, .alert-warning, .info-box, .field-error, .lede-aside, .toast) a:hover {
   color: inherit;
 }
-:where(.status-banner, .alert-error, .alert-warning, .alert-success, .info-box, .field-error, .lede-aside, .toast) a:hover {
+:where(.status-banner, .alert-error, .alert-warning, .info-box, .field-error, .lede-aside, .toast) a:hover {
   text-decoration-thickness: 2px;
 }
 

@@ -106,7 +106,7 @@ export function collectInPage(args: CollectArgs): CollectResult {
     ['problem', '.field-error, .alert-error, .error, .problem, .form-error, .error-text, .err'],
     ['warning', '.alert-warning, .status-banner:not(.tone-info):not(.tone-error), .warnings, .lede-aside, .warning'],
     ['info', '.info-box, .tone-info, .alert-info'],
-    ['success', '.alert-success, .ok, .success'],
+    ['success', '.ok, .success'],
     ['lede', '.lede'],
     ['empty-state', '.empty-state'],
     ['hint', '.hint, .note, .muted, .help-text, .description, small'],
