@@ -202,3 +202,117 @@ func TestAnAdminIsToldToRestartWhenTheReaderCouldntBeOpened(t *testing.T) {
 		t.Fatalf("Restart HOPS with the reader unopened: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// Task 5.B2 (found on a Pi Zero 2 W with 3,449 tiles: 5 pages opened at once, and one waited 6.7 s for its small
+// read behind the others' whole ones): reads of the whole setup never use every connection of the reader, so what
+// draws a dashboard is answered while they run; they wait for each other instead, and a page that goes stops waiting.
+func TestAPagesTilesNeverWaitBehindReadsOfTheWholeSetup(t *testing.T) {
+	rig := newReaderRig(t)
+	index, _, err := store.ReadAll(context.Background(), rig.main)
+	if err != nil || len(index) == 0 {
+		t.Fatalf("the fresh install's dashboards: %d, %v", len(index), err)
+	}
+	conns, places := rig.reader.Stats().MaxOpenConnections, cap(rig.r.wholeReads)
+	if places < 1 || places != conns-1 {
+		t.Fatalf("%d reads of the whole setup may run at once on %d connections, want one fewer", places, conns)
+	}
+	// Every place taken, each with the connection it reads on, as that many long reads hold them.
+	var held []*sql.Conn
+	for range places {
+		rig.r.wholeReads <- struct{}{}
+		c, err := rig.reader.Conn(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, c)
+	}
+	whole := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		rig.h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+		whole <- w.Code
+	}()
+	for _, path := range []string{"/api/config?dashboard=" + index[0].Path, "/api/config/dashboard/" + index[0].ID,
+		"/api/status?id=nothing-here", "/pictures/" + strings.Repeat("a", 64) + ".png"} {
+		w := viewerGet(t, rig.h, path, 3*time.Second)
+		if w.Code != http.StatusOK && w.Code != http.StatusNotFound {
+			t.Fatalf("GET %s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+	select {
+	case code := <-whole:
+		t.Fatalf("a read of the whole setup was answered (%d) with no place free", code)
+	default:
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := readAll(ctx, rig.r); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a page that went while it waited: %v, want it to stop waiting", err)
+	}
+	_ = held[0].Close()
+	<-rig.r.wholeReads
+	select {
+	case code := <-whole:
+		if code != http.StatusOK {
+			t.Fatalf("the read that waited: %d", code)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the read of the whole setup is still waiting with a place free")
+	}
+	for range places - 1 {
+		<-rig.r.wholeReads
+	}
+	for _, c := range held[1:] {
+		_ = c.Close()
+	}
+	if len(rig.r.wholeReads) != 0 {
+		t.Fatalf("%d places still taken after every read ended", len(rig.r.wholeReads))
+	}
+}
+
+// Task 5.B2: a page that is closed or reloaded before HOPS has answered is not a fault of HOPS's, so Settings › Logs
+// has no error for it (it had one, saying to restart HOPS). A save it cut short is noted as not saved.
+func TestAPageThatWentIsNotAnErrorInTheLog(t *testing.T) {
+	rig := newReaderRig(t)
+	index, _, err := store.ReadAll(context.Background(), rig.main)
+	if err != nil || len(index) == 0 {
+		t.Fatalf("the fresh install's dashboards: %d, %v", len(index), err)
+	}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	buf := captureLog(t)
+	for _, path := range []string{"/api/config", "/api/config?dashboard=" + index[0].Path, "/api/config/dashboard/" + index[0].ID} {
+		w := httptest.NewRecorder()
+		rig.h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil).WithContext(gone))
+		if w.Code == http.StatusOK {
+			t.Fatalf("GET %s for a page that went: %d", path, w.Code)
+		}
+	}
+	_, _, err = store.ReadAll(gone, rig.main) // as the store words it
+	if err == nil {
+		t.Fatal("a read whose page went succeeded")
+	}
+	tablesReadErr(err, true)
+	if ae := tablesRefusal(err, index[0].ID, "gone"); ae.status != http.StatusServiceUnavailable {
+		t.Fatalf("a save whose page went: %d", ae.status)
+	}
+	resp := map[string]interface{}{}
+	rig.r.answerAfterTablesWrite(httptest.NewRequest(http.MethodPut, "/", nil).WithContext(gone), resp, nil)
+	got := buf.String()
+	if strings.Contains(got, "level=ERROR") || strings.Contains(got, "restart HOPS") {
+		t.Fatalf("a page that went is logged as an error:\n%s", got)
+	}
+	for _, want := range []string{"a page closed before HOPS had read its dashboards", "wasn't saved: the page was closed",
+		"was saved; the page was closed before HOPS answered it"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("the log doesn't say %q:\n%s", want, got)
+		}
+	}
+	// A read that really fails is still an error.
+	_ = rig.reader.Close()
+	_, _, err = readAll(context.Background(), rig.r)
+	tablesReadErr(err, true)
+	if !strings.Contains(buf.String(), "level=ERROR") {
+		t.Fatalf("a failed read isn't logged as an error:\n%s", buf.String())
+	}
+}

@@ -130,9 +130,10 @@ func journalModeWarning(mode, dbPath string) string {
 }
 
 // The reader's size (Pi Zero, tenet 4): readerConns connections at most, each with a page cache of at most
-// readerCacheKiB (SQLite's own default is 2,000 KiB a connection).
+// readerCacheKiB (SQLite's own default is 2,000 KiB a connection). Reads of the whole setup use all but one of them
+// (api.UseReader), so the small read that draws a dashboard never waits behind them.
 const (
-	readerConns    = 2
+	readerConns    = 3
 	readerCacheKiB = 1024
 )
 

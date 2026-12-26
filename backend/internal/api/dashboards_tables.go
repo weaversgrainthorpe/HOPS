@@ -52,6 +52,10 @@ func tablesRefusal(err error, id, gone string, named ...string) *apiError {
 		slog.Info("a new order of the dashboards was refused", "component", "dashboards", "detail", order.Error())
 		return newAPIError(http.StatusBadRequest, "Couldn't move the dashboards, nothing was changed: the list on this page "+
 			"isn't the dashboards HOPS has now. Reload the page and try again.")
+	case errors.Is(err, context.Canceled):
+		// The page went while the change was being saved: the change is undone whole, and no one is there to be told.
+		slog.Warn("a dashboard change wasn't saved: the page was closed before the save finished", "component", "dashboards", "dashboard", logged)
+		return newAPIError(http.StatusServiceUnavailable, "The save was stopped, so nothing was changed. Reload the page and try again.")
 	case errors.As(err, &failure):
 		slog.Error("a dashboard change failed", "component", "dashboards", "dashboard", logged, "detail", failure.Detail())
 		return newAPIError(http.StatusInternalServerError, sentence(failure.Plain()))
@@ -338,7 +342,11 @@ func (r *Router) answerAfterTablesWrite(req *http.Request, resp map[string]inter
 		view, err = r.tablesView(index, trees, true)
 	}
 	if err != nil {
-		slog.Error("a dashboard change was saved, but the dashboards couldn't be read back", "component", "dashboards", "error", err)
+		if errors.Is(err, context.Canceled) {
+			slog.Info("a dashboard change was saved; the page was closed before HOPS answered it", "component", "dashboards")
+		} else {
+			slog.Error("a dashboard change was saved, but the dashboards couldn't be read back", "component", "dashboards", "error", err)
+		}
 		notes = append(notes, "Saved, but HOPS couldn't read the dashboards back to show them. Reload the page.")
 	} else {
 		resp["layout"] = view

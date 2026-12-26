@@ -66,7 +66,11 @@ type Router struct {
 	// storeDB, as they always did.
 	reader    *sql.DB
 	readerErr error
-	backups   *store.BackupService // Settings › Backups on the backups table (backups_tables.go); made by NewRouter
+	// wholeReads has a place for each read of the whole setup that may use the reader at once: one fewer than the
+	// reader's connections (UseReader), so the open dashboard, its status dots and its pictures always have one. nil
+	// without a reader.
+	wholeReads chan struct{}
+	backups    *store.BackupService // Settings › Backups on the backups table (backups_tables.go); made by NewRouter
 	// reportedCheckAt is when the check at start that this start's report says ended (zero: none reported); its
 	// result is the report's, not the notices' (reportOrWaitStartCheck).
 	reportedCheckAt time.Time

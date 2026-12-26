@@ -78,6 +78,10 @@ func (r *Router) useStore(db *sql.DB) {
 // HOPS (readerUnopened). main.go calls it once, before HOPS serves, and only for a database in WAL.
 func (r *Router) UseReader(db *sql.DB, err error) {
 	r.reader, r.readerErr = db, err
+	r.wholeReads = nil
+	if db != nil {
+		r.wholeReads = make(chan struct{}, max(1, db.Stats().MaxOpenConnections-1))
+	}
 }
 
 // readerUnopened is why a read that goes through the reader failed when it couldn't be opened at the start: until
@@ -242,11 +246,21 @@ func (r *Router) handleConfigDashboardFromTables(w http.ResponseWriter, req *htt
 		ConfigRevision: view.ConfigRevision, SignedOutView: !signedIn})
 }
 
-// readAll is store.ReadAll through readDB.
+// readAll is store.ReadAll through readDB. It is the long read (every dashboard: seconds on a small computer with
+// thousands of tiles), so it waits for a place in wholeReads: several pages opened at once never keep the short reads
+// that draw a dashboard waiting behind it (Task 5.B2).
 func readAll(ctx context.Context, r *Router) ([]store.IndexEntry, []*store.Tree, error) {
 	db, err := r.readDB()
 	if err != nil {
 		return nil, nil, err
+	}
+	if places := r.wholeReads; places != nil {
+		select {
+		case places <- struct{}{}:
+			defer func() { <-places }()
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		}
 	}
 	return store.ReadAll(ctx, db)
 }
@@ -410,7 +424,10 @@ func (r *Router) tablesNotices(w http.ResponseWriter, signedIn bool) (adminNotic
 // failure, never an empty dashboard (R2). A signed-out caller gets no internal words.
 func tablesReadErr(err error, signedIn bool) *apiError {
 	if errors.Is(err, context.Canceled) {
-		return plainAPIError(http.StatusServiceUnavailable, "The read was stopped. Reload the page.", err)
+		// The page went before its answer was ready (closed, reloaded, left): nothing is wrong, and no one is
+		// there to be told.
+		slog.Info("a page closed before HOPS had read its dashboards", "component", "config")
+		return newAPIError(http.StatusServiceUnavailable, "The read was stopped. Reload the page.")
 	}
 	if !signedIn {
 		slog.Error("couldn't read the dashboards from the tables", "component", "config", "error", err)
