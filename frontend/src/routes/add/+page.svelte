@@ -621,7 +621,7 @@
 
         <div class="actions">
           <ActionButton action="cancel" onclick={leave} />
-          <Button variant="primary" type="submit" disabled={busy}>{busy || waitingForLookup ? 'Adding…' : 'Add'}</Button>
+          <ActionButton action="add" type="submit" busy={busy || waitingForLookup} />
         </div>
       </form>
       {#if closeNote}<p class="muted" role="status">{closeNote}</p>{/if}

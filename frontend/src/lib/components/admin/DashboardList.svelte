@@ -577,6 +577,9 @@
   }
 
   /* The New dashboard form. */
+  .new-dashboard-form {
+    margin-bottom: 1.25rem;
+  }
   .dashboard-item {
     display: flex;
     align-items: center;

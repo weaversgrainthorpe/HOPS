@@ -73,12 +73,14 @@
       {/if}
       {#if newProblem}<br />{newProblem}{/if}
     </span>
-    {#if $dirty}
-      <Button variant="secondary" size="small" loading={savingNew} onclick={saveAsNew}>Save as a new dashboard</Button>
-    {/if}
-    <Button variant="secondary" size="small" onclick={leaveAfterGone} disabled={savingNew}>
-      {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
-    </Button>
+    <div class="buttons">
+      {#if $dirty}
+        <Button variant="secondary" size="small" loading={savingNew} onclick={saveAsNew}>Save as a new dashboard</Button>
+      {/if}
+      <Button variant="secondary" size="small" onclick={leaveAfterGone} disabled={savingNew}>
+        {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
+      </Button>
+    </div>
   </div>
 {:else if $leaseLost}
   <!-- Another browser holds this dashboard's edit lease now: the draft is kept, and can't be saved
@@ -89,12 +91,14 @@
       {$leaseLost.message} Your changes here are kept, but they can't be saved over that edit. HOPS checks again every minute.
       {#if newProblem}<br />{newProblem}{/if}
     </span>
-    {#if $dirty}
-      <Button variant="secondary" size="small" loading={savingNew} onclick={saveAsNew}>Save my version as a new dashboard</Button>
-    {/if}
-    <Button variant="secondary" size="small" onclick={leaveAfterGone} disabled={savingNew}>
-      {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
-    </Button>
+    <div class="buttons">
+      {#if $dirty}
+        <Button variant="secondary" size="small" loading={savingNew} onclick={saveAsNew}>Save my version as a new dashboard</Button>
+      {/if}
+      <Button variant="secondary" size="small" onclick={leaveAfterGone} disabled={savingNew}>
+        {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
+      </Button>
+    </div>
   </div>
 {:else if $sessionConflict}
   <div class="conflict-banner status-banner tone-error" role="alert">
@@ -103,13 +107,15 @@
       This dashboard was changed somewhere else, so your changes were <strong>not</strong> saved.
       {#if newProblem}<br />{newProblem}{/if}
     </span>
-    <Button variant="secondary" size="small" loading={savingNew} disabled={reloading} onclick={saveAsNew}>Save my version as a new dashboard</Button>
-    <Button variant="secondary" size="small" onclick={reloadSession} disabled={reloading || savingNew}>
-      {reloading ? 'Reloading…' : 'Reload (lose my changes)'}
-    </Button>
-    <Button variant="secondary" size="small" onclick={keepEditingAfterConflict} disabled={reloading || savingNew}>
-      Keep editing
-    </Button>
+    <div class="buttons">
+      <Button variant="secondary" size="small" loading={savingNew} disabled={reloading} onclick={saveAsNew}>Save my version as a new dashboard</Button>
+      <Button variant="secondary" size="small" onclick={reloadSession} loading={reloading} disabled={savingNew}>
+        {reloading ? 'Reloading…' : 'Reload (lose my changes)'}
+      </Button>
+      <Button variant="secondary" size="small" onclick={keepEditingAfterConflict} disabled={reloading || savingNew}>
+        Keep editing
+      </Button>
+    </div>
   </div>
 {:else if $saveConflict}
   <div class="conflict-banner status-banner tone-error" role="alert">
@@ -117,17 +123,28 @@
     <span class="text">
       This dashboard was changed somewhere else, so your last change was <strong>not</strong> saved.
     </span>
-    <Button variant="secondary" size="small" onclick={reload} disabled={reloading}>
-      {reloading ? 'Reloading…' : 'Reload'}
-    </Button>
+    <div class="buttons">
+      <Button variant="secondary" size="small" onclick={reload} loading={reloading}>
+        {reloading ? 'Reloading…' : 'Reload'}
+      </Button>
+    </div>
   </div>
 {/if}
 
 <style>
   /* The look is app.css .status-banner (error tone) and its buttons the shared .btn-secondary: the theme's
      colours, never fixed ones. */
+  .conflict-banner {
+    flex-wrap: wrap;
+  }
+  /* When the words and the buttons don't fit on one line, the buttons go under the words. */
   .text {
     line-height: 1.4;
-    flex: 1;
+    flex: 1 1 calc(24rem - 28px);
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
 </style>

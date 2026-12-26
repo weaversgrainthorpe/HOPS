@@ -489,7 +489,7 @@
     {#if running}
       <ActionButton action="cancel" busy={cancelling} onclick={cancel} />
     {:else}
-      <Button variant="primary" onclick={start} disabled={starting || watching}>
+      <Button variant="primary" onclick={start} loading={starting} disabled={watching}>
         {starting ? 'Starting…' : check ? 'Check again' : 'Check all links now'}
       </Button>
     {/if}
