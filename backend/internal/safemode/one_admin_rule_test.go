@@ -24,10 +24,11 @@ func TestSafeModeSignInChecksTheAdminTheUpgradeKeeps(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	if ok, err := CheckAdmin(path, "the-admin-password"); err != nil || !ok {
+	signIn := newSavedSignIn(path) // what the page's sign-in checks with
+	if ok, err := signIn.check("the-admin-password"); err != nil || !ok {
 		t.Fatalf("the first user's password: ok=%v err=%v, want it to sign in", ok, err)
 	}
-	if ok, err := CheckAdmin(path, "the-dropped-password"); err != nil || ok {
+	if ok, err := signIn.check("the-dropped-password"); err != nil || ok {
 		t.Fatalf("the second user's password: ok=%v err=%v, want it refused (the upgrade drops that user)", ok, err)
 	}
 }

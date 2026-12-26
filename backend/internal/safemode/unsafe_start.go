@@ -10,7 +10,7 @@ type UnsafeStartError struct {
 	What  string   // what went wrong
 	Files []string // the files present (full paths)
 	Steps []string // numbered recovery steps for exactly those files
-	// DB is the database safe mode checks the admin's password in, read-only (safemode.CheckAdmin); empty:
+	// DB is the database safe mode checks the admin's password in, read-only (savedSignIn); empty:
 	// there is none, so no one can sign in and only HOPS's log says why.
 	DB string
 }

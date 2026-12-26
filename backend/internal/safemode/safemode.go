@@ -196,8 +196,8 @@ const AnswerHeader = "X-HOPS"
 
 // Handler answers every request with 503. Only the signed-in admin is told why HOPS can't start (owner,
 // 2026-11-30, R2 "Who is told why"; "Read-only sign-in"): anyone else sees only that HOPS isn't available, and
-// a Sign in. The sign-in checks the admin's password in a private copy of the database e.DB names (CheckAdmin:
-// the data folder is never touched), and is kept in memory only. With no database (e.DB empty) no one can sign
+// a Sign in. The sign-in checks the admin's password in a private copy of the database e.DB names
+// (savedSignIn: the data folder is never touched), and is kept in memory only. With no database (e.DB empty) no one can sign
 // in, and the page says the log says why. /api/ answers JSON the same way: the reason to the admin only.
 func Handler(e *UnsafeStartError, opts Options) http.Handler {
 	steps := make([]string, len(e.Steps))
@@ -367,22 +367,11 @@ func remoteIP(r *http.Request) string {
 // noAdminHash is compared with when there is no admin, so the answer takes as long either way.
 const noAdminHash = "$2a$10$j8ZTg9kuofy9xJNEYL48XeIhXnPNvR45XEGQHJoJlsVWa5i0nPwb6"
 
-// CheckAdmin reports whether password is the admin's, as saved in the database at path: the old form's users
-// table (auth.TheAdmin: the first user, the one the upgrade keeps and HOPS's sign-in signs in), or the new form's one admin
-// row. HOPS has one admin, so the sign-in asks only for the password (owner, 2026-12-13). It reads a private
-// copy (withPrivateCopy), so the data folder is never touched.
-func CheckAdmin(path, password string) (bool, error) {
-	hash, err := readAdminHash(path)
-	if err != nil {
-		return false, err
-	}
-	return matchesAdmin(hash, password), nil
-}
-
 // savedSignIn is the admin's saved password hash for the page's sign-in, read through a private copy when the page
 // starts and again only when the database (or its WAL) has changed since (its size or time): a sign-in try copies
 // nothing (pen test B4, C2: each try copied the whole database to the temporary folder, 20 at once 13 MB). One read
-// at a time; a read that failed is tried again at the next try, and its failure is said to that try.
+// at a time; a read that failed is tried again at the next try, and its failure is said to that try. HOPS has one admin,
+// so the sign-in asks only for the password (owner, 2026-12-13).
 type savedSignIn struct {
 	path  string
 	mu    sync.Mutex
@@ -448,8 +437,9 @@ func matchesAdmin(hash, password string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }
 
-// readAdminHash is the admin's saved password hash in the database at path (see CheckAdmin), "" when there is no
-// admin, read through a private copy.
+// readAdminHash is the admin's saved password hash in the database at path, "" when there is no admin: the old form's
+// users table (auth.TheAdmin: the first user, the one the upgrade keeps and HOPS's sign-in signs in), or the new form's
+// one admin row. It reads a private copy (withPrivateCopy), so the data folder is never touched.
 func readAdminHash(path string) (string, error) {
 	var hash string
 	err := withPrivateCopy(path, func(db *sql.DB) error {

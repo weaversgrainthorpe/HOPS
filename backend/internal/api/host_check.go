@@ -232,7 +232,7 @@ func (h *HostCheck) Front(next http.Handler) http.Handler {
 			return
 		}
 		h.turnedAway(name)
-		writeUnknownNameOffering(w, r, name, h.links(r), func() addOffer { return withProblem(w, r, h.offer(r, name)) })
+		writeUnknownName(w, r, name, h.links(r), func() addOffer { return withProblem(w, r, h.offer(r, name)) })
 	})
 }
 
@@ -421,15 +421,9 @@ var unknownNamePage = template.Must(template.New("unknown-name").Parse(`<!doctyp
 const unknownNameCSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // writeUnknownName answers a request by a name HOPS doesn't know: 421 with the refusal page, or its words as
-// JSON for /api/. The name is escaped by the page's template (and by JSON). The page offers no way to add the
-// name (writeUnknownNameOffering does).
-func writeUnknownName(w http.ResponseWriter, r *http.Request, name string, links pageLinks) {
-	writeUnknownNameOffering(w, r, name, links, func() addOffer { return addOffer{} })
-}
-
-// writeUnknownNameOffering is writeUnknownName with what the page offers for adding the name (asked only when
-// the page itself is written).
-func writeUnknownNameOffering(w http.ResponseWriter, r *http.Request, name string, links pageLinks, offer func() addOffer) {
+// JSON for /api/. The name is escaped by the page's template (and by JSON). offer is what the page offers for
+// adding the name, asked only when the page itself is written.
+func writeUnknownName(w http.ResponseWriter, r *http.Request, name string, links pageLinks, offer func() addOffer) {
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		unknownNameHeaders(w)
 		shown := name

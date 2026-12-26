@@ -374,7 +374,7 @@ func TestTheRefusalPage(t *testing.T) {
 	req := asHost("GET", "/settings", "hops.example.lan", nil, "", "")
 	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("192.168.7.20"), Port: 8080}))
 	w := httptest.NewRecorder()
-	writeUnknownName(w, req, `x"><script>alert(1)</script>`, linksFor(req, false, false))
+	writeUnknownName(w, req, `x"><script>alert(1)</script>`, linksFor(req, false, false), offersNothing)
 	body := w.Body.String()
 	if w.Code != http.StatusMisdirectedRequest || strings.Contains(body, "<script>") || !strings.Contains(body, "x&#34;&gt;&lt;script&gt;") {
 		t.Fatalf("not escaped: %d %s", w.Code, body)
@@ -387,7 +387,7 @@ func TestTheRefusalPage(t *testing.T) {
 		t.Errorf("the page's policy lets the browser out: %v", outside)
 	}
 	w = httptest.NewRecorder()
-	writeUnknownName(w, req, "hops.example.lan", linksFor(req, false, false))
+	writeUnknownName(w, req, "hops.example.lan", linksFor(req, false, false), offersNothing)
 	body = w.Body.String()
 	for _, want := range []string{
 		"HOPS doesn't know the name <code>hops.example.lan</code>, so it didn't open.",
@@ -417,16 +417,19 @@ func TestTheRefusalPage(t *testing.T) {
 		t.Errorf("local only: %+v", l)
 	}
 	w = httptest.NewRecorder()
-	writeUnknownName(w, req, "hops.example.lan", linksFor(req, false, true))
+	writeUnknownName(w, req, "hops.example.lan", linksFor(req, false, true), offersNothing)
 	if !strings.Contains(w.Body.String(), "the address of the computer Docker runs on") {
 		t.Errorf("container: %s", w.Body.String())
 	}
 	// /api/: the same words as JSON.
 	api := asHost("GET", "/api/config", "hops.example.lan", nil, "", "")
 	w = httptest.NewRecorder()
-	writeUnknownName(w, api, "hops.example.lan", pageLinks{})
+	writeUnknownName(w, api, "hops.example.lan", pageLinks{}, offersNothing)
 	if words := errorWords(t, w); !strings.HasPrefix(words, "HOPS didn't answer, because it doesn't know the name hops.example.lan.") ||
 		!strings.Contains(words, "Settings › Global settings › Sign-in & security › Other names for HOPS") {
 		t.Errorf("JSON: %s", words)
 	}
 }
+
+// offersNothing: the refusal page with no way offered to add the name.
+func offersNothing() addOffer { return addOffer{} }
