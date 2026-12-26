@@ -74,7 +74,7 @@ test.describe('duplicate finder', () => {
     const second = group.locator(`[data-dup-tile="${f.p}-plex2"]`);
     await expect(second).toContainText(`${f.b.name} › Servers › Boxes`);
     await expect(second).toContainText('away address https://away.example.lan/');
-    await expect(second).toContainText('opens iframe');
+    await expect(second).toContainText('opens: Inside HOPS (in a window over the dashboard)');
     await expect(page.locator(`[data-dup-group="https://www.${f.host}"]`)).toHaveCount(0);
   });
 

@@ -143,6 +143,13 @@ test('Clear history empties the row; the toggle persists across reloads (Theme s
   expect(look.color).toBe(look.text);
   await opts.click();
   await page.getByRole('menuitem', { name: 'Clear history' }).click();
+  // It asks first; Cancel keeps the history.
+  const question = page.getByRole('dialog', { name: 'Clear the Recently used history?' });
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(row(page)).toBeVisible();
+  await opts.click();
+  await page.getByRole('menuitem', { name: 'Clear history' }).click();
+  await question.getByRole('button', { name: 'Clear history' }).click();
   await expect(row(page)).toHaveCount(0);
   await page.reload();
   await expect(tileNamed(page, 'Alpha')).toBeVisible();
@@ -161,6 +168,8 @@ test('Clear history empties the row; the toggle persists across reloads (Theme s
   await expect(page.getByRole('checkbox', { name: 'Recently used' })).not.toBeChecked();
   // Theme settings' Clear history works too.
   await page.getByRole('dialog', { name: 'Theme settings' }).getByRole('button', { name: 'Clear history' }).click();
+  await question.getByRole('button', { name: 'Clear history' }).click();
+  await expect(question).toHaveCount(0);
   await page.keyboard.press('Escape');
   await setShowRecent(page, true);
   await expect(row(page)).toHaveCount(0);
