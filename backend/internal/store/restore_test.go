@@ -453,7 +453,7 @@ WHERE i.name = 'Switch'`, "Switch in Mine")
 }
 
 // Today's admin row that can't be read never blocks a restore (3.6b review S4): the backup's admin gets the new
-// password under HOPS's first admin name, and the answer says so.
+// password under HOPS's first admin name (sign-in asks only for the password).
 func TestARestoreGoesAheadWhenTodaysAdminCantBeRead(t *testing.T) {
 	f := newBackupFixture(t)
 	ctx := context.Background()
@@ -463,12 +463,8 @@ func TestARestoreGoesAheadWhenTodaysAdminCantBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, f.db, `ALTER TABLE admin RENAME TO admin_unreadable`)
-	st, err := f.s.StageRestore(ctx, b.FileName, newHash)
-	if err != nil {
+	if _, err := f.s.StageRestore(ctx, b.FileName, newHash); err != nil {
 		t.Fatalf("StageRestore: %v", err)
-	}
-	if !st.AdminNameReset || st.AdminName != auth.FreshAdminName {
-		t.Fatalf("staged %+v: the admin name reset isn't said", st)
 	}
 	pdb, err := openCopyReadOnly(f.s.PendingRestorePath())
 	if err != nil {

@@ -245,8 +245,6 @@
     restoreTarget = backup;
   }
 
-  /** The name to sign in with after a restore, when HOPS couldn't read the admin's name ('' as usual). */
-  let signInAs = $state('');
   /** The restore waiting is of a backup an older HOPS made: HOPS converts it at the restart, which takes longer. */
   let olderRestore = $state(false);
   /** How long the page waits for the restart of an older backup's restore (its conversion, and fetches of 30 s each). */
@@ -266,7 +264,6 @@
     try {
       const result = await restoreBackup(backup.name, password);
       bootId = result.bootId || before;
-      signInAs = result.signInAs ?? '';
       olderRestore = result.olderBackup === true;
     } catch (err) {
       // The server's own sentence, e.g. "Couldn't take a safety backup first, so nothing was restored: …".
@@ -970,8 +967,7 @@
     {#if restart.phase === 'restoring'}
       <p class="restart-status status-banner boxed tone-info" role="status" data-testid="restore-status">
         <Icon icon="mdi:information-outline" width="18" />
-        <span>Restoring… HOPS is restarting to apply the backup. Everyone is signed out: this page asks you to sign in again once HOPS is back.{#if signInAs}
-          HOPS couldn't read the admin's name, so sign in as "{signInAs}" with the new password.{/if}{#if olderRestore}
+        <span>Restoring… HOPS is restarting to apply the backup. Everyone is signed out: this page asks you to sign in again once HOPS is back.{#if olderRestore}
           An older HOPS made this backup, so HOPS converts it first and fetches any pictures it used from other addresses: this can take a few minutes.{/if}{#if restart.updating}
           {restart.updating}{/if}</span>
       </p>

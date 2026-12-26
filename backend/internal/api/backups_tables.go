@@ -917,10 +917,6 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 		// the page says it can take longer, and waits longer.
 		answer["olderBackup"] = true
 	}
-	if st.AdminNameReset {
-		// Today's admin row couldn't be read (3.6b review S4): the page says which name to sign in with.
-		answer["signInAs"] = st.AdminName
-	}
 	writeJSON(w, answer)
 	// Applied at the next start, before the database is opened. Shut down 1 s after the answer is sent; HOPS
 	// starts itself again (main.go), or the service manager does.

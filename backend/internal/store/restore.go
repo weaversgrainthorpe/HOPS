@@ -83,10 +83,6 @@ type Staged struct {
 	// DamagedCopyWhole: the copy was made while a read held the database still, so it is whole; false: the
 	// damage stopped that read, and the copy was made without it (said in its notice).
 	DamagedCopyWhole bool
-	// AdminNameReset: today's admin row couldn't be read, so the restored admin is named AdminName (HOPS's first
-	// admin name) and the admin signs in with it (3.6b review S4). AdminName is set only then.
-	AdminNameReset bool
-	AdminName      string
 }
 
 // stagingFile is where a restore is got ready (StageRestore) before it is renamed to pending, the restore that waits.
@@ -226,14 +222,10 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	if err := nameOldPictures(ctx, s.db, b, tmp, form, restoreStageFailed); err != nil {
 		return nil, err
 	}
-	nameReset, err := s.giveStagePassword(ctx, tmp, form, adminHash)
-	if err != nil {
+	if err := s.giveStagePassword(ctx, tmp, form, adminHash); err != nil {
 		return nil, err
 	}
 	out := &Staged{Backup: *b}
-	if nameReset {
-		out.AdminNameReset, out.AdminName = true, auth.FreshAdminName
-	}
 	if form != FormNew {
 		out.OldForm = form
 	}
@@ -357,9 +349,9 @@ func (s *BackupService) checkStage(ctx context.Context, b *Backup, path string) 
 // giveStagePassword gives the staged copy the new admin password: the new form's admin row (today's admin name,
 // "admin" when HOPS has none), or an older form's first user (the one its conversion keeps as the admin), a new
 // "admin" user when it has none. Must-change is off: the admin chose this password in the Restore dialog.
-// nameReset: today's admin row couldn't be read (a damaged database, the very case a restore mends), so the
-// restored admin is named "admin": never a reason to refuse the restore (3.6b review S4).
-func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash string) (nameReset bool, err error) {
+// Today's admin row that can't be read (a damaged database, the very case a restore mends) is never a reason to
+// refuse the restore: the restored admin is then named "admin" too (3.6b review S4). Sign-in asks only for the password.
+func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash string) error {
 	username := auth.FreshAdminName
 	if form == FormNew {
 		if a, err := ReadAdmin(ctx, s.db); err == nil {
@@ -367,16 +359,15 @@ func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash 
 		} else if !errors.Is(err, ErrNoAdmin) {
 			slog.Warn("couldn't read the admin's name before a restore; the restored admin is named "+username,
 				"component", "backup", "error", err)
-			nameReset = true
 		}
 	}
 	uri, err := sqlitefile.URI(path, "mode=rw")
 	if err != nil {
-		return false, stageFailed("naming the staged copy", err)
+		return stageFailed("naming the staged copy", err)
 	}
 	db, err := sql.Open("sqlite", uri)
 	if err != nil {
-		return false, stageFailed("opening the staged copy", err)
+		return stageFailed("opening the staged copy", err)
 	}
 	defer func() { _ = db.Close() }() // the success path closes it and checks the error
 	db.SetMaxOpenConns(1)
@@ -405,12 +396,12 @@ func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash 
 		return wrapStage("setting the new admin password", err)
 	})
 	if err != nil {
-		return false, err
+		return err
 	}
 	if err := db.Close(); err != nil {
-		return false, stageFailed("finishing the staged copy", err)
+		return stageFailed("finishing the staged copy", err)
 	}
-	return nameReset, nil
+	return nil
 }
 
 func wrapStage(step string, err error) error {

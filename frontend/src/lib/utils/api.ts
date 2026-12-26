@@ -1867,7 +1867,7 @@ export async function createBackup(): Promise<BackupMade> {
  * Restore a backup: HOPS stages it and restarts to apply it. `bootId` is the start before that restart.
  * `password` is the new admin password (Task 187): a backup never holds one, so the restored HOPS takes it.
  */
-export async function restoreBackup(backupName: string, password: string): Promise<{ success: boolean; message: string; restarting?: boolean; bootId?: string; signInAs?: string; olderBackup?: boolean }> {
+export async function restoreBackup(backupName: string, password: string): Promise<{ success: boolean; message: string; restarting?: boolean; bootId?: string; olderBackup?: boolean }> {
   return fetchAPI(`/backups/${encodeURIComponent(backupName)}`, {
     method: 'POST',
     body: JSON.stringify({ password }),
