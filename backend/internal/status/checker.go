@@ -612,8 +612,7 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheckResult {
 	result := statusCheckResult{entryID: entry.ID, status: "up"}
 
-	// ssh:// tiles get a TCP connect check (an HTTP request can't work on them).
-	if strings.HasPrefix(strings.ToLower(entry.URL), "ssh://") {
+	if isSSH(entry.URL) {
 		return c.checkTCP(parent, entry)
 	}
 
@@ -790,6 +789,12 @@ func (c *Checker) do(ctx context.Context, method, target string) (*http.Response
 	}
 	req.Header.Set("User-Agent", "HOPS-StatusChecker/1.0")
 	return c.client.Do(req)
+}
+
+// isSSH tells whether a tile's address (in any case) gets a TCP connect check: an HTTP request can't work on ssh://.
+// The checker and the Dead links scan both ask it.
+func isSSH(address string) bool {
+	return strings.HasPrefix(strings.ToLower(address), "ssh://")
 }
 
 // sshTarget turns ssh://[user@]host[:port] into the host:port to dial; the

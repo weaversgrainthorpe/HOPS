@@ -148,7 +148,7 @@ func TestCheckedTiles_SharedGateCases(t *testing.T) {
 	}
 }
 
-// Only link tiles with an address are listed; an ssh:// address (in any case) is a TCP check; a script tile and a
+// Only link tiles with an address are listed, ssh:// ones (in any case) among them; a script tile and a
 // note never are.
 func TestCheckedTiles_KindsAndAddresses(t *testing.T) {
 	db := created(t)
@@ -171,9 +171,6 @@ func TestCheckedTiles_KindsAndAddresses(t *testing.T) {
 	sort.Strings(ids)
 	if !reflect.DeepEqual(ids, []string{"ssh", "ssh2", "web"}) {
 		t.Fatalf("listed %v, want ssh, ssh2 and web (no note, script tile or link with no address)", ids)
-	}
-	if got["web"].TCP || !got["ssh"].TCP || !got["ssh2"].TCP {
-		t.Errorf("TCP: web %v, ssh %v, ssh2 %v; want false, true, true", got["web"].TCP, got["ssh"].TCP, got["ssh2"].TCP)
 	}
 	if !got["ssh"].On || got["ssh2"].On {
 		t.Errorf("On: ssh %v, ssh2 %v; want true, false", got["ssh"].On, got["ssh2"].On)

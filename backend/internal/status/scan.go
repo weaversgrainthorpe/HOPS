@@ -110,8 +110,8 @@ func (c *Checker) PlanScan() (ScanPlan, error) {
 		// ssh:// is probed as the checker probes it (a TCP connect to its
 		// port); http(s) with HEAD/GET; anything else has nothing to probe.
 		var host string
-		isSSH := strings.HasPrefix(strings.ToLower(u), "ssh://")
-		if isSSH {
+		ssh := isSSH(u)
+		if ssh {
 			addr, err := sshTarget(u)
 			if err != nil {
 				plan.NotChecked.NotWeb++
@@ -141,8 +141,8 @@ func (c *Checker) PlanScan() (ScanPlan, error) {
 			Name:        now.Name,
 			DashboardID: now.DashboardID, DashboardPath: now.DashboardPath, DashboardName: now.DashboardName,
 			TabID: now.TabID, FolderIDs: now.FolderIDs, Path: now.Path,
-			SSH: isSSH, Watched: now.Watched, StoppedBy: now.StoppedBy,
-			InsideHOPS: !isSSH && now.InsideHOPS,
+			SSH: ssh, Watched: now.Watched, StoppedBy: now.StoppedBy,
+			InsideHOPS: !ssh && now.InsideHOPS,
 		})
 	}
 	return plan, nil

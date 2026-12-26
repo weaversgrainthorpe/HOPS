@@ -79,3 +79,15 @@ func TestSSHTarget_DefaultPort22(t *testing.T) {
 		t.Fatalf("got %q, %v", addr, err)
 	}
 }
+
+// An ssh:// address gets the TCP check in any case; the checker and the Dead links scan both ask isSSH.
+func TestIsSSH(t *testing.T) {
+	for address, want := range map[string]bool{
+		"ssh://admin@nas.example.lan:22": true, "SSH://nas.example.lan": true,
+		"https://nas.example.lan:8443/": false, "ssh.example.lan": false, "": false,
+	} {
+		if got := isSSH(address); got != want {
+			t.Errorf("isSSH(%q) = %v, want %v", address, got, want)
+		}
+	}
+}

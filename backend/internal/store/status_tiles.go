@@ -36,8 +36,6 @@ type CheckedTile struct {
 	ID   string
 	Name string
 	URL  string
-	// TCP: an ssh:// address (in any case) gets a TCP connect check; an HTTP request can't work on it.
-	TCP bool
 	// On: the tile is checked: it is On and every gate above it is Enabled. Source and SourceID are the level that
 	// decided (SourceID is "" for the global setting).
 	On       bool
@@ -292,7 +290,6 @@ func checkedTiles(ctx context.Context, q querier, noAddress bool, only []string)
 			return nil // never probed: the one rule (Checkable)
 		}
 		c.Rules.UpCodes = codes[c.ID]
-		c.TCP = strings.HasPrefix(strings.ToLower(c.URL), "ssh://")
 		key, err := placeTile(&c, tabID, parent, position, tabs, folders)
 		if err != nil {
 			damaged = err
