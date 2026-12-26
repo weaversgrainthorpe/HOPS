@@ -317,7 +317,7 @@
         {#if partialHeld}
           <OtherDashboardsStatus onRetry={loadAll} />
         {:else}
-          <div class="page-body" class:greyed-out={$isBackendOffline}>
+          <div class="page-body" class:greyed-out={$isBackendOffline} inert={$isBackendOffline}>
             {@render children()}
           </div>
         {/if}
@@ -587,12 +587,10 @@
     color: var(--text-secondary);
   }
 
-  /* Greyed out while the backend is offline */
+  /* Greyed out (and inert) while HOPS is out of reach: dimmed as every control that is off, still readable (R10). */
   .page-body.greyed-out {
-    opacity: 0.4;
-    pointer-events: none;
+    opacity: var(--disabled-opacity);
     user-select: none;
-    filter: grayscale(50%);
   }
 
   /* Tablets and narrow windows (1024 px and under, rulebook 61): the full layout, with a narrower

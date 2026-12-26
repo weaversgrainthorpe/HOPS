@@ -47,7 +47,7 @@ describe('/settings/logs', () => {
 		expect(log.querySelector('b')).toBeNull();
 		expect(items[1].classList.contains('lvl-error')).toBe(true);
 		expect(screen.getByText(/^Showing lines since HOPS started at/)).toBeTruthy();
-		expect(screen.getByText(/Log level is Info, so debug lines aren't recorded/)).toBeTruthy();
+		expect(screen.getByText(/"How much HOPS writes to its log" is set to "Normal", so lines marked DEBUG aren't recorded\./)).toBeTruthy();
 		expect(screen.getByRole('link', { name: 'Settings › Global settings › Server' }).getAttribute('href')).toBe('/settings/global#server');
 		expect(getLogs).toHaveBeenCalledWith({ limit: 500, level: 'debug' });
 	});

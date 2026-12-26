@@ -7,16 +7,19 @@ import { formatDate, formatTimeOrDateTime, isoStamp, hopsNow, type DateStyle } f
 import { downloadName } from '$lib/utils/download';
 import { formatCount, countWords } from '$lib/utils/formatCount';
 import { NO_REASON_SHORT } from '$lib/utils/errors';
+import { SETTING_CHOICE_WORDS, SETTING_LABELS } from '$lib/generated/settings';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 export type LineLimit = 100 | 500 | 1000 | 'all';
 
-export const LEVEL_OPTIONS: ReadonlyArray<{ value: LogLevel; label: string }> = [
-	{ value: 'debug', label: 'Everything (debug)' },
-	{ value: 'info', label: 'Normal and above' },
-	{ value: 'warn', label: 'Warnings and errors' },
-	{ value: 'error', label: 'Errors only' }
-];
+/** The setting that says what HOPS records, in its own words (Settings › Global settings), and its choices. */
+const LEVEL_SETTING = SETTING_LABELS['log.level'];
+const LEVEL_WORDS = SETTING_CHOICE_WORDS['log.level'] as Record<LogLevel, string>;
+
+/** What to show: the setting's own choices, so one thing has one name on both pages (tenet 12). */
+export const LEVEL_OPTIONS: ReadonlyArray<{ value: LogLevel; label: string }> = (['debug', 'info', 'warn', 'error'] as const).map(
+	(value) => ({ value, label: LEVEL_WORDS[value] })
+);
 export const LIMIT_OPTIONS: ReadonlyArray<{ value: LineLimit; label: string }> = [
 	{ value: 100, label: 'Last 100' },
 	{ value: 500, label: 'Last 500' },
@@ -152,7 +155,8 @@ export function formatLine(r: LogRecord): string {
 	return `${isoStamp(r.time)} ${r.level.toUpperCase().padEnd(5)} ${r.message}${attrs ? ` ${attrs}` : ''}`;
 }
 
-const cap = (l: LogLevel) => l.charAt(0).toUpperCase() + l.slice(1);
+/** Levels as the log's lines show them: "WARN, INFO and DEBUG". */
+const marks = (levels: LogLevel[]) => levels.map((l) => l.toUpperCase()).join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 export function sinceLine(r: LogsResponse, when: When = formatWhen): string {
 	return `Showing lines since HOPS started at ${when(r.startedAt)}.`;
@@ -174,7 +178,7 @@ export function logNotices(r: LogsResponse, filter: LogLevel): LogNotice[] {
 	const below = ORDER.slice(0, ORDER.indexOf(r.level)).reverse();
 	if (below.length) {
 		out.push({
-			text: `Log level is ${cap(r.level)}, so ${below.join('/')} lines aren't recorded — change it in`,
+			text: `"${LEVEL_SETTING}" is set to "${LEVEL_WORDS[r.level]}", so lines marked ${marks(below)} aren't recorded. Change it in`,
 			link: LEVEL_SETTING_LINK
 		});
 	}

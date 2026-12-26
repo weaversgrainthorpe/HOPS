@@ -19,7 +19,7 @@
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import ManageLink, { type ManagePlace } from '$lib/components/shared/ManageLink.svelte';
   import { toast } from '$lib/stores/toast';
-  import { nameProblem } from '$lib/icons/iconManage';
+  import { nameProblem, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
   import { editTitle } from '$lib/utils/editTitle';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
 
@@ -163,6 +163,7 @@
         <UploadButton what="" label={`Replace ${replaceWord}`} multiple={false} variant="secondary" inputLabel={`Choose a new ${replaceWord} for ${name}`}
           accept={replace.accept} onfiles={(f) => choosePicture(f[0])} testid="replace-picture-input" />
       </div>
+      <p class="muted small" data-testid="picture-rights-hint">{PICTURE_RIGHTS_HINT}</p>
       {#if pictureError}<p class="field-error" role="alert">{pictureError}</p>{/if}
     {/if}
     <label class="field">

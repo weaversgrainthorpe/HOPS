@@ -15,6 +15,8 @@
   import ReportRow from '$lib/components/shared/ReportRow.svelte';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '$lib/utils/duplicates';
   import { toast } from '$lib/stores/toast';
+  import { DEFAULT_OPEN_MODE, OPEN_MODE_WORDS } from '$lib/utils/openModeWords';
+  import type { OpenMode } from '$lib/generated/lists';
 
   // The heading and "Finding duplicates…" paint first; the search (seconds over ~100,000 tiles)
   // runs after, so the page never sits blank and unresponsive with no sign of work.
@@ -65,12 +67,15 @@
   const tileCount = (n: number) => countWords(n, 'tile');
   const tilePath = (t: DupTile) => reportPath([...t.path, t.name]);
 
+  /** The tile dialog's words for how it opens. */
+  const opensHow = (t: DupTile) => OPEN_MODE_WORDS[(t.openMode || DEFAULT_OPEN_MODE) as OpenMode] ?? OPEN_MODE_WORDS[DEFAULT_OPEN_MODE];
+
   /** What differs between the copies, so the user can choose which to keep. */
   function differences(g: DupGroup, t: DupTile): string[] {
     const out: string[] = [];
     if (g.tiles.some((o) => o.name !== t.name)) out.push(`name "${t.name || '(none)'}"`);
     if (g.tiles.some((o) => o.icon !== t.icon)) out.push(`icon ${isYoursIcon(t.icon) || isAppIcon(t.icon) ? 'custom' : t.icon || '(none)'}`);
-    if (g.tiles.some((o) => o.openMode !== t.openMode)) out.push(`opens ${t.openMode || '(default)'}`);
+    if (g.tiles.some((o) => opensHow(o) !== opensHow(t))) out.push(`opens: ${opensHow(t)}`);
     if (g.tiles.some((o) => o.awayUrl !== t.awayUrl)) out.push(`away address ${t.awayUrl || '(none)'}`);
     if (g.tiles.some((o) => o.url !== t.url)) out.push(`written ${t.url}`);
     return out;

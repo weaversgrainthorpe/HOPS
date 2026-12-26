@@ -67,7 +67,7 @@ test.describe('Settings › Logs', () => {
 		// Log level Warn: info/debug aren't recorded, and the page says where to change it.
 		levelBefore = await setSetting(page, 'log.level', 'warn');
 		await page.getByRole('button', { name: 'Refresh' }).click();
-		const notice = page.locator('.notice', { hasText: "Log level is Warn, so info/debug lines aren't recorded" });
+		const notice = page.locator('.notice', { hasText: 'is set to "Warnings and errors", so lines marked INFO and DEBUG aren\'t recorded.' });
 		await expect(notice).toBeVisible();
 		await notice.getByRole('link', { name: 'Settings › Global settings › Server' }).click();
 		await expect(page).toHaveURL(/\/settings\/global#server$/);

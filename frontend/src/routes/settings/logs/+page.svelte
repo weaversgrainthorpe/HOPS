@@ -203,8 +203,10 @@
   {#if empty}
     <div class:stale-data={!!error || behindControls}><EmptyState text={empty} /></div>
   {:else}
-    <div class="log-box" class:stale-data={!!error || behindControls} bind:this={box}>
-      <ol class="log-lines" role="log" aria-live="off" aria-label="Log lines, newest last">
+    <!-- The box is the log (and takes the focus, so the keys scroll it); the lines in it stay a list. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="log-box" role="log" aria-live="off" aria-label="Log lines, newest last" tabindex="0" class:stale-data={!!error || behindControls} bind:this={box}>
+      <ol class="log-lines">
         {#each data.records as r, i (i)}
           <li class="line lvl-{r.level}"><span class="mark" aria-hidden="true">{#if r.level === 'warn'}<Icon icon="mdi:alert-outline" width="14" />{:else if r.level === 'error'}<Icon icon="mdi:alert-circle-outline" width="14" />{/if}</span><span class="t">{formatTime(r.time, $dateStyle)}</span> <span class="lvl">{r.level.toUpperCase().padEnd(5)}</span> <span class="msg">{r.message}</span>{#if r.attrs.length}{' '}<span class="attrs">{formatAttrs(r.attrs)}</span>{/if}</li>
         {/each}

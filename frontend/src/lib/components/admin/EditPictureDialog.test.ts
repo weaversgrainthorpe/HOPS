@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import EditPictureDialog from './EditPictureDialog.svelte';
+import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
 
 const preview = createRawSnippet(() => ({ render: () => '<span>pic</span>' }));
 
@@ -32,6 +33,14 @@ describe('Edit…: Replace picture', () => {
 		builtIn.unmount();
 		const yours = render(EditPictureDialog, { ...base, save: vi.fn(), replace: { accept: ['image/png'], problem: () => null } });
 		expect(yours.getByRole('button', { name: 'Replace picture' })).toBeTruthy();
+	});
+	// R18: one short line wherever a picture is added.
+	it('has the right-to-use line where a new file can be chosen, and only there', () => {
+		const builtIn = render(EditPictureDialog, { ...base, save: vi.fn() });
+		expect(builtIn.queryByTestId('picture-rights-hint')).toBeNull();
+		builtIn.unmount();
+		const yours = render(EditPictureDialog, { ...base, save: vi.fn(), replace: { accept: ['image/png'], problem: () => null } });
+		expect(yours.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);
 	});
 	it('sends the chosen file with Save, and says so before', async () => {
 		const save = vi.fn().mockResolvedValue(undefined);

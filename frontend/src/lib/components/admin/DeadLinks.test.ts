@@ -53,6 +53,29 @@ describe('DeadLinks states', () => {
     );
   });
 
+  // R27: Blocked status checks lists these tiles, so "no tile has its status check on" would be untrue.
+  it('global On, tiles set to On but all stopped above: says that, with the way to Blocked status checks', async () => {
+    const tile = (id: string) => ({ kind: 'link', id, name: id, link: { url: 'http://x.example.lan', statusCheck: true }, placement: { x: 0, y: 0 } });
+    const doc = (n: number) => ({
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
+      dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1, settings: { statusChecksEnabled: false },
+        tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: Array.from({ length: n }, (_, i) => tile(`a${i}`)) }] }]
+    }) as unknown as Config;
+    vi.mocked(api.getDeadLinks).mockResolvedValue(report(true, 0));
+    config.set(doc(2));
+    const { container } = render(DeadLinks);
+    const s = await stateOf(container, 'none-checked');
+    expect(squash(s.textContent)).toBe(
+      "No tile is being checked, so HOPS isn't watching any tile for dead links. 2 tiles have their status check on, but their " +
+        'dashboard, tab or folder is set to Off, which stops them. To see and change them, open Settings › Dashboards › ' +
+        'Blocked status checks. Check all links now tests every link tile once.'
+    );
+    expect(s.querySelector('a')?.getAttribute('href')).toBe('/settings/dashboards/blocked-status-checks');
+    config.set(doc(1));
+    await vi.waitFor(() => expect(squash(s.textContent)).toContain('1 tile has its status check on, but its dashboard, tab or folder is set to Off, which stops it. To see and change it, open'));
+    config.set(null);
+  });
+
   it('tiles checked, none dead: says so, with how far back the history goes', async () => {
     vi.mocked(api.getDeadLinks).mockResolvedValue(report(true, 2));
     const { container } = render(DeadLinks);

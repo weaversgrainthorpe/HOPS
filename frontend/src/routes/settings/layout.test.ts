@@ -118,6 +118,22 @@ describe("settings shell, can't reach the server", () => {
 		backendStatus.reset();
 	});
 
+	// Greyed out means off for the keyboard and a screen reader too, not only for the mouse (R10).
+	it('a page open when HOPS goes is greyed out and inert, and comes back with HOPS', async () => {
+		authUnknown.set(false);
+		isAuthenticated.set(true);
+		backendStatus.reset();
+		renderShell();
+		const body = await waitFor(() => document.querySelector<HTMLElement>('.page-body')!);
+		expect(body.inert ?? body.hasAttribute('inert')).toBeFalsy();
+		vi.mocked(api.getBackendVersion).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		await backendStatus.check();
+		await waitFor(() => expect(body.inert || body.hasAttribute('inert')).toBe(true));
+		expect(body.classList.contains('greyed-out')).toBe(true);
+		backendStatus.reset();
+		await waitFor(() => expect(body.inert || body.hasAttribute('inert')).toBe(false));
+	});
+
 	it('a way to sign in is always there', async () => {
 		renderShell();
 		await fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));

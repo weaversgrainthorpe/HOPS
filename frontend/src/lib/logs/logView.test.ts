@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+	LEVEL_OPTIONS,
 	LIMIT_OPTIONS,
 	parseLogsResponse,
 	formatLine,
@@ -18,6 +19,7 @@ import {
 	type LogsResponse
 } from './logView';
 import { isoStamp } from '$lib/utils/dateTime';
+import { SETTING_CHOICE_WORDS } from '$lib/generated/settings';
 
 const START = '2026-10-25T09:00:00Z';
 function resp(over: Partial<LogsResponse> = {}): LogsResponse {
@@ -104,10 +106,10 @@ describe('honesty notices', () => {
 	it('the configured log level, with a link to change it', () => {
 		const warn = logNotices(resp({ level: 'warn' }), 'debug');
 		expect(warn).toHaveLength(1);
-		expect(warn[0].text).toBe("Log level is Warn, so info/debug lines aren't recorded — change it in");
+		expect(warn[0].text).toBe('"How much HOPS writes to its log" is set to "Warnings and errors", so lines marked INFO and DEBUG aren\'t recorded. Change it in');
 		expect(warn[0].link).toEqual({ href: '/settings/global#server', label: 'Settings › Global settings › Server' });
-		expect(logNotices(resp({ level: 'info' }), 'debug')[0].text).toMatch(/^Log level is Info, so debug lines aren't recorded/);
-		expect(logNotices(resp({ level: 'error' }), 'debug')[0].text).toMatch(/^Log level is Error, so warn\/info\/debug lines/);
+		expect(logNotices(resp({ level: 'info' }), 'debug')[0].text).toMatch(/^"How much HOPS writes to its log" is set to "Normal", so lines marked DEBUG aren't recorded\./);
+		expect(logNotices(resp({ level: 'error' }), 'debug')[0].text).toMatch(/ is set to "Errors only", so lines marked WARN, INFO and DEBUG aren't recorded\./);
 	});
 	it('the level filter hides lines', () => {
 		const n = logNotices(resp({ buffered: 10, matching: 4 }), 'warn');
@@ -116,6 +118,12 @@ describe('honesty notices', () => {
 	it('the line limit hides older matching lines', () => {
 		const n = logNotices(resp({ buffered: 900, matching: 900, records: resp().records }), 'debug');
 		expect(n.map((x) => x.text)).toContain('Showing the newest 2 of 900 matching lines.');
+	});
+});
+
+describe('one name for one thing (tenet 12)', () => {
+	it('the Level choices are the choices of the setting that says what HOPS records', () => {
+		expect(Object.fromEntries(LEVEL_OPTIONS.map((o) => [o.value, o.label]))).toEqual(SETTING_CHOICE_WORDS['log.level']);
 	});
 });
 
@@ -137,7 +145,7 @@ describe('logText (Copy / Download)', () => {
 		const lines = t.split('\n');
 		expect(lines[0]).toMatch(/^# HOPS log — Showing lines since HOPS started at /);
 		expect(t).toContain('# 3 older lines were dropped to stay within the last 2,000.');
-		expect(t).toContain("# Log level is Warn, so info/debug lines aren't recorded");
+		expect(t).toContain('# "How much HOPS writes to its log" is set to "Warnings and errors", so lines marked INFO and DEBUG aren\'t recorded.');
 		expect(lines.filter((l) => !l.startsWith('#') && l)).toHaveLength(2);
 		expect(t.endsWith('\n')).toBe(true);
 	});
@@ -166,7 +174,7 @@ describe('JSON (Download JSON)', () => {
 		expect(notes).toEqual(
 			expect.arrayContaining([
 				'3 older lines were dropped to stay within the last 2,000.',
-				expect.stringMatching(/^Log level is Warn, so info\/debug lines aren't recorded — change it in Settings › Global settings › Server\.$/),
+				expect.stringMatching(/ is set to "Warnings and errors", so lines marked INFO and DEBUG aren't recorded\. Change it in Settings › Global settings › Server\.$/),
 				'The level filter (Warnings and errors) hides 3 lower-level lines.'
 			])
 		);

@@ -17,6 +17,12 @@
   import type { RowChange } from './ReportRowActions.svelte';
   import ReportRow from '$lib/components/shared/ReportRow.svelte';
   import { reportPath } from '$lib/editor/reportActions';
+  import { config } from '$lib/stores/config';
+  import { findBlocked } from '$lib/editor/blockedStatusChecks';
+  import { formatCount } from '$lib/utils/formatCount';
+
+  /** Tiles set to On that a dashboard, tab or folder set to Off stops: "nothing is checked" is then not for want of a tile that is On. */
+  const blocked = $derived(findBlocked(($config?.dashboards ?? []).filter((d) => d.partial !== true)).length);
 
   let report = $state<DeadLinksReport | null>(null);
   let loadError = $state('');
@@ -87,9 +93,17 @@
     {:else if report.checkedTiles === 0}
       <!-- A dashboard, tab or folder is only a gate: On watches nothing unless the tile is On, Off stops its tiles. -->
       <EmptyState data-state="none-checked">
-        No tile has its status check on, so HOPS isn't watching any tile for dead links. To watch one, edit the tile
-        and set Status check to On; a dashboard, tab or folder set to Off stops the tiles in it. Check all links now
-        tests every link tile once.
+        {#if blocked > 0}
+          No tile is being checked, so HOPS isn't watching any tile for dead links. {blocked === 1
+            ? '1 tile has its status check on, but its dashboard, tab or folder is set to Off, which stops it'
+            : `${formatCount(blocked)} tiles have their status check on, but their dashboard, tab or folder is set to Off, which stops them`}.
+          To see and change {blocked === 1 ? 'it' : 'them'}, open
+          <a href="/settings/dashboards/blocked-status-checks">Settings › Dashboards › Blocked status checks</a>.
+        {:else}
+          No tile has its status check on, so HOPS isn't watching any tile for dead links. To watch one, edit the tile
+          and set Status check to On; a dashboard, tab or folder set to Off stops the tiles in it.
+        {/if}
+        Check all links now tests every link tile once.
       </EmptyState>
     {:else if report.links.length === 0}
       <EmptyState data-state="none-dead">

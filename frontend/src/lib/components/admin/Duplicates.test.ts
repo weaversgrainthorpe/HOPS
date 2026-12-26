@@ -41,3 +41,24 @@ describe('Duplicates merge and the signed-out view', () => {
     expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 });
+
+describe('what differs between the copies is said in the tile dialog\'s words', () => {
+  it('how each opens: never the stored code; one with no choice of its own is "In a new tab"', async () => {
+    const t = (id: string, openMode?: string) => ({ ...tile(id, 'https://x.example.lan/'), name: 'X', link: { url: 'https://x.example.lan/', statusCheck: false, ...(openMode ? { openMode } : {}) } });
+    const show = async (a?: string, b?: string) => {
+      config.set({
+        format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
+        dashboards: [{ id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: onTab([t('a', a), t('b', b)]) }] }]
+      } as unknown as Config);
+      const r = render(Duplicates);
+      const words = await vi.waitFor(() => { const g = document.querySelector('[data-dup-group]'); if (!g) throw new Error('no group'); return g.textContent!.replace(/\s+/g, ' '); });
+      r.unmount();
+      return words;
+    };
+    const differ = await show('newtab', 'sametab');
+    expect(differ).toContain('opens: In a new tab');
+    expect(differ).toContain('opens: In this tab');
+    expect(differ).not.toMatch(/newtab|sametab/);
+    expect(await show(undefined, 'newtab')).not.toContain('opens');
+  });
+});
