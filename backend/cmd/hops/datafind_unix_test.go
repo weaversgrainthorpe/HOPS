@@ -157,6 +157,38 @@ func TestResetPasswordRootRefusesRootFileInUsersFolder(t *testing.T) {
 	}
 }
 
+// The command given to hand hops.db back works when pasted: by the folder's owner's name, or by its number when the
+// account has no name (sudo chown takes a bare number, never "user id 1234").
+func TestResetPasswordGivesHopsDBBackWithACommandThatWorks(t *testing.T) {
+	dir := dataFolder(t, t.TempDir())
+	db := filepath.Join(dir, "hops.db")
+	for name, want := range map[string]string{"": "sudo chown 1234 " + shellQuote(db), "pi": "sudo chown pi " + shellQuote(db)} {
+		var calls [][2]int
+		acct := asRoot(t, &calls)
+		acct.lookupUser = func(uid int) (string, int, error) {
+			if uid == 1234 && name == "" {
+				return "", 0, errors.New("unknown user")
+			}
+			return name, 5, nil
+		}
+		acct.stat = func(p string, follow bool) (fileInfo, error) {
+			fi, err := statFile(p, follow)
+			fi.uid = 1234 // the folder
+			if filepath.Base(p) == "hops.db" {
+				fi.uid = 0
+			}
+			return fi, err
+		}
+		var out, errb bytes.Buffer
+		if code := resetPassword("", []string{"--data", dir}, &out, &errb, dataSearch{}, acct); code != 1 {
+			t.Fatalf("exit %d, want 1", code)
+		}
+		if !strings.Contains(errb.String(), "(for example "+want+")") {
+			t.Errorf("owner %q: want the command %q, got: %s", name, want, errb.String())
+		}
+	}
+}
+
 // A hops.db swapped for another file between the check and the open is
 // refused before anything is written.
 func TestResetPasswordRootRefusesSwappedFile(t *testing.T) {

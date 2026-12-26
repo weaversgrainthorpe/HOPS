@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
@@ -294,13 +295,13 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 			return fileInfo{}, false, false
 		}
 		if di.uid != 0 {
-			owner := textf("user id %d", di.uid)
+			owner, chownTo := textf("user id %d", di.uid), strconv.Itoa(di.uid) // chown takes the bare number
 			if acct.lookupUser != nil {
 				if n, _, err := acct.lookupUser(di.uid); err == nil && n != "" {
-					owner = n
+					owner, chownTo = n, n
 				}
 			}
-			say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example sudo chown %s %s) and run it again.\n", dbPath, dataDir, owner, shellQuote(owner), shellQuote(dbPath))
+			say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example sudo chown %s %s) and run it again.\n", dbPath, dataDir, owner, shellQuote(chownTo), shellQuote(dbPath))
 			return fileInfo{}, false, false
 		}
 		return fi, true, true
