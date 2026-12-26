@@ -588,6 +588,7 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	// the link stays).
 	for dir := path.Dir(rel); dir != "." && dir != oldBackupsDir && isOldFilePath(dir); dir = path.Dir(dir) {
 		if dir == top {
+			_ = root.Close() // only looked at and removed through; Windows never removes a folder that is still open
 			if !s.removedTopOldFolder(top) {
 				break // not empty, a link, or it can't be removed: a real folder is then listed as one with nothing in it
 			}

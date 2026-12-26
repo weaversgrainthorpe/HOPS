@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 
@@ -357,18 +358,23 @@ func ClearLeftoverJournal(dbPath string) error {
 	return nil
 }
 
-// SyncDir fsyncs a directory so renames in it are durable. Filesystems that
-// can't sync a directory (EINVAL) are tolerated.
+// SyncDir writes a folder's list of files to disk, so a rename in it survives a power cut. It is the one way HOPS does
+// that. Windows can't sync a folder (it answers "Access is denied"; its file systems record a rename in their own
+// journal), so there it does nothing: until Task 5.B3 every restore failed on Windows for that. A file system that
+// can't sync a folder (EINVAL, ENOTSUP) is let be too.
 func SyncDir(dir string) error {
-	d, err := os.Open(dir) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	d, err := os.Open(filepath.Clean(dir))
 	if err != nil {
 		return err
 	}
-	defer d.Close()
 	if err := d.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) && !errors.Is(err, syscall.ENOTSUP) {
+		_ = d.Close() // already failing; the error returned says why
 		return err
 	}
-	return nil
+	return d.Close()
 }
 
 // syncFile fsyncs a file's contents.

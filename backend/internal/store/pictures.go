@@ -13,11 +13,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // The picture store (design §2.4; ruling "one picture, one id"). Every picture of yours (an icon or a
@@ -75,7 +75,7 @@ var osOps = fileOps{
 	rename:     os.Rename,
 	remove:     os.Remove,
 	stat:       os.Stat,
-	syncDir:    syncDir,
+	syncDir:    restoreswap.SyncDir,
 }
 
 // NewPictures is the pictures folder dir (the data folder's pictures/). It is made when the first
@@ -572,23 +572,6 @@ func (p *Pictures) writeFileWith(path string, fill func(f *os.File) error) error
 		return failure(pictureWriteFailed, "writing the pictures folder to disk", err)
 	}
 	return nil
-}
-
-// syncDir writes a folder's list of files to disk. Windows can't sync a folder (its file systems
-// record a rename in their own journal), so there it does nothing.
-func syncDir(dir string) error {
-	if runtime.GOOS == "windows" {
-		return nil
-	}
-	d, err := os.Open(filepath.Clean(dir))
-	if err != nil {
-		return err
-	}
-	if err := d.Sync(); err != nil {
-		_ = d.Close() // already failing; the error returned says why
-		return err
-	}
-	return d.Close()
 }
 
 // pictureKind is the kind of picture b is, by its first bytes, or "" for anything HOPS can't use.

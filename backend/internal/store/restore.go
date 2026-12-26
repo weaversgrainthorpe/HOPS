@@ -263,7 +263,7 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	if err := os.Rename(tmp, pending); err != nil {
 		return nil, stageFailed("putting the staged restore in place", err)
 	}
-	if err := syncDir(s.dataDir); err != nil {
+	if err := restoreswap.SyncDir(s.dataDir); err != nil {
 		slog.Warn("could not sync the data folder after staging a restore", "component", "backup", "error", err)
 	}
 	staged = true

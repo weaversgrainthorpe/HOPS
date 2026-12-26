@@ -40,6 +40,9 @@ func startedInstall(t *testing.T) string {
 	if sw.Unsafe != nil || sw.Outcome.Failed {
 		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
 	}
+	if err := sw.Store.Close(); err != nil { // Windows never moves a file that is still open
+		t.Fatal(err)
+	}
 	return dir
 }
 

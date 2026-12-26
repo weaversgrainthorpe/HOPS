@@ -354,7 +354,7 @@ func (s *BackupService) makeLabelled(ctx context.Context, reason, upgradeTo, cha
 	if err := os.Rename(tmpGz, final); err != nil {
 		return nil, makeFailed("putting the backup in place", err)
 	}
-	if err := syncDir(dir); err != nil {
+	if err := restoreswap.SyncDir(dir); err != nil {
 		_ = os.Remove(final) // the failure returned says no backup was kept; a file left is listed as a file with no row
 		return nil, makeFailed("saving the backups folder", err)
 	}

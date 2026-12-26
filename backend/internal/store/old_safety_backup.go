@@ -17,13 +17,13 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 
 	sqlite "modernc.org/sqlite"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
@@ -871,11 +871,8 @@ func oldSafetyWriteDurable(path string, raw []byte) error {
 		_ = os.Remove(name) // best-effort cleanup on an error path; the primary error is returned
 		return err
 	}
-	if d, err := os.Open(filepath.Dir(path)); err == nil {
-		if serr := d.Sync(); serr != nil && !errors.Is(serr, syscall.EINVAL) && !errors.Is(serr, syscall.ENOTSUP) {
-			slog.Warn("couldn't sync the backups folder after writing a backup's record", "component", "backup", "error", serr)
-		}
-		_ = d.Close()
+	if err := restoreswap.SyncDir(filepath.Dir(path)); err != nil {
+		slog.Warn("couldn't sync the backups folder after writing a backup's record", "component", "backup", "error", err)
 	}
 	return nil
 }
