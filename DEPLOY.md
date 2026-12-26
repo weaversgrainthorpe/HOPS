@@ -41,9 +41,9 @@ Raspberry Pi OS.
 
 > **Raspberry Pi:** runs on 64-bit Raspberry Pi, Zero 2 W and up.
 >
-> **macOS:** the macOS builds haven't been tried on a real Mac yet. They
-> come from the same code as the Linux x86-64 and Windows builds, which have
-> been tested on real machines. If you run one, please
+> **macOS:** tested on an Intel Mac with macOS 14. The build for Macs with an
+> Apple chip comes from the same code but hasn't been tried yet. If you run
+> it, please
 > [report how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
 ---
@@ -602,11 +602,91 @@ It covers networks Windows calls **Private**. To check yours, open **Settings
 **Network profile type**. To take the rule away again, run
 `Remove-NetFirewallRule -DisplayName "HOPS"`.
 
-### macOS
+### macOS (launchd)
 
-There is no ready-made launchd setup. Run the binary as shown in
-[Binary download](#binary-download), or write a launchd job that runs it
-with `--data` and restarts it if it exits.
+On a Mac, run HOPS as shown in [Binary download](#binary-download), or run
+it as a service, so it starts with the Mac (before anyone signs in) and
+starts again if it stops.
+
+Open **Terminal** (press **Cmd+Space**, type `terminal`, press **Return**),
+signed in to the Mac as an administrator, and use it for every command below.
+The first one asks for your Mac password; nothing shows as you type it.
+
+1. Make HOPS's folder and download the program into it:
+
+   ```bash
+   sudo mkdir -p /usr/local/hops/data
+   sudo curl -fL -o /usr/local/hops/hops https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-arm64
+   ```
+
+   That is for a Mac with an Apple chip. On an Intel Mac, put
+   `hops-darwin-amd64` at the end instead of `hops-darwin-arm64`. To see which
+   you have, open the Apple menu › **About This Mac**: it says **Chip Apple…**
+   or **Processor … Intel**.
+
+2. Let HOPS run as your account, and keep its folder to that account:
+
+   ```bash
+   sudo chown -R "$(whoami)" /usr/local/hops
+   chmod 700 /usr/local/hops
+   chmod +x /usr/local/hops/hops
+   ```
+
+   If you have been running HOPS by hand and want to keep what you made, stop
+   it (**Control+C** in its window), then copy everything inside its data
+   folder into `/usr/local/hops/data`.
+
+3. Tell macOS about it. Paste all of this at once:
+
+   ```bash
+   sudo tee /Library/LaunchDaemons/lan.hops.plist >/dev/null <<EOF
+   <?xml version="1.0" encoding="UTF-8"?>
+   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+   <plist version="1.0">
+   <dict>
+     <key>Label</key><string>lan.hops</string>
+     <key>UserName</key><string>$(whoami)</string>
+     <key>ProgramArguments</key>
+     <array>
+       <string>/usr/local/hops/hops</string>
+       <string>--data</string>
+       <string>/usr/local/hops/data</string>
+     </array>
+     <key>RunAtLoad</key><true/>
+     <key>KeepAlive</key><true/>
+     <key>StandardErrorPath</key><string>/usr/local/hops/hops.log</string>
+   </dict>
+   </plist>
+   EOF
+   ```
+
+4. Start it:
+
+   ```bash
+   sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist
+   ```
+
+Then open **http://localhost:8080** on that Mac.
+
+- **Stop it:** `sudo launchctl bootout system/lan.hops`. It starts again when
+  the Mac does, or when you run the line in step 4.
+- **Restart it:** `sudo launchctl kickstart -k system/lan.hops`
+- **Its log:** `tail -n 100 /usr/local/hops/hops.log` shows the last 100
+  lines. macOS never trims this file; to empty it, run
+  `: > /usr/local/hops/hops.log`.
+- **Update it:** see [Upgrading](#upgrading).
+
+**If other computers can't open HOPS but the Mac itself can,** its firewall
+may be blocking them. To see whether it is the cause, open **System Settings ›
+Network › Firewall**, turn it off, and try again from the other computer. Then
+turn it back on if you use it: on the Mac HOPS was tested on, turning it off
+and on again let the other computers in. Apart from that, HOPS was tested with
+the firewall off, as macOS comes.
+
+**A sleeping Mac can't show HOPS.** On an iMac, Mac mini or Mac Studio, open
+**System Settings › Energy Saver** and turn on **Prevent automatic sleeping
+when the display is off**. On a MacBook, it is in **System Settings ›
+Battery › Options**, and works while the MacBook is plugged in and open.
 
 ---
 
@@ -763,7 +843,19 @@ that opened HOPS on its own port found nothing there until HOPS was ready).
   again with the same `--data` folder. As a Windows service: in PowerShell
   opened as administrator, run `C:\hops\nssm.exe stop HOPS`, copy the new
   `hops-windows-amd64.exe` over the old one in `C:\hops`, then run
-  `C:\hops\nssm.exe start HOPS`.
+  `C:\hops\nssm.exe start HOPS`. As a Mac service: in Terminal, run these
+  one at a time (on an Intel Mac, with `hops-darwin-amd64` at the end of the
+  first), and go on only if the download worked:
+
+  ```bash
+  curl -fL -o /usr/local/hops/hops.new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-arm64
+  chmod +x /usr/local/hops/hops.new
+  mv /usr/local/hops/hops.new /usr/local/hops/hops
+  sudo launchctl kickstart -k system/lan.hops
+  ```
+
+  Don't download straight over the old program: macOS can then refuse to
+  start the new one.
 - **Docker:** `docker compose pull && docker compose up -d`. (If you pinned
   a version tag, change it first.)
 
@@ -1104,6 +1196,16 @@ sudo userdel hops
 On Windows with NSSM, first open PowerShell as administrator and run
 `C:\hops\nssm.exe stop HOPS`, then `C:\hops\nssm.exe remove HOPS confirm`. If you
 added the firewall rule, run `Remove-NetFirewallRule -DisplayName "HOPS"`.
+As a Mac service, run these in Terminal instead:
+
+```bash
+sudo launchctl bootout system/lan.hops
+sudo rm /Library/LaunchDaemons/lan.hops.plist
+sudo rm -rf /usr/local/hops
+```
+
+The last line deletes your data as well as the program: to keep the data, copy
+`/usr/local/hops/data` somewhere else first.
 
 ---
 
@@ -1193,8 +1295,9 @@ you started it:
 - **Windows (NSSM):** the file you named with `AppStdout` (for example
   `C:\hops\logs\hops.log`). Without it, Windows keeps no copy: set it as in
   [Windows (NSSM)](#windows-nssm) step 4, then restart the service.
-- **macOS, or run by hand:** the terminal window HOPS runs in (or the
-  file your launchd job's `StandardOutPath` names).
+- **macOS (launchd):** `/usr/local/hops/hops.log`, as in
+  [macOS (launchd)](#macos-launchd).
+- **Run by hand:** the terminal window HOPS runs in.
 
 When you report a problem, include the lines from around the time it
 happened.

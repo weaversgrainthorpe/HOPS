@@ -266,6 +266,9 @@ mkdir -p data
 ./hops-linux-amd64 --data ./data
 ```
 
+On a Mac, use the `darwin` file for it (see [Platforms](#platforms)); to have
+HOPS start with the Mac, see [macOS (launchd)](DEPLOY.md#macos-launchd).
+
 **Windows** (PowerShell). The same single file; to run it as a service, see
 [Windows (NSSM)](DEPLOY.md#windows-nssm).
 
@@ -305,7 +308,8 @@ Backups** (see [Backup & restore](DEPLOY.md#backup--restore)).
   Pi OS.
 - Linux (x86-64) and Windows are tested on real machines.
 - **Raspberry Pi:** runs on 64-bit Raspberry Pi, Zero 2 W and up.
-- **macOS:** not yet tried. If you try it, please
+- **macOS:** tested on an Intel Mac with macOS 14. The Apple Silicon build
+  is not yet tried. If you try it, please
   [tell us how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
 ### Upgrading from 3.0 or 3.1
