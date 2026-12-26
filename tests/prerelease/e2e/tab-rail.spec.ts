@@ -482,3 +482,18 @@ test.describe('one-row tab bar', () => {
     await expect(handle(2)).toBeFocused();
   });
 });
+
+test('a phone turned upright: the open tab is still in view', async ({ page, context }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const path = await seed(page, context, 8);
+  await page.goto(path);
+  await tab(page, 5).click();
+  await expect(tab(page, 5)).toHaveAttribute('aria-selected', 'true');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(async () => {
+    const strip = (await rail(page).boundingBox())!;
+    const open = (await tab(page, 5).boundingBox())!;
+    expect(open.x).toBeGreaterThanOrEqual(strip.x - 1);
+    expect(open.x + open.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
+  }).toPass({ timeout: 5000 });
+});

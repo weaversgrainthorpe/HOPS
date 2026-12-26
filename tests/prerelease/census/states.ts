@@ -595,13 +595,13 @@ export const STATES: CensusState[] = [
     id: 'dash-recently-used', kind: 'dashboard', title: 'Census dashboard with Recently used', path: '/census', ready: '[data-recent-row]',
     setup: async (p) => {
       await onCensus(p);
-      await p.evaluate(() => {
+      await p.evaluate((dash) => {
         const now = Date.now();
         localStorage.setItem('hops_recent_on', 'on');
-        localStorage.setItem('hops_recent_tiles', JSON.stringify({ v: 1, d: { 'census-dash': [
+        localStorage.setItem('hops_recent_tiles', JSON.stringify({ v: 1, d: { [dash]: [
           { id: 'census-charlie', count: 5, last: now }, { id: 'census-bravo', count: 3, last: now - 60_000 }, { id: 'census-alpha', count: 1, last: now - 120_000 }
         ] } }));
-      });
+      }, seeded('dashboard').id as string);
       await p.reload();
       await expect(p.locator('[data-recent-row]')).toBeVisible({ timeout: 10_000 });
     }
@@ -610,10 +610,10 @@ export const STATES: CensusState[] = [
     id: 'menu-recently-used', kind: 'menu', title: 'Recently used options menu', path: '/census',
     setup: async (p) => {
       await onCensus(p);
-      await p.evaluate(() => {
+      await p.evaluate((dash) => {
         localStorage.setItem('hops_recent_on', 'on');
-        localStorage.setItem('hops_recent_tiles', JSON.stringify({ v: 1, d: { 'census-dash': [{ id: 'census-alpha', count: 2, last: Date.now() }] } }));
-      });
+        localStorage.setItem('hops_recent_tiles', JSON.stringify({ v: 1, d: { [dash]: [{ id: 'census-alpha', count: 2, last: Date.now() }] } }));
+      }, seeded('dashboard').id as string);
       await p.reload();
       await p.getByRole('button', { name: 'Recently used options' }).click();
       await expect(p.getByRole('menu')).toBeVisible();
@@ -656,10 +656,11 @@ export const STATES: CensusState[] = [
       await expect(p.locator('.parked-banner')).toBeVisible();
       // If the server still holds this page's lease (only the browser thinks it was signed out), give it
       // back so the next state can edit the Census dashboard. Already given back is fine too.
-      const token = leases.get('census-dash');
+      const dash = seeded('dashboard').id as string;
+      const token = leases.get(dash);
       if (token) {
         const c = (await p.context().cookies()).find((x) => x.name === 'hops_csrf')?.value ?? '';
-        const r = await p.request.delete('/api/dashboards/census-dash/edit-lease', { headers: { 'X-CSRF-Token': c, 'Content-Type': 'application/json' }, data: JSON.stringify({ token }) });
+        const r = await p.request.delete(`/api/dashboards/${dash}/edit-lease`, { headers: { 'X-CSRF-Token': c, 'Content-Type': 'application/json' }, data: JSON.stringify({ token }) });
         if (!r.ok()) throw new Error(`couldn't give back the Census edit lease: HTTP ${r.status()} ${await r.text()}`);
       }
     }
