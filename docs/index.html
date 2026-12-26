@@ -287,11 +287,11 @@
     <section id="new">
       <div class="container">
         <h2>New in 3.2</h2>
-        <p class="section-lede">3.2 runs scripts from a tile, lets you act on many tiles at once, and makes every list, dialog and icon and background picker work the same way. It upgrades any 3.0 or 3.1 install in place.</p>
+        <p class="section-lede">3.2 runs scripts from a tile, lets you act on many tiles at once, and keeps every icon and background inside HOPS. It upgrades any 2.x, 3.0 or 3.1 install in place.</p>
         <div class="why-grid">
           <div class="why-card">
             <h3>Run scripts from a tile</h3>
-            <p>Click an SSH script tile to restart a service or check a disk on one of your computers, and watch what it prints. Add the computer in Settings with one line; HOPS holds no SSH keys or passwords. A new script tile can be run only by someone signed in, unless you let visitors run it.</p>
+            <p>Click an SSH script tile to restart a service or check a disk on one of your computers (Linux, Windows or Mac), and watch what it prints. Adding a computer takes one command; HOPS holds no SSH keys or passwords. A new script tile can be run only by someone signed in, unless you let visitors run it.</p>
           </div>
           <div class="why-card">
             <h3>Tick many at once</h3>
@@ -310,8 +310,8 @@
             <p>Each tile can have its own wait time, answers that count as up, and text the page must contain. A failed check says why in plain words.</p>
           </div>
           <div class="why-card">
-            <h3>One way to choose an icon or a background</h3>
-            <p>One icon editor and one search, with Cancel and Save. Add icons and backgrounds by their web address, keep them in your own categories (each can have its own icon), and see everywhere each one is used before you delete it.</p>
+            <h3>Every picture inside HOPS</h3>
+            <p>About 16,940 built-in icons and about 90 backgrounds, all of them working with no internet. Add your own by upload or web address and HOPS keeps a copy, in your own categories, and shows everywhere each one is used before you delete it.</p>
           </div>
           <div class="why-card">
             <h3>Discovery knows more</h3>
@@ -342,8 +342,12 @@
             <p>2 browsers never overwrite each other's work. Take over editing ends an edit left open somewhere else.</p>
           </div>
           <div class="why-card">
-            <h3>Settings you'll use</h3>
-            <p>Choose how dates and times look and whether things animate, for everyone. Change the port and where HOPS listens, checked before they're saved, and restart HOPS from Settings. A setting changed in another tab shows up when you come back.</p>
+            <h3>Backups that look after themselves</h3>
+            <p>Each one is checked as it is made and takes about a sixth of the room. Pin the ones you want to keep for good, and choose how many others HOPS keeps.</p>
+          </div>
+          <div class="why-card">
+            <h3>Safer by default</h3>
+            <p>HOPS has been through a full security review. People who aren't signed in are sent less, backups never hold a sign-in, and HOPS opens only by names it knows: a new name asks for your password once.</p>
           </div>
           <div class="why-card">
             <h3>Imports say what they left out</h3>
@@ -481,8 +485,8 @@
             <div class="shot-caption"><b>Tile dialog</b><span>Every option in one place, nothing hidden in config files</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/icon-picker.png" alt="The HOPS icon picker: about 15,440 built-in icons, about 4,800 of them offline, plus your own" loading="lazy" />
-            <div class="shot-caption"><b>Icon picker</b><span>About 15,440 built-in icons (about 4,800 work offline), or your own</span></div>
+            <img src="screenshots/icon-picker.png" alt="The HOPS icon picker: about 16,940 built-in icons, all inside HOPS, plus your own" loading="lazy" />
+            <div class="shot-caption"><b>Icon picker</b><span>About 16,940 built-in icons, all of them working with no internet, or your own</span></div>
           </div>
           <div class="shot">
             <img src="screenshots/mobile.png" alt="A HOPS homelab dashboard on a phone screen" loading="lazy" />
@@ -507,7 +511,7 @@
     <section id="install">
       <div class="container">
         <h2>Install</h2>
-        <p class="section-lede">Pick one. Then open <code>http://&lt;your-server&gt;:8080</code> and sign in with <code>admin</code> / <code>admin</code>; HOPS makes you choose a new password straight away. The <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md"><b>Installation &amp; Deployment Guide</b></a> walks through each option; then <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md"><b>Zero to Dashboard Hero</b></a> builds your first dashboard in about 15 minutes.</p>
+        <p class="section-lede">Pick one. Then open <code>http://&lt;your-server&gt;:8080</code> and sign in with the password <code>admin</code>; HOPS makes you choose a new password straight away. The <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md"><b>Installation &amp; Deployment Guide</b></a> walks through each option; then <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md"><b>Zero to Dashboard Hero</b></a> builds your first dashboard in about 15 minutes.</p>
         <div class="install-grid">
           <div class="install-card">
             <h3>One-line installer</h3>
@@ -556,7 +560,7 @@ mkdir data
           <li><b>64-bit only.</b> 32-bit systems aren't supported, and the installer refuses them. The original Pi Zero can't run a 64-bit OS.</li>
           <li><b>Raspberry Pi:</b> runs on 64-bit Raspberry Pi, Zero 2 W and up.</li>
           <li><b>Tested on real machines:</b> Linux (x86-64), Windows and an Intel Mac. <b>Not yet tried:</b> the build for Macs with an Apple chip. If you try it, please <a href="https://github.com/weaversgrainthorpe/HOPS/issues">tell us how it went</a>.</li>
-          <li><b>Upgrading from HOPS 2?</b> Start v3 with your existing data. It backs up your v2 database, then converts it. You don't need to export and import.</li>
+          <li><b>Upgrading?</b> Install the new version over your old one with the same data. HOPS backs up your database, then moves your dashboards over; you don't need to export and import. If you open HOPS by a name (a reverse proxy's, say), it asks for your password once, to add that name. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#upgrading">How to upgrade</a>.</li>
         </ul>
         <p style="margin-top: 2rem; color: var(--text-muted);">For services, reverse proxies, HTTPS, backups and rolling back, see the <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md"><b>Deployment guide</b></a>.</p>
       </div>

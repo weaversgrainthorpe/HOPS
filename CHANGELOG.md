@@ -47,20 +47,27 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Status checks say why** a tile is down, a tile can have its own rules,
   and **Check all links now** finds dead links straight away. [More](USER_GUIDE.md#status-checks)
 - **Backups:** one number to set, pins for the ones you want to keep,
-  about a sixth of the room, and each one checked. [More](USER_GUIDE.md#backups)
+  about a sixth of the room, and each one checked. Restoring now works on
+  Windows, and HOPS stays on the port it is on. [More](USER_GUIDE.md#backups)
 - **Exports carry their pictures,** and an import says what to look at
   first. [More](USER_GUIDE.md#import-and-export)
 - **Only one browser edits a dashboard at a time;** another can take over
   without losing your changes. [More](USER_GUIDE.md#while-a-dashboard-is-being-edited)
 - **Phones show your dashboards** at your tiles' sizes. [More](USER_GUIDE.md#phones-tablets-and-touch)
-- **The same look and words everywhere,** and a smaller download (62 MB,
-  not 91 MB).
+- **The same look and words everywhere.**
+- **Signing in asks only for the password.** HOPS has one admin, so there is
+  no user name to type, whatever your admin was called before.
+- **The saved copy says when it was taken,** for example *This is a saved
+  copy from 14:05, and may be out of date*, when HOPS can't be reached.
+- **HOPS as a service on Windows and Mac:** the steps are tried word for word
+  on real machines. [More](DEPLOY.md#windows-nssm)
 - **Security fixes** from a full security review: a size limit on every
   request, less shown to people not signed in, a HOPS helper that is harder
   to tamper with, and Go 1.27.5. Upgrading is recommended.
 - **Fixes,** among them: imports from Homer, Dashy and Heimdall bring more
-  across and list what they leave out, and an edit left open in another
-  browser can't save over a restore.
+  across and list what they leave out, an edit left open in another browser
+  can't save over a restore, and a dialog no longer closes, losing what you
+  typed, when you let go of the mouse outside it.
 
 ### What's gone
 
@@ -81,6 +88,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **An icon's own colour,** which 3.1 showed only in its icon picker:
   tiles look the same. [More](USER_GUIDE.md#upgrading-from-30-or-31)
 - **Scans guessing names under your home domain:** use Sites from a file.
+- **Scans of internet addresses:** Discovery scans only your own network. To
+  check sites on the internet, use Sites from a file.
 - **Detectors matching only a site's icon:** a detector of yours that did
   is skipped until you add another rule.
 - **The picker's *Recently used*** (use **Search**), **the Dashboard order
@@ -95,12 +104,20 @@ The [User Guide](USER_GUIDE.md) explains each one.
 
 ### Upgrading
 
+- **HOPS now opens only by names it knows.** Its IP address, `localhost` and
+  the name of the computer it runs on work as before. If you open it by
+  another name (a reverse proxy's, one from your router, or in Docker the name
+  of the computer Docker runs on), you see a page titled **HOPS didn't open**:
+  type your HOPS password there and click **Add *name* and open HOPS**, once.
+  [More](DEPLOY.md#upgrading)
 - **Automatic.** Install 3.2 over 2.x, 3.0 or 3.1 with the same data folder
   and start it. Your dashboards look as they did.
 - **A pinned backup comes first,** *Before the upgrade to 3.2.0* on
-  Settings › Backups. To go back, restore it into your old version, as the
+  Settings › Backups. It is your way back, but it doesn't hold the icons and
+  backgrounds you added. If you might go back, stop HOPS and copy its whole
+  data folder before you upgrade. The
   [Installation & Deployment Guide](DEPLOY.md#rolling-back-from-32-to-310)
-  shows. Changes made in 3.2 aren't carried back.
+  has the steps. Changes made in 3.2 aren't carried back.
 - **Everyone is signed out once.**
 - **One report lists everything the upgrade did,** at the top of the
   Settings pages, with what to look at first and where to click; most lines
@@ -185,11 +202,6 @@ for a reason:
 - **See what you typed in a password box.** Every password box has an eye
   that shows or hides what you typed, in every browser. It goes back to dots
   when you submit.
-- **Signing in asks only for the password.** HOPS has one admin, so the
-  **Sign in** window, and the page HOPS shows when it can't start, ask only
-  for the admin password: there is no user name to type, whatever your admin
-  was called before. Your browser can still save and fill the password.
-  `reset-password` prints just the temporary password.
 - **Find out whether this browser can open HOPS when it's unreachable.**
   About now shows **Offline copy**: whether this browser holds a copy of HOPS
   for when the server can't be reached, and if not, why not. If the copy
@@ -296,8 +308,6 @@ for a reason:
   updates the copy. With no copy, it keeps waiting as before.
 - **When the saved copy can't be updated, you're told why,** with **Retry**,
   instead of a general notice.
-- **The saved copy says when it was taken,** for example *This is a saved
-  copy from 14:05, and may be out of date*, so you can tell how old it is.
 - **The status tick in the header now agrees with the offline banner,**
   instead of staying green for up to 30 seconds after HOPS went down.
 - **A sign-in page from a proxy in front of HOPS can no longer be kept as the

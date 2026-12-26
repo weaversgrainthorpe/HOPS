@@ -12,19 +12,27 @@ const SRC = path.join(OUTDIR, 'demo.webm');
 const MP4 = path.join(DEST, 'demo.mp4');
 const GIF = path.join(DEST, 'demo.gif');
 
-if (!fs.existsSync(SRC)) {
-  console.error(`No demo.webm in ${OUTDIR}. Run record.mjs first.`);
+// Where the clip starts (record.mjs writes it), in seconds.
+const START = path.join(OUTDIR, 'start.txt');
+
+if (!fs.existsSync(SRC) || !fs.existsSync(START)) {
+  console.error(`No demo.webm and start.txt in ${OUTDIR}. Run record.mjs first.`);
   process.exit(1);
 }
 
+const from = ['-ss', fs.readFileSync(START, 'utf8').trim()];
+
+// A touch faster than recorded, so the whole walk fits in 45 s.
+const SPEED = 'setpts=PTS/1.15';
+
 console.log('▸ converting to MP4 (1280x720, h.264, no audio)');
 execFileSync(ffmpegPath, [
-  '-y', '-i', SRC,
+  '-y', ...from, '-i', SRC,
   '-c:v', 'libx264',
   '-preset', 'slow',
   '-crf', '23',
   '-pix_fmt', 'yuv420p',
-  '-vf', 'scale=1280:720:flags=lanczos',
+  '-vf', `${SPEED},scale=1280:720:flags=lanczos`,
   '-an',
   MP4,
 ], { stdio: ['ignore', 'inherit', 'inherit'] });
@@ -34,13 +42,13 @@ console.log('▸ converting to GIF (720px wide, 8fps, palette-optimized, under a
 // Two-pass: extract palette, then encode using it. Yields much better quality.
 const palette = path.join(OUTDIR, 'palette.png');
 execFileSync(ffmpegPath, [
-  '-y', '-i', SRC,
-  '-vf', 'fps=8,scale=720:-1:flags=lanczos,palettegen=max_colors=96:stats_mode=diff',
+  '-y', ...from, '-i', SRC,
+  '-vf', `${SPEED},fps=8,scale=720:-1:flags=lanczos,palettegen=max_colors=64:stats_mode=diff`,
   palette,
 ], { stdio: ['ignore', 'inherit', 'inherit'] });
 execFileSync(ffmpegPath, [
-  '-y', '-i', SRC, '-i', palette,
-  '-lavfi', 'fps=8,scale=720:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
+  '-y', ...from, '-i', SRC, '-i', palette,
+  '-lavfi', `${SPEED},fps=8,scale=720:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`,
   GIF,
 ], { stdio: ['ignore', 'inherit', 'inherit'] });
 fs.unlinkSync(palette);

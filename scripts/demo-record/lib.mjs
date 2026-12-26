@@ -22,11 +22,32 @@ export async function signIn(base, args = []) {
     await page.fill('input#confirm-password', DEMO);
     await page.click('button:has-text("Set Password")');
     await page.waitForURL(/\/settings\/dashboards$/, { timeout: 15_000 });
+    // On a computer set to UTC, a new HOPS asks whether that is right: answer it, so it isn't in the pictures.
+    const utc = page.getByText('HOPS is using UTC for dates and times');
+    await beat(1500);
+    if (await utc.count()) {
+      await page.getByRole('button', { name: 'Dismiss' }).first().click();
+      await utc.waitFor({ state: 'detached' });
+    }
   }
   await page.waitForTimeout(800);
   const state = await page.context().storageState();
   await browser.close();
   return state;
+}
+
+/**
+ * HOPS opens only by the names it knows. Open it by an example name, as an owner would: type the password
+ * on its "HOPS didn't open" page and add the name. Call signIn first: it sets the password.
+ */
+export async function addName(base, name, args = []) {
+  const browser = await chromium.launch({ headless: true, args });
+  const page = await browser.newPage();
+  await page.goto(base + '/');
+  await page.getByLabel('Password').fill(DEMO);
+  await page.getByRole('button', { name: `Add ${name} and open HOPS` }).click();
+  await page.locator('[data-node-id]').first().waitFor({ timeout: 15_000 });
+  await browser.close();
 }
 
 async function signInWith(page, dlg, password, must = false) {
@@ -54,6 +75,9 @@ export async function noOutsideLookups(context) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ host, reached: false }) });
   });
 }
+
+/** Playwright hides scroll bars, which leaves a bare strip where HOPS keeps room for one: show them, as people see them. */
+export const SHOW_SCROLLBARS = ['--hide-scrollbars'];
 
 export const beat = (ms) => new Promise((r) => setTimeout(r, ms));
 
