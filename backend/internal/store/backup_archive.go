@@ -42,15 +42,14 @@ import (
 // (oldPictureNamesTable).
 
 const (
-	archiveFormat      = "hops-backup-archive"
-	archiveFormatNow   = 2 // pictures/<sha256>.<ext>
-	archiveFormatOld   = 1 // icons/<file>, backgrounds/<file> (HOPS 3.0 and 3.1)
-	archiveDBName      = "hops.db"
-	archiveManifest    = "manifest.json"
-	archivePictures    = "pictures/"
-	maxArchiveEntries  = 20000
-	maxManifestBytes   = 4 << 20
-	maxListedInAnswers = 200
+	archiveFormat     = "hops-backup-archive"
+	archiveFormatNow  = 2 // pictures/<sha256>.<ext>
+	archiveFormatOld  = 1 // icons/<file>, backgrounds/<file> (HOPS 3.0 and 3.1)
+	archiveDBName     = "hops.db"
+	archiveManifest   = "manifest.json"
+	archivePictures   = "pictures/"
+	maxArchiveEntries = 20000
+	maxManifestBytes  = 4 << 20
 	// oldPictureNamesTable is written into an OLD-form backup's own database copy when it is added from a
 	// format-1 archive: which picture (by fingerprint, now in HOPS's pictures folder) each old address named.
 	// It travels inside the copy: a download of that backup (format 2) carries it, and adding the download back

@@ -17,7 +17,6 @@ const (
 	packVersion = 1
 	packHeader  = 84
 	packEntry   = 12
-	aliasBlock  = 0xFFFF
 	flagHidden  = 1
 	flagAlias   = 2
 	// cacheBlocks bounds the unpacked blocks kept across every set (each at most about 32 KB).

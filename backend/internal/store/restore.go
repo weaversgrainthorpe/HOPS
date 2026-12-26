@@ -49,7 +49,6 @@ const (
 	// only when the disk is the cause: 3.6b review S12). The API leads it with "Couldn't restore the backup: ".
 	restoreStageLead   = "HOPS couldn't get the backup ready to restore"
 	restoreStageFailed = restoreStageLead + ". Try again; if it keeps happening, restart HOPS from Settings › Global settings"
-	restoreNotUsable   = "this backup can't be restored"
 	// restoreUnchecked: SQLite's check of the unpacked backup couldn't run (never "damaged": 3.6b review S11).
 	restoreUnchecked = "HOPS couldn't check the backup before restoring it. Try again; if it keeps happening, restart " +
 		"HOPS from Settings › Global settings"

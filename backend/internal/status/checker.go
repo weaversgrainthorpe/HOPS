@@ -88,14 +88,6 @@ type Entry struct {
 	FrameOrigin string `json:"-"`
 }
 
-// StatusResult holds the result of a status check
-type StatusResult struct {
-	EntryID      string `json:"entryId"`
-	Status       string `json:"status"`
-	ResponseTime int64  `json:"responseTime,omitempty"`
-	LastChecked  string `json:"lastChecked"`
-}
-
 // Checker handles HTTP status checks for entries, on the tables (store): which
 // tiles, and the interval and wait in effect for each, come from
 // store.CheckedTiles; results go to tile_status (store.WriteResults). A tile is

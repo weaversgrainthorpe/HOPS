@@ -28,17 +28,17 @@ func fetchOutsidePicture(ctx context.Context, address string, w io.Writer, looku
 	switch {
 	case errors.Is(err, discovery.ErrSentOnBlocked):
 		// The address was fine; it sent HOPS on to an address HOPS never connects to (Task 5.A4c).
-		return &store.FetchFailed{Reason: "refused-redirect", Detail: err.Error()}
+		return &store.FetchFailed{Reason: whyRefusedRedirect, Detail: err.Error()}
 	case errors.Is(err, netguard.ErrBlocked):
-		return &store.FetchFailed{Reason: "refused", Detail: err.Error()}
+		return &store.FetchFailed{Reason: whyRefused, Detail: err.Error()}
 	case errors.Is(err, discovery.ErrLookupAddress):
-		return &store.FetchFailed{Reason: "not-picture", Detail: err.Error()}
+		return &store.FetchFailed{Reason: whyNotPicture, Detail: err.Error()}
 	case err != nil:
 		return err
 	case status == 404 || status == 410:
-		return &store.FetchFailed{Reason: "missing", Detail: fmt.Sprintf("the site answered %d", status)}
+		return &store.FetchFailed{Reason: whyMissing, Detail: fmt.Sprintf("the site answered %d", status)}
 	case status < 200 || status > 299:
-		return &store.FetchFailed{Reason: "site-error", Detail: fmt.Sprintf("the site answered %d", status)}
+		return &store.FetchFailed{Reason: whySiteError, Detail: fmt.Sprintf("the site answered %d", status)}
 	}
 	return nil
 }

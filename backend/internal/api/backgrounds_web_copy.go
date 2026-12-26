@@ -47,7 +47,6 @@ const (
 	whyTooBig     = "too-big"     // bigger than the upload limit
 	whyUnreached  = "unreached"   // no network, a refused connection, no route
 	whyTimeout    = "timeout"     // the time allowed ran out
-	whySave       = "save"        // HOPS couldn't save its copy
 	whyRefused    = "refused"     // an address HOPS never connects to (store: refused before any fetch)
 	// whyRefusedRedirect: an address that sent HOPS on to one HOPS never connects to (the one-time copy: outside_fetch).
 	whyRefusedRedirect = "refused-redirect"

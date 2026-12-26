@@ -81,11 +81,8 @@ const (
 	noticeIndex   = "index"
 )
 
-// One wording for each reason a picture can't be kept, in the lists and in the dashboards alike (tenet 12).
-const (
-	notAddressWords = "isn't a picture address HOPS can use"
-	emptyFileWords  = "was an empty file"
-)
+// emptyFileWords is why an empty picture file isn't kept, in the lists and in the dashboards alike (tenet 12).
+const emptyFileWords = "was an empty file"
 
 // The reasons of this file's changes.
 const (
