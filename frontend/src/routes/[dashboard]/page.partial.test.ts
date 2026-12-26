@@ -83,6 +83,9 @@ describe('dashboard page with partial loading', () => {
     const { container } = render(Page);
     await tick();
     expect(container.querySelector('[data-node-id="n-a"]')).not.toBeNull();
+    // The dashboard is the page's one main landmark, so a screen reader can jump past the top bar.
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getByRole('main').contains(container.querySelector('[data-node-id="n-a"]'))).toBe(true);
 
     goTo('b');
     await tick();
@@ -114,6 +117,7 @@ describe('dashboard page with partial loading', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("Couldn't load Beta");
     expect(alert).toHaveTextContent('HOPS hit an error');
+    expect(screen.getByRole('main').contains(alert)).toBe(true);
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await vi.waitFor(() => expect(container.querySelector('[data-node-id="n-b"]')).not.toBeNull());
     expect(api.getConfigFor).toHaveBeenLastCalledWith('b');
@@ -130,6 +134,7 @@ describe('dashboard page with partial loading', () => {
     render(Page);
     await tick();
     expect(screen.getByText('Dashboard not found')).toBeInTheDocument();
+    expect(screen.getByRole('main').contains(screen.getByText('Dashboard not found'))).toBe(true);
     expect(api.getDashboard).not.toHaveBeenCalled();
   });
 

@@ -260,7 +260,7 @@
     </aside>
   {/if}
 
-  <div class="settings-main">
+  <main class="settings-main">
     <div class="settings-content">
       {#if !showShell}
         <h1 class="page-title">Settings</h1>
@@ -324,7 +324,7 @@
 
       {/if}
     </div>
-  </div>
+  </main>
 </div>
 
 {/if}

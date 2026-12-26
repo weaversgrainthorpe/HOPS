@@ -80,6 +80,7 @@ describe('an address with no dashboard for someone not signed in', () => {
     config.set(doc([dash('kitchen', 1), dash('home', 0)], true));
     render(Page);
     expect(screen.getByText(NOT_HERE)).toBeTruthy();
+    expect(screen.getByRole('main').contains(screen.getByText(NOT_HERE))).toBe(true);
     expect(screen.queryByText('Dashboard not found')).toBeNull();
     expect(screen.queryByText(/doesn't exist/)).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'See the dashboards you can open' }));

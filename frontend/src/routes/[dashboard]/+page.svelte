@@ -113,38 +113,38 @@
 {#if $configLoading}
   <DashboardSkeleton />
 {:else if $configError}
-  <div class="load-failed-page">
+  <main class="load-failed-page">
     <DashboardLoadFailed
       what="this dashboard"
       reason={$configError}
       onretry={() => loadConfig({ dashboard: $page.params.dashboard ?? '' })}
     />
-  </div>
+  </main>
 {:else if leaving}
   <DashboardSkeleton />
 {:else if shown?.partial === true}
   {#if typeof fetchFailed === 'object'}
     <!-- Index and dashboard again: the failure may be that the dashboard has gone since the index. -->
-    <div class="load-failed-page">
+    <main class="load-failed-page">
       <DashboardLoadFailed
         what={shown.name}
         reason={fetchFailed.error}
         onretry={() => loadConfig({ background: true, dashboard: $page.params.dashboard ?? '' })}
       />
-    </div>
+    </main>
   {:else}
     <DashboardSkeleton />
   {/if}
 {:else if shown}
   <Dashboard dashboard={shown} />
 {:else if viewer || hiddenHere}
-  <ViewerNotice text="There's no dashboard at this address, or it's for the admin only." seeHref={firstHref} />
+  <main><ViewerNotice text="There's no dashboard at this address, or it's for the admin only." seeHref={firstHref} /></main>
 {:else}
-  <div class="not-found">
+  <main class="not-found">
     <h1>Dashboard not found</h1>
     <p>The dashboard "/{$page.params.dashboard}" doesn't exist.</p>
     <a class="btn btn-primary" href="/">Go home</a>
-  </div>
+  </main>
 {/if}
 
 <style>

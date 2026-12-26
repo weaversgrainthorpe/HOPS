@@ -73,7 +73,7 @@ describe('/ (the home page)', () => {
 		config.set(doc([]));
 		configLoading.set(false);
 		render(Page);
-		expect(screen.getByRole('heading', { name: 'No dashboards yet' })).toBeTruthy();
+		expect(screen.getByRole('main').contains(screen.getByRole('heading', { name: 'No dashboards yet' }))).toBe(true);
 		expect(gotoMock).not.toHaveBeenCalled();
 		await fireEvent.click(screen.getByRole('button', { name: /Open settings/ }));
 		expect(gotoMock).toHaveBeenCalledWith('/settings');
@@ -234,5 +234,13 @@ describe('/ (the home page)', () => {
 			'https://github.com/weaversgrainthorpe/HOPS/issues'
 		);
 		backendStatus.reset();
+	});
+
+	it('a failed upgrade: one main on the page (the notice\'s own), never one inside another', () => {
+		migrationFailure.set('could not migrate');
+		configLoading.set(false);
+		const { container } = render(Page);
+		expect(container.querySelectorAll('main')).toHaveLength(1);
+		expect(container.querySelector('main main')).toBeNull();
 	});
 });

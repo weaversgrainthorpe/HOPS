@@ -88,12 +88,10 @@
     padding: 0 calc(var(--thumb) / 2);
     max-width: 22rem;
   }
-  /* Disabled (a folder's one size while its items are each at their own size): visibly waiting. */
+  /* Disabled (a folder's one size while its items are each at their own size): the track waits, dimmed; the
+     sizes under it stay readable. */
   input:disabled {
     cursor: not-allowed;
-    opacity: var(--disabled-opacity);
-  }
-  .size-slider:has(input:disabled) .stops {
     opacity: var(--disabled-opacity);
   }
   input:focus-visible {

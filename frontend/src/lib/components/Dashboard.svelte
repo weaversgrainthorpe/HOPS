@@ -784,7 +784,7 @@
 
 <svelte:window bind:innerHeight={viewportH} onscroll={onScrollStuck} />
 
-<div class="dashboard">
+<main class="dashboard">
   <BackgroundLayer
     background={dashboardBackground}
     scope="viewport"
@@ -974,7 +974,7 @@
       {/if}
     </div>
   {/if}
-</div>
+</main>
 
 {#if editing && showAddTabModal}
   <TabEditModal

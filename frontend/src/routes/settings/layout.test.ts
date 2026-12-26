@@ -371,6 +371,9 @@ describe('settings shell, signed in', () => {
 		renderShell();
 		const notice = screen.getByRole('alert');
 		expect(within(notice).getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
+		// The page's one main landmark holds the notice; the notice never brings a second one.
+		expect(document.querySelectorAll('main')).toHaveLength(1);
+		expect(screen.getByRole('main').contains(notice)).toBe(true);
 		expect(within(notice).getByRole('link', { name: 'Settings › Backups' }).getAttribute('href')).toBe('/settings/backups');
 		expect(within(notice).getByText('The upgrade stopped and changed nothing, so HOPS keeps your data as it was. Please report the problem.')).toBeTruthy();
 		expect(within(notice).queryByText(/2\.2\.1/)).toBeNull();

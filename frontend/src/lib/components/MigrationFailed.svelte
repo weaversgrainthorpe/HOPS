@@ -27,6 +27,9 @@
   /** An answer with no words of its own: says only that, before the request for a report (with HOPS's log). */
   const NO_WORDS = "HOPS didn't send this page what went wrong.";
 
+  /** The page's main landmark, except on Settings, whose page is one already. */
+  const root = $derived(onSettingsPage ? 'div' : 'main');
+
   let signingIn = $state(false);
   // A dialog open when the window turns narrow closes (as ViewerNotice's does).
   $effect(() => {
@@ -37,13 +40,13 @@
 {#if !seesMessage}
   <!-- Anyone not signed in as the admin: only that HOPS isn't available, and a Sign in (the look of
        ViewerNotice: the sentence and the button). Settings has its own sign-in on the page. -->
-  <main class="migration-failed unavailable" data-testid="hops-unavailable">
+  <svelte:element this={root} class="migration-failed unavailable" data-testid="hops-unavailable">
     <Icon icon="mdi:cloud-off-outline" width="40" />
     <h1>HOPS isn't available right now.</h1>
     {#if !onSettingsPage && !$phoneScreen}
       <Button variant="primary" onclick={() => (signingIn = true)}>Sign in</Button>
     {/if}
-  </main>
+  </svelte:element>
   {#if signingIn && !$phoneScreen}
     <LoginDialog
       intro="Sign in as the admin to see why HOPS isn't available."
@@ -56,7 +59,7 @@
      refused, and HOPS changed nothing (the server's only kind: 'upgrade'; everyone else gets 'unavailable', above).
      The upgrade's own words say what happened, whether the safety backup holds a copy, and what to do; the
      technical words are in HOPS's log, never on the page (owner, 2026-12-08). -->
-<main class="migration-failed status-banner boxed tone-error" role="alert">
+<svelte:element this={root} class="migration-failed status-banner boxed tone-error" role="alert">
   <Icon icon="mdi:database-alert-outline" width="48" />
   <h1>HOPS couldn't update your saved dashboards to this version</h1>
   <!-- What it does to the admin's things, once (wording round W9): the upgrade's own words below say what failed, that
@@ -82,7 +85,7 @@
       Your backups are listed in <a class="settings-link" href="/settings/backups">Settings › Backups</a>.
     {/if}
   </p>
-</main>
+</svelte:element>
 {/if}
 
 <style>

@@ -35,7 +35,8 @@
   });
 </script>
 
-<div class="home">
+<!-- The page's main landmark; while the upgrade failed, MigrationFailed brings its own. -->
+<svelte:element this={$migrationFailure ? 'div' : 'main'} class="home">
   {#if $migrationFailure}
     <MigrationFailed />
   {:else if $configLoading}
@@ -80,7 +81,7 @@
       {/if}
     </div>
   {/if}
-</div>
+</svelte:element>
 
 <style>
   .home {
