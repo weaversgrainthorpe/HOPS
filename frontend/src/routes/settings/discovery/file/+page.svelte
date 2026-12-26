@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RemovableChip from '$lib/components/shared/RemovableChip.svelte';
   // Settings › Discovery › Sites from a file (Task 126, owner-approved design; Task 142: only this file).
   // Pattern (tenet 12): the lede, then "What you can use" (ImportModal's Supported formats box), then ONE
   // input area copied from New scan's form (.form, .field, .actions: Upload a file or paste the text, one
@@ -9,8 +10,9 @@
   // found), or whose check HOPS couldn't show, says why here, in UploadResults (as Settings › Icons); one HOPS
   // refused (a scan or check running) says so in the page's alert. HOPS keeps no list of addresses between
   // checks: to check again, give it the file again.
-  import { onMount, tick } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { afterNavigate, goto } from '$app/navigation';
+  import { pageUnsaved } from '$lib/stores/editSession';
   import Button from '$lib/components/shared/Button.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import Icon from '@iconify/svelte';
@@ -60,6 +62,15 @@
     }
     fileLimit = await uploadLimitOf('fileSites');
   });
+
+  // A pasted list, or a file chosen, that HOPS hasn't been given yet joins the leave guard, as the other pages' edits do
+  // (tenet 12): leaving asks Discard / Stay. There is nothing to save, so no Save.
+  const unsaved = $derived(!sending && (chosen !== null || pasted.trim() !== ''));
+  $effect(() => {
+    pageUnsaved.set(unsaved);
+  });
+  onDestroy(() => pageUnsaved.set(false));
+  afterNavigate(() => pageUnsaved.set(unsaved));
 
   async function send(text: File | string) {
     actionError = '';
@@ -195,12 +206,9 @@
           uploading={sending} onfiles={(f) => void onFileChosen(f)} testid="file-sites-input" />
         {#if chosen}
           <!-- The chosen file: New scan's chip, with its × to remove it. -->
-          <span class="chip" data-testid="chosen-file">
+          <RemovableChip testid="chosen-file" removeLabel="Remove {chosen.name}" onremove={() => { chosen = null; preview = ''; }}>
             <span class="chip-name">{chosen.name}</span> <span class="chip-size">({sizeText(chosen.size)})</span>
-            <button type="button" class="chip-remove" onclick={() => { chosen = null; preview = ''; }} title="Remove" aria-label="Remove {chosen.name}">
-              <Icon icon="mdi:close" width="14" />
-            </button>
-          </span>
+          </RemovableChip>
         {/if}
         <label for="file-sites-text">or paste the text here:</label>
       </div>
@@ -270,32 +278,6 @@
   .form { display: flex; flex-direction: column; gap: 1.2rem; margin-bottom: 1.5rem; }
   .field { display: flex; flex-direction: column; gap: 0.4rem; }
   .choose-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-  /* The chosen file: New scan's target chip. */
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 0.2rem 0.55rem 0.2rem 0.7rem;
-    font-size: var(--font-small);
-  }
-  .chip-size { color: var(--text-secondary); }
-  .chip-remove {
-    background: transparent;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    border-radius: 50%;
-    padding: 0.05rem;
-  }
-  .chip-remove:hover {
-    background: color-mix(in srgb, var(--color-error) 15%, transparent);
-    color: var(--color-error);
-  }
   .field textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-mono); }
   .actions { display: flex; gap: 0.6rem; justify-content: flex-end; }
 </style>

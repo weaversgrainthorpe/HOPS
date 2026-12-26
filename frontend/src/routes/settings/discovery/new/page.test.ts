@@ -30,6 +30,8 @@ import * as api from '$lib/utils/api';
 import { goto } from '$app/navigation';
 import { DOMAIN_HELP } from '$lib/settings/domainLinks';
 import Page from './+page.svelte';
+import { get } from 'svelte/store';
+import { pageUnsaved } from '$lib/stores/editSession';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 const remembered = (value: string) => ({
@@ -420,5 +422,33 @@ describe('New discovery scan: what is wrong with the addresses is said as they a
     await fireEvent.click(screen.getByRole('button', { name: 'Remove 203.0.113.0/24' }));
     expect(screen.queryByTestId('targets-problem')).toBeNull();
     expect([start.disabled, start.textContent?.trim()]).toEqual([false, 'Start scan (254 addresses)']);
+  });
+});
+
+// Tenet 5 and 12: typed addresses are not lost without a question; what HOPS filled in itself isn't a change.
+describe('New discovery scan: leaving with something typed', () => {
+  const draftBox = () => document.getElementById('target-input') as HTMLInputElement;
+  it("HOPS's own suggestion and the last domain are not unsaved; a typed address or a removed one is", async () => {
+    m.listSettings.mockResolvedValue(remembered('example.com'));
+    render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('192.0.2.0/24'));
+    await waitFor(() => expect(box()).toHaveValue('example.com'));
+    expect(get(pageUnsaved)).toBe(false);
+    await fireEvent.input(draftBox(), { target: { value: '192.0.2.9' } });
+    expect(get(pageUnsaved)).toBe(true);
+    await fireEvent.input(draftBox(), { target: { value: '' } });
+    expect(get(pageUnsaved)).toBe(false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove 192.0.2.0/24' }));
+    expect(get(pageUnsaved)).toBe(true);
+  });
+  it('a scan that starts goes to its page without asking', async () => {
+    render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('192.0.2.0/24'));
+    await fireEvent.input(draftBox(), { target: { value: '192.0.2.9' } });
+    let atGoto: boolean | undefined;
+    vi.mocked(goto).mockImplementationOnce(async () => { atGoto = get(pageUnsaved); });
+    await fireEvent.click(start());
+    await waitFor(() => expect(goto).toHaveBeenCalled());
+    expect(atGoto).toBe(false);
   });
 });

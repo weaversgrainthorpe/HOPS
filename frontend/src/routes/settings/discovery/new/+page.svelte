@@ -1,10 +1,12 @@
 <script lang="ts">
+  import RemovableChip from '$lib/components/shared/RemovableChip.svelte';
   import { formatCount } from '$lib/utils/formatCount';
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { errorReason, withLead } from '$lib/utils/errors';
-  import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { onDestroy, onMount } from 'svelte';
+  import { afterNavigate, goto } from '$app/navigation';
+  import { pageUnsaved } from '$lib/stores/editSession';
   import { page } from '$app/state';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -33,6 +35,9 @@
   let submitting = $state(false);
   let formError = $state('');
 
+  /** What HOPS filled in itself: not something typed here (the leave guard, below). */
+  const seed = $state<{ targets: string[]; domain: string }>({ targets: [], domain: '' });
+
   onMount(async () => {
     await waitForAuthChecked();
     if (!$isAuthenticated) {
@@ -56,13 +61,14 @@
           return parsed.exclude ? `!${parsed.body}` : parsed.body;
         })
         .filter((s) => s.length > 0);
+      seed.targets = targets;
     }
     if (intensityParam === 'passive' || intensityParam === 'light' || intensityParam === 'full') {
       intensity = intensityParam;
     }
     if (targetsParam) {
       // Edit & re-scan: the scan's own domain, carried like its other options (none stays none).
-      if (yourDomainParam) domain = normaliseDomain(yourDomainParam);
+      if (yourDomainParam) domain = seed.domain = normaliseDomain(yourDomainParam);
     } else {
       void loadRememberedDomain(); // alongside the address suggestion, not before it
     }
@@ -82,7 +88,7 @@
       ownNetworks = r.ownNetworks;
       ownAsked = true;
       if (!seeded) {
-        if (suggested) targets = [suggested];
+        if (suggested) targets = seed.targets = [suggested];
         // Empty `suggested`: no home network found on this computer, or its addresses couldn't be read.
         // The box stays empty and the server's words say why, under it (Task 161), never a made-up range.
         else cidrProblem = r.cidrProblem || NO_GUESS;
@@ -114,6 +120,7 @@
       }
       // Never over what was typed while it loaded.
       if (!domain) domain = d.value;
+      seed.domain = d.value;
     } catch (e) {
       if (e instanceof Error && e.message === 'SESSION_EXPIRED') return;
       domainMemoryError = withLead("HOPS couldn't read the domain your last scan used", errorReason(e)) + ' Type it if you want one.';
@@ -199,6 +206,15 @@
       addDraft();
     }
   }
+
+  // Addresses or a domain typed here join the leave guard, as the other pages' edits do (tenet 12): leaving asks
+  // Discard / Stay. What HOPS filled in itself (its suggestion, the last domain, an earlier scan's options) doesn't count.
+  const typed = $derived(!submitting && (draft.trim() !== '' || targets.join() !== seed.targets.join() || domain !== seed.domain));
+  $effect(() => {
+    pageUnsaved.set(typed);
+  });
+  onDestroy(() => pageUnsaved.set(false));
+  afterNavigate(() => pageUnsaved.set(typed));
 
   async function submit(e: Event) {
     e.preventDefault();
@@ -294,21 +310,13 @@
         {#each targets as t (t)}
           {@const isExclude = t.startsWith('!') || /^not\s/i.test(t)}
           {@const body = parseTarget(t).body}
-          <span class="chip" class:chip-exclude={isExclude} title={isExclude ? 'Excluded from the scan' : 'Included in the scan'}>
+          <RemovableChip exclude={isExclude} title={isExclude ? 'Excluded from the scan' : 'Included in the scan'}
+            removeLabel="Remove {t}" onremove={() => removeTarget(t)}>
             {#if isExclude}
               <span class="chip-marker" aria-label="exclude">NOT</span>
             {/if}
             <code>{body}</code>
-            <button
-              type="button"
-              class="chip-remove"
-              onclick={() => removeTarget(t)}
-              title="Remove"
-              aria-label="Remove {t}"
-            >
-              <Icon icon="mdi:close" width="14" />
-            </button>
-          </span>
+          </RemovableChip>
         {/each}
         {#if targets.length === 0}
           <span class="chips-empty">Nothing to scan yet — add addresses below.</span>
@@ -465,10 +473,6 @@
     font-size: var(--font-small);
     font-style: italic;
   }
-  .chip-exclude {
-    background: color-mix(in srgb, var(--color-error) 12%, transparent) !important;
-    border-color: color-mix(in srgb, var(--color-error) 35%, transparent) !important;
-  }
   .chip-marker {
     font-size: var(--font-tiny);
     font-weight: 700;
@@ -477,36 +481,6 @@
     color: var(--color-error-text);
     padding: 0.05rem 0.4rem;
     border-radius: 0.2rem;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 0.2rem 0.55rem 0.2rem 0.7rem;
-    font-size: var(--font-small);
-  }
-  .chip code {
-    background: transparent;
-    font-family: var(--font-mono);
-    font-size: var(--font-small);
-    padding: 0;
-  }
-  .chip-remove {
-    background: transparent;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    border-radius: 50%;
-    padding: 0.05rem;
-  }
-  .chip-remove:hover {
-    background: color-mix(in srgb, var(--color-error) 15%, transparent);
-    color: var(--color-error);
   }
   .add-row {
     display: flex;

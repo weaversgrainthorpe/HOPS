@@ -17,6 +17,9 @@ import type { FileCheckAnswer, LatestScan } from '$lib/utils/api';
 import type { FileFacts } from '$lib/generated/wire';
 import { goto } from '$app/navigation';
 import Page from './+page.svelte';
+import { get } from 'svelte/store';
+import { guardNavigation, pageUnsaved } from '$lib/stores/editSession';
+import { closeConfirmModal, confirmModalState } from '$lib/stores/confirmModal';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;
@@ -322,5 +325,35 @@ describe('Sites from a file', () => {
     await waitFor(() => expect(screen.getByTestId('file-input-area')).toBeTruthy());
     const text = pageText().toLowerCase();
     for (const w of ['fingerprint', 'box', 'block', 'item']) expect(text).not.toMatch(new RegExp(`\\b${w}`));
+  });
+});
+
+// Tenet 5 and 12: what was typed or chosen here is not lost without a question, as on the other pages.
+describe('Sites from a file: leaving with something not checked yet', () => {
+  it('a pasted list is unsaved until it is cleared or its check starts; leaving asks', async () => {
+    render(Page);
+    const box = await screen.findByLabelText('or paste the text here:');
+    expect(get(pageUnsaved)).toBe(false);
+    await fireEvent.input(box, { target: { value: 'http://nas.example.lan' } });
+    expect(get(pageUnsaved)).toBe(true);
+    const cancel = vi.fn();
+    expect(guardNavigation({ willUnload: false, type: 'link', to: { url: new URL('http://localhost/settings/logs') }, cancel }, async () => {})).toBe(true);
+    expect(cancel).toHaveBeenCalled();
+    expect(get(confirmModalState).options?.title).toBe('Unsaved changes');
+    closeConfirmModal(false);
+    await fireEvent.input(box, { target: { value: ' ' } });
+    expect(get(pageUnsaved)).toBe(false);
+  });
+  it('a check that starts goes to its results without asking; one that fails keeps the text, unsaved', async () => {
+    m.uploadFileCheck.mockRejectedValueOnce(new Error('HOPS is busy.'));
+    await paste('http://nas.example.lan');
+    await screen.findByRole('alert');
+    expect(get(pageUnsaved)).toBe(true);
+    let atGoto: boolean | undefined;
+    gotoMock.mockImplementationOnce(async () => { atGoto = get(pageUnsaved); });
+    m.uploadFileCheck.mockResolvedValueOnce(upload());
+    await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
+    await waitFor(() => expect(gotoMock).toHaveBeenCalled());
+    expect(atGoto).toBe(false);
   });
 });
