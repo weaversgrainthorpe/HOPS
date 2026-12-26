@@ -89,7 +89,7 @@
   {#if forced}
     <div class="alert-warning forced-notice" role="alert">
       <Icon icon="mdi:alert-outline" width="20" />
-      <span>You're using the default password. Please set a new password to continue.</span>
+      <span>The password you signed in with was only for getting in. Choose your own to continue.</span>
     </div>
   {/if}
   <form id="change-password-form" onsubmit={handleSubmit} novalidate>
