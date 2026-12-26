@@ -26,6 +26,7 @@ where you are:
 | Ready to try it | [2. Install it](#2-install-it), a few minutes |
 | Looking at a new HOPS, wondering what now | [3. Fill your first dashboard](#3-fill-your-first-dashboard), about 15 minutes |
 | Happy with it, and want it to stay that way | [4. Keep it running](#4-keep-it-running) |
+| Thinking of running scripts from tiles | [Running scripts from a tile](#running-scripts-from-a-tile) |
 | Using an older version | [Already using HOPS?](#already-using-hops) |
 | Stuck | [If something goes wrong](#if-something-goes-wrong) |
 
@@ -398,9 +399,58 @@ From here, go where you like:
 
 - **Do more with your dashboards:** the [Guided tour](USER_GUIDE.md#guided-tour),
   in short parts.
+- **Run scripts on your computers from a tile:**
+  [how it works, and why](#running-scripts-from-a-tile).
 - **Open HOPS from outside your home, or by a name:** HTTPS and
   [reverse proxies](DEPLOY.md#reverse-proxy) in the Deployment Guide.
 - **See the full list:** [Everything HOPS can do](#everything-hops-can-do).
+
+## Running scripts from a tile
+
+A tile can run a script on another of your computers: restart Plex, update
+containers, check a disk. Here is how that works, and why it was built this
+way.
+
+**How it works**
+
+1. You install a small program, the **HOPS helper**, on each computer that
+   should run scripts. HOPS gives you the one command to paste.
+2. That computer gets a folder called **HOPS actions**. You put your scripts in
+   it.
+3. You make a tile that names one of those scripts. Click it, and HOPS asks the
+   helper to run it and shows you what it prints.
+
+**Why not just let HOPS log in with SSH?** Then HOPS would have to keep the
+keys or passwords to all your computers, and one break-in to HOPS would open
+every one of them. So instead:
+
+- **HOPS holds no SSH keys or passwords,** and can't log in anywhere.
+- **It can only run scripts in that folder.** You choose the folder on the
+  computer itself, never from HOPS, and HOPS can't add or change a script.
+- **Nothing on the computer listens on your network.** The helper connects out
+  to HOPS, never the other way round.
+- **Scripts run as your account, not as administrator.** The one exception is a
+  Linux computer without `sudo`: there they run as `root`, and only if you say
+  so when you install the helper.
+- **Only people signed in to HOPS can run a script tile,** unless you choose to
+  let everyone.
+
+> **HOPS doesn't check your scripts.** It doesn't read them, test them or judge
+> whether they are safe: it runs them and shows what they print. What a script
+> does is down to whoever wrote it. Read any script you didn't write, and try
+> each one by hand before you give it a tile.
+
+**What to keep in mind**
+
+- Anyone who can sign in to your HOPS can run the scripts in that folder, so put
+  only scripts there that you are happy for a tile to run.
+- Over plain `http://`, what the helper and HOPS send each other isn't
+  encrypted. Keep them on a network you trust, or
+  [use HTTPS](DEPLOY.md#https).
+
+**Next:** [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) in the User Guide
+takes you through your first one. The full reasoning is in
+[SECURITY.md](SECURITY.md#the-hops-helpers-security-model).
 
 <a name="upgrading"></a>
 
@@ -411,7 +461,7 @@ From here, go where you like:
 - **Run scripts from a tile.** Click a tile to run a script on another of
   your computers (Linux, Windows or Mac) and watch what it prints. Adding a
   computer takes one command, and HOPS holds no SSH keys or passwords.
-  [More](USER_GUIDE.md#ssh-script-tiles)
+  [How it works, and why](#running-scripts-from-a-tile)
 - **Tick many at once.** Tick tiles, folders or tabs, then delete, move,
   copy or resize them all in one step, with one **Undo**.
 - **Folders open where they sit** and keep the size you gave them. What
