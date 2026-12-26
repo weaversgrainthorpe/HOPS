@@ -19,6 +19,26 @@ describe('Edit…: the Category list', () => {
 			expect(groups.filter((l) => /^Your /.test(l))).toEqual([]);
 		});
 	}
+	// Task 6.5: most of the icon sets' icons are in no category of yours; the list showed an empty box for them.
+	it('a built-in icon in no category says "No category", and saving its name alone leaves it so', async () => {
+		const save = vi.fn().mockResolvedValue(undefined);
+		const r = render(EditPictureDialog, {
+			id: 'pic', noun: 'icon', name: '0', category: '', firstIds: ['uploads'],
+			categories: [{ id: 'uploads', name: 'Uploads' }, { id: 'c1', name: 'Servers' }], preview, facts: '', save, onclose: vi.fn()
+		});
+		const list = r.getByLabelText('Category') as HTMLSelectElement;
+		expect(list.selectedOptions[0]?.textContent).toBe('No category');
+		await fireEvent.input(r.getByLabelText('Name'), { target: { value: 'Zero' } });
+		await fireEvent.click(r.getByRole('button', { name: 'Save' }));
+		expect(save).toHaveBeenCalledWith({ name: 'Zero' });
+	});
+	it('one that has a category is never offered "No category"', () => {
+		const r = render(EditPictureDialog, {
+			id: 'pic', noun: 'icon', name: 'Plex', category: 'c1', firstIds: ['uploads'],
+			categories: [{ id: 'uploads', name: 'Uploads' }, { id: 'c1', name: 'Servers' }], preview, facts: '', save: vi.fn(), onclose: vi.fn()
+		});
+		expect([...(r.getByLabelText('Category') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Uploads', 'Servers']);
+	});
 });
 
 // Task 5.A8b, U4 (owner 2026-12-22: "replace picture"): one of yours has Replace picture; the file goes only with Save.

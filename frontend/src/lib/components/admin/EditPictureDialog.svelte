@@ -167,7 +167,8 @@
     </label>
     <div class="field">
       <label for={categoryId}>Category</label>
-      <CategorySelect id={categoryId} {categories} {firstIds} bind:value={editCategory} />
+      <!-- A built-in icon can be in no category: the list says so, never an empty box. -->
+      <CategorySelect id={categoryId} {categories} {firstIds} allLabel={category === '' ? 'No category' : undefined} bind:value={editCategory} />
     </div>
     {#if manage}<ManageLink to={manage} />{/if}
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}
