@@ -253,7 +253,7 @@ a service.
 | Installed with | Data folder |
 |----------------|-------------|
 | Linux install script (`install.sh`), Proxmox container | `/var/lib/hops` |
-| Docker | `/app/data` inside the container, kept in the `hops-data` volume |
+| Docker | `/app/data` inside the container, kept in the `hops-data` volume (see [Data persistence](#data-persistence)) |
 | Binary download (Linux, Windows, macOS) | `data` next to the program, unless it was started with `--data` |
 
 Signed in, **About HOPS** (the ⓘ button) shows the data folder of the HOPS
@@ -328,14 +328,40 @@ Your database, backups, uploaded backgrounds and icons are in the `hops-data`
 volume, mounted at `/app/data`. It survives container restarts and image
 updates.
 
-To copy the volume to a file (stop HOPS first, so the database is not
-being written):
+Docker puts the name of the folder that holds `docker-compose.yml` in front
+of the volume's name: from a folder called `hops`, `docker volume ls` shows
+it as `hops_hops-data`. The commands below find it through the container, so
+you don't need its name.
+
+**To copy all of it to a file,** in the folder that holds
+`docker-compose.yml`, run these one at a time (HOPS is stopped first, so the
+database isn't being written):
 
 ```bash
 docker compose stop
-docker run --rm -v hops-data:/data -v "$(pwd)":/backup alpine tar czf /backup/hops-backup.tar.gz -C /data .
+docker run --rm --volumes-from hops -v "$(pwd)":/backup alpine tar czvf /backup/hops-backup.tar.gz -C /app/data .
 docker compose start
 ```
+
+The second one lists every file it copies: check that `./hops.db` is there.
+The file `hops-backup.tar.gz` is then in that folder. It holds your sign-in
+as well as your data, so keep it somewhere private.
+
+**To put that copy back,** put `hops-backup.tar.gz` in the same folder and
+run these one at a time. They replace everything HOPS has now:
+
+```bash
+docker compose stop
+docker run --rm --volumes-from hops -v "$(pwd)":/backup alpine sh -c "tar tzf /backup/hops-backup.tar.gz ./hops.db && find /app/data -mindepth 1 -delete && tar xzf /backup/hops-backup.tar.gz -C /app/data"
+docker compose start
+```
+
+The second one checks that the copy holds a HOPS database before it removes
+anything. If it says `not found in archive`, nothing was changed.
+
+(Up to 3.1.0 this guide gave a different command, with `-v hops-data:/data`.
+With the volume named as above, it made a file with nothing in it. If you
+have a copy made that way, make a new one.)
 
 ### Network Discovery on Docker — important
 
@@ -361,11 +387,22 @@ For full discovery from Docker, switch the container to **host networking**
 services:
   hops:
     image: ghcr.io/weaversgrainthorpe/hops:latest
+    container_name: hops
     network_mode: host
-    # remove the `ports:` block: host mode binds directly on the host
+    # no `ports:` block: host mode binds directly on the host
     volumes:
       - hops-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  hops-data:
 ```
+
+With host networking there is no port mapping: HOPS answers on port 8080 of
+the computer Docker runs on. To use another port, change it in **Settings ›
+Global settings › Server**, as on a computer without Docker. Port 8080 must
+be free the first time HOPS starts; if another program has it, HOPS stops,
+and `docker compose logs hops` says so.
 
 Host mode shares the host's network stack: multicast works, ARP works, IPs
 match. On Docker Desktop (macOS / Windows) `network_mode: host` works
@@ -903,7 +940,10 @@ That advice is wrong for this case: your data is fine.
 
 **If you copied the whole data folder before you upgraded,** stop HOPS, put
 that copy back in place of the data folder, put the 3.1.0 program back and
-start it. Everything is as it was, your password included.
+start it. Everything is as it was, your password included. With Docker, copy
+it and put it back as in [Data persistence](#data-persistence); before the
+last command, write `image: ghcr.io/weaversgrainthorpe/hops:3.1.0` in
+`docker-compose.yml`, and start HOPS with `docker compose up -d` instead.
 
 **If you didn't,** use the backup HOPS took before the upgrade. It brings back
 your dashboards and settings, but not the icons and backgrounds you added:
@@ -1189,8 +1229,8 @@ sudo userdel hops
 `pct destroy <ID> --purge`. This deletes the container and everything in it.
 
 **Docker:** `docker compose down` stops and removes the container. The
-`hops-data` volume is kept; `docker compose down -v` (or
-`docker volume rm hops-data`) deletes it too.
+`hops-data` volume, with your data, is kept; `docker compose down -v` deletes
+it too.
 
 **Binary download:** stop HOPS and delete the program and its data folder.
 On Windows with NSSM, first open PowerShell as administrator and run
