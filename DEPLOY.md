@@ -359,9 +359,9 @@ docker compose start
 The second one checks that the copy holds a HOPS database before it removes
 anything. If it says `not found in archive`, nothing was changed.
 
-(Up to 3.1.0 this guide gave a different command, with `-v hops-data:/data`.
-With the volume named as above, it made a file with nothing in it. If you
-have a copy made that way, make a new one.)
+(Until 26 December 2026 this guide gave a different command, with
+`-v hops-data:/data`. With the volume named as above, it made a file with
+nothing in it. If you have a copy made that way, make a new one.)
 
 ### Network Discovery on Docker — important
 
