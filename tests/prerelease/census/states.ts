@@ -179,7 +179,7 @@ async function smallFolderEditing(p: Page) {
     if (route.request().method() !== 'GET') return route.fallback();
     const resp = await route.fetch();
     const cfg = await resp.json();
-    for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.root?.children ?? []) {
+    for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.items ?? []) {
       if (n.id === 'census-small-folder') n.placement = { ...n.placement, w: 3, h: 8 };
     }
     return route.fulfill({ response: resp, json: cfg });
@@ -371,11 +371,13 @@ export const STATES: CensusState[] = [
         if (route.request().method() !== 'GET') return route.fallback();
         const resp = await route.fetch();
         const cfg = await resp.json();
-        const visit = (n: { id?: string; url?: string; content?: { children?: unknown[] }; children?: unknown[] }) => {
-          if (n.id === 's32-google') n.url = '';
-          for (const k of [...(n.content?.children ?? []), ...(n.children ?? [])]) visit(k as typeof n);
+        const visit = (items: { id?: string; link?: { url: string }; folder?: { items: unknown[] } }[]) => {
+          for (const n of items) {
+            if (n.id === 's32-google' && n.link) n.link.url = '';
+            visit((n.folder?.items ?? []) as typeof items);
+          }
         };
-        for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) if (t.root) visit(t.root);
+        for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) visit(t.items ?? []);
         return route.fulfill({ response: resp, json: cfg });
       });
       await p.reload();
@@ -672,8 +674,19 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'banner-offline', kind: 'banner', title: "Can't reach the HOPS server (the browser is offline)", path: '/sample-3-2', ready: "text=Can't reach the HOPS server",
-    setup: async (p) => { await onSample(p); await p.context().setOffline(true); await expect(p.getByText("Can't reach the HOPS server")).toBeVisible({ timeout: 15_000 }); }
+    id: 'banner-offline', kind: 'banner', title: "Can't reach the HOPS server (HOPS stops answering)", path: '/sample-3-2', ready: "text=Can't reach the HOPS server",
+    // HOPS's own probe decides, not the browser's guess (network.ts): its requests get no answer, and the browser's
+    // offline event asks for a probe now. Retry then makes the dot in the bar look again as well.
+    setup: async (p) => {
+      await onSample(p);
+      // Its pictures stay: a browser keeps them, and a routed request passes that copy by.
+      await p.route('**/api/**', (r) => (r.request().resourceType() === 'image' ? r.fallback() : r.abort()));
+      await p.evaluate(() => window.dispatchEvent(new Event('offline')));
+      const banner = p.getByRole('status').filter({ hasText: "Can't reach the HOPS server" });
+      await expect(banner).toBeVisible();
+      await banner.getByRole('button', { name: 'Retry' }).click();
+      await expect(p.getByRole('button', { name: "Can't reach HOPS" })).toBeVisible();
+    }
   },
   {
     id: 'banner-version', kind: 'banner', title: 'This page is an older copy of HOPS (version mismatch)', path: '/sample-3-2', ready: '.version-banner',
