@@ -357,8 +357,9 @@ them it isn't in the dashboard menu, `/` opens the first dashboard they can
 see, and its address shows *There's no dashboard at this address, or it's
 for the admin only.* with **See the dashboards you can open** (and **Sign
 in**, except on a phone). If every dashboard is Admin only, they see
-*There's nothing to show here. The dashboards here are for the admin only.*
-Signed in, these dashboards have a small *Admin only* mark in your dashboard
+*Every dashboard here is for the admin only. Click Sign in to open them.* (on a
+phone: *… To open them, sign in on a tablet or computer.*) Signed in, these
+dashboards have a small *Admin only* mark in your dashboard
 menu and in Settings › Dashboards. If you sign out while looking at one, HOPS
 opens the first dashboard visitors can see. A visitor's page that is already
 open loses the dashboard the next time it reads the dashboards again (for
@@ -496,7 +497,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Size when minimised** | The 5 sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose tiles are each at their own size. |
 | | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |
 | | **Contents size** | The 5 sizes. Used when everything inside is the same size. |
-| | **Show title bar** | Untick for a folder without a title bar. |
+| | **Title bar** | A tick box, **On** or **Off**. Untick it for a folder without a title bar. |
 | | **Status checks for tiles in this folder** | **On** or **Off**. Off stops every check inside. See [Status checks](#status-checks). |
 | **Background** | **Background…** | A background or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
 | **Move or copy** | **Move or copy to…** | See [Move or copy to…](#move-or-copy-to). |
@@ -918,7 +919,8 @@ a tile shows HOPS's plain icon, and a folder, tab or category has
 no icon. HOPS never tries again by itself. See
 [Pictures HOPS removed](#pictures-hops-removed). To use the picture again,
 copy it in with **From address**, then choose it.
-**Settings › Icons › Offline** shows the counts. The largest icon file you
+**All icons are inside HOPS**, on **Settings › Icons**, shows the counts. The
+largest icon file you
 can upload is said under the **Upload** button.
 
 **Settings › Icons** is one list: your own icons and every built-in icon,
@@ -2206,7 +2208,8 @@ row. Each choice shows the time now in that style: *18 Nov 2026, 14:02*
 2:02 PM* (a 12-hour clock). It applies to everyone who opens HOPS, signed in
 or not. A downloaded file's name always uses *2026-11-18*, so the files sort
 in date order; a name that also carries a time, such as a downloaded log's,
-gives it in UTC with a *Z* after it (*2026-11-18-140233Z*). A downloaded or
+gives it in the HOPS time zone, as on screen (*2026-11-18-140233*). A
+downloaded or
 copied log gives each line's full time in the HOPS time zone with its offset
 from UTC (*2026-11-18T14:02:33.123+00:00*), whichever style is chosen.
 
@@ -2579,9 +2582,7 @@ but stopped by a gate set to **Off**: the tile, where it lives (dashboard ›
 tab › folder), what blocks it (the outermost gate set to Off, with *+n more*
 if there are others) and the [row actions](#row-actions) (**Locate**,
 **Edit…**, **Open address**, **Delete**), with a link to open that dashboard.
-A tile whose setting is damaged (for example by a hand-edited import) is
-listed too, as *invalid setting on this tile*: it is never checked. Fix a
-tile by enabling the gate in its dashboard, tab or folder, or turn the
+Fix a tile by enabling the gate in its dashboard, tab or folder, or turn the
 tile's own check Off with **Edit…** (its row then goes). If **Check whether
 tiles are up** is Off, the page says only *Status checks are Off in
 Settings › Global settings, so nothing is checked.*, with a link to that
@@ -3501,8 +3502,10 @@ so. It isn't moved until you choose a category.
 
 Export and import move dashboards between HOPS installs, or bring them in
 from another dashboard app. They hold dashboards only. To save or move
-everything (settings, theme, icons library, password), use
+your settings and all your icons and backgrounds as well, use
 [Backups](#backups).
+Neither holds the theme, which each browser keeps for itself, or your
+password.
 
 ### Export
 
@@ -3630,7 +3633,7 @@ Good to know:
   address of its own, comes in at the address it opened at in HOPS 2: `/`
   followed by its id.
 - **What couldn't come across** is listed when the import finishes, so
-  nothing is lost silently. Each line starts *Not brought in:* and names
+  nothing is lost silently. Most lines start *Not brought in:* and name
   the tiles, folders or apps it is about. For example:
   - Font Awesome icons come across as the same icons: Font Awesome Free is
     built into HOPS, so they show with no internet. Old Font Awesome names
@@ -3736,10 +3739,9 @@ HOPS takes a backup:
 
 A save goes ahead even if its backup fails, and the warning says so. An
 upgrade, a restore and a factory reset **don't**: if their backup fails,
-nothing is changed. After a failed upgrade backup HOPS still starts, but
-converts nothing and doesn't copy in or remove pictures from other sites;
-its warning stays until a start makes the backup, and HOPS tries again each
-time it starts.
+nothing is changed. After a failed upgrade backup, HOPS doesn't open your
+dashboards until the cause is put right, and tries again each time it starts:
+see [HOPS isn't available right now](DEPLOY.md#hops-isnt-available-right-now).
 
 Each backup is checked as soon as it is made (that the file opens, passes
 SQLite's quick check, and has the tables HOPS needs). One that fails is not
@@ -3763,7 +3765,7 @@ a file** does. Then each backup has its own row: when it was made, what made
 it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
 *Before a restore*, *Before a factory reset*, *Before the upgrade to* and the
 release number; ones made by
-3.0 or 3.1 read *Before the upgrade to HOPS 3* or *Before the upgrade to 3.2*), and
+3.0 or 3.1 read *Before an upgrade*), and
 its size. On the right are **Download** (the down-arrow button), **Restore** (the circular-arrow button),
 **Delete** (the bin button) and the pin; each shows only its icon, and its name when you hold the
 pointer over it.
@@ -3817,10 +3819,8 @@ pointer over it.
   "HOPS is updating (3 minutes so far)."), and up to 5 minutes with no
   answer from HOPS. A
   browser that opens HOPS meanwhile sees **HOPS is updating**, which reloads
-  by itself until HOPS is ready. If
-  HOPS can't read the admin's name from today's data, the page says which
-  name to sign in with. A restore signs everyone out: once HOPS is back,
-  the page asks you to sign in (with the new password), then opens
+  by itself until HOPS is ready. A restore signs everyone out: once HOPS is
+  back, the page asks you to sign in (with the new password), then opens
   **Settings › Backups** again with the restored backups. If HOPS doesn't
   restart within a minute, the page says "HOPS didn't restart, so the restore
   is still waiting." and shows the waiting restore under **Restart HOPS**
@@ -3859,7 +3859,8 @@ pointer over it.
   carry over; and any damage the data had before the restore. Only this
   restore's report is shown: an upgrade's report the backup holds isn't. **Download** saves the same report as a
   text file, and HOPS also writes it to the `reports` folder of its data
-  folder (**About HOPS** shows where that is), named like `hops-restore-report-2026-12-08-101500.txt`; the notice
+  folder (**About HOPS** shows where that is), named like
+  `hops-restore-report-2026-12-08_10-15-00Z.txt`; the notice
   names the file, or says HOPS couldn't save it there (the report on screen is
   whole either way). Backups don't hold these report files. If HOPS couldn't
   read its list of backups from the data it had, the report says so, and the
@@ -4368,7 +4369,9 @@ can't use your browser to reach HOPS. It always opens by an IP address (like
 `http://192.168.1.10:8080`), whichever one it is: such a website can only use
 a name. It also always knows `localhost`, the name of the computer it runs on
 (with and without `.local`), and the name in **Address computers use for
-HOPS** on **Settings › HOPS helpers**. If you open HOPS by any other name,
+HOPS** on **Settings › HOPS helpers**. In Docker it doesn't know the name of
+the computer Docker runs on, so add that name too if you use it. If you open
+HOPS by any other name,
 such as a reverse proxy's name like `hops.example.lan`, add it in
 **Settings › Global settings › Sign-in & security › Other names for HOPS**:
 type the name alone, click **Add**, then **Save**. To add every name in a
@@ -4392,7 +4395,7 @@ choose a password of your own.
 
 **Settings › Logs** shows what HOPS has been doing, newest last. Choose how
 many **Lines** and the lowest **Level** to show, then **Refresh**, or tick
-**Auto-refresh (5 s)** (paused while the page is hidden). **Copy** and
+**Auto-refresh every 5 seconds** (paused while the page is hidden). **Copy** and
 **Download text** are for when you ask for help. For more detail, set
 **Settings › Global settings › Server › How much HOPS writes to its log**
 to *Everything* for a while, then back to *Normal*.
@@ -4783,6 +4786,13 @@ recommended.
 
 ## Upgrading from 3.0 or 3.1
 
+**First, if you open HOPS by a name** (a reverse proxy's, or one from your
+router or DNS server), read *Do you open HOPS by a name, not an address?* in
+the Installation & Deployment Guide's [Upgrading](DEPLOY.md#upgrading). From
+3.2, HOPS opens only by names it knows, so you may need to add that name once.
+An IP address, `localhost` and the name of the computer HOPS runs on work as
+before.
+
 **The upgrade is automatic.** Start HOPS 3.2 on your 3.0 or 3.1 data and it
 brings your dashboards to the finer grid on its first start. Your
 dashboards look as they did: every folder and tile is in the same place at
@@ -4800,7 +4810,8 @@ dashboards the upgrade added (see [The Sample](#the-sample)) and
 any picture it couldn't keep. **Download** saves the same report as a text
 file, and HOPS also writes it to the `reports` folder of its data folder
 (**About HOPS** shows where that is), with the same words and times as on
-screen, named like `hops-upgrade-report-2026-12-08-175302.txt`; the notice names the
+screen, named like `hops-upgrade-report-2026-12-08_17-53-02Z.txt` (the time in
+UTC, as in a backup's file name); the notice names the
 file, or says HOPS couldn't save it there (the report on screen is whole
 either way, and HOPS tries again when it next starts). Backups don't hold
 these report files. Each line starts with where (*Dashboard "Home", tab "Apps"*,
@@ -4888,23 +4899,24 @@ it, across restarts.
 
 Before it changes anything, HOPS takes a **protected backup**, pinned in
 **Settings › Backups** as *Before the upgrade to 3.2.0*. It is never deleted
-automatically. If that backup can't be made, HOPS converts nothing and says
-so on the page: your data is untouched and 3.1 opens it as before. If the
-conversion itself fails, nothing is changed either; the page names the
-reason, and HOPS 3.1 still opens your data as before. A restart doesn't pile
+automatically. If that backup can't be made, or the conversion itself fails,
+nothing is changed and HOPS 3.1 opens your data as before. HOPS then shows
+*HOPS isn't available right now*: sign in there to see why and what to do (see
+[HOPS isn't available right now](DEPLOY.md#hops-isnt-available-right-now)). A
+restart doesn't pile
 up more copies: when the newest such copy already holds the same
 dashboards and settings as your current data, HOPS reuses it. If that copy
 can't be read, HOPS takes a new one and notes it in the log.
 
 While the upgrade runs, a browser that opens HOPS sees **HOPS is updating**
 and how long it has been updating. The page reloads by itself and opens HOPS
-once it is ready. If the upgrade fails, the page that says why takes its
-place. Past 10 minutes, the page says that the HOPS log says what it is
+once it is ready. If the upgrade fails, *HOPS isn't available right now* takes
+its place. Past 10 minutes, the page says that the HOPS log says what it is
 doing. The page answers on the port saved in your settings; if it couldn't
 read that port, it answers on the port HOPS last used, and a notice at the
 top of the Settings pages says so once HOPS is up.
 
-To go back to 3.1.0, restore that copy into 3.1.0 (steps in [Rolling back
+To go back to 3.1.0, put that backup back by hand (steps in [Rolling back
 from 3.2 to 3.1.0](DEPLOY.md#rolling-back-from-32-to-310)). Changes made
 under 3.2 are not carried back. An export made by 3.2 can't be imported into
 3.1: 3.1 says *Could not detect the file format* and changes nothing. If you might go back, export
@@ -4918,27 +4930,28 @@ HOPS 3 converts your HOPS 2 dashboards **automatically** the first time it
 starts with your existing data folder. You don't need to export or import
 anything.
 
+**First, if you open HOPS by a name** (a reverse proxy's, or one from your
+router or DNS server), read *Do you open HOPS by a name, not an address?* in
+the Installation & Deployment Guide's [Upgrading](DEPLOY.md#upgrading): you may
+need to add that name once.
+
 1. Before it converts anything, HOPS takes a **protected backup** of the
    whole HOPS 2 database, pinned in **Settings › Backups** as *Before the
    upgrade to* that version. It is never deleted
    automatically, and it is your way back to HOPS 2.
-2. If that backup fails, HOPS **refuses to convert**. Your HOPS 2 data is
-   left exactly as it was, and HOPS shows *HOPS couldn't update your
-   saved dashboards to this version* with the reason. No copy was saved and nothing was
-   converted, so HOPS 2.2.1 opens the data as before. Fix the cause shown
-   (often disk space, or HOPS not being allowed to write to its backups
-   folder), then start HOPS 3 again.
-3. If the conversion itself fails, nothing is changed either. The same page
-   shows the reason and tells you to go back to HOPS 2.2.1 using that
-   backup (see [Rolling back from 3.x to
-   2.2.1](DEPLOY.md#rolling-back-from-3x-to-221)), and to report the
-   problem with the message shown.
-4. **Started HOPS 2 without `--data`?** HOPS 2 kept its data in `../data`
+2. If that backup fails, HOPS **refuses to convert**, and if the conversion
+   itself fails, nothing is changed either. Both ways your HOPS 2 data is left
+   exactly as it was, and HOPS 2.2.1 opens it as before. HOPS shows *HOPS isn't
+   available right now*: sign in there with your HOPS 2 password to see why and
+   what to do (see [HOPS isn't available right
+   now](DEPLOY.md#hops-isnt-available-right-now)).
+3. **Started HOPS 2 without `--data`?** HOPS 2 kept its data in `../data`
    (from the folder it was started in); HOPS 3 uses a `data` folder next to
    the program. If HOPS 3 finds no database in its own data folder but finds
-   HOPS 2's at `../data`, it does not start with a new, empty one. It shows a
-   *HOPS can't start safely* page giving the `--data` to start it with, and
-   creates nothing.
+   HOPS 2's at `../data`, it does not start with a new, empty one, and creates
+   nothing. A browser shows only *HOPS isn't available right now*; HOPS's log
+   names the `--data` to start it with (see [Logs](DEPLOY.md#logs) in the
+   Installation & Deployment Guide).
 
 How to upgrade depends on how you installed HOPS; see
 [Upgrading](DEPLOY.md#upgrading),
@@ -5077,30 +5090,11 @@ what it missed.
 Settings marked **Applies after restart** apply the next time HOPS starts:
 click **Restart HOPS** in **Settings › Global settings**.
 
-**"HOPS couldn't update your saved dashboards to this version".**
-See [Upgrading from HOPS 2](#upgrading-from-hops-2). Your data was not
-changed. What the page advises depends on why it failed:
-
-- **The conversion failed:** to keep using HOPS meanwhile, go back to HOPS
-  2.2.1 with the backup taken before the upgrade (see [Rolling back from 3.x to
-  2.2.1](DEPLOY.md#rolling-back-from-3x-to-221)), and report the problem
-  with the message shown.
-- **That backup failed:** no copy was saved and nothing was
-  converted. Your data is untouched and HOPS 2.2.1 opens it as before. Fix
-  the cause in the message, then start HOPS 3 again.
-- **The data is from a pre-release build of HOPS 3:** that data has no
-  update path; the message says what to do.
-- **Updating from 3.0 or 3.1 failed:** nothing was changed, and a copy
-  named *Before the upgrade to 3.2.0* is in **Settings › Backups**. HOPS 3.1 still
-  opens your data, so you can go back to it (see [Upgrading from 3.0 or
-  3.1](#upgrading-from-30-or-31)).
-- **The pre-3.2 copy couldn't be saved:** nothing was converted; fix the
-  cause in the message (often disk space), then start HOPS again.
-- **Your data can't be read:** restore a recent backup from **Settings ›
-  Backups**, or, if Settings won't open, use a `hops-backup-*.db` file from
-  the backups folder (see [Backup & restore](DEPLOY.md#backup--restore)).
-
-**Settings › Logs** has the details.
+**"HOPS isn't available right now", "HOPS can't start safely" or "HOPS couldn't
+update your saved dashboards to this version".**
+Your data is still there. Sign in on that page to see what happened and what
+to do. If it has no way to sign in, HOPS's log says why. [HOPS isn't available right
+now](DEPLOY.md#hops-isnt-available-right-now) explains each case.
 
 **I've lost the password.**
 Reset it from the computer that runs HOPS; see
@@ -5382,8 +5376,8 @@ restore and before a factory reset.
 2. Click **Create backup** to make one now.
 3. Click **Download** on it and keep the file somewhere other than the HOPS
    machine. It includes the icons and backgrounds you added that it uses.
-4. Click the pin on its right: the row then says **Pinned**, and a pinned
-   backup is kept until you delete it.
+4. Its row says **Pinned**: a backup you make is kept until you delete it. The
+   pin on the right of each row pins or unpins a backup.
 
 **Restore** puts a backup back, after taking a safety backup of what you
 have now. Unlike an export, a backup holds the whole app: dashboards,
