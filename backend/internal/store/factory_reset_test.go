@@ -1,8 +1,11 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -188,10 +191,32 @@ func TestFactoryResetOfADamagedDatabaseKeepsACopyAside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done.SafetyBackup != "" || done.DamagedCopy == "" || !strings.Contains(done.DamagedCopy, "damaged") {
-		t.Fatalf("safety backup %q, damaged copy %q", done.SafetyBackup, done.DamagedCopy)
+	if done.SafetyBackup != "" || done.DamagedCopy == "" || !strings.Contains(done.DamagedCopy, "damaged") || !done.DamagedCopyWhole {
+		t.Fatalf("safety backup %q, damaged copy %q, whole %v", done.SafetyBackup, done.DamagedCopy, done.DamagedCopyWhole)
 	}
 	wantRows(t, f.db, `SELECT name FROM dashboards ORDER BY position`, "Sample 3.2", "Admin tools 3.2")
+}
+
+// Task 6.3: a damaged database whose own list of tables can't be read is still copied, and the copy is known to have been
+// made without holding it still.
+func TestADamagedDatabaseThatCantBeHeldStillIsCopiedAndToldApart(t *testing.T) {
+	live := filepath.Join(t.TempDir(), liveDBName)
+	broken := []byte("SQLite format 3\x00 and then nothing SQLite can read")
+	if err := os.WriteFile(live, broken, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	name, held, err := keepDamagedCopy(context.Background(), db, live)
+	if err != nil || held {
+		t.Fatalf("copy %q, held %v, %v", name, held, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(filepath.Dir(live), name)); err != nil || !bytes.Equal(got, broken) {
+		t.Fatalf("the copy: %q, %v", got, err)
+	}
 }
 
 // A removed picture's record whose places were on the dashboards the reset deleted names them as they were then, as

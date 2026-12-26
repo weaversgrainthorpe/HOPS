@@ -114,6 +114,10 @@ const (
 	DamagedCopyKeysNotRenewed = "keys-not-renewed"
 )
 
+// ItemCopyMayNotBeWhole is the fact of the damaged-copy-kept notice's list when the damaged database couldn't be held
+// still while it was copied (keepDamagedCopy); the notice's own words say it.
+const ItemCopyMayNotBeWhole = "copy-may-not-be-whole"
+
 // DamagedCopyKeysStillWork is what the kept damaged copy's notice and the factory reset's answer say after "the copy"
 // when HOPS couldn't make new secret keys (one wording, tenet 12). What the keys allow: the helper-update key lets
 // anyone holding it make update commands this HOPS accepts (api/helper_install.go updateKeyValid), which download the
@@ -168,9 +172,13 @@ var noticeKinds = map[string]NoticeKind{
 			"restored data is in use"
 	}},
 	// Subject: whether HOPS made new secret keys after keeping the copy (DamagedCopyKeysRenewed), or couldn't (any
-	// other: the safe words, that the copy's keys still work).
+	// other: the safe words, that the copy's keys still work). Its list: ItemCopyMayNotBeWhole, or none.
 	"damaged-copy-kept": {About: AboutInstall, Words: func(n ShownNotice) string {
-		where := "It is on Settings › Backups: to keep it, click " + dbcheck.DownloadButton + " on its row; once you no longer " +
+		var where string
+		for _, it := range n.Items {
+			where += it.Words + ". "
+		}
+		where += "It is on Settings › Backups: to keep it, click " + dbcheck.DownloadButton + " on its row; once you no longer " +
 			"need it, click " + dbcheck.DeleteButton + " there"
 		if n.Subject == DamagedCopyKeysRenewed {
 			return "HOPS kept a copy of the damaged database" + inBrackets(n.When) + ". " + where + ". HOPS then made new secret " +
@@ -179,7 +187,11 @@ var noticeKinds = map[string]NoticeKind{
 		}
 		return "HOPS kept a copy of the damaged database" + inBrackets(n.When) + ", but couldn't make new secret keys after it, " +
 			"so the copy " + DamagedCopyKeysStillWork + ". " + where
-	}},
+	}, Items: map[string]func(NoticeItem) string{
+		ItemCopyMayNotBeWhole: func(NoticeItem) string {
+			return "The copy may not be whole, because the database couldn't be held still while it was copied"
+		},
+	}, Inline: true},
 	"damaged-before-restore": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "The database HOPS had before the restore was damaged" + inBrackets(foundByWords(n.Subject)) + ". The " +
 			"restore" + inBrackets(n.When) + " replaced it, so HOPS no longer uses it, and HOPS checks the restored database when it " +

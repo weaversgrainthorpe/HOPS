@@ -80,9 +80,6 @@ type Staged struct {
 	// kept aside instead (DamagedCopy).
 	SafetyBackup string
 	DamagedCopy  string
-	// DamagedCopyWhole: the copy was made while a read held the database still, so it is whole; false: the
-	// damage stopped that read, and the copy was made without it (said in its notice).
-	DamagedCopyWhole bool
 }
 
 // stagingFile is where a restore is got ready (StageRestore) before it is renamed to pending, the restore that waits.
@@ -235,11 +232,11 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	case errors.As(err, &damaged):
 		// A damaged database can't be backed up (tenet 9): it is copied aside as it is, so the data being
 		// replaced is never lost, and the restore goes on (owner 2026-11-28: "Restore anyway, say what was lost").
-		copyName, held, cerr := keepDamagedCopy(ctx, s.db, live)
+		copyName, _, cerr := keepDamagedCopy(ctx, s.db, live)
 		if cerr != nil {
 			return nil, &SafetyBackupFailed{Err: fmt.Errorf("%w; and keeping a copy of the damaged database failed: %v", err, cerr)}
 		}
-		out.DamagedCopy, out.DamagedCopyWhole = copyName, held
+		out.DamagedCopy = copyName
 	case err != nil:
 		return nil, &SafetyBackupFailed{Err: err}
 	default:
@@ -425,8 +422,9 @@ func stageFailed(step string, err error) *Failure {
 // hops.db.damaged-<UTC time> beside it, and answers that name. The files are copied while a read transaction is
 // held on db: while a reader holds its snapshot SQLite never resets
 // the log, so every page a checkpoint writes into the file meanwhile is still in the copied log, and the copy is
-// whole (held). If the damage stops even that read, the copy is made without it. It is never a backup HOPS
-// restores; Settings › Backups lists it (DamagedCopies).
+// whole (held). If the damage stops even that read, the copy is made without it: logged here, and said in the factory
+// reset's notice of the copy. After a restore only the log has it: the notices then come from what the next start can
+// read of this same database. It is never a backup HOPS restores; Settings › Backups lists it (DamagedCopies).
 func keepDamagedCopy(ctx context.Context, db *sql.DB, live string) (name string, held bool, err error) {
 	if conn, cerr := db.Conn(ctx); cerr == nil {
 		defer func() { _ = conn.Close() }() // only read

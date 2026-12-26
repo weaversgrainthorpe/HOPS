@@ -43,7 +43,8 @@ type FactoryResetDone struct {
 	// SafetyBackup is the before-factory-reset backup's file name; "" when the database was damaged and a copy of it
 	// was kept aside instead (DamagedCopy).
 	SafetyBackup string
-	// DamagedCopy is the damaged database's copy kept aside (DamagedCopyWhole: with every change in it).
+	// DamagedCopy is the damaged database's copy kept aside (DamagedCopyWhole: the database was
+	// held still while it was copied, so every change is in it; when not, the copy's notice says so).
 	DamagedCopy      string
 	DamagedCopyWhole bool
 	// Dashboards are the names of the dashboards put back.

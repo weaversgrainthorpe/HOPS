@@ -40,15 +40,23 @@ func (r *Router) handleResetTables(w http.ResponseWriter, req *http.Request) {
 		// Delete), which says whether the copy's keys still work, as the answer does (review B, M5). A notice that
 		// can't be raised is logged: the answer and the page's list still say the copy is there.
 		words, renewed := r.renewKeysAfterDamagedCopy()
-		keys := store.DamagedCopyKeysNotRenewed
-		if renewed {
-			keys = store.DamagedCopyKeysRenewed
-		}
-		if err := store.RaiseNotice(req.Context(), r.storeDB, store.NewNotice{Kind: "damaged-copy-kept", Subject: keys,
-			At: hopstime.NowMillis()}); err != nil {
+		if err := store.RaiseNotice(req.Context(), r.storeDB, damagedCopyNotice(done, renewed)); err != nil {
 			logRaw("factory reset: couldn't raise the notice of the kept damaged copy", err)
 		}
 		answer["resetWarning"] = words
 	}
 	writeJSON(w, answer)
+}
+
+// damagedCopyNotice is the lasting notice of the damaged database's copy a factory reset kept aside: whether HOPS made
+// new secret keys after it (keysRenewed), and that the copy may not be whole, when it may not.
+func damagedCopyNotice(done *store.FactoryResetDone, keysRenewed bool) store.NewNotice {
+	n := store.NewNotice{Kind: "damaged-copy-kept", Subject: store.DamagedCopyKeysNotRenewed, At: hopstime.NowMillis()}
+	if keysRenewed {
+		n.Subject = store.DamagedCopyKeysRenewed
+	}
+	if !done.DamagedCopyWhole {
+		n.Items = []store.NoticeItem{{Kind: store.ItemCopyMayNotBeWhole}}
+	}
+	return n
 }

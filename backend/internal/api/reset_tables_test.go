@@ -153,6 +153,28 @@ func TestResetTablesOverDamagedKeysNotRenewedIsSaidInTheNotice(t *testing.T) {
 	}
 }
 
+// Task 6.3: a copy made while the damaged database couldn't be held still may not be whole. The lasting notice says so,
+// still after a reload; a whole copy's notice doesn't.
+func TestAKeptDamagedCopyThatMayNotBeWholeIsSaidInItsNotice(t *testing.T) {
+	const said = "The copy may not be whole, because the database couldn't be held still while it was copied. It is on Settings › Backups"
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	for _, renewed := range []bool{true, false} {
+		if err := store.RaiseNotice(t.Context(), db, damagedCopyNotice(&store.FactoryResetDone{}, renewed)); err != nil {
+			t.Fatal(err)
+		}
+		if words := keptCopyNoticeAfterReload(t, c); !strings.Contains(words, said) {
+			t.Errorf("keys renewed %v: %q", renewed, words)
+		}
+		if _, err := db.Exec(`DELETE FROM notices`); err != nil {
+			t.Fatal(err)
+		}
+		if n := store.Shown(damagedCopyNotice(&store.FactoryResetDone{DamagedCopyWhole: true}, renewed)); strings.Contains(n.Words, "whole") {
+			t.Errorf("a whole copy, keys renewed %v: %q", renewed, n.Words)
+		}
+	}
+}
+
 // keptCopyNoticeAfterReload is the kept damaged copy's notice as the page shows it at its second load.
 func keptCopyNoticeAfterReload(t *testing.T, c *apiClient) string {
 	t.Helper()
