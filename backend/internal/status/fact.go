@@ -2,7 +2,6 @@ package status
 
 import (
 	"errors"
-	"net/url"
 	"strconv"
 	"time"
 
@@ -134,9 +133,9 @@ const (
 	adminTimeoutNext = adminServiceNext + ", or give it longer (edit the tile › Status check › Wait for an answer for)"
 	adminRefusedNext = adminServiceNext + ", and the port in the tile's address"
 	adminBehindNext  = "check that the service behind it is running"
-	adminReachNext   = "check that the computer at that address is switched on and connected"
+	adminReachNext   = plainerr.ReachNext
 	adminNameNext    = "edit the tile and check the name in its address"
-	adminLookupNext  = "check that the computer HOPS runs on can look up names"
+	adminLookupNext  = plainerr.LookupNext
 	adminBlockedNext = "Edit the tile and change its address, or turn its status check Off."
 )
 
@@ -177,11 +176,7 @@ func (f Fact) adminNext(tile store.CheckedTile) string {
 // wait in effect gives "no answer in N s", and its own up codes change what an answer's code means.
 func (f Fact) AdminWords(tile store.CheckedTile) string {
 	if f.SentTo != "" {
-		w := "the site sends visitors to " + SentToWords(f.SentTo) + ", which " + f.targetWords(tile)
-		if next := f.sentToNext(); next != "" {
-			return w + "; " + next
-		}
-		return w
+		return "the site " + plainerr.SentOnWords(f.SentTo, f.sentOnCause(), f.causeWords(tile))
 	}
 	w := f.causeWords(tile)
 	if f.Outcome == store.OutcomeBlocked {
@@ -193,58 +188,26 @@ func (f Fact) AdminWords(tile store.CheckedTile) string {
 	return w
 }
 
-// SentToWords is a redirect's target as the words name it, with its port (as Discovery › Diagnostics says it: "Sends
-// visitors to http://127.0.0.1:8999 (port 8999), which …"): the port the server wrote, else the scheme's own.
-func SentToWords(sentTo string) string {
-	u, err := url.Parse(sentTo)
-	if err != nil || u.Host == "" {
-		return sentTo
-	}
-	port := u.Port()
-	if port == "" {
-		port = "80"
-		if u.Scheme == "https" {
-			port = "443"
-		}
-	}
-	return sentTo + " (port " + port + ")"
-}
-
-// targetWords is how the place a redirect sent the check to didn't answer, after "which", as Discovery › Diagnostics
-// says it ("which didn't answer (…)"); for the outcomes sentToCause allows.
-func (f Fact) targetWords(tile store.CheckedTile) string {
+// sentOnCause is why the place a redirect sent the check to didn't answer, for the words Look up shares
+// (plainerr.SentOnWords); for the outcomes sentToCause allows.
+func (f Fact) sentOnCause() plainerr.SentOnCause {
 	switch f.Outcome {
 	case store.OutcomeTimeout:
-		return "didn't answer (" + f.causeWords(tile) + ")"
+		return plainerr.SentOnTimeout
 	case store.OutcomeRefused:
-		return "didn't answer (" + plainerr.NetNothingListening + ")"
+		return plainerr.SentOnRefused
 	case store.OutcomeReset:
-		return plainerr.NetCutOff
+		return plainerr.SentOnCutOff
 	case store.OutcomeUnreachable:
-		return "didn't answer (" + plainerr.NetCantReach + ")"
+		return plainerr.SentOnUnreachable
 	case store.OutcomeName:
-		return "has a name that couldn't be found"
+		return plainerr.SentOnNameNotFound
 	case store.OutcomeNameLookup:
-		return "has a name that couldn't be looked up"
+		return plainerr.SentOnNameNotLookedUp
 	case store.OutcomeReadFailed:
-		return "started to send the page, then the connection broke"
+		return plainerr.SentOnReadFailed
 	}
-	return "HOPS couldn't connect to. " + plainerr.LogsHaveReason
-}
-
-// sentToNext is what an admin could check when the place a redirect sent the check to didn't answer.
-func (f Fact) sentToNext() string {
-	switch f.Outcome {
-	case store.OutcomeUnreachable:
-		return adminReachNext
-	case store.OutcomeName:
-		return "check the address the site sends visitors to, in the site's own settings"
-	case store.OutcomeNameLookup:
-		return adminLookupNext
-	case store.OutcomeUnknown:
-		return ""
-	}
-	return "check that the service at that address is running"
+	return plainerr.SentOnUnknown
 }
 
 // shownViewerSentTo is a signed-out viewer's words when the place a redirect sent the check to didn't answer: true,

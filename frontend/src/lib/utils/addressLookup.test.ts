@@ -145,7 +145,7 @@ describe('the status line: never silent', () => {
     expect(lookupMessage({ host: '127.0.0.1', address: '127.0.0.1:8123', reached: false, error: 'nothing is listening at that address' }, { name: false, icon: false }))
       .toBe("Couldn't reach 127.0.0.1:8123 — fill in the name and icon yourself. (nothing is listening at that address)");
     const sentOn: LookupResult = { host: '127.0.0.1', address: '127.0.0.1:5000', reached: false, answered: true,
-      error: '127.0.0.1:5000 sends visitors to http://127.0.0.1:8999 (port 8999), which didn\'t answer (nothing is listening at that address); check that the service at that address is running, or where the site sends visitors in its own settings' };
+      error: '127.0.0.1:5000 sends visitors to http://127.0.0.1:8999 (port 8999), which didn\'t answer (nothing is listening at that address); check that the service at that address is running' };
     expect(lookupMessage(sentOn, { name: false, icon: false })).toBe(`${sentOn.error} — fill in the name and icon yourself.`);
     const plain: LookupResult = { host: '127.0.0.1', address: '127.0.0.1:3000', reached: false, answered: true,
       error: '127.0.0.1:3000 answered, but not over https; start the address with http://' };

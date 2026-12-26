@@ -99,15 +99,3 @@ func TestSaveBatch_KeepsWhereARedirectSentTheCheck(t *testing.T) {
 		t.Fatalf("sent_to %q, %v", to, err)
 	}
 }
-
-func TestSentToWords_GivesThePort(t *testing.T) {
-	for in, want := range map[string]string{
-		"http://127.0.0.1:8999": "http://127.0.0.1:8999 (port 8999)",
-		"http://nas.lan":        "http://nas.lan (port 80)",
-		"https://nas.lan":       "https://nas.lan (port 443)",
-	} {
-		if got := SentToWords(in); got != want {
-			t.Errorf("SentToWords(%q) = %q, want %q", in, got, want)
-		}
-	}
-}

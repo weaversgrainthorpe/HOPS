@@ -454,33 +454,36 @@ type sentOnNoAnswer struct {
 func (e sentOnNoAnswer) Error() string { return e.err.Error() }
 func (e sentOnNoAnswer) Unwrap() error { return e.err }
 
-// sentOnCause: a no-answer cause that, after a redirect, is the place it sent the fetch to not answering.
-func sentOnCause(cause string) bool {
-	switch cause {
-	case scanfacts.NoAnswerTimeout, scanfacts.NoAnswerNameNotFound, scanfacts.NoAnswerRefused,
-		scanfacts.NoAnswerUnreachable, scanfacts.NoAnswerClosed, scanfacts.NoAnswerClosedNoAnswer,
-		scanfacts.NoAnswerPlainHTTP, scanfacts.NoAnswerTLS:
-		return true
-	}
-	return false
+// sentOnCauses are the no-answer causes that, after a redirect, are the place it sent the fetch to not opening, each as
+// the shared words' cause (sentOnWords).
+var sentOnCauses = map[string]plainerr.SentOnCause{
+	scanfacts.NoAnswerTimeout:        plainerr.SentOnTimeout,
+	scanfacts.NoAnswerNameNotFound:   plainerr.SentOnNameNotFound,
+	scanfacts.NoAnswerRefused:        plainerr.SentOnRefused,
+	scanfacts.NoAnswerUnreachable:    plainerr.SentOnUnreachable,
+	scanfacts.NoAnswerClosed:         plainerr.SentOnCutOff,
+	scanfacts.NoAnswerClosedNoAnswer: plainerr.SentOnClosedNoAnswer,
+	scanfacts.NoAnswerPlainHTTP:      plainerr.SentOnPlainHTTP,
+	scanfacts.NoAnswerTLS:            plainerr.SentOnNotSecure,
 }
 
-// sentOnWords is Look up's sentence for an address that sends visitors to a place that doesn't answer, as
-// Discovery › Diagnostics says it ("Sends visitors to http://127.0.0.1:8999 (port 8999), which …"), then what to
-// check there.
+// sentOnCause: cause is one of sentOnCauses.
+func sentOnCause(cause string) bool {
+	_, ok := sentOnCauses[cause]
+	return ok
+}
+
+// sentOnWords is Look up's sentence for an address that sends visitors to a place that couldn't be opened: the tile's
+// status words for the same site (plainerr.SentOnWords), with the address itself in front.
 func sentOnWords(address string, e sentOnNoAnswer) string {
-	cause := noAnswerCause(e.err)
-	w, _ := NoAnswerWords(cause)
 	to := (&url.URL{Scheme: e.to.Scheme, Host: e.to.Host}).String()
-	port := e.to.Port()
-	if port == "" {
-		port = "80"
-		if e.to.Scheme == "https" {
-			port = "443"
-		}
+	kind := noAnswerCause(e.err)
+	waited, _ := NoAnswerWords(kind)
+	cause := sentOnCauses[kind]
+	if dns := (*net.DNSError)(nil); cause == plainerr.SentOnNameNotFound && errors.As(e.err, &dns) && !dns.IsNotFound {
+		cause = plainerr.SentOnNameNotLookedUp // as the status check tells them apart (status failCauseOf)
 	}
-	next := "check that the service at that address is running, or where the site sends visitors in its own settings"
-	return address + " sends visitors to " + to + " (port " + port + "), which didn't answer (" + w + "); " + next
+	return address + " " + plainerr.SentOnWords(to, cause, waited)
 }
 
 // plainHTTPWait bounds Look up's second try over http:// (answersPlainHTTP).
@@ -760,7 +763,7 @@ func NoAnswerNext(cause string) string {
 	case scanfacts.NoAnswerRefused:
 		return "check that the service is running, and the port in the address"
 	case scanfacts.NoAnswerUnreachable:
-		return "check that the computer at that address is switched on and connected"
+		return plainerr.ReachNext
 	case scanfacts.NoAnswerClosedNoAnswer:
 		return "check the port in the address"
 	case scanfacts.NoAnswerPlainHTTP:
