@@ -5,7 +5,7 @@ import { missingAssetsFromHeader, missingAssetLabel } from './utils/exportResult
 import { grownCopyText } from './editor/grownCopies';
 import { alreadyPlaces, type TilePlace } from './settings/onDashboards';
 import { tilesUsingComputer } from './helper/computerTiles';
-import { usePlace, usageSummary, type IconUse } from './icons/iconManage';
+import { usePlace, type IconUse } from './icons/iconManage';
 import { folderHoverContent } from './utils/hoverCard';
 import type { TreeDashboard } from './types/layout';
 
@@ -53,7 +53,6 @@ describe('a nameless thing is "Untitled" everywhere', () => {
     const use = (kind: string, name: string, dashboard: string, more: Partial<IconUse> = {}) => ({ kind, name, dashboard, dashboardId: 'd', ...more }) as IconUse;
     expect(usePlace(use('folder', '', 'Home'))).toBe('Folder "Untitled" on Home');
     expect(usePlace(use('tile', 'Plex', '', { tab: 'Main' }))).toBe('Tile "Plex" on Untitled › Main');
-    expect(usageSummary([use('tile', 'Plex', '')])).toBe('Used by 1 tile on Untitled');
   });
   it('a folder\'s popup', () => {
     expect(folderHoverContent({ name: ' ' }).name).toBe('Untitled');

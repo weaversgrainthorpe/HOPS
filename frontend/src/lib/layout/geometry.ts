@@ -530,13 +530,6 @@ export function folderTabRect(
  *    at every desktop width its bar never overflows and its name never falls to "…". Counted in every
  *    folder minimum (itemsMinCells). configdoc.InnerBarMinCells; a unit test pins it to innerBarMinPx.
  */
-/**
- * A folder open in place on a PHONE (a full-width row, not cells): a 1px border, a compact 28px head bar
- * and 8px body padding. `tabPx` is kept for the record only and is never drawn.
- */
-export const NESTED_CHROME = {
-  titlePx: 28, tabPx: FOLDER_CHROME.tabPx, padPx: 8, borderPx: 1, padXPx: 2 * 8 + 2 * 1, padYPx: 2 * 8 + 2 * 1
-} as const;
 /** One page of an open folder: which items show, and whether there is a page bar. */
 export interface FolderPaging {
   /** Cells each item spans each way (its contents size) and its side in px. */

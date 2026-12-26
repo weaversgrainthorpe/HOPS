@@ -896,12 +896,6 @@ export function duplicateTab(
   return { dashboard: g.dashboard, tabId: newId, grown: g.grown };
 }
 
-export function deleteTab(d: TreeDashboard, tabId: string): TreeDashboard {
-  findTab(d, tabId);
-  if (d.tabs.length <= 1) throw new TreeOpError('A dashboard needs at least one tab.');
-  return { ...d, tabs: d.tabs.filter((t) => t.id !== tabId) };
-}
-
 // ---------------------------------------------------------------- free cells / reflow (tab level)
 
 /**

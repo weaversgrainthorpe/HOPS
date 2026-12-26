@@ -35,7 +35,7 @@
     editing?: boolean;
     /**
      * A folder's page on a tab: each item's square in the folder's cells (metrics.columns wide), in
-     * the container's order, from the in-place engine (inPlace.pageFolder). Absent on a tab.
+     * the container's order, from the in-place engine (inPlace.pagedFolder). Absent on a tab.
      */
     slots?: Slot[];
   }

@@ -1968,7 +1968,7 @@
     font-variant-numeric: tabular-nums;
   }
   /* The same bar as .folder-header — name, handle and minimise in the same places — only
-     compact (28px, NESTED_CHROME.titlePx). */
+     compact (28px). */
   .inplace-header {
     --pad-l: 0.75rem;
     position: relative;
@@ -2270,7 +2270,7 @@
   }
   /* Tab shapes (geometry.shapeInset): the shape is drawn by FolderShape, so no CSS border; the tab
      allowance (24px) plus the 1px edge on top, the 1px edge on the other sides — the same content
-     inset as the drawn shape, and the same totals as FOLDER_CHROME / NESTED_CHROME. */
+     inset as the drawn shape, and the same totals as FOLDER_CHROME in geometry.ts. */
   .folder.open.tabbed {
     --tab-top: 25px;
     border: none;

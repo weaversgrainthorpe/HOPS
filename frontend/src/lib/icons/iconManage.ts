@@ -109,36 +109,12 @@ function usageCounts(uses: readonly IconUse[]): string {
 	return joinAnd(parts);
 }
 
-/** The dashboards an icon is used on, each once, in order. */
-function usageDashboards(uses: readonly IconUse[]): string[] {
-	const dashboards: string[] = [];
-	for (const u of uses) {
-		// A Discovery or category place is on no dashboard (its line says where it is).
-		if (!u.dashboardId) continue;
-		const d = named(u.dashboard);
-		if (!dashboards.includes(d)) dashboards.push(d);
-	}
-	return dashboards;
-}
-
 /**
  * The group heading's usage part (Task 46: the places are listed under it, so they aren't named here):
  * "used by 3 tiles", "used by 2 tiles and 1 folder", or "not used".
  */
 export function usedByLine(uses: readonly IconUse[]): string {
 	return uses.length === 0 ? 'not used' : `used by ${usageCounts(uses)}`;
-}
-
-
-/** "Used by 3 tiles on Home, Media", "Used by 2 tiles and 1 folder on Home", or "Not used". */
-export function usageSummary(uses: readonly IconUse[]): string {
-	if (uses.length === 0) return 'Not used';
-	const dashboards = usageDashboards(uses);
-	return `Used by ${usageCounts(uses)}${dashboards.length ? ` on ${dashboards.join(', ')}` : ''}`;
-}
-
-export function usageTitle(uses: readonly IconUse[]): string {
-	return uses.map(usePlace).join('\n');
 }
 
 /**

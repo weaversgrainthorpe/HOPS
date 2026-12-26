@@ -3,13 +3,9 @@
   /**
    * THE category drop-down (Settings › Icons and Settings › Backgrounds, the Edit… dialogs, Delete
    * category, Discovery): the first group (Uploads, Discovered), then every other category A–Z ignoring
-   * case ($lib/utils/categoryOrder), then, when asked for, a last "No category" option. Each option can
-   * show a count, "Media (14)".
+   * case ($lib/utils/categoryOrder). Each option can show a count, "Media (14)".
    *
-   * With a headLabel the first entries are <optgroup label={headLabel}>, the rest <optgroup
-   * label={restLabel}> ("Categories"). The picture lists give none (one list since rework 3.4: there is no
-   * "Your icons" section to name), so Uploads and Discovered stay plain options above the "Categories"
-   * group. "No category" is the last option of the "Categories" group.
+   * The first entries are plain options, above the rest in an <optgroup label="Categories">.
    *
    * Why optgroups and not an <hr> (Task 58):
    * - An <hr> was the divider. A native list ignores every style on an <hr>: Chromium 148 always draws it
@@ -23,7 +19,7 @@
    * - A browser that ignored <optgroup> would still list every option, in the same order.
    */
   import type { HTMLSelectAttributes } from 'svelte/elements';
-  import { orderCategories, FIRST_CATEGORY_IDS, NO_CATEGORY } from '$lib/utils/categoryOrder';
+  import { orderCategories, FIRST_CATEGORY_IDS } from '$lib/utils/categoryOrder';
 
   interface Props extends Omit<HTMLSelectAttributes, 'value'> {
     categories: readonly { id: string; name: string }[];
@@ -37,19 +33,11 @@
     firstIds?: readonly string[];
     /** Listed after the rest A–Z (a set's "Other": R3.4 fifth-builder ruling b). */
     lastIds?: readonly string[];
-    /** The heading of the first group. None = those stay plain options (as in every picture list). */
-    headLabel?: string;
-    /** The heading of the group after it. */
-    restLabel?: string;
-    /** Adds a last option "No category" (value NO_CATEGORY), shown with this name. */
-    noCategoryLabel?: string;
-    /** Its count, shown as "(n)" when given. */
-    noCategoryCount?: number;
   }
 
   let {
     categories, value = $bindable(), counts = null, allLabel, allCount, firstIds = FIRST_CATEGORY_IDS, lastIds = [],
-    headLabel, restLabel = 'Categories', noCategoryLabel, noCategoryCount, ...rest
+    ...rest
   }: Props = $props();
 
   let ordered = $derived(orderCategories(categories, firstIds, lastIds));
@@ -60,27 +48,16 @@
   {#if allLabel !== undefined}
     <option value="">{allLabel}{allCount !== undefined ? ` (${formatCount(allCount)})` : ''}</option>
   {/if}
-  {#if headLabel && ordered.head.length > 0}
-    <optgroup label={headLabel} data-head>
-      {#each ordered.head as c (c.id)}
-        <option value={c.id}>{label(c)}</option>
-      {/each}
-    </optgroup>
-  {:else}
-    {#each ordered.head as c (c.id)}
-      <option value={c.id}>{label(c)}</option>
-    {/each}
-  {/if}
+  {#each ordered.head as c (c.id)}
+    <option value={c.id}>{label(c)}</option>
+  {/each}
   {#snippet restOptions()}
     {#each ordered.rest as c (c.id)}
       <option value={c.id}>{label(c)}</option>
     {/each}
-    {#if noCategoryLabel}
-      <option value={NO_CATEGORY}>{noCategoryLabel}{noCategoryCount !== undefined ? ` (${formatCount(noCategoryCount)})` : ''}</option>
-    {/if}
   {/snippet}
-  {#if ordered.head.length > 0 && (ordered.rest.length > 0 || noCategoryLabel)}
-    <optgroup label={restLabel} data-separator>
+  {#if ordered.head.length > 0 && ordered.rest.length > 0}
+    <optgroup label="Categories" data-separator>
       {@render restOptions()}
     </optgroup>
   {:else}

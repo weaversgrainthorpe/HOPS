@@ -24,8 +24,6 @@
     categories: readonly Category[];
     /** The Category list's first entries (CategorySelect). */
     firstIds?: readonly string[];
-    /** The heading of that first group ("Your icons"); none when its entries aren't yours (Discovery's Other). */
-    headLabel?: string;
     /** What a category holds: { one: 'icon', many: 'icons' }. */
     noun: { one: string; many: string };
     /** "icon category", "background category": the empty category's question. */
@@ -36,11 +34,8 @@
     deleteCategory: (id: string, moveTo: string) => Promise<void>;
     /** Reads what lists the categories again, after a delete. */
     reload: () => Promise<void>;
-    /** After a category is deleted. */
-    onDeleted?: (category: Category) => void;
     /** True while a category is being deleted. */
     busy?: boolean;
-    zIndex?: string;
     /**
      * The dialog's first sentence for a category holding `count`, instead of '"X" has n icons. Icons
      * are never deleted with their category: choose where they go.' (Discovery says what uses it.)
@@ -55,7 +50,7 @@
     words?: { move: string; field: string; empty: string; moved: string };
   }
 
-  let { categories, firstIds, headLabel, noun, kind, defaultTarget, deleteCategory, reload, onDeleted, busy = $bindable(false), zIndex, describe, words }: Props = $props();
+  let { categories, firstIds, noun, kind, defaultTarget, deleteCategory, reload, busy = $bindable(false), describe, words }: Props = $props();
 
   const moveLabel = $derived(words?.move ?? `Move ${noun.many} and delete`);
   const fieldLabel = $derived(words?.field ?? `Move its ${noun.many} to`);
@@ -106,7 +101,6 @@
       open = null;
       toast.success(moveTo ? `Deleted "${c.name}"; ${movedWhat} moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`);
       await reload();
-      onDeleted?.(c);
     } catch (err) {
       if (err instanceof CategoryNotEmptyError) {
         // It gained some since the list was read: ask where they go.
@@ -126,12 +120,12 @@
 
 {#if open}
   {@const cd = open}
-  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:alert-circle-outline" onClose={() => (open = null)} size="small" {zIndex} initialFocus=".close-btn">
+  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:alert-circle-outline" onClose={() => (open = null)} size="small" initialFocus=".close-btn">
     <form id="category-delete-form" class="dialog-form" onsubmit={(e) => { e.preventDefault(); void run(cd.category, target); }}>
       <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${many(cd.count)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
       <div class="field">
         <label for="category-delete-target">{fieldLabel}</label>
-        <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} {firstIds} {headLabel} bind:value={target} />
+        <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} {firstIds} bind:value={target} />
       </div>
       {#if error}<p class="field-error" role="alert">{error}</p>{/if}
     </form>

@@ -7,7 +7,7 @@
   import type { Header } from '$lib/generated/wire';
   import { isAuthenticated, authChecked, waitForAuthChecked, logout, sessionUnsettled, whenPasswordSettled } from '$lib/stores/auth';
   import { goto } from '$app/navigation';
-  import { theme, toggleTheme } from '$lib/stores/theme';
+  import { theme } from '$lib/stores/theme';
   import { editMode, editEntry, toggleEditMode, enableEditMode } from '$lib/stores/editMode';
   import { session } from '$lib/stores/editSession';
   import { textSize, increaseTextSize, decreaseTextSize, canIncrease, canDecrease, textSizeConfigs } from '$lib/stores/textSize';

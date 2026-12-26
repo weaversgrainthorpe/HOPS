@@ -79,6 +79,13 @@ describe('Delete N tabs', () => {
     expect(draft()).toBe(before);
   });
 
+  it('a tab that is not there any more: said, nothing changed', async () => {
+    const before = draft();
+    expect(await deleteTabs(['zz'])).toBe(false);
+    expect(messages().at(-1)).toBe('Those tabs no longer exist.');
+    expect(draft()).toBe(before);
+  });
+
   it('deletes after the confirm, as one undo step; Undo brings them back ticked', async () => {
     apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', stopsStatusChecks: false, items: [] }] }));
     selectTabsOnly(['t1', 't3']);

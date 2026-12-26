@@ -148,14 +148,6 @@ export function previewTheme(mode: Theme, presetId: string): void {
   applyThemePreset(presetId, eff, { store: false });
 }
 
-export function toggleTheme() {
-  theme.update(($theme) => {
-    if ($theme === 'dark') return 'light';
-    if ($theme === 'light') return 'auto';
-    return 'dark';
-  });
-}
-
 export function setTheme(t: Theme) {
   theme.set(t);
 }

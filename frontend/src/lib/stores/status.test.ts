@@ -1,14 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+// What HOPS answers for one tile; the batch read asks it for each.
+const { apiGetStatus } = vi.hoisted(() => ({ apiGetStatus: vi.fn() }));
 vi.mock('$lib/utils/api', () => {
-  const getStatus = vi.fn();
-  // The batch read answers with what the single read's mock gives, so these tests drive both.
-  const getStatuses = vi.fn(async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await getStatus(id)]))));
-  return { getStatus, getStatuses, STATUS_BATCH_MAX: 200 };
+  const getStatuses = vi.fn(async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await apiGetStatus(id)]))));
+  return { getStatuses, STATUS_BATCH_MAX: 200 };
 });
 vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
 
-import { getStatus as apiGetStatus } from '$lib/utils/api';
 import { fetchStatuses, statusStore, isStatusStale, staleReason, parseServerTime, type StatusInfo } from './status';
 
 beforeEach(() => vi.clearAllMocks());
@@ -25,14 +24,14 @@ async function fetchOne(id: string, previous?: StatusInfo): Promise<StatusInfo> 
 
 describe('reading a tile\'s status (fetchStatuses)', () => {
   it('returns fresh data on success', async () => {
-    vi.mocked(apiGetStatus).mockResolvedValue({ status: 'up', responseTime: 5, lastChecked: 'x' });
+    apiGetStatus.mockResolvedValue({ status: 'up', responseTime: 5, lastChecked: 'x' });
     const r = await fetchOne('e1');
     expect(r.status).toBe('up');
     expect(r.fetchError).toBeUndefined();
   });
 
   it('marks the previous value with fetchError when the fetch fails (503)', async () => {
-    vi.mocked(apiGetStatus).mockRejectedValue(new Error('Config unavailable'));
+    apiGetStatus.mockRejectedValue(new Error('Config unavailable'));
     const r = await fetchOne('e1', { status: 'up', lastChecked: 'old' });
     expect(r.status).toBe('up');
     expect(r.fetchError).toBe('Config unavailable');
@@ -40,7 +39,7 @@ describe('reading a tile\'s status (fetchStatuses)', () => {
   });
 
   it('keeps the server-reported check interval so a 60-minute dashboard is not falsely stale', async () => {
-    vi.mocked(apiGetStatus).mockResolvedValue({ status: 'up', lastChecked: '2026-10-19T11:00:00Z', intervalMinutes: 60 });
+    apiGetStatus.mockResolvedValue({ status: 'up', lastChecked: '2026-10-19T11:00:00Z', intervalMinutes: 60 });
     const r = await fetchOne('e1');
     expect(r.intervalMinutes).toBe(60);
     // 40 minutes old: stale against the 5-minute default, fresh against 60.
@@ -50,13 +49,13 @@ describe('reading a tile\'s status (fetchStatuses)', () => {
 
   it('ignores a missing or nonsensical interval and falls back to the default', async () => {
     for (const bad of [undefined, 0, -3, 'x']) {
-      vi.mocked(apiGetStatus).mockResolvedValue({ status: 'up', lastChecked: 'x', intervalMinutes: bad });
+      apiGetStatus.mockResolvedValue({ status: 'up', lastChecked: 'x', intervalMinutes: bad });
       expect((await fetchOne('e1')).intervalMinutes).toBeUndefined();
     }
   });
 
   it('a failed first fetch yields unknown + fetchError, not loading', async () => {
-    vi.mocked(apiGetStatus).mockRejectedValue(new Error('nope'));
+    apiGetStatus.mockRejectedValue(new Error('nope'));
     const r = await fetchOne('e1', { status: 'loading' });
     expect(r).toEqual({ status: 'unknown', fetchError: 'nope' });
   });
@@ -148,11 +147,11 @@ describe('now tick store', () => {
 describe('refreshAllStatuses (no 30 s badge lag after a save)', () => {
   it('re-reads every subscribed tile now, so a changed level shows at once', async () => {
     const { subscribeToStatus, refreshAllStatuses, getStatus } = await import('./status');
-    vi.mocked(apiGetStatus).mockResolvedValue({ status: 'disabled', source: 'dashboard', sourceId: 'd' });
+    apiGetStatus.mockResolvedValue({ status: 'disabled', source: 'dashboard', sourceId: 'd' });
     const sub = subscribeToStatus('t-refresh');
     await new Promise((r) => setTimeout(r, 0));
     expect(getStatus('t-refresh')?.status).toBe('disabled');
-    vi.mocked(apiGetStatus).mockResolvedValue({ status: 'up', source: 'tab', sourceId: 't' });
+    apiGetStatus.mockResolvedValue({ status: 'up', source: 'tab', sourceId: 't' });
     await refreshAllStatuses();
     expect(getStatus('t-refresh')).toMatchObject({ status: 'up', source: 'tab', sourceId: 't' });
     sub.unsubscribe();
@@ -160,7 +159,7 @@ describe('refreshAllStatuses (no 30 s badge lag after a save)', () => {
 
   it('nothing subscribed: no request', async () => {
     const { refreshAllStatuses } = await import('./status');
-    vi.mocked(apiGetStatus).mockClear();
+    apiGetStatus.mockClear();
     await refreshAllStatuses();
     expect(apiGetStatus).not.toHaveBeenCalled();
   });
@@ -170,7 +169,7 @@ describe('Task 34 fix round 1: one read for many tiles; a tile shown twice keeps
   it('tiles shown in the same turn are read in ONE batch request', async () => {
     const api = await import('$lib/utils/api');
     const { subscribeToStatus, getStatus } = await import('./status');
-    vi.mocked(apiGetStatus).mockResolvedValue({ status: 'up' });
+    apiGetStatus.mockResolvedValue({ status: 'up' });
     vi.mocked(api.getStatuses).mockClear();
     const subs = ['b1', 'b2', 'b3'].map((id) => subscribeToStatus(id));
     await new Promise((r) => setTimeout(r, 0));

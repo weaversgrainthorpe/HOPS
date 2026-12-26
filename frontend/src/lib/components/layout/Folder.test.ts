@@ -313,7 +313,7 @@ describe('folders open in place inside a box (view mode)', () => {
     // It holds all its items, at their slots, in its own body.
     expect(Array.from(box.querySelectorAll('.inplace-body [data-node-id]')).map((n) => n.getAttribute('data-node-id'))).toEqual(['x1', 'x2', 'x3', 'x4', 'x5']);
   });
-  it('its bar: its name and minimise, compact (NESTED_CHROME: no tab); minimise closes it back to its tile', async () => {
+  it('its bar: its name and minimise, compact (no tab); minimise closes it back to its tile', async () => {
     const { container } = await renderTab(tree());
     await openSub('s');
     const h = head(container, 's');

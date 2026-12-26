@@ -2,15 +2,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/svelte';
 
 // Entry imports the SSH script runs, which read the sign-in state (auth.ts registers its session handler with api.ts).
+// What HOPS answers for one tile; the batch read asks it for each.
+const { getStatus } = vi.hoisted(() => ({ getStatus: vi.fn() }));
 vi.mock('$lib/utils/api', () => {
-  const getStatus = vi.fn();
-  // The batch read answers with what the single read's mock gives, so these tests drive both.
   const getStatuses = vi.fn(async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await getStatus(id)]))));
-  return { getStatus, getStatuses, STATUS_BATCH_MAX: 200, setSessionExpiredHandler: vi.fn() };
+  return { getStatuses, STATUS_BATCH_MAX: 200, setSessionExpiredHandler: vi.fn() };
 });
 vi.mock('$lib/utils/errors', async (importOriginal) => ({ ...(await importOriginal<object>()), logError: vi.fn() }));
 
-import { getStatus } from '$lib/utils/api';
 import Entry from './Entry.svelte';
 import { config } from '$lib/stores/config';
 import type { TileItem as EntryType } from '$lib/types';
@@ -30,7 +29,7 @@ const base: EntryType = {
 const withCheck = (on: boolean): EntryType => ({ ...base, link: { url: 'http://x.test', statusCheck: on } });
 
 beforeEach(() => {
-  vi.mocked(getStatus).mockReset();
+  getStatus.mockReset();
   config.set({
     format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
     dashboards: [{ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
@@ -56,13 +55,13 @@ describe('status badge and tooltip', () => {
   });
 
   it('a tile that is On shows its badge', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'up', source: 'tile', sourceId: 'e1' });
+    getStatus.mockResolvedValue({ status: 'up', source: 'tile', sourceId: 'e1' });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Online'));
   });
 
   it('a blocked tile shows no badge in view mode', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'dashboard', sourceId: 'd1' });
+    getStatus.mockResolvedValue({ status: 'disabled', source: 'dashboard', sourceId: 'd1' });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() => expect(getStatus).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
@@ -70,7 +69,7 @@ describe('status badge and tooltip', () => {
   });
 
   it('in the editor a blocked tile shows it, naming the Disabled gate', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'folder', sourceId: 'f1' });
+    getStatus.mockResolvedValue({ status: 'disabled', source: 'folder', sourceId: 'f1' });
     const { container } = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
       expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off for folder Media')
@@ -78,7 +77,7 @@ describe('status badge and tooltip', () => {
   });
 
   it('the global gate says "in Settings"', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'global', sourceId: '' });
+    getStatus.mockResolvedValue({ status: 'disabled', source: 'global', sourceId: '' });
     const { container } = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
       expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off in Settings › Global settings')
@@ -86,13 +85,13 @@ describe('status badge and tooltip', () => {
   });
 
   it('the dashboard and tab gates name the dashboard and the tab', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'dashboard', sourceId: 'd1' });
+    getStatus.mockResolvedValue({ status: 'disabled', source: 'dashboard', sourceId: 'd1' });
     const { container, unmount } = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
       expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off for dashboard Home')
     );
     unmount();
-    vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'tab', sourceId: 't1' });
+    getStatus.mockResolvedValue({ status: 'disabled', source: 'tab', sourceId: 't1' });
     const tab = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
       expect(badge(tab.container)?.getAttribute('title')).toBe('Not checked: status checks are Off for tab Main')
@@ -120,7 +119,7 @@ describe('status change pulse', () => {
     statusStore.update((m) => new Map(m).set('e1', { status: s }));
 
   it('no pulse on first load; two changes (offline, then back) pulse the dot each time; the same status again does not', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'up' });
+    getStatus.mockResolvedValue({ status: 'up' });
     const { container } = render(Entry, { props: { entry: withCheck(true) }, context: ctx() });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Online'));
     await tick();
@@ -140,7 +139,7 @@ describe('status change pulse', () => {
   it('animations Off: no pulse; drawn outside a dashboard canvas (no context): no pulse', async () => {
     const c = get(config)!;
     config.set({ ...c, dashboards: c.dashboards.map((d) => ({ ...d, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false } })) });
-    vi.mocked(getStatus).mockResolvedValue({ status: 'up' });
+    getStatus.mockResolvedValue({ status: 'up' });
     const { container } = render(Entry, { props: { entry: withCheck(true) }, context: ctx() });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Online'));
     setStatus('down');
@@ -151,7 +150,7 @@ describe('status change pulse', () => {
 
 describe('status badge reason (detail)', () => {
   it('a down tile names why, in the title and the aria-label', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: "the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)" });
+    getStatus.mockResolvedValue({ status: 'down', detail: "the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)" });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() =>
       expect(badge(container)?.getAttribute('title')).toBe("Offline: the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)")
@@ -160,20 +159,20 @@ describe('status badge reason (detail)', () => {
   });
 
   it('an up tile that counts an odd answer as up says so', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'up', detail: 'asks for a sign-in (401)' });
+    getStatus.mockResolvedValue({ status: 'up', detail: 'asks for a sign-in (401)' });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Online: asks for a sign-in (401)'));
   });
 
   it('no detail leaves the title unchanged', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'down' });
+    getStatus.mockResolvedValue({ status: 'down' });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Offline'));
   });
 
   it('a stale badge still shows the stale reason first', async () => {
     isAuthenticated.set(true); // the admin, who is told why (a visitor: visitorToldNoReason.test.ts)
-    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: 'the service hit a problem (500)' });
+    getStatus.mockResolvedValue({ status: 'down', detail: 'the service hit a problem (500)' });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Offline: the service hit a problem (500)'));
     statusStore.update((m) => {
@@ -196,7 +195,7 @@ describe('status badge reason (detail)', () => {
 // error state reads "Answering with an error", never a bare "Error".
 describe('status badge plain cause', () => {
   it('a refused connection reads as plain words, not a Go error', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: 'nothing answered at this address (connection refused)' });
+    getStatus.mockResolvedValue({ status: 'down', detail: 'nothing answered at this address (connection refused)' });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() =>
       expect(badge(container)?.getAttribute('title')).toBe('Offline: nothing answered at this address (connection refused)')
@@ -205,14 +204,14 @@ describe('status badge plain cause', () => {
   });
 
   it('a 404 says "Answering with an error"', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'error', detail: 'page not found (404)' });
+    getStatus.mockResolvedValue({ status: 'error', detail: 'page not found (404)' });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Answering with an error: page not found (404)'));
   });
 
   it('a whole-sentence reason stands alone', async () => {
     const d = "Not checked: this tile's address isn't valid. Edit the tile and check its address.";
-    vi.mocked(getStatus).mockResolvedValue({ status: 'error', detail: d });
+    getStatus.mockResolvedValue({ status: 'error', detail: d });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe(d));
   });

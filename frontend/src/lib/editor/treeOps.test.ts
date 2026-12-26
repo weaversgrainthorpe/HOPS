@@ -7,7 +7,7 @@ import { boxOf } from '$lib/layout/geometry';
 // layout that way), so each case also checks that a converted layout edits exactly as it did.
 import {
   TreeOpError, newNodeId, locate, isDescendant, moveNodes, copyNodes, mergeIntoNewFolder, insertNode,
-  updateNode, deleteNodes, duplicateNode, resizeNode, reorderTabs, addTab, updateTab, deleteTab,
+  updateNode, deleteNodes, duplicateNode, resizeNode, reorderTabs, addTab, updateTab,
   firstFreeCell, pushAside, assertGridNoOverlap, setFolderOpen, duplicateTab
 } from './treeOps';
 import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
@@ -341,7 +341,7 @@ describe('resizeNode', () => {
 });
 
 describe('tabs', () => {
-  it('reorderTabs / addTab / updateTab / deleteTab', () => {
+  it('reorderTabs / addTab / updateTab', () => {
     const d = dash();
     expect(reorderTabs(d, ['t2', 't1']).tabs.map((t) => t.id)).toEqual(['t2', 't1']);
     expect(() => reorderTabs(d, ['t2'])).toThrow(TreeOpError);
@@ -353,9 +353,6 @@ describe('tabs', () => {
     expect(() => addTab(d, '  ')).toThrow(TreeOpError);
     expect(updateTab(d, 't1', { name: 'X' }).tabs[0]).toMatchObject({ name: 'X' });
     expect(() => updateTab(d, 't1', { id: 'q' })).toThrow(TreeOpError);
-    expect(deleteTab(d, 't1').tabs.map((t) => t.id)).toEqual(['t2']);
-    expect(() => deleteTab(deleteTab(d, 't1'), 't2')).toThrow(TreeOpError);
-    expect(() => deleteTab(d, 'zz')).toThrow(TreeOpError);
   });
 });
 
@@ -559,7 +556,6 @@ describe('purity', () => {
     reorderTabs(d, ['t2', 't1']);
     addTab(d, 'n');
     updateTab(d, 't1', { name: 'n' });
-    deleteTab(d, 't2');
     pushAside(d.tabs[0].items, new Set(), p(0, 0, 3, 3));
     expect(JSON.stringify(d)).toBe(before);
     expect(all.size).toBe(allNodeIds(d).length);

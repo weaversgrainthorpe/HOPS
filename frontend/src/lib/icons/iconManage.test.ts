@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-	usageSummary,
-	usageTitle,
+	usedByLine,
 	shownIconName,
 	usePlace,
 	nameProblem,
@@ -18,35 +17,33 @@ const use = (kind: IconUse['kind'], name: string, dashboard: string, extra: Part
 	...extra
 });
 
-describe('usageSummary', () => {
-	it('says Not used for none', () => expect(usageSummary([])).toBe('Not used'));
-	it('counts tiles and names the dashboards once, in order', () => {
-		expect(usageSummary([use('tile', 'a', 'Home'), use('tile', 'b', 'Media'), use('tile', 'c', 'Home')])).toBe(
-			'Used by 3 tiles on Home, Media'
-		);
+describe('usedByLine: how many of each kind use it', () => {
+	it('says not used for none', () => expect(usedByLine([])).toBe('not used'));
+	it('counts tiles, whichever dashboards they are on', () => {
+		expect(usedByLine([use('tile', 'a', 'Home'), use('tile', 'b', 'Media'), use('tile', 'c', 'Home')])).toBe('used by 3 tiles');
 	});
 	it('one of a kind is singular; several kinds are joined', () => {
-		expect(usageSummary([use('tile', 'a', 'Home')])).toBe('Used by 1 tile on Home');
+		expect(usedByLine([use('tile', 'a', 'Home')])).toBe('used by 1 tile');
 		expect(
-			usageSummary([use('tile', 'a', 'Home'), use('folder', 'f', 'Home'), use('tab', 't', 'Home'), use('tile', 'b', 'Home')])
-		).toBe('Used by 2 tiles, 1 folder and 1 tab on Home');
+			usedByLine([use('tile', 'a', 'Home'), use('folder', 'f', 'Home'), use('tab', 't', 'Home'), use('tile', 'b', 'Home')])
+		).toBe('used by 2 tiles, 1 folder and 1 tab');
 	});
 });
 
 describe('Discovery places that show an icon (Task 80 C6)', () => {
-	it('detector categories and detectors are counted and named, never as a dashboard', () => {
+	it('detector categories and detectors are counted and named', () => {
 		const uses = [use('detector-category', 'Lab', ''), use('detector-category', 'Rack', ''), use('detector', 'Lab app', ''), use('tile', 'a', 'Home')];
-		expect(usageSummary(uses)).toBe('Used by 1 tile, 2 detector categories and 1 detector on Home');
-		expect(usageSummary([use('detector-category', 'Lab', '')])).toBe('Used by 1 detector category');
+		expect(usedByLine(uses)).toBe('used by 1 tile, 2 detector categories and 1 detector');
+		expect(usedByLine([use('detector-category', 'Lab', '')])).toBe('used by 1 detector category');
 		expect(usePlace(use('detector-category', 'Lab', ''))).toBe('Detector category "Lab" in Settings › Discovery › Detectors');
 		expect(usePlace(use('detector', 'Lab app', ''))).toBe('Detector "Lab app" in Settings › Discovery › Detectors');
 	});
 });
 
 describe('icon and background categories that show an icon (Task 82)', () => {
-	it('are counted and named with their kind, never as a dashboard', () => {
+	it('are counted and named with their kind', () => {
 		const uses = [use('icon-category', 'Pets', ''), use('background-category', 'Holidays', ''), use('background-category', 'Trips', ''), use('tile', 'a', 'Home')];
-		expect(usageSummary(uses)).toBe('Used by 1 tile, 1 icon category and 2 background categories on Home');
+		expect(usedByLine(uses)).toBe('used by 1 tile, 1 icon category and 2 background categories');
 		expect(usePlace(use('icon-category', 'Pets', ''))).toBe('Icon category "Pets" in Settings › Icons');
 		expect(usePlace(use('background-category', 'Holidays', ''))).toBe('Background category "Holidays" in Settings › Backgrounds');
 	});

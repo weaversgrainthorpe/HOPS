@@ -4,7 +4,7 @@ import { PAGE_BAR_COMPACT, innerBarMinPx } from './pageNav';
 
 /**
  * Folders open in place: an open folder's items flow on its parent's cells, and a folder open inside
- * it becomes a block among them, drawn where its closed square was. The prototype's Grid, wantCols,
+ * it becomes a block among them, drawn where its closed square was. The prototype's Grid,
  * flow and block (design: 2026-11-05 folders in place). Pure: positions are in the parent's cells.
  */
 
@@ -148,7 +148,7 @@ export function barMinCols(px: number): number {
 }
 
 /**
- * One flowFolder, pageFolder or pagedFolder call's inputs and memos: a folder's block in a given room is
+ * One flowFolder or pagedFolder call's inputs and memos: a folder's block in a given room is
  * worked out once (Pi Zero: a folder's work is bounded by its rooms, never by its depth).
  */
 interface Ctx {
@@ -223,21 +223,12 @@ export function maxOutline(f: FolderItem, t: MaxTiles, room: { cols: number; row
 }
 
 /**
- * The columns (parent cells, its chrome included) an open folder is drawn across with nothing around it
- * to limit it: its contents laid out at no more than its maximum (maxTiles), shrunk to what they take,
- * never narrower than its title bar.
- */
-export function wantCols(f: FolderItem, openOf: OpenOf, cellPx: number): number {
-  return block(f, Infinity, Infinity, ctxOf(openOf, false), cellOf(cellPx)).cols;
-}
-
-/**
  * Lay out folder f's items on `cols` cells, first-fit in item order. The open folder (openOf) is a block
  * of its own size (`block`: at most its maximum, shrunk to its contents, never bigger than the page it
  * is on): at its closed square when the block is free there, else the first place in reading order after
  * it where the block fits the page; the items after it fill the free spaces around it. With no such
  * place after the items before it, it starts the next page (its slot is put below the page and
- * pageFolder cuts there); the first item on its page always fits (it is clamped to the page).
+ * pageLayout cuts there); the first item on its page always fits (it is clamped to the page).
  * `phone`: an open folder takes the full width, on the first free full row.
  * `fitRows`: the rows of the page it is drawn on (none: no limit but its own maximum).
  */
@@ -249,7 +240,7 @@ export function flowFolder(
 }
 
 /**
- * flowFolder on cells of `px`. `stopBelow` (pageFolder): stop after the first item that ends below that
+ * flowFolder on cells of `px`. `stopBelow` (pageLayout): stop after the first item that ends below that
  * many rows (the items after it are on a later page).
  */
 function layout(f: FolderItem, colsIn: number, cx: Ctx, px: number, stopBelow = Infinity, fitRows = Infinity, tileColsIn = Infinity): FlowResult {
@@ -404,7 +395,11 @@ function block(n: FolderItem, roomCols: number, roomRows: number, cx: Ctx, px: n
 export interface FolderPage { slots: Slot[]; pages: number; page: number; start: number; end: number; starts: number[] }
 
 /**
- * Pages of f's items on c x r cells of `px` (pageFolder's rule), the open child (cx.openOf) in its page's
+ * Pages of f's items on c x r cells of `px`: a box pages its own items by whole items (paging stays). A page is
+ * the longest run of the remaining items whose flowFolder slots, flowed from the top of that page, fit within its
+ * rows; the next page flows from the first item that did not fit. Every page holds at least one item: one taller
+ * than the box gets a page of its own, never dropped. For a one-size folder on its perRow x rowsPerPage items this
+ * is exactly 3.1's paging (geometry.folderPaging). The open child (cx.openOf) is in its page's
  * flow: on the page it fits whole, else the next, else a whole page of its own (layout, `fitRows`).
  * `fitR`: the rows an open child's block may use (a one-size box's real rows; for every closed item
  * that is the same cut as r, as an item of its size can't end in the rows between).
@@ -454,24 +449,9 @@ function pageLayout(f: FolderItem, cols: number, rows: number, fitR: number, cx:
 }
 
 /**
- * A box pages its own items by whole items (paging stays). On a box `cols` x `rows` cells, a page is the
- * longest run of the remaining items whose flowFolder slots, flowed from the top of that page, fit
- * within `rows`; the next page flows from the first item that did not fit. Every page holds at least one
- * item: one taller than the box gets a page of its own and is drawn whole, never dropped. For a one-size
- * folder on its perRow x rowsPerPage items this is exactly 3.1's paging (geometry.folderPaging). A
- * folder open inside (`openOf`) is in the flow: whole on the page it fits, else on the next page, else a
- * whole page of its own paging its items (`pageOf`: the page each such folder shows).
- */
-export function pageFolder(
-  f: FolderItem, cols: number, rows: number, openOf: OpenOf, cellPx: number, page: number, opts?: { fitRows?: number; pageOf?: PageOf; phone?: boolean }
-): FolderPage {
-  return pageLayout(f, cols, rows, opts?.fitRows ?? rows, ctxOf(openOf, !!opts?.phone, opts?.pageOf), cellOf(cellPx), page);
-}
-
-/**
  * THE page model of an open folder's content box (px), from the engine: its cells at `cellPx` (a
  * one-size folder: 3.1's perRow x rowsPerPage items of its contents size, so its pages and positions
- * are 3.1's exactly), paged by pageFolder; when its items do not all fit, the page bar takes PAGE_BAR_PX
+ * are 3.1's exactly), paged by pageLayout; when its items do not all fit, the page bar takes PAGE_BAR_PX
  * off the height first. The box is drawn at its saved size, always (batch D, Ruling D: never taller for
  * a folder open inside it): a folder open inside is in the flow of the pages — whole on the page where
  * it fits after the items before it, else on the next page, else a whole page of its own that pages its

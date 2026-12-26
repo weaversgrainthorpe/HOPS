@@ -55,7 +55,7 @@ export function heldOnTabs(tabs: TreeTab[]): { tiles: number; folders: number } 
   return { tiles, folders };
 }
 
-/** The rule (unchanged, treeOps.deleteTab): a dashboard keeps at least one tab. */
+/** THE rule, and what every refusal says: a dashboard keeps at least one tab. */
 export function allTabsReason(total: number): string {
   return total === 1
     ? 'A dashboard needs at least one tab, and this is its only one.'

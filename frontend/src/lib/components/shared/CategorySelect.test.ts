@@ -53,32 +53,16 @@ describe('CategorySelect', () => {
 		expect([...container.querySelectorAll('option')].map((o) => o.value)).toEqual(['mine', 'media']);
 	});
 
-	it('headLabel names the first group, restLabel the rest ("Your icons" / "Categories"); No category is the last option of the rest', () => {
+	it('the "all" option\'s own count', () => {
 		const { container } = render(CategorySelect, {
-			props: {
-				categories: cats, value: '', headLabel: 'Your icons', allLabel: 'All categories', allCount: 10,
-				counts: new Map([['media', 4], ['uploads', 3]]), noCategoryLabel: 'No category', noCategoryCount: 3
-			}
+			props: { categories: cats, value: '', allLabel: 'All categories', allCount: 1234, counts: new Map([['media', 4], ['uploads', 3]]) }
 		});
-		const groups = [...container.querySelectorAll('select > optgroup')] as HTMLOptGroupElement[];
-		expect(groups.map((g) => g.label)).toEqual(['Your icons', 'Categories']);
-		expect([...groups[0].querySelectorAll('option')].map((o) => o.value)).toEqual(['uploads', 'found']);
-		const last = [...groups[1].querySelectorAll('option')].pop()!;
-		expect(last.textContent).toBe('No category (3)');
-		expect(last.value).toBe('__none__');
-		// The counts add up to All categories.
-		const n = (o: Element) => Number(o.textContent!.match(/\((\d+)\)$/)![1]);
-		const opts = [...container.querySelectorAll('option')];
-		expect(opts.slice(1).reduce((t, o) => t + n(o), 0)).toBe(n(opts[0]));
+		expect(container.querySelector('option')!.textContent).toBe('All categories (1,234)');
 	});
 
-	it('Backgrounds name their first group "Your backgrounds"; a list with no headLabel keeps its first entries plain above "Categories"', () => {
-		const a = render(CategorySelect, { props: { categories: cats, value: '', headLabel: 'Your backgrounds' } });
-		expect([...a.container.querySelectorAll('select > optgroup')].map((g) => (g as HTMLOptGroupElement).label)).toEqual(['Your backgrounds', 'Categories']);
-		a.unmount();
-		const b = render(CategorySelect, { props: { categories: cats, value: '' } });
-		expect([...b.container.querySelectorAll('select > optgroup')].map((g) => (g as HTMLOptGroupElement).label)).toEqual(['Categories']);
-		expect(b.container.querySelector('select > option:first-child')?.textContent).toBe('Uploads');
-		expect(b.container.querySelector('[data-head]')).toBeNull();
+	it('the first entries stay plain options above "Categories"', () => {
+		const { container } = render(CategorySelect, { props: { categories: cats, value: '' } });
+		expect([...container.querySelectorAll('select > optgroup')].map((g) => (g as HTMLOptGroupElement).label)).toEqual(['Categories']);
+		expect(container.querySelector('select > option:first-child')?.textContent).toBe('Uploads');
 	});
 });

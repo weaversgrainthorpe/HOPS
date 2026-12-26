@@ -1,5 +1,5 @@
 import { writable, readable, get } from 'svelte/store';
-import { STATUS_BATCH_MAX, getStatus as apiGetStatus, getStatuses as apiGetStatuses } from '$lib/utils/api';
+import { STATUS_BATCH_MAX, getStatuses as apiGetStatuses } from '$lib/utils/api';
 import { logError, errorReason } from '$lib/utils/errors';
 import { formatTimeOrDateTime, hopsNow, toMoment } from '$lib/utils/dateTime';
 

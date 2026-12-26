@@ -7,7 +7,7 @@ import {
   containerMetrics, previewChildren, ROOT_COLUMNS, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging,
   folderFlowMetrics, PAGE_BAR_PX, phoneColumns, phoneMetrics,
   minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, folderMinCells, defaultFolderBox, tabSpan,
-  NESTED_CHROME, NESTED_BAR_MIN_CELLS, FOLDER_SHAPES
+  NESTED_BAR_MIN_CELLS, FOLDER_SHAPES
 } from './geometry';
 import type { FolderItem, TreeItem, TreeTab } from '../types/layout';
 import { pagedFolder } from './inPlace';
@@ -344,12 +344,5 @@ describe('folderPaging.tooSmall: an undersized box is flagged, never clipped sil
   it('a phone box is never flagged: a Large fits its full width', () => {
     const m = phoneMetrics(358);
     expect(folderPaging(openFolderContentBox(nodeBox({ x: 0, y: 0, w: 12, h: 12 }, m), 'rounded', undefined), 'large', m.unitPx, 10, 0).tooSmall).toBe(false);
-  });
-});
-
-// A folder open in place inside a folder: a compact head bar, a 1 px border and 8 px padding (no tab).
-describe('NESTED_CHROME: a folder open in place', () => {
-  it('an 8 px inset (its padding), a 1 px border, a compact 28 px head bar (tabPx is never drawn or counted)', () => {
-    expect(NESTED_CHROME).toEqual({ titlePx: 28, tabPx: 24, padPx: 8, borderPx: 1, padXPx: 18, padYPx: 18 });
   });
 });

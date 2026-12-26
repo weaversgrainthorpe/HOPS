@@ -772,16 +772,12 @@ export async function downloadNoticeReport(id: string): Promise<{ blob: Blob; na
   return { blob: await readAnswer(() => response.blob(), 'report'), name: named ? named[1] : downloadName('report', 'txt', { time: true }) };
 }
 
-export async function getStatus(entryId: string) {
-  return fetchAPI(`/status/${entryId}`);
-}
-
 /** At most this many tiles in one batch status read (the server's api.MaxStatusBatch, generated). */
 export { STATUS_BATCH_MAX };
 
 /**
  * Many tiles' status in ONE request (GET /api/status?id=a&id=b): the server reads its config once for all
- * of them. Each answer is exactly getStatus's. At most STATUS_BATCH_MAX ids.
+ * of them. Each answer is exactly GET /api/status/{id}'s. At most STATUS_BATCH_MAX ids.
  */
 export async function getStatuses(entryIds: string[]): Promise<Record<string, any>> {
   const q = entryIds.map((id) => `id=${encodeURIComponent(id)}`).join('&');
