@@ -38,7 +38,7 @@
 
   onMount(() => {
     let open = true;
-    void readAlsoAffected().then((line) => {
+    void readAlsoAffected(undefined, undefined, true).then((line) => {
       if (open) also = line;
     });
     return () => {

@@ -189,6 +189,8 @@ export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: 
 		// HOPS words these with the computer's name (helpers/runs.go); the fallbacks never show in practice.
 		case 'lost':
 			return end.reason?.trim() || "The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.";
+		case 'no-answer':
+			return end.reason?.trim() || "This tile's computer didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer.";
 		case 'offline':
 			return end.reason?.trim() || `This tile's computer stopped answering while "${ctx.action}" ran; its end wasn't seen.`;
 	}
@@ -235,6 +237,9 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 			return { tone: 'bad', word: "Couldn't start.", rest: sentence(e.reason?.trim() || 'No reason was given.') };
 		case 'missing-action':
 			return { tone: 'bad', word: "Couldn't start.", rest: `This computer's HOPS actions folder has no script called "${run.action}".` };
+		case 'no-answer':
+			// Not an end: the script may still be running.
+			return { tone: 'warn', word: 'Lost contact.', rest: endText(e, run) };
 		case 'lost':
 		case 'offline':
 			// HOPS's own words may end "…, so this run ended early.": the bold word already says it.

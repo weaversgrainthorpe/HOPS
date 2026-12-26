@@ -1875,6 +1875,8 @@ export interface AlsoAffected {
   otherSignIns: { lastActive: string }[];
   /** Dashboards being edited now; `here`: in this browser. `dashboardName` is '' when HOPS couldn't read it. */
   editing: { dashboardId: string; dashboardName: string; here: boolean }[];
+  /** The SSH script tiles' scripts running now, oldest first. */
+  runningScripts: { action: string; computerName: string }[];
 }
 
 /** Asked before a question opens its "Also affected" line: a slow server is a plain failure, never a wait. */

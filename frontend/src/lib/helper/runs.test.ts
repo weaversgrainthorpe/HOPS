@@ -101,6 +101,9 @@ describe('endText: each end status has its own words', () => {
 		expect(endText({ status: 'offline', durationMs: 0 }, ctx)).toBe(
 			"This tile's computer stopped answering while \"restart-plex\" ran; its end wasn't seen."
 		);
+		expect(endText({ status: 'no-answer', durationMs: 0 }, ctx)).toBe(
+			"This tile's computer didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer."
+		);
 	});
 
 	it('a time limit of whole hours reads in hours; an unknown one is left out', () => {

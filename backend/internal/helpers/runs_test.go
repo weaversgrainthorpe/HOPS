@@ -387,7 +387,7 @@ func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
 	}
 }
 
-func TestRunsStopWithNoWordEndsLost(t *testing.T) {
+func TestRunsStopWithNoWordSaysItCantTell(t *testing.T) {
 	g := newRig(t)
 	g.runs.StopLost = 30 * time.Millisecond
 	id := g.start(t, g.tile("t1"))
@@ -400,8 +400,10 @@ func TestRunsStopWithNoWordEndsLost(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		v := g.runs.Visible("home", Caller{})
-		if v[0].State == StatusLost {
-			if v[0].End.Reason != "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." {
+		if v[0].State == StatusNoAnswer {
+			// HOPS doesn't know why there was no answer, so it says neither that the helper restarted nor that the script
+			// stopped (Task 6.2, R3-5): a computer that dropped off the network runs it on.
+			if v[0].End.Reason != "\"pgdev\" didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer." {
 				t.Errorf("reason %q", v[0].End.Reason)
 			}
 			break
@@ -584,6 +586,49 @@ func (h *recordHandler) take() []map[string]slog.Value {
 	}
 	h.recs = nil
 	return out
+}
+
+// Task 6.2, R3-4: a hello that lists runs HOPS doesn't have (HOPS restarted while they ran) is one log line with how
+// many, never dropped without a word; the ids are the helper's own, so they aren't named. One with none is quiet.
+func TestHelloWithRunsHOPSDoesntHaveIsLoggedOnce(t *testing.T) {
+	h := &recordHandler{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(h))
+	defer slog.SetDefault(prev)
+	g := newRig(t)
+	id := g.start(t, g.tile("t1"))
+	g.runs.Hello(g.id, []string{id}, 0)
+	if recs := h.take(); len(recs) != 0 {
+		t.Fatalf("a hello with the run HOPS has: %v", recs)
+	}
+	g.runs.Hello(g.id, []string{"old-1", id, "old-2"}, 0)
+	recs := h.take()
+	if len(recs) != 1 || recs[0]["count"].Int64() != 2 || recs[0]["helper"].String() != g.id || strings.Contains(fmt.Sprint(recs[0]), "old-1") {
+		t.Fatalf("2 runs HOPS doesn't have: %v, want 1 record with count 2 and the helper", recs)
+	}
+}
+
+// The runs going on now, for the questions before a restart, a restore or a factory reset: whatever dashboard they are
+// on, oldest first, none that ended.
+func TestRunning(t *testing.T) {
+	g := newRig(t)
+	if got := g.runs.Running(); len(got) != 0 {
+		t.Fatalf("nothing runs: %+v", got)
+	}
+	first := g.start(t, g.tile("t1"))
+	g.clk.add(time.Second)
+	other := g.tile("t2")
+	other.DashboardID, other.Action, other.SignedInOnly = "work", "backup", true
+	g.start(t, other)
+	got := g.runs.Running()
+	if len(got) != 2 || got[0] != (RunningScript{Action: "say-hello", ComputerName: "pgdev"}) ||
+		got[1] != (RunningScript{Action: "backup", ComputerName: "pgdev"}) {
+		t.Fatalf("running: %+v", got)
+	}
+	g.runs.Accept(g.id, []ReportEvent{end(first, 1, "finished")})
+	if got := g.runs.Running(); len(got) != 1 || got[0].Action != "backup" {
+		t.Fatalf("after the first ended: %+v", got)
+	}
 }
 
 // Ruling C, L5: output HOPS can't place is logged as one summary line per

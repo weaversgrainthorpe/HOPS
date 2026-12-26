@@ -289,6 +289,29 @@ func TestRunsHelloWithoutRunEndsItLost(t *testing.T) {
 	}
 }
 
+// Task 6.2, R3-4: a restart, a restore or a factory reset loses sight of the scripts running now, so what those
+// questions ask first (GET /api/also-affected) names them.
+func TestAlsoAffectedNamesTheRunningScripts(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	read := func() string {
+		w := g.admin("GET", "/api/also-affected", "")
+		var out map[string]json.RawMessage
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil {
+			t.Fatalf("also affected: %d %s", w.Code, w.Body)
+		}
+		return string(out["runningScripts"])
+	}
+	if got := read(); got != "[]" {
+		t.Fatalf("nothing runs: %s", got)
+	}
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	cmd := f.next()
+	if got := read(); got != `[{"action":"`+cmd.Action+`","computerName":"pgdev"}]` {
+		t.Fatalf("run %s: %s", id, got)
+	}
+}
+
 type sseEvent struct {
 	id, event, data string
 }

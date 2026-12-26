@@ -38,6 +38,8 @@ export const RUN_STATUSES = [
 	'missing-action',
 	/** HOPS-side: the helper restarted (or was removed) and the run's end wasn't seen. */
 	'lost',
+	/** HOPS-side: Stop got no answer, so whether the script stopped isn't known. */
+	'no-answer',
 	/** HOPS-side: the computer's link went away during the run and didn't come back. */
 	'offline'
 ] as const;

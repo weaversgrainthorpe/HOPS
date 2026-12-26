@@ -79,14 +79,15 @@ describe('ScriptRunPopup: a run', () => {
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start. Permission denied.", 'bad'],
 		[{ status: 'missing-action', durationMs: 0 }, "Couldn't start. This computer's HOPS actions folder has no script called \"restart-plex\".", 'bad'],
 		[{ status: 'lost', durationMs: 0, reason: "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." }, "Ended early. The helper on \"pgdev\" restarted, which stops a running script.", 'warn'],
-		[{ status: 'offline', durationMs: 0, reason: "\"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen." }, "Ended early. \"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen.", 'warn']
+		[{ status: 'offline', durationMs: 0, reason: "\"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen." }, "Ended early. \"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen.", 'warn'],
+		[{ status: 'no-answer', durationMs: 0, reason: "\"pgdev\" didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer." }, "Lost contact. \"pgdev\" didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer.", 'warn']
 	])('end %o reads "%s" in a %s bar; Stop goes, Run again and Close come', async (e, want, tone) => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile({ script: { stopAfterMinutes: 5 } }), 'd1'));
 		streams.get('r1')!({ type: 'end', seq: 9, durationMs: 0, ...e } as RunEvent);
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe(want));
 		// The first word is bold.
-		expect(screen.getByTestId('run-state').querySelector('b')?.textContent).toBe(want.match(/^(Finished|Failed|Stopped|Couldn't start\.|Ended early\.)/)![1]);
+		expect(screen.getByTestId('run-state').querySelector('b')?.textContent).toBe(want.match(/^(Finished|Failed|Stopped|Couldn't start\.|Ended early\.|Lost contact\.)/)![1]);
 		expect(screen.getByTestId('run-status').classList.contains(`tone-${tone}`)).toBe(true);
 		expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
 		expect(screen.queryByTestId('run-timer')).toBeNull();

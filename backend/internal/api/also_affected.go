@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sort"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -12,7 +13,8 @@ import (
 // GET /api/also-affected (admin): who else a restart, a restore or a factory
 // reset reaches, for the "Also affected" line of those confirm questions.
 // Only what HOPS already keeps is read (sessions.last_used_at, the in-memory
-// edit leases); nothing about viewers is tracked. When the sign-ins can't be
+// edit leases, the script runs it follows, which none of the three shows the
+// end of); nothing about viewers is tracked. When the sign-ins can't be
 // read the answer is a 500 in words, and the page says it couldn't tell.
 
 type otherSignIn struct {
@@ -29,6 +31,8 @@ type editingNow struct {
 type alsoAffected struct {
 	OtherSignIns []otherSignIn `json:"otherSignIns"`
 	Editing      []editingNow  `json:"editing"`
+	// RunningScripts: the SSH script runs going on now, oldest first.
+	RunningScripts []helpers.RunningScript `json:"runningScripts"`
 }
 
 // liveLeases returns every live lease, by dashboard id (expired ones are forgotten).
@@ -59,7 +63,7 @@ func (r *Router) handleAlsoAffected(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "HOPS couldn't tell who else is signed in. Try again; "+plainerr.IfItKeepsHappening+".", http.StatusInternalServerError)
 		return
 	}
-	out := alsoAffected{OtherSignIns: make([]otherSignIn, 0, len(used)), Editing: []editingNow{}}
+	out := alsoAffected{OtherSignIns: make([]otherSignIn, 0, len(used)), Editing: []editingNow{}, RunningScripts: r.helperRuns.Running()}
 	for _, t := range used {
 		out.OtherSignIns = append(out.OtherSignIns, otherSignIn{LastActive: hopstime.Stamp(t)})
 	}

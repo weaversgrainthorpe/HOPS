@@ -1,7 +1,8 @@
 /**
  * "Also affected": one short line in the Restart HOPS, Restore and Factory reset questions, saying who
  * else it reaches, from what HOPS already keeps (GET /api/also-affected: the other sign-ins with when
- * each was last used, and the dashboards being edited). Viewers are never tracked: the line always
+ * each was last used, the dashboards being edited, and the scripts running now, which go on on their
+ * computers while HOPS loses sight of them). Viewers are never tracked: the line always
  * ends with what anyone viewing a dashboard sees. Never silent: when the server can't say, the line
  * says so (the admin can still go ahead).
  *
@@ -13,7 +14,7 @@ import { agoText, hopsNow } from '$lib/utils/dateTime';
 import { countWords } from '$lib/utils/formatCount';
 
 export const VIEWERS_TEXT = 'Anyone viewing a dashboard will see it reload.';
-export const UNKNOWN_TEXT = "HOPS couldn't tell who else is signed in.";
+export const UNKNOWN_TEXT = "HOPS couldn't tell who else is signed in, or whether a script is running.";
 /** Shown in the question while the server is asked (never blocks the question or its buttons). */
 export const CHECKING_TEXT = 'Checking who else is affected…';
 /** How long the server may take before the line says it couldn't tell. */
@@ -24,8 +25,28 @@ const named = (name: string) => (name ? `"${name}"` : "a dashboard (HOPS couldn'
 const quoted = (names: string[]) =>
   names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-/** The line, in words, for what the server said (null: it couldn't say). `now` in ms. */
-export function alsoAffectedText(a: AlsoAffected | null, now: number = hopsNow()): string {
+/**
+ * The scripts running now: they go on on their computers, and HOPS won't show how they end. A restore (`restoring`)
+ * can bring back a HOPS from before a script's computer was added; that computer's helper then ends, and its scripts
+ * with it.
+ */
+function scriptsText(scripts: AlsoAffected['runningScripts'], restoring: boolean): string {
+  if (scripts.length === 0) return '';
+  const one = scripts.length === 1;
+  const names = quoted(scripts.map((s) => `"${s.action}" on "${s.computerName}"`));
+  const added = !restoring
+    ? ''
+    : one
+      ? ` If the backup is from before "${scripts[0].computerName}" was added to HOPS, the script stops.`
+      : ' If the backup is from before one of those computers was added to HOPS, its scripts stop.';
+  return (
+    (one ? `the script ${names} is running: it goes on running there, and HOPS won't show how it ends.` : `the scripts ${names} are running: they go on running there, and HOPS won't show how they end.`) +
+    added
+  );
+}
+
+/** The line, in words, for what the server said (null: it couldn't say). `now` in ms; `restoring`: before a restore. */
+export function alsoAffectedText(a: AlsoAffected | null, now: number = hopsNow(), restoring = false): string {
   if (!a) return `Also affected: ${UNKNOWN_TEXT} ${VIEWERS_TEXT}`;
   const others = a.otherSignIns ?? [];
   const n = others.length;
@@ -43,14 +64,16 @@ export function alsoAffectedText(a: AlsoAffected | null, now: number = hopsNow()
     clauses.push(`${quoted(elsewhere)} ${be(elsewhere)} being edited in ${where}`);
   }
   if (here.length > 0) clauses.push(`${quoted(here)} ${be(here)} being edited in this browser`);
-  if (clauses.length === 0) return `Also affected: anyone viewing a dashboard will see it reload.`;
+  const scripts = scriptsText(a.runningScripts ?? [], restoring);
+  if (clauses.length === 0) return scripts ? `Also affected: ${scripts} ${VIEWERS_TEXT}` : `Also affected: anyone viewing a dashboard will see it reload.`;
   const edited = elsewhere.length + here.length;
   const lost = edited === 0 ? '' : `; ${edited === 1 ? 'its' : 'their'} unsaved changes will be lost`;
-  return `Also affected: ${clauses.join(', and ')}${lost}. ${VIEWERS_TEXT}`;
+  const alsoScripts = scripts ? ` ${scripts.charAt(0).toUpperCase()}${scripts.slice(1)}` : '';
+  return `Also affected: ${clauses.join(', and ')}${lost}.${alsoScripts} ${VIEWERS_TEXT}`;
 }
 
 /** Ask the server, then the line (never throws, never waits past `timeoutMs`: a failure is said in the line). */
-export async function readAlsoAffected(load?: () => Promise<AlsoAffected>, timeoutMs = ALSO_AFFECTED_TIMEOUT_MS): Promise<string> {
+export async function readAlsoAffected(load?: () => Promise<AlsoAffected>, timeoutMs = ALSO_AFFECTED_TIMEOUT_MS, restoring = false): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), timeoutMs);
@@ -63,7 +86,7 @@ export async function readAlsoAffected(load?: () => Promise<AlsoAffected>, timeo
   } finally {
     clearTimeout(timer);
   }
-  return alsoAffectedText(a);
+  return alsoAffectedText(a, undefined, restoring);
 }
 
 /**

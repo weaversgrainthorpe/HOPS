@@ -1438,6 +1438,7 @@ How a run ends, as the run window's bar says it:
 | **Ended early.** *The helper on "…" restarted, which stops a running script.* | The helper restarted during the run (an update, a reboot, a crash). |
 | **Ended early.** *"…" stopped answering while "…" ran; its end wasn't seen.* | The computer went offline during the run. |
 | **Ended early.** *"…" was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
+| **Lost contact.** *"…" didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer.* | You clicked **Stop** and heard nothing back for 2 minutes. The script may still be running. |
 | **Lost contact.** *HOPS restarted while "…" ran; its end wasn't seen.* | HOPS itself restarted. |
 | **Lost contact.** *…* | This page stopped getting the run's output (for example the connection dropped). The script may still be running. |
 
@@ -1461,6 +1462,10 @@ itself as it stops (for an update or a reboot), and if it was killed or
 crashed, it stops what was left running as soon as it starts again (a few
 seconds later; its log says what it stopped). Don't update a helper while
 a long script is running on it.
+
+**If HOPS restarts during a run,** the script goes on running on its
+computer, but HOPS doesn't show how it ends. **Restart HOPS**, **Restore** and
+**Factory reset** name the scripts that are running before you go ahead.
 
 ### Example scripts
 
@@ -4256,8 +4261,8 @@ every saved setting HOPS isn't using yet (it asks HOPS, so it is still
 right after you reload the page), and each such row says what HOPS still
 uses until then. Click **Restart HOPS**, then **Restart HOPS** again in the
 question (its last line, *Also affected*, says who else is signed in, any
-dashboard being edited whose unsaved changes would be lost, and that anyone
-viewing a dashboard sees it reload): HOPS stops and starts again in a few
+dashboard being edited whose unsaved changes would be lost, any script that is
+running, and that anyone viewing a dashboard sees it reload): HOPS stops and starts again in a few
 seconds, and the page says when it is back. While HOPS finishes a step as it
 starts (such as applying a waiting restore), the page says "HOPS is updating"
 and for how long so far, and waits until it is done. A restart from this button takes no start-up backup (it
@@ -4536,8 +4541,8 @@ GitHub sees this server's IP address, as with any website it visits.
 
 **Settings › Factory reset** deletes every dashboard, tab, folder and tile,
 and puts the [Sample 3.2](#the-sample) and **Admin tools 3.2** dashboards back. It asks first (**Reset
-all dashboards**; its *Also affected* line says who else is signed in and what
-is being edited). A pinned safety backup, *Before a factory reset* on
+all dashboards**; its *Also affected* line says who else is signed in, what
+is being edited and which scripts are running). A pinned safety backup, *Before a factory reset* on
 **Settings › Backups**, is taken first; if that fails, nothing is reset. To
 get your dashboards back, restore it. Your password, settings, icons and
 backgrounds (with their categories), detectors, scans and backups are not
