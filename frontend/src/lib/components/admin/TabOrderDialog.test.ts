@@ -318,6 +318,14 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it('a save HOPS may have made is never called not saved', async () => {
+    save.mockRejectedValue(new Error("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check."));
+    open();
+    await fireEvent.click(btn('Move t6 to the top'));
+    await fireEvent.click(btn('Save'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check."));
+  });
+
   it('a save error ending in a full stop is not doubled', async () => {
     save.mockRejectedValue(new Error('The tab order is not valid.'));
     open();

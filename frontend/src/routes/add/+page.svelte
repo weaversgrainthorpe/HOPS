@@ -6,7 +6,7 @@
   import DestinationTree, { type TreeRow } from '$lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '$lib/utils/tileUrl';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import { errorReason, errorReasonShort } from '$lib/utils/errors';
+  import { errorReason, errorReasonShort, mayBeDone, MAYBE_ADDED } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -390,6 +390,8 @@
         void loadConfig({ background: true });
       } else if (err instanceof Error && err.message === 'SESSION_EXPIRED') {
         error = 'You were signed out, so the tile was not added. Sign in and click Add again.';
+      } else if (mayBeDone(err)) {
+        error = `${MAYBE_ADDED} Open "${target.name}" and look before you click Add again.`;
       } else {
         error = `The tile was not added: ${errorReason(err)}`;
       }

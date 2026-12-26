@@ -3,7 +3,7 @@
   import { named } from '$lib/utils/untitled';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import SearchField from '$lib/components/shared/SearchField.svelte';
-  import { errorReason, errorReasonInline, NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
+  import { errorReason, errorReasonInline, notSaved, NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
   // tile's address, whatever its status-check settings at any level, run by the server with the
   // status checker's own probe and rules (timeout, tile rules; ssh:// by connecting to its port).
@@ -459,7 +459,7 @@
       } else {
         // A reason that already starts "Not saved:" (or ends in a full stop) is not doubled.
         const why = errorReasonInline(e).replace(/^Not saved:\s*/, '');
-        watchError = `Not saved: ${why}.${partial}`;
+        watchError = notSaved(`${why}.${partial}`);
       }
     } finally {
       watching = false;

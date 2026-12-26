@@ -1,6 +1,6 @@
 <script lang="ts">
   import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-  import { errorReasonInline, errorReasonShort } from '$lib/utils/errors';
+  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone } from '$lib/utils/errors';
   import { countWords } from '$lib/utils/formatCount';
   // THE Tab order dialog (Task 147): a list for big reorders of one dashboard's tabs (moving one tab
   // a long way, or rearranging many), in THE order list (OrderList, with its own Undo, Discard and
@@ -140,7 +140,7 @@
       else if (e instanceof MigrationFailedError) {
         noteMigrationFailure(e);
         problem = `Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`;
-      } else problem = `Not saved: ${errorReasonInline(e)}. Your order is kept.`;
+      } else problem = mayBeDone(e) ? errorReason(e) : `Not saved: ${errorReasonInline(e)}. Your order is kept.`;
     } finally {
       busy = false;
     }

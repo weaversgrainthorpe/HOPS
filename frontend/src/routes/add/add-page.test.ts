@@ -217,6 +217,18 @@ describe("Add to HOPS and the page's own icon", () => {
     expect(api.addFoundIcon).not.toHaveBeenCalled();
   });
 
+  it('HOPS may have added the tile: said as that, with a look at the dashboard before adding it again', async () => {
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check."));
+    vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Example'));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
+      `HOPS may have added the tile, but this page couldn't read its answer, so it can't tell. Open "Home" and look before you click Add again.`), { timeout: 4000 });
+  });
+
   it('if it cannot be saved, nothing is added and that is said', async () => {
     vi.mocked(api.addFoundIcon).mockRejectedValue(new Error("The picture can't be used: it can't be decoded as an image"));
     config.set(whole());

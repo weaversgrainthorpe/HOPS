@@ -95,13 +95,29 @@ export function endSentence(s: string): string {
   return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
+/** HOPS said yes to a write, but its answer couldn't be read here: it may be done, so it is never called "not saved". */
+const maybeDone = (what: string) => `HOPS may have ${what}, but this page couldn't read its answer, so it can't tell.`;
+export const MAYBE_SAVED = maybeDone('saved your changes');
+export const MAYBE_CREATED = maybeDone('made the dashboard');
+export const MAYBE_ADDED = maybeDone('added the tile');
+
+/** The caught error of a dashboard write says HOPS may have done it (MAYBE_SAVED, MAYBE_CREATED). */
+export function mayBeDone(e: unknown): boolean {
+  return /^HOPS may have /.test(errorReason(e));
+}
+
+/** A failed dashboard write, said once: "<what>: <reason>" ("Not deleted: …"), or the reason alone when HOPS may have done it. */
+export function writeFailed(what: string, reason: string): string {
+  return mayBeDone(reason) ? reason.trim() : `${what}: ${reason.trim()}`;
+}
+
 /**
  * A refused or failed save, said once: "Not saved: <reason>", or HOPS's own words alone when they already
  * say it wasn't saved ("Not saved: …", "Couldn't save …"), never "Not saved: Not saved: …".
  */
 export function notSaved(reason: string): string {
   const r = reason.trim();
-  return /^(not saved\b|couldn't save\b)/i.test(r) ? r : `Not saved: ${r}`;
+  return /^(not saved\b|couldn't save\b)/i.test(r) ? r : writeFailed('Not saved', r);
 }
 
 /**

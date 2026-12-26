@@ -302,7 +302,7 @@ describe('dashboard writes', () => {
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual({ name: 'N', path: '/n' });
     respond(200, { status: 'ok' });
-    await expect(createDashboard('N', '/n')).rejects.toThrow(/didn't confirm/);
+    await expect(createDashboard('N', '/n')).rejects.toThrow(/^HOPS may have made the dashboard/);
   });
 
   it('reorderDashboards PUTs {order}', async () => {

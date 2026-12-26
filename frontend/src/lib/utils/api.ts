@@ -20,7 +20,7 @@ import { isIconUse, ICON_UPLOAD_TYPES } from '$lib/icons/iconManage';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, keptTime, noteKept } from './swCache';
-import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HOPS_UNREACHABLE, HopsUnreachableError, isBackendDownStatus, noAnswer } from './errors';
+import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HOPS_UNREACHABLE, HopsUnreachableError, isBackendDownStatus, MAYBE_CREATED, MAYBE_SAVED, noAnswer } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAssets } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
 import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE, LOGS_HAVE_REASON } from './reportWhere';
@@ -941,15 +941,32 @@ export async function duplicateDashboard(
   return { id: resp.id, name: resp.name, path: resp.path, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
 
+/**
+ * HOPS's good answer to a dashboard write. One cut off on its way, or that isn't what `good` takes, doesn't mean the
+ * write failed (HOPS had said yes): `maybe` says so, and what to do.
+ */
+async function writeAnswer(asked: Promise<any>, good: (r: any) => boolean, maybe: string): Promise<any> {
+  const unsure = () => new Error(`${maybe} Reload the page to check.`);
+  let resp: any;
+  try {
+    resp = await asked;
+  } catch (e) {
+    throw e instanceof Error && e.message === ANSWER_CUT_OFF ? unsure() : e;
+  }
+  if (!good(resp)) throw unsure();
+  return resp;
+}
+
 /** Create a dashboard: POST /api/dashboards {name, path} (409 path_taken when the path is used). */
 export async function createDashboard(
   name: string,
   path: string
 ): Promise<{ id: string; revision: number; warning?: string } & FreshLayout> {
-  const resp = await fetchAPI('/dashboards', { method: 'POST', body: JSON.stringify({ name, path }) });
-  if (!resp || typeof resp.id !== 'string' || !resp.id || typeof resp.revision !== 'number') {
-    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
-  }
+  const resp = await writeAnswer(
+    fetchAPI('/dashboards', { method: 'POST', body: JSON.stringify({ name, path }) }),
+    (r) => !!r && typeof r.id === 'string' && r.id !== '' && typeof r.revision === 'number',
+    MAYBE_CREATED
+  );
   return { id: resp.id, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
 
@@ -982,7 +999,7 @@ export async function saveDashboardAsNew(
 
 /** Reorder the dashboards: PUT /api/dashboards/order {order: [every id once]}. */
 export async function reorderDashboards(order: string[]): Promise<{ warning?: string } & FreshLayout> {
-  const resp = await fetchAPI('/dashboards/order', { method: 'PUT', body: JSON.stringify({ order }) });
+  const resp = await writeAnswer(fetchAPI('/dashboards/order', { method: 'PUT', body: JSON.stringify({ order }) }), () => true, MAYBE_SAVED);
   return { ...warningOf(resp), ...freshOf(resp) };
 }
 
@@ -1025,17 +1042,14 @@ export async function saveDashboard(
     );
   }
   const sent = savedDashboard(dashboard);
-  const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}`, {
+  const resp = await writeAnswer(fetchAPI(`/dashboards/${encodeURIComponent(id)}`, {
     method: 'PUT',
     // The edit session's own save carries its lease token (the server refuses anyone else's).
     headers: leaseHeaders(opts.leaseToken),
     // format: the wire form this page sends. The server refuses another, so a page loaded before HOPS
     // was updated can never store an old form.
     body: JSON.stringify({ format: READ_FORMAT, dashboard: sent, revision, ...(opts.from ? { from: opts.from } : {}) }),
-  });
-  if (!resp || typeof resp.revision !== 'number') {
-    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
-  }
+  }), (r) => typeof r?.revision === 'number', MAYBE_SAVED);
   // What the save left out is HOPS's own words (decision 4).
   const warning = typeof resp.warning === 'string' ? resp.warning : '';
   return { revision: resp.revision, ...(warning ? { warning } : {}), ...freshOf(resp) };

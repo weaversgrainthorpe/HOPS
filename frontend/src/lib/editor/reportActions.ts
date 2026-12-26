@@ -29,7 +29,7 @@ import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
 import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
 import type { TreeDashboard, TreeConfig, TreeItem, TileItem } from '$lib/types/layout';
 import type { Background } from '$lib/types';
-import { errorReason, errorReasonInline, errorReasonShort } from '$lib/utils/errors';
+import { errorReason, errorReasonInline, errorReasonShort, writeFailed } from '$lib/utils/errors';
 
 /** A tile a report row is about: where it lives, enough to Locate, Edit and Delete it. */
 export interface ReportTile {
@@ -133,7 +133,7 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
     }
     // Being edited in another browser: the server's words (and, from fetchAPI, Take over editing).
     const why = errorReasonInline(e);
-    return { ok: false, saved, savedIds, message: `${words.failed}: ${why}.${partial}`, leaseRefused: e instanceof EditLeaseError };
+    return { ok: false, saved, savedIds, message: writeFailed(words.failed, `${why}.${partial}`), leaseRefused: e instanceof EditLeaseError };
   }
 }
 

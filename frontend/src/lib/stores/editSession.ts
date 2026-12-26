@@ -21,7 +21,7 @@ import {
 } from './config';
 import { confirm, confirmChoice } from './confirmModal';
 import { toast } from './toast';
-import { logError, errorReason, errorReasonShort, notSaved } from '$lib/utils/errors';
+import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED } from '$lib/utils/errors';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { named } from '$lib/utils/untitled';
 
@@ -1022,6 +1022,9 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
       // Kept as a parked draft: its banner says so, beside the signed-out toast (one message each, not a
       // second toast saying the same: Task 74).
       if (!get(parkedState)) toast.error('You were signed out, so your changes were not saved. Sign in again (the gear, top right), then save.');
+    } else if (mayBeDone(error)) {
+      // Reloading would lose the draft: Save again finds out (a save that was kept makes the next one a conflict).
+      toast.error(`${MAYBE_SAVED} They are still here. Click Save again: if HOPS then says this dashboard was changed somewhere else, the first save was probably kept, so click Reload there to check.`, 0);
     } else {
       toast.error(notSaved(errorReason(error)));
     }

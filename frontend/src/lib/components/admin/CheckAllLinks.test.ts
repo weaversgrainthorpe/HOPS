@@ -165,6 +165,16 @@ describe('Check all links now', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Not saved: disk full');
   });
 
+  it('a save HOPS may have made is never called not saved', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a')] }));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check."));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Tick Tile a' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn on status checks (1)' }));
+    expect((await screen.findByRole('alert')).textContent).toBe("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check.");
+  });
+
   it('a reason that already says "Not saved:" is not prefixed twice, nor its full stop doubled', async () => {
     vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a')] }));
     vi.mocked(api.saveDashboard).mockRejectedValue(new Error('Not saved: this page holds the signed-out view. Reload the page.'));

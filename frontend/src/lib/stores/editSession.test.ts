@@ -441,6 +441,23 @@ describe('save', () => {
 		expect(err).toHaveBeenCalledWith(expect.stringContaining('too deep'));
 	});
 
+	it('HOPS said yes but its answer was cut off: never "Not saved"; the edits stay, and it says how to find out', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({ start(c) { c.error(new TypeError('network error')); } }), { status: 200 })));
+		vi.mocked(api.saveDashboard).mockImplementation((await vi.importActual<typeof api>('$lib/utils/api')).saveDashboard);
+		begin('d');
+		apply('1', setName('mine'));
+		const mine = draft();
+		expect(await save()).toBe('error');
+		expect(draft()).toBe(mine);
+		expect(get(dirty)).toBe(true);
+		expect(get(toast).filter((t) => t.type === 'error').map((t) => t.message)).toEqual([
+			"HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. They are still here. Click Save again: if HOPS then says this dashboard was changed somewhere else, the first save was probably kept, so click Reload there to check."
+		]);
+		warn.mockRestore();
+		vi.unstubAllGlobals();
+	});
+
 	it('HOPS out of reach: the edits stay in place, unsaved, and the message says what is wrong and what to do, once', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));

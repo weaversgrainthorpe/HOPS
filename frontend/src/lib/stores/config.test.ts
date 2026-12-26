@@ -364,6 +364,14 @@ describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)
     expect(findLayoutDashboard('a', get(layoutDoc))?.name).toBe('Renamed');
   });
 
+  it('a save HOPS may have made is never called not saved', async () => {
+    const err = vi.spyOn(toast, 'error');
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check."));
+    await expect(saveDashboardDetails('a', { name: 'X', path: '/a' })).rejects.toThrow();
+    expect(err).toHaveBeenCalledExactlyOnceWith("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check.");
+    err.mockRestore();
+  });
+
   it('a 409 raises the conflict banner, toasts, leaves the store untouched and rethrows', async () => {
     const err = vi.spyOn(toast, 'error');
     vi.mocked(api.saveDashboard).mockRejectedValue(new api.ConflictError('a', 5));

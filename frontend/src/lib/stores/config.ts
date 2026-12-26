@@ -32,7 +32,7 @@ import { toast } from './toast';
 import { dropStoredLeftovers } from './folderView';
 import { isBackendOffline } from './backendStatus';
 import { isOffline } from './network';
-import { logError, errorReason, errorReasonShort } from '$lib/utils/errors';
+import { logError, errorReason, errorReasonShort, writeFailed } from '$lib/utils/errors';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
 import { READ_FORMAT } from '$lib/generated/wire';
@@ -318,7 +318,7 @@ function toastWriteFailure(what: string, error: unknown, note = '') {
     // Being edited in another browser: already said, in the server's words, with Take over editing
     // (editLease.ts, through api.ts), in a message that stays.
   } else {
-    const msg = error instanceof Error && error.message ? `${what}: ${error.message}` : `${what}.`;
+    const msg = error instanceof Error && error.message ? writeFailed(what, error.message) : `${what}.`;
     toast.error(tail ? `${msg.replace(/\.*$/, '')}.${tail}` : msg);
   }
 }
