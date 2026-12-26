@@ -36,58 +36,6 @@ func downloadedThenDeleted(t *testing.T, h http.Handler, session, csrf string) [
 	return w.Body.Bytes()
 }
 
-// Task 174: the answer to "Add a backup from a file" carries HOPS's own count against Number of backups kept, from
-// the planner Clean up now uses.
-func TestUploadBackupSaysTheCount(t *testing.T) {
-	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
-	session, csrf := loginTestUserWithCSRF(t, h)
-	add := func(archive []byte) map[string]any {
-		t.Helper()
-		code, body := uploadTo(t, h, "/api/backups/upload", "mine.zip", "application/zip", archive, nil, session, csrf)
-		if code != http.StatusOK {
-			t.Fatalf("add: %d %v", code, body)
-		}
-		return body
-	}
-	listed := func() int { return len(listOf(backupsListed(t, h, session), "backups")) }
-
-	// Within the number (100).
-	resp := add(downloadedThenDeleted(t, h, session, csrf))
-	cnt, _ := resp["count"].(map[string]any)
-	if cnt == nil || cnt["total"] != float64(listed()) || cnt["number"] != float64(100) || cnt["nextCleanupDeletes"] != float64(0) {
-		t.Fatalf("within the number: %v", resp)
-	}
-
-	// Over the number with automatic backups that can go: exactly what Clean up now would list.
-	// A change before and after this archive, so it matches neither the one added above nor the automatic backups
-	// (HOPS refuses a file it already has).
-	change := func() {
-		t.Helper()
-		if _, err := r.storeDB.Exec(`UPDATE dashboards SET name = name || ' changed'`); err != nil {
-			t.Fatal(err)
-		}
-	}
-	change()
-	archive := downloadedThenDeleted(t, h, session, csrf)
-	change()
-	for range 4 {
-		if _, err := r.backups.Make(t.Context(), store.BackupBeforeSave, ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 3} })
-	resp = add(archive)
-	cnt, _ = resp["count"].(map[string]any)
-	_, plan, _ := getJSON(t, h, "/api/backups/cleanup", session)
-	dels := listOf(plan, "deletions")
-	if cnt == nil || cnt["total"] != float64(listed()) || cnt["number"] != float64(3) || cnt["nextCleanupDeletes"] != float64(len(dels)) || len(dels) == 0 {
-		t.Fatalf("over the number: %v (Clean up now lists %d)", resp, len(dels))
-	}
-	if cnt["keptUntilDeleted"] != float64(listed()-4) {
-		t.Fatalf("kept-until-deleted count: %v", cnt)
-	}
-}
-
 // A GET /api/config carrying admin notices is never cached (and varies with the sign-in); one with none may be.
 func TestConfigWithAdminNoticesNotCached(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")

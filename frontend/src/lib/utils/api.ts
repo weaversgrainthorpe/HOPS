@@ -1657,30 +1657,14 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
 
 // Settings › Backups. The shapes are the server's own (generated), used as they are sent.
 import type {
-  BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupMade, BackupPicturesPlan,
+  BackupsAnswer, BackupRow, BackupProblem, BackupRetention, DamagedCopy, BackupMade, BackupPicturesPlan,
   BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted, BackupNotDeleted, BackupNamed, BackupAlreadyHad, OldFile
 } from '$lib/generated/wire';
 import { LEFTOVER_KINDS } from '$lib/generated/wire';
 export type {
-  BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupLeftovers, BackupLeftover,
+  BackupsAnswer, BackupRow, BackupProblem, BackupRetention, DamagedCopy, BackupLeftovers, BackupLeftover,
   BackupCleanupPlan, BackupDeletion, BackupCleanupDone, LeftoversDeleted, OldFile
 } from '$lib/generated/wire';
-
-/** The count in an add's answer, or null when HOPS couldn't count (or sent one this page can't read). */
-function parseBackupCount(c: unknown): BackupCount | null {
-  if (!c || typeof c !== 'object') return null;
-  const o = c as Record<string, unknown>;
-  const n = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
-  if (!n(o.total) || !n(o.number) || !n(o.keptUntilDeleted) || !n(o.nextCleanupDeletes)) return null;
-  return {
-    total: o.total as number,
-    number: o.number as number,
-    keptUntilDeleted: o.keptUntilDeleted as number,
-    nextCleanupDeletes: o.nextCleanupDeletes as number,
-    ...(o.held === true ? { held: true } : {}),
-    ...(typeof o.firstCleanupFrom === 'string' && o.firstCleanupFrom ? { firstCleanupFrom: o.firstCleanupFrom } : {})
-  };
-}
 
 /** The database check (Task 169): the last one, and the one running now (GET /api/backups/check). */
 export async function getDatabaseCheck(): Promise<CheckStatus> {
@@ -1826,10 +1810,9 @@ export async function confirmBackupCleanup(names: string[]): Promise<BackupClean
 /**
  * Add a backup from a file (Settings › Backups): a HOPS backup archive (.zip) or a legacy plain
  * database (.db, with a `warning` that it has no images). Stored as a new "…_uploaded" backup, never
- * restored automatically. Refused before sending when over its size limit. `count` is HOPS's count
- * after the add (null: it couldn't count, Task 174).
+ * restored automatically. Refused before sending when over its size limit.
  */
-export async function uploadBackup(file: File): Promise<{ name: string; message: string; warning?: string; madeAtUnknown?: boolean; count: BackupCount | null }> {
+export async function uploadBackup(file: File): Promise<{ name: string; message: string; warning?: string; madeAtUnknown?: boolean }> {
   const refusal = await checkUploadSize('backup', file);
   if (refusal) throw new Error(refusal);
   const formData = new FormData();
@@ -1854,8 +1837,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
     name: resp.name,
     message: typeof resp.message === 'string' ? resp.message : 'Backup uploaded',
     ...(typeof resp.warning === 'string' && resp.warning ? { warning: resp.warning } : {}),
-    ...(resp.madeAtUnknown === true ? { madeAtUnknown: true } : {}),
-    count: parseBackupCount(resp.count)
+    ...(resp.madeAtUnknown === true ? { madeAtUnknown: true } : {})
   };
 }
 

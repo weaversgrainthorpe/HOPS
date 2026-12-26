@@ -592,7 +592,7 @@ describe('BackupsPanel', () => {
 
     it('a toast says it is pinned, so kept until you delete it', async () => {
       const ok = vi.spyOn(toast, 'success');
-      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: null });
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '' });
       render(BackupsPanel);
       await choose();
       await vi.waitFor(() => expect(ok).toHaveBeenCalledWith('Added "mine.zip". It\'s pinned, so HOPS keeps it until you delete it.'));
@@ -601,7 +601,7 @@ describe('BackupsPanel', () => {
     });
 
     it('an upload warning stays on the page', async () => {
-      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: null, warning: 'This backup has no images; missing images will show as broken' });
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', warning: 'This backup has no images; missing images will show as broken' });
       render(BackupsPanel);
       await choose();
       const w = await screen.findByText('mine.zip: This backup has no images; missing images will show as broken.');
@@ -828,7 +828,7 @@ describe('BackupsPanel', () => {
   });
 
   it('shows the warning for a legacy upload with no images', async () => {
-    vi.mocked(uploadBackup).mockResolvedValue({ name: 'hops-backup-x_uploaded.db', message: 'ok', count: null, warning: 'This backup has no images; missing images will show as broken' });
+    vi.mocked(uploadBackup).mockResolvedValue({ name: 'hops-backup-x_uploaded.db', message: 'ok', warning: 'This backup has no images; missing images will show as broken' });
     render(BackupsPanel);
     const input = (await screen.findByLabelText('Backup file to upload')) as HTMLInputElement;
     expect(input.accept).toContain('.zip');

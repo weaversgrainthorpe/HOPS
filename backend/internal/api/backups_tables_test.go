@@ -373,7 +373,7 @@ func TestBackupsTablesDownloadAndAddFromAFile(t *testing.T) {
 	}
 	code, body = uploadTo(t, h, "/api/backups/upload", "mine.zip", "application/zip", archive, nil, session, csrf)
 	added, _ := body["name"].(string)
-	if code != http.StatusOK || !strings.HasSuffix(added, "_uploaded.db.gz") || body["count"] == nil {
+	if code != http.StatusOK || !strings.HasSuffix(added, "_uploaded.db.gz") {
 		t.Fatalf("add from a file: %d %v", code, body)
 	}
 	var row map[string]any

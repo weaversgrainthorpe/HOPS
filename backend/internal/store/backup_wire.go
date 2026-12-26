@@ -175,16 +175,6 @@ type BackupMade struct {
 	Unchecked bool   `json:"unchecked,omitempty"`
 }
 
-// BackupCount is how the backups stand against Number of backups kept.
-type BackupCount struct {
-	Total              int    `json:"total"`
-	Number             int    `json:"number"`
-	KeptUntilDeleted   int    `json:"keptUntilDeleted"`
-	NextCleanupDeletes int    `json:"nextCleanupDeletes"`
-	Held               bool   `json:"held,omitempty"`
-	FirstCleanupFrom   string `json:"firstCleanupFrom,omitempty"`
-}
-
 // BackupAdded is POST /api/backups/upload.
 type BackupAdded struct {
 	Success bool   `json:"success"`
@@ -193,9 +183,7 @@ type BackupAdded struct {
 	Message string `json:"message"`
 	Warning string `json:"warning,omitempty"`
 	// MadeAtUnknown: the file didn't say when the backup was made (said on its row; counted as the oldest).
-	MadeAtUnknown bool         `json:"madeAtUnknown,omitempty"`
-	Count         *BackupCount `json:"count,omitempty"`
-	CountError    string       `json:"countError,omitempty"`
+	MadeAtUnknown bool `json:"madeAtUnknown,omitempty"`
 }
 
 // BackupPicturesPlan is GET /api/backups/{name}?images=1: the pictures the download would be without.

@@ -119,7 +119,7 @@ func wireRoots() []any {
 		store.SettingSave{}, store.SettingSaved{},
 		// Settings › Backups (phase 3.6a): the list with its leftover files, and each button's answer.
 		store.BackupsAnswer{}, store.BackupRow{}, store.BackupProblem{}, store.BackupRetention{}, store.BackupLeftovers{},
-		store.BackupLeftover{}, store.DamagedCopy{}, store.BackupMade{}, store.BackupCount{}, store.BackupAdded{},
+		store.BackupLeftover{}, store.DamagedCopy{}, store.BackupMade{}, store.BackupAdded{},
 		store.BackupPicturesPlan{}, store.BackupDeletion{}, store.BackupCleanupPlan{}, store.BackupCleanupDone{}, store.BackupNotDeleted{}, store.BackupAlreadyHad{}, store.BackupNamed{},
 		store.LeftoversDeleted{}, store.LeftoverNotDeleted{}, store.OldFile{},
 		// The admin's notices (GET /api/config's `notices`, review 3.6c B13).

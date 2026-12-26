@@ -768,37 +768,9 @@ func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Reque
 	}
 	out := store.BackupAdded{Success: true, Name: res.Backup.FileName, Images: res.Pictures,
 		MadeAtUnknown: res.MadeAtUnknown, Message: "Backup uploaded. It is listed with the others; restore it from there when you want to."}
-	if cnt, cerr := r.backupCount(req.Context()); cerr != nil {
-		logRaw("backups: couldn't count the backups after an add", cerr)
-		out.CountError = "Couldn't count the backups: " + storePlain(cerr)
-	} else {
-		out.Count = cnt
-	}
 	// Pictures it couldn't bring (a bare database holds none): kept without them, and said (owner "a", 2026-12-08).
 	out.Warning = store.AddedWarning(res)
 	writeJSON(w, out)
-}
-
-// backupCount is how the backups stand against Number of backups kept, with the planner Clean up now uses.
-func (r *Router) backupCount(ctx context.Context) (*store.BackupCount, error) {
-	list, err := store.ListBackups(ctx, r.storeDB)
-	if err != nil {
-		return nil, err
-	}
-	plan, err := r.backups.Plan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	c := &store.BackupCount{Total: len(list), Number: r.backups.Keep().Count, NextCleanupDeletes: len(plan.Delete), Held: plan.Held}
-	for _, b := range list {
-		if b.Pinned {
-			c.KeptUntilDeleted++
-		}
-	}
-	if wait := r.backups.Facts().CleanupWaitUntil; wait > hopstime.NowMillis() {
-		c.FirstCleanupFrom = hopstime.MillisText(wait)
-	}
-	return c, nil
 }
 
 func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Request) {

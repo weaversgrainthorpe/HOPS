@@ -582,16 +582,6 @@ export interface BackupMade {
   unchecked?: boolean;
 }
 
-/** Go: store.BackupCount */
-export interface BackupCount {
-  total: number;
-  number: number;
-  keptUntilDeleted: number;
-  nextCleanupDeletes: number;
-  held?: boolean;
-  firstCleanupFrom?: string;
-}
-
 /** Go: store.BackupAdded */
 export interface BackupAdded {
   success: boolean;
@@ -600,8 +590,6 @@ export interface BackupAdded {
   message: string;
   warning?: string;
   madeAtUnknown?: boolean;
-  count?: BackupCount;
-  countError?: string;
 }
 
 /** Go: store.BackupPicturesPlan */
