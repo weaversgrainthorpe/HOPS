@@ -31,6 +31,7 @@
   import LookPreview from './LookPreview.svelte';
   import ColourBlock from './ColourBlock.svelte';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
+  import TickOnOff from '$lib/components/shared/TickOnOff.svelte';
   import type { FolderShape, ItemSize, TabPosition } from '$lib/types/layout';
   import { itemSizingOf, type ItemSizing } from '$lib/layout/inPlace';
   import { editTitle } from '$lib/utils/editTitle';
@@ -273,8 +274,8 @@
       <div class="icon-field">
         <TileIconField holdsPointer bind:pointer={icon} bind:entry={iconEntry} pointerFor="this folder" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
       </div>
+      <span id="folder-min-icon-legend" class="label">When minimised, show</span>
       <div class="choice-row" role="radiogroup" aria-labelledby="folder-min-icon-legend">
-        <span id="folder-min-icon-legend" class="label">When minimised, show</span>
         {#each CLOSED_SHOWS as c (c.value)}
           <label class="choice">
             <input type="radio" name="folder-minimised-icon" value={c.value} bind:group={minimisedIcon} />
@@ -369,11 +370,7 @@
         </div>
       </fieldset>
 
-      <!-- A tick box with its On / Off word (rulebook 23). -->
-      <div class="check">
-        <span id="folder-title-bar">Title bar</span>
-        <label class="on-off"><input type="checkbox" bind:checked={showTitle} aria-labelledby="folder-title-bar" /> {showTitle ? 'On' : 'Off'}</label>
-      </div>
+      <div class="title-bar-row"><TickOnOff id="folder-title-bar" label="Title bar" bind:checked={showTitle} /></div>
 
       {#if onFit && !isNew}
         <div class="form-group fit-row">
@@ -490,19 +487,13 @@
     flex-wrap: wrap;
     gap: 1rem;
   }
-  .choice,
-  .check {
+  .choice {
     display: inline-flex;
     align-items: center;
     gap: 0.75rem;
     font-weight: 400;
   }
-  .check .on-off {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .check {
+  .title-bar-row {
     margin-bottom: 0.25rem;
   }
   .shape-picker {

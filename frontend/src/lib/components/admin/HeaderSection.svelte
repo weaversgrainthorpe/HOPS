@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TickOnOff from '$lib/components/shared/TickOnOff.svelte';
   /**
    * The dashboard header's form (the dashboard dialog's Header section).
    * The parent reads the result with `value()` on Save.
@@ -53,10 +54,7 @@
 <div class="section">
   <h3>Left section</h3>
   <div class="form-group checkbox-group">
-    <label>
-      <input type="checkbox" bind:checked={showLeft} />
-      Show left section
-    </label>
+    <TickOnOff id="header-show-left" label="Show left section" bind:checked={showLeft} />
     <small>Without the HOPS logo (section hidden or custom text), the connection dot only appears if HOPS can't reach its server.</small>
   </div>
   {#if showLeft}
@@ -76,10 +74,7 @@
 <div class="section">
   <h3>Centre section</h3>
   <div class="form-group checkbox-group">
-    <label>
-      <input type="checkbox" bind:checked={showCenter} />
-      Show centre title
-    </label>
+    <TickOnOff id="header-show-centre" label="Show centre title" bind:checked={showCenter} />
   </div>
   {#if showCenter}
     <div class="form-group">
@@ -131,17 +126,6 @@
   label {
     display: block;
     margin-bottom: 0.5rem;
-  }
-
-  .checkbox-group label {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    cursor: pointer;
-  }
-
-  .checkbox-group input[type="checkbox"] {
-    cursor: pointer;
   }
 
   input[type="text"] {

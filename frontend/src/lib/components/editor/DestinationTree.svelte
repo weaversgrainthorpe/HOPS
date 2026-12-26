@@ -223,6 +223,7 @@
   .row.off { color: color-mix(in srgb, var(--text-primary) calc(var(--disabled-opacity) * 100%), transparent); }
   .row.off:not(:has(.chev button)) { cursor: not-allowed; }
   .name { display: inline-flex; align-items: center; gap: 0.35rem; }
-  .chev { width: 1.1rem; display: inline-flex; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
+  .chev { flex: none; width: 24px; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
+  button.chev { height: 24px; border-radius: 0.25rem; }
   .why-inline { margin-left: auto; font-size: var(--font-tiny); opacity: 0.85; }
 </style>

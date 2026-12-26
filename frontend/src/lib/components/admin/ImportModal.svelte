@@ -1,4 +1,6 @@
 <script lang="ts">
+  import RemovableChip from '$lib/components/shared/RemovableChip.svelte';
+  import TickOnOff from '$lib/components/shared/TickOnOff.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import { countWords } from '$lib/utils/formatCount';
   import { errorReason } from '$lib/utils/errors';
@@ -185,6 +187,7 @@
   titleIcon="mdi:import"
   onClose={onClose}
   size="medium"
+  initialFocus=".upload-button"
   footer={done || partial ? undefined : importFooter}
 >
   {#if error}
@@ -239,12 +242,9 @@
       />
       {#if selectedFile}
         <!-- The chosen file: Sites from a file's chip (name, size, × to remove it). -->
-        <span class="chip" data-testid="import-chosen-file">
+        <RemovableChip testid="import-chosen-file" removeLabel="Remove {selectedFile.name}" onremove={clearFile} disabled={importing}>
           <span class="chip-name">{selectedFile.name}</span> <span class="chip-size">({sizeText(selectedFile.size)})</span>
-          <button type="button" class="chip-remove" onclick={clearFile} disabled={importing} title="Remove" aria-label="Remove {selectedFile.name}">
-            <Icon icon="mdi:close" width="14" />
-          </button>
-        </span>
+        </RemovableChip>
       {/if}
     </div>
 
@@ -354,14 +354,10 @@
       </div>
     {/if}
 
-    <label class="checkbox-option">
-      <input type="checkbox" bind:checked={autoMatchIcons} />
-      <span class="checkbox-label">
-        <Icon icon="mdi:auto-fix" width="18" />
-        Auto-match icons
-      </span>
-      <span class="checkbox-description">Search for matching icons based on tile names</span>
-    </label>
+    <div class="checkbox-option">
+      <TickOnOff id="import-auto-match" label="Auto-match icons" icon="mdi:auto-fix" bind:checked={autoMatchIcons} describedby="import-auto-match-hint" />
+      <span class="checkbox-description" id="import-auto-match-hint">Search for matching icons based on tile names</span>
+    </div>
 
     {#if !selectedFile}
       <div class="info-box">
@@ -387,34 +383,6 @@
     align-items: center;
     gap: 1rem;
     margin-bottom: 1rem;
-  }
-
-  /* The chosen file: Sites from a file's chip (New scan's target chip). */
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 0.2rem 0.55rem 0.2rem 0.7rem;
-    font-size: var(--font-small);
-    overflow-wrap: anywhere;
-  }
-  .chip-size { color: var(--text-secondary); }
-  .chip-remove {
-    background: transparent;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    border-radius: 50%;
-    padding: 0.05rem;
-  }
-  .chip-remove:hover {
-    background: color-mix(in srgb, var(--color-error) 15%, transparent);
-    color: var(--color-error);
   }
 
   /* HOPS's reading of the file: the Supported formats box, with a line per thing. */
@@ -590,24 +558,8 @@
     border-color: var(--accent);
   }
 
-  .checkbox-option input[type="checkbox"] {
-    width: 1.125rem;
-    height: 1.125rem;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
-
-  .checkbox-label {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    font-weight: 500;
-    color: var(--text-primary);
-  }
-
   .checkbox-description {
     width: 100%;
-    margin-left: 1.625rem;
     font-size: var(--font-tiny);
     color: var(--text-secondary);
   }

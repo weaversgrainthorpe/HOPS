@@ -14,6 +14,9 @@
   import { upCodeRanges, upCodesText } from '$lib/editor/upCodes';
   import type { Link, Note, PictureEntry } from '$lib/generated/wire';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
+  import TickOnOff from '$lib/components/shared/TickOnOff.svelte';
+  import { OPEN_MODES } from '$lib/generated/lists';
+  import { OPEN_MODE_WORDS } from '$lib/utils/openModeWords';
   import { tileSizeOf, type TileSize } from '$lib/editor/editorActions';
   import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '$lib/utils/ssh';
   import { awayUrlProblem, linkUrlProblem } from '$lib/utils/tileUrl';
@@ -1062,10 +1065,7 @@
         <fieldset class="form-group full-width script-group">
           <legend class="group-label">While it runs</legend>
           <div class="tick-block">
-            <label class="tick">
-              <input type="checkbox" bind:checked={scriptShowOutput} aria-describedby="script-output-hint" />
-              Show what the script prints
-            </label>
+            <TickOnOff id="script-show-output" label="Show what the script prints" bind:checked={scriptShowOutput} describedby="script-output-hint" />
             <small id="script-output-hint" class="tick-hint">Off: you only get a message when it starts and when it ends. Errors always show.</small>
           </div>
           <div class="stop-row">
@@ -1328,10 +1328,7 @@
               <small id="openMode-ssh">SSH tiles open your computer's SSH app, so they can't open inside HOPS.</small>
             {:else}
               <select id="openMode" bind:value={openMode} onchange={checkFrameNow} aria-describedby="openMode-frame">
-                <option value="newtab">In a new tab</option>
-                <option value="sametab">In this tab</option>
-                <option value="iframe">Inside HOPS (in a window over the dashboard)</option>
-                <option value="popup">Ask each time (new tab or this tab)</option>
+                {#each OPEN_MODES as mode (mode)}<option value={mode}>{OPEN_MODE_WORDS[mode]}</option>{/each}
               </select>
               <p id="openMode-frame" class="lookup-status" class:busy={frameFor !== '' && !frameShown} class:warn={frameShown?.warn}
                 role="status" data-testid="open-frame-check">{frameFor !== '' && openMode === 'iframe' ? (frameShown?.text ?? FRAME_CHECKING) : ''}</p>
@@ -1389,10 +1386,6 @@
 </Modal>
 
 <style>
-  form {
-    padding: 1.5rem;
-  }
-
   .form-grid {
     display: grid;
     gap: 1rem;
