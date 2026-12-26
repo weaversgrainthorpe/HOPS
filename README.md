@@ -425,8 +425,9 @@ keys or passwords to all your computers, and one break-in to HOPS would open
 every one of them. So instead:
 
 - **HOPS holds no SSH keys or passwords,** and can't log in anywhere.
-- **It can only run scripts in that folder.** You choose the folder on the
-  computer itself, never from HOPS, and HOPS can't add or change a script.
+- **It can only run scripts you put in the HOPS actions folder** on each
+  computer. HOPS can't add a script to that folder, change one, or use a
+  different folder: all of that is done on the computer itself.
 - **Nothing on the computer listens on your network.** The helper connects out
   to HOPS, never the other way round.
 - **Scripts run as your account, not as administrator.** The one exception is a
@@ -442,8 +443,9 @@ every one of them. So instead:
 
 **What to keep in mind**
 
-- Anyone who can sign in to your HOPS can run the scripts in that folder, so put
-  only scripts there that you are happy for a tile to run.
+- Anyone who can sign in to your HOPS can run any script in a computer's HOPS
+  actions folder, so only put scripts there that you are happy for a tile to
+  run.
 - Over plain `http://`, what the helper and HOPS send each other isn't
   encrypted. Keep them on a network you trust, or
   [use HTTPS](DEPLOY.md#https).
