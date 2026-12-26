@@ -184,6 +184,8 @@ describe('status badge reason (detail)', () => {
     await tick();
     expect(badge(container)?.getAttribute('aria-label')).toMatch(/^Status unavailable \(network down\)/);
     expect(badge(container)?.getAttribute('title')).toContain('Last known: Offline: the service hit a problem (500)');
+    // A visitor's page holds the signed-out view (with the admin's, signing out would read it from HOPS, which this api mock can't).
+    config.update((c) => c && { ...c, signedOutView: true });
     isAuthenticated.set(false);
     await tick();
     expect(badge(container)?.getAttribute('title')).toBe('Status unavailable — showing the last known value. Last known: Offline: the service hit a problem (500)');
