@@ -376,6 +376,19 @@ describe('picture writes say their warning', () => {
 	});
 });
 
+// Task 6.1, R5-11: a background is never a "picture" in its words.
+describe('replacePicture', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it.each([
+		['icon', "Couldn't replace the picture: "],
+		['background', "Couldn't replace the background: "]
+	] as const)('a failure with no words of HOPS\'s names the %s as its button does', async (kind, want) => {
+		const api = await import('./api');
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('boom', { status: 500 })));
+		await expect(api.replacePicture(kind, 'yours:1', new File([new Uint8Array([1])], 'a.png', { type: 'image/png' }))).rejects.toThrow(want);
+	});
+});
+
 // R3.4 review B11: an answer to "add the page's own icon" with no picture in it is an error, said in plain words,
 // never a tile pointing at nothing.
 describe('addFoundIcon checks its answer', () => {

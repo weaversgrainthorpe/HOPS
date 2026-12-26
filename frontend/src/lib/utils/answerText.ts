@@ -22,14 +22,26 @@ export function developerRefusalText(body: unknown, where = ''): string | null {
 export const SIGNED_OUT_TEXT = "You've been signed out. Reload the page, then sign in again (the gear, top right).";
 
 /**
- * What to say for a failed answer that carries no words of HOPS's own (a proxy's page, an empty
- * body): a plain sentence by status, never the HTTP status text.
+ * An answer "too big" (413) with no words of HOPS's own. HOPS always says its own limit in words, so this one came from
+ * something in between (nginx refuses anything over 1 MB unless told otherwise; Task 6.1, P-4). An answer that couldn't
+ * be read (unread) may be either's, so it names both.
  */
-export function statusFallbackText(status: number): string {
+export function tooBigText(what: 'that' | 'that file' = 'that', unread = false): string {
+  if (unread) {
+    return `HOPS, or a reverse proxy between this browser and HOPS, refused ${what} as too big, and this page couldn't read which. HOPS's own limits are in Settings › Global settings › Uploads; a proxy's is in the proxy's own settings.`;
+  }
+  return `Something between this browser and HOPS, such as a reverse proxy, refused ${what} as too big. HOPS's own limit isn't the cause: raise the size limit in the proxy's own settings (in nginx, client_max_body_size).`;
+}
+
+/**
+ * What to say for a failed answer that carries no words of HOPS's own (a proxy's page, an empty
+ * body): a plain sentence by status, never the HTTP status text. unread: the body was there but couldn't be read.
+ */
+export function statusFallbackText(status: number, unread = false): string {
   if (status === 403) return 'HOPS refused that. Reload the page (sign in again if asked), then try again.';
   if (status === 404) return "That's no longer on HOPS. Reload the page.";
   if (status === 409) return 'This was changed somewhere else since the page loaded. Reload the page and try again.';
-  if (status === 413) return 'That file is bigger than HOPS accepts. Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.';
+  if (status === 413) return tooBigText('that', unread);
   if (status === 429) return 'HOPS is getting too many requests from this browser. Wait a minute, then try again.';
   if (status >= 500) return `HOPS hit a problem. Try again; ${IF_IT_KEEPS_HAPPENING}.`;
   return 'HOPS refused that change. Reload the page and try again.';
@@ -41,9 +53,12 @@ export function statusFallbackText(status: number): string {
  */
 export async function failedAnswerText(response: Response): Promise<string> {
   let text = '';
+  let unread = false;
   try {
     text = await response.text();
-  } catch { /* nsf: allow A body that can't be read leaves the text empty, and the status's own sentence below is shown instead. */ }
+  } catch {
+    unread = true; // the status's own sentence below is shown instead
+  }
   if (text) {
     try {
       const b = JSON.parse(text) as { error?: unknown; message?: unknown; code?: unknown } | null;
@@ -54,5 +69,5 @@ export async function failedAnswerText(response: Response): Promise<string> {
       if (b && typeof b.error === 'string' && b.error) return b.error;
     } catch { /* nsf: allow An answer that isn't JSON is a proxy's page, and the status's own sentence below is shown. */ }
   }
-  return statusFallbackText(response.status);
+  return statusFallbackText(response.status, unread);
 }

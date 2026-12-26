@@ -4,7 +4,7 @@
 // means a big file is refused at once instead of being sent and cut off mid-transfer.
 
 import { leaseRefusalText } from './editLeaseText';
-import { statusFallbackText, developerRefusalText } from './answerText';
+import { statusFallbackText, developerRefusalText, tooBigText } from './answerText';
 import { formatCount } from './formatCount';
 
 const API_BASE = '/api';
@@ -103,10 +103,11 @@ export async function checkUploadSize(kind: UploadKind, file: Pick<File, 'size'>
 /** Reads a failed upload response into a sentence: the server's `error`, never raw JSON. */
 export async function uploadErrorMessage(response: Response, fallback: string): Promise<string> {
 	let text = '';
+	let unread = false;
 	try {
 		text = await response.text();
 	} catch {
-		text = '';
+		unread = true;
 	}
 	if (text) {
 		try {
@@ -121,7 +122,8 @@ export async function uploadErrorMessage(response: Response, fallback: string): 
 			/* nsf: allow An answer that isn't JSON falls through to the status's own sentence. */
 		}
 	}
-	if (response.status === 413) return 'That file is bigger than the upload limit.';
+	// HOPS always says its own limit in words, above.
+	if (response.status === 413) return tooBigText('that file', unread);
 	// Not HOPS's words (a proxy's page, an empty body): a plain sentence, never raw HTML or statusText.
 	return `${fallback}: ${statusFallbackText(response.status)}`;
 }

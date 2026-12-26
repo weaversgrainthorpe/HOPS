@@ -1,15 +1,19 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -194,5 +198,33 @@ func TestSettingsListReportsUnknownChoices(t *testing.T) {
 	}
 	if !strings.HasPrefix(s.Unusable, "The saved value can't be used, so HOPS uses its default until you save this setting again. ") {
 		t.Errorf("unusable = %q, want it said that the saved choice can't be used", s.Unusable)
+	}
+}
+
+// Task 6.1, P-4: the page takes a 413 with no words of HOPS's for a proxy's own refusal, so HOPS's always says its limit:
+// over a real connection, an upload that says it is too big is answered in words before any of it is sent.
+func TestATooBigUploadIsAnsweredInWordsBeforeItIsRead(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	session, csrf := loginTestUserWithCSRF(t, router)
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+	for _, path := range []string{"/api/icons/upload", "/api/backgrounds", "/api/config/import", "/api/backups/upload"} {
+		conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+		fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: multipart/form-data; boundary=x\r\nContent-Length: %d\r\n"+
+			"Cookie: hops_session=%s; hops_csrf=%s\r\nX-CSRF-Token: %s\r\n\r\n", path, int64(1)<<42, session, csrf, csrf)
+		res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		var body struct{ Error string }
+		err = json.NewDecoder(res.Body).Decode(&body)
+		if res.StatusCode != http.StatusRequestEntityTooLarge || err != nil || !strings.Contains(body.Error, "but the largest") {
+			t.Errorf("%s: %d %q (%v)", path, res.StatusCode, body.Error, err)
+		}
+		conn.Close()
 	}
 }

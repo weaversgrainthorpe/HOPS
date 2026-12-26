@@ -303,6 +303,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       // text like "API error: 500 Internal Server Error".
       let serverMsg = '';
       let parsedBody: Record<string, unknown> | null = null;
+      let unread = false;
       try {
         const text = await response.text();
         if (text) {
@@ -312,7 +313,9 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
             if (parsed && typeof parsed.error === 'string') serverMsg = parsed.error;
           } catch { /* nsf: allow An answer that isn't JSON leaves serverMsg empty, and the status's own sentence is shown. */ }
         }
-      } catch { /* nsf: allow A body that can't be read leaves serverMsg empty, and the status's own sentence below is shown instead. */ }
+      } catch {
+        unread = true; // the status's own sentence below is shown instead
+      }
       // HOPS writes its failures as {"error": "..."}; a proxy's error page is not that.
       hopsBody = typeof parsedBody?.error === 'string';
       if (response.status === 409 && parsedBody?.error === 'conflict') {
@@ -372,7 +375,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         throw new FieldError(serverMsg, parsedBody.field as string);
       }
       if (serverMsg) throw new Error(serverMsg);
-      throw new Error(statusFallbackText(response.status));
+      throw new Error(statusFallbackText(response.status, unread));
     } catch (err) {
       if (err instanceof Error && hopsBody) withHopsAnswer(err);
       throw err instanceof Error ? withHttpStatus(err, response.status) : err;
@@ -1419,7 +1422,7 @@ export async function replacePicture(kind: PictureKind, ref: string, file: File,
     headers: withCSRFHeader({}, 'PUT'),
     body: formData
   });
-  if (!response.ok) throw new Error(await uploadErrorMessage(response, "Couldn't replace the picture"));
+  if (!response.ok) throw new Error(await uploadErrorMessage(response, `Couldn't replace the ${kind === 'background' ? 'background' : 'picture'}`));
   return sayPictureWarning((await response.json()) as PictureReplaced);
 }
 

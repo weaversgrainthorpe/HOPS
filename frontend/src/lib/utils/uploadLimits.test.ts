@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { bytesToMBText, formatMB, parseMBInput, uploadTooLargeMessage, checkUploadSize, uploadLimitOf, uploadErrorMessage, sendUpload, MB } from './uploadLimits';
+import { failedAnswerText } from './answerText';
 
 // Upload limits are shown and typed in MB, and an oversize file is refused with a
 // message naming the limit and the file's size.
@@ -85,10 +86,26 @@ describe('oversize uploads', () => {
 		expect(await checkUploadSize('icon', { size: 100 * MB } as File)).toBeNull();
 	});
 
+	// Task 6.1, P-4: HOPS always says its own limit in words, so a 413 without them came from a proxy (nginx's 1 MB).
+	const PROXY_REFUSED =
+		"Something between this browser and HOPS, such as a reverse proxy, refused that file as too big. HOPS's own limit isn't the cause: raise the size limit in the proxy's own settings (in nginx, client_max_body_size).";
+	it("a proxy's own 413 page says the proxy refused it, never HOPS's limit", async () => {
+		const page = () => new Response('<html><head><title>413 Request Entity Too Large</title></head><body><center>nginx</center></body></html>', { status: 413, headers: { 'Content-Type': 'text/html' } });
+		expect(await uploadErrorMessage(page(), 'Not imported')).toBe(PROXY_REFUSED);
+		expect(await failedAnswerText(page())).toBe(PROXY_REFUSED.replace('that file', 'that'));
+	});
+	it("a 413 whose words couldn't be read is never blamed on the proxy: it may be HOPS's own", async () => {
+		const cut = () => ({ status: 413, url: '', text: async () => { throw new TypeError('network error'); } }) as unknown as Response;
+		for (const said of [await uploadErrorMessage(cut(), 'Not imported'), await failedAnswerText(cut())]) {
+			expect(said).toMatch(/^HOPS, or a reverse proxy between this browser and HOPS, refused that( file)? as too big/);
+			expect(said).toContain('Settings › Global settings › Uploads');
+		}
+	});
+
 	it('uploadErrorMessage shows the server sentence, not raw JSON', async () => {
 		const r = new Response(JSON.stringify({ error: 'This file is 3 MB, but the largest icon file allowed is 2 MB.', status: 413 }), { status: 413 });
 		expect(await uploadErrorMessage(r, "Couldn't upload the file")).toBe('This file is 3 MB, but the largest icon file allowed is 2 MB.');
-		expect(await uploadErrorMessage(new Response('', { status: 413 }), "Couldn't upload the file")).toBe('That file is bigger than the upload limit.');
+		expect(await uploadErrorMessage(new Response('', { status: 413 }), "Couldn't upload the file")).toBe(PROXY_REFUSED);
 		expect(await uploadErrorMessage(new Response('boom', { status: 500 }), "Couldn't upload the file")).toBe("Couldn't upload the file: HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).");
 	});
 });
