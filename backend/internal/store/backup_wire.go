@@ -66,6 +66,8 @@ type BackupLeftovers struct {
 	PictureFiles []BackupLeftover `json:"pictureFiles"`
 	// PictureFilesError: HOPS couldn't look in the pictures folder (plain words); never shown as none.
 	PictureFilesError string `json:"pictureFilesError,omitempty"`
+	// PictureFilesWait: why the picture files can't be deleted yet, and what to do first; absent when they can.
+	PictureFilesWait string `json:"pictureFilesWait,omitempty"`
 	// OldFiles: old files HOPS no longer uses, listed under OldFilesHeading (phase 3.6e).
 	OldFiles []OldFile `json:"oldFiles"`
 	// OldFilesError: HOPS couldn't look for them (plain words); never shown as none.

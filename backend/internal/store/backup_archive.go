@@ -714,6 +714,17 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 				if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, sha).Scan(&n); err != nil {
 					return failure(addFromFileFailed, "checking the backup's pictures", err)
 				}
+				if n == 0 {
+					// HOPS has no details of it, but its file may be in the pictures folder still (a backup put back by hand
+					// doesn't know the pictures only the other backups use): taken from there, through the archive's checks.
+					kept, err := s.pictures.keepOwnFile(add, sha)
+					if err != nil {
+						return err
+					}
+					if kept {
+						n = 1
+					}
+				}
 				switch {
 				case n == 1:
 					record = append(record, sha)

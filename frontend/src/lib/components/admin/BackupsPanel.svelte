@@ -88,6 +88,8 @@
   let notBackupFiles = $state<string[]>([]);
   let leftoverPictures = $state<BackupLeftover[]>([]);
   let leftoverPicturesError = $state('');
+  /** Why the leftover pictures can't be deleted yet, in HOPS's words ('' when they can). */
+  let leftoverPicturesWait = $state('');
   // Old files HOPS no longer uses (phase 3.6e): what the upgrade's report sends the admin here for, each with Delete.
   let oldFiles = $state<OldFile[]>([]);
   let oldFilesError = $state('');
@@ -164,6 +166,7 @@
       notBackupFiles = result.leftovers.notBackupFiles ?? [];
       leftoverPictures = result.leftovers.pictureFiles;
       leftoverPicturesError = result.leftovers.pictureFilesError ?? '';
+      leftoverPicturesWait = result.leftovers.pictureFilesWait ?? '';
       oldFiles = result.leftovers.oldFiles;
       oldFilesError = result.leftovers.oldFilesError ?? '';
       damagedCopies = result.damagedCopies ?? [];
@@ -186,6 +189,7 @@
       notBackupFiles = [];
       leftoverPictures = [];
       leftoverPicturesError = '';
+      leftoverPicturesWait = '';
       oldFiles = [];
       oldFilesError = '';
       damagedCopies = [];
@@ -1039,7 +1043,10 @@
         <LoadError what="the leftover pictures" error={leftoverPicturesError} whole retryLabel="Retry the leftover pictures" onretry={() => loadBackups({ quiet: true })} />
       </div>
     {/if}
-    {#if leftoverPictures.length > 0 && !unknownPreview}
+    {#if leftoverPictures.length > 0 && leftoverPicturesWait}
+      <!-- A backup file below the list may need them (its only copies): what to do first, and no Delete. -->
+      <p class="intro-line" data-testid="leftover-pictures-wait">{leftoverPicturesWait}</p>
+    {:else if leftoverPictures.length > 0 && !unknownPreview}
       <div class="intro-line unknown-row">
         <span>
           {countWords(leftoverPictures.length, 'leftover picture')}: pictures in HOPS's folder that no dashboard or backup uses.
@@ -1049,7 +1056,7 @@
       </div>
     {/if}
 
-    {#if unknownPreview}
+    {#if unknownPreview && !leftoverPicturesWait}
       <div class="cleanup-preview" role="region" aria-label="Leftover pictures preview">
         {#if unknownPreview.length === 0}
           <PanelClose onclick={() => (unknownPreview = null)} />

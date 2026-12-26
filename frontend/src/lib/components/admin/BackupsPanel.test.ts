@@ -925,6 +925,30 @@ describe('BackupsPanel', () => {
     )).toBeTruthy();
   });
 
+  it("while a backup file HOPS has no details of may need them, HOPS's words stand in place of the line and Delete leftover pictures", async () => {
+    const wait = "2 leftover pictures, which no dashboard or backup in the list uses. You can't delete them yet: say what to do.";
+    const stray = { name: 'hops-backup-2026-01-02_03-04-05Z_manual.db.gz', size: 2048 };
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [stray], pictureFiles: [pictureFile(1), pictureFile(2)], pictureFilesWait: wait } });
+    render(BackupsPanel);
+    expect((await screen.findByTestId('leftover-pictures-wait')).textContent?.trim()).toBe(wait);
+    expect(screen.queryByRole('button', { name: 'Delete leftover pictures' })).toBeNull();
+    expect(screen.queryByText(/HOPS keeps them until you delete them/)).toBeNull();
+  });
+
+  it('a backup file put in the folder while the page is open: HOPS refuses the Delete, and the page then says why', async () => {
+    const wait = "1 leftover picture, which no dashboard or backup in the list uses. You can't delete it yet: say what to do.";
+    const pictureFiles = [pictureFile(1)];
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [], pictureFiles } });
+    vi.mocked(deleteLeftoverPictures).mockRejectedValueOnce(new Error(wait));
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [{ name: 'hops-backup-x.db.gz', size: 1 }], pictureFiles, pictureFilesWait: wait } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete it' }));
+    expect((await screen.findByTestId('leftover-pictures-wait')).textContent?.trim()).toBe(wait);
+    expect(screen.queryByRole('button', { name: 'Delete leftover pictures' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Leftover pictures preview' })).toBeNull();
+  });
+
   it('Delete leftover pictures that all go says how many', async () => {
     const files = [pictureFile(1), pictureFile(2)];
     listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [], pictureFiles: files } });

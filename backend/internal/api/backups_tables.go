@@ -254,7 +254,8 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	now := time.Now()
 	out := store.BackupsAnswer{Backups: []store.BackupRow{}, Runtime: restartRuntime(), PendingRestore: r.backups.PendingRestore(),
 		Leftovers: store.BackupLeftovers{BackupFiles: []store.BackupLeftover{}, PictureFiles: []store.BackupLeftover{},
-			NotBackupFiles: list.NotBackupFiles, PictureFilesError: sentenceOrEmpty(list.PictureFilesError)}}
+			NotBackupFiles: list.NotBackupFiles, PictureFilesError: sentenceOrEmpty(list.PictureFilesError),
+			PictureFilesWait: list.PictureFilesWait}}
 	for _, b := range list.Backups {
 		out.Backups = append(out.Backups, backupRow(b))
 	}
@@ -527,6 +528,16 @@ func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) 
 			writeDevRefusal(w, fmt.Sprintf("Name the picture files to delete: {\"names\": [...]}, at most %d.", maxLeftoverNames), http.StatusBadRequest)
 			return
 		}
+		// Never while a backup file HOPS has no details of may need them (a page opened before it was put there).
+		switch wait, err := r.backups.LeftoverPicturesWait(req.Context(), len(body.Names)); {
+		case err != nil:
+			logRaw("backups: couldn't tell whether a backup file needs the leftover pictures", err)
+			writeJSONError(w, "Nothing was deleted: "+storePlain(err), http.StatusInternalServerError)
+			return
+		case wait != "":
+			writeJSONError(w, wait, http.StatusConflict)
+			return
+		}
 		out := store.LeftoversDeleted{Failed: []store.LeftoverNotDeleted{}}
 		for _, name := range body.Names {
 			err := r.backups.DeletePictureFileWithNoRow(req.Context(), name)
@@ -586,7 +597,10 @@ func (r *Router) downloadBackupLeftover(w http.ResponseWriter, req *http.Request
 		return
 	}
 	defer func() { _ = f.Close() }() // only read
-	_, ext, _ := strings.Cut(name, ".")
+	ext := "db"
+	if strings.HasSuffix(name, ".gz") {
+		ext = "db.gz"
+	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName("backup file", ext, saved, true, "")+`"`)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")

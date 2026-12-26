@@ -3896,13 +3896,17 @@ uses it; **Clean up now** says how many such pictures go with the backups it
 deletes. Pictures in HOPS's folder that no dashboard or backup uses are
 counted with **Delete leftover pictures**, which first says how many it would
 delete and their size in all, then deletes them in one go and says any it
-couldn't, and why.
+couldn't, and why. While the folder holds a backup file that isn't in the
+list (below), they can't be deleted yet, as that backup may need them: the
+line says so, and what to do first.
 
 Nothing in the `backups` folder is hidden. A backup file there that isn't in
 HOPS's list of backups (one you copied in by hand, say) is listed below the
 backups by its file name, with the down-arrow button (**Download**) and the bin button (**Delete**): HOPS can't
 restore it as it is and never deletes it by itself. To use it, click the down-arrow
-button (**Download**) on its row, then add the file with **Add a backup from a file**. A backup whose file isn't in the folder stays
+button (**Download**) on its row, then add the file with **Add a backup from a file**: HOPS adds it with the icons and
+backgrounds it uses that are still in HOPS's folder. The file you downloaded it from stays below
+the list until you delete it. A backup whose file isn't in the folder stays
 in the list and says so; its **Restore**, **Download** and pin are dimmed.
 If you moved the file, put it back and reload the page; if it is gone for
 good, the bin button (**Delete**) on its row takes it off the list. If the whole `backups` folder is

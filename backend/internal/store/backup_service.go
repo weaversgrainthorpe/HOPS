@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -277,6 +278,9 @@ type BackupList struct {
 	// never shown as "none".
 	PictureFiles      []LeftoverFile
 	PictureFilesError string
+	// PictureFilesWait: why PictureFiles can't be deleted yet, and what to do first ("" when they can):
+	// leftoverPicturesWaitWords.
+	PictureFilesWait string
 }
 
 // ListedBackup is a backup's row and whether its file is there.
@@ -335,7 +339,37 @@ func (s *BackupService) List(ctx context.Context) (*BackupList, error) {
 		out.PictureFilesError = plainOf(err)
 	}
 	out.PictureFiles = pics
+	out.PictureFilesWait = leftoverPicturesWaitWords(len(pics), len(out.FilesWithNoRow))
 	return out, nil
+}
+
+// leftoverPicturesWaitWords is why the leftover pictures can't be deleted yet, and what to do ("" when they can be, or
+// there are none): while files backup files HOPS has no details of are in its backups folder (a backup put back by hand
+// doesn't know the others), a picture nothing in HOPS uses may be one of theirs, and its only copy. Adding a file again
+// takes its pictures from HOPS's folder (addDatabase), but leaves the file, so each is deleted afterwards.
+func leftoverPicturesWaitWords(pictures, files int) string {
+	if pictures == 0 || files == 0 {
+		return ""
+	}
+	p, f := some{pictures}, some{files}
+	return counted.Words(pictures, "leftover picture", "leftover pictures") + ", which no dashboard or backup in the list uses. You can't delete " +
+		p.it() + " yet: the " + f.pick("backup file", counted.Text(files)+" backup files") + " below the list, which HOPS has no details of, may need " +
+		p.it() + ". " + f.pick("If you want that backup", "For each of those backups you want") + ", click " + dbcheck.DownloadButton +
+		" on the file's row, then add it with Add a backup from a file. Then click " + dbcheck.DeleteButton + " on " + f.pick("the", "each") +
+		" file's row, and you can delete the leftover " + p.pick("picture", "pictures") + " here."
+}
+
+// LeftoverPicturesWait is why pictures leftover pictures can't be deleted now ("" when they can), looked at again for a
+// Delete asked from a page opened earlier. A backups folder that can't be read is an error, never "they can".
+func (s *BackupService) LeftoverPicturesWait(ctx context.Context, pictures int) (string, error) {
+	// One at a time with making and adding: a backup being made stands in the folder a moment before its row.
+	s.makeMu.Lock()
+	defer s.makeMu.Unlock()
+	cmp, err := CompareBackupFiles(ctx, s.db, s.Dir())
+	if err != nil {
+		return "", err
+	}
+	return leftoverPicturesWaitWords(pictures, len(cmp.FilesWithNoRow)), nil
 }
 
 // pictureLeftoversFailed: the leftover pictures couldn't be looked for. It says HOPS's one data-folder sentence, as the
@@ -407,6 +441,25 @@ func validBackupName(name string) bool {
 	})
 }
 
+// validLeftoverName: a name the backups folder's list of files HOPS has no details of can show (isBackupFileName), so
+// each file it shows can be downloaded and deleted: one put there by hand may have a space or brackets in its name.
+// Nothing that could leave the folder.
+func validLeftoverName(name string) bool {
+	return name == filepath.Base(name) && !strings.ContainsAny(name, `/\`) && isBackupFileName(name)
+}
+
+// notListed is ErrNoLeftover when HOPS has details of the backup file name.
+func (s *BackupService) notListed(ctx context.Context, name string) error {
+	list, err := readBackups(ctx, s.db, `WHERE file_name = ?`, name)
+	if err != nil {
+		return err
+	}
+	if len(list) > 0 {
+		return ErrNoLeftover
+	}
+	return nil
+}
+
 // ByName is the backup with that file name; ErrNoBackup when no row has it, ErrNotABackupName for a name no
 // backup can have.
 func (s *BackupService) ByName(ctx context.Context, name string) (*Backup, error) {
@@ -458,15 +511,13 @@ var ErrNoLeftover = errors.New("that file isn't there any more; reload the page"
 // DeleteBackupFileWithNoRow deletes a backup file HOPS has no row for. A file that has a row is refused
 // (ErrNoLeftover): Delete is the way to delete a backup.
 func (s *BackupService) DeleteBackupFileWithNoRow(ctx context.Context, name string) error {
-	if !validBackupName(name) {
+	if !validLeftoverName(name) {
 		return ErrNotABackupName
 	}
 	// One at a time with making and adding: a backup being added stands in the folder a moment before its row.
 	s.makeMu.Lock()
 	defer s.makeMu.Unlock()
-	if _, err := s.ByName(ctx, name); err == nil {
-		return ErrNoLeftover
-	} else if !errors.Is(err, ErrNoBackup) {
+	if err := s.notListed(ctx, name); err != nil {
 		return err
 	}
 	return s.removeLeftover(filepath.Join(s.Dir(), name))
@@ -475,12 +526,10 @@ func (s *BackupService) DeleteBackupFileWithNoRow(ctx context.Context, name stri
 // BackupFileWithNoRow is the path of the backup file name in the backups folder that HOPS has no row for (so it
 // can be downloaded, then added back with Add a backup from a file: 3.6b review S3), with when it was saved.
 func (s *BackupService) BackupFileWithNoRow(ctx context.Context, name string) (string, time.Time, error) {
-	if !validBackupName(name) {
+	if !validLeftoverName(name) {
 		return "", time.Time{}, ErrNotABackupName
 	}
-	if _, err := s.ByName(ctx, name); err == nil {
-		return "", time.Time{}, ErrNoLeftover
-	} else if !errors.Is(err, ErrNoBackup) {
+	if err := s.notListed(ctx, name); err != nil {
 		return "", time.Time{}, err
 	}
 	p := filepath.Join(s.Dir(), name)

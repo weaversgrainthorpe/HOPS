@@ -552,6 +552,7 @@ export interface BackupLeftovers {
   notBackupFiles?: string[];
   pictureFiles: BackupLeftover[];
   pictureFilesError?: string;
+  pictureFilesWait?: string;
   oldFiles: OldFile[];
   oldFilesError?: string;
 }

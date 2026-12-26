@@ -60,8 +60,11 @@ type DatabaseCheck struct {
 	Pictures *Pictures // the pictures folder
 	// Backups: the backups part runs (Check database); nil leaves it out.
 	Backups *BackupService
-	Full    bool   // integrity_check rather than quick_check
-	Trigger string // one of dbcheck.CheckTriggers
+	// BackupFolder: where backup files HOPS has no details of are looked for, in every check (leftoverPicturesText);
+	// nil: Backups' folder, or not looked for.
+	BackupFolder *BackupService
+	Full         bool   // integrity_check rather than quick_check
+	Trigger      string // one of dbcheck.CheckTriggers
 	// NotUpgraded: HOPS's data isn't in this version's form (the upgrade at start failed), so nothing is checked and
 	// every part says why.
 	NotUpgraded bool
@@ -520,6 +523,32 @@ func brokenLinkText(n int) string {
 		"what HOPS shows." + next
 }
 
+// leftoverPicturesText is what Check database says of n picture files of HOPS's own that nothing in HOPS uses: where to
+// delete them, or, while backup files HOPS has no details of may need them, that they can't be yet
+// (leftoverPicturesWaitWords, which Settings › Backups shows).
+func (dc DatabaseCheck) leftoverPicturesText(ctx context.Context, n int) string {
+	room := plural(n, "It takes", "They take") + " room but change" + plural(n, "s", "") + " nothing. "
+	in := dc.BackupFolder
+	if in == nil {
+		in = dc.Backups
+	}
+	if in != nil {
+		cmp, err := CompareBackupFiles(ctx, in.db, in.Dir())
+		if err != nil {
+			// The backups part says the folder can't be read; here, only that the page has what to do.
+			slog.Warn("database check: couldn't tell whether a backup file needs the leftover pictures", "component", "backup", "error", err)
+			return " that no dashboard, list or backup in HOPS's list uses. " + room + "Settings › Backups says what to do."
+		}
+		if files := len(cmp.FilesWithNoRow); files > 0 {
+			return " that no dashboard, list or backup in HOPS's list uses. " + counted.Words(files, "backup file", "backup files") +
+				" HOPS has no details of may need " + plural(n, "it", "them") + ", so don't delete " + plural(n, "it", "them") +
+				" yet: Settings › Backups says what to do."
+		}
+	}
+	return " that no dashboard, list or backup uses: HOPS couldn't delete " + plural(n, "it", "them") + " when " +
+		plural(n, "it", "they") + " stopped being used. " + room + "To delete " + plural(n, "it", "them") + ", " + leftoverPicturesListed + "."
+}
+
 // checkData is the saved-data part: every dashboard, the tiles and folders on none, and the pictures. counts is
 // filled in as it goes (Read once the list of dashboards is read). An error: it couldn't finish (never "no
 // problems").
@@ -594,10 +623,7 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbch
 	if n := len(pc.NoRow); n > 0 {
 		// HOPS's own picture files that nothing uses (their names are fingerprints: never shown; R4).
 		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: "HOPS's pictures folder holds " +
-			counted.Words(n, "picture file", "picture files") + " that no dashboard, list or backup uses: HOPS couldn't delete " +
-			plural(n, "it", "them") + " when " + plural(n, "it", "they") + " stopped being used. " +
-			plural(n, "It takes", "They take") + " room but change" + plural(n, "s", "") + " nothing. To delete " +
-			plural(n, "it", "them") + ", " + leftoverPicturesListed + "."})
+			counted.Words(n, "picture file", "picture files") + dc.leftoverPicturesText(ctx, n)})
 	}
 	if n := len(pc.Temps); n > 0 {
 		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: "HOPS's pictures folder holds " +

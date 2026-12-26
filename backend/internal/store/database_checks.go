@@ -158,7 +158,7 @@ func (h *DatabaseChecks) check(ctx context.Context, full bool, trigger string) D
 	h.mu.Lock()
 	notUpgraded := h.notUpgraded
 	h.mu.Unlock()
-	dc := DatabaseCheck{DB: h.db, Pictures: h.pictures, Full: full, Trigger: trigger, NotUpgraded: notUpgraded,
+	dc := DatabaseCheck{DB: h.db, Pictures: h.pictures, Full: full, Trigger: trigger, NotUpgraded: notUpgraded, BackupFolder: h.backups,
 		OnPart: func(n, of int, name string) {
 			h.mu.Lock()
 			h.part, h.parts, h.partName = n, of, name

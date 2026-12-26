@@ -778,8 +778,9 @@ HOPS** on **Settings › HOPS helpers**. Add any other name you open HOPS by,
 such as the proxy's `hops.example.lan` in the examples below, under
 **Settings › Global settings › Sign-in & security › Other names for HOPS**:
 type the name alone (no `https://`, no port), click **Add**, then **Save**.
-It works at once, with no restart. To add every name in a domain, type
-`*.example.lan`.
+It works at once, with no restart. In Docker it doesn't know the name of the
+computer Docker runs on, so add that name too if you use it. To add every
+name in a domain, type `*.example.lan`.
 
 If you open HOPS by a name it doesn't know yet, it shows a page titled
 **HOPS didn't open** instead. That page gives HOPS's own address to open,
@@ -1452,10 +1453,12 @@ run as the `hops` user); with your own setup, use your program, your
 
 Backups the one you put back doesn't know about, the one you used among them,
 aren't lost. They are still in the `backups` folder, and **Settings › Backups**
-lists them by file name below the others: to use one, download it and add it
-again (see [Settings › Backups](USER_GUIDE.md#settings--backups)). Until you
-have what you need from them, don't click **Delete leftover pictures** there:
-it would also delete the pictures only those backups use.
+lists them by file name below the others. To use one, download it and add it
+again (see [Settings › Backups](USER_GUIDE.md#settings--backups)): HOPS still
+has the icons and backgrounds it uses. While one of those files is there, HOPS
+doesn't let you delete leftover pictures, as they may be that backup's. So
+once you have added the ones you want, delete each of those files, then the
+leftover pictures.
 
 With no `hops.db` at all, HOPS starts fresh with the Sample dashboard and
 the password `admin`, so keep the files you moved aside until you're sure.

@@ -151,7 +151,7 @@ curl -b cookies.txt -X POST http://localhost:8080/api/dashboards \
 
 Backups are made by the store (`internal/store`, `BackupService`):
 
-- at every start, before each save, before a restore, a factory reset or an upgrade, and when you click Create
+- at every start (but not after Restart HOPS on Settings › Global settings), before each save, before a restore, a factory reset or an upgrade, and when you click Create
   backup on Settings › Backups;
 - each is a copy made with SQLite's `VACUUM INTO`, with nothing that can sign in, checked, then compressed into
   `data/backups/` (`.db.gz`, named by its UTC time and what made it) and recorded in the database;

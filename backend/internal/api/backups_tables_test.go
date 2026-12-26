@@ -197,6 +197,18 @@ func TestBackupsTablesLeftovers(t *testing.T) {
 	if w.Code == http.StatusOK {
 		t.Fatalf("downloaded a backup with no file: %d", w.Code)
 	}
+	// While that backup file is there the picture may be its: Delete is refused, in the page's own words, and it stays.
+	wait, _ := left["pictureFilesWait"].(string)
+	if !strings.Contains(wait, "You can't delete it yet: the backup file below the list") {
+		t.Fatalf("why the picture can't be deleted yet: %q", wait)
+	}
+	one := map[string]any{"kind": "picture-file", "names": []string{picture}}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", one, session, csrf); code != http.StatusConflict || b["error"] != wait {
+		t.Fatalf("delete %v while a backup file may need it: %d %v", one, code, b)
+	}
+	if _, err := os.Stat(filepath.Join(r.config.DataDir, "pictures", picture)); err != nil {
+		t.Fatalf("the picture went: %v", err)
+	}
 	// Delete of the backup file: once, then it is gone.
 	del := map[string]any{"kind": "backup-file", "name": stray}
 	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", del, session, csrf); code != http.StatusOK {

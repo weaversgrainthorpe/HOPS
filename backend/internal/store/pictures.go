@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -252,6 +253,35 @@ ON CONFLICT (sha256) DO NOTHING`, sha, media, size, hopstime.NowMillis()); err !
 		return "", failure(addFailed, "adding the picture's row", err)
 	}
 	return sha, nil
+}
+
+// keepOwnFile adds (KeptFile) the picture sha from its own file in the pictures folder, which HOPS has no details of.
+// false when there is none that is that picture: a plain file whose bytes have the fingerprint its name says.
+func (p *Pictures) keepOwnFile(add *Adder, sha string) (bool, error) {
+	for media := range mediaExt {
+		path := p.path(sha, media)
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
+			continue
+		}
+		if err != nil {
+			return false, failure(pictureWriteFailed, "looking for the picture's file", err)
+		}
+		if !sameBytes(path, sha) {
+			slog.Warn("a picture file in HOPS's folder isn't the picture its name says, so a backup that needs it was added without it",
+				"component", "backup", "file", filepath.Base(path))
+			continue
+		}
+		if _, err := add.KeptFile(path, sha, info.Size()); err != nil {
+			var refused *Refused
+			if errors.As(err, &refused) { // not a picture HOPS can use
+				continue
+			}
+			return false, err
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 // keptHeadBytes is how much of a picture's file KeptFile reads to tell its kind.
