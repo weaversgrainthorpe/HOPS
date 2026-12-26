@@ -7,10 +7,10 @@ import (
 	"net"
 	"os"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // QueueSize is how many lines wait at most. When it is full the oldest line
@@ -527,7 +527,7 @@ func SendTest(ctx context.Context, cfg Config, hostname string) TestResult {
 		// once; wait a moment for that, since UDP has no other answer.
 		_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 		var b [1]byte
-		if _, err := conn.Read(b[:]); errors.Is(err, syscall.ECONNREFUSED) {
+		if _, err := conn.Read(b[:]); plainerr.ConnRefused(err) {
 			return TestResult{Text: Describe(cfg, err)}
 		}
 		return TestResult{OK: true, Text: "Sent a test line to " + target + " (UDP). UDP can't tell whether it arrived: look for \"HOPS test line\" on your syslog server."}

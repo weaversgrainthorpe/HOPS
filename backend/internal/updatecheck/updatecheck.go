@@ -32,11 +32,11 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -394,10 +394,10 @@ func transportError(err error) string {
 	if errors.As(err, &dnsErr) {
 		return ErrTextDNS
 	}
-	if errors.Is(err, syscall.ECONNREFUSED) {
+	if plainerr.ConnRefused(err) {
 		return ErrTextRefused
 	}
-	if errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH) {
+	if plainerr.NetUnreachable(err) || plainerr.HostUnreachable(err) {
 		return ErrTextNoRoute
 	}
 	var (

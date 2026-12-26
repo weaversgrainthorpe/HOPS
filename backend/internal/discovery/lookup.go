@@ -798,11 +798,11 @@ func noAnswerCause(err error) string {
 		return causeSentOnBlocked
 	case errors.Is(err, netguard.ErrBlocked):
 		return scanfacts.NoAnswerBlocked
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case plainerr.ConnRefused(err):
 		return scanfacts.NoAnswerRefused
-	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
+	case plainerr.HostUnreachable(err) || plainerr.NetUnreachable(err):
 		return scanfacts.NoAnswerUnreachable
-	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || serverHungUp(err):
+	case plainerr.ConnReset(err) || errors.Is(err, syscall.EPIPE) || serverHungUp(err):
 		// EPIPE, or net/http's "server closed idle connection": the server
 		// hung up before it answered, while the request was still being sent.
 		return scanfacts.NoAnswerClosed

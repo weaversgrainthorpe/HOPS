@@ -145,6 +145,9 @@ func TestLookup_SecureRefusalIsNotPlainHTTP(t *testing.T) {
 			if err != nil {
 				return
 			}
+			// As a real server does, it reads what it was sent before it refuses: hanging up on something unread
+			// resets the connection, and Windows then throws the refusal away too.
+			_, _ = c.Read(make([]byte, 4096))
 			_, _ = c.Write([]byte("\x15\x03\x03\x00\x02\x02\x28")) // a TLS alert: handshake failure
 			_ = c.Close()
 		}

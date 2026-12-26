@@ -303,11 +303,11 @@ func Reason(err error) string {
 		return "its certificate isn't valid"
 	case errors.As(err, &recErr):
 		return "it didn't answer in TLS"
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case plainerr.ConnRefused(err):
 		return plainerr.NetNothingListening
-	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+	case plainerr.HostUnreachable(err), plainerr.NetUnreachable(err):
 		return plainerr.NetCantReach
-	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
+	case plainerr.ConnReset(err), errors.Is(err, syscall.EPIPE):
 		return "the server " + plainerr.NetCutOff
 	case errors.As(err, &ne) && ne.Timeout(), errors.Is(err, context.DeadlineExceeded):
 		return "no answer within 5 seconds"
@@ -369,11 +369,11 @@ func Describe(c Config, err error) string {
 	// about what to do).
 	next := ""
 	switch {
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case plainerr.ConnRefused(err):
 		next = fmt.Sprintf("Check that your syslog server is running and takes %s on port %d, %s", protoName(c), c.Port, testAgain)
-	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+	case plainerr.HostUnreachable(err), plainerr.NetUnreachable(err):
 		next = "Check that the computer at that address is switched on and connected, " + testAgain
-	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
+	case plainerr.ConnReset(err), errors.Is(err, syscall.EPIPE):
 		next = fmt.Sprintf("Check that your syslog server takes %s on port %d, %s", protoName(c), c.Port, testAgain)
 	case reason == "no answer within 5 seconds":
 		next = fmt.Sprintf("Check that your syslog server is running and that nothing, such as a firewall, blocks port %d, %s",

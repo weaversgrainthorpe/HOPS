@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"syscall"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // FetchImage is the icon picker's "From address": one admin-pasted image
@@ -181,7 +181,7 @@ func fetchErrorReason(err error) (string, bool) {
 	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
 		return "that site's name doesn't exist", false
 	}
-	unreached := errors.As(err, &dnsErr) || errors.Is(err, syscall.ECONNREFUSED) ||
-		errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH)
+	unreached := errors.As(err, &dnsErr) || plainerr.ConnRefused(err) ||
+		plainerr.HostUnreachable(err) || plainerr.NetUnreachable(err)
 	return lookupErrorText(err), unreached
 }

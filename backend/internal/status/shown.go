@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
@@ -87,13 +86,13 @@ func failCauseOf(err error) failCause {
 			return causeNameNotFound
 		}
 		return causeNameLookup
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case plainerr.ConnRefused(err):
 		return causeRefused
-	case errors.Is(err, syscall.ECONNRESET):
+	case plainerr.ConnReset(err):
 		return causeReset
-	case errors.Is(err, syscall.EHOSTUNREACH):
+	case plainerr.HostUnreachable(err):
 		return causeHostUnreachable
-	case errors.Is(err, syscall.ENETUNREACH):
+	case plainerr.NetUnreachable(err):
 		return causeNetUnreachable
 	}
 	return causeUnknown

@@ -13,7 +13,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -241,7 +240,7 @@ func attemptAXFR(ctx context.Context, resolverIP, zone string, allow hostAllowli
 			if errors.Is(err, io.EOF) {
 				return nil // clean end of stream (or a refusal by closing)
 			}
-			if msgs == 0 && errors.Is(err, syscall.ECONNRESET) {
+			if msgs == 0 && plainerr.ConnReset(err) {
 				return nil // dropped the connection before answering: a refusal
 			}
 			return fmt.Errorf("reading the transfer: %w", err)

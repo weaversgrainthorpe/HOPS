@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
@@ -59,7 +60,7 @@ func fetchFailure(err error) string {
 		return scanfacts.FetchOther
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err) || errors.Is(err, errBodyStalled):
 		return scanfacts.FetchTooLong
-	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || serverHungUp(err) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+	case plainerr.ConnReset(err) || errors.Is(err, syscall.EPIPE) || serverHungUp(err) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		return scanfacts.FetchClosed
 	case errors.As(err, &recErr) || errors.As(err, &certErr) || errors.As(err, &alert) || strings.Contains(err.Error(), "tls: "):
 		return scanfacts.FetchTLS
