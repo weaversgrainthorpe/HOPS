@@ -31,8 +31,8 @@ func replaceSamePicture(l pictureList, name string) string {
 }
 
 func replaceTakenPicture(l pictureList, other, name string) string {
-	return fmt.Sprintf("that file is already your %s %q in Settings › %s, so %q can't show it too: nothing was "+
-		"changed. Use %q where you want it, or choose another file", singular(l), trunc(other), l.page, trunc(name), trunc(other))
+	return fmt.Sprintf("that file is already your %s %q, so %q can't show it too: nothing was changed. Use %q where you want "+
+		"it, or choose another file", singular(l), trunc(other), trunc(name), trunc(other))
 }
 
 func singular(l pictureList) string { return strings.TrimSuffix(l.table, "s") }

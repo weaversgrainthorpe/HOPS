@@ -26,7 +26,7 @@ func TestAListsEditIsOnItsRow(t *testing.T) {
 			`Backgrounds: your background "beach" was in a category that isn't there any more, so it is now in Uploads. ` +
 				`To move it: Settings › Backgrounds, click Edit… on its row.`},
 		{Change{Kind: ChangePictureUseLost, Field: IconCategories, Old: "Media", Reason: reasonUnreadable},
-			`Icons: your icon category "Media" used a picture HOPS couldn't keep, so it now shows the plain icon. To ` +
+			`Icons: your icon category "Media" used a picture HOPS couldn't keep, so it now has no icon. To ` +
 				`choose another: Settings › Icons, click Manage categories, then click Edit… on its row.`},
 		{Change{Kind: ChangeBackgroundsListDamaged},
 			`Backgrounds: your backgrounds list was damaged, so HOPS kept each picture in your backgrounds folder as ` +

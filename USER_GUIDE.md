@@ -914,7 +914,8 @@ showing pages. The same picture twice is one icon. If the address is one of
 the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
 couldn't copy (the site said it isn't there, HOPS couldn't reach the site,
 it isn't a picture, it is too large, or the time ran out) is **removed**:
-the place shows HOPS's plain icon. HOPS never tries again by itself. See
+a tile shows HOPS's plain icon, and a folder, tab or category has
+no icon. HOPS never tries again by itself. See
 [Pictures HOPS removed](#pictures-hops-removed). To use the picture again,
 copy it in with **From address**, then choose it.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
@@ -1216,18 +1217,18 @@ says when you'd use it, and opens its command only when you choose it:
   uses `sudo`, which asks for your password. On Windows, open PowerShell as
   administrator (click **Start**, type *powershell*, click **Run as
   administrator** on the right, then click **Yes**, or enter an
-  administrator's name and password if it asks) and paste the short line: it
+  administrator's name and password if it asks) and paste the short command: it
   fetches the uninstall from HOPS (so that computer must reach HOPS at the
   address you saved for helpers), runs it and says what happened. In an
   ordinary PowerShell it changes nothing and says how to open the right one.
   If the helper isn't installed there, it says *The HOPS helper isn't
   installed here* and changes nothing. If that computer can't reach HOPS,
-  the line says *Couldn't get the uninstall from HOPS, so nothing was
+  the command says *Couldn't get the uninstall from HOPS, so nothing was
   changed* and why; you can still uninstall directly by opening PowerShell
   as administrator and running
   `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`. Over plain
-  http, anyone on the network could change the uninstall the line fetches
-  (it runs as administrator), so on a network you don't
+  http, anyone on the network could change the uninstall the command
+  fetches (it runs as administrator), so on a network you don't
   trust use that direct command, or an https address.
   It ends by saying whether HOPS still lists the computer. HOPS keeps a
   computer that has ever linked, so you usually remove it here too with
@@ -1248,7 +1249,7 @@ says when you'd use it, and opens its command only when you choose it:
 
   To run the helper program itself by hand to uninstall it, it must run with
   administrator rights. It says so if it doesn't: on Linux and macOS
-  *This needs administrator rights…* (run the same line with `sudo` in
+  *This needs administrator rights…* (run the same command with `sudo` in
   front); on Windows it says how to open PowerShell as administrator.
 
 ### The folder is the list
@@ -1288,8 +1289,8 @@ They are made only in a folder an install makes itself (the first
 install, or a later one given a folder that isn't there yet). An update
 never puts back one you deleted from your folder and never changes one you
 edited, so delete them or copy them to make your own. If one couldn't
-be written, the install says which and why, and running the install line
-again tries that one again.
+be written, the install says which and why, and running the install
+command again tries that one again.
 
 ### Who the scripts run as
 
@@ -3852,9 +3853,9 @@ pointer over it.
   HOPS's data folder, which is removed from **Settings › Icons** or
   **Settings › Backgrounds**, and each tile, folder, tab or dashboard that used
   it, by dashboard, tab, folder and tile name, naming which of your icons or
-  backgrounds it used (it now shows the plain icon, or what's behind it for a
-  background), with the clicks to choose another, in the same words as an
-  upgrade's report (one nothing used is under *Nothing to do*); anything of today's HOPS couldn't
+  backgrounds it used and what it shows now (HOPS's plain icon on a tile, no
+  icon on a folder or tab, or what's behind it for a background), with the
+  clicks to choose another, in the same words as an upgrade's report (one nothing used is under *Nothing to do*); anything of today's HOPS couldn't
   carry over; and any damage the data had before the restore. Only this
   restore's report is shown: an upgrade's report the backup holds isn't. **Download** saves the same report as a
   text file, and HOPS also writes it to the `reports` folder of its data
@@ -4383,8 +4384,9 @@ type your HOPS password and click **Add *name* and open HOPS**. HOPS adds
 that name and opens, signed in. If you didn't type that name, or don't know
 it, close the page instead. The page adds only the name you opened it by;
 a wrong password counts toward **Failed sign-ins allowed per minute**, as
-at HOPS's own sign-in. A HOPS that has no password yet (just installed)
-can't add a name there: open it by its address first and set a password.
+at HOPS's own sign-in. A HOPS that still has its first password (just
+installed) can't add a name there: open it by its address first, sign in and
+choose a password of your own.
 
 ### Logs
 
@@ -4867,9 +4869,9 @@ it, across restarts.
   (set under **Colour** in the folder dialog). A folder that had a colour
   of its own as well keeps its own, and the old background is removed. The
   report names each folder. An import does the same.
-- **An icon from a set HOPS doesn't include** shows the plain icon, and the
-  report names each place: choose another in the icon editor (see
-  [Icons](#icons)).
+- **An icon from a set HOPS doesn't include** goes: a tile shows HOPS's plain
+  icon, a folder or tab has no icon, and the report names each place: choose
+  another in the icon editor (see [Icons](#icons)).
 - **An icon's own colour goes.** HOPS 3.1 showed it only in its icon
   picker, never on a tile, so your tiles look the same; the report names
   each icon. An import does the same, in one line.

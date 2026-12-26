@@ -546,8 +546,11 @@
     return iconPlace(u, i, d.address ? { iconUrl: d.address } : d.name ? { icon: d.name } : {});
   };
   const placeWords = (u: UsePlace) => (isIcon || !['dashboard', 'tab', 'folder'].includes(u.kind) ? usePlace(u) : backgroundPlaceLabel(u));
+  /** Edit…'s tip: on one of yours it is also where the picture is replaced (EditPictureDialog). */
+  const editTip = (row: PictureRow) =>
+    row.builtIn ? 'Rename, or move to another category' : `Rename, move to another category, or replace the ${isIcon ? 'picture' : 'background'}`;
   // What each place shows once it is deleted anyway: an icon's one sentence; a background's, one for each kind of place.
-  const afterTextFor = (places: UsePlace[]) => (isIcon ? "each of these shows HOPS's plain icon until you choose another one." : afterDeleteText(places));
+  const afterTextFor = (places: UsePlace[]) => (isIcon ? "tiles that use it show HOPS's plain icon, and anything else has no icon, until you choose another one." : afterDeleteText(places));
   // A row's picture that failed to load: shown as the unavailable mark, never as a broken image.
   let failed = $state<Record<string, true>>({});
 
@@ -725,7 +728,7 @@
                   <Button variant="secondary" size="small" icon="mdi:check" ariaLabel={`Choose ${row.name}`} onclick={() => onchoose?.(row)}>Choose</Button>
                 {/if}
               {/if}
-              <ActionButton action="edit" small={choosing} onclick={() => (editing = row)} ariaLabel={`Edit ${row.name}`} title="Rename, or move to another category" />
+              <ActionButton action="edit" small={choosing} onclick={() => (editing = row)} ariaLabel={`Edit ${row.name}`} title={editTip(row)} />
               {#if row.builtIn && isIcon && !choosing}
                 <!-- Its name, to type in an icon's name box (as the old built-in list's rows had). -->
                 <CopyButton text={row.entry.ref} what="name" label="Copy name" iconOnly ariaLabel={`Copy name ${row.entry.ref}`} copiedText={() => `Copied the name "${row.entry.ref}"`} />

@@ -450,8 +450,8 @@ func entryDroppedWords(c Change, area, name string, named func() string) string 
 // iconUsesWords: an icon that wasn't kept. Each tile, folder or tab that used it has its own line in this list,
 // saying where it is and how to choose another (the document's conversion lists every built-in HOPS doesn't have,
 // convert.go), so this line points there (review L17).
-const iconUsesWords = "Anything that used it now shows its plain icon, and has its own line in this list saying where " +
-	"it is. Nothing to do here"
+const iconUsesWords = "Anything that used it has its own line in this list, saying where it is and what it shows now. " +
+	"Nothing to do here"
 
 // listOf is the category list of an old table.
 func listOf(table string) string {

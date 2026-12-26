@@ -155,6 +155,7 @@ type ImportMissing struct {
 	// Refusal: the picture was in the file, but an upload's checks refused it: why, in the upload's words.
 	Refusal string
 	Uses    int // tabs, folders, tiles, backgrounds and categories that used it (now without it)
+	Tiles   int // how many of them were a tile's icon (LostIconPlaces)
 }
 
 // ImportKept is a built-in whose name or category here (the admin's) differs from the file's: kept.
@@ -1246,19 +1247,26 @@ func NewNodeID(kind string) (string, error) {
 }
 
 // pointHere turns every picture pointer of d from the file's into this HOPS's. One whose picture wasn't in the file
-// is left out (the plain icon; the background goes) and counted for the result. A pointer that is in none of the
+// is left out (nothing chosen; the background goes) and counted for the result. A pointer that is in none of the
 // file's lists and isn't a built-in this HOPS has (a picture of yours the file doesn't carry, an address such as
 // javascript:) is a file HOPS didn't write: the import is refused as damaged, nothing changed (b12j).
 func (im *importer) pointHere(d *Dashboard) error {
 	var bad string
-	icon := func(ref string) string {
+	icon := func(ref, kind string) string {
+		lost := func() {
+			m := im.missing["icons\x00"+ref]
+			m.Uses++
+			if showsPlainIcon(kind) {
+				m.Tiles++
+			}
+		}
 		if _, yours := parseYours(ref); !yours {
 			here, ok := im.icons[ref]
 			switch {
 			case !ok && ref != "" && ref != "none" && !builtInIconHere(ref): // in no list and no built-in: damaged
 				bad = ref
 			case ok && here == "": // a built-in this HOPS doesn't have
-				im.missing["icons\x00"+ref].Uses++
+				lost()
 				return ""
 			}
 			return ref
@@ -1269,7 +1277,7 @@ func (im *importer) pointHere(d *Dashboard) error {
 			return ref
 		}
 		if here == "" {
-			im.missing["icons\x00"+ref].Uses++
+			lost()
 		}
 		return here
 	}
@@ -1319,11 +1327,11 @@ func (im *importer) pointHere(d *Dashboard) error {
 	}
 	d.Background = bg(d.Background)
 	for _, t := range d.Tabs {
-		t.Icon = icon(t.Icon)
+		t.Icon = icon(t.Icon, PlaceTab)
 		t.Background = bg(t.Background)
 	}
 	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
-		it.Icon = icon(it.Icon)
+		it.Icon = icon(it.Icon, it.Kind)
 		if it.Folder != nil {
 			it.Folder.Background = bg(it.Folder.Background)
 		}

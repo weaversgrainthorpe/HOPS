@@ -374,7 +374,7 @@ func TestImportPictureNotInFileIsListed(t *testing.T) {
 	delete(file.Pictures, fingerprint(jpegBytes("background Sea")))
 	db, p := created(t), newPictures(t)
 	got := importFile(t, db, p, fileBytes(t, file))
-	want := []ImportMissing{{List: "backgrounds", Name: "Sea", Uses: 1}, {List: "icons", Name: "Plex", Uses: 1}}
+	want := []ImportMissing{{List: "backgrounds", Name: "Sea", Uses: 1}, {List: "icons", Name: "Plex", Uses: 1, Tiles: 1}}
 	if !slices.Equal(got.Missing, want) {
 		t.Fatalf("missing %+v, want %+v", got.Missing, want)
 	}

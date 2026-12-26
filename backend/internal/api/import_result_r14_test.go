@@ -213,8 +213,8 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 		}
 		var check []string
 		if own {
-			check = []string{`The icon "fold.png" couldn't be added: its copy in the file is damaged. Dashboard "First", tab "Tab": the folder "Group" now shows HOPS's plain icon. ` +
-				iconUpload + "the folder's pencil, and click Edit icon."}
+			check = []string{`The icon "fold.png" couldn't be added: its copy in the file is damaged. Dashboard "First", tab "Tab": the folder "Group" now has no icon. ` +
+				iconUpload + "the folder's pencil, and click Choose an icon."}
 		} else {
 			want = append(want, `Dashboard "First", tab "Tab": the folder "Group" had its icon saved, though it never showed (its title is hidden, `+
 				`and closed it shows what's inside), so it was removed. The folder looks exactly as before. Nothing to do.`)

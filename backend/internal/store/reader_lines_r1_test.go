@@ -107,8 +107,8 @@ func TestReaderLineMissingPictures(t *testing.T) {
 		`Dashboard "Home", tab "Apps": the tile "Media server" used a picture as its icon that HOPS couldn't find among `+
 			`its files, so it was removed and HOPS now shows its plain icon. To choose another: `+editTile+`, and pick an icon.`)
 	wantLine(t, Change{Kind: ChangeListPictureMissing, Field: "icons", Old: "router"},
-		`Icons: your icon "router" had lost its picture, so it was removed, and anything that used it now shows its plain `+
-			`icon. To add it again: Settings › Icons, click Upload icons.`)
+		`Icons: your icon "router" had lost its picture, so it was removed, and tiles that used it now show HOPS's plain icon and anything else that did has no icon. `+
+			`To add it again: Settings › Icons, click Upload icons.`)
 }
 
 // L8: the reader reads the list signed in, so the sign-in lines say what HOPS did and how to sign in from now on.
@@ -340,7 +340,7 @@ func TestTheBackupsTimeIsStoredWithItsLine(t *testing.T) {
 
 // L17: an icon of yours that couldn't be kept points at the lines that say where it was used.
 func TestReaderLineIconNotKeptPointsAtItsUses(t *testing.T) {
-	const uses = " Anything that used it now shows its plain icon, and has its own line in this list saying where it is. " +
+	const uses = " Anything that used it has its own line in this list, saying where it is and what it shows now. " +
 		"Nothing to do here."
 	for _, tc := range []struct {
 		c    Change

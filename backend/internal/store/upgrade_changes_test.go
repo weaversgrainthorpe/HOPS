@@ -258,7 +258,7 @@ func TestOneWordingAndOneReasonList(t *testing.T) {
 	mustExec(t, in.db, `INSERT INTO config (id, data) VALUES (1, ?)`, string(raw))
 	in.mustUpgrade()
 	why := "HOPS couldn't copy it (the website said it isn't there), so it was removed"
-	if !listed(t, in.db, `Icons: your icon "Outside" was a picture from a website, and `+why+`, and anything that used it now shows its plain icon`) ||
+	if !listed(t, in.db, `Icons: your icon "Outside" was a picture from a website, and `+why+`, and tiles that used it now show HOPS's plain icon and anything else that did has no icon`) ||
 		!listed(t, in.db, `used a picture from a website as its icon, and `+why+` and HOPS now shows its plain icon`) {
 		t.Fatalf("%q", listing(t, in.db))
 	}

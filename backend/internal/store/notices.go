@@ -295,7 +295,7 @@ func lostOutcome(group string) string {
 	case "notices":
 		return "they are lost"
 	case "version-check":
-		return "HOPS checks again at its next check"
+		return "HOPS has no record of it now. To check again, open About HOPS (" + plainerr.AboutIconWhere + ") and click Check now"
 	case "sample-added":
 		return "if the backup was made before HOPS 3.2, HOPS adds them again. If you don't want them, delete them on Settings › Dashboards"
 	case "save-counts":

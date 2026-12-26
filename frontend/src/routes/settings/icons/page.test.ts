@@ -250,6 +250,8 @@ describe('/settings/icons', () => {
 		// The row's text column can shrink, so the ellipsis applies instead of the row overflowing.
 		expect(src.match(/\n\s*\.meta \{([^}]*)\}/)?.[1]).toContain('min-width: 0');
 		expect(within(row).getByRole('button', { name: `Edit ${hash}` }).textContent).toContain('Edit…');
+		// One of yours: its Edit… is also where the picture is replaced (Task 6.1, R5-12).
+		expect(within(row).getByRole('button', { name: `Edit ${hash}` }).title).toBe('Rename, move to another category, or replace the picture');
 		// The whole name is reachable without a mouse: the name is a button that shows it wrapped.
 		const nameBtn = within(row).getByRole('button', { name: hash });
 		expect(nameBtn).toBe(name);
@@ -536,7 +538,7 @@ describe('/settings/icons', () => {
 		]);
 		// Each place has Locate, as a background picture's places do (C1: one in-use question).
 		expect(within(places).getAllByRole('button', { name: 'Locate' })).toHaveLength(3);
-		expect(dlg.textContent).toContain("If you delete it: each of these shows HOPS's plain icon until you choose another one.");
+		expect(dlg.textContent).toContain("If you delete it: tiles that use it show HOPS's plain icon, and anything else has no icon, until you choose another one.");
 		expect(within(dlg).getByRole('button', { name: 'Cancel' }).closest('.modal-footer')).toBeTruthy();
 		expect(api.deletePicture).not.toHaveBeenCalled();
 		expect(confirmMock).not.toHaveBeenCalled();

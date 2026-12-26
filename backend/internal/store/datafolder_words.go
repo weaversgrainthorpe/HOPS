@@ -148,7 +148,7 @@ const oldAddressKept = "Its old address is on " + removedPicturesPlace + ". "
 func folderWords(c Change) (string, bool) {
 	name := quotedText(nameOr(textOf(c.Old)))
 	area, one, upload := "Icons", "icon", "Settings › Icons, click Upload icons"
-	lost := "anything that used it now shows its plain icon"
+	lost := "tiles that used it now show HOPS's plain icon and anything else that did has no icon"
 	if c.Field == "backgrounds" {
 		area, one, upload = "Backgrounds", "background", "Settings › Backgrounds, click Upload backgrounds"
 		lost = "anything that used it now shows what's behind it"
@@ -201,7 +201,7 @@ func folderWords(c Change) (string, bool) {
 				"icon, and click Save", true
 		}
 		return listArea(c.Field) + ": your " + categoryListWords[c.Field] + " category " + name + " used a picture HOPS " +
-			"couldn't keep, so it now shows the plain icon. To choose another: " + manageCategories(c.Field) + ", then click Edit… on its row", true
+			"couldn't keep, so it " + lostIconNow("", false) + ". To choose another: " + manageCategories(c.Field) + ", then click Edit… on its row", true
 	case ChangeListPictureFromData:
 		// Owner, 2026-12-05 (line 3, "ok"): the upgrade keeps a detector's own picture.
 		return "Discovery: your detector " + name + " had its own picture. It is now in your uploaded icons (Settings › " +

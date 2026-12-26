@@ -156,7 +156,7 @@ func TestReplacePictureRefusalsSayWhy(t *testing.T) {
 		says       string
 	}{
 		{"the same picture", iconReplacePrefix + ref, pngBytes(t), http.StatusBadRequest, `that file is already what "router" shows, so nothing was changed`},
-		{"another icon's picture", iconReplacePrefix + ref, other, http.StatusBadRequest, `that file is already your icon "switch" in Settings › Icons, so "router" can't show it too`},
+		{"another icon's picture", iconReplacePrefix + ref, other, http.StatusBadRequest, `that file is already your icon "switch", so "router" can't show it too: nothing was changed. Use "switch" where you want it, or choose another file`},
 		{"a built-in", iconReplacePrefix + "mdi:home", other, http.StatusBadRequest, "built-in icons, which can't be replaced"},
 		{"gone", iconReplacePrefix + "yours:9999", shadePNG(t, 44, 5, 5), http.StatusBadRequest, "isn't there any more"},
 	}
@@ -253,5 +253,15 @@ func TestAnUploadSaysWhenItsNameIsTaken(t *testing.T) {
 		`delete the new one, then click Edit… on the other and use Replace picture`
 	if code != http.StatusOK || b["sameName"] != want {
 		t.Fatalf("the second: %d %v", code, b["sameName"])
+	}
+}
+
+// Task 6.1, R5-11: a failed Replace names the thing as its button does.
+func TestReplaceWordsNameABackgroundAsOne(t *testing.T) {
+	if got := replaceWords(iconRoutes); got != "replace the picture" {
+		t.Errorf("an icon: %q", got)
+	}
+	if got := replaceWords(backgroundRoutes); got != "replace the background" {
+		t.Errorf("a background: %q", got)
 	}
 }

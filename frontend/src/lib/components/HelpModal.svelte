@@ -652,7 +652,7 @@
               <Icon icon="mdi:image-off-outline" width="24" />
               <div>
                 <strong>Pictures HOPS couldn't add</strong>
-                <p>HOPS shows only pictures it holds itself. When a dashboard you import, or a backup you restore, points at an icon or background on another website, HOPS adds its own copy; when it can't, that place shows HOPS's plain icon (or, for a background, what's behind it). Settings › Database › <strong>Removed pictures</strong> lists each one with why and where it's used. To put it back:</p>
+                <p>HOPS shows only pictures it holds itself. When a dashboard you import, or a backup you restore, points at an icon or background on another website, HOPS adds its own copy; when it can't, a tile shows HOPS's plain icon, a folder or tab has no icon, and a background shows what's behind it. Settings › Database › <strong>Removed pictures</strong> lists each one with why and where it's used. To put it back:</p>
                 <ul>
                   <li>Add the picture with <strong>From address</strong> on Settings › Icons or Settings › Backgrounds.</li>
                   <li>Choose it in each place listed (<strong>Locate</strong> takes you there).</li>

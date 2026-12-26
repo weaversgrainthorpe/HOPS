@@ -26,3 +26,12 @@ func TestDownloadInstructionsNameTheDownArrowButton(t *testing.T) {
 		}
 	}
 }
+
+// Task 6.1, R5-14: HOPS never checks for a new release by itself, so a check lost in a restore says how to check again.
+func TestALostVersionCheckSaysHowToCheckAgain(t *testing.T) {
+	w := Shown(NewNotice{Kind: "restore-facts-lost", Subject: "version-check", At: 1}).Words
+	const want = "so HOPS has no record of it now. To check again, open About HOPS (ⓘ in the top bar) and click Check now."
+	if !strings.Contains(w, want) || strings.Contains(w, "next check") {
+		t.Errorf("got %q\nwant it to hold %q", w, want)
+	}
+}

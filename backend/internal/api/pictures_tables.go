@@ -59,6 +59,15 @@ func pictureError(w http.ResponseWriter, err error, what string) {
 	writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what, plainerr.ReloadAgain, err)
 }
 
+// replaceWords is what Replace picture or Replace background does, after "Couldn't": a background is never a "picture"
+// in its words (owner 2026-11-21).
+func replaceWords(k pictureRoutes) string {
+	if k.table == "backgrounds" {
+		return "replace the background"
+	}
+	return "replace the picture"
+}
+
 // ---- the list and where used --------------------------------------------------------------------------------
 
 func (r *Router) picturesList(k pictureRoutes) http.HandlerFunc {
@@ -386,16 +395,18 @@ func (r *Router) deletePicture(w http.ResponseWriter, req *http.Request, k pictu
 	}
 	msg := the + " was deleted."
 	if n > 0 {
-		// What each place shows now, as an import's report says it (Task 5.A8b, W10): one place "shows".
-		shows := "show"
-		if n == 1 {
-			shows = "shows"
-		}
-		what := shows + " HOPS's plain icon"
+		// What each place shows now, as an import's report says it (Task 5.A8b, W10; 6.1, R5-2): one place "shows".
 		if k.table == "backgrounds" {
-			what = shows + " what's behind"
+			shows := "show"
+			if n == 1 {
+				shows = "shows"
+			}
+			msg = fmt.Sprintf("%s was deleted; %s that used it now %s what's behind.", the, counted.Words(n, "place", "places"), shows)
+		} else if words, mixed := store.LostIconPlaces(n, done.Tiles); mixed {
+			msg = the + " was deleted. " + plainerr.Capital(words) + "."
+		} else {
+			msg = the + " was deleted; " + words + "."
 		}
-		msg = fmt.Sprintf("%s was deleted; %s that used it now %s.", the, counted.Words(n, "place", "places"), what)
 	}
 	kept := sweptWords(done.Swept, k.what)
 	writeJSON(w, store.PictureDeleted{Message: msg + kept, Changed: n, FileKept: kept != "", Warning: backupWarning(req)})
@@ -550,7 +561,7 @@ func (r *Router) picturesReplace(k pictureRoutes, prefix string) http.HandlerFun
 			done, err = p.ReplaceBackgroundPicture(req.Context(), r.storeDB, id, data, edit)
 		}
 		if err != nil {
-			pictureError(w, err, "replace the "+k.what+"'s picture")
+			pictureError(w, err, replaceWords(k))
 			return
 		}
 		writeJSON(w, store.PictureReplaced{OK: true, Name: done.Name, Address: done.Address, Warning: backupWarning(req)})

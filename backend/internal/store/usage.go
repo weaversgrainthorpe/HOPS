@@ -21,6 +21,7 @@ import (
 type use struct {
 	Use
 	dashID string
+	tile   bool // a link or script tile's icon: without it, the tile shows HOPS's plain icon (showsPlainIcon)
 }
 
 // itemsCTE climbs from the items picked by %s (a query giving item, extra) to their tab, through the
@@ -54,7 +55,7 @@ func itemUses(ctx context.Context, q querier, pick string, id any, place func(it
 		if inFolder {
 			item = fmt.Sprintf("the %s %q in the folder %q in the %q tab", kindWord(kind), nameOr(name), nameOr(folder), nameOr(tab))
 		}
-		out = append(out, use{Use{Dashboard: dash, Place: place(item, extra)}, dashID})
+		out = append(out, use{Use{Dashboard: dash, Place: place(item, extra)}, dashID, showsPlainIcon(kind)})
 	}
 	return out, rows.Err()
 }
@@ -285,12 +286,13 @@ func clearSlides(ctx context.Context, q querier, id int64) error {
 // Deleted is what a delete did.
 type Deleted struct {
 	Cleared []Use  // the uses it cleared (only when asked to)
+	Tiles   int    // how many of them were a tile's icon (LostIconPlaces)
 	Swept   *Swept // the picture file, if nothing else needed it
 }
 
 // DeleteIcon deletes the icon of yours with row id. If it is used and clearUses is false, the delete
 // is refused, naming where it is used (the database's RESTRICT, said plainly), so the admin can be
-// asked first; with clearUses, every use goes back to nothing chosen (HOPS's plain icon) in the same
+// asked first; with clearUses, every use goes back to nothing chosen (LostIconPlaces) in the same
 // transaction, and each dashboard it was on gets a new revision. Its file goes after the commit, unless
 // another entry or a backup still needs it.
 func (p *Pictures) DeleteIcon(ctx context.Context, db *sql.DB, id int64, clearUses bool) (*Deleted, error) {
@@ -356,6 +358,11 @@ func (p *Pictures) deleteEntry(ctx context.Context, db *sql.DB, list pictureList
 				return err
 			}
 			out.Cleared = useList(uses)
+			for _, u := range uses {
+				if u.tile {
+					out.Tiles++
+				}
+			}
 		}
 		if _, err := q.ExecContext(ctx, `DELETE FROM `+list.table+` WHERE id = ?`, id); err != nil {
 			return failure(changeFailed, "deleting the entry", err)

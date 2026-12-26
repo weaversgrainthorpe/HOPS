@@ -94,7 +94,7 @@ func TestRemovedIconIsGenericEverywhere(t *testing.T) {
 	if ic := itemOf(t, got, "f").Icon; ic != "" {
 		t.Fatalf("icon %q, want nothing chosen", ic)
 	}
-	if w := changeOf(t, got, "f", "icon").Words(); !strings.Contains(w, "so it shows its plain icon. To choose another:") {
+	if w := changeOf(t, got, "f", "icon").Words(); !strings.Contains(w, "so the folder now has no icon. To choose another:") {
 		t.Fatalf("%q", w)
 	}
 }

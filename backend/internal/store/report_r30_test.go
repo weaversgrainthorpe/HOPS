@@ -61,7 +61,7 @@ INSERT INTO slideshow_pictures (choice_id, position, picture_id) VALUES (2, 0, 2
 		// R30-6: a place names which of your icons or backgrounds it used.
 		`Dashboard "Home", tab "Home": the tile "Jelly" in the folder "Apps" ` + iconUsed + `the tile's pencil, and pick an icon`,
 		`Dashboard "Home", tab "Home": the tile "Sonarr" in the folder "Apps" ` + iconUsed + `the tile's pencil, and pick an icon`,
-		`Dashboard "Home", tab "Home": the tab ` + iconUsed + `the pencil next to the tab's name, and pick an icon`,
+		`Dashboard "Home", tab "Home": the tab ` + strings.Replace(iconUsed, "HOPS now shows its plain icon", "the tab now has no icon", 1) + `the pencil next to the tab's name, and pick an icon`,
 		`Dashboard "Home": the dashboard's background was your background "Gone bg", whose picture HOPS couldn't find among its ` +
 			`files, so it was removed and the dashboard now shows what's behind it. To choose another: open the dashboard, click ` +
 			`the pencil in the top bar, then Dashboard in the bar at the bottom, and choose a background`,
@@ -69,7 +69,7 @@ INSERT INTO slideshow_pictures (choice_id, position, picture_id) VALUES (2, 0, 2
 			`couldn't find among its files, so it was removed and the slideshow goes on without it. To choose another: open the ` +
 			`dashboard, click the pencil in the top bar, then the folder's pencil, and choose a background`,
 		// R29-2: what was removed from Settings, used or not, as the upgrade says it.
-		`Icons: your icon "Gone icon" had lost its picture, so it was removed, and anything that used it now shows its plain icon. ` +
+		`Icons: your icon "Gone icon" had lost its picture, so it was removed, and tiles that used it now show HOPS's plain icon and anything else that did has no icon. ` +
 			`To add it again: Settings › Icons, click Upload icons`,
 		`Backgrounds: your background "Gone bg" had lost its picture, so it was removed, and anything that used it now shows what's ` +
 			`behind it. To add it again: Settings › Backgrounds, click Upload backgrounds`,
@@ -209,7 +209,7 @@ func TestAConvertedRestoresReportDoesntRepeatItsRemovedPictures(t *testing.T) {
 // step: a category, a detector, a result of the latest scan.
 func TestARestoresPlacesOffADashboardSayWhereAndHow(t *testing.T) {
 	for kind, want := range map[string]string{
-		UseIconCategory: `Icons: your icon category "Mine" used a picture HOPS couldn't keep, so it now shows the plain icon. To choose another: `,
+		UseIconCategory: `Icons: your icon category "Mine" used a picture HOPS couldn't keep, so it now has no icon. To choose another: `,
 		UseDetector:     `Discovery: your detector "Mine" had its own picture, but HOPS couldn't keep it, so the detector now shows the plain icon. To pick another: `,
 		UseScanResult: `Discovery: the result "Mine" of your latest scan used a picture HOPS couldn't keep, so it now shows the plain icon. ` +
 			`To pick another: Settings › Discovery, click Edit… on "Mine", choose an icon, and click Save`,
@@ -314,8 +314,8 @@ func TestAnUpgradeSaysAnUnusedIconAsNothingToDoAndNamesTheIconAPlaceUsed(t *test
 	}
 	for w, wantLook := range map[string]bool{
 		`Icons: your icon "Lost" had lost its picture, so it was removed. Nothing used it. Nothing to do`: false,
-		`Icons: your icon "Lost two" had lost its picture, so it was removed, and anything that used it now shows its plain ` +
-			`icon. To add it again: Settings › Icons, click Upload icons`: true,
+		`Icons: your icon "Lost two" had lost its picture, so it was removed, and tiles that used it now show HOPS's plain icon and anything else that did has no icon. ` +
+			`To add it again: Settings › Icons, click Upload icons`: true,
 	} {
 		got, ok := look[w]
 		if !ok || got != wantLook {

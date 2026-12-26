@@ -14,9 +14,9 @@ type PictureUse struct {
 }
 
 // PictureUsesWords is, for a picture of an import that couldn't be added, what each place that used it now shows, in
-// the upgrade list's place words (`Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon`; the
-// icons of one tab said together), and the clicks that choose another picture there ("open the dashboard, click the
-// pencil in the top bar, then the tile's pencil, and click Edit icon"), each place kind's own path (review 3.6c list
+// the upgrade list's place words (`Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon`, or a folder
+// or tab "now has no icon"; the icons of one tab said together), and the clicks that choose another picture there ("open the
+// dashboard, click the pencil in the top bar, then the tile's pencil, and click Edit icon"), each place kind's own path (review 3.6c list
 // r11, R11-2). A use where the picture is held but not shown (Hidden) is left out: nothing there changes (r13, R13-8).
 // Neither ends with a full stop. "", "" when nothing used it, or nothing showed it.
 func PictureUsesWords(uses []PictureUse) (shows, clicks string) {
@@ -68,12 +68,28 @@ func pictureShows(uses []PictureUse) string {
 	return strings.Join(sentences, ". ")
 }
 
-// iconsShow: `Dashboard "Home", tab "Main": the tiles "NAS" and "Pi" now show HOPS's plain icon`.
+// iconsShow: `Dashboard "Home", tab "Main": the tiles "NAS" and "Pi" now show HOPS's plain icon`; of places of both kinds
+// (lostIconNow), the tiles first: `the tile "NAS" now shows HOPS's plain icon, and the folder "Tools" now has no icon`.
 func iconsShow(places []Place) string {
-	verb := " now shows HOPS's plain icon"
-	if len(places) > 1 {
-		verb = " now show HOPS's plain icon"
+	var plain, none []Place
+	for _, p := range places {
+		if showsPlainIcon(p.Kind) {
+			plain = append(plain, p)
+		} else {
+			none = append(none, p)
+		}
 	}
+	var parts []string
+	for _, of := range [][]Place{plain, none} {
+		if len(of) > 0 {
+			parts = append(parts, namesOfPlaces(of)+" "+lostIconNow(of[0].Kind, len(of) > 1))
+		}
+	}
+	return whereWords(places[0]) + ": " + strings.Join(parts, ", and ")
+}
+
+// namesOfPlaces: `the tiles "NAS" and "Pi" in the folder "Apps"`.
+func namesOfPlaces(places []Place) string {
 	// Several tiles of one folder (or of none) are named once, with their folder: `the tiles "E" and "F" in the folder
 	// "Apps"`; otherwise each thing with its own place.
 	oneFolder := true
@@ -90,7 +106,7 @@ func iconsShow(places []Place) string {
 			what += " in the folder " + quotedText(nameOr(f))
 		}
 	}
-	return whereWords(places[0]) + ": " + what + verb
+	return what
 }
 
 // backgroundShows: `Dashboard "Home", tab "Main" now shows what's behind it`, or a slideshow that goes on without it.
@@ -122,13 +138,16 @@ func pictureClicks(uses []PictureUse) string {
 	seen := map[Place]bool{}
 	counts := map[string]int{}
 	var kinds []string
-	icon, background := false, false
+	edit, choose, background := false, false, false // Edit icon on a tile (it shows the plain one), Choose an icon elsewhere
 	for _, u := range uses {
 		dashboards[u.Place.Dashboard] = true
-		if u.Background {
+		switch {
+		case u.Background:
 			background = true
-		} else {
-			icon = true
+		case showsPlainIcon(u.Place.Kind):
+			edit = true
+		default:
+			choose = true
 		}
 		if seen[u.Place] {
 			continue
@@ -147,12 +166,17 @@ func pictureClicks(uses []PictureUse) string {
 	for _, k := range kinds {
 		steps = append(steps, placePencil(k, counts[k] > 1))
 	}
-	button := ", and click Edit icon"
+	var clicks []string
 	switch {
-	case icon && background:
-		button = ", and click Edit icon or choose a background"
-	case background:
-		button = ", and choose a background"
+	case edit && choose:
+		clicks = append(clicks, "click Edit icon or Choose an icon")
+	case edit:
+		clicks = append(clicks, "click Edit icon")
+	case choose:
+		clicks = append(clicks, "click Choose an icon")
 	}
-	return open + ", click the pencil in the top bar, then " + strings.Join(steps, " or ") + button
+	if background {
+		clicks = append(clicks, "choose a background")
+	}
+	return open + ", click the pencil in the top bar, then " + strings.Join(steps, " or ") + ", and " + strings.Join(clicks, " or ")
 }

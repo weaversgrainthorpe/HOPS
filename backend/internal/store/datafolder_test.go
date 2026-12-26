@@ -299,13 +299,13 @@ func TestDataFolderListedFileMissing(t *testing.T) {
 	if n := count(t, run.db, `SELECT count(*) FROM backgrounds`) + count(t, run.db, `SELECT count(*) FROM icons`); n != 0 {
 		t.Fatalf("%d rows for pictures that aren't there", n)
 	}
-	if w := run.words(ChangeListPictureMissing); w != `Icons: your icon "Lost" had lost its picture, so it was removed, and anything that used it `+
-		`now shows its plain icon. To add it again: Settings › Icons, click Upload icons | Backgrounds: your background "Gone" `+
+	if w := run.words(ChangeListPictureMissing); w != `Icons: your icon "Lost" had lost its picture, so it was removed, and tiles that used it `+
+		`now show HOPS's plain icon and anything else that did has no icon. To add it again: Settings › Icons, click Upload icons | Backgrounds: your background "Gone" `+
 		`had lost its picture, so it was removed, and anything that used it now shows what's behind it. `+
 		`To add it again: Settings › Backgrounds, click Upload backgrounds` {
 		t.Fatalf("%q", w)
 	}
-	if w := run.words(ChangePictureUseLost); !strings.Contains(w, `Icons: your icon category "Mine" used a picture HOPS couldn't keep, so it now shows the plain icon. To choose another:`) ||
+	if w := run.words(ChangePictureUseLost); !strings.Contains(w, `Icons: your icon category "Mine" used a picture HOPS couldn't keep, so it now has no icon. To choose another:`) ||
 		strings.Contains(w, "lost.png") {
 		t.Fatalf("%q", w)
 	}

@@ -96,7 +96,7 @@ func (p PictureProblem) Plain(missing bool) string {
 		if e.Table == "backgrounds" {
 			s += ". Delete it on Settings › Backgrounds (HOPS then shows what's behind it), or add the same picture again there with Upload backgrounds"
 		} else {
-			s += ". Delete it on Settings › Icons (HOPS then shows its plain icon), or add the same picture again there with Upload icons"
+			s += ". Delete it on Settings › Icons (tiles then show HOPS's plain icon, and anything else has no icon), or add the same picture again there with Upload icons"
 		}
 		parts = append(parts, s)
 	}

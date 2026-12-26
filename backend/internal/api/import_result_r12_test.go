@@ -1,8 +1,10 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -80,9 +82,11 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 		return map[string]interface{}{"data": base64.StdEncoding.EncodeToString(b)}
 	}
 	damaged := map[string]interface{}{"data": "!!!not base64!!!"}
+	var db *sql.DB
 	importOn := func(file []byte) map[string]interface{} {
 		t.Helper()
-		_, h, _ := tablesInstall(t, "v3_full_fields.json")
+		var h http.Handler
+		_, h, db = tablesInstall(t, "v3_full_fields.json")
 		code, res := newClient(t, h).importFile(file)
 		if code != 200 {
 			t.Fatalf("import: %d %v", code, res)
@@ -118,10 +122,10 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 			bgUpload + "Dashboard in the bar at the bottom, and choose a background.",
 		`The icon "broken.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
 			iconUpload + "the tile's pencil, and click Edit icon.",
-		`The icon "fold.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the folder "Tools" now shows HOPS's plain icon. ` +
-			iconUpload + "the folder's pencil, and click Edit icon.",
-		`The icon "tabicon.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Media": the tab now shows HOPS's plain icon. ` +
-			iconUpload + "the pencil next to the tab's name, and click Edit icon.",
+		`The icon "fold.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the folder "Tools" now has no icon. ` +
+			iconUpload + "the folder's pencil, and click Choose an icon.",
+		`The icon "tabicon.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Media": the tab now has no icon. ` +
+			iconUpload + "the pencil next to the tab's name, and click Choose an icon.",
 		`The built-in background "gone-r12.jpg" isn't in this version of HOPS, so it couldn't be added. Dashboard "Home", tab "Media" now shows what's behind it. ` +
 			"To choose another: open the dashboard, click the pencil in the top bar, then the pencil next to the tab's name, and choose a background.",
 		`The picture "x.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Media": the tile "Jelly" now shows HOPS's plain icon. ` +
@@ -164,6 +168,17 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 	}
 	same("Check these", failed, wantFailed)
 	same("Nothing to do", unused, wantUnused)
+	// Task 6.1, R5-2: what the lines say is what is stored: the folder and the tab that lost their icon have none chosen,
+	// which the page draws as no icon.
+	for q, name := range map[string]string{
+		`SELECT count(*) FROM items WHERE kind = 'folder' AND name = ? AND icon_choice IS NULL AND icon_id IS NULL`: "Tools",
+		`SELECT count(*) FROM tabs WHERE name = ? AND icon_choice IS NULL AND icon_id IS NULL`:                      "Media",
+	} {
+		var n int
+		if err := db.QueryRow(q, name).Scan(&n); err != nil || n != 1 {
+			t.Errorf("%q has an icon stored, or isn't there (%d, %v): %s", name, n, err, q)
+		}
+	}
 
 	// The "HOPS couldn't save it in its data folder" case is retired here (phase 3.9 b12m): on the tables a picture
 	// HOPS can't write fails the whole import, nothing changed, said in the import's words
@@ -186,8 +201,8 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 	res = importOn(picturesExport(t, two, map[string]interface{}{"/icons/broken.png": damaged}, nil))
 	failed = brokenOnly(stringsOf(res["notCarried"]))
 	want := `The icon "broken.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
-		`Dashboard "Work", tab "Desk": the folder "Cams" now shows HOPS's plain icon. To use the picture, add it with Upload icons on Settings › Icons, then open ` +
-		"each dashboard, click the pencil in the top bar, then the tile's pencil or the folder's pencil, and click Edit icon."
+		`Dashboard "Work", tab "Desk": the folder "Cams" now has no icon. To use the picture, add it with Upload icons on Settings › Icons, then open ` +
+		"each dashboard, click the pencil in the top bar, then the tile's pencil or the folder's pencil, and click Edit icon or Choose an icon."
 	for _, l := range failed {
 		t.Logf("IMPORT line (a picture used on two dashboards, under Check these): %s", l)
 	}
@@ -269,11 +284,11 @@ func TestImportResultNamesWhereAPictureWasUsed(t *testing.T) {
 // own sentence in the lead.
 func TestImportWholePictureLinesSayWhatToDo(t *testing.T) {
 	const unreadable = "The pictures in the file couldn't be read, so none were added. Where the file used them, tiles show HOPS's " +
-		"plain icon and backgrounds show what's behind them. To use them, export the dashboards again from the HOPS that " +
-		"made the file, and import that file."
+		"plain icon, folders and tabs have no icon, and backgrounds show what's behind them. To use them, export the dashboards " +
+		"again from the HOPS that made the file, and import that file."
 	const listDamaged = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they are. Where they " +
-		"were used, HOPS shows its plain icon, or for a background what's behind it. To find them, open each imported " +
-		"dashboard and look for the plain icon; to use one, add it with Upload icons on Settings › Icons or Upload " +
+		"were used, tiles show HOPS's plain icon, folders and tabs have no icon, and backgrounds show what's behind them. " +
+		"To find them, open each imported dashboard and look for those; to use one, add it with Upload icons on Settings › Icons or Upload " +
 		"backgrounds on Settings › Backgrounds."
 	for _, c := range []struct {
 		name, want, lead string

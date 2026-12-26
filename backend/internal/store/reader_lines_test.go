@@ -118,10 +118,10 @@ func TestReaderLineBuiltInMissing(t *testing.T) {
 	wantLine(t, Change{Kind: ChangeBuiltInMissing, Place: folder, Field: "icon", Old: "logos:docker", Release: "3.1",
 		ShowsNow: reasonGenericIcon},
 		`Dashboard "Home", tab "Apps": the folder "Tools" used an icon that HOPS 3.1 fetched from the internet, which `+
-			`HOPS never does now, so it shows its plain icon. `+step)
+			`HOPS never does now, so the folder now has no icon. `+step)
 	wantLine(t, Change{Kind: ChangeBuiltInMissing, Place: folder, Field: "icon", Old: "logos:docker", ShowsNow: reasonGenericIcon},
 		`Dashboard "Home", tab "Apps": the folder "Tools" used an icon that your older HOPS fetched from the internet, `+
-			`which HOPS never does now, so it shows its plain icon. `+step)
+			`which HOPS never does now, so the folder now has no icon. `+step)
 }
 
 // Line 11, HOPS 2's leftovers.

@@ -17,13 +17,13 @@ const (
 	// assetsUnreadable: the file's whole list of pictures couldn't be read: what shows, and what to do (review 3.6c
 	// list r11, R11-4).
 	assetsUnreadable = "The pictures in the file couldn't be read, so none were added. Where the file used them, tiles " +
-		"show HOPS's plain icon and backgrounds show what's behind them. To use them, export the dashboards again from " +
-		"the HOPS that made the file, and import that file."
+		"show HOPS's plain icon, folders and tabs have no icon, and backgrounds show what's behind them. To use them, " +
+		"export the dashboards again from the HOPS that made the file, and import that file."
 	// assetsListDamaged: the file's list of the pictures it couldn't include is damaged (review 3.6c list r11, R11-4).
 	assetsListDamaged = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they " +
-		"are. Where they were used, HOPS shows its plain icon, or for a background what's behind it. To find them, open " +
-		"each imported dashboard and look for the plain icon; to use one, add it with Upload icons on Settings › Icons " +
-		"or Upload backgrounds on Settings › Backgrounds."
+		"are. Where they were used, tiles show HOPS's plain icon, folders and tabs have no icon, and backgrounds show " +
+		"what's behind them. To find them, open each imported dashboard and look for those; to use one, add it with Upload " +
+		"icons on Settings › Icons or Upload backgrounds on Settings › Backgrounds."
 	// previewAssetsUnreadable, previewListDamaged: the preview's lines, from the file alone, for its pictures as a whole
 	// (review 3.6c list r13, R13-1); the import says assetsUnreadable, assetsListDamaged.
 	previewAssetsUnreadable = "The pictures in the file can't be read, so the import will add none of them. To bring " +

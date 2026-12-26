@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"image/color"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -213,6 +214,64 @@ func TestTablesIconEditUsageAndDelete(t *testing.T) {
 	}
 	if code, b := send(t, h, http.MethodDelete, "/api/icons/mdi:account", nil, session, csrf); code != http.StatusBadRequest {
 		t.Fatalf("delete a built-in: %d %v", code, b)
+	}
+}
+
+// Task 6.1, R5-2: after "delete anyway" a tile shows HOPS's plain icon, and a folder or tab has no icon (nothing is
+// chosen on any of them), so the answer says which.
+func TestDeletingAnIconSaysWhatEachPlaceShows(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	ids := func(q string) (out []string) {
+		rows, err := db.Query(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, id)
+		}
+		return out
+	}
+	tiles, folders, tabs := ids(`SELECT id FROM items WHERE kind = 'link' ORDER BY id`), ids(`SELECT id FROM items WHERE kind = 'folder' ORDER BY id`), ids(`SELECT id FROM tabs ORDER BY id`)
+	if len(tiles) < 2 || len(folders) < 1 || len(tabs) < 1 {
+		t.Fatalf("the fixture has %d tiles, %d folders, %d tabs", len(tiles), len(folders), len(tabs))
+	}
+	for i, c := range []struct {
+		items []string
+		tabs  []string
+		want  string
+	}{
+		{tiles[:2], nil, `The icon "pic" was deleted; 2 places that used it now show HOPS's plain icon.`},
+		{folders[:1], nil, `The icon "pic" was deleted; 1 place that used it now has no icon.`},
+		{folders[:1], tabs[:1], `The icon "pic" was deleted; 2 places that used it now have no icon.`},
+		{[]string{tiles[0], tiles[1], folders[0]}, tabs[:1], `The icon "pic" was deleted. Of the 4 places that used it, tiles now show HOPS's plain icon and the others have no icon.`},
+	} {
+		code, up := uploadTo(t, h, "/api/icons/upload", "pic.png", "image/png", solidPNG(t, color.RGBA{uint8(10 + i), 2, 3, 255}), map[string]string{"name": "pic"}, session, csrf)
+		if code != http.StatusOK {
+			t.Fatalf("upload: %d %v", code, up)
+		}
+		ref := entryOf(t, up)["ref"].(string)
+		id := strings.TrimPrefix(ref, "yours:")
+		for _, it := range c.items {
+			mustExecAPI(t, db, `UPDATE items SET icon_choice = 'icon', icon_id = ? WHERE id = ?`, id, it)
+		}
+		for _, tb := range c.tabs {
+			mustExecAPI(t, db, `UPDATE tabs SET icon_choice = 'icon', icon_id = ? WHERE id = ?`, id, tb)
+		}
+		code, done := send(t, h, http.MethodDelete, "/api/icons/"+ref+"?clear=1", nil, session, csrf)
+		if code != http.StatusOK || done["message"] != c.want {
+			t.Errorf("%d %q, want %q", code, done["message"], c.want)
+		}
+		for _, it := range append(append([]string{}, c.items...), c.tabs...) {
+			if n := tableCount(t, db, `SELECT (SELECT count(*) FROM items WHERE id = ?1 AND icon_choice IS NOT NULL) + (SELECT count(*) FROM tabs WHERE id = ?1 AND icon_choice IS NOT NULL)`, it); n != 0 {
+				t.Errorf("%s still has an icon chosen", it)
+			}
+		}
 	}
 }
 

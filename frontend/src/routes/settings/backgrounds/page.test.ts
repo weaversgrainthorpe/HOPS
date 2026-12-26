@@ -237,7 +237,7 @@ describe('Settings › Backgrounds', () => {
 		// Built-ins get Edit… (rename, move: owner 2026-11-29, controller ruling 3), never Delete; its places have
 		// their own Locate and Edit….
 		const head = grid.querySelector('.head') as HTMLElement;
-		expect(within(head).getByRole('button', { name: 'Edit Dark server racks' })).toBeTruthy();
+		expect(within(head).getByRole('button', { name: 'Edit Dark server racks' }).title).toBe('Rename, or move to another category');
 		expect(within(head).queryByRole('button', { name: /^Delete/ })).toBeNull();
 		const [lab] = placeRows(grid);
 		expect(placeText(lab)).toEqual(['Home › Lab', 'Tab']);
@@ -392,6 +392,7 @@ describe('Settings › Backgrounds', () => {
 
 	it('Edit… shows the background large at the top, with its sizes', async () => {
 		await shown();
+		expect(within(rowOf(PA)).getByRole('button', { name: 'Edit Attic rack room' }).title).toBe('Rename, move to another category, or replace the background');
 		await fireEvent.click(within(rowOf(PA)).getByRole('button', { name: 'Edit Attic rack room' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Edit background: / });
 		const img = within(dlg).getByRole('img', { name: 'Preview of Attic rack room' });

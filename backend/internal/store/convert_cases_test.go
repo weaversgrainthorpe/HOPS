@@ -332,7 +332,7 @@ func TestConvertPictures(t *testing.T) {
 	noChangeFor(t, got, "a")
 	// R29 (owner, 2026-12-05): the reader's words, never a file name or an address (Details hold those).
 	const missing, plain = "used a picture as its icon that HOPS couldn't find among its files", "so it was removed and HOPS now shows its plain icon. To choose another:"
-	for id, want := range map[string]string{"c": missing + ", " + plain, "f": missing + ", " + plain,
+	for id, want := range map[string]string{"c": missing + ", " + plain, "f": missing + ", so it was removed and the folder now has no icon. To choose another:",
 		"e": "used a picture as its icon that wasn't a picture HOPS can use, " + plain,
 		"o": "used a picture from its website as its icon. HOPS now keeps its own copy of that picture, so the tile looks the same",
 		"p": "used a picture from a website as its icon, and HOPS couldn't copy it, so it was removed and HOPS now shows its plain icon. " +

@@ -683,9 +683,9 @@ INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_by, added_
 	}
 }
 
-func mustExecAPI(t *testing.T, db *sql.DB, stmts string) {
+func mustExecAPI(t *testing.T, db *sql.DB, stmts string, args ...any) {
 	t.Helper()
-	if _, err := db.Exec(stmts); err != nil {
+	if _, err := db.Exec(stmts, args...); err != nil {
 		t.Fatalf("%v\n%s", err, stmts)
 	}
 }

@@ -53,7 +53,7 @@ func TestImportCurrentFilePicturesGetTheUploadChecks(t *testing.T) {
 	got := importFile(t, db, p, fileBytes(t, file))
 	want := []ImportMissing{
 		{List: "backgrounds", Name: "Sea", Uses: 1, Refusal: "it's really a GIF but says it is a JPEG"},
-		{List: "icons", Name: "Plex", Uses: 1, Refusal: "its size (65535×65535) is too large: at most 2048 pixels per side and 4.2 megapixels"},
+		{List: "icons", Name: "Plex", Uses: 1, Tiles: 1, Refusal: "its size (65535×65535) is too large: at most 2048 pixels per side and 4.2 megapixels"},
 	}
 	if !slices.Equal(got.Missing, want) {
 		t.Fatalf("missing %+v, want %+v", got.Missing, want)

@@ -54,9 +54,15 @@ export function summaryLine(rec: RemovedRecord): string {
 /** A list whose stored rows HOPS can't read (review F8). */
 export const DAMAGED_LIST = "This list is damaged, so HOPS can't show which pictures it holds. Delete it if you no longer need it.";
 
-/** What a removed picture shows now. */
+/**
+ * What a removed picture's places show now: with no icon chosen a tile shows HOPS's plain icon, and anything else (a
+ * folder, a tab, a note, a category) has no icon. A place since deleted, or a 'tile' that may be a note, is said both ways.
+ */
 export function nowShows(row: RemovedPicture): string {
-	return row.picture === 'background' ? "It shows what's behind it now." : "It shows HOPS's plain icon now.";
+	if (row.picture === 'background') return "It shows what's behind it now.";
+	const uses = row.uses ?? [];
+	if (uses.length > 0 && uses.every((u) => u.now && u.now.kind !== 'tile')) return 'What used it has no icon now.';
+	return "Tiles that used it show HOPS's plain icon now, and anything else that did has no icon.";
 }
 
 /** Where a removed picture was used, as THE places list shows places (Locate where the place is still there). */

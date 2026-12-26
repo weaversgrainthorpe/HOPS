@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { eventWords, summaryLine, placesOf, removedText, removedCsv, removedFileName } from './removedPictures';
+import { eventWords, summaryLine, nowShows, placesOf, removedText, removedCsv, removedFileName } from './removedPictures';
 import type { RemovedRecord } from '$lib/utils/api';
 
 // Task 195: the list of pictures HOPS removed, its words and its downloads (UTC with a Z, tenet 13).
@@ -52,6 +52,19 @@ describe('removed pictures', () => {
 		expect(summaryLine({ ...rec, copiedIcons: 0, removed: 2500 })).toBe('Removed 2,500 pictures. The first 2 are listed here; HOPS lists at most that many for one pass.');
 	});
 
+	// Task 6.1, R5-2: with no icon chosen a tile shows the plain icon, and a folder, tab or category none.
+	it('says what the places show now, by what they are', () => {
+		const at = (kind: string) => ({ place: 'x', now: { kind, id: 'x', name: 'X', dashboardId: 'd1', dashboard: 'Home' } });
+		const both = "Tiles that used it show HOPS's plain icon now, and anything else that did has no icon.";
+		const icon = (uses: { place: string }[]) => nowShows({ address: 'x', picture: 'icon', uses });
+		expect(icon([at('folder'), at('tab')])).toBe('What used it has no icon now.');
+		expect(icon([at('icon-category')])).toBe('What used it has no icon now.');
+		expect(icon([at('tile')])).toBe(both);
+		expect(icon([at('folder'), { place: 'the tile "Router" on the "Main" tab' }])).toBe(both);
+		expect(icon([])).toBe(both);
+		expect(nowShows({ address: 'x', picture: 'background', uses: [at('tab')] })).toBe("It shows what's behind it now.");
+	});
+
 	it('places: the shared ones, from where it was used', () => {
 		expect(placesOf(rec.rows[0]).map((p) => [p.name, p.path])).toEqual([['Plex', 'Home › Media']]);
 		expect(placesOf(rec.rows[1]).map((p) => [p.name, p.path])).toEqual([['Home', 'Dashboard']]);
@@ -97,7 +110,7 @@ describe('removed pictures', () => {
 		expect(t).toContain('1. Icon: https://192.0.2.10/logo.png');
 		expect(t).toContain("   Why: The site said this picture isn't there");
 		expect(t).toContain('   Where it was used: "Plex" (Home › Media)');
-		expect(t).toContain("It shows HOPS's plain icon now.");
+		expect(t).toContain("   Tiles that used it show HOPS's plain icon now, and anything else that did has no icon.");
 		expect(removedText([], 'X')).toContain('No removed pictures.');
 	});
 

@@ -826,11 +826,15 @@ func WordsFor(c Change) string {
 		if !builtInSet(key) {
 			// A set HOPS doesn't include: every released HOPS fetched such an icon from the internet (Task R3.6c-IC,
 			// owner 2026-12-09); "your older HOPS" when HOPS couldn't tell the release.
+			now := iconNow(c)
+			if now == changeReasonWords[reasonGenericIcon] {
+				now = "it shows its plain icon" // HOPS is named just before
+			}
 			return lineAt(c.Place, pic+" used an icon that "+olderHOPS(c)+" fetched from the "+
-				"internet, which HOPS never does now, so it shows its plain icon. "+chooseAnother(c))
+				"internet, which HOPS never does now, so "+now+". "+chooseAnother(c))
 		}
-		return lineAt(c.Place, pic+" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its "+
-			"plain icon. "+chooseAnother(c))
+		return lineAt(c.Place, pic+" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and "+iconNow(c)+
+			". "+chooseAnother(c))
 	case ChangeUnknownValue:
 		if c.Field == "openMode" && textOf(c.Old) == hops2PopUp {
 			// HOPS 2's pop-up, a way of opening HOPS 2 knew (Task 5.A6b): said as what it was, and what it does now.
@@ -1229,7 +1233,7 @@ func builtInSet(key string) bool {
 	return set+":" == appPrefix || iconsets.IsPrefix(set)
 }
 
-// showsNow words what shows in place of a removed picture (HOPS's plain icon when it isn't said). What's behind
+// showsNow words what shows in place of a removed picture (iconNow when it isn't said). What's behind
 // shows on the thing itself, named ("the tab now shows what's behind it"), never a second "it" after "it was removed"
 // (review 3.6c list r5, R5-3), so a line for several says "each tab now shows".
 func showsNow(c Change) string {
@@ -1239,10 +1243,19 @@ func showsNow(c Change) string {
 	case reasonSlideshowEmpty:
 		return "with none of its slideshow's backgrounds left, " + thingAlone(c.Place) + " now shows what's behind it"
 	}
-	if w := changeReasonWords[c.ShowsNow]; w != "" {
+	if w := changeReasonWords[c.ShowsNow]; w != "" && c.ShowsNow != reasonGenericIcon {
 		return w
 	}
-	return changeReasonWords[reasonGenericIcon]
+	return iconNow(c)
+}
+
+// iconNow is what the thing shows now that its icon is gone: HOPS's plain icon on a tile, none on anything else
+// (lostIconNow; Task 6.1, R5-2).
+func iconNow(c Change) string {
+	if c.Place.Kind == "" || showsPlainIcon(c.Place.Kind) {
+		return changeReasonWords[reasonGenericIcon]
+	}
+	return thingAlone(c.Place) + " " + lostIconNow(c.Place.Kind, false)
 }
 
 // noteHides are the reasons a note's own shape hides a value.

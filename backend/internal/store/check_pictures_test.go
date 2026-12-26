@@ -33,7 +33,7 @@ func TestCheckFindsAMissingFile(t *testing.T) {
 	plainWords(t, words)
 	for _, want := range []string{`the icon "Plex"`, "has gone from HOPS's data folder", `the tile "A" in the "One" tab`,
 		// Review 3.6c list r7, R7-2: the place, and the button word that page shows.
-		"Delete it on Settings › Icons (HOPS then shows its plain icon), or add the same picture again there with Upload icons"} {
+		"Delete it on Settings › Icons (tiles then show HOPS's plain icon, and anything else has no icon), or add the same picture again there with Upload icons"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("%q doesn't say %q", words, want)
 		}
@@ -134,7 +134,7 @@ func TestCheckCouldntCheck(t *testing.T) {
 func TestAMissingPictureSaysWhatShowsInTheOneWording(t *testing.T) {
 	icon := PictureProblem{File: "a.png", Entries: []PictureEntryUses{{Table: "icons", Name: "Plex"}}}.Plain(true)
 	bg := PictureProblem{File: "b.jpg", Entries: []PictureEntryUses{{Table: "backgrounds", Name: "Sky"}}}.Plain(true)
-	if !strings.Contains(icon, "Delete it on Settings › Icons (HOPS then shows its plain icon), or add") {
+	if !strings.Contains(icon, "Delete it on Settings › Icons (tiles then show HOPS's plain icon, and anything else has no icon), or add") {
 		t.Errorf("icon: %q", icon)
 	}
 	if !strings.Contains(bg, "Delete it on Settings › Backgrounds (HOPS then shows what's behind it), or add") {

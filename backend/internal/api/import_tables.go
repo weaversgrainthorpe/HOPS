@@ -12,6 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -619,24 +620,29 @@ func importMissingLines(missing []store.ImportMissing) (out, unused []string) {
 				"Nothing to do.", thing, m.Name))
 			continue
 		}
-		uses := counted.Words(m.Uses, "place that used it", "places that used it")
-		now := "now show the plain icon"
-		if m.List == "backgrounds" {
-			now = "now have no background"
-		}
-		if m.Uses == 1 {
-			now = strings.Replace(strings.Replace(now, "show ", "shows ", 1), "have ", "has ", 1)
-		}
+		now := missingNow(m)
 		if m.Key != "" {
-			out = append(out, fmt.Sprintf("The built-in %s %q isn't in this HOPS (the file was made by a newer HOPS), so the "+
-				"%s %s. To put it back: update this HOPS, then import the file again; or upload a picture on %s and choose it where it was used.",
-				thing, m.Name, uses, now, listPage(m.List)))
+			out = append(out, fmt.Sprintf("The built-in %s %q isn't in this HOPS (the file was made by a newer HOPS), so "+
+				"%s. To put it back: update this HOPS, then import the file again; or upload a picture on %s and choose it where it was used.",
+				thing, m.Name, now, listPage(m.List)))
 			continue
 		}
-		out = append(out, fmt.Sprintf("The %s %q wasn't in the file, so the %s %s. To put it back: upload it again on %s, "+
-			"then choose it where it was used.", thing, m.Name, uses, now, listPage(m.List)))
+		out = append(out, fmt.Sprintf("The %s %q wasn't in the file, so %s. To put it back: upload it again on %s, "+
+			"then choose it where it was used.", thing, m.Name, now, listPage(m.List)))
 	}
 	return out, unused
+}
+
+// missingNow is what the places that used m now show: "the 2 places that used it now have no background".
+func missingNow(m store.ImportMissing) string {
+	if m.List == "backgrounds" {
+		return "the " + counted.Words(m.Uses, "place that used it now has no background", "places that used it now have no background")
+	}
+	words, mixed := store.LostIconPlaces(m.Uses, m.Tiles)
+	if mixed {
+		return words
+	}
+	return "the " + words
 }
 
 // refusedPictureLine: an entry whose picture an upload's checks refused, why, and what now shows instead (or, when
@@ -646,16 +652,8 @@ func refusedPictureLine(m store.ImportMissing, thing string) string {
 	if m.Uses == 0 {
 		return head + " Nothing you imported uses it. Nothing to do."
 	}
-	uses := counted.Words(m.Uses, "place that used it", "places that used it")
-	now := "now show the plain icon"
-	if m.List == "backgrounds" {
-		now = "now have no background"
-	}
-	if m.Uses == 1 {
-		now = strings.Replace(strings.Replace(now, "show ", "shows ", 1), "have ", "has ", 1)
-	}
-	return fmt.Sprintf("%s The %s %s. To use the picture, add it with %s, then choose it where it was used.", head, uses, now,
-		uploadClicks(m.List))
+	return fmt.Sprintf("%s %s. To use the picture, add it with %s, then choose it where it was used.", head,
+		plainerr.Capital(missingNow(m)), uploadClicks(m.List))
 }
 
 // uploadClicks is the Upload button of a list, on its Settings page.
