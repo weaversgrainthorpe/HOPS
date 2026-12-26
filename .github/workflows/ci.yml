@@ -40,13 +40,50 @@ jobs:
           CGO_ENABLED: '0'
         run: go build -o hops.exe ./cmd/hops
 
-      - name: Vet
+      - name: Vet (Linux, Windows; release and dev builds)
+        # Vet compiles the tests too, so a test that can't be built for Windows fails here.
         working-directory: backend
-        run: CGO_ENABLED=0 go vet ./...
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go vet ./...
+          GOOS=windows go vet ./...
+          GOOS=windows go vet -tags dev ./...
 
       - name: Test
         working-directory: backend
         run: CGO_ENABLED=0 go test ./...
+
+  backend-windows:
+    name: Restoring a backup on Windows
+    # Windows refuses to flush a folder and to move a file that is still open, so a restore that works
+    # everywhere else can fail there, as it did up to 3.1.0. Only a run on Windows shows it.
+    runs-on: windows-latest
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Test
+        working-directory: backend
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -o pipefail
+          go test -count=1 ./internal/restoreswap
+          go test -count=1 -v -run Restore ./cmd/hops | tee restore.log
+          # go test passes when no test has a name that fits, so say so if these didn't run.
+          for t in TestARestoreOfAnOlderBackupSignsInWithTheRestoredPassword \
+                   TestARestoreOfANewBackupSignsInWithTheRestoredPassword; do
+            grep -q -- "--- PASS: $t " restore.log || { echo "✗ $t didn't run"; exit 1; }
+          done
 
   helper:
     name: HOPS helper
