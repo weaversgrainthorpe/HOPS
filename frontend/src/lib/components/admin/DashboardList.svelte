@@ -436,7 +436,7 @@
     {#if order.length > 1 || dirty}
       <p class="order-note" data-testid="order-note">
         <strong>Order:</strong> the top dashboard is the one HOPS opens first, and the dashboard menu in the top bar
-        menu uses this order too. Drag a row by its handle, use a row's arrow buttons, or tick several rows
+        uses this order too. Drag a row by its handle, use a row's arrow buttons, or tick several rows
         and move them together (or delete them together). The order changes only when you click <strong>Save</strong> under the list;
         every other button on a row works straight away.
       </p>
