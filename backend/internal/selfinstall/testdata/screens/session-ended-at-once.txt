@@ -20,5 +20,5 @@ again, and it goes on from there or puts everything back.
 To run it again, type:
   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
 
-To see what systemd says about it, type:
+To see what systemd kept of it, which can be its last lines, type:
   sudo journalctl -u hops-install -n 50

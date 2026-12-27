@@ -1,13 +1,3 @@
-No HOPS was found on this computer, so this installs a new one. If you do have one here,
-answer n, start it, and run this command again.
-
-This will:
-  1. Put HOPS 3.2.0 in /opt/hops, and its data in /var/lib/hops
-  2. Start HOPS, now and whenever this computer starts
-  3. Check that it opens
-
-Go ahead? [y/N] y
-
 HOPS can't be installed yet. Nothing was changed. This command only starts a program as
 root from a folder that nobody else can change, and there is none:
   "/opt" can be changed by other accounts than root

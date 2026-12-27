@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +38,7 @@ type Front struct {
 	Out      io.Writer        // where everything goes when there is no terminal
 	Signals  <-chan os.Signal // Ctrl+C, and that the window is closed
 
+	did     bool           // work that was followed in this window has changed something
 	reading chan typedLine // a line that is still waited for, after a signal say
 	tail    string         // how what was printed ends
 	gone    bool           // the terminal is
@@ -48,7 +50,7 @@ const (
 	exitOK      = 0   // HOPS runs as planned, or there was nothing to do
 	exitNot     = 1   // it was refused, answered with no, or it failed
 	exitUsage   = 2   // the command was mistyped
-	exitStopped = 130 // Ctrl+C before anything was begun, as every shell has it
+	exitStopped = 130 // Ctrl+C before any work was begun, as every shell has it
 )
 
 const (
@@ -72,10 +74,10 @@ func (f *Front) Run() int {
 			f.screen(f.cantLook(err))
 			return exitNot
 		}
-		how := endFailed
+		how, exit := "", 0
 		if now.On {
 			f.screen(alreadyRunning())
-			how = f.follow(now.ID, nil, "")
+			how = f.follow(now.ID, nil, nil)
 		} else {
 			f.tellLast()
 			plan, exit, ready := f.settleOn()
@@ -88,9 +90,11 @@ func (f *Front) Run() int {
 					return exitNot
 				}
 			}
-			how = f.doPlan(plan)
+			how, exit = f.doPlan(plan)
 		}
 		switch {
+		case exit != 0:
+			return exit
 		case how == endInstalled:
 			return exitOK
 		case how != endAgain || f.gone:
@@ -113,8 +117,13 @@ func (f *Front) print(text string) {
 	f.tail = f.tail[max(0, len(f.tail)-2):]
 }
 
+var nothingWas = regexp.MustCompile(`Nothing(\s+)was(\s+)changed\.`)
+
 // screen prints a text with an empty line before it, unless it is the first.
 func (f *Front) screen(text string) {
+	if f.did { // undoing what an earlier run left, say
+		text = nothingWas.ReplaceAllString(text, "Nothing more${1}was${2}changed.")
+	}
 	switch {
 	case f.tail == "" || f.tail == "\n\n":
 	case strings.HasSuffix(f.tail, "\n"):
@@ -128,12 +137,15 @@ func (f *Front) screen(text string) {
 // errLeft: the admin pressed Ctrl+C, or the window is gone.
 var errLeft = errors.New("stopped")
 
-// left is how the command ends on a signal, before anything was begun.
+// left is how the command ends on a signal while no work goes on.
 func (f *Front) left(sig os.Signal) int {
 	if sig != os.Interrupt {
 		return exitNot
 	}
 	f.screen("Stopped. Nothing was changed.\n")
+	if f.did {
+		return exitNot
+	}
 	return exitStopped
 }
 
@@ -149,6 +161,12 @@ func (f *Front) settleOn() (p Plan, exit int, ready bool) {
 	}
 	for {
 		p = Decide(facts, f.Options)
+		if p.Action != Refuse && p.Action != Nothing { // nobody is asked for a yes to what can't begin
+			if err := f.canBegin(); err != nil {
+				f.screen(f.notStarted(err))
+				return p, exitNot, false
+			}
+		}
 		if p.Question == "" {
 			f.screen(planText(p))
 			switch {
@@ -302,59 +320,67 @@ func (f *Front) wasShown(log *logReader) {
 
 // ---- the work ----
 
-// doPlan has the work done, and follows it. It gives how that ended, as the log has it.
-func (f *Front) doPlan(p Plan) string {
+// canBegin looks for what is known to be in the way of any work.
+func (f *Front) canBegin() error {
+	if err := f.Computer.CanBegin(); err != nil {
+		return err
+	}
+	if err := runsPrograms(f.Layout.ProgramDir()); err != nil { // the new HOPS couldn't be started either
+		return err
+	}
+	_, err := workPlace(f.Layout)
+	return err
+}
+
+// doPlan has the work done, and follows it. how is how that ended, as the log has it; exit isn't 0 when the admin stopped it before
+// it was begun.
+func (f *Front) doPlan(p Plan) (how string, exit int) {
 	select { // between the answer and now
 	case sig := <-f.Signals:
-		f.left(sig)
-		return endFailed
+		return endFailed, f.left(sig)
 	default:
 	}
 	id := newID()
-	folder, answers, err := f.begin(id, p)
+	folder, err := makeFolder(f.Computer, f.Layout, id, f.Search.Exe,
+		handover{Options: f.Options, Terminal: f.Terminal != nil, Agreed: agreed(p)})
 	if err != nil {
-		if now, askErr := f.Computer.UnderWay(); askErr == nil && now.On { // another window was quicker
-			f.screen(alreadyRunning())
-			return f.follow(now.ID, nil, "")
-		}
 		f.screen(f.notStarted(err))
-		return endFailed
+		return endFailed, 0
 	}
-	f.screen(goesOn())
-	how := f.follow(id, answers, folder)
-	if err := removeFolder(folder); err != nil { // the worker has, unless it never got that far
-		f.screen(leftoverStays(err))
+	// The pipe has to stay open: when it closes, the worker knows that nobody will answer any more.
+	pipe := filepath.Join(folder, workAnswers)
+	answers, err := os.OpenFile(pipe, os.O_RDWR, 0) // #nosec G304 -- in the unit's own folder
+	if err != nil {
+		f.screen(f.notStarted(errors.Join(couldnt("open", pipe, err), removeFolder(folder))))
+		return endFailed, 0
 	}
-	return how
+	err = f.Computer.Begin(folder, id)
+	if err != nil {
+		now, askErr := f.Computer.UnderWay()
+		switch {
+		case askErr == nil && now.On && now.ID != id: // another window was quicker
+			_ = answers.Close() // nothing was written to it
+			if err := removeFolder(folder); err != nil {
+				f.screen(leftoverStays(err))
+			}
+			f.screen(alreadyRunning())
+			return f.follow(now.ID, nil, nil), 0
+		case askErr == nil && now.On: // it was only slow
+			err = nil
+		case askErr != nil:
+			f.screen(notKnownYet())
+		}
+	}
+	if err == nil {
+		f.screen(goesOn())
+	}
+	return f.follow(id, answers, &begun{folder, err}), 0
 }
 
-// begin makes the unit's folder, and starts the unit. answers is the pipe to it, which has to stay open: when it closes, the
-// worker knows that nobody will answer any more.
-func (f *Front) begin(id string, p Plan) (folder string, answers *os.File, err error) {
-	if err := runsPrograms(f.Layout.ProgramDir()); err != nil { // the new HOPS couldn't be started either
-		return "", nil, err
-	}
-	folder, err = makeFolder(f.Computer, f.Layout, id, f.Search.Exe, handover{Options: f.Options, Terminal: f.Terminal != nil, Agreed: agreed(p)})
-	if err != nil {
-		return "", nil, err
-	}
-	pipe := filepath.Join(folder, workAnswers)
-	if answers, err = os.OpenFile(pipe, os.O_RDWR, 0); err != nil { // #nosec G304 -- in the unit's own folder
-		err = couldnt("open", pipe, err)
-	} else if err = f.Computer.Begin(folder, id); err == nil {
-		return folder, answers, nil
-	} else {
-		_ = answers.Close() // nothing was written to it
-	}
-	if now, askErr := f.Computer.UnderWay(); askErr == nil && now.On && now.ID == id { // it was only slow
-		if answers, openErr := os.OpenFile(pipe, os.O_RDWR, 0); openErr == nil { // #nosec G304 -- in the unit's own folder
-			return folder, answers, nil
-		}
-	}
-	if left := removeFolder(folder); left != nil {
-		err = also(err, left)
-	}
-	return "", nil, err
+// begun is what this window began, and whether systemd said that it couldn't.
+type begun struct {
+	folder string // "" once it is removed
+	err    error
 }
 
 // follower is one that follows the log.
@@ -362,9 +388,9 @@ type follower struct {
 	*Front
 	log     *logReader
 	answers *os.File // nil: this window didn't start the work, or nobody will answer any more
-	folder  string
+	mine    *begun   // nil: another window began it
 
-	begun    bool   // the log is there
+	logged   bool   // the log is there
 	last     string // what was said last
 	result   []string
 	question []string // that waits for an answer
@@ -373,12 +399,14 @@ type follower struct {
 	how      string // how it ended; "" while it goes on
 
 	unreadable error     // the log is
+	trouble    *trouble  // why the worker couldn't begin
 	heard      time.Time // when the log last grew, or systemd answered
 }
 
-// follow shows how far the run id is, until it has ended, and gives how: one of the 3 ends, or endFailed when it didn't say.
-func (f *Front) follow(id string, answers *os.File, folder string) string {
-	w := &follower{Front: f, log: &logReader{file: f.Layout.LogFile(), id: id}, answers: answers, folder: folder, heard: f.Computer.Now()}
+// follow shows how far the run id is, until it has ended, and gives how: one of the 3 ends, or endFailed when it didn't say. mine is
+// nil when another window began it.
+func (f *Front) follow(id string, answers *os.File, mine *begun) string {
+	w := &follower{Front: f, log: &logReader{file: f.Layout.LogFile(), id: id}, answers: answers, mine: mine, heard: f.Computer.Now()}
 	defer w.log.close()
 	defer w.closeAnswers()
 	var asked time.Time // when systemd was
@@ -393,15 +421,20 @@ func (f *Front) follow(id string, answers *os.File, folder string) string {
 		}
 		switch {
 		case w.how != "":
-			f.screen(strings.Join(w.result, "\n") + "\n")
-			f.wasShown(w.log)
-			w.untilGone(id)
-			return w.how
+			return w.ended(id)
 		case f.gone:
 			return endFailed
 		case w.asking && w.question != nil && !w.askHere():
 			return endFailed
 		case off && !grew: // all that it wrote was read, and there is no end in it
+			if !w.logged && mine != nil && mine.err != nil && mine.folder != "" {
+				// systemd may still get to it. Without its folder it can do nothing: then what it says is the last word.
+				w.removeFolder()
+				mine.folder, off, asked = "", false, time.Time{}
+				continue
+			}
+			w.trouble = w.whatTrouble()
+			w.removeFolder()
 			f.screen(w.lost())
 			return endFailed
 		}
@@ -410,7 +443,7 @@ func (f *Front) follow(id string, answers *os.File, folder string) string {
 			switch unit, err := f.Computer.UnderWay(); {
 			case err == nil:
 				w.heard, off = now, !unit.On || unit.ID != id
-			case now.Sub(w.heard) >= silentFor:
+			case now.Sub(w.heard) >= silentFor: // the folder stays: the work may still need it, and a later run removes it
 				f.screen(f.cantFollow(err))
 				return endFailed
 			}
@@ -422,6 +455,38 @@ func (f *Front) follow(id string, answers *os.File, folder string) string {
 			f.Computer.Sleep(lookEvery)
 		}
 	}
+}
+
+// ended shows how the run ended, as it says itself.
+func (w *follower) ended(id string) string {
+	result := strings.Join(w.result, "\n") + "\n"
+	w.screen(result)
+	w.did = w.did || !nothingWas.MatchString(result)
+	w.wasShown(w.log)
+	w.untilGone(id)
+	w.removeFolder()
+	if w.how == endAgain && w.stopping { // it had ended before it could be told
+		w.screen(stoppedAfter(w.again()))
+		return endFailed
+	}
+	return w.how
+}
+
+// removeFolder removes the unit's folder, once the unit is gone. The worker has, unless it never got that far.
+func (w *follower) removeFolder() {
+	if w.mine == nil || w.mine.folder == "" {
+		return
+	}
+	if err := removeFolder(w.mine.folder); err != nil {
+		w.screen(leftoverStays(err))
+	}
+}
+
+func (w *follower) whatTrouble() *trouble {
+	if w.mine == nil || w.mine.folder == "" {
+		return nil
+	}
+	return troubleIn(w.mine.folder)
 }
 
 // read takes in what the log has more now.
@@ -454,7 +519,7 @@ func (w *follower) read() (grew bool) {
 			}
 		}
 	}
-	w.begun = w.begun || len(lines) > 0
+	w.logged = w.logged || len(lines) > 0
 	return len(lines) > 0
 }
 
@@ -511,26 +576,21 @@ func (w *follower) signalled() bool {
 	return true
 }
 
-// stop has the work stopped and undone, and goes on following it: that is the only way to see when everything is back.
+// stop has the work stopped, and goes on following it: that is the only way to see how it ends. Only the work itself knows whether
+// anything is put back, and says so. Whatever comes of it, this command begins nothing new after it.
 func (w *follower) stop() {
-	if err := w.Computer.Interrupt(); err != nil {
-		w.print(cantStop(err))
-		return
-	}
-	if w.stopping {
-		w.print("Still putting everything back. That can't be cut short.\n")
-		return
-	}
+	again := w.stopping
 	w.stopping = true
-	w.print("Stopping, and putting everything back.\n")
-}
-
-// noLog is why the worker could make no log, nil when it could.
-func (w *follower) noLog() error {
-	if w.folder == "" {
-		return nil
+	switch err := w.Computer.Interrupt(); {
+	case errors.Is(err, errEnded):
+		w.print("The work had just ended, so there was nothing left to stop.\n")
+	case err != nil:
+		w.print(cantStop(err))
+	case again:
+		w.print("It is still stopping. That can't be cut short.\n")
+	default:
+		w.print("Stopping. The last lines will say how HOPS is then.\n")
 	}
-	return whyNoLog(w.folder)
 }
 
 // untilGone waits a little for the unit to be gone, so that the next one can begin.

@@ -271,7 +271,7 @@ func decisions() []decision {
 			"sudo systemctl daemon-reload", "sudo systemctl reenable hops", theLine}},
 		{name: "service-elsewhere-off", facts: change(facts(), func(f *Facts) {
 			f.UnitElsewhere = &UnitElsewhere{File: "/lib/systemd/system/hops.service"}
-		}), want: Refuse, says: []string{"sudo mv -i /lib/systemd/system/hops.service"}, saysNo: []string{"reenable"}},
+		}), want: Refuse, says: []string{"sudo mv -i /lib/systemd/system/hops.service"}, saysNo: []string{"reenable", "HOPS stays"}},
 		{name: "service-elsewhere-made", facts: change(facts(), func(f *Facts) {
 			f.UnitElsewhere = &UnitElsewhere{File: "/run/systemd/generator/hops.service", Boot: true}
 		}), want: Refuse, says: []string{"Nothing was changed", "/run/systemd/generator/hops.service", theLine}, saysNo: []string{" mv "}},

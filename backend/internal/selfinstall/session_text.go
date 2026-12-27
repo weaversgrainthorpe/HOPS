@@ -84,6 +84,7 @@ func NoTerminal(err error) string {
 	var p page
 	p.say("This command couldn't open the window that it was typed in, so it can't ask you anything there.")
 	p.under("%s", reason(err))
+	p.say("It goes on as if nobody is there: what needs a yes from you isn't done.")
 	return p.done() + "\n"
 }
 
@@ -175,7 +176,21 @@ func stoppedBefore(again line) string {
 	return p.done()
 }
 
+// stoppedAfter is for a Ctrl+C while something was still finished: the lines before it say how HOPS is now.
+func stoppedAfter(again line) string {
+	var p page
+	p.say("Stopped, as you asked, before anything new was begun.")
+	tryAgain(&p, "To install or upgrade HOPS after all, type:", again)
+	return p.done()
+}
+
 // ---- while it goes on ----
+
+func notKnownYet() string {
+	var p page
+	p.say("systemd, which runs the work, is slow to answer, so it isn't known yet whether the work has begun. This waits for it.")
+	return p.done() + "\n"
+}
 
 func goesOn() string {
 	var p page
@@ -196,7 +211,7 @@ func askedElsewhere(question string) string {
 		p.WriteString(strings.TrimRight("  "+text, " ") + "\n")
 	}
 	p.gap()
-	p.say("If that window is gone, press Ctrl+C here. Nothing is put back then. Run this command again after that, and you are asked in this window.")
+	p.say("If that window is gone, press Ctrl+C here to stop it. Then run this command again, and you are asked in this window.")
 	return p.done()
 }
 
@@ -227,7 +242,7 @@ func cantReadLog(err error, file string) string {
 
 func (f *Front) cantFollow(err error) string {
 	var p page
-	p.say("systemd, which runs the work, hasn't answered for 1 minute, and the work has said nothing either. So how far it is can't be seen from here. It may still be going on.")
+	p.say("systemd, which runs the work, hasn't answered for 1 minute, and the work has said nothing either. So how far it is can't be seen from here. It may be going on.")
 	p.under("%s", reason(err))
 	tryAgain(&p, "Wait a few minutes, and then type this. It shows how far it is, or how it ended:", f.again())
 	return p.done()
@@ -238,32 +253,39 @@ func (f *Front) cantFollow(err error) string {
 // lost is for a unit that is gone and didn't say how it went.
 func (w *follower) lost() string {
 	var p page
-	if noLog := w.noLog(); noLog != nil {
-		p.say("HOPS %s wasn't installed. Nothing was changed. Nothing is begun without a log to write in, and that couldn't be made:", w.Version)
-		p.under("%s", reason(noLog))
+	if t := w.trouble; t != nil {
+		if t.Log {
+			p.say("HOPS %s wasn't installed. Nothing was changed. Nothing is begun without a log to write in, and that couldn't be made:", w.Version)
+		} else {
+			p.say("HOPS %s wasn't installed. Nothing was changed. The work ended before it had done anything, because of this:", w.Version)
+		}
+		p.under("%s", reason(errors.New(t.Why)))
 		tryAgain(&p, "Once that is put right, type this to try again:", w.again())
 		return p.done()
+	}
+	if !w.logged && w.unreadable == nil && w.mine != nil && w.mine.err != nil {
+		return w.notStarted(w.mine.err)
 	}
 	record, err := w.Layout.ReadRecord()
 	switch {
 	case w.unreadable != nil:
 		p.say("The work has ended, but how it went couldn't be read.")
-	case !w.begun && err == nil && record == nil:
+	case !w.logged && err == nil && record == nil:
 		p.say("The work was ended before it had done anything. Nothing was changed.")
 	case w.last != endedAtOnce:
-		p.say("The work ended without saying how it went. It was stopped from outside, or this computer ran out of memory.")
+		p.say("The work ended without saying how it went. It may have been stopped from outside, this computer may have run out of memory, or the disk with /var/log may be full.")
 	}
 	switch {
 	case err != nil:
 		p.say("What it wrote down about how far it got can't be read. Run the command again, and it says what to do about that.")
 	case record != nil:
 		p.say("It wasn't finished. How far it got is written down, so nothing is lost: run the command again, and it goes on from there or puts everything back.")
-	case w.begun || w.unreadable != nil:
-		p.say("Nothing is left half done: either nothing was changed, or everything was done. Run the command again, and it says how this computer is now.")
+	case w.logged || w.unreadable != nil:
+		p.say("It left no note of anything that is half done. Run the command again, and it says how this computer is now.")
 	}
 	tryAgain(&p, "To run it again, type:", w.again())
 	p.gap()
-	p.say("To see what systemd says about it, type:")
+	p.say("To see what systemd kept of it, which can be its last lines, type:")
 	p.run(unitLog)
 	return p.done()
 }

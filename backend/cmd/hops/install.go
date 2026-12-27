@@ -64,7 +64,8 @@ func installUsage() string {
   hops install [options]
 
 This installs HOPS on this Linux computer, or upgrades the HOPS that is here. It shows what it found and what it will do,
-and changes nothing until you answer yes.
+and changes nothing until you answer yes. Without a terminal there is nobody to ask: it then goes ahead with a new install, and
+with an upgrade in the standard place, but it moves a HOPS from another place only with --yes.
 
 Options:
   --yes              don't ask, go ahead. What it isn't sure about is still not done
@@ -140,8 +141,8 @@ func (in installer) install(args []string, stdout, stderr io.Writer) int {
 		_, _ = io.WriteString(stderr, installUsage())
 		return 2
 	}
+	in.quiet() // first of all. What goes wrong is on the screen in plain words, and the unit, which looks again, has the rest in its log
 	in.prepare()
-	in.quiet() // what goes wrong is on the screen in plain words, and the unit, which looks again, has the rest in its log
 	terminal, err := in.terminal()
 	if err != nil {
 		_, _ = io.WriteString(stdout, selfinstall.NoTerminal(err)) // and goes on as without one

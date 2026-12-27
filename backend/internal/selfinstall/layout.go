@@ -38,6 +38,9 @@ func (l Layout) KeptRecordFile() string { return filepath.Join(l.Kept(), "record
 // person until the install has closed it.
 func (l Layout) LogFile() string { return l.at("/var/log/hops-install.log") }
 
+// Temporary is where a copy of somebody's settings is made to read them, whatever TMPDIR says: a later run looks there too.
+func (l Layout) Temporary() string { return l.at("/tmp") }
+
 // FailedLog is what a new HOPS wrote that didn't work, and so was taken out again.
 func (l Layout) FailedLog() string { return filepath.Join(l.ProgramDir(), "failed-start.log") }
 

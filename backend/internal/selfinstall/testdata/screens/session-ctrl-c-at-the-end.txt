@@ -1,0 +1,4 @@
+Checking that it opens.
+The work had just ended, so there was nothing left to stop.
+
+HOPS 3.2.0 is installed and running.

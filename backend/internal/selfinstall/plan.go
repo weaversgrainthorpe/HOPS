@@ -73,8 +73,10 @@ type Facts struct {
 	Kept        *Record
 	KeptProblem error
 	HasTerminal bool
-	// Unknown is why something couldn't be found out, for the log: the screen only says that it couldn't.
-	Unknown []string
+	// Unknown is why something couldn't be found out, in full, for the log. The screen has it in 1 plain line, under the one that
+	// says "couldn't": NoVersion and NoPort by data folder, NoRoom by the folders in Free.
+	Unknown                   []string
+	NoVersion, NoPort, NoRoom map[string]string
 }
 
 // OtherService is a service that isn't a HOPS that was found.
@@ -112,6 +114,7 @@ type Plan struct {
 	NeedBytes  int64    // free space needed on the disk of the new HOPS's data
 	Host       string   // the --host the new HOPS is started with, "" for none
 	NotCarried []string // what the old HOPS is started with that the new one won't be
+	PickingUp  *Record  // the run that a ContinueUnfinished picks up, nil for one with Settle
 	// KeepUnit: the service hops that is there now, which is off, isn't Old's: its file and drop-ins go to the folder for
 	// going back before the new one is written.
 	KeepUnit bool
@@ -148,7 +151,7 @@ func Decide(f Facts, o Options) Plan {
 		if d.newerThanThis(f.Record.ToVersion) {
 			return refuse("", d.newerHasToFinish(f.Record.ToVersion, f.Record.URL))
 		}
-		p := Plan{Action: ContinueUnfinished, Screen: d.pickingUp(*f.Record)}
+		p := Plan{Action: ContinueUnfinished, Screen: d.pickingUp(*f.Record), PickingUp: f.Record}
 		if f.Record.Old.DataDir != "" {
 			p.Old = &f.Record.Old
 		}

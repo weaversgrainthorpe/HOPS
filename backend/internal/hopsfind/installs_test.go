@@ -121,6 +121,28 @@ func TestInstalls_ServiceOfAnyName(t *testing.T) {
 		How: []string{"service dashboard.service"}})
 }
 
+// The installer's own service, and the HOPS helper's, are no HOPS, not even one whose program is gone.
+func TestInstalls_HOPSsOwnOtherServices(t *testing.T) {
+	c := newComputer(t)
+	c.unit("hops-install.service", "[Service]\nExecStart=\nExecStart=\"/opt/.hops-install-0123456789abcdef/hops\" \"install-work\" \"/opt/.hops-install-0123456789abcdef\"\n")
+	c.unit("hops-helper.service", "[Service]\nExecStart=/opt/hops-helper/hops-helper --data /var/lib/hops-helper\n")
+	c.unit("hops-kids.service", "[Service]\nExecStart=/mnt/kids/hops\n")
+	r := c.s.Installs("")
+	expect(t, r)
+	var gone []string
+	for _, line := range r.Looked {
+		if strings.Contains(line, ": its program isn't there (") {
+			gone = append(gone, line)
+		}
+	}
+	if len(gone) != 1 || !strings.HasPrefix(gone[0], "service hops-kids.service:") {
+		t.Errorf("gone: %q", gone)
+	}
+	if folders := c.s.DataFolders(); strings.Contains(strings.Join(folders.Looked, "\n"), "hops-install") {
+		t.Errorf("looked at %q", folders.Looked)
+	}
+}
+
 // A second name for a service (Alias=) is the same service, and systemctl's word for "starts with the computer" is used.
 func TestInstalls_AliasAndSystemctlState(t *testing.T) {
 	c := newComputer(t, "/opt/a/hops", "/opt/b/hops")

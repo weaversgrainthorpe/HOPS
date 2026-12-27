@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // window is a terminal window on a computer, in which `hops install` is typed. The unit hops-install is made up too: what it
@@ -39,6 +41,7 @@ type window struct {
 	stopped int // how often the unit was told to stop
 	onStop  func()
 	hung    chan struct{} // never ends
+	cant    error         // why nothing can be begun on this computer
 }
 
 func newWindow(t *testing.T, answers ...string) *window {
@@ -48,6 +51,7 @@ func newWindow(t *testing.T, answers ...string) *window {
 	was := wide
 	t.Cleanup(func() { wide = was })
 	w := &window{place: newPlace(t), answers: answers, signals: make(chan os.Signal, 4), hung: make(chan struct{})}
+	w.search.UnitDirs = append([]string{w.path("/run/systemd/transient")}, w.search.UnitDirs...)
 	t.Cleanup(func() { close(w.hung) })
 	must(t, os.Chmod(w.layout.Root, 0o755)) // #nosec G302 -- as "/" has it, whatever this computer makes folders with
 	wide = func(text string) int { return utf8.RuneCountInString(w.clean(text)) }
@@ -73,12 +77,32 @@ func (w *window) Begin(folder, id string) error {
 		return err
 	}
 	w.unit = UnderWay{On: true, PID: 4000, ID: id}
+	w.unitThere(folder, id)
 	return w.work(folder, id)
 }
 
-func (w *window) UnderWay() (UnderWay, error) { return w.unit, w.unitErr }
+// unitThere is what systemd 255 keeps of the unit while it is there, word for word.
+func (w *window) unitThere(folder, id string) {
+	w.units[workUnit] = "# /run/systemd/transient/" + workUnit + "\n# This is a transient unit file, created programmatically via the systemd API. Do not edit.\n" +
+		"[Unit]\nDescription=" + workTitle(id) + "\nCollectMode=inactive-or-failed\n\n[Service]\nKillMode=mixed\nType=exec\nExecStart=\n" +
+		`ExecStart="` + folder + `/hops" "install-work" "` + folder + "\"\n"
+	put(w.t, w.path("/run/systemd/transient"), workUnit, w.units[workUnit], 0o644, longAgo)
+}
+
+func (w *window) UnderWay() (UnderWay, error) {
+	if w.unitErr == nil && !w.unit.On {
+		delete(w.units, workUnit)
+		must(w.t, os.RemoveAll(w.path("/run/systemd/transient")))
+	}
+	return w.unit, w.unitErr
+}
+
+func (w *window) CanBegin() error { return w.cant }
 
 func (w *window) Interrupt() error {
+	if !w.unit.On {
+		return errEnded
+	}
 	w.stopped++
 	if w.onStop != nil {
 		w.onStop()
@@ -290,6 +314,36 @@ func TestInstall_Whole(t *testing.T) {
 	}
 }
 
+// The unit's own file is in one of the folders that the finder looks in, and its program is gone by the time it does.
+func TestInstall_ItsOwnUnit(t *testing.T) {
+	for name, c := range map[string]struct {
+		make     func(w *window)
+		noWindow bool
+	}{
+		"no HOPS":                     {func(*window) {}, false},
+		"no HOPS, without a terminal": {func(*window) {}, true},
+		"only data":                   {func(w *window) { w.database("/var/lib/hops", 8080, true) }, false},
+		"another place":               {(*window).old, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWindow(t, "y")
+			w.search.UnitDirs = nil
+			for _, dir := range hopsfind.Default().UnitDirs { // the real ones
+				w.search.UnitDirs = append(w.search.UnitDirs, w.path(dir))
+			}
+			if !slices.Contains(w.search.UnitDirs, w.path("/run/systemd/transient")) {
+				t.Fatal("the finder doesn't look where systemd puts the unit")
+			}
+			w.noWindow = c.noWindow
+			c.make(w)
+			_, text := w.types()
+			if w.begun != 1 || strings.Contains(flat(text), "Something on this computer changed") {
+				t.Errorf("begun %d:\n%s", w.begun, text)
+			}
+		})
+	}
+}
+
 func TestInstall_NoTerminal(t *testing.T) {
 	t.Run("a new one goes ahead", func(t *testing.T) {
 		w := newWindow(t)
@@ -320,6 +374,7 @@ func TestInstall_NotHere(t *testing.T) {
 	w.shownAs("session-not-root.txt", text)
 	w.shownAs("session-no-systemd.txt", NoComputer(ErrNoSystemd, "/home/sam/hops"))
 	w.shownAs("session-no-window.txt", NoTerminal(couldnt("open", "/dev/tty", fs.ErrPermission)))
+	w.says(NoTerminal(couldnt("open", "/dev/tty", fs.ErrPermission)), "goes on")
 	w.shownAs("session-another-system.txt", NoComputer(ErrNotCovered, `C:\hops.exe`))
 	w.shownAs("session-no-systemctl.txt", NoComputer(&noToolError{"systemctl"}, "/home/sam/hops"))
 }
@@ -508,6 +563,31 @@ func TestInstall_CtrlC(t *testing.T) {
 			t.Errorf("exit code %d, begun %d:\n%s", code, w.begun, text)
 		}
 	})
+	t.Run("just after the answer", func(t *testing.T) {
+		w := newWindow(t)
+		w.signals <- os.Interrupt
+		if how, exit := w.front().doPlan(Plan{Action: FreshInstall}); how != endFailed || exit != 130 || w.begun != 0 {
+			t.Errorf("%s, exit code %d, begun %d", how, exit, w.begun)
+		}
+	})
+	t.Run("just as the work ends well", func(t *testing.T) {
+		w := newWindow(t, "y")
+		w.work = func(_, id string) error {
+			w.writes("= run "+id, "  Checking that it opens.")
+			w.tick = func() {
+				w.tick = nil
+				w.signals <- os.Interrupt
+				w.unit = UnderWay{}
+				w.writes("| HOPS 3.2.0 is installed and running.", "= ended installed")
+			}
+			return nil
+		}
+		code, text := w.types()
+		if code != 0 || strings.Contains(text, "putting everything back") {
+			t.Errorf("exit code %d:\n%s", code, text)
+		}
+		w.shownAs("session-ctrl-c-at-the-end.txt", text[strings.Index(text, "Checking"):])
+	})
 	t.Run("while it works, twice", func(t *testing.T) {
 		w := newWindow(t, "y")
 		w.work = func(_, id string) error {
@@ -526,8 +606,8 @@ func TestInstall_CtrlC(t *testing.T) {
 			}
 		}
 		code, text := w.types()
-		if code != 1 || w.stopped != 2 {
-			t.Errorf("exit code %d, told to stop %d times", code, w.stopped)
+		if code != 1 || w.stopped != 2 || strings.Count(strings.ToLower(text), "putting everything back") != 1 {
+			t.Errorf("exit code %d, told to stop %d times, and only the work can say what is put back", code, w.stopped)
 		}
 		w.shownAs("session-ctrl-c.txt", text)
 	})
@@ -619,6 +699,9 @@ func TestInstall_Lost(t *testing.T) {
 				t.Errorf("exit code %d, left %q", code, w.folders())
 			}
 			w.says(text, c.says, "sudo journalctl -u hops-install -n 50")
+			if strings.HasPrefix(c.says, "without") {
+				w.says(text, "may have been stopped from outside", "/var/log")
+			}
 			if c.screen != "" {
 				w.shownAs(c.screen, text)
 			}
@@ -705,6 +788,151 @@ func TestInstall_Again(t *testing.T) {
 	w.shownAs("session-again-and-again.txt", text)
 }
 
+// unfinished is a run that was cut off before it had changed anything.
+func (w *window) unfinished() {
+	must(w.t, os.MkdirAll(w.layout.ProgramDir(), 0o750))
+	must(w.t, w.layout.WriteRecord(Record{Kind: string(FreshInstall), ToVersion: "3.2.0", Data: w.layout.Data(), Stage: StageAsked, Step: stepFolder, At: longAgo}))
+}
+
+// Ctrl+C while what an earlier run left is undone: that is finished, and nothing new is begun, not even with --yes.
+func TestInstall_CtrlCWhilePickingUp(t *testing.T) {
+	for name, told := range map[string]bool{"the work sees it": true, "the work had just ended": false} {
+		t.Run(name, func(t *testing.T) {
+			w := newWindow(t)
+			w.o.Yes = true
+			w.unfinished()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			was := do
+			t.Cleanup(func() { do = was })
+			w.onStop = func() {
+				do.RemoveAll = func(p string) error { // the first thing that is undone
+					if told {
+						cancel()
+					}
+					return was.RemoveAll(p)
+				}
+			}
+			w.work = func(folder, id string) error {
+				ticks := 0
+				w.tick = func() {
+					switch ticks++; ticks {
+					case 1:
+						if w.begun == 1 {
+							w.signals <- os.Interrupt
+						}
+					case 2:
+						w.worker(folder).Run(ctx)
+						w.unit = UnderWay{}
+					}
+				}
+				return nil
+			}
+			code, text := w.types()
+			if code != 1 || w.begun != 1 || isThere(w.layout.Program()) || isThere(w.layout.RecordFile()) {
+				t.Errorf("exit code %d, begun %d, HOPS is there: %v", code, w.begun, isThere(w.layout.Program()))
+			}
+			w.says(text, "What the last run of this command did is undone.", "Stopped, as you asked", "| sudo bash -s -- --yes")
+			if told {
+				w.shownAs("session-ctrl-c-while-undoing.txt", text)
+			}
+		})
+	}
+}
+
+// Once something was done, "Nothing was changed" isn't said any more.
+func TestInstall_NothingMore(t *testing.T) {
+	for answer, code := range map[string]int{"n": 1, "^C": 1} {
+		w := newWindow(t, answer)
+		w.unfinished()
+		got, text := w.types()
+		if got != code || w.begun != 1 || strings.Contains(flat(text), "Nothing was changed.") || !strings.Contains(flat(text), "Nothing more was changed.") {
+			t.Errorf("%s: exit code %d, begun %d:\n%s", answer, got, w.begun, text)
+		}
+	}
+}
+
+// The admin's shell has a time zone of its own, which sudo passes on; the unit has none.
+func TestInstall_AnotherTimeZone(t *testing.T) {
+	w := newWindow(t, "n")
+	w.unfinished()
+	work := w.work
+	w.work = func(folder, id string) error {
+		was := hopstime.Current()
+		defer hopstime.Restore(was)
+		hopstime.ApplyWith("", "America/New_York", "the unit")
+		return work(folder, id)
+	}
+	_, text := w.types()
+	if w.begun != 1 || strings.Contains(flat(text), "Something on this computer changed") {
+		t.Errorf("begun %d:\n%s", w.begun, text)
+	}
+}
+
+// systemd-run took too long. Whether the work goes on is only known when systemd says it.
+func TestInstall_SlowToBegin(t *testing.T) {
+	slow := failed("start the work outside this window", &toolError{line: "systemd-run", said: "it took longer than 30 seconds", code: -1, cause: context.DeadlineExceeded})
+	begin := func(w *window, then func(folder, id string)) {
+		w.fail = func(call string) error {
+			if call != "Begin" {
+				return nil
+			}
+			w.fail = nil
+			folder := w.folders()[0]
+			then(folder, strings.TrimPrefix(filepath.Base(folder), workFolder))
+			return slow
+		}
+	}
+	t.Run("systemd says nothing", func(t *testing.T) {
+		w := newWindow(t, "y")
+		begin(w, func(string, string) { w.unitErr = errors.New("systemd took too long to answer") })
+		code, text := w.types()
+		if code != 1 || strings.Contains(flat(text), "Nothing was changed.") || len(w.folders()) != 1 {
+			t.Errorf("exit code %d, the folder that the work may still need: %q", code, w.folders())
+		}
+		w.shownAs("session-slow-systemd.txt", text[strings.Index(text, "[y/N]"):])
+	})
+	t.Run("it goes on", func(t *testing.T) {
+		w := newWindow(t, "y")
+		begin(w, func(folder, id string) {
+			w.unit, w.unitErr = UnderWay{On: true, PID: 4000, ID: id}, errors.New("systemd took too long to answer")
+			w.tick = func() {
+				w.tick, w.unitErr = nil, nil
+				w.worker(folder).Run(context.Background())
+				w.unit = UnderWay{}
+			}
+		})
+		if code, text := w.types(); code != 0 || !strings.Contains(text, "HOPS 3.2.0 is installed and running.") {
+			t.Errorf("exit code %d:\n%s", code, text)
+		}
+	})
+	t.Run("it doesn't", func(t *testing.T) {
+		w := newWindow(t, "y")
+		begin(w, func(string, string) {})
+		code, text := w.types()
+		if code != 1 || len(w.folders()) != 0 {
+			t.Errorf("exit code %d, left %q", code, w.folders())
+		}
+		w.says(text, "The work couldn't be started. Nothing was changed.", "longer than 30 seconds")
+	})
+	t.Run("and has a question", func(t *testing.T) {
+		w := unsure(t, "n")
+		ended := w.working(nil)
+		begin(w, func(folder, id string) {
+			w.unit = UnderWay{On: true, PID: 4000, ID: id}
+			must(t, w.work(folder, id))
+			for isThere(folder) { // until the work has opened all that it needs
+				w.tick()
+			}
+		})
+		_, text := w.types()
+		<-ended
+		if w.asked != 1 || strings.Contains(text, "in the window where it was started") {
+			t.Errorf("asked %d times:\n%s", w.asked, text)
+		}
+	})
+}
+
 func TestInstall_CantBegin(t *testing.T) {
 	begin := func(err error) func(w *window) {
 		return func(w *window) {
@@ -721,7 +949,7 @@ func TestInstall_CantBegin(t *testing.T) {
 		screen string
 		says   string
 	}{
-		"no systemd-run": {begin(failed("start the work outside this window", &noToolError{"systemd-run"})), "session-not-started.txt", `no program "systemd-run"`},
+		"no systemd-run": {func(w *window) { w.cant = failed("start the work outside this window", &noToolError{"systemd-run"}) }, "session-not-started.txt", `no program "systemd-run"`},
 		"systemd refuses": {begin(failed("start the work outside this window",
 			&toolError{line: "systemd-run", said: "Failed to start transient service unit: Permission denied", code: 1, cause: errors.New("exit status 1")})), "", "Permission denied"},
 		"no programs from that disk": {func(*window) { cantRun = func(string) (bool, error) { return true, nil } }, "session-noexec.txt", "noexec"},
@@ -755,6 +983,9 @@ func TestInstall_CantBegin(t *testing.T) {
 			w.says(text, "Nothing was changed.", c.says)
 			if c.screen != "" {
 				w.shownAs(c.screen, text)
+				if w.asked != 0 {
+					t.Error("a yes was asked for to something that can't be done")
+				}
 			}
 		})
 	}
@@ -789,6 +1020,31 @@ func TestInstall_FolderOfItsOwn(t *testing.T) {
 	w.types()
 	if isThere(left) || !isThere(filepath.Join(kept, "photos/of/sam")) {
 		t.Errorf("left: %q", w.folders())
+	}
+	// Where others can put something else in its place meanwhile, nothing is removed.
+	w = newWindow(t, "n")
+	theirs := w.path("/opt/.hops-install-" + aRun)
+	put(t, theirs, "hops", "half", 0o600, longAgo)
+	must(t, os.Chmod(w.path("/opt"), 0o777)) // #nosec G302 -- in the test's own folder
+	if w.types(); !isThere(filepath.Join(theirs, "hops")) {
+		t.Error("removed from a folder that isn't root's alone")
+	}
+}
+
+// The copy of the settings is made where the next run finds it, should this one be ended before it can remove it.
+func TestInstall_CopyOfTheSettings(t *testing.T) {
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "not there"))
+	w := newWindow(t, "n")
+	w.old()
+	left := w.path("/tmp/.hops-install-" + aRun)
+	put(t, left, "hops-safe-mode-123/copy.db", "", 0o600, longAgo)
+	put(t, left, "hops-safe-mode-123/copy.db-wal", "", 0o600, longAgo)
+	_, text := w.types()
+	if strings.Contains(text, "Couldn't find out which port") {
+		t.Errorf("it is made somewhere else:\n%s", text)
+	}
+	if in, err := os.ReadDir(w.path("/tmp")); err != nil || len(in) != 0 {
+		t.Errorf("left in /tmp: %v, %v", in, err)
 	}
 }
 
@@ -929,6 +1185,42 @@ func TestWorker_NotStartedByInstall(t *testing.T) {
 	}
 }
 
+// The work ends before it has done anything, and says why in the window.
+func TestWorker_CantGoOn(t *testing.T) {
+	for name, c := range map[string]struct {
+		spoil func(w *window, folder string)
+		why   string
+	}{
+		"systemd doesn't answer":   {func(w *window, _ string) { w.unitErr = errors.New("systemd took too long to answer") }, "ystemd took too long to answer"},
+		"the plan can't be read":   {func(_ *window, folder string) { must(t, os.Truncate(filepath.Join(folder, "plan"), 3)) }, "/plan"},
+		"the pipe can't be opened": {func(_ *window, folder string) { must(t, os.Remove(filepath.Join(folder, "answers"))) }, "/answers"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWindow(t, "y")
+			var out bytes.Buffer
+			w.work = func(folder, _ string) error {
+				k := w.worker(folder)
+				k.Err = &out
+				c.spoil(w, folder)
+				if exit := k.Run(context.Background()); exit != 1 {
+					t.Errorf("exit code %d", exit)
+				}
+				w.unit, w.unitErr = UnderWay{}, nil
+				return nil
+			}
+			code, text := w.types()
+			if code != 1 || !strings.Contains(out.String(), c.why) || len(w.folders()) != 0 {
+				t.Errorf("exit code %d, left %q, in the journal: %s", code, w.folders(), out.String())
+			}
+			w.says(text, c.why, "Nothing was changed.")
+			saysNot(t, errors.New(flat(text)), "a log to write in", "what systemd kept")
+			if c.why[0] == 'y' {
+				w.shownAs("session-couldnt-go-on.txt", text[strings.Index(text, "[y/N]"):])
+			}
+		})
+	}
+}
+
 // unsure is a run whose worker has to ask: another run had started the new HOPS, which doesn't answer now.
 func unsure(t *testing.T, answers ...string) *window {
 	t.Helper()
@@ -995,7 +1287,10 @@ func TestInstall_QuestionOfTheWorker(t *testing.T) {
 		if exit := <-ended; exit == 0 || code != 1 || w.stopped != 1 {
 			t.Errorf("exit codes %d and %d, told to stop %d times", exit, code, w.stopped)
 		}
-		w.says(text, "nobody answered")
+		if strings.Contains(text, "putting everything back") {
+			t.Error("nothing is put back then")
+		}
+		w.shownAs("session-ctrl-c-at-the-question.txt", text[strings.Index(text, "Put them back?"):])
 	})
 	t.Run("the window is gone", func(t *testing.T) {
 		w := unsure(t)
@@ -1078,14 +1373,38 @@ func TestSession_Systemd(t *testing.T) {
 	b := newBox(t)
 	b.answers[ask] = said{"ActiveState=inactive\nMainPID=0\nDescription=hops-install.service\n", 0}
 	folder := "/opt/.hops-install-" + aRun
+	const version = "/usr/bin/systemd-run --version"
+	begins := "/usr/bin/systemd-run --quiet --collect --no-ask-password --unit=hops-install.service --description=HOPS is being installed or upgraded (run " + aRun + ")"
+	rest := " --property=KillMode=mixed -- " + folder + "/hops install-work " + folder
+	for says, exec := range map[string]bool{"systemd 239 (239-82.el8)\n+PAM": false, "systemd 240\n": true, "what?": false} {
+		b.answers[version], b.ran = said{says, 0}, nil
+		must(t, b.CanBegin())
+		must(t, b.Begin(folder, aRun))
+		want := begins + rest
+		if exec {
+			want = begins + " --service-type=exec" + rest
+		}
+		if got := b.ran[len(b.ran)-1]; got != want {
+			t.Errorf("with %q:\n%s, want\n%s", says, got, want)
+		}
+	}
+	b.answers[version] = said{"systemd 232\n+PAM", 0}
+	if err := b.CanBegin(); err == nil || !strings.Contains(err.Error(), "systemd 232") || !strings.Contains(err.Error(), "236") {
+		t.Errorf("%v", err)
+	}
+	b.answers[version], b.ran = said{"systemd 255 (255.4-1ubuntu8)\n+PAM", 0}, nil
 	must(t, b.Begin(folder, aRun))
-	b.commands(t, "/usr/bin/systemd-run --quiet --collect --no-ask-password --unit=hops-install.service --description=HOPS is being installed or upgraded (run "+aRun+
+	b.commands(t, version, "/usr/bin/systemd-run --quiet --collect --no-ask-password --unit=hops-install.service --description=HOPS is being installed or upgraded (run "+aRun+
 		") --service-type=exec --property=KillMode=mixed -- "+folder+"/hops install-work "+folder)
 	if u, err := b.UnderWay(); u.On || err != nil {
 		t.Errorf("%+v, %v", u, err)
 	}
-	if err := b.Interrupt(); err != nil || len(b.signals) != 0 {
+	if err := b.Interrupt(); !errors.Is(err, errEnded) || len(b.signals) != 0 {
 		t.Errorf("%v, %q", err, b.signals)
+	}
+	b.answers[ask] = said{"ActiveState=activating\nMainPID=0\nDescription=" + workTitle(aRun) + "\n", 0}
+	if err := b.Interrupt(); err == nil || errors.Is(err, errEnded) { // it is there, and nobody could be told
+		t.Errorf("%v", err)
 	}
 	b.answers[ask] = said{"ActiveState=active\nMainPID=4000\nDescription=HOPS is being installed or upgraded (run " + aRun + ")\n", 0}
 	if u, err := b.UnderWay(); u != (UnderWay{true, 4000, aRun}) || err != nil {
@@ -1105,7 +1424,9 @@ func TestSession_Systemd(t *testing.T) {
 		}
 	}
 	b.missing["systemd-run"] = true
-	if err := b.Begin(folder, aRun); err == nil || !strings.Contains(err.Error(), "systemd-run") {
-		t.Errorf("%v", err)
+	for _, err := range []error{b.Begin(folder, aRun), b.CanBegin()} {
+		if err == nil || !strings.Contains(err.Error(), "systemd-run") {
+			t.Errorf("%v", err)
+		}
 	}
 }

@@ -13,13 +13,13 @@ lost. To stop it, press Ctrl+C.
 
 Copying your data.
 
-The work ended without saying how it went. It was stopped from outside, or this computer
-ran out of memory.
+The work ended without saying how it went. It may have been stopped from outside, this
+computer may have run out of memory, or the disk with /var/log may be full.
 It wasn't finished. How far it got is written down, so nothing is lost: run the command
 again, and it goes on from there or puts everything back.
 
 To run it again, type:
   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
 
-To see what systemd says about it, type:
+To see what systemd kept of it, which can be its last lines, type:
   sudo journalctl -u hops-install -n 50

@@ -2,7 +2,7 @@ Nothing was changed. This computer has a service hops, but its file isn't in
 /etc/systemd/system, where this command needs it:
   /lib/systemd/system/hops.service
 
-HOPS stays as it is when you move it:
+The service itself stays as it is when you move its file:
   1. Move the file. Type these lines, one at a time:
        sudo mv -i /lib/systemd/system/hops.service /etc/systemd/system/hops.service
        sudo systemctl daemon-reload

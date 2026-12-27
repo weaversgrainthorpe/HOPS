@@ -295,7 +295,15 @@ func (d *decider) noVersion(in *hopsfind.Install) prose {
 	case in.PID == 0:
 		return ". Its version can't be read until it runs."
 	}
-	return ". Its version couldn't be read, as it isn't answering."
+	return ". Its version couldn't be read."
+}
+
+// whyNoVersion is the line under it, "" for none.
+func (d *decider) whyNoVersion(in *hopsfind.Install) prose {
+	if in.PID == 0 || d.noVersion(in) == "" {
+		return ""
+	}
+	return words("%s", cmp.Or(d.NoVersion[in.DataDir], "It isn't answering."))
 }
 
 // found is what begins every screen about a HOPS that was found.
@@ -307,6 +315,9 @@ func (d *decider) found(in *hopsfind.Install) string {
 		return p.done()
 	}
 	p.say("Found %s in %s%s", d.called(in), folderOf(in), d.noVersion(in))
+	if why := d.whyNoVersion(in); why != "" {
+		p.under("%s", why)
+	}
 	if in.DataDir == "" {
 		p.under("%s, and its data folder couldn't be told", how(in))
 	} else {
@@ -447,6 +458,7 @@ func (d *decider) notes(plan Plan, in *hopsfind.Install, with string, size Tree,
 		p.WriteString("\n")
 		p.say("Couldn't find out which port your HOPS is set to, so this can't check that no other program uses it. If one does, the new " +
 			"HOPS can't open, and this puts everything back as it was.")
+		p.whyNot(d.NoPort[with])
 	}
 	if in != nil {
 		p.aboutStart(in, lost, d.Units[in.Service] != "")
@@ -465,9 +477,17 @@ func (d *decider) notes(plan Plan, in *hopsfind.Install, with string, size Tree,
 		p.WriteString("\n")
 		p.say("Couldn't find out how much room is free on the disk that holds %s. This needs %s there. If there is less, "+
 			"it stops partway and puts everything back as it was.", n.folder, sizeWords(n.bytes))
+		p.whyNot(d.NoRoom[n.folder])
 	}
 	d.alsoFound(&p, in, a)
 	return p.done()
+}
+
+// whyNot puts the reason under a line that says that something couldn't be found out, if there is more to say.
+func (p *page) whyNot(reason string) {
+	if reason != "" {
+		p.under("%s", reason)
+	}
 }
 
 // aboutHost is where the new HOPS answers, when it isn't everywhere by itself.
@@ -653,6 +673,9 @@ func (d *decider) toChooseFrom() string {
 	for i, in := range d.hops {
 		p.gap()
 		p.put(fmt.Sprintf("  %d. ", i+1), words("%s in %s%s", d.called(in), folderOf(in), d.noVersion(in)))
+		if why := d.whyNoVersion(in); why != "" {
+			p.put("     ", why)
+		}
 		p.put("     ", how(in))
 		if in.DataDir == "" {
 			p.put("     ", "Its data folder couldn't be told")
@@ -878,6 +901,7 @@ func (d *decider) otherPort(data string, port int, known bool) string {
 		return p.done()
 	case !known:
 		p.say("You asked for port %d, but this command doesn't change HOPS's port, and it couldn't find out which one HOPS is set to. Nothing was changed.", d.o.Port)
+		p.whyNot(d.NoPort[data])
 	default:
 		p.say("You asked for port %d, but HOPS is set to %d, and this command doesn't change that. Nothing was changed.", d.o.Port, port)
 	}
@@ -1198,7 +1222,7 @@ func (d *decider) unitElsewhere() string {
 	if at.Boot {
 		move = append(move, typed("sudo systemctl reenable "+serviceName))
 	}
-	p.say("HOPS stays as it is when you move it:")
+	p.say("The service itself stays as it is when you move its file:")
 	p.steps(move, step{prose("Run this command again:"), typed(d.again().String())})
 	return p.done()
 }

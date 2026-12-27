@@ -17,11 +17,11 @@ To look yourself, open another terminal window on this computer and type:
   sudo tail /var/log/hops-install.log
 
 The work has ended, but how it went couldn't be read.
-Nothing is left half done: either nothing was changed, or everything was done. Run the
-command again, and it says how this computer is now.
+It left no note of anything that is half done. Run the command again, and it says how this
+computer is now.
 
 To run it again, type:
   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
 
-To see what systemd says about it, type:
+To see what systemd kept of it, which can be its last lines, type:
   sudo journalctl -u hops-install -n 50

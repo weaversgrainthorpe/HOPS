@@ -40,6 +40,8 @@ func newPlace(t *testing.T) *place {
 	put(t, proc, "self/mountinfo", "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n30 22 8:2 / "+p.path("/srv/my\\040disk")+" rw - ext4 /dev/sdb1 rw\n", 0o600, longAgo)
 	must(t, os.MkdirAll(filepath.Join(proc, "self", "ns"), 0o750))
 	must(t, os.Symlink("pid:[1]", filepath.Join(proc, "self", "ns", "pid")))
+	must(t, os.Mkdir(p.path("/tmp"), 0o700))
+	must(t, os.Chmod(p.path("/tmp"), 0o777|fs.ModeSticky)) // #nosec G302 -- as every computer has it
 	put(t, p.layout.Root, "here/hops", thisProgram, 0o700, longAgo)
 	p.search = hopsfind.Search{ProcDir: proc, SelfPID: 99, Exe: p.path("/here/hops"), UnitDirs: []string{filepath.Dir(p.layout.Unit())},
 		IsHOPS: func(program string) (bool, error) {
@@ -252,6 +254,41 @@ func TestGather_Version(t *testing.T) {
 			}
 			if c.version == "" && len(f.Unknown) == 0 {
 				t.Error("why its version isn't known is nowhere")
+			}
+		})
+	}
+}
+
+// Under the line that says "couldn't" is why, in 1 line and without the words of a system call.
+func TestGather_Why(t *testing.T) {
+	const data = "/home/sam/HOPS/data"
+	inLondon(t)
+	for name, c := range map[string]struct {
+		has     int
+		answers map[int]Health
+		spoil   func(p *place)
+		port    int
+		says    string
+	}{
+		"no answer":             {has: 8095, says: "It didn't answer on port 8095."},
+		"another port":          {has: 8096, says: "It isn't listening on port 8095, which it is set to."},
+		"no version in it":      {has: 8095, answers: map[int]Health{8095: {Status: "ok"}}, says: "Its answer on port 8095 has no version in it."},
+		"settings not readable": {has: 8095, spoil: func(p *place) { put(p.t, p.path(data), database, "no database", 0o600, longAgo) }, says: "Its settings couldn't be read: "},
+		"and a port was typed":  {has: 8095, spoil: func(p *place) { put(p.t, p.path(data), database, "no database", 0o600, longAgo) }, port: 9000, says: "Its settings couldn't be read: "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPlace(t)
+			p.hopsService("dashboards.service", "/home/sam/HOPS", data)
+			p.database(data, 8095, false)
+			p.runs(812, "dashboards.service", "/home/sam/HOPS", data, c.has)
+			p.answers(c.answers)
+			if c.spoil != nil {
+				c.spoil(p)
+			}
+			o := Options{Port: c.port}
+			text := shown(Decide(p.gather(o), o))
+			if !strings.Contains(flat(text), c.says) || strings.Contains(text, "process 812") {
+				t.Errorf("%q isn't in:\n%s", c.says, text)
 			}
 		})
 	}
@@ -518,7 +555,7 @@ func TestGather_Unknown(t *testing.T) {
 	})
 	t.Run("the settings, without a temporary folder", func(t *testing.T) {
 		p := there(t)
-		t.Setenv("TMPDIR", p.path("/none"))
+		must(t, os.Remove(p.layout.Temporary()))
 		if f := p.gather(Options{}); len(f.Ports) != 0 || len(f.Unknown) == 0 {
 			t.Errorf("%v, %q", f.Ports, f.Unknown)
 		}

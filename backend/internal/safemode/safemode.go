@@ -479,12 +479,22 @@ func ReadSetting(path, key string) (value string, found bool, err error) {
 // withPrivateCopy): for what the safe-mode page reads from data in the new form, which is the store's to read.
 func WithPrivateCopy(path string, read func(*sql.DB) error) error { return withPrivateCopy(path, read) }
 
+// WithPrivateCopyIn is WithPrivateCopy with the copy's folder made in dir, which the caller removes should the program end first.
+func WithPrivateCopyIn(dir, path string, read func(*sql.DB) error) error {
+	return withPrivateCopyIn(dir, path, read)
+}
+
 // withPrivateCopy runs read with a private copy of the database at path (and its WAL, which may hold the latest
 // changes), made in a temporary folder outside the data folder and removed afterwards, whatever happens (review
 // 2, N1): even a read-only SQLite reader can make or write the -shm file, and on this page exactly which files
 // are in the data folder matters.
-func withPrivateCopy(path string, read func(*sql.DB) error) (err error) {
-	dir, err := os.MkdirTemp("", "hops-safe-mode-")
+func withPrivateCopy(path string, read func(*sql.DB) error) error {
+	return withPrivateCopyIn("", path, read)
+}
+
+// withPrivateCopyIn makes that temporary folder in parent, "" for where temporary files go.
+func withPrivateCopyIn(parent, path string, read func(*sql.DB) error) (err error) {
+	dir, err := os.MkdirTemp(parent, "hops-safe-mode-")
 	if err != nil {
 		return fmt.Errorf("making a private folder for the copy: %w", err)
 	}

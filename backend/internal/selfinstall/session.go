@@ -1,17 +1,19 @@
 package selfinstall
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
 
 // The work is done outside the session of the terminal that `hops install` was typed in, so that neither a window that is closed
@@ -32,9 +34,13 @@ type Outside interface {
 	Begin(folder, id string) error
 	// UnderWay is the unit as it is now.
 	UnderWay() (UnderWay, error)
-	// Interrupt has the unit's program stop and put everything back. It is no error that there is none.
+	// Interrupt has the unit's program stop and put everything back. errEnded: there is none any more.
 	Interrupt() error
+	// CanBegin: nothing about this computer's systemd is known to be in the way of Begin.
+	CanBegin() error
 }
+
+var errEnded = errors.New("the work has ended")
 
 // UnderWay is an install or upgrade that is going on.
 type UnderWay struct {
@@ -50,7 +56,7 @@ type Computer interface {
 }
 
 const (
-	workUnit = "hops-install.service"
+	workUnit = hopsfind.InstallUnit
 	workName = "hops-install" // as it is typed
 	// WorkCommand is the word that the unit starts this program with, and InstallCommand the one that the admin types.
 	WorkCommand    = "install-work"
@@ -74,7 +80,8 @@ const (
 	workProgram  = "hops"
 	workHandover = "plan"
 	workAnswers  = "answers"
-	workProblem  = "problem" // why there is no log, which can't say it itself
+	workProblem  = "problem"         // why the worker couldn't begin
+	workCopies   = "hops-safe-mode-" // begins the name of safemode's folder with a copy of somebody's settings
 )
 
 var folderID = regexp.MustCompile(`^\.hops-install-([0-9a-f]{16})$`)
@@ -90,44 +97,61 @@ type handover struct {
 // say, may change.
 func agreed(p Plan) string {
 	what := struct {
-		Action                                         Action
-		Kind, Service, StartedBy, Program, Data, Host  string
-		Settle, Question, Refusal, PickingUp, KeepUnit string
-		NotCarried                                     []string
-	}{Action: p.Action, Host: p.Host, Settle: p.Settle, Question: p.Question, Refusal: p.Refusal, NotCarried: p.NotCarried}
+		Action                                        Action
+		Kind, Service, StartedBy, Program, Data, Host string
+		Settle, Question, Refusal                     string
+		KeepUnit                                      bool
+		NotCarried                                    []string
+		PickingUp                                     *Record
+	}{Action: p.Action, Host: p.Host, Settle: p.Settle, Question: p.Question, Refusal: p.Refusal, KeepUnit: p.KeepUnit, NotCarried: p.NotCarried}
 	if p.Old != nil {
 		what.Kind, what.Service, what.StartedBy = string(p.Old.Kind), p.Old.Service, p.Old.StartedBy
 		what.Program, what.Data = p.Old.Program, p.Old.DataDir
 	}
-	if p.KeepUnit {
-		what.KeepUnit = "yes"
-	}
-	if p.Action == ContinueUnfinished {
-		what.PickingUp = p.Screen // which run, of which versions, and how far that was
+	if r := p.PickingUp; r != nil { // which run, of which versions, and how far that was
+		what.PickingUp = &Record{Kind: r.Kind, FromVersion: r.FromVersion, ToVersion: r.ToVersion, Data: r.Data, Stage: r.Stage, At: r.At.UTC(),
+			Step: r.Step, Undoing: r.Undoing, Newer: r.Newer}
 	}
 	b, _ := json.Marshal(what) // nothing in it can't be written
 	return string(b)
 }
 
+// newFolder makes a folder of this run's own in dir, closed to all others. id is another one each time, so that nobody can have
+// put one there before.
+func newFolder(dir, id string) (string, error) {
+	folder := filepath.Join(dir, workFolder+id)
+	return folder, mkdir(folder)
+}
+
 // makeFolder makes the unit's folder: beside the program folder, or beside the data when somebody else could change something
-// there. The program folder itself may belong to a person until the work has closed it. It is another folder each time, so
-// that nobody can have put one there before.
-func makeFolder(sys Sys, l Layout, id, program string, h handover) (folder string, err error) {
+// there. The program folder itself may belong to a person until the work has closed it.
+func makeFolder(sys Sys, l Layout, id, program string, h handover) (string, error) {
+	dir, err := workPlace(l)
+	if err != nil {
+		return "", err
+	}
+	folder, err := newFolder(dir, id)
+	if err != nil {
+		return "", err
+	}
+	if err := fillFolder(sys, folder, program, h); err != nil {
+		return "", errors.Join(err, removeFolder(folder))
+	}
+	return folder, nil
+}
+
+// workPlace is the folder that the unit's folder is made in.
+func workPlace(l Layout) (string, error) {
 	var refused []string
 	for _, dir := range workPlaces(l) {
 		real, err := onlyRoots(dir)
 		if err == nil {
 			err = runsPrograms(real)
 		}
-		if err != nil {
-			refused = append(refused, err.Error())
-			continue
+		if err == nil {
+			return real, nil
 		}
-		folder = filepath.Join(real, workFolder+id)
-		if err := fillFolder(sys, folder, program, h); err != nil {
-			return "", errors.Join(err, removeFolder(folder))
-		}
-		return folder, nil
+		refused = append(refused, err.Error())
 	}
 	return "", &noFolder{refused}
 }
@@ -189,9 +213,6 @@ func runsPrograms(dir string) error {
 }
 
 func fillFolder(sys Sys, folder, program string, h handover) error {
-	if err := mkdir(folder); err != nil { // closed to all others
-		return err
-	}
 	from, err := os.Open(program) // #nosec G304 -- this program itself
 	if err != nil {
 		return couldnt("read", program, err)
@@ -229,9 +250,20 @@ func readHandover(folder string) (h handover, err error) {
 	return h, nil
 }
 
-// removeFolder removes the unit's folder, by the names that are put in it: anything else in it isn't this program's. It is no
-// error that it isn't there.
+// removeFolder removes a run's folder, by the names that are put in it: anything else in it isn't this program's. It is no error
+// that it isn't there.
 func removeFolder(folder string) error {
+	in, err := os.ReadDir(folder)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return couldnt("read the folder", folder, err)
+	}
+	for _, e := range in {
+		if strings.HasPrefix(e.Name(), workCopies) && e.IsDir() {
+			if err := do.RemoveAll(filepath.Join(folder, e.Name())); err != nil {
+				return couldnt("remove", filepath.Join(folder, e.Name()), err)
+			}
+		}
+	}
 	for _, name := range []string{workProgram, workHandover, workAnswers, workProblem, ""} {
 		p := filepath.Join(folder, name)
 		if err := do.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -241,12 +273,17 @@ func removeFolder(folder string) error {
 	return nil
 }
 
-// removeLeftovers removes the folders that a power cut left, when no unit is there that uses one.
+// removeLeftovers removes the folders that a power cut left, when no unit is there that uses one. This command makes none in a place
+// that others can change, so it removes none there.
 func removeLeftovers(l Layout) error {
 	var failed []error
-	for _, dir := range workPlaces(l) {
-		in, err := os.ReadDir(dir)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	for _, dir := range append(workPlaces(l), l.Temporary()) {
+		_, err := onlyRoots(dir)
+		if errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		in, readErr := os.ReadDir(dir)
+		if err = cmp.Or(err, readErr); err != nil {
 			failed = append(failed, couldnt("read the folder", dir, err))
 		}
 		for _, e := range in {
@@ -263,7 +300,7 @@ func removeLeftovers(l Layout) error {
 				continue
 			}
 			if slices.ContainsFunc(inside, func(e fs.DirEntry) bool {
-				return !slices.Contains([]string{workProgram, workHandover, workAnswers, workProblem}, e.Name())
+				return !slices.Contains([]string{workProgram, workHandover, workAnswers, workProblem}, e.Name()) && !strings.HasPrefix(e.Name(), workCopies)
 			}) {
 				continue
 			}
@@ -275,23 +312,33 @@ func removeLeftovers(l Layout) error {
 	return errors.Join(failed...)
 }
 
-// sayWhyNoLog and whyNoLog are for the only thing that the log can't say.
-func sayWhyNoLog(folder string, why error) error {
-	return writeNew(filepath.Join(folder, workProblem), []byte(why.Error()))
+// trouble is why the worker couldn't begin, for the window: there is no log then that says it.
+type trouble struct {
+	Log bool // the log couldn't be made
+	Why string
 }
 
-func whyNoLog(folder string) error {
-	f, err := os.Open(filepath.Join(folder, workProblem)) // #nosec G304 -- in the unit's own folder
-	if errors.Is(err, fs.ErrNotExist) {                   // which is as it should be
+func (t trouble) leave(folder string) error {
+	b, err := json.Marshal(t)
+	if err != nil {
+		return couldnt("write", filepath.Join(folder, workProblem), err)
+	}
+	return writeNew(filepath.Join(folder, workProblem), b)
+}
+
+// troubleIn is what the worker left there, nil when there is nothing, which is as it should be.
+func troubleIn(folder string) *trouble {
+	file := filepath.Join(folder, workProblem)
+	b, err := os.ReadFile(file) // #nosec G304 -- in the unit's own folder
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if err != nil {
-		return couldnt("read", filepath.Join(folder, workProblem), err)
+	t := &trouble{}
+	if err == nil {
+		err = json.Unmarshal(b, t)
 	}
-	defer func() { _ = f.Close() }() // it was only read
-	b, err := io.ReadAll(io.LimitReader(f, 4<<10))
 	if err != nil {
-		return couldnt("read", f.Name(), err)
+		return &trouble{Why: couldnt("read", file, err).Error()}
 	}
-	return errors.New(string(b))
+	return t
 }

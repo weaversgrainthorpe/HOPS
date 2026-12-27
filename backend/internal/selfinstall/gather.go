@@ -31,7 +31,7 @@ func Gather(sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts
 func gather(ctx context.Context, sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts, error) {
 	f := Facts{Layout: l, Self: self, Versions: map[string]string{}, HasDatabase: map[string]bool{}, Real: map[string]string{}, Sizes: map[string]Tree{},
 		Unfit: map[string]error{}, Units: map[string]string{}, Free: map[string]int64{}, Disks: map[string]string{}, Fixed: map[string]bool{},
-		Ports: map[string]int{}, PortHolder: map[string]string{}}
+		Ports: map[string]int{}, PortHolder: map[string]string{}, NoVersion: map[string]string{}, NoPort: map[string]string{}, NoRoom: map[string]string{}}
 	info, err := os.Stat(s.Exe)
 	if err != nil {
 		return f, couldnt("look at this program", s.Exe, err)
@@ -146,6 +146,9 @@ func (g *gatherer) hasDatabase(dir string) {
 	there, err := exists(filepath.Join(dir, database))
 	if err != nil {
 		g.unknown(err)
+		if g.Unfit[dir] == nil {
+			g.Unfit[dir] = err
+		}
 		return
 	}
 	g.HasDatabase[dir] = there
@@ -234,8 +237,12 @@ func (g *gatherer) ports() error {
 		if !g.HasDatabase[dir] {
 			continue
 		}
-		port, now, err := savedPort(g.ctx, dir)
+		port, now, left, err := savedPort(g.ctx, g.Layout, dir)
+		if left != nil {
+			g.unknown(left)
+		}
 		if err != nil {
+			g.NoPort[dir] = "Its settings couldn't be read: " + why(err) + "."
 			g.unknown(&problem{"couldn't find out which port the HOPS with its data in " + named(dir) + " is set to: " + why(err), err})
 		} else {
 			g.Ports[dir], g.upToDate[dir] = port, now
@@ -301,14 +308,24 @@ func (g *gatherer) version(in hopsfind.Install) (held []int, err error) {
 		asked = []int{newHOPSPort}
 	}
 	what := "the version of the HOPS in " + named(folderOf(&in)) + " (process " + strconv.Itoa(in.PID) + ") couldn't be read: "
+	plain := func(text string) {
+		if g.NoVersion[in.DataDir] == "" { // the port it is set to comes first
+			g.NoVersion[in.DataDir] = text
+		}
+	}
 	for _, port := range asked {
 		at := "port " + strconv.Itoa(port)
 		its, err := g.sys.Holds(in.PID, port)
 		if err != nil {
+			plain("It couldn't be told whether it is listening on " + at + ".")
 			g.unknown(&problem{what + err.Error(), err})
 			continue
 		}
 		if !its {
+			if port == g.Ports[in.DataDir] {
+				at += ", which it is set to"
+			}
+			plain("It isn't listening on " + at + ".")
 			g.unknown(&problem{what + "it doesn't have " + at, fs.ErrNotExist})
 			continue
 		}
@@ -316,10 +333,12 @@ func (g *gatherer) version(in hopsfind.Install) (held []int, err error) {
 		h, err := g.sys.Health(in.Host, port)
 		switch {
 		case err != nil:
+			plain("It didn't answer on " + at + ".")
 			g.unknown(&problem{what + err.Error(), err})
 		case h.Status == "updating":
 			return nil, &updating{folderOf(&in)}
 		case h.Status == "" || h.Version == "":
+			plain("Its answer on " + at + " has no version in it.")
 			g.unknown(&problem{what + "its answer at " + at + " doesn't say", fs.ErrInvalid})
 		default:
 			g.Versions[in.DataDir] = h.Version
@@ -390,15 +409,21 @@ func sameFile(a, b string) (bool, error) {
 var privately sync.Mutex
 
 // savedPort is the port in the settings of the HOPS with its data in dir. They are read from a private copy, as reading a
-// database can make files beside it. now: the data is in the form that this version has.
-func savedPort(ctx context.Context, dir string) (port int, now bool, err error) {
+// database can make files beside it. now: the data is in the form that this version has. left: why that copy is still there.
+func savedPort(ctx context.Context, l Layout, dir string) (port int, now bool, left, err error) {
 	privately.Lock()
 	defer privately.Unlock()
+	// The copy has a password in it, if not as it is typed: when this program is ended before it can remove it, the next run does.
+	private, err := newFolder(l.Temporary(), newID())
+	if err != nil {
+		return 0, false, nil, err
+	}
+	defer func() { left = removeFolder(private) }() // and when it can't be, the next run says so
 	read := func() error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		return safemode.WithPrivateCopy(filepath.Join(dir, database), func(db *sql.DB) error {
+		return safemode.WithPrivateCopyIn(private, filepath.Join(dir, database), func(db *sql.DB) error {
 			form, err := store.FindForm(ctx, db)
 			if err != nil {
 				return err
@@ -411,7 +436,7 @@ func savedPort(ctx context.Context, dir string) (port int, now bool, err error) 
 	if err = read(); err != nil {
 		err = read() // a HOPS that runs may have written to it just then
 	}
-	return port, now, err
+	return port, now, nil, err
 }
 
 // ---- disks ----
@@ -429,6 +454,7 @@ func (g *gatherer) disks() {
 	for _, dir := range slices.Compact(folders) {
 		if free, err := FreeSpace(dir); err != nil {
 			g.unknown(err)
+			g.NoRoom[dir] = string(reason(err))
 		} else {
 			g.Free[dir] = free
 		}

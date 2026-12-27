@@ -6,7 +6,7 @@ It now waits for the answer to this question, in the window where it was started
 
   Go back? [y/N]
 
-If that window is gone, press Ctrl+C here. Nothing is put back then. Run this command
-again after that, and you are asked in this window.
+If that window is gone, press Ctrl+C here to stop it. Then run this command again, and you
+are asked in this window.
 
 Nothing was put back.

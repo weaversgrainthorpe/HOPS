@@ -54,26 +54,22 @@ func (w *Worker) Terminated() {
 func (w *Worker) Run(ctx context.Context) int {
 	id := folderID.FindStringSubmatch(filepath.Base(w.Folder))
 	unit, err := w.Computer.UnderWay()
-	if err != nil || id == nil || unit.PID != w.PID || unit.ID != id[1] {
+	if id != nil && err != nil { // whether this is the unit isn't known, so nothing is done
+		return w.cantBegin(trouble{Why: err.Error()})
+	}
+	if id == nil || unit.PID != w.PID || unit.ID != id[1] {
 		w.complain(notByHand())
 		return exitUsage
 	}
 	h, answers, err := w.takeOver()
-	var log *runLog
-	if err == nil {
-		log, err = startLog(w.Layout, id[1], w.Computer.Now)
-	}
 	if err != nil {
-		if answers != nil {
-			_ = answers.Close() // it wasn't used
-		}
-		w.complain(err.Error() + "\n")
-		if err := sayWhyNoLog(w.Folder, err); err != nil { // the window says it all the same: it didn't say how it went
-			w.complain(err.Error() + "\n")
-		}
-		return exitNot
+		return w.cantBegin(trouble{Why: err.Error()})
 	}
 	defer func() { _ = answers.Close() }() // it was only read
+	log, err := startLog(w.Layout, id[1], w.Computer.Now)
+	if err != nil {
+		return w.cantBegin(trouble{Log: true, Why: err.Error()})
+	}
 	w.log.Store(log)
 	for _, n := range w.notes {
 		log.line(markNote, n)
@@ -83,6 +79,9 @@ func (w *Worker) Run(ctx context.Context) int {
 	}
 
 	out := w.work(ctx, h, answers)
+	if out.Again && ctx.Err() != nil { // what was begun before is finished, and nothing new is begun
+		out.OK, out.Again, out.Text = false, false, out.Text+"\n"+stoppedAfter((&decider{o: h.Options}).again())
+	}
 	how := endFailed
 	switch {
 	case out.Again:
@@ -95,6 +94,15 @@ func (w *Worker) Run(ctx context.Context) int {
 	}
 	if how == endInstalled {
 		return exitOK
+	}
+	return exitNot
+}
+
+// cantBegin says why nothing is begun, to the window and for systemd to keep.
+func (w *Worker) cantBegin(t trouble) int {
+	w.complain("The work wasn't begun. " + t.Why + "\n")
+	if err := t.leave(w.Folder); err != nil { // the window then only sees that it has ended
+		w.complain(err.Error() + "\n")
 	}
 	return exitNot
 }

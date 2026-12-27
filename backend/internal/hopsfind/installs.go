@@ -289,7 +289,7 @@ func (f *finder) hopsStarts(name string, unit []byte) (found []*candidate, block
 		}
 		program := f.programPath(written)
 		if program == "" {
-			looked = append(looked, Textf("service %s: its program isn't there (%s)", name, written))
+			looked = append(looked, programGone(name, written))
 			continue
 		}
 		hops, err := f.identify(program)
@@ -299,7 +299,7 @@ func (f *finder) hopsStarts(name string, unit []byte) (found []*candidate, block
 		}
 		if !hops {
 			if _, err := os.Stat(program); errors.Is(err, fs.ErrNotExist) {
-				looked = append(looked, Textf("service %s: its program isn't there (%s)", name, program))
+				looked = append(looked, programGone(name, program))
 			}
 			continue
 		}
@@ -329,6 +329,21 @@ func (f *finder) hopsStarts(name string, unit []byte) (found []*candidate, block
 		found = append(found, in)
 	}
 	return found, blocked, looked
+}
+
+// InstallUnit is the service that "hops install" does its work as. It is there only meanwhile, and it is never a HOPS.
+const InstallUnit = "hops-install.service"
+
+// helperUnit is the service of the HOPS helper, as its installer calls it (helper/internal/install).
+const helperUnit = "hops-helper.service"
+
+// programGone is the line for a service whose program isn't there. The HOPS helper's says so, as that isn't a HOPS that may
+// be on a disk that isn't connected.
+func programGone(service, program string) string {
+	if service == helperUnit {
+		return Textf("service %s: the program of the HOPS helper isn't there (%s)", service, program)
+	}
+	return Textf("service %s: its program isn't there (%s)", service, program)
 }
 
 // programPath is the full path of a service's program: one given with no folder is looked for where systemd looks.

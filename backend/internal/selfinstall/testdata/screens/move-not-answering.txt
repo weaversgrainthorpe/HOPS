@@ -1,4 +1,5 @@
-Found HOPS in /home/sam/HOPS/backend. Its version couldn't be read, as it isn't answering.
+Found HOPS in /home/sam/HOPS/backend. Its version couldn't be read.
+  It isn't answering.
   It runs as the service hops, and its data is in /home/sam/HOPS/data
 
 This will:

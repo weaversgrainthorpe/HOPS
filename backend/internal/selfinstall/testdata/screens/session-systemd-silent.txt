@@ -14,7 +14,7 @@ lost. To stop it, press Ctrl+C.
 Copying your data.
 
 systemd, which runs the work, hasn't answered for 1 minute, and the work has said nothing
-either. So how far it is can't be seen from here. It may still be going on.
+either. So how far it is can't be seen from here. It may be going on.
   Systemd took too long to answer.
 
 Wait a few minutes, and then type this. It shows how far it is, or how it ended:

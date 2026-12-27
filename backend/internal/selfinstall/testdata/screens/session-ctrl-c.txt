@@ -12,8 +12,8 @@ The work has begun. It goes on by itself when this window is closed or the conne
 lost. To stop it, press Ctrl+C.
 
 Copying your data.
-Stopping, and putting everything back.
-Still putting everything back. That can't be cut short.
+Stopping. The last lines will say how HOPS is then.
+It is still stopping. That can't be cut short.
 Putting everything back as it was.
 
 Stopped, as you asked. HOPS 3.2.0 isn't installed.

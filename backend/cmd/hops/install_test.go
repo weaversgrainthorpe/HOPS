@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 )
 
@@ -115,6 +117,26 @@ func TestInstall_Mistyped(t *testing.T) {
 	}
 }
 
+// HOPS's own log isn't for the screen of a command. run() has set its level by then, as here.
+func TestInstall_NoLogOnTheScreen(t *testing.T) {
+	was, logger, zone := os.Stderr, slog.Default(), hopstime.Current()
+	t.Cleanup(func() { slog.SetDefault(logger); hopstime.Restore(zone) })
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = w
+	setLogLevel("info")
+	c, real := aComputer(t), thisInstaller()
+	c.prepare, c.quiet = real.prepare, real.quiet
+	c.install(nil, io.Discard, io.Discard)
+	os.Stderr = was
+	_ = w.Close()
+	if b, err := io.ReadAll(r); err != nil || len(b) > 0 {
+		t.Errorf("before the first screen, on the standard error: %s%v", b, err)
+	}
+}
+
 func TestInstall_Help(t *testing.T) {
 	c := aComputer(t)
 	c.computer = func(func(string)) (selfinstall.Computer, error) {
@@ -129,6 +151,9 @@ func TestInstall_Help(t *testing.T) {
 		if !strings.Contains(out.String(), option) {
 			t.Errorf("%s isn't in:\n%s", option, out.String())
 		}
+	}
+	if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "Without a terminal there is nobody to ask: it then goes ahead with a new install, and with an upgrade in the standard place") {
+		t.Errorf("it doesn't say what happens without a terminal:\n%s", out.String())
 	}
 	if strings.Contains(out.String(), selfinstall.WorkCommand) {
 		t.Error("the unit's own command is in the usage")

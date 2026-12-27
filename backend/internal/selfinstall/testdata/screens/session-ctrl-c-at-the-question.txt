@@ -1,0 +1,14 @@
+Put them back? [y/N] 
+Stopping. The last lines will say how HOPS is then.
+
+HOPS 3.2.0 is in place, but it doesn't work.
+  HOPS started, but says that it can't start safely on this data.
+
+Whether to put back what was there before is for you to say, and nobody answered. Nothing
+was put back.
+
+To see what HOPS wrote, type:
+  sudo journalctl -u hops -n 50
+
+To be asked, open a terminal window on this computer and type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
