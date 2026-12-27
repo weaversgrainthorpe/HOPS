@@ -1523,7 +1523,7 @@ You have done the 3 steps of [Go back: Linux](#go-back-linux), and are in that t
    - *It was started by the service hops.* Put that service back, and start it:
 
      ```bash
-     /bin/cp -a /opt/hops/previous/hops.service* /etc/systemd/system/ &&
+     /bin/cp -r /opt/hops/previous/hops.service* /etc/systemd/system/ &&
      systemctl daemon-reload &&
      systemctl enable --now hops
      ```
