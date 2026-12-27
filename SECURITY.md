@@ -5,7 +5,7 @@
 | Version | Supported |
 |---------|-----------|
 | 3.x     | Yes: security fixes go into the latest 3.x release |
-| < 3.0   | No. HOPS 2 gets no further fixes; please upgrade (see [Upgrading from 2.x](DEPLOY.md#upgrading-from-2x)) |
+| < 3.0.0   | No. HOPS 2 gets no further fixes; please upgrade (see [Upgrading from 2.x](DEPLOY.md#upgrading-from-2x)) |
 
 ## Reporting a vulnerability
 
@@ -81,7 +81,7 @@ What protects the admin side:
   backup somewhere private. An import is different: it drops any password
   or key from every address it brings in, and its result lists each tile
   and picture this happened to.
-  Upgrading to 3.2 signs everyone out once and renews those keys, so
+  Upgrading to 3.2.0 signs everyone out once and renews those keys, so
   sign-ins kept in backups made by older versions can't be used.
 - **CSRF protection.** Every change (POST, PUT, PATCH, DELETE) must carry a
   token tied to the session, sent back in a header and compared in constant

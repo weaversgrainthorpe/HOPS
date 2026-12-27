@@ -59,7 +59,7 @@ These would each stretch what HOPS is. They're worth thinking about,
 but not something to plan around.
 
 - **Apps per computer.** The HOPS helper, which runs
-  [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) since 3.2, could also
+  [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) since 3.2.0, could also
   report which apps a computer has, so a tile for "Obsidian" only appears
   on the computers that have it.
 

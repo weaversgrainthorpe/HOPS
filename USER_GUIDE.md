@@ -37,7 +37,7 @@ For installing, running as a service, reverse proxies and HTTPS, see the
 21. [Per-browser preferences](#per-browser-preferences)
 22. [When HOPS can't be reached](#when-hops-cant-be-reached)
 23. [Phones, tablets and touch](#phones-tablets-and-touch)
-24. [Upgrading from 3.0 or 3.1](#upgrading-from-30-or-31)
+24. [Upgrading from 3.0.0, 3.0.1 or 3.1.0](#upgrading-from-300-301-or-310)
 25. [Upgrading from HOPS 2](#upgrading-from-hops-2)
 26. [Troubleshooting](#troubleshooting)
 27. [Appendix: Guided tour](#guided-tour)
@@ -264,7 +264,7 @@ somewhere else, the last **Save** wins.
 
 ### The Sample
 
-A fresh install opens on the **Sample 3.2** dashboard, a tour of what HOPS 3.2
+A fresh install opens on the **Sample 3.2** dashboard, a tour of what HOPS 3.2.0
 can do, at the address `/sample-3-2`, with 5 tabs:
 
 - **Home**: 5 tidy folders of well-known public sites (search, news,
@@ -294,12 +294,12 @@ marked **Admin only**, so only you see it, when signed in to HOPS.
 Delete either from **Settings › Dashboards** when you're done with them. A
 [factory reset](#factory-reset) brings them back.
 
-**Upgrading to 3.2** adds these 2 dashboards once, beside your own, with
+**Upgrading to 3.2.0** adds these 2 dashboards once, beside your own, with
 the same names, and the upgrade's report says so in one line. If you already
 have a dashboard with one of those names or addresses, the new one gets the
 next free one, such as *Sample 3.2 (2)* at `/sample-3-2-2`, and the same line
 says so. Your own dashboards are not changed. If you delete them, they don't
-come back, even when you restore a backup made before 3.2.
+come back, even when you restore a backup made before 3.2.0.
 
 ### Switching dashboards
 
@@ -495,7 +495,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Icon opacity** | Fades the folder's own icon (shown when it has one, or shows *A folder icon* when closed). The icons of what's inside are never faded. |
 | **Display** | **Starts** | *Open* or *Minimised*: how a folder on a tab looks when anyone opens the page (opening or minimising it while you look lasts that visit only). |
 | | **Size when minimised** | The 5 sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose tiles are each at their own size. |
-| | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |
+| | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1.0 or earlier keeps all the same size, so it looks as it did. |
 | | **Contents size** | The 5 sizes. Used when everything inside is the same size. |
 | | **Title bar** | A tick box, **On** or **Off**. Untick it for a folder without a title bar. |
 | | **Status checks for tiles in this folder** | **On** or **Off**. Off stops every check inside. See [Status checks](#status-checks). |
@@ -720,7 +720,7 @@ Tiles, folders and tabs all have the same **Text colour** choice:
   hard to read on the colour, the dialog warns you (*Light text is hard to
   read on this colour…*) and suggests Auto or another colour.
 
-Upgraded from HOPS 3.0? Some coloured tiles and tabs may now show black
+Upgraded from HOPS 3.0.0 or 3.0.1? Some coloured tiles and tabs may now show black
 text, because Auto picks the more readable one. Set **Text colour** to
 *Light* to keep white.
 
@@ -1042,7 +1042,7 @@ of …* beside the "Nothing matches …" line and its **Clear** button.
 **Where icons from your devices go.** When you save a tile with a device's
 own icon (the one its web page shows in your browser's tab), HOPS saves a
 copy in your icons, in **Discovered in Settings › Icons** (called *Found on
-your network* before 3.2; HOPS renames it when it starts, unless you gave
+your network* before 3.2.0; HOPS renames it when it starts, unless you gave
 it another name). Nothing is saved if you cancel the tile's dialog. You
 find them in **Settings › Icons** and in the icon picker: choose
 **Discovered** in **Category** to show only those. An icon filed somewhere other than
@@ -1054,7 +1054,7 @@ picker), tagged **From an address**.
 If the same icon arrives both ways, HOPS keeps the first one and its tag.
 
 Every uploaded image is listed there. Icons that earlier versions of HOPS
-didn't list (uploaded from a tile before 3.2, or brought in by an import
+didn't list (uploaded from a tile before 3.2.0, or brought in by an import
 or a restored backup) are added to **Uploads** when HOPS starts, named
 after the first tile that uses them, or after the file if nothing does.
 If one can't be added, a notice says which file and why.
@@ -1332,7 +1332,7 @@ account's files, SSH keys and settings, and with nobody signed in.
   `/Library/Application Support/HOPS helper/hops-helper` **Full Disk
   Access** (System Settings › Privacy & Security › Full Disk Access, **+**,
   then Cmd-Shift-G to type the path), and check it again after updating
-  the helper. Helpers before 3.2 were in `/usr/local/bin/hops-helper`: the
+  the helper. Helpers before 3.2.0 were in `/usr/local/bin/hops-helper`: the
   update moves the program to its new folder, which only an administrator
   can change, so give Full Disk Access again to the program at its new
   place.
@@ -3752,11 +3752,11 @@ Each backup is checked as soon as it is made (that the file opens, passes
 SQLite's quick check, and has the tables HOPS needs). One that fails is not
 kept, and the usual backup-failed notice says so. Backups are stored
 compressed, so each takes about a sixth of the room. Backups made by HOPS
-3.1 and older keep their own form, and HOPS lists, restores, downloads
-and checks them in the same way. The upgrade to 3.2 removes the old admin
+3.1.0 and older keep their own form, and HOPS lists, restores, downloads
+and checks them in the same way. The upgrade to 3.2.0 removes the old admin
 password and sign-ins from each of them and changes nothing else in them
 (see [Password and sessions](#password-and-sessions)). When HOPS
-is updated, it notes, for each one that has a record of its pictures (3.1
+is updated, it notes, for each one that has a record of its pictures (3.1.0
 kept one), which version of each icon and background it used, so restoring
 it brings those back; for one without, the list of what the update changed
 says so. One it can't read is listed as damaged (it can't be restored), and
@@ -3770,7 +3770,7 @@ a file** does. Then each backup has its own row: when it was made, what made
 it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
 *Before a restore*, *Before a factory reset*, *Before the upgrade to* and the
 release number; ones made by
-3.0 or 3.1 read *Before an upgrade*), and
+3.0.0, 3.0.1 or 3.1.0 read *Before an upgrade*), and
 its size. On the right are **Download** (the down-arrow button), **Restore** (the circular-arrow button),
 **Delete** (the bin button) and the pin; each shows only its icon, and its name when you hold the
 pointer over it.
@@ -3805,14 +3805,14 @@ pointer over it.
   that used that picture shows HOPS's plain icon, anything else that used it as its icon has no icon, and where it was
   the background, what's behind it shows. The restore's report names each one. A `.zip` whose data is missing or damaged, or that can't be unpacked, is refused and nothing is added:
   use an undamaged copy, for example download it again from the HOPS it came from. A backup with a password in it (from
-  HOPS 3.1 or older) is accepted, and its password is dropped.
+  HOPS 3.1.0 or older) is accepted, and its password is dropped.
 - **Restore** opens a dialog. A backup never holds the admin password, so it
   asks for the password to sign in with afterwards, twice (8 to 72
   characters, fewer if it has accents or emoji); **Restore** stays dimmed until both match. Its *Also
   affected* line says who else is signed in and what is being edited. HOPS
   takes a safety backup of the current data (if that fails, nothing is
   restored), then restarts to apply the restore, with the new password from
-  its first moment. Restoring a backup made by HOPS 3.1 or older works the
+  its first moment. Restoring a backup made by HOPS 3.1.0 or older works the
   same way: the password it holds is never used. While any dashboard is being
   edited, here or in another browser, Restore refuses and says so (see [While
   a dashboard is being edited](#while-a-dashboard-is-being-edited)). Changes
@@ -3846,7 +3846,7 @@ pointer over it.
   one); the restored dashboards just don't use them. One you deleted after the backup comes
   back. Until then its address answers "not found", although HOPS keeps its
   file while a backup uses it. The list of backups and their pins stay as
-  they are now. A backup made by HOPS 3.1 or older is converted to the form
+  they are now. A backup made by HOPS 3.1.0 or older is converted to the form
   HOPS uses now as it is restored, the way an update converts your data. It
   doesn't hold the backgrounds list, so **Settings › Backgrounds** keeps
   today's list, and any background its dashboards use that isn't in it is
@@ -3964,7 +3964,7 @@ Each backup's file name in HOPS's own backups folder carries the time it was
 made, in UTC, with a *Z* after it: `hops-backup-2026-11-25_04-20-57Z_startup.db.gz`.
 A file you download from HOPS is named in the HOPS time zone instead, as
 the screen shows it. Backups made by
-HOPS 3.1 and older have names without the *Z*, in the clock of the
+HOPS 3.1.0 and older have names without the *Z*, in the clock of the
 computer HOPS ran on then, and end in `.db`. HOPS still lists, restores and
 cleans up those in the same way, and nothing in them is lost: the date the
 Backups list shows comes from the file itself, in the HOPS time zone.
@@ -4161,12 +4161,12 @@ notice say so in the same words (*HOPS can't use the saved value of "Number of
 backups kept", so it uses its default, 100.*). Choose a number again in
 **Settings › Global settings › Backups** and click **Save**.
 
-**Upgrading from HOPS 3.0 or 3.1.** Those had 3 backup settings
+**Upgrading from HOPS 3.0.0, 3.0.1 or 3.1.0.** Those had 3 backup settings
 (*Always keep the newest*, *Also keep every backup newer than* and *Never
 keep more than*), which only counted automatic backups. HOPS now keeps what
 your old install actually kept: **Number of backups kept** is your *Always
 keep the newest* (10 unless you changed it), no more than your *Never keep
-more than*. HOPS 3.2 doesn't keep backups by age, so if *Also keep every
+more than*. HOPS 3.2.0 doesn't keep backups by age, so if *Also keep every
 backup newer than* was on, older backups beyond that number will be deleted;
 pin any you want to keep. (Backups you pin don't count towards the number.)
 The upgrade's report (in its notice, under **Show
@@ -4591,7 +4591,7 @@ program with `reset-password`:
 It finds the data folder itself (next to the program, a running HOPS, a
 service, or where the installer puts it), prints `Data folder:` and the
 folder, then a temporary password, and signs out every browser. On data an
-older version left (2.2.1, 3.0 or 3.1, such as a copy put back to go back
+older version left (2.2.1, 3.0.0, 3.0.1 or 3.1.0, such as a copy put back to go back
 to that version), it also prints the user name that version asks for, and
 changes nothing else. Run as root, it does the change as the user that owns the
 database. Sign in with the temporary password and HOPS asks you to **Set a
@@ -4621,7 +4621,7 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
   sign-ins and the admin password out, so a copy of HOPS's data can't be
   used to sign in. Restoring a backup asks for a new admin password and
   signs everyone out.
-- Upgrading to 3.2 signs everyone out once, and removes the admin password
+- Upgrading to 3.2.0 signs everyone out once, and removes the admin password
   and sign-ins from the backups older versions made in HOPS's backups
   folder, so none of them can be used to sign in. Once you sign in again,
   the upgrade's report says so.
@@ -4772,7 +4772,7 @@ the gear (Settings), even when
 [the buttons are hidden for visitors](#addresses-and-signing-in), because
 it has no address bar for typing `/settings`.
 
-Installed HOPS before 3.2? Reinstall it to get the new icon (the HOPS
+Installed HOPS before 3.2.0? Reinstall it to get the new icon (the HOPS
 rabbit under 3 hop cones, as in the logo).
 
 ### Touch editing
@@ -4798,7 +4798,7 @@ recommended.
 
 ---
 
-## Upgrading from 3.0 or 3.1
+## Upgrading from 3.0.0, 3.0.1 or 3.1.0
 
 The upgrade is automatic: your dashboards, settings, pictures and password come
 with you. **How to do it,** and what to check first, is in the Installation &
@@ -4814,7 +4814,7 @@ changes anything, pinned on **Settings › Backups** as *Before the upgrade to
 
 - **Everyone is signed out, once.** Sign in again with the same password. HOPS
   no longer asks for a user name.
-- **If your password doesn't work,** try `admin`. HOPS 3.2 has one admin, and if
+- **If your password doesn't work,** try `admin`. HOPS 3.2.0 has one admin, and if
   your old data had none it could keep, it goes back to that first password and
   asks you to choose your own straight away. If your old HOPS had 2 user names,
   only one of their passwords still works: try the other.
@@ -4865,12 +4865,12 @@ You don't need to do anything about these.
   **Settings › Discovery**.
 - **3 backup settings become one,** set to what your old HOPS kept (see
   [Retention](#retention)).
-- **Settings you never changed** follow 3.2's defaults, and the report lists any
+- **Settings you never changed** follow 3.2.0's defaults, and the report lists any
   whose default is different now. Settings you did change are kept.
 - **The same picture added twice** is kept once, and used everywhere the others
   were.
 - **Leftovers are removed:** settings that did nothing, and icon colours that
-  3.1 never showed on a tile.
+  3.1.0 never showed on a tile.
 - **Your older backups no longer hold the old password and sign-ins** (see
   [Password and sessions](#password-and-sessions)). If HOPS couldn't clean one,
   the report says how to delete it.
@@ -4886,10 +4886,10 @@ right now](DEPLOY.md#hops-isnt-available-right-now)).
 
 ### Going back to 3.1.0
 
-Follow [Rolling back from 3.2 to
-3.1.0](DEPLOY.md#rolling-back-from-32-to-310). It is easiest if you copied the
-whole data folder before you upgraded. Changes you made in 3.2 don't come with
-you, and 3.1 can't import a file exported by 3.2.
+Follow [Rolling back from 3.2.0 to
+3.1.0](DEPLOY.md#rolling-back-from-320-to-310). It is easiest if you copied the
+whole data folder before you upgraded. Changes you made in 3.2.0 don't come with
+you, and 3.1.0 can't import a file exported by 3.2.0.
 
 ---
 
@@ -5090,7 +5090,7 @@ Each one links to the full reference above.
 | [9](#tour-9-dead-links) | Every link tested in one click | 3 |
 | [10](#tour-10-backups) | A backup of everything, kept somewhere safe | 3 |
 | [11](#tour-11-on-your-phone) | HOPS on your phone's home screen | 5 |
-| [12](#tour-12-the-32-extras) | Dates in the style you like, the 3.2 lists and chooser, and your sites from a file | 5 |
+| [12](#tour-12-the-320-extras) | Dates in the style you like, the 3.2.0 lists and chooser, and your sites from a file | 5 |
 
 Sign in first (the **gear**, or the **pencil** on a dashboard). Unless a
 part says otherwise, remember that in edit mode nothing is kept until you
@@ -5360,10 +5360,10 @@ Tablets can edit too, though a mouse is easier. More: [Phones, tablets and
 touch](#phones-tablets-and-touch) and [When HOPS can't be
 reached](#when-hops-cant-be-reached).
 
-### Tour 12: The 3.2 extras
+### Tour 12: The 3.2.0 extras
 
 *About 5 minutes. You get: dates in the style you like, a look at how
-3.2's lists and chooser work, and your own sites found from a
+3.2.0's lists and chooser work, and your own sites found from a
 file.*
 
 1. Open **Settings › Global settings** and go to **Look & motion**. Under

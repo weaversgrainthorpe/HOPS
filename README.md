@@ -458,7 +458,7 @@ takes you through your first one. The full reasoning is in
 
 ## Already using HOPS?
 
-### What's new in 3.2
+### What's new in 3.2.0
 
 - **Run scripts from a tile.** Click a tile to run a script on another of
   your computers (Linux, Windows or Mac) and watch what it prints. Adding a
@@ -487,28 +487,19 @@ takes you through your first one. The full reasoning is in
   signed in are sent less, backups never hold a sign-in, and HOPS opens only
   by names it knows.
 
-The [Changelog](CHANGELOG.md) has everything, 3.2's changes and those before
+The [Changelog](CHANGELOG.md) has everything, 3.2.0's changes and those before
 it.
 
-**Next:** [Upgrade to 3.2](#upgrade-to-32) →
+**Next:** [Upgrade to 3.2.0](#upgrade-to-320) →
 
-### Upgrade to 3.2
+### Upgrade to 3.2.0
 
 Your dashboards, settings and pictures come with you. The first time the new
 version starts, HOPS takes a backup, then moves everything over by itself.
 There is nothing to export or import.
 
-#### First, 2 questions
-
-1. **Do you open HOPS by a name,** such as a reverse proxy's
-   `hops.example.lan`? From 3.2, HOPS opens only by names it knows. Its IP
-   address, `localhost` and the name of the computer it runs on work as before
-   (in Docker, not the name of the computer Docker runs on). By any other name
-   you see a page titled **HOPS didn't open**: type your HOPS password there and
-   click **Add *name* and open HOPS**, once.
-2. **Might you want to go back?** Then stop HOPS and copy its whole data
-   folder before you upgrade: HOPS's own backup doesn't hold the icons and
-   backgrounds you added. An export from 3.2 can't be imported into 3.1.
+The steps stop HOPS, copy its data so you can go back, put the new version in
+and start it again. Leave everything else running.
 
 <details>
 <summary><b>Coming from HOPS 2? Read this first</b></summary>
@@ -534,18 +525,37 @@ now, and no others.
 
 #### How did you install HOPS?
 
-Click yours and follow it to the end.
+Not sure? Open HOPS, sign in and click **ⓘ** in the top bar. It shows your **Data
+folder**:
+
+- `/var/lib/hops`: the Linux line, or the Proxmox script if HOPS runs in a
+  container.
+- `/app/data`: Docker.
+- **Anything else:** a file you downloaded. The HOPS program is normally in the
+  folder that holds that one: for `C:\Users\sam\hops\data`, that is
+  `C:\Users\sam\hops`.
+
+Click yours and follow it to the end. `3.1.0` in the commands is only a label for
+the version you are leaving.
 
 <details>
 <summary><b>With the Linux line</b></summary>
 
-Paste the same line again, on the same computer:
+1. Open a terminal on the computer HOPS runs on. Any folder will do.
+2. Stop HOPS, copy its data, and start it again:
 
-```bash
-curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
-```
+   ```bash
+   sudo systemctl stop hops
+   sudo cp -a /var/lib/hops /var/lib/hops-3.1.0
+   sudo systemctl start hops
+   ```
 
-If the new version doesn't start, it puts the old one back.
+3. Paste the same line as when you installed it. It stops HOPS, puts the new
+   version in and starts it:
+
+   ```bash
+   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+   ```
 
 **Next:** [Open the new HOPS](#open-the-new-hops) →
 
@@ -557,13 +567,19 @@ If the new version doesn't start, it puts the old one back.
 1. In the Proxmox web page, click HOPS's container on the left, and note its
    number (such as `105`). Then click your server's name, then **Shell**.
 2. Type `pct enter 105`, with your container's number, and press **Enter**.
-3. Paste this line and press **Enter**:
+3. Stop HOPS, copy its data, and start it again:
+
+   ```bash
+   systemctl stop hops
+   cp -a /var/lib/hops /var/lib/hops-3.1.0
+   systemctl start hops
+   ```
+
+4. Paste this line. It stops HOPS, puts the new version in and starts it:
 
    ```bash
    curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | bash
    ```
-
-If the new version doesn't start, it puts the old one back.
 
 **Next:** [Open the new HOPS](#open-the-new-hops) →
 
@@ -572,29 +588,121 @@ If the new version doesn't start, it puts the old one back.
 <details>
 <summary><b>With Docker</b></summary>
 
-In a terminal, in the folder that holds `docker-compose.yml`:
+1. In a terminal on the computer Docker runs on, find the folder that holds HOPS's
+   `docker-compose.yml`. **CONFIG FILES** shows it:
 
-```bash
-docker compose pull
-docker compose up -d
-```
+   ```bash
+   docker compose ls -a
+   ```
+
+2. Go to that folder, using yours:
+
+   ```bash
+   cd /home/sam/hops
+   ```
+
+3. Stop HOPS and copy its data into a file there. It lists what it copies: check
+   that `./hops.db` is one of them.
+
+   ```bash
+   docker compose stop
+   docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine tar czvf /backup/hops-3.1.0.tar.gz -C /app/data .
+   ```
+
+4. See which version Docker is set to get:
+
+   ```bash
+   docker compose config --images
+   ```
+
+   If HOPS's line ends in `:latest`, there is nothing to change. If it ends in a
+   version, such as `:3.1.0`, you chose that one yourself: put the new version in
+   its place, on the `image:` line of `docker-compose.yml`.
+5. Get the new version and start it:
+
+   ```bash
+   docker compose pull
+   docker compose up -d
+   ```
 
 **Next:** [Open the new HOPS](#open-the-new-hops) →
 
 </details>
 
 <details>
-<summary><b>By downloading one file (Windows or Mac)</b></summary>
+<summary><b>By downloading one file, on Windows</b></summary>
 
-1. Stop HOPS: close the window it runs in.
-2. In HOPS's folder, delete the old program file. Leave the `data` folder
-   beside it alone.
-3. Paste the same lines as when you installed it (see
-   [Install it](#2-install-it)). It says the folder is already there; that's
-   fine.
+1. Click **Start**, type `powershell` and press **Enter**. Go to HOPS's folder,
+   using yours:
 
-Running it as a service? Follow [Upgrading](DEPLOY.md#upgrading) in the
-Deployment Guide instead.
+   ```powershell
+   cd C:\Users\sam\hops
+   ```
+
+2. Download the new version beside the old one. If it shows an error, stop here:
+   nothing has changed.
+
+   ```powershell
+   curl.exe -fL -o hops-new.exe https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
+   ```
+
+3. Stop HOPS: close the window it runs in.
+4. Copy your data, put the new program in place of the old one, and start it:
+
+   ```powershell
+   Copy-Item data data-3.1.0 -Recurse
+   Rename-Item hops-windows-amd64.exe hops-3.1.0.exe
+   Rename-Item hops-new.exe hops-windows-amd64.exe
+   .\hops-windows-amd64.exe --data .\data
+   ```
+
+Does HOPS start with Windows, with no window of its own? Then it is a service:
+follow [Windows](DEPLOY.md#windows) in the Deployment Guide instead.
+
+**Next:** [Open the new HOPS](#open-the-new-hops) →
+
+</details>
+
+<details>
+<summary><b>By downloading one file, on a Mac</b></summary>
+
+On an Intel Mac, type `amd64` wherever these say `arm64`.
+
+1. Press **Cmd+Space**, type `terminal` and press **Return**. Go to HOPS's folder,
+   using yours:
+
+   ```bash
+   cd /Users/sam/hops
+   ```
+
+2. Download the new version beside the old one. If it shows an error, stop here:
+   nothing has changed.
+
+   ```bash
+   curl -fL -o hops-new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-arm64
+   ```
+
+3. Stop HOPS: press **Control+C** in the window it runs in.
+4. Copy your data, put the new program in place of the old one, and start it:
+
+   ```bash
+   cp -a data data-3.1.0
+   mv hops-darwin-arm64 hops-3.1.0
+   mv hops-new hops-darwin-arm64
+   chmod +x hops-darwin-arm64
+   ./hops-darwin-arm64 --data ./data
+   ```
+
+**Next:** [Open the new HOPS](#open-the-new-hops) →
+
+</details>
+
+<details>
+<summary><b>By downloading one file, on Linux</b></summary>
+
+Follow [Linux, a program you put there
+yourself](DEPLOY.md#linux-a-program-you-put-there-yourself) in the Deployment
+Guide, then come back here.
 
 **Next:** [Open the new HOPS](#open-the-new-hops) →
 
@@ -604,9 +712,17 @@ Deployment Guide instead.
 
 Open it in your browser at the same address as before. While it moves your
 dashboards over, it says *HOPS is updating*, then opens by itself. Your
-dashboards look as they did, and a new Sample shows what 3.2 can do.
+dashboards look as they did, and a new Sample shows what 3.2.0 can do.
 
-**Next:** try [something new](#whats-new-in-32), or look over
+**Does it say "HOPS didn't open"?** You opened it by a name, such as a reverse
+proxy's `hops.example.lan`, and from 3.2.0 HOPS opens only by names it knows. Type
+your HOPS password there and click **Add *name* and open HOPS**. It only asks
+once.
+
+**Want the old one back?** See [Rolling back from 3.2.0 to
+3.1.0](DEPLOY.md#rolling-back-from-320-to-310).
+
+**Next:** try [something new](#whats-new-in-320), or look over
 [Keep it running](#4-keep-it-running). If it doesn't open, see
 [If something goes wrong](#if-something-goes-wrong).
 

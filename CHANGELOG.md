@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.2.0] - Unreleased — Run scripts from a tile, tick many at once, and folders that open where they are
 
-3.2 lets a tile run a script on one of your computers, lets you tick many
+3.2.0 lets a tile run a script on one of your computers, lets you tick many
 tiles, folders and tabs and act on them in one step, and opens a folder
 inside a folder where it sits. Icons, backgrounds, lists, dialogs and
 messages work the same way everywhere, and every picture is kept in HOPS.
@@ -85,8 +85,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **The offline copy in a signed-in browser,** so it holds nothing private.
 - **Icons from sets HOPS doesn't include:** they show the plain icon;
   choose another on Settings › Icons.
-- **An icon's own colour,** which 3.1 showed only in its icon picker:
-  tiles look the same. [More](USER_GUIDE.md#upgrading-from-30-or-31)
+- **An icon's own colour,** which 3.1.0 showed only in its icon picker:
+  tiles look the same. [More](USER_GUIDE.md#upgrading-from-300-301-or-310)
 - **Scans guessing names under your home domain:** use Sites from a file.
 - **Scans of internet addresses:** Discovery scans only your own network. To
   check sites on the internet, use Sites from a file.
@@ -96,7 +96,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
   page** (Settings › Dashboards orders them), and **Ctrl+]** and **Ctrl+[**
   (nothing overlaps now).
 - **For scripts that call HOPS's server addresses:** a dashboard is saved
-  in a new form (3.1's form is refused and changes nothing), and 3
+  in a new form (3.1.0's form is refused and changes nothing), and 3
   addresses are gone: `PUT /api/dashboards/{id}/settings` (send `settings`
   with the dashboard), `POST /api/icons` (use `POST /api/icons/upload`) and
   `GET /api/discovery/detectors/{id}` (the list has every detector).
@@ -110,22 +110,22 @@ The [User Guide](USER_GUIDE.md) explains each one.
   of the computer Docker runs on), you see a page titled **HOPS didn't open**:
   type your HOPS password there and click **Add *name* and open HOPS**, once.
   [More](DEPLOY.md#upgrading)
-- **Automatic.** Install 3.2 over 2.x, 3.0 or 3.1 with the same data folder
+- **Automatic.** Install 3.2.0 over 2.x, 3.0.0, 3.0.1 or 3.1.0 with the same data folder
   and start it. Your dashboards look as they did.
 - **A pinned backup comes first,** *Before the upgrade to 3.2.0* on
   Settings › Backups. It is your way back, but it doesn't hold the icons and
   backgrounds you added. If you might go back, stop HOPS and copy its whole
   data folder before you upgrade. The
-  [Installation & Deployment Guide](DEPLOY.md#rolling-back-from-32-to-310)
-  has the steps. Changes made in 3.2 aren't carried back.
+  [Installation & Deployment Guide](DEPLOY.md#rolling-back-from-320-to-310)
+  has the steps. Changes made in 3.2.0 aren't carried back.
 - **Everyone is signed out once.**
 - **One report lists everything the upgrade did,** at the top of the
   Settings pages, with what to look at first and where to click; most lines
-  need nothing from you. [More](USER_GUIDE.md#upgrading-from-30-or-31)
+  need nothing from you. [More](USER_GUIDE.md#upgrading-from-300-301-or-310)
 - **Check Number of backups kept** (Settings › Global settings › Backups):
   it is set from your old settings, and the first clean-up waits a day, so
   pin or download any backup you want to keep first. [More](USER_GUIDE.md#retention)
-- **A 3.2 export can't be imported into 3.0 or 3.1.** If you might go back,
+- **A 3.2.0 export can't be imported into 3.0.0, 3.0.1 or 3.1.0.** If you might go back,
   export from your old version first.
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
