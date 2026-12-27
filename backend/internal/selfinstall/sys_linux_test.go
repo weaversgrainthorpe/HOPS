@@ -1028,7 +1028,7 @@ func TestAccount_CantBeMade(t *testing.T) {
 	}
 }
 
-// A tool can fail when it has made the account, or only its group: what is there now goes in the record.
+// A tool can fail when it has made the account, or only its group: what is there now is told, for the undo.
 func TestAccount_HalfMade(t *testing.T) {
 	for _, c := range []struct {
 		account, group said
