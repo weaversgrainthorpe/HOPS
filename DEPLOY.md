@@ -1433,46 +1433,55 @@ in [Windows (NSSM)](#windows-nssm) or [macOS (launchd)](#macos-launchd).
 Use this only when HOPS can't start. If it opens, [put a backup
 back](#put-a-backup-back) in HOPS instead.
 
-The examples are for the Linux install script
-and Proxmox installs (program `/opt/hops/hops`, data folder `/var/lib/hops`,
-run as the `hops` user); with your own setup, use your program, your
-`--data` folder and the user HOPS runs as.
+These commands are for the Linux install script; in a Proxmox container, sign in with
+`pct enter <ID>` and type `runuser -u hops --` where they say `sudo -u hops`, and
+leave out the other `sudo`s. For Windows, a Mac or Docker, use the commands in [Rolling
+back from 3.2.0 to 3.1.0](#rolling-back-from-320-to-310), but keep the program you have.
 
-1. Stop HOPS: `sudo systemctl stop hops` (for other setups, see [Running
-   as a system service](#running-as-a-system-service)).
-2. Pick a backup in the data folder's `backups/` folder. One ending in
-   `.db.gz` must be unpacked first, as the user HOPS runs as:
-   `sudo -u hops /opt/hops/hops unpack-backup /var/lib/hops/backups/<its name>.db.gz`
-   writes `unpacked-<its name>.db` beside it. A `.db` one, from 3.1.0 or
-   older, is used as it is.
-3. In the data folder, move `hops.db`, `hops.db-wal` and `hops.db-shm` (if
-   present) aside.
-4. Move the unpacked file into the data folder as `hops.db`
-   (`sudo -u hops mv /var/lib/hops/backups/unpacked-<its name>.db /var/lib/hops/hops.db`),
-   or copy a `.db` one, so the backup stays in the list
-   (`sudo -u hops cp /var/lib/hops/backups/<its name>.db /var/lib/hops/hops.db`).
-5. A backup holds no admin password (3.2.0 removes it from the `.db` ones
-   older versions made when it upgrades your data), so give it one: run
-   `sudo /opt/hops/hops reset-password` (see [Command-line
-   options](#command-line-options)) and note the temporary password it
-   prints. For a backup in an older version's form (a `.db` one, or one
-   named `…_pre-upgrade-to-<version>.db.gz`) it prints a user name too, which
-   only that older version asks for; HOPS upgrades the data when it starts,
-   and the temporary password still works.
-6. Start HOPS (`sudo systemctl start hops`) and sign in with the temporary
-   password; HOPS asks you to choose a new one.
+1. Stop HOPS, and list your backups, the newest at the bottom:
 
-Backups the one you put back doesn't know about, the one you used among them,
-aren't lost. They are still in the `backups` folder, and **Settings › Backups**
-lists them by file name below the others. To use one, download it and add it
-again (see [Settings › Backups](USER_GUIDE.md#settings--backups)): HOPS still
-has the icons and backgrounds it uses. While one of those files is there, HOPS
-doesn't let you delete leftover pictures, as they may be that backup's. So
-once you have added the ones you want, delete each of those files, then the
-leftover pictures.
+   ```bash
+   sudo systemctl stop hops
+   sudo ls -ltr /var/lib/hops/backups
+   ```
 
-With no `hops.db` at all, HOPS starts fresh with the Sample dashboard and
-the password `admin`, so keep the files you moved aside until you're sure.
+2. Choose one. In the next steps, put its name in place of `NAME`, without the
+   `.db.gz` at the end.
+3. Move the data HOPS can't use out of the way:
+
+   ```bash
+   sudo mkdir /var/lib/hops-before
+   sudo sh -c 'mv /var/lib/hops/hops.db* /var/lib/hops-before/'
+   ```
+
+4. Unpack the backup and put it in place:
+
+   ```bash
+   sudo -u hops /opt/hops/hops unpack-backup /var/lib/hops/backups/NAME.db.gz
+   sudo -u hops mv /var/lib/hops/backups/unpacked-NAME.db /var/lib/hops/hops.db
+   ```
+
+   If the backup's name ends in `.db`, run this instead:
+   `sudo -u hops cp /var/lib/hops/backups/NAME.db /var/lib/hops/hops.db`
+5. A backup holds no password, so give HOPS a temporary one, and note what it prints:
+
+   ```bash
+   sudo /opt/hops/hops reset-password --data /var/lib/hops
+   ```
+
+   It may print a user name too. HOPS 3.2.0 doesn't ask for it.
+6. Start HOPS, open it in your browser, and sign in with the temporary password:
+
+   ```bash
+   sudo systemctl start hops
+   ```
+
+Once your dashboards are back, you can delete `/var/lib/hops-before`.
+
+**Backups listed only by their file name.** Settings › Backups may show some at the
+bottom of the page. HOPS made them after the backup you put back. They still work: to
+use one, download it, then click **Add a backup from a file**. Delete the ones you don't
+want.
 
 > HOPS's database is HOPS's own. Don't change it with other tools (such as DB Browser
 > for SQLite or the sqlite3 command): it can break your setup in ways HOPS can't
