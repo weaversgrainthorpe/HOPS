@@ -1358,16 +1358,19 @@ computer, but HOPS doesn't show how it ends. **Restart HOPS**, **Restore** and
 ### Example scripts
 
 Scripts are yours: HOPS doesn't check them. Test each one by hand first,
-as the account the helper runs as. Some starting points (the names are
-examples; use your own):
+as the account the helper runs as. Here are some starting points. Anything in
+`<angle brackets>` is for you to change, brackets included.
 
-**Linux: a command on this computer** (`~/HOPS actions/pull-images.sh`):
+**Linux: a command on this computer** (`~/HOPS actions/pull-images.sh`).
+
+**Change `<compose_folder>`** to the folder your `docker-compose.yml` is in, such as
+`/home/sam/media`:
 
 ```sh
 #!/bin/sh
 # Pull new images for the media stack and restart what changed.
 set -e
-cd ~/media-stack
+cd <compose_folder>
 docker compose pull
 docker compose up -d
 ```
@@ -1376,31 +1379,39 @@ The account needs to be allowed to use Docker (for example, in the
 `docker` group).
 
 **Linux: a command on another machine over SSH**
-(`~/HOPS actions/restart-plex.sh`):
+(`~/HOPS actions/restart-plex.sh`).
+
+**Change `<account>`** to your account on that machine, such as `sam`, and
+**change `<machine>`** to its name or address, such as `media.example.lan`:
 
 ```sh
 #!/bin/sh
 # Restart Plex on the media server, with this account's SSH key.
-ssh -o BatchMode=yes admin@media.example.lan 'sudo systemctl restart plexmediaserver'
+ssh -o BatchMode=yes <account>@<machine> 'sudo systemctl restart plexmediaserver'
 ```
 
 `BatchMode=yes` makes ssh fail at once instead of waiting for a password.
 Connect once by hand as the same account first, so the server's key is
-already known. On the server, `admin` needs a `NOPASSWD` sudo rule for that
+already known. On the server, that account needs a `NOPASSWD` sudo rule for that
 one command.
 
 **Windows: a command on another machine with PuTTY's plink**
-(`Documents\HOPS actions\Restart Samba.bat`):
+(`Documents\HOPS actions\Restart Samba.bat`).
+
+**Change `<account>`** to your account on that machine, such as `sam`,
+**change `<machine>`** to its name or address, such as `nas.example.lan`, and
+**change `<key_file>`** to your PuTTY key's file name, such as `nas.ppk`:
 
 ```bat
 @echo off
 rem Restart file sharing on the NAS, with a PuTTY key.
-plink -batch -i "%USERPROFILE%\.ssh\nas.ppk" admin@nas.example.lan "sudo systemctl restart smbd"
+plink -batch -i "%USERPROFILE%\.ssh\<key_file>" <account>@<machine> "sudo systemctl restart smbd"
 ```
 
 `-batch` makes plink fail instead of asking a question. Connect once by
 hand first so the NAS's key is known. Windows' own `ssh` works the same
-way: `ssh -o BatchMode=yes admin@nas.example.lan "..."`.
+way: `ssh -o BatchMode=yes <account>@<machine> "<command>"`, with **your own** in place
+of each.
 
 **Windows: PowerShell** (`Documents\HOPS actions\Disk space.ps1`):
 
@@ -4267,10 +4278,10 @@ program with `reset-password`:
 | HOPS installed with | Run |
 |---------------------|-----|
 | Linux install script, Raspberry Pi | `sudo /opt/hops/hops reset-password` |
-| Proxmox container | inside the container: `/opt/hops/hops reset-password`; or from the Proxmox host shell: `pct exec <id> -- /opt/hops/hops reset-password` |
-| Docker | `docker exec hops ./hops reset-password` (use your container's name if it isn't `hops`) |
+| Proxmox container | inside the container: `/opt/hops/hops reset-password`; or from the Proxmox host shell: `pct exec <container_number> -- /opt/hops/hops reset-password`. **Change `<container_number>`** to the container's number, such as `105` |
+| Docker | `docker exec <container_name> ./hops reset-password`. **Change `<container_name>`** to your container's name, normally `hops` |
 | Windows | `.\hops-windows-amd64.exe reset-password` in the HOPS folder, from an Administrator PowerShell |
-| macOS, or a program you started yourself | the same program with `reset-password`, for example `./hops-darwin-arm64 reset-password` |
+| macOS, or a program you started yourself | `./<program_name> reset-password`, in the folder HOPS is in. **Change `<program_name>`** to your program's name, such as `hops-darwin-arm64` |
 
 It finds the data folder itself (next to the program, a running HOPS, a
 service, or where the installer puts it), prints `Data folder:` and the

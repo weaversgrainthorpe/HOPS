@@ -377,11 +377,14 @@ folder there.
 <summary><b>A Mac</b></summary>
 
 **To start it by hand:** press **Cmd+Space**, type `terminal`, press
-**Return**, and paste (on an Intel Mac, with `amd64` in place of `arm64`):
+**Return**, and paste.
+
+**Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel (Apple menu ›
+**About This Mac** says which you have):
 
 ```bash
 cd hops
-./hops-darwin-arm64 --data ./data
+./hops-darwin-<chip> --data ./data
 ```
 
 **To start it with the Mac:** follow [macOS (launchd)](DEPLOY.md#macos-launchd)
@@ -503,7 +506,7 @@ a temporary password; sign in with that and choose a new one.
 | The Linux line or Proxmox script | `sudo /opt/hops/hops reset-password` |
 | Docker | `docker exec hops ./hops reset-password` |
 | Windows, in HOPS's folder, in PowerShell opened as administrator | `.\hops-windows-amd64.exe reset-password` |
-| Mac, in HOPS's folder (Intel: `amd64`, not `arm64`) | `./hops-darwin-arm64 reset-password` |
+| Mac, in HOPS's folder | `./hops-darwin-<chip> reset-password`. **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel |
 
 If it can't find your data, add `--data` and the data folder.
 

@@ -463,12 +463,12 @@ curl.exe -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download
           </div>
           <div class="install-card">
             <h3>Mac</h3>
-            <p class="hint">Press Cmd+Space, type <code>terminal</code>, press Return, and paste these lines. This is for an Apple chip; on an Intel Mac, put <code>amd64</code> in place of <code>arm64</code>, all 3 times. HOPS runs until you close that window; the guide shows how to <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#macos-launchd">start it with the Mac</a>.</p>
+            <p class="hint">Press Cmd+Space, type <code>terminal</code>, press Return, and paste these lines. <b>Change <code>&lt;chip&gt;</code></b> to <code>arm64</code> for an Apple chip, or <code>amd64</code> for Intel, all 3 times. HOPS runs until you close that window; the guide shows how to <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#macos-launchd">start it with the Mac</a>.</p>
 <pre><code>mkdir hops
 cd hops
-curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-arm64
-chmod +x hops-darwin-arm64
-./hops-darwin-arm64 --data ./data</code></pre>
+curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-&lt;chip&gt;
+chmod +x hops-darwin-&lt;chip&gt;
+./hops-darwin-&lt;chip&gt; --data ./data</code></pre>
             <p class="hint next"><b>Next:</b> <a href="#open-it">Open it and sign in</a> →</p>
           </div>
           <div class="install-card">

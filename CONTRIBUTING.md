@@ -87,11 +87,12 @@ the result. `npm run icons:check` fails if the bundle is out of date.
 ### Trying a release candidate on other machines
 
 To install a candidate on test machines on your own network before a release,
-build it and then serve it from the build machine:
+build it and then serve it from the build machine. It uses port 8099; for another, put
+its number after `rc1` on the second line:
 
 ```bash
 ./scripts/build-rc.sh rc1      # every release target, into dist/rc1/
-./scripts/serve-rc.sh rc1      # serves dist/rc1/ on port 8099 (or: ./scripts/serve-rc.sh rc1 <port>)
+./scripts/serve-rc.sh rc1      # serves dist/rc1/
 ```
 
 `serve-rc.sh` first checks the files against `dist/rc1/SHA256SUMS`, then prints
