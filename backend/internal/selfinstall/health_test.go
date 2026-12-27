@@ -358,6 +358,19 @@ func TestWaitNew_CantTellWhose(t *testing.T) {
 	}
 }
 
+// The same, and by the end nothing has the port any more.
+func TestWaitNew_CantTellWhoseItWas(t *testing.T) {
+	w := newWaiting(t)
+	w.health = func(string, int) (Health, error) { return Health{Status: "ok", Version: "3.2.0"}, nil }
+	w.fail = func(call string) error {
+		if strings.HasPrefix(call, "Listens") {
+			return errors.New("systemd is away")
+		}
+		return nil
+	}
+	names(t, notReady(t, w.wait("", "3.2.0"), Silent), "omething answered at port 8080", "systemd is away")
+}
+
 // Something answers on the port, but the service has ended: it can't be the new HOPS.
 func TestWaitNew_NotTheService(t *testing.T) {
 	w := newWaiting(t)

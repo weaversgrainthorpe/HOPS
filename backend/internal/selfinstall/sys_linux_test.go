@@ -1,6 +1,7 @@
 package selfinstall
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -1293,6 +1294,52 @@ func TestOwnAndPrivate_ClosedMeanwhile(t *testing.T) {
 	}
 }
 
+// Own closes the folder before it begins, so a failure on the way keeps HOPS out of it: that has to be said, and only then.
+func TestOwn_SaysItIsClosed(t *testing.T) {
+	const closed = "HOPS can't use the folder "
+	start := func() (*box, string) {
+		b := newBox(t)
+		b.passwd(systemOne)
+		dataFolder(t, b.layout.Data(), "a")
+		return b, b.layout.Data()
+	}
+	b, data := start()
+	all := 0
+	b.chown = func(*os.Root, string, int, int) error { all++; return nil }
+	must(t, b.Own(data))
+	for fail := 1; fail <= all; fail++ { // each change of an owner, from the first to the last
+		b, data = start()
+		n, chown := 0, b.chown
+		b.chown = func(in *os.Root, name string, uid, gid int) error {
+			if n++; n == fail {
+				return errStep
+			}
+			return chown(in, name, uid, gid)
+		}
+		err := b.Own(data)
+		names(t, err, named(data))
+		if !errors.Is(err, errStep) {
+			t.Errorf("%d: %v doesn't keep its cause", fail, err)
+		}
+		if says := strings.Contains(err.Error(), closed+named(data)); says != (b.owned[data] == "0:0") {
+			t.Errorf("%d: the folder is of %q, and the error is: %v", fail, b.owned[data], err)
+		}
+	}
+	b, data = start()
+	b.answers["/usr/bin/restorecon -R "+data] = said{"restorecon: Read-only file system", 255}
+	names(t, b.Own(data), "Read-only file system", closed+named(data))
+
+	// A kept folder is meant to be closed to HOPS.
+	b, data = start()
+	b.chown = func(_ *os.Root, name string, _, _ int) error {
+		if name == "hops.db" {
+			return errStep
+		}
+		return nil
+	}
+	saysNot(t, b.Private(data), "HOPS can't")
+}
+
 // A file named lost+found isn't the disk's own folder, and what comes after it isn't passed over.
 func TestOwn_FileNamedLostFound(t *testing.T) {
 	b := newBox(t)
@@ -1386,23 +1433,20 @@ func TestListens(t *testing.T) {
 		pid, cgroup, systemd string
 		want                 bool
 	}{
-		"main program":          {"812", "0::/x", "MainPID=812\nControlGroup=\n", true},
-		"control group":         {"812", "0::/system.slice/hops.service", "MainPID=700\nControlGroup=/system.slice/hops.service\n", true},
-		"beneath it":            {"812", "0::/system.slice/hops.service/child", "MainPID=700\nControlGroup=/system.slice/hops.service\n", true},
-		"older Linux":           {"812", "4:cpu:/\n1:name=systemd:/system.slice/hops.service\n0::/", "MainPID=700\nControlGroup=/system.slice/hops.service\n", true},
-		"another service":       {"812", "0::/system.slice/hops.service2", "MainPID=700\nControlGroup=/system.slice/hops.service\n", false},
-		"another control":       {"812", "4:cpu:/system.slice/hops.service", "MainPID=700\nControlGroup=/system.slice/hops.service\n", false},
-		"service stopped":       {"812", "0::/", "MainPID=0\nControlGroup=\n", false},
-		"program can't be told": {"", "", "MainPID=700\nControlGroup=/system.slice/hops.service\n", false},
+		"main program":    {"812", "0::/x", "MainPID=812\nControlGroup=\n", true},
+		"control group":   {"812", "0::/system.slice/hops.service", "MainPID=700\nControlGroup=/system.slice/hops.service\n", true},
+		"beneath it":      {"812", "0::/system.slice/hops.service/child", "MainPID=700\nControlGroup=/system.slice/hops.service\n", true},
+		"older Linux":     {"812", "4:cpu:/\n1:name=systemd:/system.slice/hops.service\n0::/", "MainPID=700\nControlGroup=/system.slice/hops.service\n", true},
+		"another service": {"812", "0::/system.slice/hops.service2", "MainPID=700\nControlGroup=/system.slice/hops.service\n", false},
+		"another control": {"812", "4:cpu:/system.slice/hops.service", "MainPID=700\nControlGroup=/system.slice/hops.service\n", false},
+		"service stopped": {"812", "0::/", "MainPID=0\nControlGroup=\n", false},
 	} {
 		b := newBox(t)
 		put(t, b.proc, "net/tcp", head+on, 0o600, longAgo)
 		put(t, b.proc, "700/cgroup", "0::/system.slice/hops.service\n", 0o600, longAgo) // ours, but it doesn't have the port
-		if c.pid != "" {
-			put(t, b.proc, c.pid+"/cgroup", c.cgroup+"\n", 0o600, longAgo)
-			put(t, b.proc, c.pid+"/fd/0", "", 0o600, longAgo)
-			link(t, "socket:[5551]", filepath.Join(b.proc, c.pid, "fd/7"))
-		}
+		put(t, b.proc, c.pid+"/cgroup", c.cgroup+"\n", 0o600, longAgo)
+		put(t, b.proc, c.pid+"/fd/0", "", 0o600, longAgo)
+		link(t, "socket:[5551]", filepath.Join(b.proc, c.pid, "fd/7"))
 		b.answers[ask] = said{c.systemd, 0}
 		if got, err := b.Listens("hops", 8080); got != c.want || err != nil {
 			t.Errorf("%s: %v, %v", name, got, err)
@@ -1423,6 +1467,64 @@ func TestListens(t *testing.T) {
 	if _, err := b.Listens("hops", 8080); err == nil {
 		t.Error("the ports can't be read, and no error")
 	}
+}
+
+// answering is a box where something answers at every port.
+type answering struct {
+	*box
+	h Health
+}
+
+func (a answering) Health(string, int) (Health, error) { return a.h, nil }
+
+// The port is in use, but by what can't be seen: that is never "another program", which it may not be.
+func TestListens_CantTellWhose(t *testing.T) {
+	const (
+		head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+		on   = "   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 5551 1 0 100 0 0 10 0\n"
+		on6  = "   0: 00000000000000000000000001000000:1F90 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 5553 1 0 100 0 0 10 0\n"
+	)
+	for name, prepare := range map[string]func(b *box){
+		"no program": func(*box) {},
+		"only of 1 of 2 sockets": func(b *box) {
+			put(t, b.proc, "net/tcp6", head+on6, 0o600, longAgo)
+			put(t, b.proc, "812/cgroup", "0::/system.slice/nginx.service\n", 0o600, longAgo)
+			put(t, b.proc, "812/comm", "nginx\n", 0o600, longAgo)
+			put(t, b.proc, "812/fd/0", "", 0o600, longAgo)
+			link(t, "socket:[5551]", filepath.Join(b.proc, "812/fd/7"))
+		},
+		"a program without its control group": func(b *box) {
+			put(t, b.proc, "812/comm", "hops\n", 0o600, longAgo)
+			put(t, b.proc, "812/fd/0", "", 0o600, longAgo)
+			link(t, "socket:[5551]", filepath.Join(b.proc, "812/fd/7"))
+		},
+	} {
+		b := newBox(t)
+		must(t, os.Mkdir(b.layout.Data(), 0o750))
+		put(t, b.proc, "net/tcp", head+on, 0o600, longAgo)
+		prepare(b)
+		b.answers["/usr/bin/systemctl show --property=MainPID --property=ControlGroup -- hops.service"] =
+			said{"MainPID=700\nControlGroup=/system.slice/hops.service\n", 0}
+		b.answers["/usr/bin/systemctl show --property=ActiveState -- hops.service"] = said{"ActiveState=active\n", 0}
+		if ours, err := b.Listens("hops", 8080); ours || err == nil {
+			t.Errorf("%s: %v, %v", name, ours, err)
+		} else {
+			names(t, err, "couldn't find out", "8080")
+		}
+		err := WaitNew(context.Background(), answering{b, Health{Status: "ok", Version: "3.2.0"}}, b.layout.Data(), "", nil, "3.2.0", func(string) {})
+		names(t, notReady(t, err, Silent), "Port 8080 is used by", "whether that is this HOPS couldn't be found out")
+		saysNot(t, err, "Another program", "another program", "isn't this HOPS")
+	}
+}
+
+// Firewall rules can send a port on to a container or another computer: there is an answer, and no program here that has the port.
+func TestWaitNew_AnswerFromElsewhere(t *testing.T) {
+	b := newBox(t)
+	must(t, os.Mkdir(b.layout.Data(), 0o750))
+	put(t, b.proc, "net/tcp", "  sl  local_address\n", 0o600, longAgo)
+	b.answers["/usr/bin/systemctl show --property=ActiveState -- hops.service"] = said{"ActiveState=active\n", 0}
+	err := WaitNew(context.Background(), answering{b, Health{Status: "ok", Version: "3.2.0"}}, b.layout.Data(), "192.0.2.10", nil, "3.2.0", func(string) {})
+	names(t, notReady(t, err, Silent), "omething that isn't this HOPS answered at port 8080", "no program on this computer has that port")
 }
 
 func TestPortHolder_Real(t *testing.T) {

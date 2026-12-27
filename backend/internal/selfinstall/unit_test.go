@@ -391,7 +391,10 @@ func TestWriteUnitFile_NotOurs(t *testing.T) {
 	}{
 		{func(f string) error { return os.WriteFile(f, installSh, 0o600) }, true},
 		{func(f string) error { return os.WriteFile(f, []byte(good), 0o600) }, true},
-		{func(f string) error { return os.WriteFile(f, []byte("[Unit]\n# Written by HOPS install.sh\n"), 0o600) }, false},
+		{func(f string) error {
+			return os.WriteFile(f, append([]byte("# My HOPS, don't touch\n\n"), installSh...), 0o600)
+		}, true},
+		{func(f string) error { return os.WriteFile(f, []byte("[Unit]\n# Not # Written by HOPS\n"), 0o600) }, false},
 		{func(f string) error { return os.WriteFile(f, nil, 0o600) }, false},
 		{func(f string) error { return os.Symlink("/dev/null", f) }, false}, // systemctl mask
 		{func(f string) error { return os.Mkdir(f, 0o700) }, false},

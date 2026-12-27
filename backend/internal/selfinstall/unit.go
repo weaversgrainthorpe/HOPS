@@ -26,6 +26,12 @@ type UnitOptions struct {
 // writtenByHOPS begins the first line of each service file that a HOPS installer wrote, install.sh's too.
 const writtenByHOPS = "# Written by HOPS"
 
+// isInstallers: a service file with this text was written by a HOPS installer. Its first line may be below a comment that the
+// admin put above it.
+func isInstallers(text string) bool {
+	return strings.HasPrefix(text, writtenByHOPS) || strings.Contains(text, "\n"+writtenByHOPS)
+}
+
 // UnitText is the service file of the installed HOPS. Its options come from this computer and from an old service file,
 // so one that could add to a line, or make another, is an error.
 func UnitText(o UnitOptions) (string, error) {
@@ -194,7 +200,7 @@ func oursToReplace(file string) error {
 		if err != nil {
 			return couldnt("read", file, err)
 		}
-		if strings.HasPrefix(string(b), writtenByHOPS) {
+		if isInstallers(string(b)) {
 			return nil
 		}
 	}

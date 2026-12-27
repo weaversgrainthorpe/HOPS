@@ -202,7 +202,7 @@ func waitFor(ctx context.Context, sys Sys, service, data, host string, ports []i
 	} else {
 		n.text = silentText(n.State, host, asked, failures)
 		for _, port := range asked {
-			who, err := whoHas(sys, service, port)
+			who, err := whoHas(sys, service, port, failures[port])
 			n.text += who
 			causes = append(causes, failures[port], err)
 		}
@@ -234,7 +234,7 @@ func askedPorts(data string, saved []int) ([]int, error) {
 }
 
 var (
-	errOther = errors.New("another program answers there")
+	errOther = errors.New("what answers there isn't this HOPS")
 	errWhose = errors.New("whose answer it is couldn't be found out")
 )
 
@@ -274,14 +274,21 @@ func silentText(state WaitState, host string, asked []int, failures map[int]erro
 	return text
 }
 
-// whoHas is the program that has a port where HOPS didn't answer, "" when that is HOPS or none.
-func whoHas(sys Sys, service string, port int) (string, error) {
+// whoHas is the program that has a port where HOPS didn't answer, "" when that is HOPS or none. failure is how asking there
+// ended.
+func whoHas(sys Sys, service string, port int, failure error) (string, error) {
 	at := strconv.Itoa(port)
 	holder, err := sys.PortHolder(port)
 	if err != nil {
 		return ". Which program has port " + at + " couldn't be found out: " + err.Error(), err
 	}
 	if holder == "" {
+		switch {
+		case errors.Is(failure, errOther): // a rule of the firewall can send a port on to a container or another computer
+			return ". Something that isn't this HOPS answered at port " + at + ", but no program on this computer has that port", nil
+		case errors.Is(failure, errWhose):
+			return ". Something answered at port " + at + ", but whether that was this HOPS couldn't be found out: " + failure.Error(), nil
+		}
 		return "", nil
 	}
 	ours, err := sys.Listens(service, port)

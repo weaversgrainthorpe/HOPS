@@ -886,42 +886,49 @@ func (s *linuxSys) Own(dir string) error {
 	if a == nil {
 		return noAccount()
 	}
-	f, err := s.give(dir, a.uid, a.gid)
+	f, err := openFolder(dir)
 	if err != nil {
 		return err
 	}
 	defer f.close()
-	if err := s.relabel(f.real); err != nil {
-		return err
+	closed, err := s.give(f, a.uid, a.gid)
+	if err == nil {
+		err = s.relabel(f.real)
 	}
-	return s.giveOne(f, ".", a.uid, a.gid, 0o750)
+	if err == nil { // its owner last: until then the error below is true
+		err = chmodIn(f, ".", 0o750)
+	}
+	if err == nil {
+		err = s.chownIn(f, ".", a.uid, a.gid)
+	}
+	if err != nil && closed {
+		return &problem{err.Error() + ". Until this is put right, HOPS can't use the folder " + named(f.name) + ": only root can", err}
+	}
+	return err
 }
 
 func (s *linuxSys) Private(dir string) error {
-	f, err := s.give(dir, 0, 0)
+	f, err := openFolder(dir)
 	if err != nil {
 		return err
 	}
-	f.close()
-	return nil
+	defer f.close()
+	_, err = s.give(f, 0, 0) // closed to HOPS is what it is meant to be
+	return err
 }
 
 // give closes a folder to all but root, and gives everything in it to an account, which can then change it: a file or folder
 // that its owner couldn't change was only open to root. The disk's own lost+found stays root's. A program that has the
 // folder open could still swap something in it for a link, so all of it goes by the open folder, which no link leads out of.
-func (s *linuxSys) give(dir string, uid, gid int) (*folder, error) {
-	f, err := openFolder(dir)
-	if err != nil {
-		return nil, err
+// closed: the folder itself is root's now, also after an error.
+func (s *linuxSys) give(f *folder, uid, gid int) (closed bool, err error) {
+	if err := s.chownIn(f, ".", 0, 0); err != nil {
+		return false, err
 	}
-	if err = s.giveOne(f, ".", 0, 0, 0o700); err == nil {
-		err = s.giveAll(f, ".", uid, gid)
+	if err := chmodIn(f, ".", 0o700); err != nil {
+		return true, err
 	}
-	if err != nil {
-		f.close()
-		return nil, err
-	}
-	return f, nil
+	return true, s.giveAll(f, ".", uid, gid)
 }
 
 // giveAll gives what is in the folder in.
@@ -945,14 +952,17 @@ func (s *linuxSys) giveAll(f *folder, in string, uid, gid int) error {
 		case rel == lostFound && info.IsDir():
 			continue
 		case info.Mode()&fs.ModeSymlink != 0: // which has no permissions of its own
-			if err := s.chown(f.root, rel, uid, gid); err != nil {
-				return couldnt("set the owner of", f.path(rel), err)
+			if err := s.chownIn(f, rel, uid, gid); err != nil {
+				return err
 			}
 			continue
 		case info.IsDir():
 			mode |= 0o700
 		}
-		if err := s.giveOne(f, rel, uid, gid, mode); err != nil {
+		if err := s.chownIn(f, rel, uid, gid); err != nil {
+			return err
+		}
+		if err := chmodIn(f, rel, mode); err != nil {
 			return err
 		}
 		if info.IsDir() {
@@ -964,10 +974,14 @@ func (s *linuxSys) giveAll(f *folder, in string, uid, gid int) error {
 	return nil
 }
 
-func (s *linuxSys) giveOne(f *folder, rel string, uid, gid int, mode fs.FileMode) error {
+func (s *linuxSys) chownIn(f *folder, rel string, uid, gid int) error {
 	if err := s.chown(f.root, rel, uid, gid); err != nil {
 		return couldnt("set the owner of", f.path(rel), err)
 	}
+	return nil
+}
+
+func chmodIn(f *folder, rel string, mode fs.FileMode) error {
 	if err := f.root.Chmod(rel, mode); err != nil {
 		return couldnt("set the permissions of", f.path(rel), err)
 	}
@@ -1010,25 +1024,46 @@ func (s *linuxSys) Listens(service string, port int) (bool, error) {
 	if _, err := strconv.Atoi(said["MainPID"]); err != nil {
 		return false, &problem{"couldn't " + what + ": systemd's answer was " + named(said["MainPID"]), err}
 	}
-	return slices.ContainsFunc(s.holders(sockets), func(pid string) bool {
-		return pid == said["MainPID"] || said["ControlGroup"] != "" && s.inGroup(pid, said["ControlGroup"])
-	}), nil
+	var unseen error
+	for _, socket := range sockets {
+		holders := s.holders([]string{socket})
+		if len(holders) == 0 {
+			unseen = &problem{"the program that has it couldn't be seen", fs.ErrNotExist}
+		}
+		for _, pid := range holders {
+			ours := pid == said["MainPID"]
+			if !ours && said["ControlGroup"] != "" {
+				var err error
+				if ours, err = s.inGroup(pid, said["ControlGroup"]); err != nil {
+					unseen = err
+				}
+			}
+			if ours {
+				return true, nil
+			}
+		}
+	}
+	if unseen != nil {
+		return false, &problem{"couldn't " + what + ": " + unseen.Error(), unseen}
+	}
+	return false, nil
 }
 
-// inGroup: a program runs in a control group of systemd's, or in one beneath it. Not one that can't be looked at.
-func (s *linuxSys) inGroup(pid, group string) bool {
-	b, err := os.ReadFile(filepath.Join(s.proc, pid, "cgroup")) // #nosec G304 -- a /proc entry
+// inGroup: a program runs in a control group of systemd's, or in one beneath it.
+func (s *linuxSys) inGroup(pid, group string) (bool, error) {
+	file := filepath.Join(s.proc, pid, "cgroup")
+	b, err := os.ReadFile(file) // #nosec G304 -- a /proc entry
 	if err != nil {
-		return false
+		return false, couldnt("read", file, err)
 	}
 	for line := range strings.Lines(string(b)) {
 		// "0::/system.slice/hops.service", or on an older Linux "1:name=systemd:/system.slice/hops.service".
 		f := strings.SplitN(strings.TrimSpace(line), ":", 3)
 		if len(f) == 3 && (f[1] == "" || f[1] == "name=systemd") && (f[2] == group || strings.HasPrefix(f[2], group+"/")) {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // sockets is those that listen on a port, by their names in /proc.

@@ -34,7 +34,8 @@ type Sys interface {
 	// error, and an account that looks like a person's is never removed.
 	RemoveAccount(made Made) error
 	// Own gives a data folder, and everything in it, to the account hops, closed to other accounts: a copy, never the
-	// folder of a HOPS that is moved. After an error only root can use the folder, and the same call can be made again.
+	// folder of a HOPS that is moved. After an error only root may be able to use the folder,
+	// which the error then says, and the same call can be made again.
 	Own(dir string) error
 	// Private gives a kept folder, and everything in it, to root, and closes it to every other account.
 	Private(dir string) error
@@ -73,8 +74,8 @@ type Sys interface {
 
 	// PortHolder is the program that listens on a port, in words, or "" when it is free.
 	PortHolder(port int) (string, error)
-	// Listens: the program that listens on a port is one of the service's own. No when nothing listens there, or when it
-	// couldn't be told whose it is.
+	// Listens: the program that listens on a port is one of the service's own. No when nothing on this computer listens
+	// there. When it can't be told whose it is, that is an error.
 	Listens(service string, port int) (bool, error)
 	// Health asks the HOPS that was told to listen on host ("" is everywhere) how it is. An answer that isn't HOPS's has
 	// no Status; no answer is an error.
