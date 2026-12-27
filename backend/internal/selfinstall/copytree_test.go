@@ -790,7 +790,11 @@ func swapFailsAt(t *testing.T, way string, stays bool, fail int) (last bool) {
 		}
 		for _, f := range left.Folders {
 			names(t, err, `"`+f+`"`)
+			if _, serr := os.Lstat(f); serr != nil {
+				t.Errorf("step %d: %v, but %v", fail, err, serr)
+			}
 		}
+		s.wholeOrNotThere(t, fmt.Sprint("step ", fail))
 	default:
 		if !errors.Is(err, syscall.ENOSPC) {
 			t.Errorf("step %d: %v, want the cause kept", fail, err)
@@ -818,7 +822,7 @@ func swapFailsAt(t *testing.T, way string, stays bool, fail int) (last bool) {
 			t.Errorf("step %d: the old data is whole in %q: %v", fail, whole, err)
 		}
 		if !stays {
-			absent(t, s.aside, s.aside+".new")
+			absent(t, s.aside, s.aside+".new", s.aside+".unneeded")
 		}
 	}
 	return last
@@ -1165,10 +1169,14 @@ func TestSwap_NewFolderCantBeRenamed(t *testing.T) {
 		}
 		return was(from, to)
 	}
-	must(t, Swap(s.newDir, s.dst, s.aside))
+	// Nor can it get another name to be removed under, so it stays, whole.
+	err := Swap(s.newDir, s.dst, s.aside)
+	if left := (*Leftover)(nil); !errors.As(err, &left) || !slices.Equal(left.Folders, []string{s.newDir}) {
+		t.Errorf("%v, want a *Leftover with %s", err, s.newDir)
+	}
 	sameTree(t, "what was put in place", s.at(t, s.dst), s.new, false)
 	sameTree(t, "what was set aside", s.at(t, s.aside), s.old, false)
-	absent(t, s.newDir)
+	sameTree(t, "the new folder", s.at(t, s.newDir), s.new, true)
 }
 
 // The disk didn't say that it has the swap: nothing is removed, and the words don't say that removing failed.
@@ -1207,4 +1215,149 @@ func TestTree_Room(t *testing.T) {
 	if want := int64(4096 * (0 + 1 + 1 + 2 + 6)); got.Room != want {
 		t.Errorf("Room = %d, want %d", got.Room, want)
 	}
+}
+
+// wholeOrNotThere: newDir and aside each hold everything, or aren't there under that name.
+func (s *swapping) wholeOrNotThere(t *testing.T, when string) {
+	t.Helper()
+	for dir, want := range map[string]map[string]string{s.newDir: s.new, s.aside: s.old} {
+		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if d := difference(s.at(t, dir), want, false); d != "" {
+			t.Errorf("%s: %s is there and isn't whole: %s", when, dir, d)
+		}
+	}
+}
+
+// A power cut while a folder that isn't needed any more is being removed: what is left of it can't be taken for a data
+// folder, and the next Settle clears it. The swap is done (newDir is removed), or fails at its last step (aside is).
+func TestSwap_PowerCutWhileRemoving(t *testing.T) {
+	for _, way := range ways {
+		for _, fails := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, fails %v", way, fails), func(t *testing.T) {
+				quick(t)
+				real := do
+				cleared := 0
+				for at := 1; ; at++ {
+					do = real
+					s := newSwapping(t, way)
+					usual := do.Rename
+					do.Rename = func(from, to string) error {
+						if fails && filepath.Base(to) == workDone {
+							return syscall.EIO
+						}
+						return usual(from, to)
+					}
+					if cutAt(at, func() { _ = Swap(s.newDir, s.dst, s.aside) }) {
+						break
+					}
+					s.wholeOrNotThere(t, fmt.Sprint("cut at step ", at))
+					unneeded := func() []string {
+						all, err := filepath.Glob(filepath.Join(filepath.Dir(s.dst), "*.unneeded"))
+						must(t, err)
+						return all
+					}
+					cleared += len(unneeded())
+					must(t, Settle(s.dst))
+					absent(t, unneeded()...)
+				}
+				if way != renamed && cleared == 0 {
+					t.Error("no cut fell while a folder was being removed")
+				}
+			})
+		}
+	}
+}
+
+// Swap and CopyTree clear one too, when dst isn't even there.
+func TestUnneeded_ClearedByTheNext(t *testing.T) {
+	s := newSwapping(t, renamed)
+	other := filepath.Join(filepath.Dir(s.dst), "somewhere")
+	dataFolder(t, other, "x")
+	must(t, os.RemoveAll(s.dst))
+	left := []string{s.newDir + ".unneeded", s.aside + ".unneeded", other + ".unneeded"}
+	for _, l := range left[:2] {
+		put(t, l, "hops.db", "part of it", 0o600, longAgo)
+	}
+	_, err := CopyTree(t.Context(), other, s.dst)
+	must(t, err)
+	absent(t, left...)
+	for _, l := range left {
+		put(t, l, "hops.db", "part of it", 0o600, longAgo)
+	}
+	must(t, Swap(other, s.dst, s.aside))
+	absent(t, left...)
+	// Someone else's folder is never touched.
+	mine := filepath.Join(filepath.Dir(s.dst), "hopscotch.unneeded")
+	put(t, mine, "x", "x", 0o600, longAgo)
+	must(t, Settle(s.dst))
+	if _, err := os.Stat(mine); err != nil {
+		t.Error(err)
+	}
+}
+
+// Before what was in dst is removed for good, the disk has to have the name that says the new data is all in place: it
+// might otherwise bring back the name before that, and undoing that needs all of the old data.
+func TestSettle_DoneIsWrittenFirst(t *testing.T) {
+	seams(t)
+	dst := filepath.Join(tempDir(t), "hops")
+	dataFolder(t, dst, "new")
+	work := filepath.Join(dst, workDone)
+	dataFolder(t, filepath.Join(work, "old"), "old")
+	var calls []string
+	refuse := error(syscall.EIO)
+	syncs, removes := do.SyncDir, do.RemoveAll
+	do.SyncDir = func(p string) error {
+		calls = append(calls, "sync "+p)
+		if refuse != nil {
+			return refuse
+		}
+		return syncs(p)
+	}
+	do.RemoveAll = func(p string) error { calls = append(calls, "remove "+p); return removes(p) }
+	if err := Settle(dst); !errors.Is(err, syscall.EIO) {
+		t.Errorf("the disk refused: %v, want EIO", err)
+	}
+	if want := []string{"sync " + dst}; !slices.Equal(calls, want) {
+		t.Errorf("the disk refused: %q, want %q", calls, want)
+	}
+	calls, refuse = nil, nil
+	must(t, Settle(dst))
+	if want := []string{"sync " + dst, "remove " + work, "sync " + dst}; !slices.Equal(calls, want) {
+		t.Errorf("%q, want %q", calls, want)
+	}
+}
+
+// Everything is back in dst, and only the work folder couldn't be removed: nothing in it is needed.
+func TestSettle_OnlyRemovingFails(t *testing.T) {
+	quick(t)
+	s := unfinishedSwap(t)
+	do.RemoveAll = func(p string) error { return &fs.PathError{Op: "unlinkat", Path: p, Err: syscall.EIO} }
+	err := Settle(s.dst)
+	names(t, err, `Nothing is lost: all of the data is in "`+s.dst+`"`)
+	if strings.Contains(err.Error(), "some of it") || strings.Contains(err.Error(), "don't delete") {
+		t.Errorf("the old data is all back, but: %v", err)
+	}
+}
+
+// The disk has the other name before anything in the folder goes; when it doesn't say so, nothing goes.
+func TestDiscard_RenamedOnTheDiskFirst(t *testing.T) {
+	seams(t)
+	dir := filepath.Join(tempDir(t), "hops.new")
+	dataFolder(t, dir, "a")
+	whole := snapshot(t, dir)
+	syncs := do.SyncDir
+	do.SyncDir = func(string) error { return syscall.EIO }
+	still, err := discard(dir)
+	if still != dir+unneeded || !errors.Is(err, syscall.EIO) {
+		t.Errorf("the disk refused: %q, %v", still, err)
+	}
+	sameTree(t, "the folder", snapshot(t, dir+unneeded), whole, true)
+	absent(t, dir)
+	must(t, os.Rename(dir+unneeded, dir))
+	do.SyncDir = syncs
+	_, err = discard(dir)
+	must(t, err)
+	absent(t, dir, dir+unneeded)
 }
