@@ -285,7 +285,7 @@ func (c *Command) startLog(facts Facts, p Plan) error {
 		begins += "(" + n + ")\n"
 	}
 	if err = lockFile(log); err == nil {
-		_, err = log.WriteString(begins + "\n")
+		_, err = log.WriteString(begins)
 	}
 	if err != nil {
 		_ = log.Close() // it has nothing in it

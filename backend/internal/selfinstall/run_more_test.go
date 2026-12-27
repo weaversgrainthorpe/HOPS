@@ -19,6 +19,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 )
 
 func kindOf(t *testing.T, name string) kind {
@@ -379,6 +380,22 @@ func TestRun_AnotherPort(t *testing.T) {
 	r.run(false)
 	if !slices.ContainsFunc(r.said, func(s string) bool { return strings.Contains(s, "This computer is a container (lxc)") }) {
 		t.Errorf("nothing about the container: %q", r.said)
+	}
+}
+
+// Neither the settings nor .last-port say which port HOPS is set to, and another program has the usual one: that is no reason to stop.
+func TestRun_PortNotKnown(t *testing.T) {
+	r := newTrial(t, kindOf(t, "upgrade"))
+	file := filepath.Join(r.layout.Data(), safemode.LastPortFile)
+	must(t, os.WriteFile(file, []byte("?"), 0o600))
+	r.with.Ports, r.ports[8080] = nil, `"nginx" (process 99)`
+	r.run(false)
+	r.fails("port")
+	if wrong := r.finished(); wrong != "" || !r.out.OK {
+		t.Errorf("%s\n%s", wrong, r.out.Text)
+	}
+	if !slices.Contains(r.said, "Couldn't find out which port HOPS is set to, so this looks for it on port 8080, the usual one.") {
+		t.Errorf("it isn't said: %q", r.said)
 	}
 }
 

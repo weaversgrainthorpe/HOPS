@@ -383,9 +383,12 @@ func sameFile(a, b string) (bool, error) {
 	}
 }
 
-// savedPort is the port in the settings of the HOPS with its data in dir. They are read from a private copy, as reading a
+// savedPort is readPort; a test has data that isn't a real database.
+var savedPort = readPort
+
+// readPort is the port in the settings of the HOPS with its data in dir. They are read from a private copy, as reading a
 // database can make files beside it. now: the data is in the form that this version has.
-func savedPort(dir string) (port int, now bool, err error) {
+func readPort(dir string) (port int, now bool, err error) {
 	read := func() error {
 		return safemode.WithPrivateCopy(filepath.Join(dir, database), func(db *sql.DB) error {
 			form, err := store.FindForm(context.Background(), db)

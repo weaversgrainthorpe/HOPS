@@ -584,7 +584,7 @@ func TestScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		if !want[f.Name()] && !strings.HasPrefix(f.Name(), "run-") && !strings.HasPrefix(f.Name(), "session-") { // those have tests of their own
+		if !want[f.Name()] && !strings.HasPrefix(f.Name(), "run-") && !strings.HasPrefix(f.Name(), "command-") { // those have tests of their own
 			t.Errorf("%s is no decision's screen", f.Name())
 		}
 	}

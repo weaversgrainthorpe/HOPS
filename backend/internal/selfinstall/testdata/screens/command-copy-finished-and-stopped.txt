@@ -1,0 +1,30 @@
+An earlier run of this command was cut off while it was putting data in /var/lib/hops, so
+what is there now isn't complete.
+
+This first makes it complete: it finishes that step, or undoes it. HOPS is off meanwhile.
+Then it looks again at what is on this computer, and says what it will do about it.
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. All that is shown here is also
+written in /var/log/hops-install.log
+
+Making the data in /var/lib/hops complete.
+
+What was in /var/lib/hops is complete again: an earlier run of this command had been cut
+off while it was putting data in it. Nothing is lost.
+
+Found HOPS 3.1.0 in /opt/hops
+  It runs as the service hops, and its data is in /var/lib/hops
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to /var/lib/hops.previous (1 MB)
+  3. Put HOPS 3.2.0 in /opt/hops
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] 
+
+Stopped. Nothing more was changed.

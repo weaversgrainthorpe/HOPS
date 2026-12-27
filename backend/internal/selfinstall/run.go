@@ -573,11 +573,17 @@ func (w *work) startOld() error {
 	return err
 }
 
-// portFree stops when another program has the port that the new HOPS will listen on.
+// portFree stops when another program has the port that the new HOPS will listen on. When that isn't known, it isn't checked: the
+// usual one may well be another program's.
 func (w *work) portFree(context.Context) error {
-	port, err := w.port()
-	if err != nil {
-		return err
+	port := 0
+	if len(w.with.Ports) > 0 {
+		port = w.with.Ports[0]
+	} else if last, err := lastPort(cmp.Or(w.old.DataDir, w.data)); err != nil {
+		w.tell(words("Couldn't find out which port HOPS is set to, so this looks for it on port %d, the usual one.", last))
+		return nil
+	} else {
+		port = last
 	}
 	holder, err := w.sys.PortHolder(port)
 	if err != nil {
@@ -587,14 +593,6 @@ func (w *work) portFree(context.Context) error {
 		return &portTaken{port, holder}
 	}
 	return nil
-}
-
-// port is the one HOPS is set to, as far as that is known.
-func (w *work) port() (int, error) {
-	if len(w.with.Ports) > 0 && w.with.Ports[0] > 0 {
-		return w.with.Ports[0], nil
-	}
-	return lastPort(cmp.Or(w.old.DataDir, w.data))
 }
 
 type portTaken struct {

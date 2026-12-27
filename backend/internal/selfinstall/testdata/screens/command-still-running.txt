@@ -1,0 +1,8 @@
+This command is still running from before: it goes on when its window is closed or the
+connection is lost. So this time, nothing was changed.
+
+To see how far it is, type this. Ctrl+C then only ends the watching:
+  sudo tail -f /var/log/hops-install.log
+
+Its last lines say how it ended. If HOPS isn't installed then, type this to try again:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
