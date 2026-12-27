@@ -2325,6 +2325,8 @@ beside `/var/lib/hops`, such as `/var/lib/hops.set-aside-2026-12-27_15-36-26Z` o
 ls -d /var/lib/hops[.-]*
 ```
 
+If it answers *No such file or directory*, there are none, and you are done.
+
 Delete each one you don't want. **Change `<folder>`** to one that it showed, such as
 `/var/lib/hops-3.2.0`:
 
