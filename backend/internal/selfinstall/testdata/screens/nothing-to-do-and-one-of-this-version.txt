@@ -1,3 +1,3 @@
-HOPS 3.2.0 is already installed and running. Nothing to do.
+HOPS 3.2.0 is already installed and running, so nothing was changed.
 
 Also found, and left alone: HOPS 3.2.0 in /home/sam/hops.

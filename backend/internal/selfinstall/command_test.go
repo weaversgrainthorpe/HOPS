@@ -118,7 +118,7 @@ func TestCommand_Moves(t *testing.T) {
 	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("%v, %v", info.Mode(), err)
 	}
-	w.ends("nothing to do", exitOK, false, "Nothing to do.") // the same line again
+	w.ends("nothing to do", exitOK, false, "so nothing was changed.") // the same line again
 	if w.log(file) != log {
 		t.Error("the log of a run that did nothing took the place of the one before")
 	}

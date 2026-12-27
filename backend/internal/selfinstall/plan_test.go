@@ -270,7 +270,7 @@ func decisions() []decision {
 		{name: "nothing-to-do-not-at-start", facts: change(facts(with(installed(), func(in *hopsfind.Install) { in.Enabled = false })), broken, func(f *Facts) { f.Healthy = true }),
 			want: Nothing, says: []string{"sudo systemctl enable hops"}},
 		{name: "nothing-to-do-and-another", facts: change(facts(installed(), byHand()), broken, func(f *Facts) { f.Healthy = true }), want: Nothing, says: []string{
-			"left alone: HOPS 3.1.0 in /home/sam/hops.", "in place of those in this HOPS", theLine + " -s -- --from /home/sam/hops/data"}},
+			"left alone: HOPS 3.1.0 in /home/sam/hops.", "in place of the dashboards in this HOPS", theLine + " -s -- --from /home/sam/hops/data"}},
 		{name: "nothing-to-do-and-one-of-this-version", facts: change(facts(installed(), byHand()), broken, version("/home/sam/hops/data", "3.2.0"), func(f *Facts) { f.Healthy = true }),
 			want: Nothing, says: []string{"left alone: HOPS 3.2.0 in /home/sam/hops."}, saysNo: []string{"--from"}},
 		{name: "in-the-way-is-this-version", facts: change(facts(installed(), with(byHand(), func(in *hopsfind.Install) { in.How = append(in.How, hopsfind.FromFolder) })),

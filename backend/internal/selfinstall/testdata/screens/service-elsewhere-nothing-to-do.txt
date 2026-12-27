@@ -1,6 +1,7 @@
-HOPS 3.2.0 is already installed and running. Nothing to do.
+HOPS 3.2.0 is already installed and running, so nothing was changed.
 
-If you had another HOPS before, and want its dashboards here, in place of those in this
-HOPS, type this with its data folder in place of <data_folder>. That is the folder with
-the file hops.db in it. Keep the quotes. It says what has to be done first:
+Are the dashboards of an older version of HOPS missing here? To bring them in, in place of
+the dashboards in this HOPS, type this with that version's data folder in place of
+<data_folder>. That is the folder with the file hops.db in it. Keep the quotes. The
+command then says what has to be done first:
   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from "<data_folder>"

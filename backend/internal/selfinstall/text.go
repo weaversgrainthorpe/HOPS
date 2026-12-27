@@ -330,7 +330,7 @@ func (d *decider) found(in *hopsfind.Install) string {
 
 func (d *decider) nothing(in *hopsfind.Install) string {
 	var p page
-	p.say("HOPS %s is already installed and running. Nothing to do.", d.Self)
+	p.say("HOPS %s is already installed and running, so nothing was changed.", d.Self)
 	if !in.Enabled {
 		p.gap()
 		p.say("It doesn't start with this computer. If you want it to, type:")
@@ -341,8 +341,8 @@ func (d *decider) nothing(in *hopsfind.Install) string {
 		l := d.again()
 		l.from = aFolder
 		p.gap()
-		p.say("If you had another HOPS before, and want its dashboards here, in place of those in this HOPS, type this with its data folder in place of %s. That is the folder "+
-			"with the file hops.db in it. Keep the quotes. It says what has to be done first:", prose(aFolder))
+		p.say("Are the dashboards of an older version of HOPS missing here? To bring them in, in place of the dashboards in this HOPS, type this with that version's data folder "+
+			"in place of %s. That is the folder with the file hops.db in it. Keep the quotes. The command then says what has to be done first:", prose(aFolder))
 		p.run(l.String())
 	}
 	return p.done()
@@ -625,7 +625,7 @@ func (d *decider) alsoFound(p *page, in *hopsfind.Install, a Action) {
 		default:
 			p.say("Also found, and left alone: %s in %s.", d.called(other), folderOf(other))
 			if version := d.Versions[other.DataDir]; a == Nothing && other.DataDir != "" && other.Program != in.Program && version != d.Self && !d.newerThanThis(version) {
-				p.say("To have that one's dashboards here, in place of those in this HOPS, type this. It says what has to be done first:")
+				p.say("To bring that one's dashboards in, in place of the dashboards in this HOPS, type this. The command then says what has to be done first:")
 				p.run(d.from(other.DataDir, other).String())
 				d.hostKept(p, other)
 			}
