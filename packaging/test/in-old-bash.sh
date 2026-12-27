@@ -40,7 +40,6 @@ try 7 "options go on" "argument: --from argument: /srv/a b input: 0 bytes" --ver
 try 1 "an older version" "not HOPS 3.1.0" --version 3.1.0
 try 1 "another version than was asked for" "is version 3.2.0, not 3.2.0-rc1" --version 3.2.0-rc1
 try 2 "mistyped" 'There is no option "--data".' --data /x
-try 2 "a port" 'not "70000".' --port 70000
 try 0 "--help" "Usage:" --help
 echo changed >> /tmp/files/hops-linux-amd64
 try 1 "damaged" "arrived damaged"

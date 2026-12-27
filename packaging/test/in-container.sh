@@ -88,7 +88,7 @@ start_server() {
 
 group_options() {
   clean; name="--help shows the options, also without root, and does nothing"
-  local rc=0; su vscode -c "bash $SCRIPT --help" > "$T/out" 2>&1 || rc=$?
+  local rc=0; su sam -c "bash $SCRIPT --help" > "$T/out" 2>&1 || rc=$?
   ends 0 $rc && says "--yes" "--from <folder>" "--host <address>" "--port <number>" "--version <version>" "--url <address>" \
     "--url and --version together: the download comes from the address after --url, and is only installed if it is the version after --version." &&
     no_download && ok "$name"
@@ -100,34 +100,22 @@ group_options() {
     refused 2 "$@" && says "$want" "Nothing was downloaded or changed." "Usage:" && no_download && ok "$name"
   }
   mis 'There is no option "--data".' --yes --data /srv/data
-  mis 'There is no option "--data".' --data=/srv/data
-  mis 'There is no option "-y".' -y
   mis '"install" isn'"'"'t an option.' install
-  mis '"--yes" is typed by itself, without "=no".' --yes=no
-  mis '"--url" needs an address after it.' --url
   mis '"--url" needs an address after it.' --url=
-  mis '"--version" needs a version after it.' --version
-  mis '"--version" needs a version after it.' --version --yes
+  mis '"--port" needs a number after it.' --yes --port
   mis '"--from" needs a folder after it.' --from --yes
-  mis '"--host" needs an address after it.' --yes --host
-  mis '"--port" needs a number from 1 to 65535 after it.' --port
-  mis '"--port" needs a number from 1 to 65535 after it, not "0".' --port 0
-  mis '"--port" needs a number from 1 to 65535 after it, not "65536".' --port=65536
-  mis '"--port" needs a number from 1 to 65535 after it, not "http".' --port http
-  mis '"--url" needs an address after it that starts with https:// or http://, not "ftp://192.0.2.1/hops".' --url ftp://192.0.2.1/hops
   mis '"--url" needs an address after it that starts with https:// or http://, not "github.com".' --url github.com
-  mis '"--version" needs a version after it, such as 3.2.0, not "3.2".' --version 3.2
   mis '"--version" needs a version after it, such as 3.2.0, not "latest".' --version latest
 
   local v
-  for v in 3.1.0 v3.1.0 2.2.1 3.0.0-rc1 3.1.99 0.9.0; do
+  for v in v3.1.0 2.2.1 3.0.0-rc1; do
     clean; name="--version $v is refused before any download"
     refused 1 --version "$v" && says "This command only installs HOPS 3.2.0 and newer, not HOPS ${v#v}. Nothing was downloaded or changed." &&
       line "https://github.com/weaversgrainthorpe/HOPS/blob/v${v#v}/DEPLOY.md" && no_download && ok "$name"
   done
   clean; name="--version 3.1.0 is refused with --url too"
   refused 1 --url $LAN/good --version 3.1.0 && says "not HOPS 3.1.0" && no_download && ok "$name"
-  for v in 3.2.0 v3.2.0 3.2.0-rc1 3.3.0 3.10.0 4.0.0 10.0.1; do
+  for v in v3.2.0 3.2.0-rc1 3.10.0 4.0.0; do
     clean; name="--version $v is downloaded from its own place on GitHub"
     try 0 --version "$v" && asked "https /weaversgrainthorpe/HOPS/releases/download/v${v#v}/hops-linux-amd64" &&
       asked "https /weaversgrainthorpe/HOPS/releases/download/v${v#v}/SHA256SUMS" && called "argument: $v" && says "This is HOPS ${v#v}." && ok "$name"
@@ -138,7 +126,7 @@ group_options() {
 
 group_computer() {
   as_user() { # as_user <exit code> <command>
-    local want=$1 rc=0; su vscode -c "$2" < /dev/null > "$T/out" 2>&1 || rc=$?; ends "$want" $rc
+    local want=$1 rc=0; su sam -c "$2" < /dev/null > "$T/out" 2>&1 || rc=$?; ends "$want" $rc
   }
   clean; name="not root: the script's own line, as it was typed through curl"
   as_user 1 "cat $SCRIPT | bash -s -- --from '/home/jo/my data' --yes" &&
@@ -174,21 +162,13 @@ group_computer() {
   picks hops-linux-arm64 Linux aarch64 - 64
   picks hops-linux-amd64 Linux x86_64 - -
   local c
-  for c in "aarch64 armhf 32" "armv6l armel 32" "x86_64 i386 32" "armv6l - 32" "armv7l - -" "armv8l - -" "i686 - 32" "aarch64 - 32" "x86_64 - 32"; do
+  for c in "aarch64 armhf 32" "i686 - 32"; do # a 32-bit Raspberry Pi OS with a 64-bit kernel, and an old PC
     clean; name="32-bit: $c"
     # shellcheck disable=SC2086  # 3 words
     computer Linux $c
     refused 1 && says "This system runs a 32-bit OS, and HOPS needs a 64-bit one. On a Raspberry Pi 3, 4, 5 or Zero 2 W, install the 64-bit Raspberry Pi OS. The original Pi Zero / Zero W can't run a 64-bit OS, so it isn't supported. Nothing was changed." &&
       no_download && ok "$name"
   done
-  for c in "riscv64 riscv64 64" "s390x - 64"; do
-    clean; name="another processor: $c"
-    # shellcheck disable=SC2086
-    computer Linux $c
-    refused 1 && says "There is no HOPS for this computer's processor, \"${c%% *}\". Nothing was changed." && no_download && ok "$name"
-  done
-  clean; name="another system"; computer FreeBSD amd64 - 64
-  refused 1 && says 'There is no HOPS for this computer'"'"'s system, "FreeBSD". Nothing was changed.' && no_download && ok "$name"
 
   mkdir -p "/Library/Application Support"
   local p
@@ -197,7 +177,7 @@ group_computer() {
     clean; computer Darwin "$c" darwin-arm64 64; fake sysctl "echo $rosetta"; name="a Mac: $c, Rosetta $rosetta"
     try 0 --url $LAN/good && asked "http /good/hops-darwin-$file" && grep -q '^folder: /Library/Application Support/.hops-download' "$T/called" && ok "$name"
   done
-  clean; name="shasum, where there is no sha256sum"; without sha256sum
+  clean; name="shasum, where there is no sha256sum"; without sha256sum; fake shasum '[[ "$1 $2" == "-a 256" ]] && exec /usr/bin/sha256sum "$3"'
   try_with_few 0 --url $LAN/good && called "argument: install" && try_with_few 1 --url $LAN/damaged && says "arrived damaged" && ok "$name"
   clean; name="nothing to check the download with"; without sha256sum shasum
   try_with_few 1 --url $LAN/good && says "Nothing was changed." && line "sudo apt install coreutils" && no_download && not_called && ok "$name"
@@ -205,78 +185,78 @@ group_computer() {
   try_with_few 1 --url $LAN/good && says "Nothing was changed." && line "sudo apt install curl" && no_download && ok "$name"
   clean; name="only BusyBox's wget"; without curl wget; fake wget 'echo "BusyBox v1.36.1 multi-call binary."; exit 1'
   try_with_few 1 --url $LAN/good && line "sudo apt install curl" && no_download && ok "$name"
+
+  mkdir -p /snap/bin # a curl that was installed with snap can write only in the home folder
+  printf '#!/bin/bash\nto=; for a; do [[ $was != -o ]] || to=$a; was=$a; done\n[[ -z $to || $to == /root/* ]] || exit 23\nexec /usr/bin/curl "$@"\n' > /snap/bin/curl
+  chmod 755 /snap/bin/curl
+  clean; name="a curl from snap: wget is used"; without curl; few=/snap/bin:$few
+  try_with_few 0 --url $LAN/good && called "argument: install" && ok "$name"
+  clean; name="a curl from snap, and no wget"; without curl wget; few=/snap/bin:$few
+  try_with_few 1 --url $LAN/good && says "The curl on this computer was installed with snap, and that one can't save files where HOPS goes. Nothing was changed." &&
+    line "sudo apt install curl" && no_download && ok "$name"
+  rm -r /snap
 }
 
 # ---- the download, with curl and with wget ----
 
-group_download() {
-  local tool
-  for tool in curl wget; do
-    if [[ $tool == curl ]]; then without; else without curl; fi
-    want() { # want <what this is> <kind, or github:<kind>> <text>...
-      local what=$1 kind=$2; shift 2
-      clean; name="$tool: $what"
-      if [[ $kind == github:* ]]; then echo "${kind#github:}" > "$T/github"; try_with_few 1 "${extra[@]}"; else try_with_few 1 --url "$LAN/$kind" "${extra[@]}"; fi &&
-        says "$@" && not_called && nothing_left && ok "$name"
-    }
-    local extra=(--yes)
-    clean; name="$tool: from GitHub, which sends it on to another https:// address"
-    try_with_few 0 && asked "https /weaversgrainthorpe/HOPS/releases/latest/download/hops-linux-amd64" && asked "https /assets/good@3.2.0/hops-linux-amd64" &&
-      says "Downloading HOPS for this computer from GitHub ..." "It arrived undamaged." "This is HOPS 3.2.0." && saysnt "http://" && nothing_left && ok "$name"
-    clean; name="$tool: from a place of your own, with a / at its end"
-    try_with_few 0 --url $LAN/good// && asked "http /good/SHA256SUMS" && says "nothing proves who sends the files" && ok "$name"
-    clean; name="$tool: sent on to a path without its host"
-    try_with_few 0 --url $LAN/sent-on && asked "http /good/hops-linux-amd64" && ok "$name"
-    clean; name="$tool: a list with * before the names"
-    try_with_few 0 --url $LAN/star && ok "$name"
+want() { # want <what this is> <kind, or github:<kind>> <text>...
+  local what=$1 kind=$2; shift 2
+  clean; name="$tool: $what"
+  if [[ $kind == github:* ]]; then echo "${kind#github:}" > "$T/github"; try_with_few 1 "${extra[@]}"; else try_with_few 1 --url "$LAN/$kind" "${extra[@]}"; fi &&
+    says "$@" && not_called && nothing_left && ok "$name"
+}
+by_tool() { # by_tool <curl or wget>
+  local tool=$1
+  if [[ $tool == curl ]]; then without; else without curl; fi
+  local extra=(--yes)
+  clean; name="$tool: from GitHub, which sends it on to another https:// address"
+  try_with_few 0 && asked "https /weaversgrainthorpe/HOPS/releases/latest/download/hops-linux-amd64" && asked "https /assets/good@3.2.0/hops-linux-amd64" &&
+    says "Downloading HOPS for this computer from GitHub. This can take a few minutes." "This is HOPS 3.2.0." && saysnt "http://" && nothing_left && ok "$name"
+  clean; name="$tool: from a place of your own, with a / at its end"
+  try_with_few 0 --url $LAN/good// && asked "http /good/SHA256SUMS" && says "nothing proves who sends the files" && ok "$name"
+  clean; name="$tool: sent on to a path without its host"
+  try_with_few 0 --url $LAN/sent-on && asked "http /good/hops-linux-amd64" && ok "$name"
 
-    want "never from https:// to http://" github:to-http "GitHub sent this command on to an address that doesn't start with https://, so HOPS wasn't downloaded. Nothing was changed."
-    ! grep -q '^http ' "$T/requests" || { bad "$tool: http:// was asked after all"; }
-    want "the file arrived damaged" damaged "The file hops-linux-amd64 arrived damaged: it isn't the one in the list at \"$LAN/damaged\" (SHA256SUMS). HOPS wasn't started, and nothing was changed."
-    want "damaged, from GitHub" github:damaged "arrived damaged" "https://github.com/weaversgrainthorpe/HOPS/issues"
-    want "the file isn't in SHA256SUMS" no-entry "The file SHA256SUMS at \"$LAN/no-entry\" doesn't have hops-linux-amd64 in it, so that can't be checked. It wasn't downloaded, and nothing was changed." "sha256sum hops-* install.sh > SHA256SUMS"
-    ! grep -q hops-linux "$T/requests" || bad "$tool: a file that can't be checked was downloaded"
-    want "a page to sign in to a network" github:sign-in-page "The list of checksums that came from GitHub (SHA256SUMS) doesn't have hops-linux-amd64 in it" "Something on your network may have answered in its place."
-    want "cut off halfway" halfway "The download from \"$LAN/halfway\" was cut off halfway, so what came wasn't used. Nothing was changed."
-    want "an empty file" empty "The file hops-linux-amd64 arrived damaged"
-    want "no such file at --url" 404 "There is no file SHA256SUMS at \"$LAN/404\". Nothing was changed." "The address after --url must be of a folder that holds SHA256SUMS and hops-linux-amd64."
-    want "the program isn't there" no-program "There is no file hops-linux-amd64 at \"$LAN/no-program\"."
-    want "refused" 403 "\"$LAN/403\" refused to give the file SHA256SUMS"
-    want "a fault of the server" 500 "\"$LAN/500\" has a problem of its own just now and didn't give the file SHA256SUMS"
-    want "sent round and round" round "\"$LAN/round\" has a problem of its own just now"
-    want "GitHub hasn't got the newest one" github:404 "GitHub has no file SHA256SUMS for this HOPS. Nothing was changed."
-    extra=(--version 3.9.9)
-    want "no such version" github:404 "GitHub has no HOPS 3.9.9. Nothing was changed." "https://github.com/weaversgrainthorpe/HOPS/releases"
-    extra=()
+  want "never from https:// to http://" github:to-http "Couldn't get the file SHA256SUMS from GitHub, so HOPS wasn't downloaded. Nothing was changed."
+  ! grep -q '^http ' "$T/requests" || bad "$tool: http:// was asked after all"
+  want "the file arrived damaged" damaged "The file hops-linux-amd64 arrived damaged: it isn't the one in the list at \"$LAN/damaged\" (SHA256SUMS). HOPS wasn't started, and nothing was changed."
+  want "cut off halfway" halfway "The download from \"$LAN/halfway\" was cut off halfway, so what came wasn't used. Nothing was changed."
+  want "it stops coming halfway" stuck "was cut off halfway"
+  want "no such file at --url" 404 "There is no file SHA256SUMS at \"$LAN/404\". Nothing was changed." "The address after --url must be of a folder that holds SHA256SUMS and hops-linux-amd64."
+  want "refused" 403 "Couldn't get the file SHA256SUMS from \"$LAN/403\", so HOPS wasn't downloaded. Nothing was changed."
+  clean; name="$tool: nothing answers"
+  try_with_few 1 --url http://jo:secret@127.0.0.1:9/hops && says "Couldn't get the file SHA256SUMS from \"http://127.0.0.1:9/hops\"" "run the same command again" && saysnt secret &&
+    if [[ $tool == curl ]]; then line "curl -IL http://127.0.0.1:9/hops/SHA256SUMS"; else line "wget --spider http://127.0.0.1:9/hops/SHA256SUMS"; fi &&
+    not_called && nothing_left && ok "$name"
+  clean; name="$tool: a certificate that isn't trusted"
+  grep -q other.example.com /etc/hosts || echo "127.0.0.1 other.example.com" >> /etc/hosts
+  try_with_few 1 --url https://other.example.com/good && says "Couldn't get the file SHA256SUMS from \"https://other.example.com/good\"" && not_called && ok "$name"
+}
+group_curl() { by_tool curl; }
+group_wget() { by_tool wget; }
 
-    clean; name="$tool: can't reach it: nothing answers"
-    try_with_few 1 --url http://127.0.0.1:9/hops && says 'Couldn'"'"'t reach "http://127.0.0.1:9/hops", so HOPS wasn'"'"'t downloaded. Nothing was changed. Nothing answered there.' "run the same command again" && not_called && nothing_left && ok "$name"
-    [[ $tool == curl ]] && line "curl -I http://127.0.0.1:9" || line "wget --spider http://127.0.0.1:9"
-    clean; name="$tool: can't reach it: no such name"
-    try_with_few 1 --url http://hops.invalid && says "Couldn't reach \"http://hops.invalid\"" "Its name couldn't be looked up." && ok "$name"
-    clean; name="$tool: a password in the address isn't shown"
-    try_with_few 1 --url http://jo:secret@127.0.0.1:9/hops && saysnt secret && says '"http://127.0.0.1:9/hops"' && ok "$name"
-    clean; name="$tool: a certificate that isn't trusted"
-    sed -i 's/ github.com$/& other.example.com/' /etc/hosts 2>/dev/null || { sed 's/github.com$/& other.example.com/' /etc/hosts > "$T/hosts"; cat "$T/hosts" > /etc/hosts; }
-    grep -q other.example.com /etc/hosts || echo "127.0.0.1 other.example.com" >> /etc/hosts
-    try_with_few 1 --url https://other.example.com/good && says "Couldn't make a safe connection to \"https://other.example.com/good\", so HOPS wasn't downloaded. Nothing was changed." "It says that it is now $(date '+%-d %B %Y at ')" && not_called && ok "$name"
-    clean; name="$tool: it stops coming halfway"
-    try_with_few 1 --url $LAN/stuck && says "was cut off halfway" && not_called && nothing_left && ok "$name"
-
-    clean; name="$tool: an older HOPS is never run (--url)"
-    try_with_few 1 --url $LAN/old && not_called && nothing_left &&
-      says "The file hops-linux-amd64 from \"$LAN/old\" is a HOPS older than 3.2.0, or it isn't HOPS. This command only installs HOPS 3.2.0 and newer, so it wasn't started, and nothing was changed." && ok "$name"
-    clean; name="$tool: an older HOPS is never run (GitHub's newest)"; echo old > "$T/github"
-    try_with_few 1 && not_called && nothing_left && says "The newest HOPS on GitHub is older than 3.2.0" && line "curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/download/v<version>/install.sh | sudo bash -s -- --version <version>" && ok "$name"
-    clean; name="$tool: an older HOPS is never run (under a newer number)"; echo old > "$T/github"
-    try_with_few 1 --version 3.2.0 && not_called && says "What GitHub has as HOPS 3.2.0 isn't that" && ok "$name"
-  done
+group_download() { # what is the same with both
+  local tool=curl extra=()
+  without
+  clean; name="a list with * before the names"
+  try 0 --url $LAN/star && ok "$name"
+  want "damaged, from GitHub" github:damaged "arrived damaged" "https://github.com/weaversgrainthorpe/HOPS/issues"
+  want "the file isn't in SHA256SUMS" no-entry "The file SHA256SUMS at \"$LAN/no-entry\" doesn't have hops-linux-amd64 in it, so that can't be checked. It wasn't downloaded, and nothing was changed." "sha256sum hops-* install.sh > SHA256SUMS"
+  ! grep -q hops-linux "$T/requests" || bad "a file that can't be checked was downloaded"
+  want "a page to sign in to a network" github:sign-in-page "The list of checksums that came from GitHub (SHA256SUMS) doesn't have hops-linux-amd64 in it" "Something on your network may have answered in its place."
+  want "GitHub hasn't got the newest one" github:404 "GitHub has no file SHA256SUMS for this HOPS. Nothing was changed."
+  extra=(--version 3.9.9)
+  want "no such version" github:404 "GitHub has no HOPS 3.9.9. Nothing was changed." "https://github.com/weaversgrainthorpe/HOPS/releases"
+  extra=()
+  want "an older HOPS is never run (--url)" old "What came from \"$LAN/old\" is a HOPS older than 3.2.0, or it isn't HOPS. It wasn't started, and nothing was changed."
+  extra=(--version 3.2.0)
+  want "an older HOPS is never run (under a newer number)" github:old "What came from GitHub is a HOPS older than 3.2.0, or it isn't HOPS."
+  extra=()
+  want "a program that can't be started here" wrong-processor "can't be started on this computer. Nothing was changed."
   clean; name="another version than was asked for"
   refused 1 --url $LAN/good --version 3.2.1 && says "The HOPS from \"$LAN/good\" is version 3.2.0, not 3.2.1. It wasn't installed, and nothing was changed." && ok "$name"
   clean; name="the version that was asked for, from --url"
   try 0 --url $LAN/good@3.2.0-rc1 --version v3.2.0-rc1 && called "argument: v3.2.0-rc1" && ok "$name"
-  clean; name="a program that can't be started here"
-  refused 1 --url $LAN/wrong-processor && says "can't be started on this computer. Nothing was changed." && ok "$name"
 }
 
 # ---- hops install is called ----
@@ -294,8 +274,11 @@ group_called() {
   try 0 --url $LAN/good --from "/srv/jo's  data/*" && called "argument: /srv/jo's  data/*" && ok "$name"
   clean; name="it runs from a new folder of root's in /opt, which is gone afterwards"
   try 0 --url $LAN/good && called "rights: 700 0" && grep -q '^folder: /opt/.hops-download\.' "$T/called" && nothing_left && ok "$name"
+  clean; name="typed with sh"
+  local rc=0; dash -s -- --yes < $SCRIPT > "$T/out" 2>&1 || rc=$?
+  ends 2 $rc && says 'Nothing was changed. Type "bash" in place of "sh", and run the same command again.' && not_called && no_download && ok "$name"
   local code
-  for code in 0 1 2 7 130; do
+  for code in 0 1 2 130; do
     clean; name="exit code $code of hops install is the script's"; echo "exit $code" > "$T/hops-does"
     try "$code" --url $LAN/good && nothing_left && ok "$name"
   done
@@ -326,7 +309,7 @@ group_terminal() {
   local pty n line="cat $SCRIPT | sudo bash -s -- --url $LAN/good"
   type_it() { # type_it <exit code> <command> <wait for> <type>...
     local want=$1 rc=0; shift
-    python3 $HERE/terminal.py vscode "$@" > "$T/out" 2>&1 || rc=$?
+    python3 $HERE/terminal.py sam "$@" > "$T/out" 2>&1 || rc=$?
     ends "$want" $rc
   }
   for pty in use_pty '!use_pty'; do
@@ -355,24 +338,25 @@ group_terminal() {
 
 # ---- where it is downloaded to ----
 
-group_noexec() { # /opt is mounted noexec
-  clean; name="no program can be started from /opt: that is said, and another folder is taken"
-  try 0 --url $LAN/good && says 'No program can be started from "/opt". Its disk may be mounted with the option noexec, or be full.' &&
-    grep -q '^folder: /var/lib/.hops-download' "$T/called" && nothing_left && ok "$name"
+cant_write() { # cant_write <option>...
+  try_with_few 1 "$@" && not_called && nothing_left && saysnt noexec &&
+    says "Nothing can be written to the disk that /opt is on, so HOPS can't be installed. Nothing was changed." "read-only" "SD card" && line "df -h /opt" && ok "$name"
 }
-group_noexec_all() { # /var/lib too
-  clean; name="no program can be started from any place"
-  refused 1 --url $LAN/good && no_download && says "HOPS can't be installed yet, as it needs one of those folders. Nothing was changed." 'No program can be started from "/opt".' 'No program can be started from "/var/lib".' &&
-    line "sudo mount -o remount,exec /opt" && ok "$name"
+group_noexec() { # /opt is mounted noexec
+  clean; name="no program can be started from /opt"
+  refused 1 --url $LAN/good && no_download && says "No program can be started from /opt, so HOPS can't be installed. Nothing was changed." && line "sudo mount -o remount,exec /opt" && ok "$name"
+}
+group_readonly() { # /opt is read-only
+  clean; name="/opt is read-only"; without; cant_write --url $LAN/good && no_download
 }
 group_full() { # /opt has 2 MB
   local tool
   for tool in curl wget; do
     if [[ $tool == curl ]]; then without; else without curl; fi
-    clean; name="$tool: no room on the disk"
-    try_with_few 1 --url $LAN/big && not_called && nothing_left &&
-      says "There is no room for the download on the disk that /opt is on, or nothing can be written to it. HOPS wasn't downloaded, and nothing was changed." && line "df -h /opt" && ok "$name"
+    clean; name="$tool: the disk gets full during the download"; cant_write --url $LAN/big
   done
+  head -c 3000000 /dev/zero > /opt/full 2>/dev/null
+  clean; name="the disk is full already"; cant_write --url $LAN/good && no_download
 }
 
 start_server

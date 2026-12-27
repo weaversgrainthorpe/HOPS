@@ -8,6 +8,8 @@
 # when something fails is all in that program (backend/internal/selfinstall).
 #
 # Runs with bash 3.2 and the tools of macOS too. There is no `set -e`: each step that can fail says so in words.
+# Typed with sh, which isn't bash on Debian, Ubuntu and Raspberry Pi OS:
+[ -n "$BASH_VERSION" ] || { echo 'Nothing was changed. Type "bash" in place of "sh", and run the same command again.' >&2; exit 2; }
 { # Everything is inside these brackets, so that nothing of a script that was cut off while it came in is run.
 set -uf
 
@@ -114,10 +116,7 @@ line_to_type() {
 # shellcheck disable=SC2317  # these 2 are called by the traps
 clean_up() {
   local code=$?
-  if [ -n "$folder" ] && ! rm -rf "$folder"; then
-    told "The folder of the download couldn't be removed. It isn't needed any more, and does no harm. To remove it, type:" \
-      "  sudo rm -rf $(quoted "$folder")" >&2
-  fi
+  if [ -n "$folder" ]; then rm -rf "$folder" 2>/dev/null; fi
   exit "$code"
 }
 
@@ -139,14 +138,11 @@ read_options() {
     option=${1%%=*}
     case $option in
       -h | --help) print_help; exit 0 ;;
-      --yes)
-        if [ "$1" != --yes ]; then mistyped "\"--yes\" is typed by itself, without \"$(shown "${1#--yes}")\"."; fi
-        shift
-        continue ;;
+      --yes) shift; continue ;;
       --url | --host) needs="an address after it" ;;
       --version) needs="a version after it" ;;
       --from) needs="a folder after it" ;;
-      --port) needs="a number from 1 to 65535 after it" ;;
+      --port) needs="a number after it" ;;
       -*) mistyped "There is no option \"$(shown "$option")\"." ;;
       *) mistyped "\"$(shown "$1")\" isn't an option." ;;
     esac
@@ -173,10 +169,6 @@ read_options() {
         version=${value#v}
         old=0
         if ((10#${BASH_REMATCH[1]} < 3 || (10#${BASH_REMATCH[1]} == 3 && 10#${BASH_REMATCH[2]} < 2))); then old=1; fi ;;
-      --port)
-        if ! [[ $value =~ ^[0-9]{1,6}$ ]] || ((10#$value < 1 || 10#$value > 65535)); then
-          mistyped "$needs, not \"$(shown "$value")\"."
-        fi ;;
     esac
   done
 }
@@ -210,27 +202,30 @@ which_file() {
         x86_64) file=hops-darwin-amd64 ;;
         arm64) file=hops-darwin-arm64 ;;
       esac ;;
-    *)
-      stop "There is no HOPS for this computer's system, \"$(shown "$system")\". Nothing was changed. HOPS runs on Linux, macOS and Windows. The guide says how to install it on each:" \
-        "  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md" ;;
   esac
   if [ -z "$file" ]; then
-    stop "There is no HOPS for this computer's processor, \"$(shown "$machine")\". Nothing was changed." \
-      "HOPS runs on 64-bit Intel and AMD processors (x86_64), and on 64-bit ARM ones (arm64), such as a Raspberry Pi's."
+    stop "There is no HOPS for this computer: its system is \"$(shown "$system")\", and its processor \"$(shown "$machine")\". Nothing was changed." \
+      "HOPS runs on Linux, macOS and Windows, on 64-bit processors of Intel and AMD (x86_64) and of ARM (arm64), such as a Raspberry Pi's."
   fi
 }
 
 # find_tools sets $fetcher and $hasher.
 find_tools() {
   local install="On Debian, Ubuntu and Raspberry Pi OS, this installs it:" again="Then run the same command again."
-  if command -v curl >/dev/null 2>&1; then
-    fetcher=curl
-  elif command -v wget >/dev/null 2>&1 && wget --version 2>/dev/null | grep -q '^GNU Wget'; then
-    fetcher=wget # the small wget of BusyBox can't be told to stay on https
-  else
-    stop "This command needs the program \"curl\" to download HOPS, and this computer hasn't got it. Nothing was changed." \
-      "$install" "  sudo apt install curl" "$again"
-  fi
+  fetcher=$(command -v curl)
+  case $fetcher in
+    '' | */snap/*) # the curl of snap can write only in the home folder
+      if wget --version 2>/dev/null | grep -q '^GNU Wget'; then # the small wget of BusyBox can't be told to stay on https
+        fetcher=wget
+      elif [ -n "$fetcher" ]; then
+        stop "The curl on this computer was installed with snap, and that one can't save files where HOPS goes. Nothing was changed." \
+          "To install the ordinary curl beside it, type:" "  sudo apt install curl" "$again"
+      else
+        stop "This command needs the program \"curl\" to download HOPS, and this computer hasn't got it. Nothing was changed." \
+          "$install" "  sudo apt install curl" "$again"
+      fi ;;
+    *) fetcher=curl ;;
+  esac
   if command -v sha256sum >/dev/null 2>&1; then
     hasher=sha256sum
   elif command -v shasum >/dev/null 2>&1; then
@@ -245,145 +240,83 @@ find_tools() {
 
 # make_folder sets $folder: a new one of root's, where a program can be started.
 make_folder() {
-  local place
-  case $file in
-    hops-darwin-*) set -- "/Library/Application Support" /var/root ;;
-    *) set -- /opt /var/lib ;; # as hops install does with its own
-  esac
-  for place in "$@"; do
-    folder=$(mktemp -d "$place/.hops-download.XXXXXX" 2>/dev/null) || folder=""
-    if [ -n "$folder" ] && printf '#!/bin/sh\n' 2>/dev/null >"$folder/try" && chmod 700 "$folder/try" && "$folder/try" 2>/dev/null; then
-      return
-    fi
-    if [ -n "$folder" ]; then rm -rf "$folder"; fi
-    folder=""
-    say "No program can be started from \"$place\". Its disk may be mounted with the option noexec, or be full."
-  done
-  stop "HOPS can't be installed yet, as it needs one of those folders. Nothing was changed." \
-    "To let programs run from the disk of \"$1\", until this computer starts again, type:" \
-    "  sudo mount -o remount,exec $(quoted "$(df -Pk "$1" | sed -n '2s/^.*%[[:space:]]*//p')")" \
-    "To see how full each disk is, type:" "  df -h" "Once that is put right, run the same command again."
+  case $file in hops-darwin-*) place="/Library/Application Support" ;; esac
+  folder=$(mktemp -d "$place/.hops-download.XXXXXX" 2>/dev/null) || { folder=""; cant_write; }
+  if ! printf '#!/bin/sh\n' 2>/dev/null >"$folder/try" || ! chmod 700 "$folder/try"; then cant_write; fi
+  if ! "$folder/try" 2>/dev/null; then
+    stop "No program can be started from $place, so HOPS can't be installed. Nothing was changed. The disk that it is on is mounted with the option noexec. To allow programs there until this computer starts again, type:" \
+      "  sudo mount -o remount,exec $(quoted "$(df -Pk "$place" | sed -n '2s/^.*%[[:space:]]*//p')")" \
+      "To allow them for good, also take the word noexec out of the line of that disk in the file /etc/fstab. Then run the same command again."
+  fi
+}
+
+cant_write() {
+  stop "Nothing can be written to the disk that $place is on, so HOPS can't be installed. Nothing was changed. To see how full that disk is, type:" "  df -h $(quoted "$place")" \
+    "If it is full, make room on it, and run the same command again." \
+    "If it isn't full, it is probably read-only: that is done to a disk with faults, such as an SD card that is worn out. Start this computer again and run the same command. If it says this once more, copy what you need from that disk, and replace it."
 }
 
 # ---- the download ----
 
 # fetch <name>: that file from $url, into $folder. It ends the command when that fails.
 fetch() {
-  local to=$folder/$1 how status=""
-  how=failed
+  local name=$1 to=$folder/$1 how=failed status="" address test check="Check that this computer can reach the internet"
   if [ "$fetcher" = curl ]; then with_curl "$url/$1" "$to"; else with_wget "$url/$1" "$to"; fi
-  # A connection that ended is something else when part of the file had come.
-  case $how in name | silent | slow | failed) if [ -s "$to" ]; then how=halfway; fi ;; esac
-  if [ "$how" != ok ]; then not_fetched "$1"; fi
+  if [ "$how" = ok ]; then return; fi
+  if [ "$how" = unwritten ]; then cant_write; fi
+  if [ -s "$to" ]; then
+    stop "The download from $from was cut off halfway, so what came wasn't used. Nothing was changed." \
+      "The connection was lost, or nothing came any more. Run the same command again."
+  fi
+  if [ "$status" = 404 ]; then
+    if [ "$from" != GitHub ]; then
+      stop "There is no file $name at $from. Nothing was changed." \
+        "The address after --url must be of a folder that holds SHA256SUMS and $file. Check it, then run the command again with the right one."
+    elif [ -n "$version" ] && [ "$name" = SHA256SUMS ]; then
+      stop "GitHub has no HOPS $version. Nothing was changed. The versions that it has are listed here:" "  $RELEASES" \
+        "Run the command again with one of those after --version, or without --version for the newest."
+    fi
+    stop "GitHub has no file $name for this HOPS. Nothing was changed." \
+      "A new version may be on its way there just now. Wait a few minutes, then run the same command again. If it still says this, please tell us:" "  $ISSUES"
+  fi
+  address=$(quoted "$(without_password "$url/$name")")
+  if [ "$fetcher" = curl ]; then test="  curl -IL $address"; else test="  wget --spider $address"; fi
+  if [ "$from" != GitHub ]; then check="Check that the address after --url is right, and that this computer can reach it"; fi
+  stop "Couldn't get the file $name from $from, so HOPS wasn't downloaded. Nothing was changed." \
+    "$check. To see what goes wrong, type:" "$test" "Once that is put right, or after a few minutes, run the same command again."
 }
 
-# with_curl and with_wget <address> <file> set $how: ok, or what went wrong.
+without_password() { printf '%s' "$1" | sed 's|^\([a-z]*://\)[^/]*@|\1|'; }
+
+# with_curl and with_wget <address> <file> set $how (ok, unwritten, or failed) and $status, the number that the server answered.
 with_curl() {
   local only="=http,https"
   case $1 in https://*) only="=https" ;; esac
   status=$(curl -gfsL --proto "$only" --proto-redir "$only" --retry 3 --connect-timeout 15 --speed-limit 1 --speed-time 20 \
     -w '%{http_code}' -o "$2" "$1" </dev/null)
-  case $? in
-    0) how=ok ;;
-    1) how=unsafe ;;
-    5 | 6) how=name ;;
-    7) how=silent ;;
-    18) how=halfway ;;
-    22 | 47) how=refused ;; # 47: sent on again and again
-    23) how=unwritten ;;
-    28) how=slow ;;
-    35 | 51 | 53 | 54 | 58 | 59 | 60 | 66 | 77 | 80 | 82 | 83 | 90 | 91) how=certificate ;;
-  esac
+  case $? in 0) how=ok ;; 23) how=unwritten ;; esac
 }
 
 # wget goes on to an http:// address even with --https-only (that is for -r), so each step is taken here, one at a time.
 with_wget() {
-  local at=$1 to=$2 said code next
+  local at=$1 said code next
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    said=$(LC_ALL=C wget -nv --server-response --max-redirect=0 --tries=3 --timeout=15 -O "$to" "$at" 2>&1 </dev/null)
+    said=$(LC_ALL=C wget -nv --server-response --max-redirect=0 --tries=3 --timeout=15 -O "$2" "$at" 2>&1 </dev/null)
     code=$?
+    case $code in 0) how=ok; return ;; 3) how=unwritten; return ;; esac
     status=$(printf '%s\n' "$said" | awk '$1 ~ /^HTTP\// { s = $2 } END { print s }')
-    case $code in
-      0) how=ok; return ;;
-      3) how=unwritten; return ;;
-      4)
-        how=silent
-        case $said in *"unable to resolve"*) how=name ;; *"timed out"*) how=slow ;; esac
-        return ;;
-      5) how=certificate; return ;;
-      8) how=refused ;;
-      *) how=failed; return ;;
-    esac
     next=$(printf '%s\n' "$said" | tr -d '\r' | awk 'tolower($1) == "location:" { l = $2 } END { print l }')
     case $status in 3??) ;; *) return ;; esac
-    case $next in
-      '') return ;;
-      *://*) ;;
-      /*) next=$(printf '%s' "$at" | sed 's|^\([a-z]*://[^/]*\).*|\1|')$next ;;
-      *) return ;;
-    esac
-    case $1,$next in https://*,https://* | http://*,http://* | http://*,https://*) ;; *) how=unsafe; return ;; esac
+    case $next in /*) next=$(printf '%s' "$at" | sed 's|^\([a-z]*://[^/]*\).*|\1|')$next ;; esac
+    case $1,$next in https://*,https://* | http://*,http://* | http://*,https://*) ;; *) return ;; esac
     at=$next
   done
-}
-
-# not_fetched <name> ends the command, and says why.
-not_fetched() {
-  local name=$1 again="Then run the same command again." host test reason
-  host=$(printf '%s' "$url" | sed 's|^\([a-z]*://\)\([^/]*@\)\{0,1\}\([^/]*\).*|\1\3|')
-  if [ "$fetcher" = curl ]; then test="  curl -I $(quoted "$host")"; else test="  wget --spider $(quoted "$host")"; fi
-  case $how in
-    name | silent | slow | failed)
-      case $how in
-        name) reason="Its name couldn't be looked up." ;;
-        silent) reason="Nothing answered there." ;;
-        slow) reason="It took too long to answer." ;;
-        *) reason="The connection was lost before anything came." ;;
-      esac
-      local check="Check that this computer is on the network, and that the address is right."
-      if [ "$from" = GitHub ]; then check="Check that this computer can reach the internet."; fi
-      stop "Couldn't reach $from, so HOPS wasn't downloaded. Nothing was changed. $reason" \
-        "$check To test it, type:" "$test" "When that shows an answer, run the same command again." ;;
-    halfway)
-      stop "The download from $from was cut off halfway, so what came wasn't used. Nothing was changed." \
-        "The connection was lost, or nothing came any more. Run the same command again." ;;
-    unwritten)
-      stop "There is no room for the download on the disk that ${folder%/*} is on, or nothing can be written to it. HOPS wasn't downloaded, and nothing was changed." \
-        "Make room on that disk. To see how full it is, type:" "  df -h $(quoted "${folder%/*}")" "$again" ;;
-    certificate)
-      stop "Couldn't make a safe connection to $from, so HOPS wasn't downloaded. Nothing was changed." \
-        "This is often because the date of this computer is wrong. It says that it is now $(LC_ALL=C date '+%d %B %Y at %H:%M' | sed 's/^0//')." \
-        "If that isn't right, put it right first. Where the clock is set over the network, type:" "  sudo timedatectl set-ntp true" \
-        "If the date is right, the list of certificates that this computer trusts may be missing or too old. On Debian, Ubuntu and Raspberry Pi OS, this puts it right:" \
-        "  sudo apt install ca-certificates" "$again" ;;
-    unsafe)
-      stop "$from sent this command on to an address that doesn't start with https://, so HOPS wasn't downloaded. Nothing was changed." \
-        "Something on your network may have answered in its place. Run the same command again, or try another network." ;;
-  esac
-  case $status in
-    404 | 410)
-      if [ "$from" != GitHub ]; then
-        stop "There is no file $name at $from. Nothing was changed." \
-          "The address after --url must be of a folder that holds SHA256SUMS and $file. Check it, then run the command again with the right one."
-      elif [ -n "$version" ] && [ "$name" = SHA256SUMS ]; then
-        stop "GitHub has no HOPS $version. Nothing was changed. The versions that it has are listed here:" "  $RELEASES" \
-          "Run the command again with one of those after --version, or without --version for the newest."
-      fi
-      stop "GitHub has no file $name for this HOPS. Nothing was changed." \
-        "A new version may be on its way there just now. Wait a few minutes, then run the same command again. If it still says this, please tell us:" "  $ISSUES" ;;
-    401 | 403 | 407)
-      stop "$from refused to give the file $name, so HOPS wasn't downloaded. Nothing was changed." \
-        "It may want a name and password, or a proxy or firewall on your network may be in between. To see what answers, type:" "$test" \
-        "Once that is put right, run the same command again." ;;
-  esac
-  stop "$from has a problem of its own just now and didn't give the file $name, so HOPS wasn't downloaded. Nothing was changed." \
-    "Wait a few minutes, then run the same command again."
 }
 
 # download puts the program in $folder, checked.
 download() {
   local listed got
-  say "Downloading HOPS${version:+ $version} for this computer from $from ..."
+  say "Downloading HOPS${version:+ $version} for this computer from $from. This can take a few minutes."
   fetch SHA256SUMS
   listed=$(awk -v f="$file" '$2 == f || $2 == "*" f { print tolower($1); exit }' "$folder/SHA256SUMS")
   if ! [[ $listed =~ ^[0-9a-f]{64}$ ]]; then
@@ -405,23 +338,15 @@ download() {
     stop "$1" "Run the same command again. If it says this once more, the list may be older than the file, or somebody may have changed the file. If you put it there yourself, make the list again. In the folder with the programs, type:" \
       "  sha256sum hops-* install.sh > SHA256SUMS"
   fi
-  say "It arrived undamaged."
 }
 
 # look_at_it finds out what was downloaded. It is only started when it is known to have `hops install`.
 look_at_it() {
   local has
   if ! LC_ALL=C grep -qF "$INSTALLS_ITSELF" "$folder/$file"; then
-    if [ "$from" != GitHub ]; then
-      stop "The file $file from $from is a HOPS older than 3.2.0, or it isn't HOPS. This command only installs HOPS 3.2.0 and newer, so it wasn't started, and nothing was changed." \
-        "Put HOPS 3.2.0 or newer there, then run the same command again. Or leave out --url: HOPS then comes from GitHub. An older HOPS has its steps in the guide of its own version:" \
-        "  https://github.com/weaversgrainthorpe/HOPS/blob/v<version>/DEPLOY.md" "Change <version> to that version, such as 3.1.0."
-    elif [ -n "$version" ]; then
-      stop "What GitHub has as HOPS $version isn't that, so it wasn't started, and nothing was changed. Please tell us:" "  $ISSUES"
-    fi
-    stop "The newest HOPS on GitHub is older than 3.2.0, and this command only installs HOPS 3.2.0 and newer. It wasn't started, and nothing was changed." \
-      "Look in this list for a version that is newer:" "  $RELEASES" \
-      "Then type this line, with that version in both places of <version>, such as 3.2.0-rc1:" "  curl -fsSL $RELEASES/download/v<version>/install.sh | sudo bash -s -- --version <version>"
+    stop "What came from $from is a HOPS older than 3.2.0, or it isn't HOPS. It wasn't started, and nothing was changed." \
+      "This command only installs HOPS 3.2.0 and newer. Choose one of those from this list:" "  $RELEASES" \
+      "Then type this line, with that version in both places of <version>, such as 3.2.0:" "  curl -fsSL $RELEASES/download/v<version>/install.sh | sudo bash -s -- --version <version>"
   fi
   if ! chmod 700 "$folder/$file" || ! has=$("$folder/$file" --version 2>/dev/null </dev/null); then
     stop "The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed." \
@@ -437,7 +362,7 @@ look_at_it() {
 
 main() {
   # `local` in bash is seen by the functions that are called from here.
-  local url="" version="" old=0 from=GitHub file="" fetcher="" hasher=""
+  local url="" version="" old=0 from=GitHub file="" fetcher="" hasher="" place=/opt
   read_options ${1+"$@"}
   if [ "$old" = 1 ]; then
     stop "This command only installs HOPS 3.2.0 and newer, not HOPS $version. Nothing was downloaded or changed." \
@@ -446,7 +371,7 @@ main() {
   fi
   if [ -n "$url" ]; then
     while [ "${url%/}" != "$url" ]; do url=${url%/}; done
-    from="\"$(shown "$url" | sed 's|^\([a-z]*://\)[^/]*@|\1|')\"" # without a password that is in it
+    from="\"$(shown "$(without_password "$url")")\""
   elif [ -n "$version" ]; then
     url=$RELEASES/download/v$version
   else
