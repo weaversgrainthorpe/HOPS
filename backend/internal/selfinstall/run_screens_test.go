@@ -4,6 +4,7 @@ package selfinstall
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -159,14 +160,14 @@ func (r *trial) doingWithSync(f func(ctx context.Context) Outcome) {
 	})
 }
 
-// Copying says how much, as the plan did, and from 1 GB on that it takes a while.
+// Copying says how much, as the plan did, and from 250 MB on that it takes a while.
 func TestRun_SaysHowMuchItCopies(t *testing.T) {
 	const long = " This can take several minutes."
 	for size, want := range map[int64]string{
 		0:            "Copying your data.",
 		24 * mb:      "Copying your data (24 MB).",
-		1023 * mb:    "Copying your data (1,023 MB).",
-		1024 * mb:    "Copying your data (1,024 MB)." + long,
+		249 * mb:     "Copying your data (249 MB).",
+		250 * mb:     "Copying your data (250 MB)." + long,
 		2050*mb - 10: "Copying your data (2,050 MB)." + long,
 	} {
 		seams(t)
@@ -175,6 +176,48 @@ func TestRun_SaysHowMuchItCopies(t *testing.T) {
 		r.run(false)
 		if !slices.Contains(r.said, want) {
 			t.Errorf("%d: %q isn't in %q", size, want, r.said)
+		}
+	}
+}
+
+// A copy that can take several minutes says, once, when the comparing starts: with the data moved or upgraded where it is, on
+// a disk of its own too, and when everything is put back after it. A small copy, or one of an unknown size, doesn't.
+func TestRun_SaysWhenItCompares(t *testing.T) {
+	const comparing = "All of it is copied. Now checking the copy against the original."
+	for _, name := range []string{"move", "upgrade", "other data in place", "move, mounted", "upgrade, mounted", "other data in place, mounted"} {
+		for _, how := range []string{"works", "dies"} {
+			for _, size := range []int64{0, 249 * mb, 250 * mb} {
+				t.Run(fmt.Sprintf("%s, %s, %d MB", name, how, size/mb), func(t *testing.T) {
+					seams(t)
+					r := newTrial(t, kindOf(t, name))
+					r.p.DataSize = size
+					if how == "dies" {
+						r.bad["3.2.0"] = "dies"
+					}
+					r.run(onMount(name))
+					if r.out.OK != (how == "works") {
+						t.Fatalf("OK is %v: %s", r.out.OK, r.out.Text)
+					}
+					want := []string{flat(string(copying(size))), "Your data is copied, and the copy is the same as the original."}
+					if size == 250*mb {
+						want = slices.Insert(want, 1, comparing)
+					}
+					said := make([]string, len(r.said))
+					times := 0
+					for i, line := range r.said {
+						if said[i] = flat(line); said[i] == comparing {
+							times++
+						}
+					}
+					at := slices.Index(said, want[0])
+					if at < 0 || at+len(want) > len(said) || !slices.Equal(said[at:at+len(want)], want) {
+						t.Errorf("%q isn't in %q", want, said)
+					}
+					if times != len(want)-2 {
+						t.Errorf("it said %d times that it compares: %q", times, said)
+					}
+				})
+			}
 		}
 	}
 }

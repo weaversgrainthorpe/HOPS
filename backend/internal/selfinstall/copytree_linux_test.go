@@ -21,7 +21,7 @@ func TestCopyTree_DiskFull(t *testing.T) {
 		}
 		return create(file)
 	}
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	names(t, err, `"`+filepath.Join(src, "icons", "deep", "er", "one.png")+`"`, "the disk is full", `"`+dst+".new"+`"`)
 	if !errors.Is(err, syscall.ENOSPC) {
 		t.Errorf("%v, want ENOSPC", err)

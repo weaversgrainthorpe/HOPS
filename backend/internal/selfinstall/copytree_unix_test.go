@@ -27,7 +27,7 @@ func TestCopyTree_OddNames(t *testing.T) {
 	for _, n := range odd {
 		put(t, src, n, n, 0o600, longAgo)
 	}
-	got, err := CopyTree(t.Context(), src, dst)
+	got, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	if got.Files != len(odd) {
 		t.Errorf("Files = %d, want %d", got.Files, len(odd))
@@ -52,7 +52,7 @@ func TestCopyTree_NotAFile(t *testing.T) {
 	dataFolder(t, src, "a")
 	pipe := filepath.Join(src, "icons", "pipe")
 	must(t, syscall.Mkfifo(pipe, 0o600))
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	names(t, err, `"`+pipe+`"`)
 	_, err = Measure(src)
 	names(t, err, `"`+pipe+`"`)
@@ -62,7 +62,7 @@ func TestCopyTree_NotAFile(t *testing.T) {
 	l, err := net.Listen("unix", "socket")
 	must(t, err)
 	defer func() { _ = l.Close() }()
-	_, err = CopyTree(t.Context(), src, dst)
+	_, err = CopyTree(t.Context(), src, dst, nil)
 	names(t, err, `"`+filepath.Join(src, "socket")+`"`)
 	absent(t, dst, dst+".new")
 }
@@ -94,8 +94,8 @@ func TestCopyTree_SwappedForAPipe(t *testing.T) {
 			nth  int // the time it is looked at: first to copy, then to compare
 			run  func(src, dst string) error
 		}{
-			{"copying", 1, func(src, dst string) error { _, err := CopyTree(t.Context(), src, dst); return err }},
-			{"comparing", 2, func(src, dst string) error { _, err := CopyTree(t.Context(), src, dst); return err }},
+			{"copying", 1, func(src, dst string) error { _, err := CopyTree(t.Context(), src, dst, nil); return err }},
+			{"comparing", 2, func(src, dst string) error { _, err := CopyTree(t.Context(), src, dst, nil); return err }},
 			{"measuring", 1, func(src, _ string) error { _, err := Measure(src); return err }},
 		} {
 			if c.when == "measuring" && what == "hops.db" {

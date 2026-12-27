@@ -247,15 +247,19 @@ func freeWords(n int64) prose { return megabytes(n / settings.MB) }
 
 func megabytes(n int64) prose { return prose(counted.Text(int(n)) + " MB") }
 
+// takesMinutes: copying this much can take several minutes. A Raspberry Pi Zero 2 W needs about 1 minute
+// for 250 MB.
+func takesMinutes(size int64) bool { return size >= 250*settings.MB }
+
 // copying says how much is copied, when that is known, and that much of it takes a while.
 func copying(size int64) prose {
 	switch {
 	case size == 0:
 		return "Copying your data."
-	case size < 1024*settings.MB:
-		return words("Copying your data (%s).", sizeWords(size))
+	case takesMinutes(size):
+		return words("Copying your data (%s). This can take several minutes.", sizeWords(size))
 	}
-	return words("Copying your data (%s). This can take several minutes.", sizeWords(size))
+	return words("Copying your data (%s).", sizeWords(size))
 }
 
 // bareName is a service's name as it is typed.

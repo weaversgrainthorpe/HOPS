@@ -168,7 +168,7 @@ func TestCopyTree_SameBytes(t *testing.T) {
 	dir := tempDir(t)
 	src, dst := filepath.Join(dir, "old data"), filepath.Join(dir, "hops")
 	dataFolder(t, src, "a")
-	got, err := CopyTree(t.Context(), src, dst)
+	got, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	sameTree(t, "the copy", snapshot(t, dst), snapshot(t, src), true)
 	want := Tree{Files: 6, Bytes: int64(len("database a") + len("log a") + 100_000 + len("<svg/>") + 1), Newest: longAgo.Add(3 * time.Hour)}
@@ -189,7 +189,7 @@ func TestCopyTree_FolderIsALink(t *testing.T) {
 	real, src, dst := filepath.Join(dir, "disk", "hops"), filepath.Join(dir, "data"), filepath.Join(dir, "copy")
 	dataFolder(t, real, "a")
 	link(t, real, src)
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	sameTree(t, "the copy", snapshot(t, dst), snapshot(t, real), true)
 }
@@ -205,7 +205,7 @@ func TestCopyTree_SourceUntouched(t *testing.T) {
 	src, dst := filepath.Join(dir, "data"), filepath.Join(dir, "copy")
 	dataFolder(t, src, "a")
 	before := snapshot(t, src)
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	sameTree(t, "the original", snapshot(t, src), before, true)
 }
@@ -230,7 +230,7 @@ func TestCopyTree_StoppedPartway(t *testing.T) {
 	dataFolder(t, src, "a")
 	before := snapshot(t, src)
 	for n := 0; ; n++ {
-		_, err := CopyTree(&stops{t.Context(), n}, src, dst)
+		_, err := CopyTree(&stops{t.Context(), n}, src, dst, nil)
 		if err == nil {
 			if n < 20 {
 				t.Errorf("a stop was looked for only %d times, less than once a file and a step", n)
@@ -266,7 +266,7 @@ func TestCopyTree_FailsBetweenItsSteps(t *testing.T) {
 				}
 				return nil
 			})
-			_, err := CopyTree(t.Context(), src, dst)
+			_, err := CopyTree(t.Context(), src, dst, nil)
 			do = real
 			sameTree(t, "the original", snapshot(t, src), before, true)
 			if !failed {
@@ -309,10 +309,74 @@ func TestCopyTree_ChangedWhileCopying(t *testing.T) {
 			src, dst := filepath.Join(dir, "data"), filepath.Join(dir, "copy")
 			dataFolder(t, src, "a")
 			do.Copied = func(string) { c.change(t, src) }
-			_, err := CopyTree(t.Context(), src, dst)
+			_, err := CopyTree(t.Context(), src, dst, nil)
 			names(t, err, `"`+filepath.Join(src, c.named)+`"`, "changed")
 			absent(t, dst, dst+".new")
 		})
+	}
+}
+
+// comparing is called once, when everything is copied and before anything is compared; a stop or a difference from then on
+// ends as it always does. there: dst is an empty folder that stays, such as a mounted disk.
+func TestCopyTree_SaysWhenItCompares(t *testing.T) {
+	for _, there := range []bool{false, true} {
+		for _, then := range []string{"works", "stopped", "different"} {
+			t.Run(fmt.Sprintf("%s, there: %v", then, there), func(t *testing.T) {
+				seams(t)
+				dir := tempDir(t)
+				src, dst := filepath.Join(dir, "data"), filepath.Join(dir, "hops")
+				dataFolder(t, src, "a")
+				if there {
+					must(t, os.Mkdir(dst, 0o750))
+					do.Rename = asMount(dst, do.Rename)
+				}
+				before := snapshot(t, src)
+				half := ""
+				do.Copied = func(to string) { half = to }
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				times := 0
+				_, err := CopyTree(ctx, src, dst, func() {
+					times++
+					if half == "" {
+						t.Fatal("it was called before everything was copied")
+					}
+					copied := snapshot(t, half)
+					copied["."] = before["."] // closed to others until it is compared
+					sameTree(t, "the copy", copied, before, false)
+					switch then {
+					case "stopped":
+						cancel()
+					case "different":
+						put(t, half, "a.txt", "b", 0o600, longAgo)
+					}
+				})
+				if times != 1 {
+					t.Errorf("it was called %d times, want 1", times)
+				}
+				sameTree(t, "the original", snapshot(t, src), before, true)
+				switch then {
+				case "works":
+					must(t, err)
+					sameTree(t, "the copy", snapshot(t, dst), before, false)
+					return
+				case "stopped":
+					if !errors.Is(err, context.Canceled) {
+						t.Errorf("%v, want context.Canceled", err)
+					}
+				case "different":
+					if !errors.Is(err, errDifferent) {
+						t.Errorf("%v, want errDifferent", err)
+					}
+				}
+				absent(t, dst+".new")
+				if !there {
+					absent(t, dst)
+				} else if names, err := os.ReadDir(dst); err != nil || len(names) != 0 {
+					t.Errorf("the empty folder now holds %v (%v)", names, err)
+				}
+			})
+		}
 	}
 }
 
@@ -331,7 +395,7 @@ func TestCopyTree_CopyIsDifferent(t *testing.T) {
 			src, dst := filepath.Join(dir, "data"), filepath.Join(dir, "copy")
 			dataFolder(t, src, "a")
 			do.Copied = func(half string) { c.spoil(t, half) }
-			_, err := CopyTree(t.Context(), src, dst)
+			_, err := CopyTree(t.Context(), src, dst, nil)
 			names(t, err, `"`+filepath.Join(src, "a.txt")+`"`, "isn't the same as the original")
 			absent(t, dst, dst+".new")
 		})
@@ -344,7 +408,7 @@ func TestCopyTree_LeftoverNew(t *testing.T) {
 	dataFolder(t, src, "a")
 	put(t, dst+".new", "from-before.txt", "old", 0o600, longAgo)
 	put(t, dst+".new", "hops.db", "old", 0o600, longAgo)
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	sameTree(t, "the copy", snapshot(t, dst), snapshot(t, src), true)
 	absent(t, dst+".new")
@@ -357,21 +421,21 @@ func TestCopyTree_Refuses(t *testing.T) {
 	dataFolder(t, src, "a")
 	dataFolder(t, dst, "b")
 	a, b := snapshot(t, src), snapshot(t, dst)
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	names(t, err, `"`+dst+`"`)
 	if !errors.Is(err, fs.ErrExist) {
 		t.Errorf("a copy onto other data: %v, want fs.ErrExist", err)
 	}
 	for _, to := range []string{src, filepath.Join(src, "in", "side"), filepath.Join(src, "inside"), filepath.Join(dir, "data")} {
-		_, err := CopyTree(t.Context(), src, to)
+		_, err := CopyTree(t.Context(), src, to, nil)
 		names(t, err, `"`+src+`"`)
 	}
-	_, err = CopyTree(t.Context(), filepath.Join(dir, "missing"), filepath.Join(dir, "x"))
+	_, err = CopyTree(t.Context(), filepath.Join(dir, "missing"), filepath.Join(dir, "x"), nil)
 	names(t, err, `"`+filepath.Join(dir, "missing")+`"`)
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("no such folder: %v, want fs.ErrNotExist", err)
 	}
-	_, err = CopyTree(t.Context(), filepath.Join(src, "hops.db"), filepath.Join(dir, "x"))
+	_, err = CopyTree(t.Context(), filepath.Join(src, "hops.db"), filepath.Join(dir, "x"), nil)
 	names(t, err, "isn't a folder")
 	sameTree(t, "the original", snapshot(t, src), a, true)
 	sameTree(t, "the other data", snapshot(t, dst), b, true)
@@ -392,7 +456,7 @@ func TestMeasure_LinkOutside(t *testing.T) {
 		}
 		_, err := Measure(src)
 		names(t, err, `"`+at+`"`, `"`+where+`"`)
-		_, err = CopyTree(t.Context(), src, filepath.Join(dir, "copy"))
+		_, err = CopyTree(t.Context(), src, filepath.Join(dir, "copy"), nil)
 		names(t, err, `"`+at+`"`, `"`+where+`"`)
 		absent(t, filepath.Join(dir, "copy"), filepath.Join(dir, "copy.new"))
 		must(t, os.Remove(at))
@@ -409,7 +473,7 @@ func TestCopyTree_LinkInside(t *testing.T) {
 	link(t, filepath.Join("er", "gone"), filepath.Join(src, "icons", "deep", "nowhere"))
 	link(t, filepath.Join(src, "icons", "deep"), filepath.Join(src, "backups", "full"))
 	link(t, filepath.Join("..", "..", "data", "a.txt"), filepath.Join(src, "backups", "round"))
-	got, err := CopyTree(t.Context(), src, dst)
+	got, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	if got.Relinked != 2 {
 		t.Errorf("Relinked = %d, want 2: the 2 that named the original folder", got.Relinked)
@@ -644,7 +708,7 @@ func TestCopyTree_MountPoint(t *testing.T) {
 	dataFolder(t, src, "a")
 	must(t, os.MkdirAll(filepath.Join(dst, "lost+found"), 0o700))
 	do.Rename = asMount(dst, do.Rename)
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	got := snapshot(t, dst)
 	delete(got, "lost+found")
@@ -1005,7 +1069,7 @@ func TestSwap_RepairFails(t *testing.T) {
 	do.Rename = func(from, to string) error { return &os.LinkError{Op: "rename", Old: from, New: to, Err: syscall.EIO} }
 	src := s.dst + ".other"
 	dataFolder(t, src, "x")
-	_, cerr := CopyTree(t.Context(), src, s.dst)
+	_, cerr := CopyTree(t.Context(), src, s.dst, nil)
 	for _, err := range []error{Settle(s.dst), Swap(s.newDir, s.dst, s.dst+".aside"), cerr} {
 		names(t, err, "Nothing is lost", `"`+s.dst+`"`, `"`+filepath.Join(s.dst, workFilling)+`"`)
 		if !errors.Is(err, syscall.EIO) {
@@ -1022,7 +1086,7 @@ func TestCopyTree_SpecialBits(t *testing.T) {
 	dataFolder(t, src, "a")
 	must(t, os.Chmod(filepath.Join(src, "a.txt"), 0o755|fs.ModeSetuid|fs.ModeSetgid))
 	must(t, os.Chmod(filepath.Join(src, "icons"), 0o755|fs.ModeSticky))
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	for n, want := range map[string]fs.FileMode{"a.txt": 0o755, "icons": 0o755 | fs.ModeDir} {
 		info, err := os.Lstat(filepath.Join(dst, n))
@@ -1069,7 +1133,7 @@ func TestCopyTree_ClosedUntilCompared(t *testing.T) {
 			}
 		}
 	}
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	if looked < 10 {
 		t.Errorf("only %d names of the copy were looked at", looked)
@@ -1092,7 +1156,7 @@ func TestCopyTree_FoldersWrittenLast(t *testing.T) {
 		}
 		return nil
 	}
-	_, err := CopyTree(t.Context(), src, dst)
+	_, err := CopyTree(t.Context(), src, dst, nil)
 	must(t, err)
 	for n, is := range snapshot(t, src) {
 		if strings.HasPrefix(is, "d") && kept[n] != is {
@@ -1112,7 +1176,7 @@ func TestTree_LeftOut(t *testing.T) {
 		t.Helper()
 		measured, err := Measure(src)
 		must(t, err)
-		copied, err := CopyTree(t.Context(), src, dst)
+		copied, err := CopyTree(t.Context(), src, dst, nil)
 		must(t, err)
 		if !slices.Equal(measured.LeftOut, want) || !slices.Equal(copied.LeftOut, want) {
 			t.Errorf("%s: LeftOut = %q measured and %q copied, want %q", what, measured.LeftOut, copied.LeftOut, want)
@@ -1295,7 +1359,7 @@ func TestUnneeded_ClearedByTheNext(t *testing.T) {
 	for _, l := range left[:2] {
 		put(t, l, "hops.db", "part of it", 0o600, longAgo)
 	}
-	_, err := CopyTree(t.Context(), other, s.dst)
+	_, err := CopyTree(t.Context(), other, s.dst, nil)
 	must(t, err)
 	absent(t, left...)
 	for _, l := range left {

@@ -68,7 +68,10 @@ func Measure(dir string) (Tree, error) {
 // set-uid, set-gid and sticky bits, a link's own time, access lists and other extended attributes. Its owner is whoever
 // runs this, and nobody else can look into it until it has been compared. A link inside src is copied as a link that
 // points to the same place in the copy. Tree says what was left out, and how many links were written anew.
-func CopyTree(ctx context.Context, src, dst string) (Tree, error) {
+//
+// comparing, unless it is nil, is called once: when everything is copied and the comparing begins, which takes about as
+// long again.
+func CopyTree(ctx context.Context, src, dst string, comparing func()) (Tree, error) {
 	from, err := openFolder(src)
 	if err != nil {
 		return Tree{}, err
@@ -87,12 +90,12 @@ func CopyTree(ctx context.Context, src, dst string) (Tree, error) {
 	if there, err := exists(dst); err != nil {
 		return Tree{}, err
 	} else if there {
-		return from.copyInto(ctx, dst)
+		return from.copyInto(ctx, dst, comparing)
 	}
 	if err := do.RemoveAll(half); err != nil { // from a copy that was interrupted; never taken for a whole one
 		return Tree{}, couldnt("remove the unfinished copy in", half, err)
 	}
-	list, err := from.copyTo(ctx, half)
+	list, err := from.copyTo(ctx, half, comparing)
 	if err == nil {
 		err = rename(half, dst)
 	}
@@ -113,7 +116,7 @@ func CopyTree(ctx context.Context, src, dst string) (Tree, error) {
 }
 
 // copyInto is CopyTree to a folder that is there and must be empty.
-func (f *folder) copyInto(ctx context.Context, dst string) (Tree, error) {
+func (f *folder) copyInto(ctx context.Context, dst string, comparing func()) (Tree, error) {
 	real, err := realFolder(dst)
 	if err != nil {
 		return Tree{}, err
@@ -123,7 +126,7 @@ func (f *folder) copyInto(ctx context.Context, dst string) (Tree, error) {
 	} else if len(names) > 0 {
 		return Tree{}, &problem{"there is already something in " + named(dst), fs.ErrExist}
 	}
-	list, err := f.placeInside(ctx, real)
+	list, err := f.placeInside(ctx, real, comparing)
 	if left := (*Leftover)(nil); err != nil && !errors.As(err, &left) {
 		if back := settle(real); back != nil {
 			err = also(err, back)
@@ -261,10 +264,10 @@ func swapInside(newDir, dst, real, aside string) error {
 		return wholeIn(&problem{named(left) + " isn't part of HOPS's data and isn't empty, so it won't be copied, or deleted. " +
 			"Move it somewhere else first", errors.ErrUnsupported}, old, dst)
 	}
-	if _, err := CopyTree(ctx, real, aside); err != nil {
+	if _, err := CopyTree(ctx, real, aside, nil); err != nil {
 		return wholeIn(err, old, dst)
 	}
-	_, err = from.placeInside(ctx, real)
+	_, err = from.placeInside(ctx, real, nil)
 	var left *Leftover
 	if err != nil && !errors.As(err, &left) {
 		if back := settle(real); back != nil {
@@ -398,7 +401,7 @@ func neverFinished(dir string) error {
 
 // placeInside copies f into dst, a folder that stays, in place of what it holds. After an error that isn't a
 // *Leftover, settle puts dst back.
-func (f *folder) placeInside(ctx context.Context, dst string) (*listing, error) {
+func (f *folder) placeInside(ctx context.Context, dst string, comparing func()) (*listing, error) {
 	info, err := os.Stat(dst)
 	if err != nil {
 		return nil, couldnt("look at", dst, err)
@@ -407,7 +410,7 @@ func (f *folder) placeInside(ctx context.Context, dst string) (*listing, error) 
 	if err := mkdir(work); err != nil {
 		return nil, err
 	}
-	list, err := f.copyTo(ctx, filepath.Join(work, "new"))
+	list, err := f.copyTo(ctx, filepath.Join(work, "new"), comparing)
 	if err != nil {
 		return nil, err
 	}
@@ -842,8 +845,8 @@ func (f *folder) linkText(rel string) (text string, anew bool, err error) {
 	return text, anew, nil
 }
 
-// copyTo copies the folder to to, which mustn't be there, and compares the 2.
-func (f *folder) copyTo(ctx context.Context, to string) (*listing, error) {
+// copyTo copies the folder to to, which mustn't be there, and compares the 2; comparing is as for CopyTree.
+func (f *folder) copyTo(ctx context.Context, to string, comparing func()) (*listing, error) {
 	list, err := f.scan(ctx, false)
 	if err != nil {
 		return nil, err
@@ -876,6 +879,9 @@ func (f *folder) copyTo(ctx context.Context, to string) (*listing, error) {
 		}
 	}
 	do.Copied(to)
+	if comparing != nil {
+		comparing()
+	}
 	if err := f.compare(ctx, list, to); err != nil {
 		return nil, err
 	}

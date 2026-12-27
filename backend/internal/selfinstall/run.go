@@ -174,7 +174,7 @@ const (
 
 // many are the steps that are made of many others, so that a test can also make each of them fail as a whole.
 var many = struct {
-	CopyTree func(ctx context.Context, src, dst string) (Tree, error)
+	CopyTree func(ctx context.Context, src, dst string, comparing func()) (Tree, error)
 	Swap     func(newDir, dst, aside string) error
 	Settle   func(dst string) error
 }{CopyTree, Swap, Settle}
@@ -643,7 +643,11 @@ func (w *work) copyData(ctx context.Context) error {
 
 func (w *work) copyTree(ctx context.Context, from, to string) error {
 	w.tell(copying(w.p.DataSize))
-	tree, err := many.CopyTree(ctx, from, to)
+	var comparing func()
+	if takesMinutes(w.p.DataSize) { // comparing takes about as long as copying, and nothing else shows that it goes on
+		comparing = func() { w.tell("All of it is copied. Now checking the copy against the original.") }
+	}
+	tree, err := many.CopyTree(ctx, from, to, comparing)
 	if err := w.unlessLeft(err); err != nil {
 		return err
 	}

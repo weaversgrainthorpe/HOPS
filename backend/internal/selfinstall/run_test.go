@@ -155,13 +155,13 @@ func (c *computer) plug() (unplug func()) {
 		id := c.ids[inodeOf(info)]
 		return id[0], id[1], nil
 	}
-	many.CopyTree = func(ctx context.Context, src, dst string) (Tree, error) {
+	many.CopyTree = func(ctx context.Context, src, dst string, comparing func()) (Tree, error) {
 		c.off("CopyTree", src, dst)
 		before, _, _ := c.hit("CopyTree")
 		if before != nil {
 			return Tree{}, before
 		}
-		return wasMany.CopyTree(ctx, src, dst)
+		return wasMany.CopyTree(ctx, src, dst, comparing)
 	}
 	many.Swap = func(newDir, dst, aside string) error {
 		c.off("Swap", newDir, dst, aside)
