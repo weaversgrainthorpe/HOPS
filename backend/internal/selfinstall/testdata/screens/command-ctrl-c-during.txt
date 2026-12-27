@@ -26,7 +26,7 @@ written in /var/log/hops-install.log
 
 Getting HOPS 3.2.0 ready.
 Stopping your HOPS 3.1.0.
-Copying your data.
+Copying your data (1 MB).
 
 Stopping. Everything is put back first, and pressing Ctrl+C again doesn't cut that short.
 Putting everything back as it was.

@@ -732,7 +732,9 @@ func (c *computer) with(from string) With {
 	return With{Program: c.program("/home/sam/download/hops", "3.2.0", samID), Version: "3.2.0", FromVersion: from, Ports: []int{8080}, Address: "192.0.2.10"}
 }
 
-func upgrading(a Action, in hopsfind.Install) Plan { return Plan{Action: a, Old: &in, OnlyHOPS: true} }
+func upgrading(a Action, in hopsfind.Install) Plan {
+	return Plan{Action: a, Old: &in, OnlyHOPS: true, DataSize: 24 * mb}
+}
 
 func (c *computer) sams() hopsfind.Install {
 	data := c.data("/home/sam/HOPS/data", "3.1.0", samID)

@@ -247,6 +247,17 @@ func freeWords(n int64) prose { return megabytes(n / settings.MB) }
 
 func megabytes(n int64) prose { return prose(counted.Text(int(n)) + " MB") }
 
+// copying says how much is copied, when that is known, and that much of it takes a while.
+func copying(size int64) prose {
+	switch {
+	case size == 0:
+		return "Copying your data."
+	case size < 1024*settings.MB:
+		return words("Copying your data (%s).", sizeWords(size))
+	}
+	return words("Copying your data (%s). This can take several minutes.", sizeWords(size))
+}
+
 // bareName is a service's name as it is typed.
 func bareName(service string) string { return strings.TrimSuffix(service, ".service") }
 

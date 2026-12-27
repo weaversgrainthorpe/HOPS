@@ -29,6 +29,8 @@ type Tree struct {
 	// Room is what a copy needs on a disk: every file rounded up to whole blocks of 4 KB, and 4 KB more for each file,
 	// folder and link.
 	Room int64
+	// Backups is the part of Room that is in HOPS's folder with backups, at the top.
+	Backups int64
 	// LeftOut is what isn't part of the data and isn't empty, or couldn't be looked into: the disk's own lost+found. It
 	// isn't in the numbers above, nor in a copy.
 	LeftOut []string
@@ -1032,7 +1034,14 @@ func (l *listing) tree() Tree {
 		t.LeftOut = []string{l.leftOut}
 	}
 	for _, e := range l.entries {
-		t.Room += block
+		room := int64(block)
+		if e.info.Mode().IsRegular() {
+			room += (e.info.Size() + block - 1) / block * block
+		}
+		t.Room += room
+		if top, _, _ := strings.Cut(filepath.ToSlash(e.rel), "/"); top == "backups" {
+			t.Backups += room
+		}
 		if e.info.IsDir() {
 			continue
 		}
@@ -1042,7 +1051,6 @@ func (l *listing) tree() Tree {
 		}
 		if e.info.Mode().IsRegular() {
 			t.Bytes += e.info.Size()
-			t.Room += (e.info.Size() + block - 1) / block * block
 			if e.info.ModTime().After(t.Newest) {
 				t.Newest = e.info.ModTime()
 			}

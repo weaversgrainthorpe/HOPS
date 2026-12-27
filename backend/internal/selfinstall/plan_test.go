@@ -965,6 +965,13 @@ func TestDecide_Needs(t *testing.T) {
 	inLondon(t)
 	const base = 270 * mb // the program and 200 MB
 	other := func(f *Facts) { d := size(9); f.DataInPlace = &d }
+	backups := func(dir string) func(*Facts) {
+		return func(f *Facts) {
+			s := size(2050)
+			s.Backups = 2000 * mb
+			f.Sizes[dir] = s
+		}
+	}
 	fixed := func(target, beside string) func(*Facts) {
 		return func(f *Facts) {
 			f.Fixed["/var/lib/hops"] = true
@@ -988,6 +995,10 @@ func TestDecide_Needs(t *testing.T) {
 		{"a link to the same disk, other data there", change(facts(sams()), fixed("/", "/"), other), (3*24+9)*mb + base, "/var/lib/hops"},
 		{"which disk isn't known", change(facts(sams()), fixed("", ""), other), (3*24+9)*mb + base, "/var/lib/hops"},
 		{"upgrade on a disk of its own", change(facts(installed()), fixed("/var/lib/hops", "/")), 2*24*mb + base, "/var/lib/hops"},
+		// HOPS doesn't write its old backups again; the copies on the way have them.
+		{"move, many backups", change(facts(sams()), backups("/home/sam/HOPS/data")), (2050+50)*mb + base, "/var/lib"},
+		{"upgrade, many backups", change(facts(installed()), backups("/var/lib/hops")), (2050+50)*mb + base, "/var/lib"},
+		{"a link to the same disk, many backups", change(facts(installed()), backups("/var/lib/hops"), fixed("/", "/")), (2050+50+2*2050)*mb + base, "/var/lib/hops"},
 	} {
 		if p := Decide(change(c.f, free(c.folder, c.need)), Options{Yes: true}); p.NeedBytes != c.need || p.Refusal != "" {
 			t.Errorf("%s: needs %d MB, want %d MB\n%s", c.what, p.NeedBytes/mb, c.need/mb, p.Refusal)
@@ -995,6 +1006,14 @@ func TestDecide_Needs(t *testing.T) {
 		if p := Decide(change(c.f, free(c.folder, c.need-1)), Options{Yes: true}); p.Action != Refuse || !strings.Contains(p.Refusal, "holds "+c.folder+".") {
 			t.Errorf("%s, 1 byte short: %s", c.what, shown(p))
 		}
+	}
+	// A computer with 2,050 MB of data, 2,000 MB of it backups, and 3,339 MB free has room; one with 2,200 MB doesn't.
+	many := change(facts(sams()), backups("/home/sam/HOPS/data"))
+	if p := Decide(change(many, free("/var/lib", 3339*mb)), Options{}); p.Action != Move || p.Refusal != "" || p.DataSize != 2050*mb {
+		t.Errorf("%s\nDataSize %d", shown(p), p.DataSize)
+	}
+	if p := Decide(change(many, free("/var/lib", 2200*mb)), Options{}); p.Action != Refuse || !strings.Contains(p.Refusal, "2,370 MB") {
+		t.Errorf("%s", shown(p))
 	}
 	// Each folder's need has its own reason.
 	if p := Decide(change(facts(sams()), free("/opt/hops", mb)), Options{}); strings.Contains(p.Refusal, "copy of your data") || !strings.Contains(p.Refusal, "/opt/hops") {

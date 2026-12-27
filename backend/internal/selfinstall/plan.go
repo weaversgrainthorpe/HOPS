@@ -108,6 +108,7 @@ type Plan struct {
 	Question   string
 	Refusal    string
 	NeedBytes  int64    // free space needed on the disk of the new HOPS's data
+	DataSize   int64    // the Room of the data there is, 0 when that isn't known
 	Host       string   // the --host the new HOPS is started with, "" for none
 	NotCarried []string // what the old HOPS is started with that the new one won't be
 	// KeepUnit: the service hops that is there now, which is off, isn't Old's: its file and drop-ins go to the folder for
@@ -398,8 +399,8 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	if holder := d.PortHolder[in.DataDir]; holder != "" {
 		return no(d.portTaken(in.DataDir, holder))
 	}
-	needs := d.needs(p.Action, data, size.Room)
-	p.NeedBytes = needs[0].bytes
+	needs := d.needs(p.Action, data, size)
+	p.NeedBytes, p.DataSize = needs[0].bytes, size.Room
 	unknown, short := d.room(needs)
 	if short != nil {
 		return no(d.noRoom(*short))
@@ -456,8 +457,8 @@ func (d *decider) withoutHOPS(p Plan, in *hopsfind.Install, with string, size Tr
 	if holder := d.PortHolder[with]; holder != "" {
 		return refuse("", d.portTaken(with, holder))
 	}
-	needs := d.needs(p.Action, d.Layout.Data(), size.Room)
-	p.NeedBytes = needs[0].bytes
+	needs := d.needs(p.Action, d.Layout.Data(), size)
+	p.NeedBytes, p.DataSize = needs[0].bytes, size.Room
 	unknown, short := d.room(needs)
 	if short != nil {
 		return refuse("", d.noRoom(*short))
@@ -679,14 +680,16 @@ type need struct {
 	what   prose
 }
 
-// needs is the free space each folder needs, the one with the new HOPS's data in it first. size is the data to copy, and
-// target where the new HOPS keeps it. HOPS makes a safety backup as it updates the data, which is why it counts twice.
-func (d *decider) needs(a Action, target string, size int64) []need {
+// needs is the free space each folder needs, the one with the new HOPS's data in it first. tree is the data to copy, and
+// target where the new HOPS keeps it. It counts twice, as HOPS makes a safety backup and writes the data anew when it updates
+// it; but not the old backups, which HOPS only works on one at a time.
+func (d *decider) needs(a Action, target string, tree Tree) []need {
+	size := tree.Room
 	program := need{d.Layout.ProgramDir(), d.SelfSize + spare, "the new program and some room to work in"}
 	if a == Repair {
 		return []need{program}
 	}
-	data := need{target, 2*size + program.bytes, "a copy of your data, the safety backup that HOPS makes when it updates your data, and some room to work in"}
+	data := need{target, size + (size - tree.Backups) + program.bytes, "a copy of your data, the safety backup that HOPS makes when it updates your data, and some room to work in"}
 	if a == FreshInstall {
 		data.what = "the new HOPS's data and some room to work in"
 	}
@@ -695,7 +698,8 @@ func (d *decider) needs(a Action, target string, size int64) []need {
 		data.folder = beside
 		return []need{data, program}
 	}
-	// What is there now stays until what takes its place is whole, and both are copied by way of the folder beside it.
+	// What is there now stays until what takes its place is whole, and both are copied by way of the folder beside it: whole
+	// copies, with the backups.
 	extra := need{beside, 0, "the copies of your data that it makes on the way"}
 	switch {
 	case a != Move:

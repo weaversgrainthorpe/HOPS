@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -156,6 +157,26 @@ func (r *trial) doingWithSync(f func(ctx context.Context) Outcome) {
 		do.SyncDir = sync
 		return f(ctx)
 	})
+}
+
+// Copying says how much, as the plan did, and from 1 GB on that it takes a while.
+func TestRun_SaysHowMuchItCopies(t *testing.T) {
+	const long = " This can take several minutes."
+	for size, want := range map[int64]string{
+		0:            "Copying your data.",
+		24 * mb:      "Copying your data (24 MB).",
+		1023 * mb:    "Copying your data (1,023 MB).",
+		1024 * mb:    "Copying your data (1,024 MB)." + long,
+		2050*mb - 10: "Copying your data (2,050 MB)." + long,
+	} {
+		seams(t)
+		r := newTrial(t, kindOf(t, "upgrade"))
+		r.p.DataSize = size
+		r.run(false)
+		if !slices.Contains(r.said, want) {
+			t.Errorf("%d: %q isn't in %q", size, want, r.said)
+		}
+	}
 }
 
 // Each end of a run is in testdata/screens, to be read as the admin does; and what the terminal shows meanwhile.

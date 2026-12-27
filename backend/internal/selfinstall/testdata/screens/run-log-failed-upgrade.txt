@@ -1,6 +1,6 @@
 Getting HOPS 3.2.0 ready.
 Stopping your HOPS 3.1.0.
-Copying your data.
+Copying your data (24 MB).
 Your data is copied, and the copy is the same as the original.
 Putting HOPS 3.2.0 in place.
 Starting HOPS 3.2.0.

@@ -1217,6 +1217,21 @@ func TestTree_Room(t *testing.T) {
 	}
 }
 
+// Backups is what of that is in the folder backups at the top, and in no other.
+func TestTree_Backups(t *testing.T) {
+	src := filepath.Join(tempDir(t), "data")
+	must(t, os.Mkdir(src, 0o700))
+	put(t, src, "backups/a", strings.Repeat("x", 4097), 0o600, longAgo)
+	put(t, src, "backups/b/c", "x", 0o600, longAgo)
+	put(t, src, "backups-old", "x", 0o600, longAgo)
+	put(t, src, "pictures/backups/d", "x", 0o600, longAgo)
+	got, err := Measure(src)
+	must(t, err)
+	if want := int64(4096 * (1 + 3 + 1 + 2)); got.Backups != want {
+		t.Errorf("Backups = %d, want %d", got.Backups, want)
+	}
+}
+
 // wholeOrNotThere: newDir and aside each hold everything, or aren't there under that name.
 func (s *swapping) wholeOrNotThere(t *testing.T, when string) {
 	t.Helper()

@@ -642,7 +642,7 @@ func (w *work) copyData(ctx context.Context) error {
 }
 
 func (w *work) copyTree(ctx context.Context, from, to string) error {
-	w.tell("Copying your data.")
+	w.tell(copying(w.p.DataSize))
 	tree, err := many.CopyTree(ctx, from, to)
 	if err := w.unlessLeft(err); err != nil {
 		return err
