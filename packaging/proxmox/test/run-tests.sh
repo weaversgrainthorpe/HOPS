@@ -22,6 +22,10 @@ mkdir -p "$stubs" "$work/served" "$work/empty-path"
 # What the fake download server holds.
 cp "$INSTALL_SH" "$work/served/install.sh"
 (cd "$work/served" && sha256sum install.sh > SHA256SUMS)
+# And one with a release from before hops install, whose install.sh doesn't know --yes.
+mkdir "$work/served-old"
+printf '#!/usr/bin/env bash\n# HOPS installer of 3.1.0\n' > "$work/served-old/install.sh"
+(cd "$work/served-old" && sha256sum install.sh > SHA256SUMS)
 
 stub() { # stub <name> <body>
   { echo '#!/usr/bin/env bash'
@@ -62,12 +66,13 @@ while [[ $# -gt 0 ]]; do
   case $1 in -o) out=$2; shift 2 ;; --retry|--connect-timeout|--max-time) shift 2 ;; -*) shift ;; *) url=$1; shift ;; esac
 done
 case $url in
-  */api/health) echo "{\"status\":\"ok\",\"version\":\"${STUB_HOPS_VERSION:-3.0.0-rc1}\"}"; exit 0 ;;
+  */api/health) echo "{\"status\":\"ok\",\"version\":\"${STUB_HOPS_VERSION:-3.2.0}\"}"; exit 0 ;;
   */install.sh) src=install.sh ;;
   */SHA256SUMS) src=SHA256SUMS ;;
   *) echo "curl stub: unknown url $url" >&2; exit 22 ;;
 esac
 cp "$STUB_DIR/served/$src" "$out"
+if [[ ${STUB_OLD_RELEASE:-} == 1 ]]; then cp "$STUB_DIR/served-old/$src" "$out"; fi
 if [[ $src == install.sh && ${STUB_TAMPER:-} == 1 ]]; then echo "# tampered" >> "$out"; fi'
 stub id 'if [[ ${1:-} == -u ]]; then echo 0; else /usr/bin/id "$@"; fi'
 stub ip 'exit 0'
@@ -83,7 +88,7 @@ runit() {
   : > "$work/$name.log"
   local rc=0
   env PATH="$stubs:$PATH" STUB_LOG="$work/$name.log" STUB_DIR="$work" \
-    STUB_FAIL="${STUB_FAIL:-}" STUB_INSTALL_RC="${STUB_INSTALL_RC:-0}" STUB_TAMPER="${STUB_TAMPER:-}" \
+    STUB_FAIL="${STUB_FAIL:-}" STUB_OLD_RELEASE="${STUB_OLD_RELEASE:-}" STUB_HOPS_VERSION="${STUB_HOPS_VERSION:-3.2.0}" STUB_INSTALL_RC="${STUB_INSTALL_RC:-0}" STUB_TAMPER="${STUB_TAMPER:-}" \
     STUB_EMPTY_INDEX="${STUB_EMPTY_INDEX:-}" STUB_VZTMPL="${STUB_VZTMPL:-}" \
     bash "$SCRIPT" "$@" < /dev/null > "$work/$name.out" 2>&1 || rc=$?
   if [[ $rc != "$want" ]]; then
@@ -110,7 +115,7 @@ if runit dry_ct 0 --dry-run --url http://172.16.0.50:8099; then
   has $t out '^\+ pveam download local debian-12-standard_12.7-1_amd64.tar.zst' &&
   has $t out '^\+ pct create 105 local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst .*--memory 256 .*--rootfs local-lvm:2 .*bridge=vmbr0,ip=dhcp .*--unprivileged 1 --features nesting=1 --onboot 1' &&
   has $t out '^\+ pct start 105' &&
-  has $t out '^\+ pct exec 105 -- bash /root/hops-install.sh --url http://172.16.0.50:8099' &&
+  has $t out '^\+ pct exec 105 -- bash /root/hops-install.sh --yes --url http://172.16.0.50:8099$' &&
   has $t out 'dry run complete' &&
   hasnt $t log "$MUTATING" && ok "dry-run CT prints commands, runs nothing mutating"
 fi
@@ -131,7 +136,7 @@ if runit full_ct 0 --yes --url http://172.16.0.50:8099 --hostname hops-trial; th
   has $t log '^pct create 105 .*--hostname hops-trial' &&
   has $t log '^pct start 105' &&
   has $t log '^pct push 105 .*/install.sh /root/hops-install.sh' &&
-  has $t log '^pct exec 105 -- bash /root/hops-install.sh --url http://172.16.0.50:8099$' &&
+  has $t log '^pct exec 105 -- bash /root/hops-install.sh --yes --url http://172.16.0.50:8099$' &&
   has $t log '^curl .*http://10.0.0.42:8080/api/health' &&
   has $t out 'install.sh checksum OK' &&
   has $t log '^curl .*--noproxy' &&
@@ -164,8 +169,28 @@ if STUB_TAMPER=1 runit tamper 1 --yes --url http://172.16.0.50:8099; then
 fi
 
 echo "== version mismatch on health from host fails"
-if STUB_HOPS_VERSION=2.2.1 runit badver 1 --yes --url http://172.16.0.50:8099 --version 3.0.0-rc1 2>/dev/null; then
-  has badver out 'does not answer version 3.0.0-rc1' && ok "wrong version on /api/health is a failure"
+if STUB_HOPS_VERSION=3.2.0 runit badver 1 --yes --url http://172.16.0.50:8099 --version 3.2.1-rc1; then
+  has badver log '^pct exec 105 -- bash /root/hops-install.sh --yes --url http://172.16.0.50:8099 --version 3.2.1-rc1$' &&
+  has badver out 'does not answer version 3.2.1-rc1' && ok "wrong version on /api/health is a failure"
+fi
+
+echo "== a version from before 3.2.0 is refused before anything is created"
+for v in 3.1.0 v3.1.0 2.2.1 3.0.0-rc1; do
+  if runit "old_$v" 1 --yes --version "$v"; then
+    t="old_$v"
+    has $t out "This script only installs HOPS 3.2.0 and newer, not HOPS ${v#v}" &&
+    has $t out "https://github.com/weaversgrainthorpe/HOPS/blob/v${v#v}/DEPLOY.md" &&
+    hasnt $t log '^curl ' && hasnt $t log '^pct ' && ok "--version $v is refused before any download"
+  fi
+done
+for v in 3.2.0 3.2.0-rc1 3.10.0 4.0.0; do
+  if STUB_HOPS_VERSION=$v runit "new_$v" 0 --yes --version "$v"; then
+    has "new_$v" log "^pct exec 105 -- bash /root/hops-install.sh --yes --url https://github.com/weaversgrainthorpe/HOPS/releases/download/v$v --version $v$" && ok "--version $v is installed"
+  fi
+done
+if STUB_OLD_RELEASE=1 runit old_url 1 --yes --url http://172.16.0.50:8099; then
+  has old_url out 'What is at http://172.16.0.50:8099 is a HOPS older than 3.2.0' && hasnt old_url log '^pct create' && hasnt old_url out 'WAS CREATED' &&
+  ok "an older release at --url is refused before creation"
 fi
 
 echo "== ID in use, no TTY without --yes, bad options"
