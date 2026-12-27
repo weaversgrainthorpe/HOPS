@@ -1,0 +1,7 @@
+The last run of this command ended on 27 December 2026 at 13:05. This is what it said:
+
+HOPS 3.2.0 is installed and running, with all your data.
+
+Open it.
+
+HOPS 3.2.0 is already installed and running. Nothing to do.

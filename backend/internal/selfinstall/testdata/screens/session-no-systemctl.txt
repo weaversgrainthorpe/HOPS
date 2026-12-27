@@ -1,0 +1,6 @@
+This command couldn't find out what it needs to know of this computer. Nothing was
+changed.
+  This computer has no program "systemctl" in /usr/sbin, /usr/bin, /sbin, /bin.
+
+The guide says how to put HOPS on this computer by hand:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md

@@ -34,8 +34,9 @@ func (l Layout) RecordFile() string { return filepath.Join(l.ProgramDir(), "inst
 // KeptRecordFile is the record of the HOPS that is kept for going back.
 func (l Layout) KeptRecordFile() string { return filepath.Join(l.Kept(), "record.json") }
 
-// LogFile is what an install writes as it works, and the terminal shows.
-func (l Layout) LogFile() string { return filepath.Join(l.ProgramDir(), "install.log") }
+// LogFile is what an install writes as it works, and the terminal shows. It isn't in the program folder, which may belong to a
+// person until the install has closed it.
+func (l Layout) LogFile() string { return l.at("/var/log/hops-install.log") }
 
 // FailedLog is what a new HOPS wrote that didn't work, and so was taken out again.
 func (l Layout) FailedLog() string { return filepath.Join(l.ProgramDir(), "failed-start.log") }

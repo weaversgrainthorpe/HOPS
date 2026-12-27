@@ -1,0 +1,3 @@
+hops install-work is a part of hops install, which starts it by itself. Nothing was
+changed. To install or upgrade HOPS, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

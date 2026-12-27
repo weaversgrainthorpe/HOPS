@@ -1,0 +1,44 @@
+The last run of this command, on 4 March 2026 at 05:06, was cut off before HOPS 3.2.0 was
+started.
+
+This first removes what was put in place then, and starts again from the beginning.
+
+The work has begun. It goes on by itself when this window is closed or the connection is
+lost. To stop it, press Ctrl+C.
+
+Everything is as it was before the last run.
+
+The last run of this command, on 4 March 2026 at 05:06, was cut off before HOPS 3.2.0 was
+started.
+
+This first removes what was put in place then, and starts again from the beginning.
+
+The work has begun. It goes on by itself when this window is closed or the connection is
+lost. To stop it, press Ctrl+C.
+
+Everything is as it was before the last run.
+
+The last run of this command, on 4 March 2026 at 05:06, was cut off before HOPS 3.2.0 was
+started.
+
+This first removes what was put in place then, and starts again from the beginning.
+
+The work has begun. It goes on by itself when this window is closed or the connection is
+lost. To stop it, press Ctrl+C.
+
+Everything is as it was before the last run.
+
+The last run of this command, on 4 March 2026 at 05:06, was cut off before HOPS 3.2.0 was
+started.
+
+This first removes what was put in place then, and starts again from the beginning.
+
+This command has now tried 3 times to put right what an earlier run left, and it still
+isn't. So it stops here. The lines above say how HOPS is now.
+
+To see all that was done and why, type:
+  sudo cat /var/log/hops-install.log
+
+If you can't find what is wrong, ask here, and add what that shows. Take out what is
+private first:
+  https://github.com/weaversgrainthorpe/HOPS/issues

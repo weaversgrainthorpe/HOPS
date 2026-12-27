@@ -24,6 +24,11 @@ import (
 // can't be found out is absent from the facts, with the reason in Unknown; it is an error only when nothing could be decided
 // without it, or when a HOPS is busy with something that mustn't be stopped halfway. HasTerminal is the caller's to say.
 func Gather(sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts, error) {
+	return gather(context.Background(), sys, s, l, o, self)
+}
+
+// gather is Gather. Once ctx has ended, it makes no copy of anybody's settings any more.
+func gather(ctx context.Context, sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts, error) {
 	f := Facts{Layout: l, Self: self, Versions: map[string]string{}, HasDatabase: map[string]bool{}, Real: map[string]string{}, Sizes: map[string]Tree{},
 		Unfit: map[string]error{}, Units: map[string]string{}, Free: map[string]int64{}, Disks: map[string]string{}, Fixed: map[string]bool{},
 		Ports: map[string]int{}, PortHolder: map[string]string{}}
@@ -37,7 +42,7 @@ func Gather(sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts
 	if f.Record != nil || f.RecordProblem != nil {
 		return f, nil // Decide goes by nothing else then: what is in place may be half of one HOPS and half of another
 	}
-	g := &gatherer{Facts: &f, sys: sys, search: s, upToDate: map[string]bool{}}
+	g := &gatherer{Facts: &f, ctx: ctx, sys: sys, search: s, upToDate: map[string]bool{}}
 	f.Found = s.Installs(o.From)
 	g.folders(o.From)
 	if err := g.services(); err != nil {
@@ -53,6 +58,7 @@ func Gather(sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts
 // gatherer is one Gather under way.
 type gatherer struct {
 	*Facts
+	ctx      context.Context
 	sys      Sys
 	search   hopsfind.Search
 	data     []string        // every data folder there is something to say of
@@ -228,7 +234,7 @@ func (g *gatherer) ports() error {
 		if !g.HasDatabase[dir] {
 			continue
 		}
-		port, now, err := savedPort(dir)
+		port, now, err := savedPort(g.ctx, dir)
 		if err != nil {
 			g.unknown(&problem{"couldn't find out which port the HOPS with its data in " + named(dir) + " is set to: " + why(err), err})
 		} else {
@@ -385,12 +391,14 @@ var privately sync.Mutex
 
 // savedPort is the port in the settings of the HOPS with its data in dir. They are read from a private copy, as reading a
 // database can make files beside it. now: the data is in the form that this version has.
-func savedPort(dir string) (port int, now bool, err error) {
+func savedPort(ctx context.Context, dir string) (port int, now bool, err error) {
 	privately.Lock()
 	defer privately.Unlock()
 	read := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		return safemode.WithPrivateCopy(filepath.Join(dir, database), func(db *sql.DB) error {
-			ctx := context.Background()
 			form, err := store.FindForm(ctx, db)
 			if err != nil {
 				return err
@@ -409,7 +417,7 @@ func savedPort(dir string) (port int, now bool, err error) {
 // ---- disks ----
 
 func (g *gatherer) disks() {
-	mounts, err := g.mounts()
+	mounts, err := mountsIn(g.search.ProcDir)
 	if err != nil {
 		g.unknown(err)
 	}
@@ -439,9 +447,9 @@ func (g *gatherer) disks() {
 	}
 }
 
-// mounts are the folders that something is mounted on.
-func (g *gatherer) mounts() ([]string, error) {
-	file := filepath.Join(g.search.ProcDir, "self", "mountinfo")
+// mountsIn are the folders that something is mounted on, by the computer's /proc.
+func mountsIn(proc string) ([]string, error) {
+	file := filepath.Join(proc, "self", "mountinfo")
 	b, err := os.ReadFile(file) // #nosec G304 -- a /proc entry
 	if err != nil {
 		return nil, couldnt("find out which disk is mounted where, in", file, err)

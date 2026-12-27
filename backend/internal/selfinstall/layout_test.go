@@ -17,7 +17,7 @@ func TestLayout(t *testing.T) {
 			{"Kept", l.Kept(), "/opt/hops/previous"},
 			{"RecordFile", l.RecordFile(), "/opt/hops/install-record.json"},
 			{"KeptRecordFile", l.KeptRecordFile(), "/opt/hops/previous/record.json"},
-			{"LogFile", l.LogFile(), "/opt/hops/install.log"},
+			{"LogFile", l.LogFile(), "/var/log/hops-install.log"},
 			{"FailedLog", l.FailedLog(), "/opt/hops/failed-start.log"},
 			{"KeptSetAside", l.KeptSetAside("2026-12-27_14-05-00Z"), "/opt/hops/set-aside-2026-12-27_14-05-00Z"},
 			{"Incoming", Incoming(l.Kept()), "/opt/hops/previous.incoming"},

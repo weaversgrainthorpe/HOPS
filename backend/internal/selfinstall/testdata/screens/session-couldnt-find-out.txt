@@ -1,0 +1,6 @@
+This command couldn't find out enough about this computer to go on. Nothing was changed.
+  Couldn't find out whether this computer has a service hops: this computer's reason is
+  "systemd took too long to answer".
+
+Once that is put right, type this to try again:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

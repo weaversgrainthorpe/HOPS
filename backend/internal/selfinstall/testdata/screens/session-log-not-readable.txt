@@ -1,0 +1,27 @@
+No HOPS was found on this computer, so this installs a new one. If you do have one here,
+answer n, start it, and run this command again.
+
+This will:
+  1. Put HOPS 3.2.0 in /opt/hops, and its data in /var/lib/hops
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+Go ahead? [y/N] y
+
+The work has begun. It goes on by itself when this window is closed or the connection is
+lost. To stop it, press Ctrl+C.
+
+How far it is couldn't be read. The work goes on, and this waits until it has ended.
+  Couldn't read "/var/log/hops-install.log": this computer's reason is "is a directory".
+To look yourself, open another terminal window on this computer and type:
+  sudo tail /var/log/hops-install.log
+
+The work has ended, but how it went couldn't be read.
+Nothing is left half done: either nothing was changed, or everything was done. Run the
+command again, and it says how this computer is now.
+
+To run it again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+
+To see what systemd says about it, type:
+  sudo journalctl -u hops-install -n 50

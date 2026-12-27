@@ -1,0 +1,5 @@
+The HOPS in /opt/hops is updating its data now, and mustn't be stopped halfway. Nothing
+was changed.
+
+That can take several minutes on a small computer. When your dashboards open again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
