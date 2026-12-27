@@ -337,6 +337,14 @@ func (d *decider) nothing(in *hopsfind.Install) string {
 		p.run("sudo systemctl enable " + serviceName)
 	}
 	d.alsoFound(&p, in, Nothing)
+	if len(d.others(in)) == 0 { // one that is started by hand is only found while it runs, and it can't while this one has its port
+		l := d.again()
+		l.from = aFolder
+		p.gap()
+		p.say("If you had another HOPS before, and want its dashboards here, in place of those in this HOPS, type this with its data folder in place of %s. That is the folder "+
+			"with the file hops.db in it. Keep the quotes. It says what has to be done first:", prose(aFolder))
+		p.run(l.String())
+	}
 	return p.done()
 }
 

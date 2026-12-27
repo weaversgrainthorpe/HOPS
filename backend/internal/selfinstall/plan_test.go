@@ -693,6 +693,11 @@ func TestDecide_AnothersDashboards(t *testing.T) {
 	if n := followAll(t, "nothing to do", f, Options{}, Decide(f, Options{}).Screen, "", 1); n != 2 {
 		t.Errorf("%d lines followed", n)
 	}
+	// One that isn't running can't be found: HOPS 3.1.0 doesn't start while this one has its port.
+	f.Found.Installs = f.Found.Installs[:1]
+	if n := followAll(t, "nothing to do, and nothing found", f, Options{}, Decide(f, Options{}).Screen, "/home/sam/hops/data", 1); n != 2 {
+		t.Errorf("nothing found: %d lines followed", n)
+	}
 }
 
 func TestDecide_StandardPlace(t *testing.T) {
