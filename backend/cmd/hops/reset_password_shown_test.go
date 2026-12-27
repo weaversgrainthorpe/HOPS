@@ -6,10 +6,11 @@ import (
 	"bytes"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
 
 // What a hostile program on this computer could put on an admin's screen through its --data: a line of its own, and
@@ -32,7 +33,7 @@ func noTricks(t *testing.T, what, out string) {
 // Everything reset-password prints that came from outside HOPS is shown as text: a folder, how it was found, a
 // database path or a line to paste never starts a line of its own nor sends the terminal a code.
 func TestResetPasswordShowsOutsideWordsAsText(t *testing.T) {
-	run := func(what string, want int, s dataSearch, acct accountOps, args ...string) string {
+	run := func(what string, want int, s hopsfind.Search, acct accountOps, args ...string) string {
 		t.Helper()
 		var out, errb bytes.Buffer
 		if code := resetPassword("", args, &out, &errb, s, acct); code != want {
@@ -58,7 +59,7 @@ func TestResetPasswordShowsOutsideWordsAsText(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), tricky)
 	proc := t.TempDir()
 	fakeProc(t, proc, "10", []string{"/opt/hops/hops", "--data", bad}, "")
-	one := dataSearch{procDir: proc}
+	one := hopsfind.Search{ProcDir: proc}
 	run("no hops.db there", 1, one, notRoot)
 	dataFolder(t, bad)
 	run("found and reset", 0, one, notRoot)
@@ -81,7 +82,7 @@ func TestResetPasswordShowsOutsideWordsAsText(t *testing.T) {
 	if err := os.WriteFile(exe, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	run("the program's own folder", 1, dataSearch{exe: exe}, notRoot)
+	run("the program's own folder", 1, hopsfind.Search{Exe: exe}, notRoot)
 
 	// A service's name, and its folder.
 	units := t.TempDir()
@@ -89,7 +90,7 @@ func TestResetPasswordShowsOutsideWordsAsText(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(units, unit), []byte("[Service]\nExecStart=/opt/hops/hops --data "+other+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	run("a service", 0, dataSearch{unitDirs: []string{units}}, notRoot)
+	run("a service", 0, hopsfind.Search{UnitDirs: []string{units}}, notRoot)
 
 	if os.Geteuid() != 0 {
 		// Folders this user can't look inside.
@@ -99,37 +100,7 @@ func TestResetPasswordShowsOutsideWordsAsText(t *testing.T) {
 		t.Cleanup(func() { _ = os.Chmod(filepath.Dir(bad), 0o755) })
 		onlyBad := t.TempDir()
 		fakeProc(t, onlyBad, "10", []string{"/opt/hops/hops", "--data", bad}, "")
-		run("can't look inside", 1, dataSearch{procDir: onlyBad}, notRoot)
+		run("can't look inside", 1, hopsfind.Search{ProcDir: onlyBad}, notRoot)
 		run("typed, can't look inside", 1, one, notRoot, "--data", bad)
-	}
-}
-
-// A folder with nothing hidden in it is shown as it is, and one with a space, a quote or a hidden character still
-// makes a line that can be pasted: the shell reads back exactly the folder.
-func TestLinesToPasteStayRight(t *testing.T) {
-	for in, want := range map[string]string{
-		"/srv/HOPS data":     "/srv/HOPS data",
-		"/srv/It's \"ours\"": "/srv/It's \"ours\"",
-		"/srv/Büro/日本":       "/srv/Büro/日本",
-		"/srv/a\nb":          `"/srv/a\nb"`,
-		"/srv/\x1b[2J":       `"/srv/\x1b[2J"`,
-	} {
-		if got := shown(in); got != want {
-			t.Errorf("shown(%q) = %s, want %s", in, got, want)
-		}
-	}
-	bash, err := exec.LookPath("bash")
-	if err != nil {
-		t.Fatal("this test reads the lines back with bash, and there is none here:", err)
-	}
-	for _, in := range []string{"", "/srv/hops", "/srv/HOPS data", "/srv/It's \"ours\"", "/srv/$HOME`x`\\n", "/srv/Büro", "/srv/a\nb'c\\d é", "/srv/\x1b[2J1", tricky, "/srv/\xff9"} {
-		q := shellQuote(in)
-		if shown(q) != q {
-			t.Errorf("shellQuote(%q) = %q has hidden characters", in, q)
-		}
-		out, err := exec.Command(bash, "-c", "printf '%s' "+q).Output() // #nosec G204 -- the quoting under test
-		if err != nil || string(out) != in {
-			t.Errorf("shellQuote(%q) = %s, read back as %q (%v)", in, q, out, err)
-		}
 	}
 }

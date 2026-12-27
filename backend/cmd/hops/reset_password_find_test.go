@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
 
 // fakeProgram makes an empty "hops" program file in a new folder and returns
@@ -68,7 +70,7 @@ func TestFindDataDefaultOnly(t *testing.T) {
 	exe := fakeProgram(t)
 	want := dataFolder(t, filepath.Join(filepath.Dir(exe), "data"))
 	var out, errb bytes.Buffer
-	s := dataSearch{exe: exe, procDir: filepath.Join(t.TempDir(), "proc"), unitDirs: []string{t.TempDir()}, wellKnown: []string{filepath.Join(t.TempDir(), "none")}}
+	s := hopsfind.Search{Exe: exe, ProcDir: filepath.Join(t.TempDir(), "proc"), UnitDirs: []string{t.TempDir()}, WellKnown: []string{filepath.Join(t.TempDir(), "none")}}
 	if code := resetPassword("", nil, &out, &errb, s, notRoot); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
@@ -77,66 +79,6 @@ func TestFindDataDefaultOnly(t *testing.T) {
 	}
 	if mustChange(t, want) != 1 {
 		t.Error("password not reset")
-	}
-}
-
-func TestFindDataRunningProcess(t *testing.T) {
-	proc := t.TempDir()
-	work := t.TempDir()
-	want := dataFolder(t, filepath.Join(work, "rel", "data"))
-	fakeProc(t, proc, "4321", []string{"/opt/hops/hops", "--data", "rel/data"}, work)
-	fakeProc(t, proc, "77", []string{"/usr/bin/python3", "--data", "rel/data"}, work)                       // not HOPS
-	fakeProc(t, proc, "88", []string{"/opt/hops/hops", "reset-password", "--data", "rel/data"}, work)       // not a server
-	fakeProc(t, proc, "99", []string{"/opt/hops/hops", "--data", filepath.Join(work, "rel", "data")}, work) // this process
-	if err := os.MkdirAll(filepath.Join(proc, "self"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	found := dataSearch{procDir: proc, selfPID: 99}.find().found
-	if len(found) != 1 || found[0].dir != want || !strings.Contains(found[0].found[0], "process 4321") {
-		t.Fatalf("found %+v, want %s from process 4321", found, want)
-	}
-}
-
-func TestFindDataSystemdUnit(t *testing.T) {
-	units := t.TempDir()
-	plain := dataFolder(t, filepath.Join(t.TempDir(), "plain"))
-	spaced := dataFolder(t, filepath.Join(t.TempDir(), "with spaces", "data"))
-	other := dataFolder(t, filepath.Join(t.TempDir(), "other"))
-	files := map[string]string{
-		"hops.service":      "[Service]\nUser=hops\nExecStart=/opt/hops/hops --data " + plain + "\n",
-		"hops-two.service":  "[Service]\nExecStart=\"/opt/my hops/hops\" \"--data=" + spaced + "\"\n",
-		"other.service":     "[Service]\nExecStart=/opt/hops/hops --data " + other + "\n", // not a hops*.service
-		"hops-cron.service": "[Service]\nExecStart=/usr/bin/curl --data " + other + "\n",  // not HOPS
-	}
-	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(units, name), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	found := dataSearch{unitDirs: []string{units}}.find().found
-	var dirs []string
-	for _, c := range found {
-		dirs = append(dirs, c.dir)
-	}
-	if len(dirs) != 2 || !contains(dirs, plain) || !contains(dirs, spaced) {
-		t.Fatalf("found %v, want %s and %s", dirs, plain, spaced)
-	}
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
-func TestFindDataWellKnown(t *testing.T) {
-	want := dataFolder(t, filepath.Join(t.TempDir(), "var-lib-hops"))
-	found := dataSearch{wellKnown: []string{filepath.Join(t.TempDir(), "missing"), want}}.find().found
-	if len(found) != 1 || found[0].dir != want {
-		t.Fatalf("found %+v, want %s", found, want)
 	}
 }
 
@@ -154,7 +96,7 @@ func TestFindDataDedupe(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errb bytes.Buffer
-	s := dataSearch{procDir: proc, unitDirs: []string{units}, wellKnown: []string{real}}
+	s := hopsfind.Search{ProcDir: proc, UnitDirs: []string{units}, WellKnown: []string{real}}
 	if code := resetPassword("", nil, &out, &errb, s, notRoot); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
@@ -168,7 +110,7 @@ func TestFindDataSeveralChangesNothing(t *testing.T) {
 	def := dataFolder(t, filepath.Join(filepath.Dir(exe), "data"))
 	other := dataFolder(t, filepath.Join(t.TempDir(), "other"))
 	var out, errb bytes.Buffer
-	s := dataSearch{exe: exe, wellKnown: []string{other}}
+	s := hopsfind.Search{Exe: exe, WellKnown: []string{other}}
 	if code := resetPassword("", nil, &out, &errb, s, notRoot); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
@@ -191,7 +133,7 @@ func TestFindDataNoneListsPlaces(t *testing.T) {
 	units := t.TempDir()
 	missing := filepath.Join(t.TempDir(), "var-lib-hops")
 	var out, errb bytes.Buffer
-	s := dataSearch{exe: exe, procDir: t.TempDir(), unitDirs: []string{units}, wellKnown: []string{missing}}
+	s := hopsfind.Search{Exe: exe, ProcDir: t.TempDir(), UnitDirs: []string{units}, WellKnown: []string{missing}}
 	if code := resetPassword("", nil, &out, &errb, s, notRoot); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
@@ -208,7 +150,7 @@ func TestFindDataNoneListsPlaces(t *testing.T) {
 
 func TestFindDataExplicitSkipsSearch(t *testing.T) {
 	dir := dataFolder(t, t.TempDir())
-	s := dataSearch{services: func() ([]serviceCommand, []string, error) {
+	s := hopsfind.Search{Services: func() ([]hopsfind.ServiceCommand, []string, error) {
 		t.Error("searched although --data was given")
 		return nil, nil, nil
 	}}
@@ -218,18 +160,6 @@ func TestFindDataExplicitSkipsSearch(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "Data folder:") {
 		t.Errorf("explicit --data should not announce a found folder: %q", out.String())
-	}
-}
-
-func TestSplitCommandLine(t *testing.T) {
-	got := splitCommandLine(`/opt/hops/hops --data "/a b/c" '--x=y z' p\ q`, true)
-	want := []string{"/opt/hops/hops", "--data", "/a b/c", "--x=y z", "p q"}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Errorf("posix: %q", got)
-	}
-	got = splitCommandLine(`--data "C:\HOPS data\data"`, false)
-	if len(got) != 2 || got[1] != `C:\HOPS data\data` {
-		t.Errorf("windows: %q", got)
 	}
 }
 
@@ -257,7 +187,7 @@ func TestFindDataSystemctlDropIn(t *testing.T) {
 	edited := dataFolder(t, filepath.Join(t.TempDir(), "edited data"))
 	cat := "# /etc/systemd/system/hops.service\n[Service]\nExecStart=/opt/hops/hops --data " + old + "\n\n" +
 		"# /etc/systemd/system/hops.service.d/override.conf\n[Service]\nExecStart=\nExecStart=/opt/hops/hops --data \"" + edited + "\"\n"
-	s := dataSearch{systemctl: fakeSystemctl("hops.service enabled enabled\n", map[string]string{"hops.service": cat})}
+	s := hopsfind.Search{Systemctl: fakeSystemctl("hops.service enabled enabled\n", map[string]string{"hops.service": cat})}
 	var out, errb bytes.Buffer
 	if code := resetPassword("", nil, &out, &errb, s, notRoot); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
@@ -267,47 +197,5 @@ func TestFindDataSystemctlDropIn(t *testing.T) {
 	}
 	if mustChange(t, old) != 0 {
 		t.Error("the overridden folder was changed")
-	}
-}
-
-// Without systemctl the unit file and its drop-ins are read, with the same
-// ExecStart reset; a failing systemctl cat falls back to the files too.
-func TestFindDataUnitFileDropInFallback(t *testing.T) {
-	for name, ctl := range map[string]func(...string) ([]byte, error){
-		"no systemctl": nil,
-		"cat fails":    fakeSystemctl("", nil),
-	} {
-		t.Run(name, func(t *testing.T) {
-			etc, lib := t.TempDir(), t.TempDir()
-			old := dataFolder(t, filepath.Join(t.TempDir(), "old"))
-			edited := dataFolder(t, filepath.Join(t.TempDir(), "edited"))
-			write := func(path, body string) {
-				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			write(filepath.Join(lib, "hops.service"), "[Service]\nExecStart=/opt/hops/hops --data "+old+"\n")
-			write(filepath.Join(etc, "hops.service.d", "override.conf"), "[Service]\nExecStart=\nExecStart=/opt/hops/hops --data "+edited+"\n")
-			found := dataSearch{unitDirs: []string{etc, lib}, systemctl: ctl}.find().found
-			if len(found) != 1 || found[0].dir != edited || found[0].found[0] != "service hops.service" {
-				t.Fatalf("found %+v, want only %s", found, edited)
-			}
-		})
-	}
-}
-
-func TestFindDataReportsGaps(t *testing.T) {
-	proc := t.TempDir()
-	fakeProc(t, proc, "55", []string{"hops", "--host", "127.0.0.1"}, "") // relative program, no --data, no cwd
-	looked := strings.Join(dataSearch{procDir: proc}.find().looked, "\n")
-	if !strings.Contains(looked, "process 55: couldn't tell its data folder") {
-		t.Errorf("looked: %s", looked)
-	}
-	looked = strings.Join(dataSearch{procDir: filepath.Join(t.TempDir(), "no-proc")}.find().looked, "\n")
-	if !strings.Contains(looked, "couldn't list running programs") || strings.Contains(looked, "no other HOPS") {
-		t.Errorf("looked: %s", looked)
 	}
 }

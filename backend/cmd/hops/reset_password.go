@@ -15,13 +15,14 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 
 	_ "modernc.org/sqlite"
 )
 
-const resetPasswordCommand = "reset-password"
+const resetPasswordCommand = hopsfind.ResetPasswordCommand
 
 // usage prints the command-line help, including the subcommand.
 func usage() {
@@ -53,10 +54,10 @@ type fileInfo struct {
 // returns the process exit code. It never creates a database, runs
 // migrations or starts the server.
 func runResetPassword(dataDir string, args []string, stdout, stderr io.Writer) int {
-	return resetPassword(dataDir, args, stdout, stderr, defaultDataSearch(), defaultAccountOps())
+	return resetPassword(dataDir, args, stdout, stderr, hopsfind.Default(), defaultAccountOps())
 }
 
-func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, search dataSearch, acct accountOps) int {
+func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, search hopsfind.Search, acct accountOps) int {
 	flags := flag.NewFlagSet("hops "+resetPasswordCommand, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	data := flags.String("data", "", "Data folder holding hops.db (default: found automatically)")
@@ -78,61 +79,61 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		return 2
 	}
 	program := "hops"
-	if search.exe != "" {
-		program = search.exe
-		if real, err := filepath.EvalSymlinks(search.exe); err == nil {
+	if search.Exe != "" {
+		program = search.Exe
+		if real, err := filepath.EvalSymlinks(search.Exe); err == nil {
 			program = real
 		}
 	}
 
 	if dataDir == "" {
-		res := search.find()
+		res := search.DataFolders()
 		// Not allowed to look where the data is: say only that, and the
 		// exact command to run instead.
 		notRoot := acct.euid != nil && acct.euid() > 0
-		if res.blocked > 0 && len(res.found) <= 1 && notRoot {
-			say(stderr, "This user isn't allowed to look inside the folder HOPS keeps its data in:\n")
-			for _, d := range res.blockedDirs {
-				say(stderr, "  %s\n", d)
+		if res.Blocked > 0 && len(res.Found) <= 1 && notRoot {
+			hopsfind.Say(stderr, "This user isn't allowed to look inside the folder HOPS keeps its data in:\n")
+			for _, d := range res.BlockedDirs {
+				hopsfind.Say(stderr, "  %s\n", d)
 			}
-			for _, c := range res.found {
-				say(stderr, "(It also found HOPS data in %s, so it can't tell which is yours.)\n", c.dir)
+			for _, c := range res.Found {
+				hopsfind.Say(stderr, "(It also found HOPS data in %s, so it can't tell which is yours.)\n", c.Dir)
 			}
-			say(stderr, "Nothing was changed. Run it with sudo:\n  sudo %s %s\n", shellQuote(program), resetPasswordCommand)
+			hopsfind.Say(stderr, "Nothing was changed. Run it with sudo:\n  sudo %s %s\n", hopsfind.ShellQuote(program), resetPasswordCommand)
 			return 1
 		}
 		switch {
-		case len(res.found) == 0 || (res.blocked > 0 && len(res.found) == 1):
-			if len(res.found) == 0 && res.blocked == 0 {
-				say(stderr, "Found no HOPS database (hops.db), so nothing was changed. Looked at:\n")
+		case len(res.Found) == 0 || (res.Blocked > 0 && len(res.Found) == 1):
+			if len(res.Found) == 0 && res.Blocked == 0 {
+				hopsfind.Say(stderr, "Found no HOPS database (hops.db), so nothing was changed. Looked at:\n")
 			} else {
-				say(stderr, "Couldn't look inside every folder that might hold your data, so nothing was changed. Looked at:\n")
+				hopsfind.Say(stderr, "Couldn't look inside every folder that might hold your data, so nothing was changed. Looked at:\n")
 			}
-			for _, c := range res.found {
-				say(stderr, "  %s (%s): has hops.db\n", c.dir, strings.Join(c.found, "; "))
+			for _, c := range res.Found {
+				hopsfind.Say(stderr, "  %s (%s): has hops.db\n", c.Dir, strings.Join(c.Found, "; "))
 			}
-			for _, l := range res.looked {
-				say(stderr, "  %s\n", l)
+			for _, l := range res.Looked {
+				hopsfind.Say(stderr, "  %s\n", withSudoAdvice(l))
 			}
-			say(stderr, "If your data is in another folder, run it again with --data <folder>:\n  %s %s --data <folder>\n", shellQuote(program), resetPasswordCommand)
+			hopsfind.Say(stderr, "If your data is in another folder, run it again with --data <folder>:\n  %s %s --data <folder>\n", hopsfind.ShellQuote(program), resetPasswordCommand)
 			return 1
-		case len(res.found) == 1:
-			dataDir = res.found[0].dir
-			say(stdout, "Data folder: %s (%s)\n", dataDir, strings.Join(res.found[0].found, "; "))
+		case len(res.Found) == 1:
+			dataDir = res.Found[0].Dir
+			hopsfind.Say(stdout, "Data folder: %s (%s)\n", dataDir, strings.Join(res.Found[0].Found, "; "))
 		default:
-			say(stderr, "Found HOPS data in %d folders, so nothing was changed:\n", len(res.found))
-			for _, c := range res.found {
-				say(stderr, "  %s (%s)\n", c.dir, strings.Join(c.found, "; "))
+			hopsfind.Say(stderr, "Found HOPS data in %d folders, so nothing was changed:\n", len(res.Found))
+			for _, c := range res.Found {
+				hopsfind.Say(stderr, "  %s (%s)\n", c.Dir, strings.Join(c.Found, "; "))
 			}
-			if res.blocked > 0 {
-				say(stderr, "and could not look inside %d more (run it with sudo to see them):\n", res.blocked)
-				for _, l := range res.looked {
-					if strings.Contains(l, "cannot look inside") {
-						say(stderr, "  %s\n", l)
+			if res.Blocked > 0 {
+				hopsfind.Say(stderr, "and could not look inside %d more (run it with sudo to see them):\n", res.Blocked)
+				for _, l := range res.Looked {
+					if advised := withSudoAdvice(l); advised != l {
+						hopsfind.Say(stderr, "  %s\n", advised)
 					}
 				}
 			}
-			say(stderr, "Choose one and run it again with that folder:\n  %s %s --data <folder>\n", shellQuote(program), resetPasswordCommand)
+			hopsfind.Say(stderr, "Choose one and run it again with that folder:\n  %s %s --data <folder>\n", hopsfind.ShellQuote(program), resetPasswordCommand)
 			return 1
 		}
 	}
@@ -140,10 +141,10 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	// The database that holds the admin's sign-in: hops.db's admin row.
 	dbPath := filepath.Join(dataDir, "hops.db")
 	if st, err := os.Stat(dbPath); errors.Is(err, fs.ErrNotExist) || (err == nil && !st.Mode().IsRegular()) {
-		say(stderr, "no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, run it again with --data <folder>.\n", dataDir)
+		hopsfind.Say(stderr, "no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, run it again with --data <folder>.\n", dataDir)
 		return 1
 	} else if err != nil {
-		say(stderr, "cannot look inside %s (%s), so nothing was changed.\nRun it with sudo:\n  sudo %s %s --data %s\n", dataDir, errReason(err), shellQuote(program), resetPasswordCommand, shellQuote(dataDir))
+		hopsfind.Say(stderr, "cannot look inside %s (%s), so nothing was changed.\nRun it with sudo:\n  sudo %s %s --data %s\n", dataDir, hopsfind.ErrReason(err), hopsfind.ShellQuote(program), resetPasswordCommand, hopsfind.ShellQuote(dataDir))
 		return 1
 	}
 
@@ -161,7 +162,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		if err == nil && !fi.symlink && fi.dev == first.dev && fi.ino == first.ino && fi.uid == first.uid {
 			return true
 		}
-		say(stderr, "%s changed while it was being checked, so nothing was changed.\n", dbPath)
+		hopsfind.Say(stderr, "%s changed while it was being checked, so nothing was changed.\n", dbPath)
 		return false
 	}
 	if !same() {
@@ -174,19 +175,19 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	// it early and open a different, new file).
 	dsn, err := sqlitefile.URI(dbPath, "mode=rw&_txlock=immediate")
 	if err != nil {
-		say(stderr, "cannot open %s: %v\n", dbPath, err)
+		hopsfind.Say(stderr, "cannot open %s: %v\n", dbPath, err)
 		return 1
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		say(stderr, "cannot open %s: %v\n", dbPath, err)
+		hopsfind.Say(stderr, "cannot open %s: %v\n", dbPath, err)
 		return 1
 	}
 	defer db.Close()
 	// Same wait-for-lock setting and single connection as the app.
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
-		say(stderr, "cannot open %s: %v\n", dbPath, err)
+		hopsfind.Say(stderr, "cannot open %s: %v\n", dbPath, err)
 		return 1
 	}
 	if !same() {
@@ -199,18 +200,18 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		case errors.Is(err, auth.ErrNoUser):
 			fmt.Fprint(stderr, noAdminWords(dataDir))
 		default:
-			say(stderr, "could not reset the password in %s: %v\nNothing was changed.\n", dbPath, err)
+			hopsfind.Say(stderr, "could not reset the password in %s: %v\nNothing was changed.\n", dbPath, err)
 		}
 		return 1
 	}
 
 	if reset.OldForm == "" {
-		say(stdout, "Temporary password: %s\n\nSign in with this password, then choose a new one.\nEvery browser has been signed out.\n", reset.Temp)
+		hopsfind.Say(stdout, "Temporary password: %s\n\nSign in with this password, then choose a new one.\nEvery browser has been signed out.\n", reset.Temp)
 	} else {
 		// Data a released older HOPS left (owner, 2026-12-17): that HOPS's sign-in asks for the user name too, and
 		// the folder is still its, untouched but for the password.
 		older := olderHOPS(reset.OldForm)
-		say(stdout, "User name: %s\nTemporary password: %s\n\n"+
+		hopsfind.Say(stdout, "User name: %s\nTemporary password: %s\n\n"+
 			"Sign in with this temporary password (%s also asks for the user name), then choose a new password when HOPS asks.\n"+
 			"Every browser has been signed out.\n"+
 			"Nothing else in this data folder was changed: it is still as %s left it. "+
@@ -221,10 +222,19 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	return 0
 }
 
+// withSudoAdvice is one line of where HOPS's data was looked for, with what to do when the place couldn't be looked
+// inside; any other line is as it was.
+func withSudoAdvice(looked string) string {
+	if strings.Contains(looked, "cannot look inside") {
+		return looked + " — run it with sudo"
+	}
+	return looked
+}
+
 // noAdminWords: the data folder's database has no admin to reset (HOPS has never started on it, or older data lost its
 // user), said from the admin's side with what to do (wording round W10): a start makes the admin, as a new install's.
 func noAdminWords(dataDir string) string {
-	return "The data in " + shown(dataDir) + " has no admin password to reset (HOPS hasn't been started on it, or its admin " +
+	return "The data in " + hopsfind.Shown(dataDir) + " has no admin password to reset (HOPS hasn't been started on it, or its admin " +
 		"was removed), so nothing was changed. Start HOPS on that data folder: it makes the admin, and you sign in with " +
 		"the password admin and choose a new one when HOPS asks.\n"
 }
@@ -256,7 +266,7 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 	}
 	fi, err := acct.stat(dbPath, euid != 0)
 	if err != nil {
-		say(stderr, "cannot check %s (%v), so nothing was changed.\n", dbPath, err)
+		hopsfind.Say(stderr, "cannot check %s (%v), so nothing was changed.\n", dbPath, err)
 		return fileInfo{}, false, false
 	}
 	name, gid, lookupErr := "", 0, error(nil)
@@ -270,28 +280,28 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 		name = textf("user id %d", fi.uid)
 		sudoUser = textf("#%d", fi.uid)
 	}
-	command := textf("sudo -u %s %s %s --data %s", shellQuote(sudoUser), shellQuote(program), resetPasswordCommand, shellQuote(dataDir))
+	command := textf("sudo -u %s %s %s --data %s", hopsfind.ShellQuote(sudoUser), hopsfind.ShellQuote(program), resetPasswordCommand, hopsfind.ShellQuote(dataDir))
 
 	if euid != 0 {
 		if acct.writable == nil || (acct.writable(dbPath) && acct.writable(dataDir)) {
 			return fileInfo{}, false, true
 		}
-		say(stderr, "%s belongs to %s, and this user cannot change it, so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, command)
+		hopsfind.Say(stderr, "%s belongs to %s, and this user cannot change it, so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, command)
 		return fileInfo{}, false, false
 	}
 
 	if fi.symlink {
-		say(stderr, "%s is a symbolic link, which is not followed when run as root, so nothing was changed.\nRun it with --data on the folder that really holds hops.db.\n", dbPath)
+		hopsfind.Say(stderr, "%s is a symbolic link, which is not followed when run as root, so nothing was changed.\nRun it with --data on the folder that really holds hops.db.\n", dbPath)
 		return fileInfo{}, false, false
 	}
 	if !fi.regular {
-		say(stderr, "%s is not a regular file, so nothing was changed.\n", dbPath)
+		hopsfind.Say(stderr, "%s is not a regular file, so nothing was changed.\n", dbPath)
 		return fileInfo{}, false, false
 	}
 	if fi.uid == 0 {
 		di, err := acct.stat(dataDir, true)
 		if err != nil {
-			say(stderr, "cannot check %s (%v), so nothing was changed.\n", dataDir, err)
+			hopsfind.Say(stderr, "cannot check %s (%v), so nothing was changed.\n", dataDir, err)
 			return fileInfo{}, false, false
 		}
 		if di.uid != 0 {
@@ -301,19 +311,19 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 					owner, chownTo = n, n
 				}
 			}
-			say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example sudo chown %s %s) and run it again.\n", dbPath, dataDir, owner, shellQuote(chownTo), shellQuote(dbPath))
+			hopsfind.Say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example sudo chown %s %s) and run it again.\n", dbPath, dataDir, owner, hopsfind.ShellQuote(chownTo), hopsfind.ShellQuote(dbPath))
 			return fileInfo{}, false, false
 		}
 		return fi, true, true
 	}
 	if lookupErr != nil {
-		say(stderr, "%s belongs to %s, and that account could not be looked up (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, lookupErr, command)
+		hopsfind.Say(stderr, "%s belongs to %s, and that account could not be looked up (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, lookupErr, command)
 		return fileInfo{}, false, false
 	}
 	if err := acct.switchTo(fi.uid, gid); err != nil {
-		say(stderr, "%s belongs to %s, and could not switch to that user (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, err, command)
+		hopsfind.Say(stderr, "%s belongs to %s, and could not switch to that user (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, err, command)
 		return fileInfo{}, false, false
 	}
-	say(stdout, "Running as %s\n", name)
+	hopsfind.Say(stdout, "Running as %s\n", name)
 	return fi, true, true
 }

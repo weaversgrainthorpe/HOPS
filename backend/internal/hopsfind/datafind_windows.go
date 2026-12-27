@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package hopsfind
 
 import (
 	"os"
@@ -10,13 +10,13 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// defaultDataSearch looks next to this program, then at Windows services
+// Default looks next to this program, then at Windows services
 // installed with NSSM that run a HOPS program. Running programs are not
 // looked at on Windows.
-func defaultDataSearch() dataSearch {
-	s := dataSearch{selfPID: os.Getpid(), services: nssmServices}
+func Default() Search {
+	s := Search{SelfPID: os.Getpid(), Services: nssmServices}
 	if exe, err := os.Executable(); err == nil {
-		s.exe = exe
+		s.Exe = exe
 	}
 	return s
 }
@@ -25,7 +25,7 @@ func defaultDataSearch() dataSearch {
 // HOPS program, with their AppParameters and AppDirectory, and a line for
 // each HOPS service it could not read fully. A service whose Parameters key
 // cannot be opened is not an NSSM service and is skipped.
-func nssmServices() ([]serviceCommand, []string, error) {
+func nssmServices() ([]ServiceCommand, []string, error) {
 	root, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services`, registry.ENUMERATE_SUB_KEYS)
 	if err != nil {
 		return nil, nil, err
@@ -35,7 +35,7 @@ func nssmServices() ([]serviceCommand, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	var out []serviceCommand
+	var out []ServiceCommand
 	var problems []string
 	for _, name := range names {
 		k, err := registry.OpenKey(root, name+`\Parameters`, registry.QUERY_VALUE)
@@ -54,15 +54,15 @@ func nssmServices() ([]serviceCommand, []string, error) {
 		dir, derr := regString(k, "AppDirectory")
 		k.Close()
 		if perr != nil && perr != registry.ErrNotExist {
-			problems = append(problems, textf("Windows service %s: couldn't read AppParameters (%v)", name, perr))
+			problems = append(problems, Textf("Windows service %s: couldn't read AppParameters (%v)", name, perr))
 		}
 		if derr != nil || !filepath.IsAbs(dir) {
 			if derr != nil && derr != registry.ErrNotExist {
-				problems = append(problems, textf("Windows service %s: couldn't read AppDirectory (%v)", name, derr))
+				problems = append(problems, Textf("Windows service %s: couldn't read AppDirectory (%v)", name, derr))
 			}
 			dir = ""
 		}
-		out = append(out, serviceCommand{name: name, exe: app, args: splitCommandLine(params, false), dir: dir})
+		out = append(out, ServiceCommand{Name: name, Exe: app, Args: splitCommandLine(params, false), Dir: dir})
 	}
 	return out, problems, nil
 }

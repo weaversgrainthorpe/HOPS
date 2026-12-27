@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
 
 // asRoot is root with the real file checks, but hops.db shown as owned by
@@ -61,7 +63,7 @@ func TestResetPasswordRootSwitchesToOwner(t *testing.T) {
 		return inner(uid, gid)
 	}
 	var out, errb bytes.Buffer
-	if code := resetPassword("", []string{"--data", dir}, &out, &errb, dataSearch{}, acct); code != 0 {
+	if code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{}, acct); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	// The account's primary group, not the file's group.
@@ -83,7 +85,7 @@ func TestResetPasswordSwitchFailureChangesNothing(t *testing.T) {
 	acct := asRoot(t, &calls)
 	acct.switchTo = func(int, int) error { return errors.New("operation not permitted") }
 	var out, errb bytes.Buffer
-	if code := resetPassword("", []string{"--data", dir}, &out, &errb, dataSearch{exe: exe}, acct); code != 1 {
+	if code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{Exe: exe}, acct); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	want := "sudo -u hops " + exe + " reset-password --data " + dir
@@ -102,7 +104,7 @@ func TestResetPasswordOwnerLookupFailureChangesNothing(t *testing.T) {
 	acct := asRoot(t, &calls)
 	acct.lookupUser = func(int) (string, int, error) { return "", 0, errors.New("no such user") }
 	var out, errb bytes.Buffer
-	if code := resetPassword("", []string{"--data", dir}, &out, &errb, dataSearch{exe: exe}, acct); code != 1 {
+	if code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{Exe: exe}, acct); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	want := "sudo -u '#1234' " + exe + " reset-password --data " + dir
@@ -122,7 +124,7 @@ func TestResetPasswordRootRefusesSymlink(t *testing.T) {
 	}
 	var calls [][2]int
 	var out, errb bytes.Buffer
-	if code := resetPassword("", []string{"--data", dir}, &out, &errb, dataSearch{}, asRoot(t, &calls)); code != 1 {
+	if code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{}, asRoot(t, &calls)); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	if !strings.Contains(errb.String(), "is a symbolic link") || len(calls) != 0 {
@@ -146,7 +148,7 @@ func TestResetPasswordRootRefusesRootFileInUsersFolder(t *testing.T) {
 		return fi, err
 	}
 	var out, errb bytes.Buffer
-	if code := resetPassword("", []string{"--data", dir}, &out, &errb, dataSearch{}, acct); code != 1 {
+	if code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{}, acct); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	if !strings.Contains(errb.String(), "belongs to root, but its folder") || len(calls) != 0 {
@@ -162,7 +164,7 @@ func TestResetPasswordRootRefusesRootFileInUsersFolder(t *testing.T) {
 func TestResetPasswordGivesHopsDBBackWithACommandThatWorks(t *testing.T) {
 	dir := dataFolder(t, t.TempDir())
 	db := filepath.Join(dir, "hops.db")
-	for name, want := range map[string]string{"": "sudo chown 1234 " + shellQuote(db), "pi": "sudo chown pi " + shellQuote(db)} {
+	for name, want := range map[string]string{"": "sudo chown 1234 " + hopsfind.ShellQuote(db), "pi": "sudo chown pi " + hopsfind.ShellQuote(db)} {
 		var calls [][2]int
 		acct := asRoot(t, &calls)
 		acct.lookupUser = func(uid int) (string, int, error) {
@@ -180,7 +182,7 @@ func TestResetPasswordGivesHopsDBBackWithACommandThatWorks(t *testing.T) {
 			return fi, err
 		}
 		var out, errb bytes.Buffer
-		if code := resetPassword("", []string{"--data", dir}, &out, &errb, dataSearch{}, acct); code != 1 {
+		if code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{}, acct); code != 1 {
 			t.Fatalf("exit %d, want 1", code)
 		}
 		if !strings.Contains(errb.String(), "(for example "+want+")") {
@@ -207,7 +209,7 @@ func TestResetPasswordRootRefusesSwappedFile(t *testing.T) {
 		return fi, err
 	}
 	var out, errb bytes.Buffer
-	if code := resetPassword("", []string{"--data", dir}, &out, &errb, dataSearch{}, acct); code != 1 {
+	if code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{}, acct); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	if !strings.Contains(errb.String(), "changed while it was being checked") {
@@ -226,7 +228,7 @@ func TestResetPasswordNotWritableNamesOwner(t *testing.T) {
 	acct.lookupUser = func(int) (string, int, error) { return "hops", 999, nil }
 	acct.writable = func(string) bool { return false }
 	var out, errb bytes.Buffer
-	if code := resetPassword("", []string{"--data", dir}, &out, &errb, dataSearch{exe: exe}, acct); code != 1 {
+	if code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{Exe: exe}, acct); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	for _, want := range []string{"belongs to hops", "sudo -u hops " + exe + " reset-password --data " + dir} {
@@ -246,7 +248,7 @@ func TestFindDataPermissionDeniedIsNotAMiss(t *testing.T) {
 	unreadable(t, blocked)
 
 	var out, errb bytes.Buffer
-	if code := resetPassword("", nil, &out, &errb, dataSearch{wellKnown: []string{blocked}}, notRoot); code != 1 {
+	if code := resetPassword("", nil, &out, &errb, hopsfind.Search{WellKnown: []string{blocked}}, notRoot); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	msg := errb.String()
@@ -261,29 +263,30 @@ func TestFindDataPermissionDeniedIsNotAMiss(t *testing.T) {
 	other := dataFolder(t, filepath.Join(t.TempDir(), "other"))
 	out.Reset()
 	errb.Reset()
-	if code := resetPassword("", nil, &out, &errb, dataSearch{wellKnown: []string{other, blocked}}, notRoot); code != 1 {
+	if code := resetPassword("", nil, &out, &errb, hopsfind.Search{WellKnown: []string{other, blocked}}, notRoot); code != 1 {
 		t.Fatalf("one found + one blocked: exit %d, want 1", code)
 	}
 	if mustChange(t, other) != 0 || out.Len() != 0 {
 		t.Errorf("chose %s although another folder could not be checked: %q", other, out.String())
 	}
 
+	// Two found and one it can't look inside: the line for that one says what to do.
+	third := dataFolder(t, filepath.Join(t.TempDir(), "third"))
+	errb.Reset()
+	if code := resetPassword("", nil, &out, &errb, hopsfind.Search{WellKnown: []string{other, third, blocked}}, notRoot); code != 1 {
+		t.Fatalf("two found + one blocked: exit %d, want 1", code)
+	}
+	if want := "  " + blocked + " (usual install location): cannot look inside (permission denied) — run it with sudo\n"; !strings.Contains(errb.String(), want) {
+		t.Errorf("message lacks %q: %s", want, errb.String())
+	}
+
 	// The same rule for an explicit --data.
 	errb.Reset()
-	if code := resetPassword("", []string{"--data", blocked}, &out, &errb, dataSearch{}, notRoot); code != 1 {
+	if code := resetPassword("", []string{"--data", blocked}, &out, &errb, hopsfind.Search{}, notRoot); code != 1 {
 		t.Fatalf("explicit: exit %d, want 1", code)
 	}
 	if !strings.Contains(errb.String(), "cannot look inside "+blocked+" (permission denied)") || strings.Contains(errb.String(), "no HOPS database") {
 		t.Errorf("explicit message: %s", errb.String())
-	}
-}
-
-func TestFindDataUnreadableUnitFolder(t *testing.T) {
-	units := t.TempDir()
-	unreadable(t, units)
-	looked := strings.Join(dataSearch{unitDirs: []string{units}}.find().looked, "\n")
-	if !strings.Contains(looked, units+": couldn't read the folder (permission denied)") {
-		t.Errorf("looked: %s", looked)
 	}
 }
 

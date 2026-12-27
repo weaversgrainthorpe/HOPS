@@ -1,4 +1,4 @@
-package main
+package hopsfind
 
 import (
 	"errors"
@@ -12,5 +12,5 @@ func serviceKeyProblem(name string, err, notExist error) string {
 	if err == nil || errors.Is(err, notExist) {
 		return ""
 	}
-	return textf("Windows service %s: couldn't read its settings (%v)", name, err)
+	return Textf("Windows service %s: couldn't read its settings (%v)", name, err)
 }

@@ -1,4 +1,4 @@
-package main
+package hopsfind
 
 import (
 	"os"
@@ -54,36 +54,36 @@ func TestFindDataRunningOnAMac(t *testing.T) {
 		"   13 vi hops.txt\n" +
 		"   14 ./hops reset-password\n" +
 		"   99 ./hops reset-password\n"
-	s := dataSearch{selfPID: 99, ps: func() ([]byte, error) { return []byte(ps), nil },
-		process: func(pid int) (macProcess, bool) {
+	s := Search{SelfPID: 99, PS: func() ([]byte, error) { return []byte(ps), nil },
+		Process: func(pid int) (MacProcess, bool) {
 			switch pid {
 			case 10:
-				return macProcess{exe: filepath.Join(run, "hops"), argv: []string{"./hops", "--data", "./my data"}, dir: run}, true
+				return MacProcess{Exe: filepath.Join(run, "hops"), Argv: []string{"./hops", "--data", "./my data"}, Dir: run}, true
 			case 11:
-				return macProcess{exe: filepath.Join(home, "Other one", "hops"), argv: []string{filepath.Join(home, "Other one", "hops")}, dir: "/"}, true
+				return MacProcess{Exe: filepath.Join(home, "Other one", "hops"), Argv: []string{filepath.Join(home, "Other one", "hops")}, Dir: "/"}, true
 			case 13:
-				return macProcess{exe: "/usr/bin/vim", argv: []string{"vi", "hops.txt"}, dir: home}, true
+				return MacProcess{Exe: "/usr/bin/vim", Argv: []string{"vi", "hops.txt"}, Dir: home}, true
 			case 14:
-				return macProcess{exe: filepath.Join(run, "hops"), argv: []string{"./hops", "reset-password"}, dir: run}, true
+				return MacProcess{Exe: filepath.Join(run, "hops"), Argv: []string{"./hops", "reset-password"}, Dir: run}, true
 			}
-			return macProcess{}, false // another account's program
+			return MacProcess{}, false // another account's program
 		}}
-	r := s.find()
+	r := s.DataFolders()
 	var got []string
-	for _, c := range r.found {
-		got = append(got, c.dir+" "+strings.Join(c.found, ","))
+	for _, c := range r.Found {
+		got = append(got, c.Dir+" "+strings.Join(c.Found, ","))
 	}
 	want := []string{relative + " running HOPS, process 10", beside + " running HOPS, process 11", other + " running HOPS, process 12"}
 	if !slices.Equal(got, want) {
-		t.Errorf("found:\n got %q\nwant %q\nlooked %q", got, want, r.looked)
+		t.Errorf("found:\n got %q\nwant %q\nlooked %q", got, want, r.Looked)
 	}
 }
 
 // A program macOS won't tell more of, started with a relative --data, is said, never taken for "no HOPS is running".
 func TestFindDataMacCantTell(t *testing.T) {
-	s := dataSearch{ps: func() ([]byte, error) { return []byte("  10 ./hops --data ./data\n"), nil },
-		process: func(int) (macProcess, bool) { return macProcess{}, false }}
-	if looked := strings.Join(s.find().looked, "\n"); looked != "running HOPS, process 10: couldn't tell its data folder" {
+	s := Search{PS: func() ([]byte, error) { return []byte("  10 ./hops --data ./data\n"), nil },
+		Process: func(int) (MacProcess, bool) { return MacProcess{}, false }}
+	if looked := strings.Join(s.DataFolders().Looked, "\n"); looked != "running HOPS, process 10: couldn't tell its data folder" {
 		t.Errorf("looked: %q", looked)
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
 
 // defaultDataDir is the "data" folder next to the hops program, wherever it
@@ -17,17 +19,7 @@ func defaultDataDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return dataDirBeside(exe)
-}
-
-// dataDirBeside is the "data" folder next to exe, following a symlink to the
-// real program first.
-func dataDirBeside(exe string) (string, error) {
-	real, err := filepath.EvalSymlinks(exe)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(filepath.Dir(real), "data"), nil
+	return hopsfind.DataDirBeside(exe)
 }
 
 // v2DataElsewhere is the folder of an existing HOPS database at one of the
