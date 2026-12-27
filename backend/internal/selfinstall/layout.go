@@ -1,0 +1,37 @@
+// Package selfinstall is HOPS installing itself: where its program, data and service go on this computer, and the
+// steps that put them there without ever risking the data of the HOPS that is already here.
+package selfinstall
+
+import "path/filepath"
+
+// Layout is where everything goes. Root is "" on a real computer, and a temporary folder in tests.
+type Layout struct{ Root string }
+
+func (l Layout) at(path string) string { return filepath.Join(l.Root, path) }
+
+// ProgramDir is the folder of the program, which only an administrator can change.
+func (l Layout) ProgramDir() string { return l.at("/opt/hops") }
+
+// Program is the HOPS program itself.
+func (l Layout) Program() string { return filepath.Join(l.ProgramDir(), "hops") }
+
+// Data is HOPS's data folder.
+func (l Layout) Data() string { return l.at("/var/lib/hops") }
+
+// Unit is the file of the service hops.
+func (l Layout) Unit() string { return l.at("/etc/systemd/system/hops.service") }
+
+// UnitDropIns is the folder of the changes made to that service with "systemctl edit".
+func (l Layout) UnitDropIns() string { return l.Unit() + ".d" }
+
+// Kept is where the program, the service file and the record of the HOPS that was here before are kept, for going back.
+func (l Layout) Kept() string { return filepath.Join(l.ProgramDir(), "previous") }
+
+// RecordFile is the record of what an install found and how far it got.
+func (l Layout) RecordFile() string { return filepath.Join(l.Kept(), "record.json") }
+
+// LogFile is what an install writes as it works, and the terminal shows.
+func (l Layout) LogFile() string { return filepath.Join(l.ProgramDir(), "install.log") }
+
+// Previous is where the kept copy of the data folder data is: beside it.
+func Previous(data string) string { return data + ".previous" }
