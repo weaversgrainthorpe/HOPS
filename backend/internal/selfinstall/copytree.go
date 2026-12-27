@@ -24,15 +24,25 @@ import (
 // Tree is what a data folder holds.
 type Tree struct {
 	Files  int       // files and links; folders aren't counted
-	Bytes  int64     // the size of the files
+	Bytes  int64     // the size of the files, as they are listed; Room is what to compare with FreeSpace
 	Newest time.Time // when a file in it last changed; zero when it has none
+	// Room is what a copy needs on a disk: every file rounded up to whole blocks of 4 KB, and 4 KB more for each file,
+	// folder and link.
+	Room int64
+	// LeftOut is what isn't part of the data and isn't empty, or couldn't be looked into: the disk's own lost+found. It
+	// isn't in the numbers above, nor in a copy.
+	LeftOut []string
+	// Relinked is how many links name the original folder, in full or by going out of it and back in. In a copy they
+	// are written anew, to point to the same place in the copy.
+	Relinked int
 }
 
 // Measure says what the data folder dir holds, and refuses one that couldn't be copied: it names a link that points
 // outside dir, and anything that isn't a file, a folder or a link. HOPS may be running: a file it deletes meanwhile
 // isn't counted. ErrUnfinished: a copy into dir was interrupted, so what it holds isn't whole.
 //
-// The folder lost+found at the top of a disk is the disk's own, never HOPS's: it is never counted, copied or moved.
+// The folder lost+found at the top of a disk is the disk's own, never HOPS's: it is never counted, copied or moved. One
+// that isn't empty is in LeftOut.
 func Measure(dir string) (Tree, error) {
 	f, err := openFolder(dir)
 	if err != nil {
@@ -43,7 +53,7 @@ func Measure(dir string) (Tree, error) {
 	if err != nil {
 		return Tree{}, err
 	}
-	return treeOf(list), nil
+	return list.tree(), nil
 }
 
 // CopyTree copies the data folder src to dst, which mustn't be there, or must be an empty folder (a disk mounted there,
@@ -52,8 +62,10 @@ func Measure(dir string) (Tree, error) {
 // a change to it meanwhile is an error, as something is still using it. On any error, a *Leftover apart, dst is as it
 // was and no part copy is left; one that couldn't be removed is named, and the next CopyTree removes it.
 //
-// The copy has the names, permissions and times of the original (not a link's own time, nor extra access lists). Its
-// owner is whoever runs this. A link inside src is copied as a link that points to the same place in the copy.
+// The copy has the names, the times and the 9 ordinary permissions (read, write and run) of the original. Not copied: the
+// set-uid, set-gid and sticky bits, a link's own time, access lists and other extended attributes. Its owner is whoever
+// runs this, and nobody else can look into it until it has been compared. A link inside src is copied as a link that
+// points to the same place in the copy. Tree says what was left out, and how many links were written anew.
 func CopyTree(ctx context.Context, src, dst string) (Tree, error) {
 	from, err := openFolder(src)
 	if err != nil {
@@ -92,7 +104,7 @@ func CopyTree(ctx context.Context, src, dst string) (Tree, error) {
 		}
 		return Tree{}, err
 	}
-	return treeOf(list), nil
+	return list.tree(), nil
 }
 
 // copyInto is CopyTree to a folder that is there and must be empty.
@@ -101,7 +113,7 @@ func (f *folder) copyInto(ctx context.Context, dst string) (Tree, error) {
 	if err != nil {
 		return Tree{}, err
 	}
-	if err := settle(real); err != nil {
+	if err := Settle(real); err != nil {
 		return Tree{}, err
 	}
 	if names, err := contents(real); err != nil {
@@ -116,22 +128,24 @@ func (f *folder) copyInto(ctx context.Context, dst string) (Tree, error) {
 		}
 		return Tree{}, err
 	}
-	return treeOf(list), err
+	return list.tree(), err
 }
 
 // Swap puts the data folder newDir in dst's place, and what was in dst (if it is there) in aside, which mustn't be
 // there. Each is renamed. When dst can't be renamed (a disk is mounted there, or it is a link to a folder elsewhere),
 // its contents are copied to aside and newDir's are copied into it, each compared by SHA-256, and newDir is then
-// removed; that needs room on dst's disk for both at once. What was copied belongs to whoever runs this, so the caller
-// gives dst and aside their owner after a Swap, not only before it.
+// removed. That needs free, on dst's disk, the Room of newDir, as what is in dst stays until the end; and, on aside's
+// disk, the Room of dst. (When both are on one disk, the 2 together.) What was copied belongs to whoever runs this, so
+// the caller gives dst and aside their owner after a Swap, not only before it. dst's own lost+found stays in it.
 //
 // On an error nothing has changed: dst and newDir are as they were, and the error says so by naming the folder the old
 // data is whole in. That folder is dst, or aside in the one bad case: putting dst back failed too, and the new data is
 // then in newDir or dst. (With nothing in dst before, it is the new data that is named.) The one error that comes with
 // the swap done is a *Leftover.
 //
-// After a power cut partway, dst isn't there, or gives ErrUnfinished, or is whole; the next Swap or CopyTree to dst
-// first puts back what was in it.
+// After a power cut partway, dst isn't there (aside and newDir are then both whole), or gives ErrUnfinished, or is whole.
+// The next Swap or CopyTree to dst, or Settle, first puts back what was in it. Run again with the same 3 folders, Swap
+// does that much and then may refuse, as aside is there: it can't know that nothing else has put it there.
 func Swap(newDir, dst, aside string) error {
 	for _, p := range []*string{&newDir, &dst, &aside} {
 		full, err := filepath.Abs(*p)
@@ -139,6 +153,9 @@ func Swap(newDir, dst, aside string) error {
 			return couldnt("find", *p, err)
 		}
 		*p = full
+	}
+	if err := Settle(dst); err != nil {
+		return err
 	}
 	if info, err := os.Lstat(newDir); err != nil {
 		return couldnt("use", newDir, err)
@@ -172,9 +189,6 @@ func Swap(newDir, dst, aside string) error {
 	if err != nil {
 		return err
 	}
-	if err := settle(real); err != nil {
-		return err
-	}
 	info, err := os.Lstat(dst)
 	if err != nil {
 		return couldnt("look at", dst, err)
@@ -188,7 +202,7 @@ func Swap(newDir, dst, aside string) error {
 	return swapInside(newDir, dst, real, aside)
 }
 
-// errCantRename: the folder itself can't be renamed, and nothing was. A mount point is EBUSY; EXDEV is a folder that
+// errCantRename: one of the folders can't be renamed, and nothing is (any other rename is undone). A mount point is EBUSY; EXDEV is a folder that
 // came with a container's image.
 var errCantRename = errors.New("the folder can't be renamed")
 
@@ -201,9 +215,7 @@ func renameEach(steps [][2]string, what, before, after string) error {
 			done++
 		}
 	}
-	if done == 0 && len(steps) > 1 && (errors.Is(err, syscall.EBUSY) || errors.Is(err, syscall.EXDEV)) {
-		return errCantRename
-	}
+	copyInstead := len(steps) > 1 && done < len(steps) && (errors.Is(err, syscall.EBUSY) || errors.Is(err, syscall.EXDEV))
 	for _, s := range steps {
 		for _, p := range s {
 			if err == nil {
@@ -220,6 +232,9 @@ func renameEach(steps [][2]string, what, before, after string) error {
 			return wholeIn(also(err, back), what, after)
 		}
 	}
+	if copyInstead {
+		return errCantRename
+	}
 	return wholeIn(err, what, before)
 }
 
@@ -232,6 +247,12 @@ func swapInside(newDir, dst, real, aside string) error {
 		return wholeIn(err, old, dst)
 	}
 	defer from.close()
+	if left, err := from.leftOut(); err != nil {
+		return wholeIn(err, old, dst)
+	} else if left != "" { // newDir is removed at the end
+		return wholeIn(&problem{named(left) + " isn't part of HOPS's data and isn't empty, so it won't be copied, or deleted. " +
+			"Move it somewhere else first", errors.ErrUnsupported}, old, dst)
+	}
 	if _, err := CopyTree(ctx, real, aside); err != nil {
 		return wholeIn(err, old, dst)
 	}
@@ -247,6 +268,10 @@ func swapInside(newDir, dst, real, aside string) error {
 		return wholeIn(err, old, dst)
 	}
 	from.close() // Windows can't remove a folder that is open
+	if left != nil && left.Unconfirmed {
+		left.Folders = append(left.Folders, newDir)
+		return left
+	}
 	if err := do.RemoveAll(newDir); err != nil {
 		if left == nil {
 			left = &Leftover{Err: err}
@@ -260,10 +285,13 @@ func swapInside(newDir, dst, real, aside string) error {
 }
 
 // Leftover is the one error that comes with the work done: the data is in place, checked and whole, but a folder that
-// was only needed on the way couldn't be removed. It holds a copy of the data.
+// was only needed on the way is still there. It holds a copy of the data.
 type Leftover struct {
 	Folders []string
 	Err     error
+	// Unconfirmed: the disk didn't say that it has kept the change, so the folders were kept on purpose. A power cut
+	// could still undo it. Otherwise, they couldn't be removed.
+	Unconfirmed bool
 }
 
 func (l *Leftover) Error() string {
@@ -271,8 +299,14 @@ func (l *Leftover) Error() string {
 	for i, f := range l.Folders {
 		all[i] = named(f)
 	}
+	folders := strings.Join(all, " and ")
+	if l.Unconfirmed {
+		return "the data is in place, but the disk didn't confirm that it has kept it: " + why(l.Err) +
+			". Nothing was deleted: the copies used on the way are still in " + folders +
+			". Restart this computer, check that HOPS opens with everything in it, and then you can delete them"
+	}
 	return "the data is in place, but a copy that is no longer needed couldn't be removed: " + why(l.Err) +
-		". You can delete " + strings.Join(all, " and ")
+		". You can delete " + folders
 }
 
 func (l *Leftover) Unwrap() error { return l.Err }
@@ -287,7 +321,8 @@ const (
 	workFilling  = "hops-filling.new"  // the old ones are all in old/; the new ones are being moved into place
 	workDone     = "hops-done.new"     // the new ones are all in place; only this folder is still to be removed
 
-	database = "hops.db"
+	database  = "hops.db"
+	lostFound = "lost+found"
 )
 
 // ErrUnfinished: a copy into the folder was interrupted, so what it holds isn't whole.
@@ -299,7 +334,7 @@ func neverFinished(dir string) error {
 
 // placeInside copies f into dst, a folder that stays, in place of what it holds. After an error that isn't a
 // *Leftover, settle puts dst back.
-func (f *folder) placeInside(ctx context.Context, dst string) ([]entry, error) {
+func (f *folder) placeInside(ctx context.Context, dst string) (*listing, error) {
 	info, err := os.Stat(dst)
 	if err != nil {
 		return nil, couldnt("look at", dst, err)
@@ -316,7 +351,7 @@ func (f *folder) placeInside(ctx context.Context, dst string) ([]entry, error) {
 	if err := mkdir(filepath.Join(work, "old")); err != nil {
 		return nil, err
 	}
-	if err := chmod(filepath.Join(work, "old"), info.Mode()); err != nil {
+	if err := chmodAll(filepath.Join(work, "old"), info.Mode()); err != nil {
 		return nil, err
 	}
 	if err := syncDir(work); err != nil {
@@ -325,16 +360,16 @@ func (f *folder) placeInside(ctx context.Context, dst string) ([]entry, error) {
 	if work, err = nowAt(dst, workCopying, workClearing); err != nil {
 		return nil, err
 	}
-	if err := moveAll(dst, filepath.Join(work, "old")); err != nil {
+	if err := moveAll(dst, filepath.Join(work, "old"), work); err != nil {
 		return nil, err
 	}
 	if work, err = nowAt(dst, workClearing, workFilling); err != nil {
 		return nil, err
 	}
-	if err := moveAll(filepath.Join(work, "new"), dst); err != nil {
+	if err := moveAll(filepath.Join(work, "new"), dst, work); err != nil {
 		return nil, err
 	}
-	if err := chmod(dst, list[0].info.Mode()); err != nil {
+	if err := chmod(dst, list.entries[0].info.Mode()); err != nil {
 		return nil, err
 	}
 	if err := syncDir(dst); err != nil {
@@ -346,12 +381,41 @@ func (f *folder) placeInside(ctx context.Context, dst string) ([]entry, error) {
 	}
 	// Until the disk has that name, a power cut can bring workFilling back, and undoing it needs all of old/.
 	if err := do.SyncDir(dst); err != nil {
-		return list, &Leftover{[]string{done}, err}
+		return list, &Leftover{Folders: []string{done}, Err: err, Unconfirmed: true}
 	}
 	if err := do.RemoveAll(done); err != nil {
-		return list, &Leftover{[]string{done}, err}
+		return list, &Leftover{Folders: []string{done}, Err: err}
 	}
 	return list, nil
+}
+
+// Settle puts the data folder dst right when a Swap or CopyTree into it was cut off: it then holds exactly what it held
+// before, or, if the new data was all in place, that. nil: it is whole now, or there was nothing to put right, or no dst.
+func Settle(dst string) error {
+	dst, err := filepath.Abs(dst)
+	if err != nil {
+		return couldnt("find", dst, err)
+	}
+	if there, err := exists(dst); err != nil || !there {
+		return err
+	}
+	real, err := realFolder(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := unfinished(real); err != nil {
+		return err // nothing has been touched
+	}
+	err = settle(real)
+	if err == nil {
+		return nil
+	}
+	const all = ". Nothing is lost: all of the data is in "
+	if at, aerr := unfinished(real); aerr == nil && (at == workClearing || at == workFilling) {
+		return &problem{err.Error() + all + named(dst) + ", some of it in the folder " + named(filepath.Join(real, at)) +
+			", so don't delete that", err}
+	}
+	return &problem{err.Error() + all + named(dst), err}
 }
 
 // settle ends a placeInside that failed or was cut off: dst holds exactly what it held before, or, once the new
@@ -363,7 +427,7 @@ func settle(dst string) error {
 	}
 	work := filepath.Join(dst, at)
 	if at == workFilling {
-		if err := moveAll(dst, filepath.Join(work, "new")); err != nil {
+		if err := moveAll(dst, filepath.Join(work, "new"), work); err != nil {
 			return err
 		}
 		if work, err = nowAt(dst, workFilling, workClearing); err != nil {
@@ -378,10 +442,10 @@ func settle(dst string) error {
 			return couldnt("look at", old, err)
 		}
 		if err == nil {
-			if err := moveAll(old, dst); err != nil {
+			if err := moveAll(old, dst, work); err != nil {
 				return err
 			}
-			if err := chmod(dst, info.Mode()); err != nil {
+			if err := chmodAll(dst, info.Mode()); err != nil {
 				return err
 			}
 		}
@@ -414,9 +478,9 @@ func nowAt(dst, from, to string) (string, error) {
 	return work, syncDir(dst)
 }
 
-// moveAll renames everything in from into to, one of which is inside the other. The database is the first to leave
-// the data folder and the last to arrive in it.
-func moveAll(from, to string) error {
+// moveAll moves everything in from into to, one of which is inside the other; work is the work folder. The database is
+// the first to leave the data folder and the last to arrive in it.
+func moveAll(from, to, work string) error {
 	names, err := contents(from)
 	if err != nil {
 		return err
@@ -430,7 +494,7 @@ func moveAll(from, to string) error {
 		}
 	}
 	for _, n := range names {
-		if err := rename(filepath.Join(from, n), filepath.Join(to, n)); err != nil {
+		if err := move(filepath.Join(from, n), filepath.Join(to, n), work); err != nil {
 			return err
 		}
 	}
@@ -438,6 +502,59 @@ func moveAll(from, to string) error {
 		return err
 	}
 	return syncDir(from)
+}
+
+// move renames from to to. A folder that came with a container's image can't be renamed (EXDEV), though the files in it
+// can: then to is made, and what is in from is moved into it, and so on down. Nothing is copied or deleted, so when that
+// is cut off, each file is in one of the 2, and moving either way finishes it: to is then there already.
+func move(from, to, work string) error {
+	err := rename(from, to)
+	if !errors.Is(err, syscall.EXDEV) && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	info, lerr := os.Lstat(from)
+	if lerr != nil || !info.IsDir() {
+		return err
+	}
+	there, err := exists(to)
+	if err != nil {
+		return err
+	}
+	if !there {
+		// It gets its owner and permissions before it gets its name, so one that is there always has them.
+		made := filepath.Join(work, "folder.new")
+		if err := do.RemoveAll(made); err != nil {
+			return couldnt("remove the unfinished folder", made, err)
+		}
+		if err := mkdir(made); err != nil {
+			return err
+		}
+		if err := do.Own(made, info); err != nil {
+			return couldnt("set the owner of", made, err)
+		}
+		if err := chmodAll(made, info.Mode()); err != nil {
+			return err
+		}
+		if err := rename(made, to); err != nil {
+			return err
+		}
+	}
+	in, err := os.ReadDir(from)
+	if err != nil {
+		return couldnt("read the folder", from, err)
+	}
+	for _, e := range in {
+		if err := move(filepath.Join(from, e.Name()), filepath.Join(to, e.Name()), work); err != nil {
+			return err
+		}
+	}
+	if err := syncDir(to); err != nil {
+		return err
+	}
+	if err := do.Remove(from); err != nil { // only ever an empty folder
+		return couldnt("remove the empty folder", from, err)
+	}
+	return nil
 }
 
 // contents is every name in a data folder that is part of the data.
@@ -458,7 +575,7 @@ func contents(dir string) ([]string, error) {
 // notData: a name at the top of a data folder that isn't part of the data: the disk's own folder, and this program's.
 func notData(name string) bool {
 	switch name {
-	case "lost+found", workCopying, workClearing, workFilling, workDone:
+	case lostFound, workCopying, workClearing, workFilling, workDone:
 		return true
 	}
 	return false
@@ -498,13 +615,20 @@ type entry struct {
 	rel  string // its name from the data folder, "." for that itself
 	info fs.FileInfo
 	link string            // for a link: where it points
+	anew bool              // for a link: that isn't what the original says
 	sum  [sha256.Size]byte // for a file: of the content that was copied
+}
+
+// listing is a data folder, and the path of its lost+found when that isn't empty.
+type listing struct {
+	entries []entry
+	leftOut string
 }
 
 // scan lists the folder, each folder before what is in it, and refuses anything that can't be copied. live: HOPS may be
 // running, so something that was there a moment ago and isn't now is left out; otherwise that is an error.
-func (f *folder) scan(ctx context.Context, live bool) ([]entry, error) {
-	var list []entry
+func (f *folder) scan(ctx context.Context, live bool) (*listing, error) {
+	list := &listing{}
 	var visit func(rel string) error
 	visit = func(rel string) error {
 		gone := func(err error) bool { return live && rel != "." && errors.Is(err, fs.ErrNotExist) }
@@ -517,25 +641,27 @@ func (f *folder) scan(ctx context.Context, live bool) ([]entry, error) {
 		} else if err != nil {
 			return couldnt("read", f.path(rel), err)
 		}
+		do.Looked(f.path(rel))
 		switch e := (entry{rel: rel, info: info}); {
 		case info.Mode().IsRegular():
-			list = append(list, e)
+			list.entries = append(list.entries, e)
 		case info.Mode()&fs.ModeSymlink != 0:
-			if e.link, err = f.linkText(rel); gone(err) {
+			if e.link, e.anew, err = f.linkText(rel); gone(err) {
 				return nil
 			} else if err != nil {
 				return err
 			}
-			list = append(list, e)
+			list.entries = append(list.entries, e)
 		case info.IsDir():
-			names, err := f.names(rel)
+			names, err := f.names(rel, info)
 			if gone(err) {
 				return nil
+			} else if errors.Is(err, errChanged) {
+				return changed(f.path(rel), live)
 			} else if err != nil {
 				return couldnt("read the folder", f.path(rel), err)
 			}
-			list = append(list, e)
-			do.Listed(f.path(rel))
+			list.entries = append(list.entries, e)
 			for _, n := range names {
 				if rel != "." || !notData(n) {
 					if err := visit(filepath.Join(rel, n)); err != nil {
@@ -550,12 +676,53 @@ func (f *folder) scan(ctx context.Context, live bool) ([]entry, error) {
 		}
 		return nil
 	}
-	err := visit(".")
+	if err := visit("."); err != nil {
+		return nil, err
+	}
+	var err error
+	list.leftOut, err = f.leftOut()
 	return list, err
 }
 
-func (f *folder) names(rel string) ([]string, error) {
-	d, err := f.root.Open(rel)
+// leftOut is the path of the folder's lost+found, "" when it has none or that is empty. One that can't be looked into
+// may hold something.
+func (f *folder) leftOut() (string, error) {
+	info, err := f.root.Lstat(lostFound)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", couldnt("look at", f.path(lostFound), err)
+	}
+	if info.IsDir() {
+		if names, err := f.names(lostFound, info); err == nil && len(names) == 0 {
+			return "", nil
+		}
+	}
+	return f.path(lostFound), nil
+}
+
+// open opens what was listed as was. errChanged: something else is there now. Opening a pipe would wait, for ever, for
+// something to write to it, so that is never waited for.
+func (f *folder) open(rel string, was fs.FileInfo) (*os.File, error) {
+	in, err := f.root.OpenFile(rel, os.O_RDONLY|dontWait, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := in.Stat()
+	if err == nil && (info.Mode().Type() != was.Mode().Type() || !os.SameFile(info, was)) {
+		err = errChanged
+	}
+	if err != nil {
+		_ = in.Close() // nothing was read from it
+		return nil, err
+	}
+	return in, nil
+}
+
+// names is what is in the folder rel, which was listed as was.
+func (f *folder) names(rel string, was fs.FileInfo) ([]string, error) {
+	d, err := f.open(rel, was)
 	if err != nil {
 		return nil, err
 	}
@@ -565,12 +732,12 @@ func (f *folder) names(rel string) ([]string, error) {
 }
 
 // linkText is what the link rel says in a copy. It refuses one that points outside the folder, where the new HOPS
-// couldn't write.
-func (f *folder) linkText(rel string) (string, error) {
+// couldn't write. anew: that isn't what the original says.
+func (f *folder) linkText(rel string) (text string, anew bool, err error) {
 	at := f.path(rel)
-	text, err := f.root.Readlink(rel)
+	text, err = f.root.Readlink(rel)
 	if err != nil {
-		return "", couldnt("read the link", at, err)
+		return "", false, couldnt("read the link", at, err)
 	}
 	to, err := filepath.EvalSymlinks(filepath.Join(f.real, rel))
 	if errors.Is(err, fs.ErrNotExist) { // it points to nothing; that is no harm, if it is inside
@@ -581,70 +748,78 @@ func (f *folder) linkText(rel string) (string, error) {
 		to, err = resolve(to)
 	}
 	if err != nil {
-		return "", couldnt("follow the link", at, err)
+		return "", false, couldnt("follow the link", at, err)
 	}
 	if !inside(f.real, to) {
-		return "", &problem{"the link " + named(at) + " points to " + named(to) + ", outside the data folder " + named(f.name),
+		return "", false, &problem{"the link " + named(at) + " points to " + named(to) + ", outside the data folder " + named(f.name),
 			errors.ErrUnsupported}
 	}
 	// One that names the original folder, in full or by going out of it and back in, would leave the copy using the
 	// original's files.
 	if filepath.IsAbs(text) || !filepath.IsLocal(filepath.Join(filepath.Dir(rel), text)) {
+		anew = true
 		text, err = filepath.Rel(filepath.Join(f.real, filepath.Dir(rel)), to)
 		if err != nil {
-			return "", couldnt("follow the link", at, err)
+			return "", false, couldnt("follow the link", at, err)
 		}
 	}
-	return text, nil
+	return text, anew, nil
 }
 
 // copyTo copies the folder to to, which mustn't be there, and compares the 2.
-func (f *folder) copyTo(ctx context.Context, to string) ([]entry, error) {
+func (f *folder) copyTo(ctx context.Context, to string) (*listing, error) {
 	list, err := f.scan(ctx, false)
 	if err != nil {
 		return nil, err
 	}
-	// Nobody else may look in until the permissions are set, at the end. Links come after what they point to, as
-	// Windows needs, and a folder's time after everything in it.
-	for i := range list {
-		switch e := &list[i]; {
+	// Links come after what they point to, as Windows needs, and a folder's permissions and time after everything in
+	// it. The top folder's come after the comparison: until then, nobody else may look in.
+	for i := range list.entries {
+		switch e := &list.entries[i]; {
 		case e.info.IsDir():
 			err = mkdir(filepath.Join(to, e.rel))
 		case e.info.Mode().IsRegular():
-			err = f.copyFile(ctx, e, filepath.Join(to, e.rel))
+			err = f.copyFile(ctx, e, to)
 		}
 		if err != nil {
 			return nil, err
 		}
 	}
-	for _, e := range list {
+	for _, e := range list.entries {
 		if e.info.Mode()&fs.ModeSymlink != 0 {
 			if err := os.Symlink(e.link, filepath.Join(to, e.rel)); err != nil {
-				return nil, couldnt("copy the link", f.path(e.rel), err)
+				return nil, couldntCopy(f.path(e.rel), to, err)
 			}
 		}
 	}
-	for _, e := range slices.Backward(list) {
-		if !e.info.IsDir() {
-			continue
-		}
-		dir := filepath.Join(to, e.rel)
-		if err := syncDir(dir); err != nil {
-			return nil, err
-		}
-		if err := chmod(dir, e.info.Mode()); err != nil {
-			return nil, err
-		}
-		if err := os.Chtimes(dir, time.Time{}, e.info.ModTime()); err != nil {
-			return nil, couldnt("set the time of", dir, err)
+	for _, e := range slices.Backward(list.entries) {
+		if e.info.IsDir() && e.rel != "." {
+			if err := finishFolder(filepath.Join(to, e.rel), e.info); err != nil {
+				return nil, err
+			}
 		}
 	}
 	do.Copied(to)
-	return list, f.compare(ctx, list, to)
+	if err := f.compare(ctx, list, to); err != nil {
+		return nil, err
+	}
+	return list, finishFolder(to, list.entries[0].info)
 }
 
-// copyFile copies one file, a piece at a time, and keeps the sum of what it read.
-func (f *folder) copyFile(ctx context.Context, e *entry, to string) error {
+// finishFolder gives a copied folder the permissions and time of the original, and then has the disk keep it.
+func finishFolder(dir string, was fs.FileInfo) error {
+	if err := chmod(dir, was.Mode()); err != nil {
+		return err
+	}
+	if err := os.Chtimes(dir, time.Time{}, was.ModTime()); err != nil {
+		return couldnt("set the time of", dir, err)
+	}
+	return syncDir(dir)
+}
+
+// copyFile copies one file into the copy in dir, a piece at a time, and keeps the sum of what it read.
+func (f *folder) copyFile(ctx context.Context, e *entry, dir string) error {
+	to := filepath.Join(dir, e.rel)
 	out, err := do.Create(to)
 	if err != nil {
 		return couldnt("make", to, err)
@@ -652,7 +827,7 @@ func (f *folder) copyFile(ctx context.Context, e *entry, to string) error {
 	defer func() { _ = out.Close() }() // on the way out with an error; the close that counts is below
 	e.sum, err = f.read(ctx, *e, func(piece []byte) error {
 		if _, err := out.Write(piece); err != nil {
-			return couldnt("copy", f.path(e.rel), err)
+			return couldntCopy(f.path(e.rel), dir, err)
 		}
 		return nil
 	})
@@ -666,7 +841,7 @@ func (f *folder) copyFile(ctx context.Context, e *entry, to string) error {
 		return couldnt("set the time of", to, err)
 	}
 	if err := errors.Join(do.Sync(out), out.Close()); err != nil {
-		return couldnt("copy", f.path(e.rel), err)
+		return couldntCopy(f.path(e.rel), dir, err)
 	}
 	return nil
 }
@@ -674,7 +849,10 @@ func (f *folder) copyFile(ctx context.Context, e *entry, to string) error {
 // read gives each piece of the file e to each, and returns the sum of it all.
 func (f *folder) read(ctx context.Context, e entry, each func([]byte) error) (sum [sha256.Size]byte, err error) {
 	at := f.path(e.rel)
-	in, err := f.root.Open(e.rel)
+	in, err := f.open(e.rel, e.info)
+	if errors.Is(err, errChanged) {
+		return sum, changed(at, false)
+	}
 	if err != nil {
 		return sum, couldnt("read", at, err)
 	}
@@ -699,11 +877,11 @@ func (f *folder) read(ctx context.Context, e entry, each func([]byte) error) (su
 }
 
 // compare reads the original again, and then the copy, and wants both to be what was copied.
-func (f *folder) compare(ctx context.Context, list []entry, to string) error {
+func (f *folder) compare(ctx context.Context, list *listing, to string) error {
 	if rel, err := f.differs(ctx, list, true); err != nil {
 		return err
 	} else if rel != "" {
-		return changed(f.path(rel))
+		return changed(f.path(rel), false)
 	}
 	made, err := openFolder(to)
 	if err != nil {
@@ -719,28 +897,37 @@ func (f *folder) compare(ctx context.Context, list []entry, to string) error {
 }
 
 var (
-	errChanged   = errors.New("it changed while it was being copied")
+	errChanged   = errors.New("it changed")
 	errDifferent = errors.New("the copy is different")
 )
 
-func changed(path string) error {
-	return &problem{named(path) + " changed while it was being copied, so something is still using this folder", errChanged}
+// changed names what wasn't left alone. measured: it was only being measured.
+func changed(path string, measured bool) error {
+	doing := "copied"
+	if measured {
+		doing = "measured"
+	}
+	return &problem{named(path) + " changed while it was being " + doing + ", so something is still using this folder", errChanged}
 }
 
 // differs is the first name in the folder, now, that isn't as it is in list; "" when all are. original: it is the
-// folder that was copied, so a file with another time was written to, and a link is as it was read.
-func (f *folder) differs(ctx context.Context, list []entry, original bool) (string, error) {
+// folder that was copied, so a file with another time was written to. Otherwise it is the copy, whose top folder doesn't
+// have its permissions yet.
+func (f *folder) differs(ctx context.Context, list *listing, original bool) (string, error) {
 	scanned, err := f.scan(ctx, false)
 	if err != nil {
 		return "", err
 	}
-	now := make(map[string]entry, len(scanned))
-	for _, e := range scanned {
+	now := make(map[string]entry, len(scanned.entries))
+	for _, e := range scanned.entries {
 		now[e.rel] = e
 	}
-	for _, was := range list {
+	for _, was := range list.entries {
 		e, there := now[was.rel]
-		if !there || e.info.Mode() != was.info.Mode() || e.link != was.link {
+		if !there || e.info.Mode().Type() != was.info.Mode().Type() || e.link != was.link {
+			return was.rel, nil
+		}
+		if e.info.Mode().Perm() != was.info.Mode().Perm() && (original || was.rel != ".") {
 			return was.rel, nil
 		}
 		delete(now, was.rel)
@@ -764,15 +951,24 @@ func (f *folder) differs(ctx context.Context, list []entry, original bool) (stri
 	return "", nil
 }
 
-func treeOf(list []entry) Tree {
+func (l *listing) tree() Tree {
+	const block = 4096
 	var t Tree
-	for _, e := range list {
+	if l.leftOut != "" {
+		t.LeftOut = []string{l.leftOut}
+	}
+	for _, e := range l.entries {
+		t.Room += block
 		if e.info.IsDir() {
 			continue
 		}
 		t.Files++
+		if e.anew {
+			t.Relinked++
+		}
 		if e.info.Mode().IsRegular() {
 			t.Bytes += e.info.Size()
+			t.Room += (e.info.Size() + block - 1) / block * block
 			if e.info.ModTime().After(t.Newest) {
 				t.Newest = e.info.ModTime()
 			}
@@ -782,6 +978,7 @@ func treeOf(list []entry) Tree {
 }
 
 // FreeSpace is how many bytes can still be written to the disk dir is on, or will be on when dir isn't there yet.
+// Compare it with a Tree's Room, not its Bytes.
 func FreeSpace(dir string) (int64, error) {
 	at, err := filepath.Abs(dir)
 	for err == nil {
@@ -856,7 +1053,7 @@ func exists(path string) (bool, error) {
 	return true, nil
 }
 
-// do is each change made to the disk, so that a test can make any one of them fail; Listed and Copied do nothing but
+// do is each change made to the disk, so that a test can make any one of them fail; Looked and Copied do nothing but
 // let a test change a folder at that moment.
 var do = struct {
 	Rename    func(from, to string) error
@@ -866,7 +1063,9 @@ var do = struct {
 	RemoveAll func(path string) error
 	Sync      func(file *os.File) error
 	SyncDir   func(dir string) error
-	Listed    func(dir string)
+	Remove    func(path string) error
+	Own       func(path string, like fs.FileInfo) error
+	Looked    func(path string)
 	Copied    func(to string)
 }{
 	Rename: os.Rename,
@@ -878,7 +1077,9 @@ var do = struct {
 	RemoveAll: os.RemoveAll,
 	Sync:      (*os.File).Sync,
 	SyncDir:   restoreswap.SyncDir,
-	Listed:    func(string) {},
+	Remove:    os.Remove,
+	Own:       ownAs,
+	Looked:    func(string) {},
 	Copied:    func(string) {},
 }
 
@@ -900,7 +1101,11 @@ func mkdir(dir string) error {
 	return nil
 }
 
-func chmod(path string, mode fs.FileMode) error {
+// chmod is for a copy, which root owns: a set-uid file in it would run as root. So it sets the 9 ordinary permissions only.
+func chmod(path string, mode fs.FileMode) error { return chmodAll(path, mode.Perm()) }
+
+// chmodAll is for a folder that stays, or is moved: it keeps the rest of what its owner set too.
+func chmodAll(path string, mode fs.FileMode) error {
 	if err := do.Chmod(path, mode&(fs.ModePerm|fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky)); err != nil {
 		return couldnt("set the permissions of", path, err)
 	}
@@ -928,6 +1133,11 @@ func (p *problem) Is(target error) bool { return target == syscall.ENOSPC && dis
 // couldnt is the one shape of a failure: couldnt("read", "/x", err) is `couldn't read "/x": the disk is full`.
 func couldnt(what, path string, err error) error {
 	return &problem{"couldn't " + what + " " + named(path) + ": " + why(err), err}
+}
+
+// couldntCopy names the folder the copy goes to as well: a full disk is that one's.
+func couldntCopy(path, to string, err error) error {
+	return &problem{"couldn't copy " + named(path) + " to " + named(to) + ": " + why(err), err}
 }
 
 func notAFolder(path string) error {

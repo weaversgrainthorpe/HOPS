@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // Names a person or another program can give a file: a new line, a quote mark, a code for the terminal, a backslash, and
@@ -80,5 +82,67 @@ func TestMeasure_CantLook(t *testing.T) {
 	names(t, err, `"`+locked+`"`, "this computer doesn't allow it")
 	if !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("a locked folder: %v, want fs.ErrPermission", err)
+	}
+}
+
+// Something swapped for a pipe between being looked at and being opened: an error, and never a wait for a writer that
+// doesn't come.
+func TestCopyTree_SwappedForAPipe(t *testing.T) {
+	for _, what := range []string{"hops.db", "icons"} {
+		for _, c := range []struct {
+			when string
+			nth  int // the time it is looked at: first to copy, then to compare
+			run  func(src, dst string) error
+		}{
+			{"copying", 1, func(src, dst string) error { _, err := CopyTree(t.Context(), src, dst); return err }},
+			{"comparing", 2, func(src, dst string) error { _, err := CopyTree(t.Context(), src, dst); return err }},
+			{"measuring", 1, func(src, _ string) error { _, err := Measure(src); return err }},
+		} {
+			if c.when == "measuring" && what == "hops.db" {
+				continue // Measure opens no file
+			}
+			t.Run(c.when+" "+what, func(t *testing.T) {
+				quick(t)
+				dir := tempDir(t)
+				src, dst := filepath.Join(dir, "data"), filepath.Join(dir, "copy")
+				dataFolder(t, src, "a")
+				seen := 0
+				do.Looked = func(p string) {
+					if p != filepath.Join(src, what) {
+						return
+					}
+					if seen++; seen == c.nth {
+						must(t, os.Rename(p, filepath.Join(dir, "was")))
+						must(t, syscall.Mkfifo(p, 0o600))
+					}
+				}
+				done := make(chan error, 1)
+				go func() { done <- c.run(src, dst) }()
+				select {
+				case err := <-done:
+					names(t, err, `"`+filepath.Join(src, what)+`"`, "changed while it was being")
+				case <-time.After(10 * time.Second):
+					t.Fatal("it waits for ever")
+				}
+				absent(t, dst, dst+".new")
+			})
+		}
+	}
+}
+
+// A lost+found that can't be looked into is mentioned: nobody knows that it is empty.
+func TestMeasure_LostAndFoundClosed(t *testing.T) {
+	src := filepath.Join(tempDir(t), "data")
+	dataFolder(t, src, "a")
+	lost := filepath.Join(src, "lost+found")
+	must(t, os.Mkdir(lost, 0))
+	got, err := Measure(src)
+	must(t, err)
+	want := []string{lost}
+	if os.Geteuid() == 0 {
+		want = nil // nothing is closed to root
+	}
+	if !slices.Equal(got.LeftOut, want) {
+		t.Errorf("LeftOut = %q, want %q", got.LeftOut, want)
 	}
 }

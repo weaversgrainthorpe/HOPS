@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -176,7 +177,7 @@ func TestCopyTree_SameBytes(t *testing.T) {
 	}
 	measured, err := Measure(src)
 	must(t, err)
-	if measured != got {
+	if !reflect.DeepEqual(measured, got) {
 		t.Errorf("Measure = %+v, CopyTree = %+v", measured, got)
 	}
 	absent(t, dst+".new")
@@ -410,6 +411,9 @@ func TestCopyTree_LinkInside(t *testing.T) {
 	link(t, filepath.Join("..", "..", "data", "a.txt"), filepath.Join(src, "backups", "round"))
 	got, err := CopyTree(t.Context(), src, dst)
 	must(t, err)
+	if got.Relinked != 2 {
+		t.Errorf("Relinked = %d, want 2: the 2 that named the original folder", got.Relinked)
+	}
 	if got.Files != 10 {
 		t.Errorf("Files = %d, want 10: 6 files and 4 links", got.Files)
 	}
@@ -424,8 +428,8 @@ func TestMeasure_FileGoneMeanwhile(t *testing.T) {
 	seams(t)
 	src := filepath.Join(tempDir(t), "data")
 	dataFolder(t, src, "a")
-	do.Listed = func(dir string) {
-		if dir == src {
+	do.Looked = func(p string) {
+		if p == filepath.Join(src, "hops.db") { // so the log beside it has been listed, and not looked at yet
 			_ = os.Remove(filepath.Join(src, "hops.db-wal"))
 		}
 	}
@@ -462,21 +466,34 @@ func TestFreeSpace(t *testing.T) {
 type swapping struct {
 	newDir, dst, aside string
 	new, old           map[string]string
-	mount              bool // dst is a mount point: it can't be renamed, and nothing can be renamed across it
+	way                string
 }
 
-func newSwapping(t *testing.T, mount bool) *swapping {
+// The ways a swap is done.
+const (
+	renamed = "renamed"
+	mount   = "mount point"     // dst can't be renamed, and nothing can be renamed across its edge
+	image   = "container image" // no folder that was in dst at the start can be renamed at all
+)
+
+var ways = []string{renamed, mount, image}
+
+func newSwapping(t *testing.T, way string) *swapping {
 	t.Helper()
 	dir := tempDir(t)
-	s := &swapping{newDir: filepath.Join(dir, "hops.new"), dst: filepath.Join(dir, "hops"), aside: filepath.Join(dir, "hops.previous"), mount: mount}
+	s := &swapping{newDir: filepath.Join(dir, "hops.new"), dst: filepath.Join(dir, "hops"), aside: filepath.Join(dir, "hops.previous"), way: way}
 	dataFolder(t, s.newDir, "new")
 	dataFolder(t, s.dst, "old")
 	s.new, s.old = snapshot(t, s.newDir), snapshot(t, s.dst)
 	must(t, os.Chmod(s.newDir, 0o700))
 	s.new = snapshot(t, s.newDir)
-	if mount {
+	switch way {
+	case mount:
 		must(t, os.Mkdir(filepath.Join(s.dst, "lost+found"), 0o700)) // the disk's own, as ext4 makes it
 		do.Rename = asMount(s.dst, do.Rename)
+	case image:
+		do.Rename = asImage(t, s.dst, do.Rename)
+		s.new, s.old = withoutFolderTimes(s.new), withoutFolderTimes(s.old)
 	}
 	return s
 }
@@ -495,29 +512,64 @@ func asMount(dir string, rename func(from, to string) error) func(from, to strin
 	}
 }
 
+// asImage is rename as it is when dir came with a container's image: its files can be renamed, but not its folders.
+func asImage(t *testing.T, dir string, rename func(from, to string) error) func(from, to string) error {
+	t.Helper()
+	folders := map[string]fs.FileInfo{}
+	must(t, filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		folders[filepath.Base(p)] = info
+		return err
+	}))
+	return func(from, to string) error {
+		if was, known := folders[filepath.Base(from)]; known {
+			if info, err := os.Lstat(from); err == nil && os.SameFile(info, was) {
+				return &os.LinkError{Op: "rename", Old: from, New: to, Err: syscall.EXDEV}
+			}
+		}
+		return rename(from, to)
+	}
+}
+
+// withoutFolderTimes: a folder that is moved a file at a time is a new folder, with a new time.
+func withoutFolderTimes(m map[string]string) map[string]string {
+	for n, is := range m {
+		if strings.HasPrefix(is, "d") {
+			m[n], _, _ = strings.Cut(is, " ")
+		}
+	}
+	return m
+}
+
 // at is the folder as it is, without the disk's own lost+found.
 func (s *swapping) at(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	m := snapshot(t, dir)
 	delete(m, "lost+found")
+	if s.way == image {
+		return withoutFolderTimes(m)
+	}
 	return m
 }
 
 func (s *swapping) swapped(t *testing.T) {
 	t.Helper()
-	sameTree(t, "what was put in place", s.at(t, s.dst), s.new, !s.mount)
-	sameTree(t, "what was set aside", s.at(t, s.aside), s.old, !s.mount)
+	sameTree(t, "what was put in place", s.at(t, s.dst), s.new, s.way == renamed)
+	sameTree(t, "what was set aside", s.at(t, s.aside), s.old, s.way == renamed)
 	absent(t, s.newDir, s.aside+".new")
 }
 
 func TestSwap(t *testing.T) {
-	s := newSwapping(t, false)
+	s := newSwapping(t, renamed)
 	must(t, Swap(s.newDir, s.dst, s.aside))
 	s.swapped(t)
 }
 
 func TestSwap_NothingThere(t *testing.T) {
-	s := newSwapping(t, false)
+	s := newSwapping(t, renamed)
 	must(t, os.RemoveAll(s.dst))
 	must(t, Swap(s.newDir, s.dst, s.aside))
 	sameTree(t, "what was put in place", s.at(t, s.dst), s.new, true)
@@ -530,7 +582,7 @@ func TestSwap_NothingThereFails(t *testing.T) {
 	real := do
 	for _, stays := range []bool{false, true} {
 		for fail := 1; ; fail++ {
-			s := newSwapping(t, false)
+			s := newSwapping(t, renamed)
 			must(t, os.RemoveAll(s.dst))
 			failed := false
 			everyStep(func(n int) error {
@@ -559,7 +611,7 @@ func TestSwap_NothingThereFails(t *testing.T) {
 
 func TestSwap_MountPoint(t *testing.T) {
 	seams(t)
-	s := newSwapping(t, true)
+	s := newSwapping(t, mount)
 	must(t, Swap(s.newDir, s.dst, s.aside))
 	s.swapped(t)
 	if _, err := os.Stat(filepath.Join(s.dst, "lost+found")); err != nil {
@@ -573,7 +625,7 @@ func TestSwap_MountPoint(t *testing.T) {
 
 // The data folder is a link to a folder on another disk: the data stays on that disk, and the link stays.
 func TestSwap_FolderIsALink(t *testing.T) {
-	s := newSwapping(t, false)
+	s := newSwapping(t, renamed)
 	real := filepath.Join(filepath.Dir(s.dst), "disk")
 	must(t, os.Rename(s.dst, real))
 	link(t, real, s.dst)
@@ -601,7 +653,7 @@ func TestCopyTree_MountPoint(t *testing.T) {
 }
 
 func TestSwap_Refuses(t *testing.T) {
-	s := newSwapping(t, false)
+	s := newSwapping(t, renamed)
 	put(t, s.aside, "hops.db", "older still", 0o600, longAgo)
 	older := snapshot(t, s.aside)
 	err := Swap(s.newDir, s.dst, s.aside)
@@ -664,6 +716,18 @@ func everyStep(each func(n int) error) {
 		}
 		return was.RemoveAll(p)
 	}
+	do.Remove = func(p string) error {
+		if err := step(); err != nil {
+			return &fs.PathError{Op: "remove", Path: p, Err: err}
+		}
+		return was.Remove(p)
+	}
+	do.Own = func(p string, like fs.FileInfo) error {
+		if err := step(); err != nil {
+			return &fs.PathError{Op: "chown", Path: p, Err: err}
+		}
+		return was.Own(p, like)
+	}
 	do.Sync = func(file *os.File) error {
 		if err := step(); err != nil {
 			return &fs.PathError{Op: "sync", Path: file.Name(), Err: err}
@@ -678,16 +742,13 @@ func everyStep(each func(n int) error) {
 	}
 }
 
-// ways are the 2 ways a swap is done: by renaming, and, for a mount point, by copying.
-var ways = map[string]bool{"renamed": false, "mount point": true}
-
 func TestSwap_FailsBetweenItsSteps(t *testing.T) {
-	for way, mount := range ways {
+	for _, way := range ways {
 		// Only that step fails, or that one and every one after it (so putting things back fails too).
 		for _, stays := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, stays broken %v", way, stays), func(t *testing.T) {
 				for fail := 1; ; fail++ {
-					if swapFailsAt(t, mount, stays, fail) {
+					if swapFailsAt(t, way, stays, fail) {
 						break
 					}
 				}
@@ -697,10 +758,10 @@ func TestSwap_FailsBetweenItsSteps(t *testing.T) {
 }
 
 // swapFailsAt makes step fail of a swap fail, and checks what is left. It says whether the swap had fewer steps.
-func swapFailsAt(t *testing.T, mount, stays bool, fail int) (last bool) {
+func swapFailsAt(t *testing.T, way string, stays bool, fail int) (last bool) {
 	quick(t)
 	real := do
-	s := newSwapping(t, mount)
+	s := newSwapping(t, way)
 	last = true
 	everyStep(func(n int) error {
 		if n == fail || stays && n > fail {
@@ -773,36 +834,38 @@ func withoutWork(m map[string]string) map[string]string {
 	return m
 }
 
+type cut struct{}
+
+// cutAt runs f until its change number at, and says whether it got to the end.
+func cutAt(at int, f func()) (finished bool) {
+	was := do
+	defer func() {
+		do = was
+		if r := recover(); r != nil {
+			if _, ok := r.(cut); !ok {
+				panic(r)
+			}
+		}
+	}()
+	everyStep(func(n int) error {
+		if n == at {
+			panic(cut{})
+		}
+		return nil
+	})
+	f()
+	return true
+}
+
 // A power cut at any step: the folder is whole, or can't be taken for whole; and the next swap puts it right.
 func TestSwap_PowerCut(t *testing.T) {
-	type cut struct{}
-	// cutAt runs f until its change number at, and says whether it got to the end.
-	cutAt := func(at int, f func()) (finished bool) {
-		mounted := do
-		defer func() {
-			do = mounted
-			if r := recover(); r != nil {
-				if _, ok := r.(cut); !ok {
-					panic(r)
-				}
-			}
-		}()
-		everyStep(func(n int) error {
-			if n == at {
-				panic(cut{})
-			}
-			return nil
-		})
-		f()
-		return true
-	}
-	for way, mount := range ways {
+	for _, way := range ways {
 		t.Run(way, func(t *testing.T) {
 			quick(t)
 			real := do
 			for at := 1; ; at++ {
 				do = real
-				s := newSwapping(t, mount)
+				s := newSwapping(t, way)
 				if cutAt(at, func() { must(t, Swap(s.newDir, s.dst, s.aside)) }) {
 					break
 				}
@@ -840,7 +903,7 @@ func TestSwap_PowerCut(t *testing.T) {
 					continue
 				}
 				// The power goes again and again while that is put right; every other time, that is left to the next swap.
-				for n := 0; at%2 == 0 && !cutAt(7, func() { must(t, settle(s.dst)) }); n++ {
+				for n := 0; at%2 == 0 && !cutAt(12, func() { must(t, Settle(s.dst)) }); n++ {
 					_ = look()
 					if n > 100 {
 						t.Fatalf("cut at step %d: it never gets put right", at)
@@ -853,6 +916,9 @@ func TestSwap_PowerCut(t *testing.T) {
 				third, aside := s.dst+".third", s.dst+".aside"
 				dataFolder(t, third, "third")
 				want := snapshot(t, third)
+				if way == image {
+					withoutFolderTimes(want)
+				}
 				must(t, Swap(third, s.dst, aside))
 				sameTree(t, "the third", s.at(t, s.dst), want, false)
 				kept := withoutWork(s.at(t, aside))
@@ -861,5 +927,284 @@ func TestSwap_PowerCut(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The same swap, run again after a power cut: dst is put right before anything can refuse it.
+func TestSwap_SameAgainAfterPowerCut(t *testing.T) {
+	for _, way := range ways {
+		t.Run(way, func(t *testing.T) {
+			quick(t)
+			real := do
+			for at := 1; ; at++ {
+				do = real
+				s := newSwapping(t, way)
+				if cutAt(at, func() { must(t, Swap(s.newDir, s.dst, s.aside)) }) {
+					break
+				}
+				err := Swap(s.newDir, s.dst, s.aside)
+				if err != nil && !errors.Is(err, fs.ErrExist) && !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("cut at step %d: the same again: %v", at, err)
+				}
+				_, merr := Measure(s.dst)
+				if errors.Is(merr, fs.ErrNotExist) && way == renamed { // between the 2 renames
+					sameTree(t, "what was set aside", s.at(t, s.aside), s.old, true)
+					sameTree(t, "the new folder", s.at(t, s.newDir), s.new, true)
+					continue
+				}
+				if merr != nil {
+					t.Errorf("cut at step %d: the same again left dst: %v", at, merr)
+					continue
+				}
+				now := s.at(t, s.dst)
+				isNew := difference(now, s.new, false) == ""
+				if err == nil && !isNew || !isNew && difference(now, s.old, false) != "" {
+					t.Errorf("cut at step %d: the same again (%v) left a mixture", at, err)
+				}
+			}
+		})
+	}
+}
+
+func TestSettle_NothingToDo(t *testing.T) {
+	s := newSwapping(t, renamed)
+	must(t, Settle(filepath.Join(filepath.Dir(s.dst), "missing")))
+	must(t, Settle(s.dst))
+	sameTree(t, "dst", snapshot(t, s.dst), s.old, true)
+}
+
+// unfinishedSwap leaves dst as a power cut does in the middle of moving the new data in.
+func unfinishedSwap(t *testing.T) *swapping {
+	t.Helper()
+	s := newSwapping(t, mount)
+	was := do
+	do.Rename = func(from, to string) error {
+		if filepath.Base(from) == "icons" && filepath.Dir(to) == s.dst {
+			panic(cut{})
+		}
+		return was.Rename(from, to)
+	}
+	func() {
+		defer func() { do = was; _ = recover() }()
+		must(t, Swap(s.newDir, s.dst, s.aside))
+	}()
+	if at, err := unfinished(s.dst); err != nil || at != workFilling {
+		t.Fatalf("dst is at %q (%v), want %q", at, err, workFilling)
+	}
+	return s
+}
+
+// When putting an unfinished folder right fails too, the error says where the data is.
+func TestSwap_RepairFails(t *testing.T) {
+	quick(t)
+	s := unfinishedSwap(t)
+	do.Rename = func(from, to string) error { return &os.LinkError{Op: "rename", Old: from, New: to, Err: syscall.EIO} }
+	src := s.dst + ".other"
+	dataFolder(t, src, "x")
+	_, cerr := CopyTree(t.Context(), src, s.dst)
+	for _, err := range []error{Settle(s.dst), Swap(s.newDir, s.dst, s.dst+".aside"), cerr} {
+		names(t, err, "Nothing is lost", `"`+s.dst+`"`, `"`+filepath.Join(s.dst, workFilling)+`"`)
+		if !errors.Is(err, syscall.EIO) {
+			t.Errorf("%v, want the cause kept", err)
+		}
+	}
+}
+
+// The set-uid, set-gid and sticky bits aren't copied: root owns the copy, and a program that runs as its owner would
+// run as root. The other permissions are.
+func TestCopyTree_SpecialBits(t *testing.T) {
+	dir := tempDir(t)
+	src, dst := filepath.Join(dir, "data"), filepath.Join(dir, "copy")
+	dataFolder(t, src, "a")
+	must(t, os.Chmod(filepath.Join(src, "a.txt"), 0o755|fs.ModeSetuid|fs.ModeSetgid))
+	must(t, os.Chmod(filepath.Join(src, "icons"), 0o755|fs.ModeSticky))
+	_, err := CopyTree(t.Context(), src, dst)
+	must(t, err)
+	for n, want := range map[string]fs.FileMode{"a.txt": 0o755, "icons": 0o755 | fs.ModeDir} {
+		info, err := os.Lstat(filepath.Join(dst, n))
+		must(t, err)
+		if info.Mode() != want {
+			t.Errorf("%s is %v in the copy, want %v", n, info.Mode(), want)
+		}
+	}
+}
+
+// A mount point's own permissions are all put back when the swap fails, those bits too.
+func TestSwap_MountPointKeepsItsBits(t *testing.T) {
+	quick(t)
+	s := newSwapping(t, mount)
+	must(t, os.Chmod(s.dst, 0o750|fs.ModeSticky))
+	was := do.Rename
+	do.Rename = func(from, to string) error {
+		if filepath.Base(to) == workDone {
+			return syscall.EIO
+		}
+		return was(from, to)
+	}
+	names(t, Swap(s.newDir, s.dst, s.aside), "whole in")
+	info, err := os.Stat(s.dst)
+	must(t, err)
+	if want := 0o750 | fs.ModeSticky | fs.ModeDir; info.Mode() != want {
+		t.Errorf("dst is %v, want %v", info.Mode(), want)
+	}
+}
+
+// Nobody else can look into a copy until it has been compared.
+func TestCopyTree_ClosedUntilCompared(t *testing.T) {
+	quick(t)
+	dir := tempDir(t)
+	src, dst := filepath.Join(dir, "data"), filepath.Join(dir, "copy")
+	dataFolder(t, src, "a")
+	must(t, os.Chmod(src, 0o755))
+	looked := 0
+	do.Looked = func(p string) {
+		if inside(dst+".new", p) {
+			looked++
+			if info, err := os.Stat(dst + ".new"); err != nil || info.Mode().Perm() != 0o700 {
+				t.Errorf("while %s is compared, the copy is %v (%v), want 0700", p, info.Mode(), err)
+			}
+		}
+	}
+	_, err := CopyTree(t.Context(), src, dst)
+	must(t, err)
+	if looked < 10 {
+		t.Errorf("only %d names of the copy were looked at", looked)
+	}
+	if info, err := os.Stat(dst); err != nil || info.Mode().Perm() != 0o755 {
+		t.Errorf("the finished copy is %v (%v), want 0755", info.Mode(), err)
+	}
+}
+
+// The last thing done to each folder of a copy is having the disk keep it, permissions and time included.
+func TestCopyTree_FoldersWrittenLast(t *testing.T) {
+	quick(t)
+	dir := tempDir(t)
+	src, dst := filepath.Join(dir, "data"), filepath.Join(dir, "copy")
+	dataFolder(t, src, "a")
+	kept := map[string]string{}
+	do.SyncDir = func(p string) error {
+		if rel, err := filepath.Rel(dst+".new", p); err == nil && filepath.IsLocal(rel) {
+			kept[rel] = snapshot(t, p)["."]
+		}
+		return nil
+	}
+	_, err := CopyTree(t.Context(), src, dst)
+	must(t, err)
+	for n, is := range snapshot(t, src) {
+		if strings.HasPrefix(is, "d") && kept[n] != is {
+			t.Errorf("folder %q was last written to the disk as %q, want %q", n, kept[n], is)
+		}
+	}
+}
+
+// What is in the disk's own lost+found isn't copied, and that is said; an empty one is nothing to mention.
+func TestTree_LeftOut(t *testing.T) {
+	dir := tempDir(t)
+	src, dst := filepath.Join(dir, "data"), filepath.Join(dir, "copy")
+	dataFolder(t, src, "a")
+	lost := filepath.Join(src, "lost+found")
+	must(t, os.Mkdir(lost, 0o700))
+	check := func(what string, want []string) {
+		t.Helper()
+		measured, err := Measure(src)
+		must(t, err)
+		copied, err := CopyTree(t.Context(), src, dst)
+		must(t, err)
+		if !slices.Equal(measured.LeftOut, want) || !slices.Equal(copied.LeftOut, want) {
+			t.Errorf("%s: LeftOut = %q measured and %q copied, want %q", what, measured.LeftOut, copied.LeftOut, want)
+		}
+		if measured.Files != 6 {
+			t.Errorf("%s: Files = %d, want 6", what, measured.Files)
+		}
+		absent(t, filepath.Join(dst, "lost+found"))
+		must(t, os.RemoveAll(dst))
+	}
+	check("empty", nil)
+	put(t, lost, "#12345", "found by a disk check", 0o600, longAgo)
+	check("with a file in it", []string{lost})
+	must(t, os.RemoveAll(lost))
+	put(t, src, "lost+found", "a file of that name", 0o600, longAgo)
+	check("not a folder", []string{lost})
+}
+
+// A swap by copying removes newDir at the end, so it refuses one with something it wouldn't copy.
+func TestSwap_WontRemoveWhatItDoesntCopy(t *testing.T) {
+	quick(t)
+	s := newSwapping(t, mount)
+	put(t, s.newDir, "lost+found/#12345", "found by a disk check", 0o600, longAgo)
+	before := snapshot(t, s.newDir)
+	names(t, Swap(s.newDir, s.dst, s.aside), `"`+filepath.Join(s.newDir, "lost+found")+`"`, `whole in "`+s.dst+`"`)
+	sameTree(t, "the new folder", snapshot(t, s.newDir), before, true)
+	sameTree(t, "dst", s.at(t, s.dst), s.old, false)
+	absent(t, s.aside)
+}
+
+// A folder that has to be made anew to move what is in it belongs to whoever had it.
+func TestSwap_FolderMadeAnewKeepsItsOwner(t *testing.T) {
+	quick(t)
+	s := newSwapping(t, image)
+	owned := map[string]bool{}
+	do.Own = func(_ string, like fs.FileInfo) error { owned[like.Name()] = true; return nil }
+	must(t, Swap(s.newDir, s.dst, s.aside))
+	s.swapped(t)
+	for _, n := range []string{"icons", "deep", "er", "backups"} {
+		if !owned[n] {
+			t.Errorf("the folder %q was made anew without its owner", n)
+		}
+	}
+}
+
+// Only the new folder can't be renamed: what was done is undone, and it is copied.
+func TestSwap_NewFolderCantBeRenamed(t *testing.T) {
+	quick(t)
+	s := newSwapping(t, renamed)
+	was := do.Rename
+	do.Rename = func(from, to string) error {
+		if from == s.newDir {
+			return &os.LinkError{Op: "rename", Old: from, New: to, Err: syscall.EXDEV}
+		}
+		return was(from, to)
+	}
+	must(t, Swap(s.newDir, s.dst, s.aside))
+	sameTree(t, "what was put in place", s.at(t, s.dst), s.new, false)
+	sameTree(t, "what was set aside", s.at(t, s.aside), s.old, false)
+	absent(t, s.newDir)
+}
+
+// The disk didn't say that it has the swap: nothing is removed, and the words don't say that removing failed.
+func TestSwap_DiskDidntConfirm(t *testing.T) {
+	quick(t)
+	s := newSwapping(t, mount)
+	do.SyncDir = func(dir string) error {
+		if _, err := os.Lstat(filepath.Join(s.dst, workDone)); err == nil {
+			return &fs.PathError{Op: "sync", Path: dir, Err: syscall.EIO}
+		}
+		return nil
+	}
+	err := Swap(s.newDir, s.dst, s.aside)
+	left := (*Leftover)(nil)
+	if !errors.As(err, &left) || !left.Unconfirmed {
+		t.Fatalf("%#v, want an unconfirmed *Leftover", err)
+	}
+	names(t, err, `"`+s.newDir+`"`, `"`+filepath.Join(s.dst, workDone)+`"`)
+	if strings.Contains(err.Error(), "removed") {
+		t.Errorf("nothing was to be removed: %v", err)
+	}
+	sameTree(t, "the new folder", s.at(t, s.newDir), s.new, true)
+	sameTree(t, "what was put in place", withoutWork(s.at(t, s.dst)), s.new, false)
+}
+
+// Room is what a copy takes on a disk: whole blocks of 4 KB, and one for each file, folder and link.
+func TestTree_Room(t *testing.T) {
+	src := filepath.Join(tempDir(t), "data")
+	must(t, os.Mkdir(src, 0o700))
+	put(t, src, "a", "", 0o600, longAgo)
+	put(t, src, "b", "x", 0o600, longAgo)
+	put(t, src, "c", strings.Repeat("x", 4096), 0o600, longAgo)
+	put(t, src, "d/e", strings.Repeat("x", 4097), 0o600, longAgo)
+	got, err := Measure(src)
+	must(t, err)
+	if want := int64(4096 * (0 + 1 + 1 + 2 + 6)); got.Room != want {
+		t.Errorf("Room = %d, want %d", got.Room, want)
 	}
 }
