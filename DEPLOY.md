@@ -67,7 +67,7 @@ When it finishes, it shows the address to open. You then have:
 **To use another port,** change it in HOPS: **Settings › Global settings › Server ›
 Port HOPS answers on**, then click **Restart HOPS** on that page.
 
-**To upgrade,** follow [Upgrading](#upgrading). It is the same line again.
+**To upgrade,** follow [Upgrading](#upgrading). You run the same script again.
 
 **If something goes wrong,** the script stops and says what. It puts things back as
 they were, unless a new version has begun to update your data; then it tells you what
@@ -794,7 +794,7 @@ need it below. It also tells you which steps to follow:
 
 | Data folder | Follow |
 |-------------|--------|
-| `/var/lib/hops`, on a Linux computer or virtual machine | [Steps for Linux, installed with the one line](#steps-for-linux-installed-with-the-one-line) |
+| `/var/lib/hops`, on a Linux computer or virtual machine | [Steps for Linux, installed with the install script](#steps-for-linux-installed-with-the-install-script) |
 | `/var/lib/hops`, in a Proxmox **container** (not a virtual machine) | [Steps for a Proxmox container](#steps-for-a-proxmox-container) |
 | Any other folder on Linux, such as `/home/sam/hops/data` | [Steps for Linux, a program you put there yourself](#steps-for-linux-a-program-you-put-there-yourself) |
 | `/app/data` | [Steps for Docker](#steps-for-docker) |
@@ -827,12 +827,13 @@ whichever version you have.
 
 ---
 
-### Steps for Linux, installed with the one line
+### Steps for Linux, installed with the install script
 
-You can be in any folder.
+The install script is the `curl … install.sh` command from the README. You can be in any
+folder.
 
-1. Open a terminal on the computer HOPS runs on, or connect to it with SSH.
-2. Stop HOPS, copy its data, and start it again.
+1. **Connect.** Open a terminal on the computer HOPS runs on, or connect to it with SSH.
+2. **Back up.** This stops HOPS, copies its data, and starts it again.
 
    **Change `<data_folder>`** to your Data folder, normally `/var/lib/hops`:
 
@@ -842,17 +843,17 @@ You can be in any folder.
    sudo systemctl start hops
    ```
 
-3. Run the line you installed it with. It stops HOPS, puts the new version in and
-   starts it:
+3. **Upgrade.** Run the install script again. It stops HOPS, puts the new version in
+   and starts it:
 
    ```bash
    curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
    ```
 
-If the new version can't start, the line puts the old one back, unless HOPS has
+If the new version can't start, the script puts the old one back, unless HOPS has
 already begun to update your data. It then tells you what to do instead.
 
-If the line says your `hops.service` *was not written by install.sh*, nothing was
+If the script says your `hops.service` *was not written by install.sh*, nothing was
 changed: follow [Steps for Linux, a program you put there
 yourself](#steps-for-linux-a-program-you-put-there-yourself).
 
@@ -862,8 +863,8 @@ Next: [What you'll see](#what-youll-see).
 
 ### Steps for a Proxmox container
 
-These are for a container where HOPS was installed with the Proxmox script or the one
-line. Its Data folder is `/var/lib/hops`. If yours is another folder, follow [Steps for
+These are for a container where HOPS was installed with the Proxmox script or the
+install script. Its Data folder is `/var/lib/hops`. If yours is another folder, follow [Steps for
 Linux, a program you put there yourself](#steps-for-linux-a-program-you-put-there-yourself)
 instead.
 
@@ -887,7 +888,7 @@ instead.
    systemctl start hops
    ```
 
-4. Run this line. It stops HOPS, puts the new version in and starts it:
+4. Run the install script. It stops HOPS, puts the new version in and starts it:
 
    ```bash
    curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | bash
@@ -1217,7 +1218,7 @@ and HOPS keeps stopping. Your data is still fine, and 3.2.0 still opens it.)
 program. Everything goes back to how it was, your password included. What you
 have now is kept too, with `3.2.0` in its name.
 
-*Linux, installed with the one line* (in a Proxmox container, without `sudo`).
+*Linux, installed with the install script* (in a Proxmox container, without `sudo`).
 
 **Change `<data_folder>`** to your Data folder, normally `/var/lib/hops`:
 

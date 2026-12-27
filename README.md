@@ -503,7 +503,7 @@ a temporary password; sign in with that and choose a new one.
 
 | Installed with | Run |
 |----------------|-----|
-| The Linux line or Proxmox script | `sudo /opt/hops/hops reset-password` |
+| Linux install script or Proxmox script | `sudo /opt/hops/hops reset-password` |
 | Docker | `docker exec hops ./hops reset-password` |
 | Windows, in HOPS's folder, in PowerShell opened as administrator | `.\hops-windows-amd64.exe reset-password` |
 | Mac, in HOPS's folder | `./hops-darwin-<chip> reset-password`. **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel |
