@@ -17,3 +17,8 @@ points to in there, and upgrade HOPS:
 
 If there is another link like it, the line in the last step names that one, and you do the
 same again.
+
+If you don't need what the link points to any more, delete the link instead. This deletes
+only the link, not what it points to. Then type the command again:
+  sudo rm '/home/sam/HOPS/data/my icons'
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

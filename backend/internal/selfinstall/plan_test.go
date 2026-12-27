@@ -419,7 +419,9 @@ func decisions() []decision {
 			"only filled in when it starts (%h/data)", "Change <data_folder>", `--from "<data_folder>"`, "Keep the quotes", "sudo find /", `-not -path "/var/lib/hops.previous/*"`,
 			"If it lists nothing", "more than 1", "sudo systemctl disable --now dashboards.service"}},
 		{name: "link-out", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", &LinkOut{"/home/sam/HOPS/data/my icons", "/mnt/pictures", "/home/sam/HOPS/data"})), want: Refuse,
-			says: []string{`"/home/sam/HOPS/data/my icons"`, "'/home/sam/HOPS/data/my icons'", "sudo cp -a /mnt/pictures ", "Nothing was changed"}, saysNo: []string{"<", "dmesg"}},
+			says: []string{`"/home/sam/HOPS/data/my icons"`, "'/home/sam/HOPS/data/my icons'", "sudo cp -a /mnt/pictures ", "Nothing was changed",
+				"you do the same again. If you don't need what the link points to any more, delete the link instead. This deletes only the link, not what it points to. " +
+					"Then type the command again: sudo rm '/home/sam/HOPS/data/my icons' " + theLine}, saysNo: []string{"<", "dmesg"}},
 		{name: "data-with-a-pipe", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", &NotAFile{"/home/sam/HOPS/data/feed"})), want: Refuse,
 			says: []string{"sudo rm /home/sam/HOPS/data/feed", "Nothing was changed"}, saysNo: []string{"disk", "dmesg"}},
 		{name: "data-changing", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", changed("/home/sam/HOPS/data/uploads", true))), want: Refuse,

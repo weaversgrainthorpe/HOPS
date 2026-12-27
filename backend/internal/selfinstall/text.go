@@ -1254,6 +1254,11 @@ func (d *decider) unfit(in *hopsfind.Install, why error) string {
 		p.gap()
 		p.say("If there is another link like it, the line in the last step names that one, and you do the same again.")
 		d.hostKept(&p, in)
+		p.gap()
+		p.say("If you don't need what the link points to any more, delete the link instead. This deletes only the link, not what it points to. " +
+			"Then type the command again:")
+		p.run("sudo rm " + at)
+		p.run(d.again().String())
 		return p.done()
 	}
 	p.unreadable(why, "Once HOPS opens with everything in it, type:", d.again())
