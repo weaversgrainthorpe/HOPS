@@ -996,8 +996,10 @@ These are for every HOPS on Linux that isn't in Docker, HOPS 2 included.
    ```
 
    If something is in the way that you have to do yourself, it changes nothing and shows you
-   what to type.
-4. **Wait for the end.** It takes a few minutes, and it is done when it says:
+   what to type. If it says that this computer doesn't use systemd, nothing is changed either:
+   follow [Steps for Linux without systemd](#steps-for-linux-without-systemd).
+4. **Wait for the end.** It can take less than a minute, or a few minutes on a small computer or
+   with a lot of data. It is done when it says:
 
    ```
    HOPS 3.2.0 is installed and running, with all your data.
@@ -1025,6 +1027,52 @@ right.
 
 From now on, use this command to upgrade. If HOPS was moved, a new program that you put in the
 old folder does nothing.
+
+Next: [What you'll see](#what-youll-see).
+
+---
+
+### Steps for Linux without systemd
+
+Follow these only if the install command said that this computer doesn't use systemd. They are
+for a HOPS that you start yourself. Sign in as the user you start it with.
+
+1. **Write down 3 things.** Open HOPS in your browser, sign in, and click **ⓘ** (About HOPS) in
+   the top bar: it shows the version you have and your **Data folder**. (HOPS 2 doesn't show the
+   folder: it is the one with the file `hops.db` in it.) The third is your HOPS program: what
+   you type to start HOPS, with its folder in front, such as `/home/sam/hops/hops-linux-amd64`.
+2. **Download the new version.** The last command shows its version.
+
+   **Change `<chip>`** to `amd64` for an Intel or AMD computer, or `arm64` for a
+   Raspberry Pi or another ARM one:
+
+   ```bash
+   cd ~
+   curl -fL -o hops-new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-linux-<chip>
+   chmod +x hops-new
+   ./hops-new --version
+   ```
+
+   **If you see an error, stop here:** your HOPS hasn't changed.
+3. **Stop HOPS:** press **Ctrl+C** in its window.
+4. **Copy your data and the old program, and put the new program in.**
+
+   **Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`, with no `/` at
+   the end. **Change `<program>`** to your HOPS program, such as
+   `/home/sam/hops/hops-linux-amd64`. **Change `<old_version>`** to the version you have now,
+   such as `3.1.0`:
+
+   ```bash
+   mkdir <data_folder>-<old_version> &&
+   cp -a <data_folder>/. <data_folder>-<old_version>/ &&
+   cp -a <program> <program>-<old_version> &&
+   mv ~/hops-new <program>
+   ```
+
+   **If you see an error, don't go on:** start HOPS again the way you always do. It hasn't
+   changed. If it says `File exists`, a copy with that name is there from an earlier try: use
+   another name in place of `<old_version>`, such as `3.1.0-b`.
+5. **Start HOPS** the way you always do.
 
 Next: [What you'll see](#what-youll-see).
 
@@ -1353,10 +1401,10 @@ now](#hops-isnt-available-right-now)).
 **What is different now?** The [Changelog](CHANGELOG.md) lists what is new in each
 version, and what the upgrade changes in the dashboards you already have.
 
-**Keep the copies for a while.** They are your way back. With Docker, on Windows and on a Mac,
-they have your old version in their names. On Linux, the command kept them, and said where:
-in `/opt/hops/previous` and `/var/lib/hops.previous`, or your old HOPS where it was. Once you
-are happy with the new version, you can delete them.
+**Keep the copies for a while.** They are your way back. On Linux, the install command kept
+them, and said where: in `/opt/hops/previous` and `/var/lib/hops.previous`, or your old HOPS
+where it was. Everywhere else, and on Linux without systemd, they have your old version in
+their names. Once you are happy with the new version, you can delete them.
 
 ---
 
@@ -1371,7 +1419,8 @@ the old program.
 
 | HOPS runs on | Follow |
 |--------------|--------|
-| Linux without Docker, a Proxmox container included | [Go back: Linux](#go-back-linux) |
+| Linux, upgraded with the install command, a Proxmox container included | [Go back: Linux](#go-back-linux) |
+| Linux without systemd | [Go back: Linux without systemd](#go-back-linux-without-systemd) |
 | Docker | [Go back: Docker](#go-back-docker) |
 | Windows | [Go back: Windows](#go-back-windows) |
 | A Mac | [Go back: Mac](#go-back-mac) |
@@ -1469,15 +1518,9 @@ You have done the 3 steps of [Go back: Linux](#go-back-linux), and are in that t
    /bin/cp /opt/hops/previous/hops /opt/hops/hops
    ```
 
-3. See which service started your old HOPS. This shows the line in which it was turned off:
+3. Start the old HOPS. The log says how it was started: do only the one that fits.
 
-   ```bash
-   grep "systemctl disable" /var/log/hops-install.log
-   ```
-
-4. Start the old HOPS. Do only the one that fits what you saw:
-
-   - **It names `hops.service`.** Put that service back, and start it:
+   - *It was started by the service hops.* Put that service back, and start it:
 
      ```bash
      /bin/cp -a /opt/hops/previous/hops.service* /etc/systemd/system/ &&
@@ -1485,10 +1528,10 @@ You have done the 3 steps of [Go back: Linux](#go-back-linux), and are in that t
      systemctl enable --now hops
      ```
 
-   - **It names another service,** such as `dashboards.service`. Start that one, and take the
-     new one away.
+   - *It was started by the service dashboards,* or by another name that isn't `hops`. Start that
+     one, and take the new one away.
 
-     **Change `<old_service>`** to its name without `.service`, such as `dashboards`:
+     **Change `<old_service>`** to the name that the log says, such as `dashboards`:
 
      ```bash
      systemctl enable --now <old_service>
@@ -1496,17 +1539,42 @@ You have done the 3 steps of [Go back: Linux](#go-back-linux), and are in that t
      systemctl daemon-reload
      ```
 
-   - **It shows nothing,** because you started HOPS yourself. Take the new service away:
+   - *You started it yourself.* Take the new service away:
 
      ```bash
      rm -f /etc/systemd/system/hops.service
      systemctl daemon-reload
      ```
 
-5. Type `exit`. If you started HOPS yourself, start your old one now, the way you did before.
+4. Type `exit`. If you started HOPS yourself, start your old one now, the way you did before.
 
 What you changed since the upgrade stays in `/var/lib/hops`. If you upgrade again, the command
 puts that aside in a folder beside it, and says where.
+
+---
+
+### Go back: Linux without systemd
+
+Sign in as the user you start HOPS with.
+
+1. Stop HOPS: press **Ctrl+C** in its window.
+2. Put the old data and program back.
+
+   **Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`, with no `/`
+   at the end. **Change `<program>`** to your HOPS program with its folder, such as
+   `/home/sam/hops/hops-linux-amd64`. **Change `<old_version>`** to what you put there when you
+   upgraded, such as `3.1.0`:
+
+   ```bash
+   mv <data_folder> <data_folder>-3.2.0 &&
+   mv <data_folder>-<old_version> <data_folder> &&
+   mv <program> <program>-3.2.0 &&
+   mv <program>-<old_version> <program>
+   ```
+
+3. Start HOPS the way you always do.
+
+What you changed since the upgrade stays in the folder with `-3.2.0` at the end of its name.
 
 ---
 
@@ -1694,7 +1762,7 @@ says what became of groups, sizes and settings.
 **On Linux,** follow [Steps for Linux](#steps-for-linux). There is nothing to check first: the
 command finds HOPS 2's data folder and starts HOPS 3 the right way.
 
-**On Windows and a Mac,** check these first, then follow [the steps for your
+**On Windows, on a Mac and on Linux without systemd,** check these first, then follow [the steps for your
 computer](#1-find-your-hops).
 
 - **Keep the same data folder.** HOPS 2 used `../data` (relative to the
