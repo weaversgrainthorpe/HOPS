@@ -219,10 +219,10 @@ find_tools() {
         fetcher=wget
       elif [ -n "$fetcher" ]; then
         stop "The curl on this computer was installed with snap, and that one can't save files where HOPS goes. Nothing was changed." \
-          "To install the ordinary curl beside it, type:" "  sudo apt install curl" "$again"
+          "To install the ordinary curl beside it, type:" "  ${sudo}apt install curl" "$again"
       else
         stop "This command needs the program \"curl\" to download HOPS, and this computer hasn't got it. Nothing was changed." \
-          "$install" "  sudo apt install curl" "$again"
+          "$install" "  ${sudo}apt install curl" "$again"
       fi ;;
     *) fetcher=curl ;;
   esac
@@ -232,7 +232,7 @@ find_tools() {
     hasher="shasum -a 256" # macOS
   else
     stop "This command needs the program \"sha256sum\" to check the download, and this computer hasn't got it. Nothing was changed." \
-      "$install" "  sudo apt install coreutils" "$again"
+      "$install" "  ${sudo}apt install coreutils" "$again"
   fi
 }
 
@@ -245,7 +245,7 @@ make_folder() {
   if ! printf '#!/bin/sh\n' 2>/dev/null >"$folder/try" || ! chmod 700 "$folder/try"; then cant_write; fi
   if ! "$folder/try" 2>/dev/null; then
     stop "No program can be started from $place, so HOPS can't be installed. Nothing was changed. The disk that it is on is mounted with the option noexec. To allow programs there until this computer starts again, type:" \
-      "  sudo mount -o remount,exec $(quoted "$(df -Pk "$place" | sed -n '2s/^.*%[[:space:]]*//p')")" \
+      "  ${sudo}mount -o remount,exec $(quoted "$(df -Pk "$place" | sed -n '2s/^.*%[[:space:]]*//p')")" \
       "To allow them for good, also take the word noexec out of the line of that disk in the file /etc/fstab. Then run the same command again."
   fi
 }
@@ -346,7 +346,7 @@ look_at_it() {
   if ! LC_ALL=C grep -qF "$INSTALLS_ITSELF" "$folder/$file"; then
     stop "What came from $from is a HOPS older than 3.2.0, or it isn't HOPS. It wasn't started, and nothing was changed." \
       "This command only installs HOPS 3.2.0 and newer. Choose one of those from this list:" "  $RELEASES" \
-      "Then type this line, with that version in both places of <version>, such as 3.2.0:" "  curl -fsSL $RELEASES/download/v<version>/install.sh | sudo bash -s -- --version <version>"
+      "Then type this line, with that version in both places of <version>, such as 3.2.0:" "  curl -fsSL $RELEASES/download/v<version>/install.sh | ${sudo}bash -s -- --version <version>"
   fi
   if ! chmod 700 "$folder/$file" || ! has=$("$folder/$file" --version 2>/dev/null </dev/null); then
     stop "The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed." \
@@ -362,7 +362,7 @@ look_at_it() {
 
 main() {
   # `local` in bash is seen by the functions that are called from here.
-  local url="" version="" old=0 from=GitHub file="" fetcher="" hasher="" place=/opt
+  local url="" version="" old=0 from=GitHub file="" fetcher="" hasher="" place=/opt sudo="sudo " # for a line to type
   read_options ${1+"$@"}
   if [ "$old" = 1 ]; then
     stop "This command only installs HOPS 3.2.0 and newer, not HOPS $version. Nothing was downloaded or changed." \
@@ -387,6 +387,7 @@ main() {
       "  $(line_to_type "" ${1+"$@"})"
   fi
 
+  if ! command -v sudo >/dev/null 2>&1; then sudo=""; fi # as in many containers, and this is root
   which_file
   find_tools
   trap clean_up EXIT

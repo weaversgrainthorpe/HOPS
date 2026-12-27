@@ -186,6 +186,14 @@ group_computer() {
   clean; name="only BusyBox's wget"; without curl wget; fake wget 'echo "BusyBox v1.36.1 multi-call binary."; exit 1'
   try_with_few 1 --url $LAN/good && line "sudo apt install curl" && no_download && ok "$name"
 
+  # without sudo, as in many containers, whoever runs this is root already
+  clean; name="nothing to check the download with, and no sudo"; without sha256sum shasum sudo
+  try_with_few 1 --url $LAN/good && line "apt install coreutils" && saysnt sudo && ok "$name"
+  clean; name="neither curl nor wget, and no sudo"; without curl wget sudo
+  try_with_few 1 --url $LAN/good && line "apt install curl" && saysnt sudo && ok "$name"
+  clean; name="an older HOPS, and no sudo"; without sudo
+  try_with_few 1 --url $LAN/old && line "curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/download/v<version>/install.sh | bash -s -- --version <version>" && saysnt sudo && ok "$name"
+
   mkdir -p /snap/bin # a curl that was installed with snap can write only in the home folder
   printf '#!/bin/bash\nto=; for a; do [[ $was != -o ]] || to=$a; was=$a; done\n[[ -z $to || $to == /root/* ]] || exit 23\nexec /usr/bin/curl "$@"\n' > /snap/bin/curl
   chmod 755 /snap/bin/curl
@@ -194,6 +202,8 @@ group_computer() {
   clean; name="a curl from snap, and no wget"; without curl wget; few=/snap/bin:$few
   try_with_few 1 --url $LAN/good && says "The curl on this computer was installed with snap, and that one can't save files where HOPS goes. Nothing was changed." &&
     line "sudo apt install curl" && no_download && ok "$name"
+  clean; name="a curl from snap, no wget and no sudo"; without curl wget sudo; few=/snap/bin:$few
+  try_with_few 1 --url $LAN/good && line "apt install curl" && saysnt sudo && ok "$name"
   rm -r /snap
 }
 
@@ -345,6 +355,8 @@ cant_write() { # cant_write <option>...
 group_noexec() { # /opt is mounted noexec
   clean; name="no program can be started from /opt"
   refused 1 --url $LAN/good && no_download && says "No program can be started from /opt, so HOPS can't be installed. Nothing was changed." && line "sudo mount -o remount,exec /opt" && ok "$name"
+  clean; name="no program can be started from /opt, and there is no sudo"; without sudo
+  try_with_few 1 --url $LAN/good && line "mount -o remount,exec /opt" && saysnt sudo && ok "$name"
 }
 group_readonly() { # /opt is read-only
   clean; name="/opt is read-only"; without; cant_write --url $LAN/good && no_download
