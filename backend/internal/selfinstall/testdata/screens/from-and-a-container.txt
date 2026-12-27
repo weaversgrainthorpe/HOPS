@@ -1,0 +1,15 @@
+Found HOPS data in /srv/old/data, the folder given with --from
+  No HOPS that uses it was found here, so its version isn't known
+
+This will:
+  1. Copy your data to /var/lib/hops (24 MB)
+  2. Put HOPS 3.2.0 in /opt/hops
+  3. Start HOPS, now and whenever this computer starts
+  4. Check that it opens
+Your old data stays where it is. If a HOPS that uses it still starts by itself somewhere,
+turn that one off, or you'll have 2.
+
+HOPS also runs in a container on this computer. If that one uses /srv/old/data, stop it
+before you go ahead: the data mustn't change while it is copied.
+
+Go ahead? [y/N]

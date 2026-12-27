@@ -1,0 +1,4 @@
+HOPS 3.2.0 is already installed and running. Nothing to do.
+
+It doesn't start with this computer. If you want it to, type:
+  sudo systemctl enable hops

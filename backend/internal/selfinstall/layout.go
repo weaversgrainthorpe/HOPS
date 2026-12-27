@@ -27,8 +27,12 @@ func (l Layout) UnitDropIns() string { return l.Unit() + ".d" }
 // Kept is where the program, the service file and the record of the HOPS that was here before are kept, for going back.
 func (l Layout) Kept() string { return filepath.Join(l.ProgramDir(), "previous") }
 
-// RecordFile is the record of what an install found and how far it got.
-func (l Layout) RecordFile() string { return filepath.Join(l.Kept(), "record.json") }
+// RecordFile is the record of an install under way: what it found and how far it got. It isn't in Kept, whose own record
+// is what going back needs, until the new HOPS has been checked.
+func (l Layout) RecordFile() string { return filepath.Join(l.ProgramDir(), "install-record.json") }
+
+// KeptRecordFile is the record of the HOPS that is kept for going back.
+func (l Layout) KeptRecordFile() string { return filepath.Join(l.Kept(), "record.json") }
 
 // LogFile is what an install writes as it works, and the terminal shows.
 func (l Layout) LogFile() string { return filepath.Join(l.ProgramDir(), "install.log") }

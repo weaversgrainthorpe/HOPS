@@ -15,7 +15,8 @@ func TestLayout(t *testing.T) {
 			{"Unit", l.Unit(), "/etc/systemd/system/hops.service"},
 			{"UnitDropIns", l.UnitDropIns(), "/etc/systemd/system/hops.service.d"},
 			{"Kept", l.Kept(), "/opt/hops/previous"},
-			{"RecordFile", l.RecordFile(), "/opt/hops/previous/record.json"},
+			{"RecordFile", l.RecordFile(), "/opt/hops/install-record.json"},
+			{"KeptRecordFile", l.KeptRecordFile(), "/opt/hops/previous/record.json"},
 			{"LogFile", l.LogFile(), "/opt/hops/install.log"},
 			{"Previous", Previous(l.Data()), "/var/lib/hops.previous"},
 		} {

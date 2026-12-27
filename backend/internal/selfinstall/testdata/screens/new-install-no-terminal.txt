@@ -1,0 +1,6 @@
+No HOPS was found on this computer, so this installs a new one.
+
+This will:
+  1. Put HOPS 3.2.0 in /opt/hops, and its data in /var/lib/hops
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens

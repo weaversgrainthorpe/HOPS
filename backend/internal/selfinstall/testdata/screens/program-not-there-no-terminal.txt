@@ -1,0 +1,14 @@
+No HOPS was found on this computer, so this installs a new one.
+
+This will:
+  1. Put HOPS 3.2.0 in /opt/hops, and its data in /var/lib/hops
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+This may be a HOPS on a disk that isn't connected:
+  service hops.service: its program isn't there (/mnt/disk/hops/hops)
+
+Nothing was changed. As you may have a HOPS that wasn't found, this command has to ask
+before it goes on, and there is nobody here to answer. Open a terminal on this computer,
+or connect to it with SSH, and type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

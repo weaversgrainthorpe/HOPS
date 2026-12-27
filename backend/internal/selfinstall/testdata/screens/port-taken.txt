@@ -1,0 +1,9 @@
+A new HOPS starts on port 8080, but another program is using that port:
+nginx (process 700). Nothing was changed.
+
+Stop that program, and then type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+
+To use both: once HOPS is open, give it another port, in Settings › Global settings ›
+Server › Port HOPS answers on, and click Restart HOPS on that page. Then start the other
+program again.

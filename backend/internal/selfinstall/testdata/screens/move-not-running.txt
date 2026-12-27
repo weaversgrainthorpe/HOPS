@@ -1,0 +1,11 @@
+Found HOPS in /home/sam/HOPS/backend. Its version can't be read until it runs.
+  It is the service hops, which isn't running, and its data is in /home/sam/HOPS/data
+
+This will:
+  1. Copy your data to /var/lib/hops (24 MB)
+  2. Put HOPS 3.2.0 in /opt/hops
+  3. Start HOPS, now and whenever this computer starts
+  4. Check that it opens
+Your old HOPS and its data stay where they are, so you can go back.
+
+Go ahead? [y/N]

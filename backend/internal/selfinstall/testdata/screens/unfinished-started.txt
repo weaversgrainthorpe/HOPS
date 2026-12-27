@@ -1,0 +1,5 @@
+The last run of this command, on 27 December 2026 at 14:05, started HOPS 3.2.0, but was
+cut off before it could check that it works.
+
+This checks it now. If it works, that finishes the job. If it doesn't, nothing is put back
+without asking you first, as you may have changed things in HOPS since then.

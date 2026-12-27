@@ -1,0 +1,16 @@
+Found HOPS 3.1.0 in /home/sam/HOPS/backend
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+Your data can't be copied, for the reason below. Nothing was changed.
+  the link "/home/sam/HOPS/data/icons" points to "/mnt/pictures", outside the data folder
+  "/home/sam/HOPS/data"
+
+The new HOPS can only use what is in its own data folder. These steps put what the link
+points to in there, and upgrade HOPS:
+  1. Stop HOPS:
+       sudo systemctl stop hops.service
+  2. Change <link> to the first name above, and <target> to the second, the one it points
+     to, each with its quotes, and type:
+       sudo rm <link> && sudo cp -a <target> <link>
+  3. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /home/sam/HOPS/data

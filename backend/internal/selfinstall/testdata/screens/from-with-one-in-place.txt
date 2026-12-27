@@ -1,0 +1,16 @@
+Found HOPS 3.1.0 in /home/sam/hops
+  It was started by hand, and its data is in /home/sam/hops/data
+
+There is already another HOPS where this one would go: HOPS 3.1.0 in /opt/hops. Nothing
+was changed.
+
+To upgrade the one in /opt/hops, and leave the other alone, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+
+To have the one from /home/sam/hops/data there instead:
+  1. Stop the HOPS in /opt/hops, and keep it from starting again:
+       sudo systemctl disable --now hops.service
+  2. Remove its program and its service. Its data stays where it is:
+       sudo rm -rf /opt/hops/hops /etc/systemd/system/hops.service /etc/systemd/system/hops.service.d
+  3. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /home/sam/hops/data

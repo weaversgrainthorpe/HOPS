@@ -1,0 +1,20 @@
+Found 2 copies of HOPS on this computer:
+
+  1. HOPS 3.1.0 in /home/sam/HOPS/backend
+     It runs as the service hops
+     Its data is in /home/sam/HOPS/data, last changed on 27 December 2026 at 14:05
+
+  2. HOPS in /srv/hops
+     It runs as the service dashboards
+     Its data folder couldn't be told
+
+Only the one you choose is upgraded. The other is left alone.
+
+Nothing was changed. You have to choose which one to upgrade, and there is nobody here to
+ask. Type the line of the one you want:
+  1. curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /home/sam/HOPS/data --yes
+  2. (Its data folder has to be found first.)
+
+To upgrade one whose data folder couldn't be told, open a terminal on this computer, or
+connect to it with SSH, and type this. It then says what to do:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

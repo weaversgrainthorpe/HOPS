@@ -1,0 +1,10 @@
+There is no HOPS data in /srv/old, the folder given with --from: the file hops.db isn't in
+it. Nothing was changed.
+
+To upgrade the right one:
+  1. Find its data folder, which is the one with the file hops.db in it. This looks
+     through the whole computer, so it can take a few minutes:
+       sudo find / -name hops.db -not -path "*/backups/*" 2>/dev/null
+  2. Change <data_folder> to that folder, without /hops.db at the end, such as
+     /srv/hops/data, and type:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from <data_folder>

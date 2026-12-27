@@ -1,0 +1,8 @@
+Found HOPS in /home/sam/HOPS/backend. Its version can't be read until it runs.
+  It is the service hops, which isn't running, and its data is in /home/sam/HOPS/data
+
+Another program is using port 9000, the one HOPS is set to: nginx (process 700). HOPS
+can't open until that port is free. Nothing was changed.
+
+Stop that program, or give it another port, and then type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

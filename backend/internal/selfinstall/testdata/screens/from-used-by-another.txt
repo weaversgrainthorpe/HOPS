@@ -1,0 +1,12 @@
+Found HOPS data in /srv/hops/data, the folder given with --from
+  No HOPS that uses it was found here, so its version isn't known
+
+HOPS was also found in /srv/hops. It runs as the service dashboards, and its data folder
+couldn't be told, so it may be using this data. If it is, you would have 2 copies of HOPS.
+Nothing was changed.
+
+These steps upgrade HOPS:
+  1. Stop the HOPS in /srv/hops, and keep it from starting again:
+       sudo systemctl disable --now dashboards.service
+  2. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /srv/hops/data

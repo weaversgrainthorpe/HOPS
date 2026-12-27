@@ -1,0 +1,9 @@
+The folder given with --from couldn't be looked at. Nothing was changed.
+  /srv/old (the folder given with --from): cannot look inside (permission denied)
+
+That is most often a disk that isn't connected, or has a fault. To see what Linux says
+about its disks, type:
+  sudo dmesg | tail -n 30
+
+Once it can be read again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /srv/old

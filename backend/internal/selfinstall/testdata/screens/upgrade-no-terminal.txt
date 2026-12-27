@@ -1,0 +1,11 @@
+Found HOPS 3.1.0 in /opt/hops
+  It runs as the service hops, and its data is in /var/lib/hops
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to /var/lib/hops.previous (24 MB)
+  3. Put HOPS 3.2.0 in /opt/hops
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.

@@ -1,0 +1,146 @@
+package selfinstall
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+)
+
+// Stage is the last step of an install that is done.
+type Stage string
+
+// The stages, in their order.
+const (
+	StageAsked   Stage = "asked"   // the admin said yes; nothing has been changed
+	StageStopped Stage = "stopped" // the old HOPS is stopped
+	StageCopied  Stage = "copied"  // its data is copied and compared
+	StagePlaced  Stage = "placed"  // the new program, service and data are in place
+	StageStarted Stage = "started" // the new HOPS has been started, so it may have been used since
+	StageChecked Stage = "checked" // it works; only tidying up is left
+)
+
+var stages = []Stage{StageAsked, StageStopped, StageCopied, StagePlaced, StageStarted, StageChecked}
+
+// started reports whether the new HOPS may have changed its data.
+func (s Stage) started() bool { return s == StageStarted || s == StageChecked }
+
+// Record is what an install found and how far it got: what undoing it, finishing it after a power cut, and going back
+// need to know.
+type Record struct {
+	Kind        string // the Action
+	FromVersion string // "" if it couldn't be read, or there was no HOPS
+	ToVersion   string
+	Old         hopsfind.Install // the HOPS that was here; empty if there was none
+	OldUnitFile string           // its service's file, "" if none
+	WasRunning  bool
+	WasEnabled  bool
+	Data        string // the data folder of the new HOPS
+	Stage       Stage
+	At          time.Time // when the install began
+}
+
+// mostOfRecord is far more than a record takes.
+const mostOfRecord = 1 << 20
+
+// ReadRecord reads the record of an install that isn't finished: nil if there is none. One that can't be read, or isn't
+// whole, is an error, never "none".
+func (l Layout) ReadRecord() (*Record, error) { return readRecord(l.RecordFile()) }
+
+// ReadKeptRecord reads the record of the HOPS kept for going back, as ReadRecord does.
+func (l Layout) ReadKeptRecord() (*Record, error) { return readRecord(l.KeptRecordFile()) }
+
+func readRecord(file string) (*Record, error) {
+	f, err := os.Open(file) // #nosec G304 -- a fixed name in the program folder
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, couldnt("read", file, err)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, mostOfRecord+1))
+	if err != nil {
+		return nil, couldnt("read", file, err)
+	}
+	var r Record
+	in := json.NewDecoder(bytes.NewReader(b))
+	in.DisallowUnknownFields()
+	err = in.Decode(&r)
+	if err == nil {
+		if _, more := in.Token(); !errors.Is(more, io.EOF) {
+			err = errors.New("there is something after it")
+		}
+	}
+	if err != nil || len(b) > mostOfRecord || !r.whole() {
+		return nil, &problem{named(file) + " is damaged, so it can't be read", err}
+	}
+	return &r, nil
+}
+
+func (r Record) whole() bool {
+	return slices.Contains(stages, r.Stage) && slices.Contains(installs, Action(r.Kind)) && r.ToVersion != "" && r.Data != "" &&
+		!r.At.IsZero()
+}
+
+// WriteRecord writes the record of the install under way, in the program folder, which has to be there: beside the one
+// that is there, onto the disk, and then in its place. Only root can read it. On an error the one that was there is
+// still whole, or the new one is there and the disk hasn't confirmed it.
+func (l Layout) WriteRecord(r Record) error {
+	r.At = r.At.UTC()
+	b, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return couldnt("write", l.RecordFile(), err)
+	}
+	half := l.RecordFile() + ".new"
+	if err := do.RemoveAll(half); err != nil { // left by a power cut
+		return couldnt("remove", half, err)
+	}
+	err = writeNew(half, append(b, '\n'))
+	if err == nil {
+		err = rename(half, l.RecordFile())
+	}
+	if err != nil {
+		if left := do.RemoveAll(half); left != nil {
+			err = also(err, couldnt("remove", half, left))
+		}
+		return err
+	}
+	return syncDir(l.ProgramDir())
+}
+
+// writeNew writes a file that isn't there yet, for root alone, onto the disk.
+func writeNew(file string, b []byte) error {
+	f, err := do.Create(file)
+	if err != nil {
+		return couldnt("write", file, err)
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = do.Sync(f)
+	}
+	if closed := f.Close(); err == nil {
+		err = closed
+	}
+	if err != nil {
+		return couldnt("write", file, err)
+	}
+	return nil
+}
+
+// ClearRecord removes the record of an install that is finished, or undone. None there is no error.
+func (l Layout) ClearRecord() error {
+	if err := do.Remove(l.RecordFile()); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return couldnt("remove", l.RecordFile(), err)
+	}
+	return syncDir(filepath.Dir(l.RecordFile()))
+}

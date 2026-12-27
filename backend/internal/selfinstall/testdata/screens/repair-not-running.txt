@@ -1,0 +1,12 @@
+Found HOPS 3.2.0 in /opt/hops
+  It is the service hops, which isn't running, and its data is in /var/lib/hops
+
+That is the version this command installs, but it isn't running.
+
+This will:
+  1. Put HOPS 3.2.0 and its service in place again
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+Your data isn't changed.
+
+Go ahead? [y/N]

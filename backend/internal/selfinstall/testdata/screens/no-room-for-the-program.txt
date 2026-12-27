@@ -1,0 +1,5 @@
+There isn't enough room on the disk that holds /opt/hops. This needs 270 MB there, for the
+new program and some room to work in. Only 1 MB is free. Nothing was changed.
+
+Free at least another 269 MB, and then type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

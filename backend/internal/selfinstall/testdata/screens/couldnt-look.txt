@@ -1,0 +1,12 @@
+No HOPS was found in the places that could be looked at, so this installs a new one.
+
+This will:
+  1. Put HOPS 3.2.0 in /opt/hops, and its data in /var/lib/hops
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+Couldn't look everywhere, so a HOPS could have been missed here:
+  /srv/media/start (service media.service): cannot look inside (permission denied)
+If you have a HOPS there, answer n, start it, and run this command again.
+
+Go ahead anyway? [y/N]

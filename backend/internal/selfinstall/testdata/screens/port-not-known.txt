@@ -1,0 +1,8 @@
+Found HOPS 3.1.0 in /home/sam/HOPS/backend
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+--port 9000: this command doesn't change HOPS's port, and couldn't find out which one HOPS
+is set to. Nothing was changed.
+
+HOPS keeps its port when it is upgraded. To upgrade it, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

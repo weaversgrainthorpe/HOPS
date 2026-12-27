@@ -1,0 +1,10 @@
+There is something in /var/lib/hops, where HOPS keeps its data, and it couldn't be looked
+at. It may be your HOPS data. Nothing was changed.
+  couldn't read the folder "/var/lib/hops": this computer doesn't allow it
+
+That is most often a disk that isn't connected, or has a fault. To see what Linux says
+about its disks, type:
+  sudo dmesg | tail -n 30
+
+Once it can be read again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

@@ -1,0 +1,16 @@
+Found HOPS 3.1.0 in /home/sam/HOPS/backend
+  It runs as the service hops, and its data is in /var/lib/hops/data
+
+The new HOPS keeps its data in /var/lib/hops itself, and your data is in a folder inside
+that, so it can't be copied there. Nothing was changed.
+
+These steps move it out of the way and upgrade HOPS:
+  1. Stop your old HOPS, and keep it from starting again:
+       sudo systemctl disable --now hops.service
+  2. Move your data to /var/lib/hops-old-data:
+       sudo mv -T /var/lib/hops/data /var/lib/hops-old-data
+  3. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /var/lib/hops-old-data
+
+If you want your old HOPS again after that, move the data back first:
+  sudo mv -T /var/lib/hops-old-data /var/lib/hops/data

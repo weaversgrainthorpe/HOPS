@@ -1,0 +1,9 @@
+Found HOPS 3.1.0 in /home/sam/HOPS/backend
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+--port 9000, but HOPS is configured to listen on 8080. Change the port in HOPS under
+Settings › Global settings › Server › Port HOPS answers on, or run this again without
+--port. Nothing was changed.
+
+To upgrade HOPS and keep it on 8080, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

@@ -1,0 +1,13 @@
+Found HOPS 3.2.0 in /opt/hops
+  It runs as the service hops, and its data is in /var/lib/hops
+
+That is the version this command installs, but it isn't answering as it should.
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 4 is done.
+  2. Put HOPS 3.2.0 and its service in place again
+  3. Start HOPS, now and whenever this computer starts
+  4. Check that it opens
+Your data isn't changed.
+
+Go ahead? [y/N]
