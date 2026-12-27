@@ -1222,8 +1222,8 @@ that a few folders may be bigger. These are different afterwards:
 - **Everyone is signed out, once.** Sign in again with the same password. HOPS
   no longer asks for a user name.
 - **The report tells you what changed.** It is in the notice at the top of
-  Settings. The user guide explains [each change it can
-  list](USER_GUIDE.md#upgrading-from-300-301-or-310).
+  Settings. The user guide explains [the changes you may
+  see](USER_GUIDE.md#upgrading-from-300-301-or-310).
 - **The data folder is tidier.** HOPS keeps its pictures in one new place,
   `pictures/`, and removes the old `icons/` and `backgrounds/` folders once it
   has checked its own copy of every picture. If it isn't sure about a file, it

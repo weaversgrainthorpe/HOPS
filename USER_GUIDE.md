@@ -4863,6 +4863,8 @@ You don't need to do anything about these.
   (see [Your latest scan](#your-latest-scan)). Your detectors, and the tiles you
   added from scans, stay. To see what is on your network, click **New scan** on
   **Settings › Discovery**.
+- **Folders that were open inside other folders are closed.** They look the same,
+  as 3.1.0 never showed them open. Click one to open it.
 - **3 backup settings become one,** set to what your old HOPS kept (see
   [Retention](#retention)).
 - **Settings you never changed** follow 3.2.0's defaults, and the report lists any
