@@ -1,16 +1,32 @@
 # HOPS User Guide (v3.2.0)
 
-This is the reference for HOPS 3: what every part of HOPS does, where to
-find it, and what the defaults are. New to HOPS? Start with
-[Zero to Dashboard Hero](QUICKSTART.md): your first dashboard in about 15
-minutes. Then the [Guided tour](#guided-tour) at the end of this guide
-shows the rest of HOPS, in about an hour and a quarter. Come back here when you want to
-look something up.
+This guide says what every part of HOPS does and where to find it. You don't need to read
+it through: find what you want to do below, and go straight there.
 
-For installing, running as a service, reverse proxies and HTTPS, see the
-[Installation & Deployment Guide](DEPLOY.md).
+**New to HOPS?** Start with [Zero to Dashboard Hero](QUICKSTART.md): your first dashboard in
+about 15 minutes. The [Guided tour](#guided-tour) at the end of this guide then shows you
+the rest, in about an hour and a quarter.
 
 ![The Sample dashboard](docs/screenshots/dashboard-hero.png)
+
+## Find your way
+
+| I want to... | Go to |
+|--------------|-------|
+| Sign in, or change my password | [Addresses and signing in](#addresses-and-signing-in), [Password and sessions](#password-and-sessions) |
+| Add, change and arrange what is on a dashboard | [The editor](#the-editor), [Tiles](#tiles), [Folders](#folders), [Tabs](#tabs) |
+| Make another dashboard, or hide one from visitors | [Dashboards](#dashboards) |
+| Make it look the way I like | [Backgrounds](#backgrounds), [Icons](#icons), [Header](#header) |
+| Let HOPS find my services for me | [Network Discovery](#network-discovery), [Sites from a file](#sites-from-a-file) |
+| Bring in a dashboard from Homer, Dashy, Heimdall or another HOPS | [Import and export](#import-and-export) |
+| See which services are down, or which links are dead | [Status checks](#status-checks), [Dead links and duplicates](#dead-links-and-duplicates) |
+| Run a script on another computer with one click | [SSH script tiles](#ssh-script-tiles) |
+| Use HOPS on my phone, or away from home | [Phones, tablets and touch](#phones-tablets-and-touch), [Home and away](#home-and-away) |
+| Undo a mistake, or get something back | [Backups](#backups) |
+| Change a setting | [Settings](#settings) |
+| Fix something that isn't working | [Troubleshooting](#troubleshooting) |
+| Install or upgrade HOPS, or put it behind a reverse proxy | the [Installation & Deployment Guide](DEPLOY.md) |
+| See what is new | the [Changelog](CHANGELOG.md) |
 
 ## Contents
 
@@ -46,6 +62,10 @@ For installing, running as a service, reverse proxies and HTTPS, see the
 
 ## Addresses and signing in
 
+Open HOPS by typing its address in a browser. `<server>` is the name or IP address of the
+computer it runs on. The port is 8080 unless you changed it (see [Changing the
+port](#changing-the-port)).
+
 | Address | What it shows | Sign-in needed? |
 |---------|---------------|-----------------|
 | `http://<server>:8080/` | Your first dashboard (the top one in **Settings › Dashboards**) | No |
@@ -78,13 +98,6 @@ HOPS like an app](#open-hops-like-an-app)) always keeps the gear, since it
 has no address bar to type `/settings` into. If HOPS can't read the
 setting, the buttons show. This only hides buttons: who can sign in and
 what they can do stay the same.
-
-Old addresses from HOPS 2 still work where it makes sense: anything under
-`/admin/discovery` goes to the matching page under
-`/settings/discovery`.
-
-The port is 8080 unless you changed it (see [Changing the
-port](#changing-the-port)).
 
 ---
 
@@ -128,21 +141,11 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     old values back: close the dialog and open it again.
   - **Tab order**: opens a dialog for reordering that dashboard's tabs; see [Tab order](#tab-order).
     It is off for a dashboard with one tab (there is nothing to reorder).
-  - **Duplicate**: makes a whole copy of the dashboard, with every tab,
-    folder and tile, its header, background and its own settings. The copy
-    is named "*name* (Copy)" (or "(Copy 2)" and so on: see [How copies are
-    named](#cut-copy-and-paste)), gets an address made from that name
-    that no other dashboard uses (`/home-copy`, `/home-copy-2`…), and goes
-    right after the original in the list. A message names the copy and its
-    path, with **Open** to go to it, and the new row is outlined briefly
-    (still, with Animations off or reduced motion on). HOPS takes a backup
-    first, as for any change. A dashboard being edited can still be
-    duplicated: the copy is its last *saved* version, and if this browser
-    has unsaved changes to it the message says they aren't in the copy. If
-    the copy would go over one of HOPS's limits (tabs, tiles or folders in a
-    dashboard), nothing is made and the message says which. With an
-    unsaved order, the copy joins it right after the original and the
-    order stays unsaved.
+  - **Duplicate**: makes a whole copy of the dashboard, named "*name* (Copy)", right after the
+    original (see [How copies are named](#cut-copy-and-paste)). It gets an address of its own,
+    such as `/home-copy`, and a message has **Open** to go to it. HOPS copies the last *saved*
+    version, so changes you haven't saved aren't in it, and the message says so. If the copy
+    would go over one of HOPS's [limits](#limits), nothing is made and the message says which.
   - **Export**: download that dashboard as a HOPS JSON file (see
     [Export](#export)).
   - **Show QR code (scan with phone)**: see [QR codes](#qr-codes).
@@ -223,19 +226,12 @@ one). It works the same way as [Tab order](#tab-order):
 - **Move several together**: tick them (**Tick all** ticks every
   row, or every row shown while you search), then **Move ticked to top**,
   **Move ticked to bottom**, or type a position and click **Move**.
-- **Delete several together**: tick them, then click **Delete 3
-  dashboards** (the red button beside the move buttons; with one ticked it
-  says **Delete**). One question names them and says that their tabs,
-  folders and tiles go with them and that it can't be undone. It also says
-  how many of them your search is hiding (they are deleted too), and when
-  you have ticked every dashboard. They are
-  deleted together or not at all: if HOPS refuses (one was changed or
-  deleted somewhere else, or is being edited in another browser), nothing
-  is deleted and the message says why. If no clear answer comes back (the
-  connection drops), HOPS says it can't tell whether they were deleted and
-  reads the list again, so it shows what is really there. The button is off while a ticked
-  dashboard has unsaved changes in this browser; point at it to see which
-  one, then save or discard those changes, or untick it.
+- **Delete several together**: tick them, then click **Delete 3 dashboards** (the red button
+  beside the move buttons). HOPS asks once, naming them and any your search is hiding.
+  Everything on them goes too, and there is no undo, but HOPS takes a backup first. They are
+  deleted together or not at all: if one is being edited in another browser, say, nothing is
+  deleted and the message says why. A dashboard with unsaved changes in this browser stops
+  the button: save or discard them first, or untick it.
 - **Search** narrows the list by dashboard name; the numbers still show
   each dashboard's real position.
 - **Sort by name** puts every dashboard in name order (capitals ignored,
@@ -294,13 +290,6 @@ marked **Admin only**, so only you see it, when signed in to HOPS.
 Delete either from **Settings › Dashboards** when you're done with them. A
 [factory reset](#factory-reset) brings them back.
 
-**Upgrading to 3.2.0** adds these 2 dashboards once, beside your own, with
-the same names, and the upgrade's report says so in one line. If you already
-have a dashboard with one of those names or addresses, the new one gets the
-next free one, such as *Sample 3.2 (2)* at `/sample-3-2-2`, and the same line
-says so. Your own dashboards are not changed. If you delete them, they don't
-come back, even when you restore a backup made before 3.2.0.
-
 ### Switching dashboards
 
 - The dashboard's name in the middle of the top bar (with its **▾**) is a
@@ -351,22 +340,19 @@ dialog. It has 4 parts:
   | **Leave edit mode after** (a tick box, then minutes) | Settings › Global settings › Editing › **Leave edit mode after** |
   | **Moving folder backgrounds** | Settings › Global settings › Look & motion › **Moving folder backgrounds** |
 
-**Admin only** (a tick box, **On** or **Off**; *Hidden from anyone not signed in.*): only you,
-signed in, can see this dashboard. HOPS never sends it to anyone else, so for
-them it isn't in the dashboard menu, `/` opens the first dashboard they can
-see, and its address shows *There's no dashboard at this address, or it's
-for the admin only.* with **See the dashboards you can open** (and **Sign
-in**, except on a phone). If every dashboard is Admin only, they see
-*Every dashboard here is for the admin only. Click Sign in to open them.* (on a
-phone: *… To open them, sign in on a tablet or computer.*) Signed in, these
-dashboards have a small *Admin only* mark in your dashboard
-menu and in Settings › Dashboards. If you sign out while looking at one, HOPS
-opens the first dashboard visitors can see. A visitor's page that is already
-open loses the dashboard the next time it reads the dashboards again (for
-example when they come back to the browser tab). Exports, duplicates and
-backups keep the mark. On a screen 480 pixels wide or narrower, Admin only
-dashboards are never shown, even to you (see [Phones, tablets and
-touch](#phones-tablets-and-touch)).
+**Admin only** hides the dashboard from anyone not signed in. HOPS never sends it to them.
+
+- **What visitors see:** it isn't in their dashboard menu, and `/` opens the first dashboard
+  they can see. Its own address says *There's no dashboard at this address, or it's for the
+  admin only.*, with **See the dashboards you can open** and, except on a phone, **Sign in**.
+- **What you see, signed in:** a small *Admin only* mark on it in the dashboard menu and in
+  **Settings › Dashboards**. If you sign out while looking at one, HOPS opens the first
+  dashboard visitors can see.
+- **On a phone** (a screen 480 pixels wide or narrower) these dashboards never show, even to
+  you (see [Phones, tablets and touch](#phones-tablets-and-touch)).
+- **If every dashboard is Admin only,** visitors are told so, and how to sign in.
+- **A page a visitor already has open** loses the dashboard the next time it reads from HOPS.
+- Exports, duplicates and backups keep the mark.
 
 Every row in **Settings** is this dashboard's own; none of them changes
 another dashboard. In edit mode, **Save** in the dialog puts everything in
@@ -399,7 +385,6 @@ sideways and 4 arrows appear at its ends: **«** and **»** jump to the
 first and last tab, **‹** and **›** move about one screenful. The arrows only
 scroll the row; they never change the open tab. You can also scroll with the
 mouse wheel or by swiping, and the open tab is always scrolled into view.
-The arrows are 44 pixels, so they are easy to hit on a touch screen.
 
 Keyboard: the Tab key stops once on the row of tabs; then Left, Right, Home
 and End move between them (in edit mode too).
@@ -495,7 +480,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Icon opacity** | Fades the folder's own icon (shown when it has one, or shows *A folder icon* when closed). The icons of what's inside are never faded. |
 | **Display** | **Starts** | *Open* or *Minimised*: how a folder on a tab looks when anyone opens the page (opening or minimising it while you look lasts that visit only). |
 | | **Size when minimised** | The 5 sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose tiles are each at their own size. |
-| | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1.0 or earlier keeps all the same size, so it looks as it did. |
+| | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size. |
 | | **Contents size** | The 5 sizes. Used when everything inside is the same size. |
 | | **Title bar** | A tick box, **On** or **Off**. Untick it for a folder without a title bar. |
 | | **Status checks for tiles in this folder** | **On** or **Off**. Off stops every check inside. See [Status checks](#status-checks). |
@@ -689,10 +674,10 @@ tile's address.
 **No icon.** In the **Icon** row, **No icon** draws a link or SSH tile as
 text only: its name and description, centred. It still opens its address.
 Choose an icon again to undo it. A tile with no icon chosen shows the
-default icon, as before.
+default icon.
 
-**Notes with an icon.** A note can have an icon. Without one it looks as
-before: a heading and its text. With one, it looks like a link tile: the
+**Notes with an icon.** A note can have an icon. Without one it is a
+heading and its text. With one, it looks like a link tile: the
 name at the top, the icon in the middle and as much of the text as fits
 below; hover over it (or focus it) to read all of it. Clicking a note still
 does nothing.
@@ -719,10 +704,6 @@ Tiles, folders and tabs all have the same **Text colour** choice:
 - **Light** or **Dark**: always white, or always black. If that would be
   hard to read on the colour, the dialog warns you (*Light text is hard to
   read on this colour…*) and suggests Auto or another colour.
-
-Upgraded from HOPS 3.0.0 or 3.0.1? Some coloured tiles and tabs may now show black
-text, because Auto picks the more readable one. Set **Text colour** to
-*Light* to keep white.
 
 ### The hover popup
 
@@ -809,8 +790,7 @@ open, its tiles are** in [The folder dialog](#the-folder-dialog)). To make a
 tile bigger or smaller, change its **Size**; tiles have no resize handles,
 except that a note on a tab can be made wide (see [Note tiles](#note-tiles)).
 
-The grid is twice as fine as in earlier versions, so you can place and
-resize folders in half-steps. Your existing dashboards look as they did.
+You can place and resize folders in half-steps of the grid.
 
 Tiles and folders never overlap. When you drop or resize something over other tiles and folders,
 each one it covers moves down to sit directly below it, and anything
@@ -832,232 +812,147 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
 
 ### Icons
 
-**Edit icon** (or **Choose an icon**, on a tab, folder or note with no icon
-yet) opens the icon editor:
+HOPS comes with about 16,940 icons, and you can add your own. All of them are kept inside
+HOPS, so they show with or without the internet.
 
-- Type a name for suggestions (↑/↓ to move, Tab or Enter to accept), for
-  example `mdi:server`. Only names from the icon sets that come with HOPS
-  work: they start `mdi:` (Material Design Icons), `simple-icons:` (Simple
-  Icons), `fa6-solid:`, `fa6-regular:` or `fa6-brands:` (Font Awesome), or
-  `iconoir:` (Iconoir).
-  A name from any other icon set is refused, with that list.
-- **Browse** opens **Choose an icon**: the same list as **Settings › Icons**,
-  with the same **Search**, **Source**, **Category** and **Sort by**. A search looks
-  through your own icons and every built-in icon at once (Dashboard Icons,
-  the Icon library, Material Design, Simple Icons, Font Awesome and Iconoir), so the
-  picker finds exactly what **Settings › Icons** finds. Click **Choose** on an
-  icon to use it; the **×** at the top right closes the picker without
-  choosing. Every built-in icon is kept inside HOPS, so they always show,
-  with or without the internet.
-  You can manage your own icons right there, the same way as in **Settings ›
-  Icons**: **Edit…** renames an icon or changes its category, and
-  **Delete** deletes it (if it is used somewhere, every place is listed
-  first: tiles, folders, tabs and dashboards, and any icon, background or
-  Discovery category or detector that shows it, each with
-  **Locate**, and *If you delete it:* says what they will show instead; you choose **Delete anyway** or **Cancel**). **Upload icons**
-  and **From address** always put the icon in the **Uploads** category, as
-  the line under **Upload** says. To move one to another category, click its
-  **Edit…**. Categories are added, changed (**Edit…**) and deleted in
-  **Settings › Icons › Manage categories**, as the line under **Category**
-  says. It is a line, not a link, so following it can't take you away from
-  what you are editing.
-- **From address** (in the picker, and in **Settings › Icons**) adds an
-  icon from the web: in your browser, right-click the icon and choose
-  **Copy image address**, paste it, click **Preview**, then **Add and use**
-  in the picker (or **Add** in **Settings › Icons**).
-  HOPS fetches the icon once and keeps its own copy, so the tile never
-  depends on that website.
-- The **×** beside the icon means **No icon**: it removes the icon.
-- **Upload** adds your own image (PNG, JPG, GIF, WebP or SVG; up to 2 MB
-  by default, set under **Settings › Global settings › Uploads › Largest
-  icon**). It goes straight into the **Uploads** category, as the
-  line under **Upload** says, named after the file: you'll find it in **Settings › Icons**
-  and in the picker, ready to use on other tiles.
-- **Icon background** puts a colour behind the icon.
-- Click **Save** to use what you chose. **Cancel** (or the **×** at its
-  top right, or Escape) closes it and keeps the icon the tile had. An
-  icon you uploaded stays in **Uploads** either way: rename,
-  move or delete it in **Settings › Icons**.
-- If you delete, in **Browse**, the icon the tile was using, the tile's
-  editor says *Icon deleted*: choose another icon, or **No icon**.
-
-The tile's editor names the icon it uses, for example *Uploaded icon:
-Plex*. A built-in icon says *Dashboard icon: …*, and an icon from
-the web says which site it comes from.
-
-**Light and dark versions.** Many built-in icons come in a light and a
-dark version. HOPS picks the one that shows up best against what's behind
-it, so a dark logo on a dark tile switches to its light version. On a
-tile, folder or tab that is its **Colour** (or its **Icon background**
-when it has one); with no colour, or a see-through one, it is the theme.
-This happens even when you chose a version by name: *github-light* on a
-light tile is drawn as *github*. The name you chose is kept, and your own
-icons are never changed. The pickers still list every version.
+| I want to... | Go to |
+|--------------|-------|
+| Give a tile, folder or tab an icon | [Choose an icon](#choose-an-icon) |
+| Use a picture of my own | [Add your own icon](#add-your-own-icon) |
+| Find, rename or delete icons, or see where one is used | [Settings › Icons](#settings--icons) |
+| Sort my icons into categories | [Icon categories](#icon-categories) |
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
-**All icons are inside HOPS.** About 16,940 icons are built into HOPS: 2,296
-app and service icons (the Dashboard Icons set: logos for homelab apps, some
-with light and dark versions), about 7,450 Material Design icons, about 3,470
-Simple Icons (brand logos), all 2,060 Font Awesome Free icons (solid, regular
-and brands) and all 1,671 Iconoir icons (clean line symbols). The built-in
-icons and your own icons are all kept inside HOPS, so they always show, with or without the internet; HOPS never fetches an icon from
-the internet. Uploaded icons are stored on your HOPS server. A
-picture you add is always kept in HOPS. Upload one and it is uploaded and
-used. Add one **From address** and HOPS fetches it once and keeps its own
-copy. When an icon arrives as a web address on another site (an imported
-Homer, Dashy, Heimdall or HOPS file, a restored backup, or a tile, folder,
-tab, detector or category icon saved by an older HOPS), HOPS tries **once**
-to copy it into your icons (category **Uploads**) and uses that copy: an
-import does it as the file comes in, and older data is done once, on the
-first start after HOPS is updated or a backup is restored, before it starts
-showing pages. The same picture twice is one icon. If the address is one of
-the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
-couldn't copy (the site said it isn't there, HOPS couldn't reach the site,
-it isn't a picture, it is too large, or the time ran out) is **removed**:
-a tile shows HOPS's plain icon, and a folder, tab or category has
-no icon. HOPS never tries again by itself. See
-[Pictures HOPS removed](#pictures-hops-removed). To use the picture again,
-copy it in with **From address**, then choose it.
-**All icons are inside HOPS**, on **Settings › Icons**, shows the counts. The
-largest icon file you
-can upload is said under the **Upload** button.
+#### Choose an icon
 
-**Settings › Icons** is one list: your own icons and every built-in icon,
-mixed together, with one row of controls at the top. The icon picker
-(**Browse** in the icon editor) is this same list.
+In the tile's, folder's or tab's dialog, click **Edit icon** (or **Choose an icon** when it
+has none). Then either:
 
-- **Search** finds an icon by its name or its category's name, and one of
-  your icons by the name of a tile, dashboard, tab or folder that uses it
-  (type *Media* to find the icons used on your Media tab). A built-in icon
-  is also found by its full name, such as *mdi:server*. The count beside
-  **Search** says how many match (*Found n of m*).
-- **Source** chooses whose icons are listed: **All icons** (to start with),
-  **Yours**, **All built-in**, or one built-in set (**Dashboard Icons**,
-  **Material Design**, **Simple Icons**, **Font Awesome** or **Iconoir**),
-  each with how many icons it holds.
-- **Category** lists HOPS's categories with how many icons each holds in
-  the chosen Source, for example *Media & Streaming (14)*: **Uploads** and
-  **Discovered** first, then the rest A to Z, your own categories
-  included. Every app icon (Dashboard Icons) is in one of them: the
-  Dashboard Icons project's own category where it clearly fits one, else
-  HOPS's own list of app names, else **Other apps**; an app's light and
-  dark versions go with it. HOPS also puts some Material Design and Font
-  Awesome icons in its categories (an icon can be in 2, such as a
-  database in both *Databases* and *Storage*). A category with no icons
-  in the chosen Source is left out of the list; **Uploads** and
-  **Discovered** always show under **All icons** and **Yours**.
-- **Sort by**: **Name**, **Most used** or **Not used first**. While you type
-  a search it also offers **Best match** and starts on it: the exact name
-  first, then names that start with what you typed, then the rest.
+- **Type a name** for suggestions, for example `mdi:server`. Use ↑/↓ to move, and Tab or
+  Enter to accept. Names start `mdi:` (Material Design Icons), `simple-icons:` (Simple
+  Icons), `fa6-solid:`, `fa6-regular:` or `fa6-brands:` (Font Awesome), or `iconoir:`
+  (Iconoir). A name from any other set is refused, with that list.
+- **Click Browse** to look through them all. This is the same list as **Settings › Icons**,
+  with the same **Search**, **Source**, **Category** and **Sort by**. Click **Choose** on
+  the one you want, or the **×** at the top right to close without choosing.
 
-When nothing matches, the list says so (*Nothing matches "plex" in Media &
-Streaming.*), with **Clear search** (or **Clear filters**, when you chose a
-category or source too) to show everything again.
+Click **Save** to use it. **Cancel** keeps the icon the tile had.
 
-Each icon has its own group, laid out like the **Duplicates** report. Its
-top line shows the icon, the name, and a small line with what it is and
-how much it is used (*used by 3 tiles*, or *not used*). A built-in icon
-says **Built-in** and its set, for example *Built-in · Material Design*;
-one of yours says its category, and how it came in when that isn't
-already clear (see below). On the right: **Edit…** (rename it, or move
-it to another category; a built-in icon too), **Copy name** on a built-in
-icon (to type it in where an icon's name is asked for), and **Delete** on one of yours.
-Under that line, every place that uses the icon is always listed, each on
-its own small used-by line: a tile shows its name in bold and where it is
-(*Home › Main › Media*), with **Locate** (go to it on its dashboard) and
-**Edit…** (the tile's own dialog, the same as in the reports; change its
-icon there and the tile moves under its new icon). A folder, tab or
-dashboard says what it is, with **Locate**. So does a category (icon,
-background or Discovery) or a detector that shows the
-icon: its **Locate** opens the Settings page where it is listed (for a
-category, that page's **Manage categories** dialog, with it marked). An icon used in more than 5
-places lists the first 5, then **Show all 12** (and **Show fewer**). If
-HOPS couldn't work out where icons are used, a red message says so at the
-top, each icon says *where used: unknown*, and nothing is listed. An icon
-whose file HOPS couldn't check says *Couldn't check the file*.
+- **Icon background** puts a colour behind the icon.
+- **The ×** beside the icon means **No icon**: it removes it.
+- **The icon's name** is shown in the tile's dialog, for example *Uploaded icon: Plex* or
+  *Dashboard icon: …*.
+- **If you delete the icon the tile was using** while you are in **Browse**, the dialog says
+  *Icon deleted*. Choose another, or **No icon**.
 
-A name too long for the line ends in "…" (point at it, or click it, to see
-it all), and an upload saved without a name shows only the start of its
-long code name. Without a mouse, Tab to a cut name and press Enter to show
-it whole. **A bigger icon:** point at an icon's thumbnail, or Tab to
-it, to see it large with its name and where it comes from; on a phone, tap
-it (tap again, or press Escape, to close it). **Edit…** shows the icon
-large at the top of its dialog too.
+**Light and dark versions.** Many built-in icons come in both. HOPS shows the one that is
+easier to see on what is behind it (the **Icon background**, else the **Colour**, else the
+theme), even when you chose a version by name: *github-light* on a light tile is drawn as
+*github*. The name you chose is kept. Your own icons are never changed.
 
-**Upload icons** (one or several at a time), or add one **From address**.
-Both always go into **Uploads**, as the line under **Upload** says: *Uploads
-go into Uploads in Settings › Icons. To move one, open Settings › Icons and
-use its Edit…*. A line there reminds you to add only pictures you have the right to use; HOPS keeps its own copy (the same line is wherever you add a picture, in the pickers too).
+#### Add your own icon
 
-Material Design, Font Awesome and Iconoir sort their own icons into categories,
-such as *Weather* or *Animals*. When **Source** is **Material Design**,
-**Font Awesome** or **Iconoir**, **Category** lists that set's categories instead of
-HOPS's: A to Z, each with how many icons it holds, for example
-*Weather (159)* in Material Design, ending with *Other* (that set's icons
-in none of its categories). Pick one to show only those icons; it works
-together with **Search**. Font Awesome's solid, regular and brands icons
-share one list: *Animals* holds the animals of every style. Pick another
-Source and **Category** goes back to **All categories**; so does **Clear
-filters**. The categories come with HOPS, so they work with no internet.
+You can do this in the icon editor, in **Browse**, or on **Settings › Icons**. Add only
+pictures you have the right to use.
 
-To add, change or delete your own icon categories, click **Manage
-categories** at the top of the page (beside **Upload icons** and **From
-address**). It opens **Icon categories**, which lists your own categories,
-then the built-in ones (which can't be changed or deleted, but you can use
-them). Every category can have its own icon (optional), shown on its row; a
-category with no icon shows just its name. Each change is saved straight
-away; close the dialog with the **×** at its top right.
+- **Upload** (**Upload icons** in **Browse** and on **Settings › Icons**, one or several at
+  a time) adds a file from your computer: PNG, JPG, GIF, WebP or SVG. The largest it can be
+  is said under the button: 2 MB, unless you change **Largest icon** in **Settings › Global
+  settings › Uploads**.
+- **From address** adds one from the web. In your browser, right-click the icon and choose
+  **Copy image address**. Paste it, click **Preview**, then **Add and use** (**Add** on
+  **Settings › Icons**). HOPS fetches it once and keeps its own copy, so your tile never
+  depends on that website.
 
-- **Add a category**: type its **Name** and press **Add category** (beside
-  the name). A name must be new in this list. It starts with no icon.
-  **Edit category** then opens for the new category, so you can choose an
-  **Icon** (click **Choose an icon**) and click **Save**, or click **Cancel**
-  to leave it with no icon.
-- **Edit…** on a row opens **Edit category**, with **Name** and **Icon**.
-  Change either and click **Save**. To remove a category's icon, click **No
-  icon** (beside **Icon**), then **Save**.
+Either way it goes into the **Uploads** category, named after the file, ready to use on
+other tiles. It stays there even if you cancel the tile's dialog. To rename it or move it to
+another category, click its **Edit…** in **Browse** or on **Settings › Icons**.
+
+**Icons from your devices.** When you save a tile with a device's own icon (the one its web
+page shows in your browser's tab), HOPS keeps a copy in the **Discovered** category.
+
+**Icons that arrive from somewhere else.** An import, a restored backup or an upgrade can
+bring in icons at web addresses. HOPS tries **once** to copy each into **Uploads**. One it
+can't copy is removed: a tile shows HOPS's plain icon, and a folder, tab or category has
+none. See [Pictures HOPS removed](#pictures-hops-removed). To use the picture again, add it
+with **From address**, then choose it.
+
+#### Settings › Icons
+
+This page lists your own icons and every built-in icon together.
+
+- **Search** finds an icon by its name, its category's name, or the name of a tile,
+  dashboard, tab or folder that uses it. Type *Media* to find the icons used on your Media
+  tab. You can also type a built-in icon's full name, such as *mdi:server*.
+- **Source** chooses whose icons are listed: **All icons**, **Yours**, **All built-in**, or
+  one built-in set. Each says how many it holds.
+- **Category** narrows the list to one category, for example *Media & Streaming (14)*.
+- **Sort by** is **Name**, **Most used** or **Not used first**. While you search there is
+  also **Best match**.
+
+When nothing matches, the list says so, with **Clear search** or **Clear filters**.
+
+**Each icon's top line** has its name, what it is (*Built-in · Material Design*, or your
+category) and how much it is used. On the right:
+
+- **Edit…** renames it or moves it to another category, built-in icons included.
+- **Copy name**, on a built-in icon, copies the name to type in the icon editor.
+- **Delete**, on one of yours, lists every place that uses it first, and says what each will
+  show instead. Choose **Delete anyway** or **Cancel**.
+
+**Under it is every place that uses it.** A tile has **Locate** (go to it on its dashboard)
+and **Edit…** (its own dialog, where you can change its icon). A folder, tab, dashboard,
+category or detector has **Locate**. If there are more than 5, click **Show all** to see
+the rest. If HOPS couldn't work out where icons are used, a red message says so, and each
+icon says *where used: unknown*.
+
+**To see an icon large,** point at its picture, Tab to it, or tap it on a phone. A name too
+long for its line ends in "…": point at it, click it, or Tab to it and press Enter to see it
+all.
+
+**A small tag** says where one of your icons came from when its category doesn't:
+**Uploaded**, **Discovered** or **From an address**. If the same picture arrives twice,
+HOPS keeps the first one and its tag.
+
+**The built-in icons** are 2,296 app and service icons (Dashboard Icons), about 7,450
+Material Design icons, about 3,470 Simple Icons (brand logos), 2,060 Font Awesome Free
+icons and 1,671 Iconoir icons. **All icons are inside HOPS**, on this page, shows the
+counts.
+
+#### Icon categories
+
+Every app icon is in one of HOPS's categories, or in **Other apps**. Some Material Design
+and Font Awesome icons are too, and an icon can be in 2. Yours start in **Uploads** or
+**Discovered**.
+
+Material Design, Font Awesome and Iconoir also have categories of their own, such as
+*Weather* or *Animals*. Choose one of those sets in **Source**, and **Category** lists that
+set's own instead. Choose another Source, or **Clear filters**, to go back.
+
+To add, change or delete your own categories, click **Manage categories** at the top of
+**Settings › Icons**. The built-in ones are listed too, but can't be changed. Each change is
+saved straight away.
+
+- **Add a category:** type its **Name** and click **Add category**. **Edit category** then
+  opens, where you can give it an **Icon**. Click **Save**, or **Cancel** to leave it
+  without one.
+- **Edit…** changes its name or icon. **No icon** removes the icon.
 - **Delete** asks where its icons should go first, so no icon is lost.
 
-**Manage categories** on Settings › Backgrounds and on Settings › Discovery ›
-Detectors works the same way. The 3
-lists are separate: an icon category and a background category can share a
-name, and changing or deleting one leaves the others as they are.
+**Manage categories** on **Settings › Backgrounds** and on **Settings › Discovery ›
+Detectors** works the same way. The 3 lists are separate, so changing one leaves the others
+as they are.
 
-**Rows per page.** A long list shows one page at a time, with the same
-page buttons as a folder (« ‹ 1 2 3 › », the page you're on in bold), how
-many it is showing (*Showing 51–100 of 7,421*) and **Rows per page**:
-25, 50, 100 or 200 (50 to start with). Each list remembers your choice in
-this browser. Every list follows one rule: it pages once it shows more
-than 25. **Settings › Discovery › Detectors** and **Settings ›
-Backgrounds** page the same way.
+#### Long lists
 
-**Found n of m.** Every list with a **Search** (Settings › Icons,
-Backgrounds, Detectors, the latest scan's results, Check all links,
-the dashboard and tab order lists, and the icon and background pickers)
-says how many are left beside **Search** while the search, a category or a
-filter narrows it: *Found 12 of 2,309*. With nothing left it says *Found 0
-of …* beside the "Nothing matches …" line and its **Clear** button.
+These work the same way in every long list in HOPS, not only icons:
 
-**Where icons from your devices go.** When you save a tile with a device's
-own icon (the one its web page shows in your browser's tab), HOPS saves a
-copy in your icons, in **Discovered in Settings › Icons** (called *Found on
-your network* before 3.2.0; HOPS renames it when it starts, unless you gave
-it another name). Nothing is saved if you cancel the tile's dialog. You
-find them in **Settings › Icons** and in the icon picker: choose
-**Discovered** in **Category** to show only those. An icon filed somewhere other than
-where it would normally go has a small tag saying where it came from:
-**Uploaded**, **Discovered** or **From an address** (an upload in
-**Uploads** needs no tag: the category already says it). Icons added
-**From address** go in **Uploads** (on **Settings › Icons** and in the icon
-picker), tagged **From an address**.
-If the same icon arrives both ways, HOPS keeps the first one and its tag.
-
-Every uploaded image is listed there. Icons that earlier versions of HOPS
-didn't list (uploaded from a tile before 3.2.0, or brought in by an import
-or a restored backup) are added to **Uploads** when HOPS starts, named
-after the first tile that uses them, or after the file if nothing does.
-If one can't be added, a notice says which file and why.
+- **Pages.** A list of more than 25 has page buttons (« ‹ 1 2 3 ›), says how many it is
+  showing (*Showing 51–100 of 7,421*), and has **Rows per page**: 25, 50, 100 or 200. Each
+  list remembers your choice in this browser.
+- **Found n of m.** While a search, a category or a filter narrows a list, it says how many
+  are left: *Found 12 of 2,309*.
 
 ---
 
@@ -1213,29 +1108,8 @@ says when you'd use it, and opens its command only when you choose it:
   command on each computer. It keeps the computer and its tiles. When you
   change the address, the page reminds you that the computers still use
   the old one.
-- **Uninstall the helper from** *its name*: takes the HOPS helper off that
-  computer (not the one you're browsing on).
-  The HOPS actions folder and your scripts are kept. On Linux and macOS it
-  uses `sudo`, which asks for your password. On Windows, open PowerShell as
-  administrator (click **Start**, type *powershell*, click **Run as
-  administrator** on the right, then click **Yes**, or enter an
-  administrator's name and password if it asks) and paste the short command: it
-  fetches the uninstall from HOPS (so that computer must reach HOPS at the
-  address you saved for helpers), runs it and says what happened. In an
-  ordinary PowerShell it changes nothing and says how to open the right one.
-  If the helper isn't installed there, it says *The HOPS helper isn't
-  installed here* and changes nothing. If that computer can't reach HOPS,
-  the command says *Couldn't get the uninstall from HOPS, so nothing was
-  changed* and why; you can still uninstall directly by opening PowerShell
-  as administrator and running
-  `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`. Over plain
-  http, anyone on the network could change the uninstall the command
-  fetches (it runs as administrator), so on a network you don't
-  trust use that direct command, or an https address.
-  It ends by saying whether HOPS still lists the computer. HOPS keeps a
-  computer that has ever linked, so you usually remove it here too with
-  **Remove from HOPS**: until you do, a copy of its old pairing still
-  works.
+- **Uninstall the helper from** *its name*: takes the HOPS helper off that computer. See
+  [Uninstall the helper](#uninstall-the-helper).
 - **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
   helper can no longer reach HOPS. A computer that SSH script tiles use
   can't be removed: HOPS says *Can't remove "…" from HOPS yet*, lists those
@@ -1249,10 +1123,27 @@ says when you'd use it, and opens its command only when you choose it:
   it (not when the helper was already uninstalled), and the computer stays
   in the list until you click **Dismiss**.
 
-  To run the helper program itself by hand to uninstall it, it must run with
-  administrator rights. It says so if it doesn't: on Linux and macOS
-  *This needs administrator rights…* (run the same command with `sudo` in
-  front); on Windows it says how to open PowerShell as administrator.
+#### Uninstall the helper
+
+This takes the helper off the computer it runs on, not the one you're browsing on. Your HOPS
+actions folder and scripts are kept.
+
+1. On **Settings › HOPS helpers**, click **Manage ▾** on that computer, then **Uninstall the
+   helper from** *its name*, and copy the command.
+2. Paste it on that computer. On Linux and macOS, use a terminal; `sudo` asks for your
+   password. On Windows, open PowerShell as administrator: click **Start**, type
+   *powershell*, click **Run as administrator** on the right, then click **Yes**, or enter an
+   administrator's name and password if it asks.
+3. The command says what it did, and whether HOPS still lists the computer. If it does, click
+   **Manage ▾ › Remove from HOPS**. Until you do, a copy of its old pairing still works.
+
+- **"The HOPS helper isn't installed here":** nothing was changed.
+- **"Couldn't get the uninstall from HOPS, so nothing was changed"** (Windows): that computer
+  can't reach HOPS. Uninstall it directly, in PowerShell opened as administrator:
+  `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`
+- **On a network you don't trust, with HOPS on plain http,** use that direct command too: the
+  other one fetches the uninstall over the network and runs it as administrator, so someone
+  there could change it.
 
 ### The folder is the list
 
@@ -1332,10 +1223,7 @@ account's files, SSH keys and settings, and with nobody signed in.
   `/Library/Application Support/HOPS helper/hops-helper` **Full Disk
   Access** (System Settings › Privacy & Security › Full Disk Access, **+**,
   then Cmd-Shift-G to type the path), and check it again after updating
-  the helper. Helpers before 3.2.0 were in `/usr/local/bin/hops-helper`: the
-  update moves the program to its new folder, which only an administrator
-  can change, so give Full Disk Access again to the program at its new
-  place.
+  the helper.
 - A script can't ask you anything: there is nobody to type a password or
   answer a question. Use options that fail instead of waiting, such as
   `ssh -o BatchMode=yes` or `plink -batch`.
@@ -1651,18 +1539,13 @@ too.
 
 ### The ticked row
 
-All the editing controls are in one bar, floating at the bottom of the
-screen. As soon as you tick a tile or folder (or select 2 or more), a
-second row appears in that bar, **above** its usual row (**Add tile** …
-**Save**). It starts with how many are ticked, always the same as the
-ticks you can see, then what they are: *3 ticked: 3 tiles*, *1 ticked:
-Services (and the 2 tiles in it)*, *3 ticked: 2 tiles and Services (and
-the 2 tiles in it)*, or *3 ticked: 1 tile and 2 folders (and what's in
-them)*. A single ticked folder is named. On a narrow screen the end of it
-may be cut short with …; the number always shows, and pointing at it shows
-it all. These actions follow. The top of the dashboard stays clear. The right-click menu on a ticked tile or folder (or on any single tile or folder) has
-exactly the same list, after its own actions such as **Edit…**: what
-you can do to a selection never depends on where you ask.
+As soon as you tick a tile or folder (or select 2 or more), a second row appears in the
+editing bar, **above** its usual one (**Add tile** … **Save**). It starts with how many are
+ticked and what they are, for example *3 ticked: 3 tiles* or *1 ticked: Services (and the 2
+tiles in it)*. If the end is cut short with …, point at it to see it all.
+
+After that come these actions. The right-click menu on a tile or folder has the same ones, in
+the same order, so what you can do never depends on where you ask.
 
 | Action | What it does |
 |--------|--------------|
@@ -2051,7 +1934,7 @@ is changed:
 - **Restore** a backup and **Factory reset** (any dashboard being edited
   stops them).
 
-The message says where and since when, in your own clock:
+The message says where and since when, in the HOPS time zone:
 
 > *'Lab' is being edited in another browser (Chrome on Windows, since
 > 10:42). Save or discard there first.*
@@ -2121,102 +2004,84 @@ HOPS keeps trying every minute.
 
 ### Animations
 
-Folders opening and closing, page turns and deletes are animated, so you
-can see what changed. In edit mode, a tile dropped into a folder flies into
-it, 2 tiles merged into a folder are drawn together, and **Duplicate**
-splits the tile or folder into 2: it pinches in the middle and the copy pulls
-away into its place (if the copy lands on another page of a folder, the
-folder turns to that page). Animations take about 1.5 to 2 seconds, slow
-enough to follow. A few small ones are quicker: switching tabs slides
-the new tab in from the side you moved towards; after **Undo** or **Redo**,
-each tile or folder the step changed glows briefly where it is; an [SSH
-script tile](#ssh-script-tiles) shows its run on its edge; in **Settings ›
-HOPS helpers** a computer that comes online pulses, a new one slides in,
-and a **Copy** button shows a tick once it has copied. **Settings › Global settings › Look & motion ›
-Animations** is *On* (the default: plays them unless your device asks for
-reduced motion), *Always* or *Off*; with them off, the change just appears.
-They never delay your change.
+HOPS animates changes so you can see what happened: a folder opening, a page turning, a tile
+dropped into a folder flying into it, a **Duplicate** pulling away from the original. Most
+take about 1.5 to 2 seconds, slow enough to follow. They never delay your change.
+
+To change this, open **Settings › Global settings › Look & motion › Animations**:
+
+- **On** (the default): plays them, unless your device asks for reduced motion;
+- **Always**: plays them whatever your device asks for;
+- **Off**: changes just appear.
+
+After **Undo** or **Redo**, each tile or folder that changed glows briefly where it is.
 
 ### Dates and times
 
-Every date and time in HOPS looks the same way: on the Backups list, in
-Logs, in Discovery, in About HOPS and in every message. A date reads
-*18 Nov 2026*, a date and time *18 Nov 2026, 14:02*, and a time on its own
-*14:02*. Seconds show in 2 places only, and always there: each line in
-**Settings › Logs** shows its time with seconds (*14:02:33*), with its date
-in front when it isn't from today; and a backup's time always has its
-seconds (*18 Nov 2026, 14:02:33*), wherever it is said: its row on
-**Settings › Backups**, the messages about it, **Clean up now**'s list and
-**Check database**'s list. Everything else is to the minute. Lengths of time read in words (*1 minute 5 seconds*, *9 days 2
-hours*), and a time HOPS doesn't know reads *an unknown time*.
+Every date and time in HOPS looks the same way, and is in one time zone: the HOPS time
+zone. Everyone who opens HOPS sees the same time, whatever the time zone of their own
+phone or computer.
 
-**One time zone.** Every date and time HOPS shows is in the HOPS time
-zone, for everyone who opens it, whatever the time zone of the phone or
-computer they are looking on. HOPS fills it in from the computer it runs
-on (the zone its TZ variable names, as Docker and systemd set it; else the
-computer's own setting, Windows included). To check or change it, open **Settings › Global settings**, go to
-**Time zone**. The row shows the hour of the time zone in use, never a place's
-name, and HOPS's own time now there, moving on each minute (for example *UTC+1 ·
-14:02 now*). Until you save one, a note on the row says where it
-came from: *Taken from the computer HOPS runs on*. Once you have saved one, the
-note says where the default would come from: *The default is the time zone of
-the computer HOPS runs on*. Under the row is a world map (on a wide window it
-stops growing, so it never fills the whole page)
-with a thin line down the sea at each hour's edge and the hours along the bottom
-(*-11* … *UTC* … *+12*, with *+13* and *+14* above *-11* and *-10*). The time
-zone in use is shaded: its column, and all the land on that hour. Point at the
-map or at an hour and that hour is shaded grey, and a small label by the pointer
-says the time there now (*UTC+1 · 14:02*, or *UTC+1 · 14:02 (15:02 where summer
-time is on)* when only some of its places are on summer time); click anywhere in it, on land
-or sea, or click its hour along the bottom, to choose it. The row shows it is not
-saved yet (an edge in the accent colour down its left side). Under the map is a
-tick box, **Change the clock for summer time**: France and Nigeria are both
-UTC+1, but only France changes its clocks in summer. A click on your own area
-sets the tick box as that place does (and keeps that place's own summer dates);
-a click on the sea or on an hour starts from the rules most places on that hour
-use, and you can tick or untick it. Where every place on an hour does the same,
-the tick box shows that, dimmed, and says why (*No place on UTC+5:30 changes the
-clock for summer time.*). Where places on one hour change their clocks on
-different dates (UTC+2, for example: Europe, Egypt and Israel), the tick box
-gives the dates most of them use, and a line under it says *Places on this
-hour change their clocks on different dates. If yours is wrong, click your own
-area on the map.* With the keyboard, Tab to the map and use **Left** and
-**Right** to choose the next hour west or east (a screen reader says the hour and
-its time now); Tab on to the tick box. In a
-window too narrow for the hours along the map's bottom to be read (under about
-1,000 px wide at the usual text size), the map isn't shown and the row's value
-is a drop-down of the hours (*UTC-11* … *UTC* … *UTC+5:30* … *UTC+14*), with
-HOPS's time now beside it (*· 14:02 now*):
-choosing one does what clicking that hour does, and the tick box stays under
-the row. Where places on that hour change their clocks on different dates, the
-line under it says to set it from a wider window, where you can click your own
-area on the map.
-Then click **Save** on the row; **Discard** goes back to the saved zone,
-and **Reset to default** goes back to the time zone of the computer HOPS
-runs on. At the very bottom is the map's credit (*Map: © OpenStreetMap
-contributors (ODbL)*). If the map can't load, it says so in its place, with **Retry**,
-and the time zone stays as saved. If the
-computer is set to UTC, or HOPS can't read its time zone (some
-containers), HOPS uses UTC, the row's note says which, and HOPS shows a
-notice at the top of every page you see while signed in, asking you to
-choose: choose yours, or click **Save** to keep UTC, and the notice goes.
-A change shows on every page that is opened or reloaded after it, and on
-pages already open the next time they read from HOPS. Log lines sent to a
-syslog server are the one exception: they carry UTC, as syslog servers
-expect. Lines in HOPS's own service log (journalctl, docker logs) and in
-the HOPS helper's helper.log carry UTC too, marked with a *Z*.
+HOPS takes its time zone from the computer it runs on, so there is usually nothing to set.
 
-To choose another look, open **Settings › Global settings**, go to **Look &
-motion**, pick one under **Date and time style**, and click **Save** on its
-row. Each choice shows the time now in that style: *18 Nov 2026, 14:02*
-(the default), *18/11/2026 14:02*, *2026-11-18 14:02*, or *Nov 18, 2026,
-2:02 PM* (a 12-hour clock). It applies to everyone who opens HOPS, signed in
-or not. A downloaded file's name always uses *2026-11-18*, so the files sort
-in date order; a name that also carries a time, such as a downloaded log's,
-gives it in the HOPS time zone, as on screen (*2026-11-18-140233*). A
-downloaded or
-copied log gives each line's full time in the HOPS time zone with its offset
-from UTC (*2026-11-18T14:02:33.123+00:00*), whichever style is chosen.
+#### Change the time zone
+
+1. Open **Settings › Global settings** and go to **Time zone**. The row shows the zone in
+   use and the time there now, for example *UTC+1 · 14:02 now*.
+2. On the world map under it, click your own area. The time zone it is in is shaded. (Or
+   click its hour along the bottom of the map.)
+3. Check the tick box under the map, **Change the clock for summer time**. A click on your
+   own area sets it for you.
+4. Click **Save** on the row.
+
+**Discard** goes back to the saved zone. **Reset to default** goes back to the time zone of
+the computer HOPS runs on.
+
+- **Finding your hour.** Point at the map, and a label says the time there now.
+- **Why the tick box matters.** France and Nigeria are both UTC+1, but only France changes
+  its clocks in summer. Where every place on an hour does the same, the tick box is dimmed
+  and says why.
+- **Places on the same hour that change on different dates,** such as Europe, Egypt and
+  Israel on UTC+2. Clicking your own area uses its own dates. Clicking the sea or an hour
+  uses the dates most of those places use, and a line under the tick box says so.
+- **With the keyboard,** Tab to the map and use **Left** and **Right** to choose the next
+  hour west or east. Tab on to the tick box.
+- **In a narrow window** (under about 1,000 px wide), a drop-down of the hours takes the
+  map's place. If places on your hour change on different dates, set it from a wider
+  window, where you can click your own area.
+- **If the map can't load,** it says so, with **Retry**, and the time zone stays as saved.
+
+**A notice asks you to choose a time zone** when the computer is set to UTC, or HOPS can't
+read its time zone, as in some containers. HOPS uses UTC until you do. Choose yours, or
+click **Save** to keep UTC, and the notice goes.
+
+A change shows on every page opened or reloaded after it, and on pages already open the
+next time they read from HOPS.
+
+**Where you will still see UTC:** log lines sent to a syslog server, as syslog servers
+expect; HOPS's own service log (`journalctl`, `docker logs`); and the HOPS helper's
+`helper.log`. The last 2 mark it with a *Z*.
+
+#### Change how dates look
+
+Open **Settings › Global settings**, go to **Look & motion**, pick one under **Date and
+time style**, and click **Save** on its row. It applies to everyone who opens HOPS.
+
+| Style | Example |
+|-------|---------|
+| Day, month name, year (the default) | *18 Nov 2026, 14:02* |
+| Day/month/year | *18/11/2026 14:02* |
+| Year-month-day | *2026-11-18 14:02* |
+| Month name, day, year, with a 12-hour clock | *Nov 18, 2026, 2:02 PM* |
+
+- **Seconds** show in 2 places only: the lines in **Settings › Logs**, and the time of a
+  backup, wherever it is said.
+- **Lengths of time** read in words: *1 minute 5 seconds*, *9 days 2 hours*. A time HOPS
+  doesn't know reads *an unknown time*.
+- **Downloaded files** always have *2026-11-18* in their names, whichever style you chose,
+  so they sort in date order. If a name has a time too, it is in the HOPS time zone.
+- **A downloaded or copied log** gives each line's full time and its difference from UTC:
+  *2026-11-18T14:02:33.123+00:00*.
 
 ---
 
@@ -2266,32 +2131,15 @@ For backgrounds:
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
   copy in **Uploads**, so it shows with no internet. (The same
   **From address** is on **Settings › Backgrounds**.)
-- At the top of the dashboard's Background tab, and under the gallery's
-  **Category** in the tab and folder pickers, a line says where background
-  categories are added, changed (**Edit…**) and deleted: **Categories are
-  managed in Settings › Backgrounds › Manage categories.** It is plain
-  text, not a link, so this dialog and your edit stay as they are. The
-  picker chooses, uploads, edits and deletes backgrounds. The same kind of
-  line sits under **Category** in the icon picker, in the **Edit…** dialog
-  of a picture in either picker, and in the detector dialog (Settings ›
-  Discovery › Detectors). HOPS never opens its own pages in a new browser
-  tab.
+- **Categories** are added, changed and deleted in **Settings › Backgrounds › Manage
+  categories**.
 - In a picker, deleting a picture that is in use lists the places that use
   it by name, with no **Locate**: Locate would leave what you are editing.
   On Settings › Icons and Settings › Backgrounds, each place has **Locate**.
-- Every background is kept in HOPS. Upload one and it is uploaded and
-  used. Add one **From address** and HOPS fetches it once and keeps its own
-  copy. When a background arrives as a web address on another site (in an
-  imported file, a restored backup, or saved by an older HOPS), HOPS tries
-  **once** to copy it into your backgrounds (category **Uploads**) and
-  uses that copy: an import does it as the file comes in, and older data is
-  done once, on the first start after HOPS is updated or a backup is
-  restored, before it starts showing pages. The same address twice is one
-  copy.
-- A background HOPS couldn't copy is **removed**: a single background goes
-  back to what's behind it, and a slideshow keeps playing the rest of its
-  backgrounds (one left with none shows what's behind it). HOPS never tries
-  again by itself. See [Pictures HOPS removed](#pictures-hops-removed).
+- **Backgrounds that arrive from somewhere else.** An import, a restored backup or an upgrade
+  can bring in backgrounds at web addresses. HOPS tries **once** to copy each into
+  **Uploads**. One it can't copy is removed: a single background goes back to what's behind
+  it, and a slideshow plays the rest. See [Pictures HOPS removed](#pictures-hops-removed).
 - **Background fit**: *Cover* (fills the whole area, keeps the background's shape,
   so its edges may be cut off), *Contain* (shows the whole background, keeping
   its shape, with empty space at the sides or top) or *Fill* (stretches the
@@ -2421,7 +2269,7 @@ itself for a folder.
 
 ## Header
 
-**Dashboard › Header** controls the top bar's left and centre:
+The header is the bar across the top of every dashboard. In edit mode, **Dashboard › Header** controls the top bar's left and centre:
 
 - **Show left section**, with **Custom text (optional)**. Empty shows the
   HOPS logo, name and version, with a small connection dot: green when HOPS
@@ -2598,15 +2446,12 @@ Below that, **Tiles with their own status rules** lists every tile that has
 a timeout, a list of codes or required text of its own, so you can see at a
 glance which tiles don't follow the default.
 
-After an upgrade or import from HOPS 2, tiles that had status checks ticked
-are **On** and all other tiles are **Off**, so exactly the tiles 2.2.1 checked
-are checked now (none, if checks were switched off).
-
 ---
 
 ## Search
 
-Click **Search** or press `/`.
+Find a tab, folder or tile by its name or address, on this dashboard or all of them. Click
+**Search** in the top bar, or press `/`, and type.
 
 - The title at the top of the search window always says what it searches:
   **Search this dashboard**, **Search all dashboards**, or **Search the
@@ -2658,7 +2503,7 @@ Click **Search** or press `/`.
 
 ## QR codes
 
-On **Settings › Dashboards**, click a dashboard's QR button (*Show QR code
+Open a dashboard on your phone without typing its address. On **Settings › Dashboards**, click a dashboard's QR button (*Show QR code
 (scan with phone)*). The **QR code** dialog shows:
 
 - a code to scan with a phone's camera;
@@ -2714,7 +2559,8 @@ It works in desktop browsers. A few sites block bookmarks like this.
 
 ## Dead links and duplicates
 
-Both pages are under **Settings › Dashboards**.
+Find tiles that no longer open, and tiles you have twice, and tidy them up without hunting
+through your dashboards. Both pages are under **Settings › Dashboards**.
 
 ### Dead links
 
@@ -3031,23 +2877,20 @@ starts filled with the domain your last scan used (empty if it had none),
 and the scan's line on **Settings › Discovery** ends with *Your domain:
 example.com*.
 
-A scan then tries `https://<machine name>.<your domain>/` for each machine it
-found that has a name: a machine named `proxmox.internal` gets
-`https://proxmox.example.com/` tried. HOPS uses that link only when it answers
-and it is the same app as on the machine's address; otherwise the row keeps
-its address. Each machine only ever gets its own name, so 2 machines
-running the same app keep their own links. Under each such row's address a
-short line says what happened (for example *proxmox.example.com: same app,
-using it*, *no answer (your DNS server says the name doesn't exist), using the
-address*, or *sends visitors to auth.example.com, which HOPS doesn't follow*,
-which is usual when the proxy asks you to sign in first), and a note above
-the list counts them; when no machine had a name, the note says so. A
-machine whose app HOPS doesn't recognise, or a device that only announced
-itself, isn't tried, because HOPS can't tell whether it is the same app; its
-row says so. If 2 machines turn out to have the same name, neither gets
-the link, and only one row per machine does. When the row uses
-the name, **Use the address instead** switches
-it back (and **Use *name* instead** switches it again).
+A scan then tries `https://<machine name>.<your domain>/` for each machine it found that has a
+name: for a machine named `proxmox.internal`, it tries `https://proxmox.example.com/`. HOPS
+uses that link only when it answers, and it is the same app as on the machine's address.
+Otherwise the row keeps its address.
+
+- **A line under each row's address** says what happened, for example *proxmox.example.com:
+  same app, using it*, or *no answer (your DNS server says the name doesn't exist), using the
+  address*. A note above the list counts them.
+- **To switch a row yourself,** click **Use the address instead**, or **Use *name* instead**.
+- **"sends visitors to auth.example.com, which HOPS doesn't follow"** is usual when your proxy
+  asks you to sign in first.
+- **Not tried:** a machine whose app HOPS doesn't recognise, or a device that only announced
+  itself, because HOPS can't tell whether it is the same app. If 2 machines have the same
+  name, neither gets the link.
 
 ### Your latest scan
 
@@ -3105,39 +2948,8 @@ can change any name, Tile address or category before adding it.
 - The ticked count and **Add** only take in the rows you can see. Ticks on
   rows the search hides are kept, and a line beside **Tick all** says how
   many there are and that they won't be added, with **Show all**.
-- A site is already on your dashboards when a tile there has the same web
-  address. Web addresses are the same when they have the same scheme,
-  name, port and path: capitals in the scheme and name, the usual port (80
-  for `http://`, 443 for `https://`), a final `/` and the part after `?`
-  don't count. The address a proxy forwards to, or the one behind a name,
-  doesn't count either: a tile cares only about the address in its own
-  address field. Such a row is marked **Added** or **Already a tile**:
-- **Added**: a tile on one of your dashboards has the address HOPS found
-  for the row (a row you have just added without changing its **Tile
-  address**, for example). The row has a tick mark instead of a tick box
-  and the mark **Added**, its fields can't be changed, and it won't be
-  added again. Pointing at **Added** says so. The count of them shows
-  beside the ticked count (*1 already added*).
-- **Already a tile (n)**: a tile matches the row in another way: the
-  address you typed as its **Tile address** (in the list or in its
-  **Edit…**) is a tile's address, one of the row's **Other addresses**
-  (other pages HOPS found on the site) is a tile's address, or a tile's away address is
-  the row's address. A row you added after changing its **Tile address**
-  is marked this way too. HOPS compares the row's **Tile address** as it
-  shows it, so if you type another one, or switch it to the address or the
-  name, the mark follows. Such a row can still be changed, and
-  stays in its place in the list, with this mark under its address. The
-  number is how many tiles use it. Click the mark to open the list of
-  those tiles: each shows its dashboard, tab and folders, how it matched
-  (*another page of the site (/admin)*, *its away link*, or *same address*
-  for the address you typed), and **Locate**, which opens that dashboard and
-  highlights the tile, as Locate does in Dead links and Duplicates. These
-  rows aren't ticked, and **Tick all** and **Tick all likely matches** leave
-  them out; tick one by hand only if you want a second tile (one whose
-  **Tile address** is a tile's own address can't be added: **Add** says
-  so, and you can give it another address first). A line above
-  the list says how many there are. If HOPS can't read your dashboards, it
-  says so, and no row is marked or ticked for you.
+- **Sites you already have** are marked, so you don't add them twice: **Added** or **Already a
+  tile** (see [Sites already on your dashboards](#sites-already-on-your-dashboards)).
 - Each row can copy its address or open it in a new tab.
 - **Edit…** on a row opens **Edit the tile to add**: the same dialog as
   editing a tile on a dashboard, with all its settings (away address,
@@ -3164,183 +2976,120 @@ Click **Add**. A dashboard being edited, here or in another browser, is
 refused, and HOPS says so: save or discard those changes first, or pick
 another place (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 
+#### Sites already on your dashboards
+
+HOPS compares the web address in each row with the addresses of your tiles. Capitals, the
+usual port (80 for `http://`, 443 for `https://`), a final `/` and anything after `?` don't
+count.
+
+- **Added**: a tile has the address HOPS found. The row has a tick mark instead of a tick box
+  and can't be added again.
+- **Already a tile (n)**: *n* tiles match in another way: by another page of the same site, by
+  their away address, or by an address you typed as the row's **Tile address**. Click the mark
+  to see those tiles, how each matched, and **Locate** to go to one.
+
+An **Already a tile** row isn't ticked, and **Tick all** leaves it out. Tick it by hand if you
+want a second tile. If its **Tile address** is exactly a tile's address, give it another one
+first, or **Add** refuses it.
+
+If HOPS can't read your dashboards, it says so, and no row is marked or ticked for you.
+
 ### Sites from a file
 
-**Already have a list of your sites somewhere?** Give HOPS the file and it
-checks every address in it, the same way a scan does. A new check replaces
-your latest scan or check; its results show on **Settings › Discovery**.
-HOPS never keeps the file itself: to check again later, give it the file
-again. A file can hold sites a scan can't find, such as `/grafana` behind
-your proxy, or the internet sites you have bookmarked.
+**Already have a list of your sites somewhere?** Your browser's bookmarks, your reverse
+proxy's settings, your router's DHCP list: give HOPS the file, and it checks every address in
+it and offers the ones that work as tiles. A file can hold sites a scan can't find, such as
+`/grafana` behind your proxy, or sites on the internet.
 
-What you can use:
+#### Which files work
 
-- **Browser bookmarks:** Chrome, Edge or Firefox: Bookmarks › Export (an
-  .html file), or a Windows favourite (a .url file). HOPS reads only each
-  bookmark's address, never its name, its folder or its notes. A bookmark
-  that isn't a website (one that runs a script, a page or list of the
-  browser's own such as *Most visited*, a file, or an e-mail address) is
-  listed once under **Not checked**, by its name, with why.
-- **Reverse proxy settings:** Caddy (a Caddyfile or its JSON config), an
-  nginx .conf, Traefik rules or Traefik labels in a Docker Compose file, an
-  HAProxy or Apache config, an Nginx Proxy Manager export.
-- **Local DNS or DHCP lists:** a hosts file, Pi-hole or AdGuard local DNS
-  records, Pi-hole's settings file (`pihole.toml`), an Unbound or dnsmasq
-  config, your router's DHCP list (only its IP addresses
-  are read, each tried on ports 80 and 443).
+- **Browser bookmarks:** in Chrome, Edge or Firefox, Bookmarks › Export (an `.html` file), or a
+  Windows favourite (a `.url` file).
+- **Reverse proxy settings:** a Caddyfile or Caddy's JSON config, an nginx `.conf`, Traefik
+  rules or Traefik labels in a Docker Compose file, an HAProxy or Apache config, or an Nginx
+  Proxy Manager export.
+- **Local DNS or DHCP lists:** a hosts file, Pi-hole or AdGuard local DNS records, Pi-hole's
+  `pihole.toml`, an Unbound or dnsmasq config, or your router's DHCP list.
 - **nmap results:** the file from `-oX` or `-oG`.
-- **Anything else:** any text with addresses in it, e.g. a notes file or a
-  spreadsheet saved as CSV.
+- **Anything else:** any text with addresses in it, such as a notes file or a spreadsheet saved
+  as CSV.
 
-Any text file up to the size set in **Largest import file** (50 MB unless
-you change it, on **Settings › Global settings › Uploads**). HOPS checks
-every web address in it, on your home network (such as
-`nas.lan` or `192.168.1.20:8080`) or on the internet (such as
-`https://example.com`): it opens each page to read its name and copies its
-icon into HOPS (not from an internet site whose security certificate isn't
-valid: see below). It checks up to 1,000 addresses from one file and lists
-the rest as not checked. Each address that answers with a page is a result
-of its own, even when several are on one site (your bookmarks of 2 Grafana
-dashboards are 2 results). Addresses share one result only when HOPS sees
-they open the same page: one sends visitors to the other, or both send them
-to the same place. Behind a reverse proxy, a site's name is used, not the
-address it forwards to. Words that only look like a site's name aren't
-read: a setting's name (such as `server.port` or `light.kitchen`), a name
-a hosts file or an ad-block list blocks (`0.0.0.0 ads.example.net`), a
-file's name, or a container image's registry. An address on a port that is
-never a web page (such as `nas.lan:22` for SSH or `1.1.1.1:53` for DNS)
-isn't checked: the note counts it, and says to write it with `http://` in
-front if it is a web page, then check the file again. The DNS
-servers a DNS server asks (such as AdGuard Home's `upstream_dns` or
-`bootstrap_dns`) and a DHCP pool's first and last address aren't read, and
-from Pi-hole's settings file (`pihole.toml`) only its local DNS records and
-DHCP hosts are. A site nginx serves itself on a port of its own
-(`listen 8080`) is checked at that port. From an nmap file, a printer's
-printing port (jetdirect, 9100) isn't checked; its CUPS page (631) is.
+It can be up to 50 MB, unless you change **Largest import file** (**Settings › Global settings
+› Uploads**).
+
+#### Check a file
 
 1. Open **Settings › Discovery › Sites from a file**.
-2. Click **Upload a file** and choose the file: its name and size show
-   beside the button (click its **×** to remove it), and the space below shows
-   the start of the file, greyed out, so you can see it is the right one.
-   **Check file** reads all of it. Or, with no file chosen, paste the text
-   there. Then click **Check file**. A big file can take a few
-   minutes to read on a small computer, such as a Raspberry Pi: keep the
-   page open until it's done.
-3. HOPS opens **Settings › Discovery**, where the latest scan's line says
-   *From your file*. While the check runs, it shows its progress: first the
-   names it looks up, then the addresses it checks.
-4. When the check ends, a note says how many addresses your file had, and
-   where they went, naming only the places that have some (for example
-   *Your file had 3 addresses: 1 became a result and 2 had a name HOPS
-   couldn't open.*). When none became a result, the note starts
-   with that, and why. The places add up to that number:
-   - sites in the list. The note also says how many of them are already
-     on your dashboards: those are left unticked and marked **Already a
-     tile**, or **Added** when a tile has the address HOPS found (see
-     [Reviewing a scan's results](#reviewing-a-scans-results));
-   - **Same page as another address in your file**: an address that opens
-     the same page as another one (it sends visitors there, or both send
-     them to the same place) shares that one's result, and says which. The
-     result uses the address that is the page itself when your file has it,
-     else the first of them in your file. Addresses HOPS couldn't follow to
-     their page (no answer, or a certificate that isn't valid) are never
-     put together. An address your file has more than once is treated as one,
-     and each copy is listed in the same place as the first, saying so
-     (here, when the first became a result);
-   - **Behind your proxy**: the address a name forwards to (from a
-     Caddy, nginx, Traefik or Nginx Proxy Manager file). The name's row
-     is used, and says *behind your proxy: 192.0.2.10:8003*. If the name
-     gives no site (say it doesn't answer), HOPS checks the address itself
-     instead, and says so. An address your proxy forwards to
-     that is a container name (like `sonarr:8989`) or the proxy's own
-     computer (`localhost`, `127.0.0.1` or `::1`) means something only to
-     the proxy, so HOPS doesn't check it: the check's warnings say how many
-     sites forward only somewhere HOPS can't open from here, which HOPS
-     checked by their names only. If no address is found at all, the
-     answer on the Sites from a file page says the same;
-   - **Names HOPS couldn't open**, each with why and what to do: no site
-     has the name, so check it's spelt right if it's one of your sites (if
-     it's just a word in your file, such as a setting, there's nothing to
-     do); HOPS asked for the name's address but got no answer, so check
-     the network settings of the computer HOPS runs on and check the file
-     again; the name leads to no address; the check stopped before the name
-     was looked up; or the name leads only to kinds of address HOPS never
-     connects to, for safety;
-   - **Didn't answer**, and **Answered, but not with a page you can open**,
-     each with why;
-   - **Not checked** (the check stopped first, the address is past the
-     first 1,000 addresses in your file, a bookmark isn't a website, a site
-     is turned off in your proxy's settings, or the address means the
-     computer the file was written on, such as `127.0.0.1`, `localhost` or
-     `host.docker.internal`: a tile for it wouldn't open the same thing for
-     everyone, so use that computer's network address in your file
-     instead), and
-     **Not read** (past the most HOPS reads from one file, such as 10,000
-     addresses), with why.
+2. Click **Upload a file** and choose the file. The start of it shows, greyed out, so you can
+   see it is the right one. (Or paste the text there instead.)
+3. Click **Check file**. A big file can take a few minutes to read on a small computer such as
+   a Raspberry Pi: keep the page open until it's done.
+4. HOPS opens **Settings › Discovery** and shows how far it has got. You can leave the page now
+   and come back.
+5. When it ends, tick the sites you want and click **Add *n* to dashboard**. See [Reviewing a
+   scan's results](#reviewing-a-scans-results).
 
-   Click a group to open it. Anything that went wrong is in the warnings,
-   as on a scan.
-5. Tick the sites you want and click **Add *n* to dashboard**.
+The check takes the place of your latest scan or check. If one is still running, wait for it to
+finish, or click **Cancel scan** or **Cancel check** on **Settings › Discovery**, then click
+**Check file** again.
 
-If HOPS can't start the check (nothing found in the file, or a network scan
-or another check is running), it stays on **Sites from a file** and says
-why there. Nothing is kept: wait for the other scan or check to finish (or
-click **Cancel scan** or **Cancel check** on Settings › Discovery), then
-click **Check file** again.
+#### Where each address went
 
-What HOPS keeps and checks:
+A note above the results says how many addresses your file had and where they went, for example
+*Your file had 3 addresses: 1 became a result and 2 had a name HOPS couldn't open.* Every
+address is accounted for. Click a group to open it:
 
-- **Never the file.** HOPS keeps no list of addresses between checks: the
-  latest check keeps only its own results and groups, like any scan, until
-  you start another scan or check, or click **Clear** on Settings ›
-  Discovery. A user name, password or the part after `?` in an address is
-  dropped and never kept.
-- **Every address is checked, at home or on the internet.** HOPS opens
-  each site's page to read its name, and copies its icon into HOPS, so a
-  tile can be made for it. It never connects to the kinds of address that
-  are never a site (such as link-local or cloud-metadata addresses), or to
-  an address that means the computer the file was written on (such as
-  `127.0.0.1`, `localhost` or `host.docker.internal`), and lists each of
-  those with why.
-- **An internet site isn't followed into your home network.** HOPS
-  follows up to 3 redirects from an internet site, each to another internet
-  address. One to the computer HOPS runs on, to a private address (such as
-  192.168.1.20), or to any network that computer is connected to
-  (including the public IPv6 addresses your internet provider gives it)
-  isn't followed, and the site is listed under **Answered, but not with a
-  page you can open** with why. HOPS can't recognise your home's public
-  IPv4 address (only the internet could tell it, and HOPS never asks), or
-  a public IPv6 network of your home that its computer isn't connected to:
-  a redirect there goes through your router like any internet address, and
-  reaches whatever your router lets HOPS's computer reach there, such as
-  the services you've opened to the internet or the router's own pages. A
-  site on your home network is followed through 1 redirect, on the same
-  name only.
-- **An internet site's security certificate is checked.** HOPS checks the
-  certificate of every internet site, as your browser does, and of every
-  site it redirects to. If one isn't valid, the site is still listed, but
-  HOPS uses nothing from its page: the row is named by its address, gets
-  no icon from the site, and says *Its security certificate isn't valid,
-  so HOPS didn't use its name or icon. Check the site before adding it.*
-  Open its address in your browser to see what is wrong before you tick
-  it; if you add it, give it a name and an icon in its **Edit…**. A site
-  on your home network's certificate isn't checked: home sites often use
-  certificates they made themselves.
-- **Backups.** A backup keeps the latest check whole, like a scan: its
-  results and every group.
-- **Big files take a while.** HOPS asks your DNS server at most 15
-  questions a second (2 per name), so it doesn't trip Pi-hole's limit:
-  about 7 names a second, so the names of 1,000 addresses take about 2
-  minutes. The page counts the names looked up so far. Names not reached
-  before **Longest scan** (Settings › Global settings › Discovery, 30
-  minutes unless you change it) are listed with why.
-- **Paths from the file are tried.** When a site's main page isn't found
-  and no other address of that site in your file gives a page, HOPS tries
-  the paths the file names (like `/grafana`) on it; the note says how many
-  it found that way. When it finds more than one, the result offers the
-  others under its **Tile address** (**Other addresses**).
-- **For nmap results**, only web ports are checked; the note says how many
-  other open ports there were.
+| Group | What is in it |
+|-------|---------------|
+| The results | Sites you can add. Those you already have are marked, and not ticked. |
+| **Same page as another address in your file** | It opens the same page as another one, so they share one result. |
+| **Behind your proxy** | The address your proxy sends a name to. HOPS uses the name. If the name doesn't work, HOPS checks this address instead, and says so. |
+| **Names HOPS couldn't open** | No site has the name, or HOPS couldn't look it up. Each says why and what to do. If it's just a word in your file, there's nothing to do. |
+| **Didn't answer** | Nothing answered at that address. |
+| **Answered, but not with a page you can open** | Something answered, such as an error. Each says why. |
+| **Not checked** | For example a bookmark that isn't a website, a site turned off in your proxy, or an address past the first 1,000. |
+| **Not read** | Past the most HOPS reads from one file, such as 10,000 addresses. |
+
+An address that means the computer the file was written on (`localhost`, `127.0.0.1` or
+`host.docker.internal`) is **Not checked**, because a tile for it wouldn't open the same thing
+for everyone. Use that computer's network address in your file instead.
+
+Anything that went wrong is in the warnings above the results, as on a scan.
+
+#### What HOPS reads from your file
+
+- **From bookmarks,** only each address, never its name, folder or notes.
+- **From a DHCP list,** only the IP addresses, each tried on ports 80 and 443.
+- **From an nmap file,** only web ports. The note says how many other open ports there were.
+- **From `pihole.toml`,** only its local DNS records and DHCP hosts.
+- **Not words that only look like a site's name:** a setting such as `server.port`, a name an
+  ad-block list blocks, a file's name, a container image's registry, or the DNS servers your
+  DNS server asks.
+- **Not a port that is never a web page,** such as `nas.lan:22`. The note counts these. If one
+  is a web page, write it with `http://` in front and check the file again.
+- **Paths are tried too.** If a site's main page isn't found, HOPS tries the paths your file
+  names on it, such as `/grafana`.
+- **A proxy that sends names to a container** (`sonarr:8989`) or to its own computer: HOPS
+  checks those sites by name only, and the warnings say how many.
+
+#### What HOPS does with it
+
+- **It never keeps the file.** To check again later, give it the file again. A user name,
+  password or anything after `?` in an address is dropped.
+- **It opens each site's page** to read its name, and copies its icon into HOPS, at home or on
+  the internet. It never connects to kinds of address that are never a site.
+- **It checks an internet site's certificate,** as your browser does. If it isn't valid, the
+  site is listed by its address, with no name or icon from its page, and says *Its security
+  certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding
+  it.* Sites on your home network aren't checked for this, as they often use certificates they
+  made themselves.
+- **It doesn't follow an internet site into your home network.** If one sends visitors to a
+  private address, or to a network HOPS's computer is on, HOPS stops there and lists it under
+  **Answered, but not with a page you can open**. HOPS can't recognise your home's own public
+  address, so a site that sends visitors there reaches whatever your router lets in.
+- **A long list takes a while.** HOPS looks up about 7 names a second, so as not to trip
+  Pi-hole's limit: about 2 minutes for 1,000 addresses. It stops at **Longest scan** (30
+  minutes, unless you change it), and lists what it didn't reach.
 
 ### Diagnostics
 
@@ -3443,14 +3192,10 @@ to see the 2 side by side, **Keep mine** to dismiss the notice, or **Reset
 to built-in** to take the new built-in version. Editing the detector does
 not clear the notice.
 
-**Nothing to match.** Detectors no longer recognise a service by its site
-icon. A detector of yours that matched only on site icons says, under its
-**Things to match**: "This detector has nothing to match any more: site
-icons are no longer used. Add another thing to match, or delete it." Scans skip it
-and say so in the scan's warnings. Click **Edit…** to add something to match (page
-text, a title, a header, a pattern or a certificate name), or **Delete**
-to delete it. You can also turn it off with **Turn off**. **Turn on** is
-refused until it has something to match.
+**A detector with nothing to match** is skipped, and the scan's warnings say so. The detector
+says it under its **Things to match**. Click **Edit…** and add page text, a title, a header, a
+pattern or a certificate name, or click **Delete**. Until then, **Turn on** is refused. (A
+site's icon isn't something a detector can match.)
 
 If HOPS can't read a detector, the page says it couldn't load the
 detectors, with **Retry**, rather than showing only some of them. A scan
@@ -3623,20 +3368,14 @@ Good to know:
   doesn't know (from a newer or changed version, say), they aren't kept.
   HOPS lists them for each dashboard before the import, as settings it won't
   keep, and again in the result: nothing you see changes.
-- **Names and addresses.** A Homer or Dashy dashboard is named by the
-  file's title, and its address is made from that name as a new
-  dashboard's is: "Messy lab" comes in at `/messy-lab`. Kept where they are free. If the name or the
-  address is already taken, by a dashboard you have or by another dashboard
-  in the file, the new one gets the next free number on both: "Home" at
-  `/home` becomes "Home (2)" at `/home-2`. The dialog says so before you
-  import, and the result says so beside its name, with the reason:
-  *"Home (2)" (at /home-2, because /home is already taken by your dashboard
-  "Main"; its name has the same number)*. An address with a `/` in the
-  middle, which HOPS can't open, comes in as one word, each `/` made `-`:
-  `/home/media` becomes `/home-media` (then `/home-media-2` if that is
-  taken), and the result says why. A HOPS 2 dashboard, which had no
-  address of its own, comes in at the address it opened at in HOPS 2: `/`
-  followed by its id.
+- **Names and addresses.** A dashboard from Homer or Dashy is named by the file's title, and its
+  address is made from that name: "Messy lab" comes in at `/messy-lab`.
+  - **If either is taken,** the new one gets the next free number on both: "Home" at `/home`
+    becomes "Home (2)" at `/home-2`. The dialog says so before you import, and the result says
+    why.
+  - **An address with a `/` in the middle** can't be opened in HOPS, so each becomes `-`:
+    `/home/media` comes in as `/home-media`.
+  - **A dashboard from HOPS 2** comes in at the address it opened at there: `/` and its id.
 - **What couldn't come across** is listed when the import finishes, so
   nothing is lost silently. Most lines start *Not brought in:* and name
   the tiles, folders or apps it is about. For example:
@@ -3690,19 +3429,15 @@ Good to know:
     file comes in; one it can't is removed, said with why, and listed on
     **Settings › Database › Removed pictures** (see [Pictures HOPS
     removed](#pictures-hops-removed)).
-- **The result.** When the import finishes, HOPS says *Imported*, what kind
-  of file it was and what it did with each dashboard (*From a HOPS 3.2 export:
-  added 1 dashboard, "Garage"; skipped 1 dashboard, "Home".*), then lists the
-  rest in up to 3 groups: *Check these* (what didn't come across, such as
-  a picture it couldn't add, each on its own line saying which tiles, folders,
-  tabs or dashboards used it, what they show now and what to do),
-  *You may want to look at* (what changed with nothing lost, such as a tile
-  whose size became Medium or a folder made bigger) and *Nothing to
-  do* (settings HOPS doesn't know, which it doesn't keep, HOPS 2 settings that
-  change nothing you see, and a picture in the file that couldn't be added
-  but that nothing you imported shows). If only part of a file could be
-  imported, the result is shown in amber and says *Imported, but not everything
-  succeeded*.
+- **The result.** When the import finishes, HOPS says what it did with each dashboard (*From a
+  HOPS 3.2.0 export: added 1 dashboard, "Garage"; skipped 1 dashboard, "Home".*), then lists
+  the rest:
+  - *Check these*: what didn't come across, what used it, what that shows now and what to do;
+  - *You may want to look at*: what changed with nothing lost, such as a folder made bigger;
+  - *Nothing to do*: for your information.
+
+  If only part of a file could be imported, it is shown in amber and says *Imported, but not
+  everything succeeded*.
 - **Status checks.** Tiles imported from Homer and Heimdall arrive with
   status checks **Off**. A Dashy tile's status check is **On** or **Off**
   as Dashy had it, and **Off** where Dashy didn't say. HOPS 2 tiles that had checks ticked are
@@ -3721,366 +3456,381 @@ Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 
 ## Backups
 
-A backup holds your dashboards, tabs, folders and tiles, your icons and
-backgrounds and their categories, Discovery and its categories, and every
-Global setting. It never holds the admin password, who is signed in, or the
-theme (each browser keeps its own).
+HOPS backs itself up, and you can go back to any backup it lists. **Settings ›
+Backups** is where you make one, keep a copy, and put one back.
 
-![Settings](docs/screenshots/settings.png)
+For the steps to keep a copy somewhere safe, put a backup back, or move HOPS to
+another computer, see [Backup & restore](DEPLOY.md#backup--restore) in the
+Installation & Deployment Guide. This chapter explains what HOPS does by itself, what
+each button does, and what each message means.
+
+| I want to know... | Go to |
+|-------------------|-------|
+| When HOPS makes a backup, and what is in it | [When HOPS makes one](#when-hops-makes-one) |
+| What the list and its buttons do | [The Backups page](#the-backups-page) |
+| How many are kept, and how to keep one for good | [How many are kept](#how-many-are-kept) |
+| How to bring in a backup I kept somewhere else | [Add a backup from a file](#add-a-backup-from-a-file) |
+| What a restore changes, and what it leaves alone | [Restoring a backup](#restoring-a-backup) |
+| What the other files on the page are | [Other files on the page](#other-files-on-the-page) |
+| Whether my data is sound | [Checking the database](#checking-the-database) |
+| Where a picture went | [Pictures HOPS removed](#pictures-hops-removed) |
 
 ### When HOPS makes one
 
 HOPS takes a backup:
 
 - when it starts (not after **Restart HOPS**, which changes no data);
-- the first time a new version starts on your data (for example, when you go
-  from 3.1.0 to 3.2.0), before it changes anything. This one is pinned and
-  named *Before the upgrade to 3.2.0* (with the number of the version you
-  upgraded to), and it takes the place of that start's usual backup;
+- the first time a new version starts on your data, before it changes anything. This
+  one is named *Before the upgrade to* and the new version's number, and takes the
+  place of that start's usual backup;
 - before each change is saved (a save, an import, a delete);
 - before a restore;
 - before a factory reset;
 - and when you click **Create backup**.
 
-A save goes ahead even if its backup fails, and the warning says so. An
-upgrade, a restore and a factory reset **don't**: if their backup fails,
-nothing is changed. After a failed upgrade backup, HOPS doesn't open your
-dashboards until the cause is put right, and tries again each time it starts:
-see [HOPS isn't available right now](DEPLOY.md#hops-isnt-available-right-now).
+**What is in it.** Your dashboards, tabs, folders and tiles, your icons and backgrounds
+and their categories, Discovery and its categories, and every Global setting.
 
-Each backup is checked as soon as it is made (that the file opens, passes
-SQLite's quick check, and has the tables HOPS needs). One that fails is not
-kept, and the usual backup-failed notice says so. Backups are stored
-compressed, so each takes about a sixth of the room. Backups made by HOPS
-3.1.0 and older keep their own form, and HOPS lists, restores, downloads
-and checks them in the same way. The upgrade to 3.2.0 removes the old admin
-password and sign-ins from each of them and changes nothing else in them
-(see [Password and sessions](#password-and-sessions)). When HOPS
-is updated, it notes, for each one that has a record of its pictures (3.1.0
-kept one), which version of each icon and background it used, so restoring
-it brings those back; for one without, the list of what the update changed
-says so. One it can't read is listed as damaged (it can't be restored), and
-that list says so too.
+**What isn't.** The admin password, who is signed in, and the theme (each browser keeps
+its own).
 
-### Settings › Backups
+**If a backup can't be made,** HOPS shows a warning in Settings until one succeeds. A
+save goes ahead without its backup, and says so. An upgrade, a restore and a factory
+reset **don't** go ahead: nothing is changed. After a failed upgrade backup, HOPS
+doesn't open your dashboards until the cause is put right, and tries again each time it
+starts: see [HOPS isn't available right
+now](DEPLOY.md#hops-isnt-available-right-now).
 
-The page starts with what a backup holds, when HOPS takes one, what
-the down-arrow button (**Download**) gives, the rule it keeps backups by, and what **Add a backup from
-a file** does. Then each backup has its own row: when it was made, what made
-it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
-*Before a restore*, *Before a factory reset*, *Before the upgrade to* and the
-release number; ones made by
-3.0.0, 3.0.1 or 3.1.0 read *Before an upgrade*), and
-its size. On the right are **Download** (the down-arrow button), **Restore** (the circular-arrow button),
-**Delete** (the bin button) and the pin; each shows only its icon, and its name when you hold the
-pointer over it.
+**A save never waits long for a backup.** If another one is still being made after about
+10 seconds, the save goes ahead without its own, and its message and a notice say so.
+The next save makes one.
 
-- **Create backup**: make one now.
-- The down-arrow button (**Download**) gives one file with the backup and the icons and backgrounds
-  you added that it uses (the built-in ones are part of HOPS), named with
-  the time the backup was made, to the second, as its row shows it
-  (`hops-backup-2026-12-05-062311.zip` beside *5 Dec 2026, 06:23:11*). It holds any
-  password or key you typed into a tile's address, and isn't encrypted: keep
-  it somewhere private, away from the HOPS computer.
-- **The pin**: a pinned backup says **Pinned** beside its time, and its pin
-  button is filled in (pressed). It is kept until you delete it, and doesn't
-  count towards **Number of backups kept**. Click the pin to pin or unpin a
-  backup. Backups you make or add from a file, and the safety
-  backups before an upgrade, a restore or a factory reset, start pinned; the
-  automatic ones (when HOPS starts, before a change) start unpinned. An
-  unpinned backup of any kind takes its turn with the others (see
-  [Retention](#retention)).
-- **Add a backup from a file**: a `.zip` downloaded from HOPS, or a backup
-  file from HOPS's `backups` folder (`.db.gz`, or an older plain `.db`; both
-  accepted with a warning that they hold no pictures). It is checked and
-  added to the list, pinned; nothing is restored until you click the
-  circular-arrow button (**Restore**) on its row. A file holding the same data as a backup already in the list,
-  whatever its name, isn't added again: HOPS says there is nothing to do, and which one
-  in the list it is (for example *the one from 5 Dec 2026, 06:23:11 (You made it)*). Backups the same thing made in the
-  same second say which they are, the oldest first (*1 of 2 made in that second*). Files bigger than **Largest backup you can upload** (500 MB by
-  default) are refused, and so is a `.db.gz` that unpacks to more than that; that is the one size limit, and a
-  picture inside a backup is never refused for its size. A `.zip` with a picture missing from inside it, or
-  something in it that isn't a whole picture, is added without that picture, and says so (for example *1 picture
-  it uses was missing or damaged in the file, so HOPS kept the backup without it.*): if you restore it, a tile
-  that used that picture shows HOPS's plain icon, anything else that used it as its icon has no icon, and where it was
-  the background, what's behind it shows. The restore's report names each one. A `.zip` whose data is missing or damaged, or that can't be unpacked, is refused and nothing is added:
-  use an undamaged copy, for example download it again from the HOPS it came from. A backup with a password in it (from
-  HOPS 3.1.0 or older) is accepted, and its password is dropped.
-- **Restore** opens a dialog. A backup never holds the admin password, so it
-  asks for the password to sign in with afterwards, twice (8 to 72
-  characters, fewer if it has accents or emoji); **Restore** stays dimmed until both match. Its *Also
-  affected* line says who else is signed in and what is being edited. HOPS
-  takes a safety backup of the current data (if that fails, nothing is
-  restored), then restarts to apply the restore, with the new password from
-  its first moment. Restoring a backup made by HOPS 3.1.0 or older works the
-  same way: the password it holds is never used. While any dashboard is being
-  edited, here or in another browser, Restore refuses and says so (see [While
-  a dashboard is being edited](#while-a-dashboard-is-being-edited)). Changes
-  made in the next few seconds won't be included. While HOPS restarts, the
-  page says **Restoring…**; for a backup an older HOPS made, it also says
-  that HOPS converts it first and fetches any pictures it used from other
-  addresses, which can take a few minutes. The page waits as long as HOPS
-  says it is updating, and says so with how long so far (for example
-  "HOPS is updating (3 minutes so far)."), and up to 5 minutes with no
-  answer from HOPS. A
-  browser that opens HOPS meanwhile sees **HOPS is updating**, which reloads
-  by itself until HOPS is ready. A restore signs everyone out: once HOPS is
-  back, the page asks you to sign in (with the new password), then opens
-  **Settings › Backups** again with the restored backups. HOPS stays at the
-  address it has now: **Port HOPS answers on** and **Listen on** (**Settings ›
-  Global settings › Server**) don't change, whatever the backup held. If the
-  page doesn't see HOPS come back and can't reach it, it says so: wait a
-  minute, then reload the page. If HOPS doesn't
-  restart within a minute, the page says "HOPS didn't restart, so the restore
-  is still waiting." and shows the waiting restore under **Restart HOPS**
-  near the top of the page, with **Restart HOPS** (which restarts HOPS and finishes the restore; it
-  isn't offered while a dashboard is being edited, and changes made since you
-  clicked Restore aren't included) and **Cancel the restore**. Under them,
-  **Other ways to restart HOPS** lists the commands for your install.
-  Everything you made goes back to the backup's: dashboards, settings (but
-  not the port and **Listen on**, above), and
-  the icons and backgrounds the backup holds, with their categories. Icons
-  and backgrounds you added after that backup was made stay on **Settings ›
-  Icons** and **Settings › Backgrounds**, in their categories (where the
-  backup has a category of the same name, capitals aside, they go into that
-  one); the restored dashboards just don't use them. One you deleted after the backup comes
-  back. Until then its address answers "not found", although HOPS keeps its
-  file while a backup uses it. The list of backups and their pins stay as
-  they are now. A backup made by HOPS 3.1.0 or older is converted to the form
-  HOPS uses now as it is restored, the way an update converts your data. It
-  doesn't hold the backgrounds list, so **Settings › Backgrounds** keeps
-  today's list, and any background its dashboards use that isn't in it is
-  added in the **Uploads** category. On
-  its first start after a restore, HOPS tries once to copy into HOPS any
-  icon or background in the restored data that is at a web address on
-  another site, and removes the ones it can't (see [Pictures HOPS
-  removed](#pictures-hops-removed)). Once HOPS is back, one notice at the top of
-  every Settings page says what the restore did, for example *HOPS restored a
-  backup (…): 2 things to look at.*, or *nothing for you to do*. Click **Show
-  the report** in it to see each thing, under *You may want to look at* and
-  *Nothing to do*: for a backup an older HOPS made, each change converting it
-  made; each icon or background whose picture was in neither the backup nor
-  HOPS's data folder, which is removed from **Settings › Icons** or
-  **Settings › Backgrounds**, and each tile, folder, tab or dashboard that used
-  it, by dashboard, tab, folder and tile name, naming which of your icons or
-  backgrounds it used and what it shows now (HOPS's plain icon on a tile, no
-  icon on a folder or tab, or what's behind it for a background), with the
-  clicks to choose another, in the same words as an upgrade's report (one nothing used is under *Nothing to do*); anything of today's HOPS couldn't
-  carry over; and any damage the data had before the restore. Only this
-  restore's report is shown: an upgrade's report the backup holds isn't. **Download** saves the same report as a
-  text file, and HOPS also writes it to the `reports` folder of its data
-  folder (**About HOPS** shows where that is), named like
-  `hops-restore-report-2026-12-08_10-15-00Z.txt`; the notice
-  names the file, or says HOPS couldn't save it there (the report on screen is
-  whole either way). Backups don't hold these report files. If HOPS couldn't
-  read its list of backups from the data it had, the report says so, and the
-  backup files are listed at the bottom as files that aren't in the list (see
-  below). If the restore
-  can't be put in place when HOPS starts, HOPS goes on with the data it had;
-  a notice says so, and **Settings › Backups** says *Couldn't restore the
-  backup from* (its time) *when HOPS restarted*, why and what to do;
-  **Settings › Logs** has the technical reason, until HOPS next restarts. The backup's unpacked copy is listed with the damaged
-  copies as **Restore that failed kept from** (its time), with the down-arrow button (**Download**)
-  and the bin button (**Delete**); the next restore that fails replaces it.
-- **Clean up now** shows only when it would delete something: the unpinned
-  backups older than your newest **Number of backups kept** (see
-  [Retention](#retention)), for example after you lower the number. It shows
-  exactly what it would delete first, and how many pictures you deleted go
-  with them. (Clean-up also runs by itself after every backup and once a
-  day.) While HOPS's database is damaged, nothing is cleaned up (see
-  [Checking the database](#checking-the-database)).
-- **A damaged backup** (found by **Check database**, see [Checking the
-  database](#checking-the-database)) says *This backup is damaged and can't
-  be restored.* on its row. Its **Restore** and **Download** are dimmed; HOPS
-  never deletes it by itself, and it doesn't count towards the number.
-  Delete it when you no longer want it.
+HOPS checks each backup as soon as it is made: that the file opens, passes SQLite's
+quick check, and has the tables HOPS needs. One that fails isn't kept, and the same
+warning says so.
 
-When you delete an icon or a background that a backup uses, HOPS keeps its
-file, so restoring that backup brings it back. The file goes once no backup
-uses it; **Clean up now** says how many such pictures go with the backups it
-deletes. Pictures in HOPS's folder that no dashboard or backup uses are
-counted with **Delete leftover pictures**, which first says how many it would
-delete and their size in all, then deletes them in one go and says any it
-couldn't, and why. While the folder holds a backup file that isn't in the
-list (below), they can't be deleted yet, as that backup may need them: the
-line says so, and what to do first.
+### The Backups page
 
-Nothing in the `backups` folder is hidden. A backup file there that isn't in
-HOPS's list of backups (one you copied in by hand, say) is listed below the
-backups by its file name, with the down-arrow button (**Download**) and the bin button (**Delete**): HOPS can't
-restore it as it is and never deletes it by itself. To use it, click the down-arrow
-button (**Download**) on its row, then add the file with **Add a backup from a file**: HOPS adds it with the icons and
-backgrounds it uses that are still in HOPS's folder. The file you downloaded it from stays below
-the list until you delete it. A backup whose file isn't in the folder stays
-in the list and says so; its **Restore**, **Download** and pin are dimmed.
-If you moved the file, put it back and reload the page; if it is gone for
-good, the bin button (**Delete**) on its row takes it off the list. If the whole `backups` folder is
-missing (say the disk it is on isn't connected), a notice at the top of the
-page says so. A backup added from a file shows the time it was made, and
-when you added it; if HOPS can't tell when it was made, its row says so,
-and the clean-up counts it as the oldest.
+Each backup has its own row: when it was made, what made it (*When HOPS started*,
+*Before a change*, *You made it*, *Added from a file*, *Before a restore*, *Before a
+factory reset*, or *Before the upgrade to* and a version), and its size. Hold the
+pointer over a button to see its name.
 
-At the end of the page, **Old files HOPS no longer uses** lists the files an
-older HOPS kept in its data folder (its old icons and backgrounds folders,
-for example) and any temporary copy HOPS couldn't remove, each with its
-name, the folder it is in, its size and the bin button (**Delete**). HOPS no
-longer uses them and never deletes them by itself. Most only take disk
-space, but an old icon or background HOPS has no copy of its own (the upgrade kept it
-because HOPS's copy was missing or damaged, or the file had changed) is
-marked *may be the only copy*. To keep one, click the down-arrow button
-(**Download**) on its row, then add the downloaded file on Settings › Icons
-with **Upload icons** (or Settings › Backgrounds with **Upload
-backgrounds**). Where HOPS still knows the picture's name, its row shows it
-beside the file's name, *Router (3fa9c0e1….png)*, and the download is named
-after it, *Router.png*, so the upload names it as before. Where HOPS doesn't,
-its row says so: the download keeps the file's own name, so after uploading
-it, rename it with its **Edit…**. Its **Delete** question says the same. A picture only an
-older backup used is marked *only an older backup used this* and has no
-**Download**: a restore never uses that file, so deleting it changes
-nothing. A link in an old folder is listed as a link, and its **Delete**
-removes only the link. An old folder that is a link HOPS can't follow is
-listed without **Delete**; its row says why and what to do, then reload the
-page. **Delete** asks first, then removes that one file (or empty folder).
-When a line of an upgrade's or a restore's report says a file was left in
-place, this is where it is. If the list can't be read, the page says so,
-with **Retry**; if a file can't be deleted, the page says
-which, where, why and what to do. The heading shows only when there is
-something to list.
+| Button | What it does |
+|--------|--------------|
+| **Create backup** | Makes one now. It starts pinned. |
+| **Download** (the down arrow) | Gives you one `.zip` to keep, with the backup and the icons and backgrounds you added that it uses. |
+| **Restore** (the circular arrow) | Puts that backup back. See [Restoring a backup](#restoring-a-backup). |
+| **Delete** (the bin) | Deletes that backup, after asking. |
+| **The pin** | Keeps that backup until you delete it. See [How many are kept](#how-many-are-kept). |
+| **Add a backup from a file** | Brings in one you kept somewhere else. See [Add a backup from a file](#add-a-backup-from-a-file). |
+| **Clean up now** | Deletes the backups HOPS no longer needs to keep, after showing you which. |
 
-If a backup ever fails, HOPS shows a warning in Settings until one
-succeeds.
+**Keep a downloaded backup private.** It isn't encrypted, and it holds any password or
+key you typed into a tile's address. Keep it away from the computer HOPS runs on. Its
+name has the time the backup was made, as its row shows it:
+`hops-backup-2026-12-05-062311.zip` is the one from *5 Dec 2026, 06:23:11*.
 
-**HOPS's own temporary files.** While HOPS makes a backup, takes an upload
-or a download, adds a picture or applies a restore, it writes temporary
-files of its own in its backups folder, its pictures folder or its data
-folder, and removes them when it is done. One left behind (because HOPS
-stopped partway, say) is removed the next time HOPS starts; nothing else in
-those folders is touched. If HOPS can't remove one, a notice and **Settings ›
-Backups** say which folder it is in and what left it. It takes room but
-changes nothing, and HOPS tries again at the next start; if the notice stays,
-check that HOPS can use its data folder (**About HOPS** shows where it is).
+**A damaged backup** says *This backup is damaged and can't be restored.* on its row, and
+its **Restore** and **Download** are dimmed. **Check database** finds these (see
+[Checking the database](#checking-the-database)). HOPS never deletes one by itself:
+delete it when you no longer want it.
 
-Each backup's file name in HOPS's own backups folder carries the time it was
-made, in UTC, with a *Z* after it: `hops-backup-2026-11-25_04-20-57Z_startup.db.gz`.
-A file you download from HOPS is named in the HOPS time zone instead, as
-the screen shows it. Backups made by
-HOPS 3.1.0 and older have names without the *Z*, in the clock of the
-computer HOPS ran on then, and end in `.db`. HOPS still lists, restores and
-cleans up those in the same way, and nothing in them is lost: the date the
-Backups list shows comes from the file itself, in the HOPS time zone.
+### How many are kept
+
+HOPS keeps every backup you pin, plus your newest **Number of backups kept** others. The
+Backups page says so with your number, for example: "HOPS keeps every backup you pin,
+plus your newest 100 others." To change it, open **Settings › Global settings ›
+Backups** (the Backups page links to it):
+
+| Setting | Default | Range | What it does |
+|---------|---------|-------|--------------|
+| **Number of backups kept** | 100 backups | 3–1,000 | How many backups that aren't pinned HOPS keeps. |
+
+- **Pinned backups** say **Pinned** beside their time, and their pin is filled in. HOPS
+  never deletes one, and they don't count towards the number, however many you pin.
+- **What starts pinned:** the ones you make or add from a file, and the safety backups
+  before an upgrade, a restore or a factory reset. The automatic ones don't. Click the
+  pin to change any of them.
+- **The rest take turns.** After each backup, once a day, and when you click **Clean up
+  now**, HOPS deletes the oldest ones over your number, whatever made them.
+- **A new backup is always made.** The number never stops one.
+- **Damaged backups** don't count, and HOPS never deletes one.
+- **While HOPS's database is damaged,** no backup is deleted at all, as an older one may
+  be the only good copy (see [Checking the database](#checking-the-database)).
+
+**Clean up now** shows only when it would delete something, for example after you lower
+the number. It lists exactly what it would delete first, and how many pictures you
+deleted go with them.
+
+If HOPS can't use the saved number, it uses 100, and the Backups page and a notice both
+say so. Choose a number again in **Settings › Global settings › Backups** and click
+**Save**.
+
+### Add a backup from a file
+
+Use this for a backup you downloaded, on this HOPS or another one. It is checked and
+joins the list, pinned. Nothing is restored until you click **Restore** on its row.
+
+HOPS takes a `.zip` you downloaded, or a file from a HOPS's `backups` folder (`.db.gz`,
+or `.db` from an older HOPS). A file from the folder holds no pictures, and HOPS warns
+you of that.
+
+What HOPS may say:
+
+- **It is already in the list.** A file with the same data isn't added again, whatever its
+  name. HOPS says which one it is, for example *the one from 5 Dec 2026, 06:23:11 (You
+  made it)*. If 2 were made in the same second, it says which (*1 of 2 made in that
+  second*).
+- **It is too big.** The limit is **Largest backup you can upload** (500 MB by default,
+  in **Settings › Global settings › Uploads**), and it also covers what a `.db.gz`
+  unpacks to. No picture inside a backup is refused for its own size.
+- **A picture in it is missing or damaged.** The backup is added without that picture. If
+  you restore it, a tile that used it shows HOPS's plain icon, a folder or tab has no
+  icon, and a background shows what is behind it. The restore's report names each one.
+- **It can't be used.** If its data is missing or damaged, or it can't be unpacked, nothing
+  is added. Use an undamaged copy: for example, download it again from the HOPS it came
+  from.
+
+Its row shows when the backup was made and when you added it. If HOPS can't tell when it
+was made, the row says so, and the clean-up counts it as the oldest.
+
+### Restoring a backup
+
+Click **Restore** (the circular arrow) on the backup's row. A dialog asks for a new
+password, twice, because a backup never holds one: 8 to 72 characters, fewer if it has
+accents or emoji. **Restore** stays dimmed until both match. The *Also affected* line
+says who else is signed in and what is being edited.
+
+While any dashboard is being edited, here or in another browser, Restore refuses and
+says so (see [While a dashboard is being
+edited](#while-a-dashboard-is-being-edited)).
+
+**What happens when you click Restore:**
+
+1. HOPS makes a safety backup of what you have now. If it can't, nothing is restored.
+   Changes made in the next few seconds aren't in it.
+2. HOPS restarts. The page says **Restoring…** and waits for it. Any browser that opens
+   HOPS meanwhile sees **HOPS is updating**, which reloads by itself. A backup from an
+   older HOPS can take a few minutes, and the page says how long so far.
+3. Everyone is signed out. Sign in with the new password, and **Settings › Backups**
+   opens again.
+4. A notice at the top of every Settings page says how it went (see [The restore's
+   report](#the-restores-report)).
+
+**What goes back, and what doesn't:**
+
+| | After the restore |
+|--|-------------------|
+| Dashboards, tabs, folders, tiles and settings | As they were in the backup |
+| **Port HOPS answers on** and **Listen on** | As they are now, so HOPS stays at the same address |
+| Icons and backgrounds in the backup | Back, with their categories, even ones you deleted since |
+| Icons and backgrounds you added since | Still in **Settings › Icons** and **Settings › Backgrounds**, in their categories. The restored dashboards don't use them. |
+| The list of backups, and their pins | As they are now |
+
+A category you added since that has the same name as one in the backup (capitals aside)
+joins that one.
+
+#### The restore's report
+
+The notice sums it up, for example *HOPS restored a backup (…): 2 things to look at.*, or
+*nothing for you to do*. Click **Show the report** in it.
+
+- **You may want to look at** lists what needs a choice from you. It names, for example,
+  each icon or background whose picture was in neither the backup nor HOPS's data
+  folder, each tile, folder, tab or dashboard that used it, what that shows now, and the
+  clicks to choose another.
+- **Nothing to do** lists the rest, for your information.
+
+**Download** saves the report as a text file. HOPS also keeps a copy in the `reports`
+folder of its data folder (**About HOPS** shows where that is), named like
+`hops-restore-report-2026-12-08_10-15-00Z.txt`. The notice gives its name, or says HOPS
+couldn't save it there. Backups don't hold these files.
+
+#### If a restore doesn't finish
+
+- **The page can't reach HOPS.** It waits up to 5 minutes with no answer, then says so.
+  Wait a minute, then reload the page.
+- **"HOPS didn't restart, so the restore is still waiting."** The page says this after a
+  minute, and shows the waiting restore under **Restart HOPS**, near the top. Click
+  **Restart HOPS** there to finish it (not while a dashboard is being edited), or
+  **Cancel the restore**. Changes made since you clicked Restore aren't included.
+  **Other ways to restart HOPS** lists the commands for your computer.
+- **"Couldn't restore the backup from"** and its time. HOPS went on with the data it had.
+  **Settings › Backups** says why and what to do, and **Settings › Logs** has the
+  technical reason until HOPS next restarts. The unpacked copy is listed as **Restore
+  that failed kept from** (its time), with **Download** and **Delete**. The next restore
+  that fails replaces it.
+
+### Backups from an older HOPS
+
+HOPS lists, checks, downloads and restores backups made by HOPS 3.1.0 and older in the
+same way as its own. What is different about them:
+
+- **They are converted as they are restored,** the way an upgrade converts your data. Each
+  change made is in the restore's report.
+- **Their password is never used.** Restoring one asks for a new password, as for any
+  other.
+- **They don't hold the list of backgrounds.** **Settings › Backgrounds** keeps today's
+  list, and any background the backup's dashboards use that isn't in it is added to
+  **Uploads**.
+- **They may use pictures at web addresses.** HOPS tries once to copy each into HOPS, and
+  removes the ones it can't (see [Pictures HOPS removed](#pictures-hops-removed)).
+- **An upgrade's backup made by 3.0.0, 3.0.1 or 3.1.0** reads *Before an upgrade*, with no
+  version.
+- **Their file names** end in `.db` and give the time by the clock of the computer HOPS ran
+  on then. The list shows it in the HOPS time zone.
+
+### Other files on the page
+
+Nothing in HOPS's `backups` folder is hidden from you, and HOPS never deletes any of these
+by itself.
+
+**A backup file that isn't in the list,** such as one you copied into the folder by hand,
+is shown below the backups by its file name. (After a restore over data HOPS couldn't
+read, all your older backups may be shown this way.) To use it, click **Download** (the down
+arrow) on its row, then **Add a backup from a file**. Delete the old file when you no
+longer want it.
+
+**A backup in the list whose file is gone** says so, with its **Restore**, **Download**
+and pin dimmed. If you moved the file, put it back and reload the page. If it is gone for
+good, **Delete** (the bin) takes it off the list. If the whole `backups` folder is
+missing, a notice at the top of the page says so: check that the disk it is on is
+connected.
+
+**Pictures you deleted that a backup still uses** are kept, so restoring that backup
+brings them back. They go when no backup uses them. **Clean up now** says how many go
+with the backups it deletes.
+
+**Delete leftover pictures** counts the pictures in HOPS's folder that no dashboard or
+backup uses. It says how many and how big before it deletes them, and names any it
+couldn't delete. If the folder has a backup file that isn't in the list, deal with that
+first, as it may need them: the line says so.
+
+**Old files HOPS no longer uses**, at the end of the page, lists what an older HOPS left
+in its data folder, such as its old icons and backgrounds folders, and any temporary copy
+HOPS couldn't remove. The heading shows only when there are some. Most only take up disk
+space. Read the mark on a row before you delete it:
+
+- ***may be the only copy***: an old icon or background HOPS has no good copy of. To keep
+  it, click **Download** on its row, then add the file with **Upload icons** on
+  **Settings › Icons**, or **Upload backgrounds** on **Settings › Backgrounds**. The
+  download has the picture's name where HOPS knows it. Where it doesn't, the row says so:
+  rename it with **Edit…** after you add it.
+- ***only an older backup used this***: deleting it changes nothing, as a restore never
+  uses that file.
+- **A link in an old folder:** **Delete** removes only the link. A folder that is a link
+  HOPS can't follow has no **Delete**; its row says what to do.
+
+**Delete** asks first, then removes that one file or empty folder. If the list can't be
+read, the page says so, with **Retry**. If a file can't be deleted, it says which, why and
+what to do.
+
+**HOPS's own temporary files.** HOPS removes these when it finishes a backup, an upload, a
+download or a restore, and removes any left behind the next time it starts. If it can't
+remove one, a notice and **Settings › Backups** say which folder it is in. It takes room
+but changes nothing. If the notice stays, check that HOPS can write to its data folder
+(**About HOPS** shows where it is).
+
+**In the `backups` folder itself,** each file's name has the time it was made in UTC, with
+a *Z* after it: `hops-backup-2026-11-25_04-20-57Z_startup.db.gz`.
 
 ### Checking the database
 
 > HOPS's database is HOPS's own. Don't change it with other tools (such as DB Browser for SQLite or the sqlite3 command): it can break your setup in ways HOPS can't always repair.
 
-Every change goes through HOPS itself (the dashboards, Settings and the
-other pages), which checks it before it is saved. To keep a copy, use
-**Settings › Backups**; to put one back, **Restore** it there.
+HOPS checks its own database when it starts and before every backup, so you don't need
+to. To check it yourself, open **Settings › Database** (in the Settings menu, under
+**Backups**) and click **Check database**. That runs the full check: it reads every part
+of the file, and checks every backup file too. The line beside the button says when the
+last check ran and what started it, and when the last full check ran.
 
-HOPS checks its own database when it starts and before every backup, in
-3 ways: that the file itself can be read, that its records still point
-at each other, and that your saved dashboards pass the same checks a save
-does. The check has its own page, **Settings › Database** (in the Settings
-menu, under **Backups**). **Check database** there, beside the line that
-says when it last checked, runs the full check now, which reads every page
-of the file and checks every backup file too. The line beside it says when the last check ran and which
-kind it was (when HOPS started, before a backup, after a save, or Check
-database), and when the last full check ran. After a save that fixes a
-problem, HOPS checks again at once, so its notice goes. A check never
-changes or deletes anything: what to do about each thing it finds is a
-button you click yourself, on the page it names.
+A check looks at 3 things: that the file can be read, that its records still point at
+each other, and that your saved dashboards pass the same checks a save does. It never
+changes or deletes anything. What to do about each thing it finds is a button you click
+yourself, on the page it names.
 
-What you may see:
+**What it may say:**
 
-- **No problems found**, with the date and time of the check.
-- **Things worth knowing**, in an information card: *Settings › Backups
-  lists things for you to look at*, for example a backup that has no file
-  (so it can't be restored), a file in the backups folder that isn't in the
-  list, a copy of the database HOPS set aside, or old files HOPS no longer
-  uses (and how many of them may be the only copy of one of your pictures).
-  None of them is a problem with your database. Each is listed on
-  **Settings › Backups** with what to do, and HOPS never deletes them by
-  itself.
-- **A list of problems** in your saved dashboards, each with where it is
-  (dashboard › tab › folder › tile, by name), what it does and what to do.
-  For example: a tile or folder that overlaps another, or a folder smaller
-  than its contents need (until it is put right, HOPS can't save a change
-  to that dashboard; the line says the change to make); an icon or
-  background that is no longer in HOPS (choose another); a link tile with no
-  address (give it one with **Edit…**, or delete it); or a picture whose
-  file has gone from HOPS's data folder. A problem that only a restore can
-  put right says which backup to restore. A tile has **Locate** and
-  **Edit…**; a dashboard, tab or folder has **Locate**. A few need nothing
-  from you, and say so: a size HOPS has stored for a folder or a note
-  inside a folder, which HOPS doesn't use and the next save removes, or a
-  temporary file HOPS left in its pictures folder when it stopped while
-  adding a picture, which it removes the next time it starts. Picture files
-  that nothing uses (HOPS couldn't delete them when they stopped being used)
-  are deleted with **Delete leftover pictures** on **Settings › Backups**. An
-  amber notice in Settings says how many problems there are and when HOPS
-  found them (*HOPS found 2 problems in your saved data on 9 Dec 2026, 10:15.
-  HOPS changed nothing and keeps making backups.*), with where to see them.
-  When HOPS finds them as it starts after an update or a restore, they are
-  a line of that report instead.
-- **A backup is damaged**, in a warning card: *HOPS's database is sound, but
-  1 backup is damaged and can't be restored*. It is marked in the list on
-  **Settings › Backups**: delete it there. HOPS never deletes a damaged
-  backup by itself.
-- **A red notice: HOPS's database is damaged.** HOPS keeps running, but it
-  makes no new backups and deletes no old ones, so a damaged copy never
-  pushes out a sound one. Restore a recent backup: on **Settings › Backups**,
-  pick one from before the time the notice gives, and click the circular-arrow
-  button (**Restore**) on its row. The
-  notice links to **Settings › Backups** and **Settings › Database**. In place of the
-  safety backup, HOPS keeps a copy of the damaged database in its data
-  folder. It is listed on **Settings › Backups** as *Damaged copy kept from*
-  the time it was made, with the down-arrow button (**Download**) and the bin button (**Delete**, which asks first).
-  HOPS never deletes it by itself. Its download leaves out its sign-in
-  records and secret keys, as every backup does, when the damage allows; when
-  it doesn't, HOPS says so first, because that copy still holds them: keep it
-  to yourself. After a factory reset over a damaged database, HOPS also makes
-  new secret keys and signs everyone out, so the ones in the copy no longer
-  work. The page says so as soon as the reset is done; sign in again. A HOPS
-  helper's update command copied before then no longer works: get a new one
-  on **Settings › HOPS helpers** (**Manage › Update the helper** on that
-  computer's row; paired helpers keep working). If HOPS couldn't make new
-  keys, the page says so, and so does a notice at the top of Settings: the
-  copy then still holds keys that work, which would let anyone who has it
-  download the HOPS helper from this HOPS without signing in, so don't share
-  it. SQLite's own
-  report of the damage is in **Settings › Logs**, until HOPS next restarts.
-- **HOPS couldn't check its database**, with why (for example it was busy,
-  or the check took too long). That is never "no problems": click **Check
-  database** to try again. Backups and their clean-up go on as always. When
-  it was the file itself that couldn't be checked, each backup made meanwhile
-  says, on its row in **Settings › Backups** (and **Create backup** in its
-  message), that it was made while HOPS couldn't check its database, so it
-  may hold the same damage; a download keeps that note, an upload brings it
-  back, and **Restore** asks with it said (HOPS checks a backup before
-  restoring it and refuses one that is damaged). When only part of your
-  saved data couldn't be checked, the file was checked and is sound.
+| It says | What it means, and what to do |
+|---------|-------------------------------|
+| **No problems found** | Your data is sound. Nothing to do. |
+| **Things worth knowing** | Your data is sound. *Settings › Backups lists things for you to look at*, such as a backup with no file, or old files HOPS no longer uses. See [Other files on the page](#other-files-on-the-page). |
+| **A list of problems** | Something in your saved dashboards needs putting right. See [Problems in your dashboards](#problems-in-your-dashboards). |
+| **A backup is damaged** | Your data is sound, but that backup can't be restored. It is marked on **Settings › Backups**: delete it there. |
+| **HOPS's database is damaged** (a red notice) | Restore a backup soon. See [If the database is damaged](#if-the-database-is-damaged). |
+| **HOPS couldn't check its database** | This is never "no problems". It says why, for example that it was busy. Click **Check database** to try again. |
 
-Under the result, always, **What was checked** says which check it was
-(full or quick), when it ran and how long it took, then one line for each
-part, with its own result: the database file (its size, and whether the
-whole file was read or only a quick check of it), HOPS's tables, the links
-between records, and your saved data (how many dashboards, tabs, folders
-and tiles it checked, how many of the tiles are notes, and how many
-different icons and pictures they show). That line also says, when there
-are any, the files in HOPS's pictures folder that HOPS didn't make (HOPS
-doesn't use them and leaves them where they are: nothing to do), and the
-detectors you kept of a built-in this release of HOPS doesn't have (your
-changed copy still applies to scans: if you no longer want it, click
-**Delete** on its row on **Settings › Discovery › Detectors**; one you
-switched off does nothing). After **Check database** a fifth
-line, **Backups**, says how many backup files it checked and how many are
-damaged (for example *23 checked, 1 damaged: it is marked in the list on
-Settings › Backups*). A part that couldn't run says why, and one that wasn't
-run because the file is damaged says so.
+If HOPS couldn't check the file itself, a backup made meanwhile may hold the same damage.
+Its row on **Settings › Backups** says so, and so does **Restore**. HOPS checks every
+backup before restoring it, and refuses a damaged one.
 
-While a check runs, a bar shows which part it is on (for example
-*Checking your saved data (part 4 of 5)…*), and **Check database** shows
-that it is busy; clicking it again starts no second check.
+#### Problems in your dashboards
+
+Each problem says where it is (dashboard › tab › folder › tile, by name), what it does and
+what to do. **Locate** takes you there, and a tile has **Edit…** too. For example:
+
+- **A tile or folder overlaps another, or a folder is smaller than its contents need.**
+  HOPS can't save a change to that dashboard until you put it right. The line says what to
+  change.
+- **An icon or background is no longer in HOPS,** or a picture's file has gone. Choose
+  another.
+- **A link tile has no address.** Give it one with **Edit…**, or delete it.
+- **Only a restore can put it right.** The line says which backup to restore.
+- **Picture files nothing uses.** Click **Delete leftover pictures** on **Settings ›
+  Backups**.
+
+A few need nothing from you, and say so.
+
+An amber notice in Settings says how many problems there are and when HOPS found them.
+After a save that fixes one, HOPS checks again at once, and the notice goes when none are
+left. Problems found as HOPS starts after an upgrade or a restore are in that report
+instead.
+
+#### If the database is damaged
+
+HOPS keeps running, but it makes no new backups and deletes no old ones, so a damaged copy
+never pushes out a sound one.
+
+1. Open **Settings › Backups**. The notice links to it.
+2. Pick a backup from before the time the notice gives, and click **Restore** (the
+   circular arrow) on its row.
+
+In place of the safety backup, HOPS keeps a copy of the damaged database. It is listed on
+**Settings › Backups** as *Damaged copy kept from* and its time, with **Download** and
+**Delete**. HOPS never deletes it by itself.
+
+**Keep that copy to yourself if HOPS says it holds sign-in records.** HOPS leaves out
+sign-ins and secret keys when the damage allows, and tells you before you download it when
+it can't.
+
+**After a factory reset over a damaged database,** HOPS makes new secret keys, so the ones
+in the copy stop working, and everyone is signed out. Sign in again. A HOPS helper's
+update command you copied before then stops working too: get a new one on **Settings ›
+HOPS helpers** (**Manage › Update the helper** on that computer's row). Paired helpers
+keep working. If HOPS couldn't make new keys, the page and a notice say so. Don't share
+the copy then: anyone who has it could download the HOPS helper from this HOPS without
+signing in.
+
+SQLite's own report of the damage is in **Settings › Logs**, until HOPS next restarts.
+
+#### What was checked
+
+Under the result, **What was checked** says which check it was (full or quick), when it ran
+and how long it took, then one line for each part: the database file, HOPS's tables, the
+links between records, your saved data, and, after **Check database**, your backups. A part
+that couldn't run, or wasn't run because the file is damaged, says so.
+
+The line for your saved data also mentions 2 things that need nothing from you:
+
+- files in HOPS's pictures folder that HOPS didn't make. It doesn't use them, and leaves
+  them where they are;
+- detectors you changed whose built-in one isn't in this release of HOPS. Your copy still
+  works. If you no longer want it, click **Delete** on its row on **Settings › Discovery ›
+  Detectors**.
+
+While a check runs, a bar shows which part it is on, for example *Checking your saved data
+(part 4 of 5)…*.
 
 ### Pictures HOPS removed
 
@@ -4131,48 +3881,11 @@ or *Ran out of time*.
 - To use a picture again, copy it in with **From address** on
   **Settings › Icons** or **Settings › Backgrounds**, then choose it.
 
-### Retention
-
-HOPS keeps every backup you pin, plus your newest **Number of backups
-kept** others. The number is in **Settings › Global settings › Backups**
-(the Backups page links to it):
-
-| Setting | Default | Range | What it does |
-|---------|---------|-------|--------------|
-| **Number of backups kept** | 100 backups | 3–1,000 | How many backups that aren't pinned HOPS keeps. |
-
-- A pinned backup is never deleted by HOPS and doesn't count towards the
-  number, however many you pin.
-- Every backup that isn't pinned counts, whatever made it: one you unpin
-  takes its turn with the automatic ones.
-- A new backup is always made: the number never stops one.
-- After each backup (and in the daily clean-up, and when you click **Clean
-  up now**), HOPS deletes the unpinned backups older than the newest ones it
-  keeps.
-- A damaged backup doesn't count and is never deleted by HOPS.
-- While HOPS's database is damaged, no backup is deleted at all (see
-  [Checking the database](#checking-the-database)).
-
-The Backups page says it in one sentence with your number, for example:
-"HOPS keeps every backup you pin, plus your newest 100 others."
-
-If HOPS can't use the saved number, it uses 100, and both the Backups page and a
-notice say so in the same words (*HOPS can't use the saved value of "Number of
-backups kept", so it uses its default, 100.*). Choose a number again in
-**Settings › Global settings › Backups** and click **Save**.
-
-**After an upgrade from 3.0.0, 3.0.1 or 3.1.0,** the first clean-up waits a day, so you
-can raise the number, or pin or download backups, first. Until then the Backups page
-says until when, and the upgrade's report says how many it would delete. **Clean up
-now** works at any time.
-
-A save never waits long for a backup: if another backup is still running
-after about 10 seconds, the save goes ahead without its own backup, and its
-message and a notice say so. The next save makes one.
-
 ---
 
 ## Settings
+
+![Settings](docs/screenshots/settings.png)
 
 The **gear** in the top bar opens Settings. Signed out, any Settings page
 asks for the password first. Settings needs a window at least 720 px
@@ -4231,41 +3944,25 @@ marked **Applies after restart** apply the next time HOPS starts. A few
 settings are only what each dashboard starts from; their description says
 *A dashboard can choose differently in its settings.*
 
-Each setting has its description on the left, then the control, then
-**Reset to default**, **Discard** and **Save** beside it. To change one:
-type the new value, click **Save**. **Discard** drops an unsaved change.
-An invalid value is refused with a reason and the saved value stays as it
-was. A setting you can't change for now is dimmed, its
-name says why (for example *Port — only used while sending is On*), and a
-note on its row says what to do.
+**To change a setting,** type or choose the new value and click **Save** beside it. **Discard**
+drops a change you haven't saved. A value HOPS can't use is refused, with the reason. A setting
+you can't change for now is dimmed, and a note on its row says what to do.
 
-Every setting says its default in a tag beside its name. A setting you
-have never changed says **Default (…)**, for example
-*Default (100 backups)*: nothing is saved for it, so HOPS uses its own
-default, and if a later HOPS has a better default you get it. Once you
-change it or save a value, even the same number as the default, the tag
-says **Changed (default …)**, for example *Changed (default 100 backups)*:
-a saved value is yours and stays as you saved it. To go back, click
-**Reset to default** (the default shows in the row, not saved yet), then
-**Save**: the setting is no longer saved at all and says **Default (…)**
-again. The small print under the description gives only the range the
-setting can be set to.
+**To go back to the default,** click **Reset to default**, then **Save**. A tag beside each
+name says which you have: **Default (…)** follows HOPS's own default, even if a later HOPS
+improves it. **Changed (default …)** is yours, and stays as you saved it.
 
-**Restart HOPS.** Near the top of the page, **Restart HOPS** lists
-every saved setting HOPS isn't using yet (it asks HOPS, so it is still
-right after you reload the page), and each such row says what HOPS still
-uses until then. Click **Restart HOPS**, then **Restart HOPS** again in the
-question (its last line, *Also affected*, says who else is signed in, any
-dashboard being edited whose unsaved changes would be lost, any script that is
-running, and that anyone viewing a dashboard sees it reload): HOPS stops and starts again in a few
-seconds, and the page says when it is back. While HOPS finishes a step as it
-starts (such as applying a waiting restore), the page says "HOPS is updating"
-and for how long so far, and waits until it is done. A restart from this button takes no start-up backup (it
-changes no data), so it never pushes older automatic backups out. If you changed the port, the page gives you the new
-address instead. **Other ways to restart HOPS** under the button lists the
-commands for the system HOPS runs on. It names the service HOPS really runs
-as (for example `sudo systemctl restart hops` for an install.sh install);
-when HOPS can't tell, it shows `<service name>` and how to find it.
+**To restart HOPS,** for the settings marked **Applies after restart**:
+
+1. Click **Restart HOPS** near the top of the page. It lists each saved setting HOPS isn't using
+   yet.
+2. Read *Also affected* in the question: who else is signed in, unsaved changes that would be
+   lost, and scripts that are running.
+3. Click **Restart HOPS** again. HOPS is back in a few seconds, and the page says so. If you
+   changed the port, the page gives you the new address.
+
+**Other ways to restart HOPS**, under the button, lists the commands for the computer HOPS runs
+on, with the name of its service.
 
 | Group | Setting | Default | Notes |
 |-------|---------|---------|-------|
@@ -4295,7 +3992,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | **Discovery** | **Devices scanned at once** | 128 devices | 64–256 suits most home networks. |
 | | **Time per port** | 1 second | How long a scan waits for each service on each device. |
 | | **Longest scan** | 30 minutes | |
-| **Backups** | **Number of backups kept** | 100 backups | See [Retention](#retention). |
+| **Backups** | **Number of backups kept** | 100 backups | See [How many are kept](#how-many-are-kept). |
 | **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start sending** | 10 seconds | **Applies after restart.** You shouldn't need to change these 4. |
 | | **Longest time for a browser to send** | 1 minute | **Applies after restart.** Uploads of backups, imports, icons and backgrounds get the time their size needs instead. |
 | | **Longest time to send a reply** | 2 minutes | **Applies after restart.** Backup downloads and exports get the time their size needs instead. |
@@ -4364,32 +4061,33 @@ instead: the row says so and can't be changed until you remove `--host`.
 
 ### Other names for HOPS
 
-HOPS opens only when you reach it by a name it knows, so a website you visit
-can't use your browser to reach HOPS. It always opens by an IP address (like
-`http://192.168.1.10:8080`), whichever one it is: such a website can only use
-a name. It also always knows `localhost`, the name of the computer it runs on
-(with and without `.local`), and the name in **Address computers use for
-HOPS** on **Settings › HOPS helpers**. In Docker it doesn't know the name of
-the computer Docker runs on, so add that name too if you use it. If you open
-HOPS by any other name,
-such as a reverse proxy's name like `hops.example.lan`, add it in
-**Settings › Global settings › Sign-in & security › Other names for HOPS**:
-type the name alone, click **Add**, then **Save**. To add every name in a
-domain, type `*.example.lan`. A name you add works at once.
+HOPS opens only when you reach it by a name it knows, so a website you visit can't use your
+browser to reach HOPS.
 
-When HOPS turns a visit away, it shows a page titled **HOPS didn't open**
-instead, and lists the name under **Names HOPS turned away** on that
-setting, with an **Add** button. The page gives HOPS's own address to open,
-with the steps. If you can't open HOPS by an address (for example, HOPS runs
-in Docker and you reach it only through a proxy container), sign in on the
-page itself: check that the name shown large is your own name for HOPS,
-type your HOPS password and click **Add *name* and open HOPS**. HOPS adds
-that name and opens, signed in. If you didn't type that name, or don't know
-it, close the page instead. The page adds only the name you opened it by;
-a wrong password counts toward **Failed sign-ins allowed per minute**, as
-at HOPS's own sign-in. A HOPS that still has its first password (just
-installed) can't add a name there: open it by its address first, sign in and
-choose a password of your own.
+**Names it always knows:**
+
+- any IP address, such as `http://192.168.1.10:8080`;
+- `localhost`;
+- the name of the computer it runs on, with and without `.local` (in Docker, it doesn't know
+  the name of the computer Docker runs on);
+- the name in **Address computers use for HOPS** on **Settings › HOPS helpers**.
+
+**To add another name,** such as a reverse proxy's `hops.example.lan`:
+
+1. Open **Settings › Global settings › Sign-in & security › Other names for HOPS**.
+2. Type the name alone, and click **Add**. For every name in a domain, type `*.example.lan`.
+3. Click **Save**. It works at once.
+
+**If you see a page titled *HOPS didn't open*,** you opened HOPS by a name it doesn't know. The
+page gives HOPS's own address to open instead. Or add the name there: check that the name
+shown large is your own name for HOPS, type your HOPS password, and click **Add *name* and open
+HOPS**. If you didn't type that name, or don't know it, close the page.
+
+- Names HOPS turned away are also listed on the setting, under **Names HOPS turned away**, each
+  with **Add**.
+- A HOPS that still has its first password can't add a name on that page. Open it by its
+  address first, sign in, and choose a password of your own.
+- A wrong password there counts toward **Failed sign-ins allowed per minute**.
 
 ### Logs
 
@@ -4607,10 +4305,6 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
   sign-ins and the admin password out, so a copy of HOPS's data can't be
   used to sign in. Restoring a backup asks for a new admin password and
   signs everyone out.
-- Upgrading to 3.2.0 signs everyone out once, and removes the admin password
-  and sign-ins from the backups older versions made in HOPS's backups
-  folder, so none of them can be used to sign in. Once you sign in again,
-  the upgrade's report says so.
 
 HOPS has one admin account. There are no other user accounts or roles:
 anyone who can reach HOPS can view every dashboard. Changing anything, and
@@ -4689,6 +4383,9 @@ agrees with the banner.
 
 ![HOPS on a phone](docs/screenshots/mobile.png)
 
+HOPS works on any screen. On a phone you look at your dashboards and open your tiles; to
+change them, use a tablet or computer.
+
 ### Layouts
 
 - Narrower than 768 pixels, a tab keeps your tiles' sizes and fits them
@@ -4757,9 +4454,6 @@ In a window at least 720 px wide, an installed HOPS app always shows
 the gear (Settings), even when
 [the buttons are hidden for visitors](#addresses-and-signing-in), because
 it has no address bar for typing `/settings`.
-
-Installed HOPS before 3.2.0? Reinstall it to get the new icon (the HOPS
-rabbit under 3 hop cones, as in the logo).
 
 ### Touch editing
 
@@ -4848,7 +4542,7 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
   moon or half-and-half button in the top bar), and your custom CSS is still
   in the protected backup above. Importing a HOPS 2 file lists them too.
 - **The admin pages** moved into **Settings** (the gear). Discovery is at
-  **Settings › Discovery**.
+  **Settings › Discovery**, and your old `/admin/discovery` bookmarks still open it.
 
 ---
 
@@ -5002,7 +4696,7 @@ Each one links to the full reference above.
 | [9](#tour-9-dead-links) | Every link tested in one click | 3 |
 | [10](#tour-10-backups) | A backup of everything, kept somewhere safe | 3 |
 | [11](#tour-11-on-your-phone) | HOPS on your phone's home screen | 5 |
-| [12](#tour-12-the-320-extras) | Dates in the style you like, the 3.2.0 lists and chooser, and your sites from a file | 5 |
+| [12](#tour-12-dates-lists-and-your-own-sites) | Dates in the style you like, how every list works, and your sites from a file | 5 |
 
 Sign in first (the **gear**, or the **pencil** on a dashboard). Unless a
 part says otherwise, remember that in edit mode nothing is kept until you
@@ -5272,11 +4966,10 @@ Tablets can edit too, though a mouse is easier. More: [Phones, tablets and
 touch](#phones-tablets-and-touch) and [When HOPS can't be
 reached](#when-hops-cant-be-reached).
 
-### Tour 12: The 3.2.0 extras
+### Tour 12: Dates, lists and your own sites
 
-*About 5 minutes. You get: dates in the style you like, a look at how
-3.2.0's lists and chooser work, and your own sites found from a
-file.*
+*About 5 minutes. You get: dates in the style you like, a look at how HOPS's lists work, and
+your own sites found from a file.*
 
 1. Open **Settings › Global settings** and go to **Look & motion**. Under
    **Date and time style**, pick another style (each choice shows the time
@@ -5294,15 +4987,9 @@ file.*
 4. Open **Settings › Discovery › Sites from a file**. If you have your
    browser's bookmarks saved as a file (or your reverse proxy's settings
    file), click **Upload a file**, choose it, then click **Check file**. HOPS
-   checks every address in it, on your home network or on the internet, and
-   shows what it found on **Settings › Discovery** (in place of your latest
-   scan): tick the new ones and click **Add *n* to dashboard** to add them
-   as tiles. Sites already on your dashboards are marked **Already a tile**
-   (or **Added**) and not ticked. A site is already on your dashboards when
-   a tile there has the address HOPS found for it (its row is marked
-   **Added**), or has the address you typed as its **Tile address**,
-   another page of the site or the same address as its away address
-   (marked **Already a tile**).
+   checks every address in it and shows what it found on **Settings › Discovery** (in place of
+   your latest scan). Tick the ones you want and click **Add *n* to dashboard**. Sites you
+   already have are marked and not ticked.
 
 More: [Dates and times](#dates-and-times), [Icons](#icons) and [Sites from
 a file](#sites-from-a-file).
