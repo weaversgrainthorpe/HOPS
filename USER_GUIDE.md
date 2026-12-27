@@ -4045,11 +4045,6 @@ In Docker or Podman the port and **Listen on** are read-only: change the
 port](DEPLOY.md#customising-the-port)). With host networking there is no
 `ports:` line, and you change both here.
 
-If you used the install script, pass the new port when you next upgrade, so
-its health check looks in the right place:
-`curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --port 8181`
-(it also finds the port by itself if HOPS was last running on it).
-
 ### Listen on
 
 **Settings › Global settings › Server › Listen on** decides who can reach

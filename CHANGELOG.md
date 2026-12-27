@@ -37,6 +37,9 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Check database** says what is wrong with your saved data, where, and
   what to do. [More](USER_GUIDE.md#checking-the-database)
 - **A new Sample** to explore. [More](USER_GUIDE.md#the-sample)
+- **One command installs and upgrades HOPS on Linux:** it finds your HOPS
+  wherever it is, keeps the old one, moves it to the standard place, and
+  puts the old one back if anything fails. [More](DEPLOY.md#steps-for-linux)
 
 ### What's better
 
@@ -97,6 +100,9 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **The picker's *Recently used*** (use **Search**), **the Dashboard order
   page** (Settings › Dashboards orders them), and **Ctrl+]** and **Ctrl+[**
   (nothing overlaps now).
+- **`scripts/install-service.sh`:** the install command makes the service, so
+  HOPS starts with the computer without a second step.
+  [More](DEPLOY.md#linux-install-script-installsh)
 - **For scripts that call HOPS's server addresses:** a dashboard is saved
   in a new form (3.1.0's form is refused and changes nothing), and 3
   addresses are gone: `PUT /api/dashboards/{id}/settings` (send `settings`

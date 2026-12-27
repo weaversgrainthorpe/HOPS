@@ -147,7 +147,8 @@ For Debian, Ubuntu, Raspberry Pi OS and other Linux systems that use systemd.
    curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
    ```
 
-3. When it finishes, it shows the address to open. Keep it for *Open it and sign in*, below.
+3. It shows what it will do, and asks. Type `y` and press **Enter**.
+4. When it finishes, it shows the address to open. Keep it for *Open it and sign in*, below.
 
 HOPS is now a service: it runs in the background and starts whenever the
 computer does. If you see `sudo: command not found`, sign in as `root` and

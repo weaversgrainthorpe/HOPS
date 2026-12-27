@@ -34,7 +34,7 @@ There are 5 ways to install HOPS. They all give you the same HOPS.
 
 | Way | Good for |
 |-----|----------|
-| [Linux install script](#linux-install-script-installsh) | A Linux computer or Raspberry Pi. HOPS starts with the computer. |
+| [Linux install script](#linux-install-script-installsh) | A Linux computer, virtual machine or Raspberry Pi. HOPS starts with the computer. |
 | [Proxmox container](#proxmox-container-hops-proxmoxsh) | A Proxmox server. It makes a small container with HOPS in it. |
 | [Binary download](#binary-download) | Windows, a Mac, or anything else. One file, nothing to install. |
 | [Docker](#docker) | You already use Docker. |
@@ -49,14 +49,35 @@ yet: if you run it, please
 
 ### Linux install script (install.sh)
 
-For Linux with systemd, such as Debian, Ubuntu or Raspberry Pi OS. Run this in a
-terminal, in any folder:
+This one command installs HOPS on Linux, and upgrades a HOPS that is there already.
+It is for Linux with systemd, such as Debian, Ubuntu or Raspberry Pi OS. Type it in a
+terminal, in any folder.
+
+On a computer, a virtual machine or a Raspberry Pi:
 
 ```bash
 curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
 ```
 
-When it finishes, it shows the address to open. You then have:
+In a Proxmox container, where you are `root`:
+
+```bash
+curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | bash
+```
+
+It does this:
+
+1. It looks for a HOPS on this computer, wherever that is and however it is started.
+   If it finds 2 or more, it asks which one you mean.
+2. It shows what it found and what it will do, and asks. Nothing changes until you type
+   `y`.
+3. It stops the old HOPS and copies its data. The old one is kept, so you can [go
+   back](#go-back-linux).
+4. It puts the new HOPS in, starts it, and checks that it opens.
+5. If anything fails, or you press **Ctrl+C**, it puts the old HOPS back, starts it, and
+   says why.
+
+You then have:
 
 | What | Where |
 |------|-------|
@@ -64,20 +85,51 @@ When it finishes, it shows the address to open. You then have:
 | Your data | `/var/lib/hops` |
 | The service, which starts HOPS with the computer | `hops.service`, run by a user of its own, `hops` |
 
+**Upgrading?** Follow [Steps for Linux](#steps-for-linux).
+
 **To use another port,** change it in HOPS: **Settings › Global settings › Server ›
 Port HOPS answers on**, then click **Restart HOPS** on that page.
 
-**To upgrade,** follow [Upgrading](#upgrading). You run the same script again.
+#### What you'll see: a new install
 
-**If something goes wrong,** the script stops and says what. It puts things back as
-they were, unless a new version has begun to update your data; then it tells you what
-to do. If your connection dropped while it was
-running, `/opt/hops/install-interrupted.log` says how it ended.
+This is an example. Before it changes anything:
+
+```
+No HOPS was found on this computer, so this installs a new one. If you do have one here,
+answer n, start it, and run this command again.
+
+This will:
+  1. Put HOPS 3.2.0 in /opt/hops, and its data in /var/lib/hops
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+Go ahead? [y/N]
+```
+
+Type `y` and press **Enter**. When it is done, it shows the address to open:
+
+```
+HOPS 3.2.0 is installed and running.
+
+To open it, type this in a web browser:
+  http://192.168.1.10:8080
+```
+
+#### If something goes wrong
+
+- **It couldn't install HOPS.** It says why, and what to do.
+- **You closed the window, or lost the connection.** The work goes on to its end. Type the
+  install command again: it says that it is still running, or that HOPS is installed.
+- **The computer went off or restarted before the end.** Type the install command again: it
+  puts things right.
+
+All that it shows from the moment you answer `y` is also in the file
+`/var/log/hops-install.log`.
 
 #### Options
 
-They go at the end of the line, after `bash -s --`. For example, this installs one
-release rather than the latest.
+They go at the end of the command, after `bash -s --`. For example, this installs the
+version you choose, and not the newest one.
 
 **Change `<version>`** to the one you want, such as `3.2.0`:
 
@@ -87,20 +139,33 @@ curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/i
 
 | Option | Meaning |
 |--------|---------|
-| `--version <x.y.z>` | Install that release instead of the latest. |
-| `--url <base>` | Download from this address instead of GitHub. It must hold `hops-linux-<arch>` and `SHA256SUMS`. |
-| `--port <n>` | The port the script checks HOPS on, if it can't work it out. It doesn't change HOPS's port. |
-| `-h`, `--help` | Show the help. |
+| `--yes` | Don't ask, go ahead. What it isn't sure about is still not done. |
+| `--from <folder>` | The data folder of the HOPS to upgrade: the one with the file `hops.db` in it. |
+| `--host <address>` | Have HOPS answer on this address only. Without it, it is as **Settings** in HOPS says. |
+| `--port <number>` | Go ahead only if this is the port that HOPS answers on. It doesn't change the port. |
+| `--version <version>` | Install this version, and not the newest one. It can't be older than 3.2.0. |
+| `--url <address>` | Download from this folder on a web server, and not from GitHub. It must hold `SHA256SUMS` and the program for this computer, such as `hops-linux-amd64`. |
+| `--help` | Show the help, and do nothing. |
+
+**In a script of your own,** where nobody can answer, it goes ahead with a new install and
+with an upgrade of the HOPS in `/opt/hops`. To move a HOPS from another place, it needs
+`--yes`.
 
 #### Changing the service
 
-Don't edit `/etc/systemd/system/hops.service`: the script writes it again each time
-it runs. Run `sudo systemctl edit hops` and put your changes there instead; the
-script never touches those.
+Don't edit `/etc/systemd/system/hops.service`: each install writes that file again. Put your
+changes in a file of their own, which stays as it is. This opens it:
+
+```bash
+sudo systemctl edit hops
+```
 
 To let only programs on this computer reach HOPS, such as a reverse proxy, you
 don't need to change the service: choose **This computer only** in **Settings › Global
 settings › Server › Listen on**.
+
+**Did you write the service of your old HOPS yourself?** The command turns it off and makes
+its own, `hops`. If yours has lines that aren't carried over, it lists them before it asks.
 
 #### What the script checks
 
@@ -110,8 +175,7 @@ settings › Server › Listen on**.
   doesn't match. That proves the file arrived whole; HTTPS is what proves it came
   from GitHub. With `--url` and a plain `http://` address you don't have that proof,
   and the script says so.
-- It never takes over a `hops.service` you wrote yourself. To move such an install
-  over, see [Upgrading from v2 with install.sh](#upgrading-from-v2-with-installsh).
+- It installs HOPS 3.2.0 and newer, and never puts an older version over a newer one.
 
 ### Proxmox container (hops-proxmox.sh)
 
@@ -146,8 +210,8 @@ from the host. It prints that address and the container ID.
 | `--storage <name>` | `local-lvm` if present, else the first active storage that can hold containers |
 | `--bridge <name>` | `vmbr0` (DHCP) |
 | `--template-storage <name>` | `local` if it allows container templates, else the first storage that does (where the Debian 12 template is kept) |
-| `--url <base>` | the latest GitHub release (passed through to install.sh) |
-| `--version <x.y.z>` | none; when given, HOPS must report this version |
+| `--url <base>` | the latest GitHub release. It must hold HOPS 3.2.0 or newer |
+| `--version <x.y.z>` | the newest one. It can't be older than 3.2.0 |
 | `--ssh-key <file>` | none; a public key to allow root SSH into the container |
 | `--yes` | off: it asks (menus, or y/N without whiptail). Needed when there is no terminal |
 | `--dry-run` | off; prints every `pct`/`pveam`/`pvesm`/`pvesh` command instead |
@@ -160,7 +224,7 @@ from the host. It prints that address and the container ID.
   command to go into it, and the one to remove it.
 - Inside the container HOPS is an ordinary install.sh install: the program
   is `/opt/hops/hops`, the data `/var/lib/hops`.
-- **Upgrading:** see [Steps for a Proxmox container](#steps-for-a-proxmox-container).
+- **Upgrading:** see [Steps for Linux](#steps-for-linux).
 - HOPS starts on port 8080. To change it, use **Settings › Global settings ›
   Server › Port HOPS answers on**, then click **Restart HOPS** on that page.
 
@@ -415,6 +479,10 @@ this. On Windows and a Mac, you set it up once.
 
 The [Linux install script](#linux-install-script-installsh) makes the service for
 you.
+
+**Do you start HOPS yourself now, in a terminal window?** Follow [Steps for
+Linux](#steps-for-linux) while it is running: the command makes a service of it, with your
+dashboards.
 
 If you write your own instead, give it an explicit `--data` and
 `Restart=on-failure` or `Restart=always`. HOPS needs that to come back after you
@@ -805,31 +873,34 @@ nothing private is stored. **About HOPS** says whether this browser has one.
 
 ## Upgrading
 
-These steps take you from the HOPS you have now to the new one, with every
-command you need: find HOPS, stop it, copy your data, put the new version in and
-start it again.
+These steps take you from the HOPS you have now to the new one. On Linux, one command
+does it all. With Docker, on Windows and on a Mac, you have every command you need: find
+HOPS, stop it, copy your data, put the new version in and start it again.
 
-- **Do I need to back anything up?** The steps do it: they copy HOPS's whole data
-  folder first, so you can go back to exactly what you had. HOPS makes a backup
-  of its own as well.
-- **Do I need to stop anything?** Only HOPS, and the steps say when. Leave
-  everything else running. Nobody can open HOPS for the few minutes it takes.
+- **Do I need to back anything up?** No, that is part of it: HOPS's whole data folder is
+  copied first, by the command on Linux and by the steps elsewhere, so you can go back to
+  exactly what you had. HOPS makes a backup of its own as well.
+- **Do I need to stop anything?** Only HOPS. On Linux the command does it; elsewhere the
+  steps say when. Leave everything else running. Nobody can open HOPS for the few minutes
+  it takes.
 - **Will I lose anything?** No. Your dashboards, settings, icons, backgrounds and
   password stay. There is nothing to export or import.
 
-Coming from HOPS 2? Read [Upgrading from 2.x](#upgrading-from-2x) first.
+Coming from HOPS 2? On Linux, follow the same steps. Elsewhere, read [Upgrading from
+2.x](#upgrading-from-2x) first.
 
 ### 1. Find your HOPS
 
-Open HOPS in your browser, sign in, and click **ⓘ** (About HOPS) in the top bar.
-It shows the version you have and your **Data folder**. Write the folder down: you
-need it below. It also tells you which steps to follow:
+**On Linux,** there is nothing to find: the command does that. Go to [Steps for
+Linux](#steps-for-linux).
 
-| Data folder | Follow |
+**With Docker, on Windows or on a Mac,** open HOPS in your browser, sign in, and click
+**ⓘ** (About HOPS) in the top bar. It shows the version you have and your **Data folder**.
+Write the folder down: you need it below. It also tells you which steps to follow:
+
+| Where HOPS is, or its Data folder | Follow |
 |-------------|--------|
-| `/var/lib/hops`, on a Linux computer or virtual machine | [Steps for Linux, installed with the install script](#steps-for-linux-installed-with-the-install-script) |
-| `/var/lib/hops`, in a Proxmox **container** (not a virtual machine) | [Steps for a Proxmox container](#steps-for-a-proxmox-container) |
-| Any other folder on Linux, such as `/home/sam/hops/data` | [Steps for Linux, a program you put there yourself](#steps-for-linux-a-program-you-put-there-yourself) |
+| Linux without Docker: a computer, a virtual machine, a Raspberry Pi or a Proxmox container, however HOPS was installed | [Steps for Linux](#steps-for-linux) |
 | `/app/data` | [Steps for Docker](#steps-for-docker) |
 | Starts with a letter, such as `C:\Users\sam\hops\data` | Steps for Windows, [when you start HOPS yourself](#steps-for-windows-when-you-start-hops-yourself) or [when it is a service](#steps-for-windows-when-hops-is-a-service) |
 | On a Mac, such as `/Users/sam/hops/data` | Steps for a Mac, [when you start HOPS yourself](#steps-for-a-mac-when-you-start-hops-yourself) or [when it is a service](#steps-for-a-mac-when-hops-is-a-service) |
@@ -837,15 +908,16 @@ need it below. It also tells you which steps to follow:
 **HOPS runs in a virtual machine,** on Proxmox or anything else? Follow the steps for
 the system inside it, as if it were a computer of its own.
 
-**No Data folder line (HOPS 2), or HOPS doesn't open?** Search for its database,
-`hops.db`, on the computer HOPS runs on. It can take a few minutes. The folder it
-finds the file in is your data folder.
+**On Linux, and not sure whether HOPS is in Docker?** Follow [Steps for
+Linux](#steps-for-linux). If it is in Docker, the command says so and changes nothing.
 
-- Linux or Mac, in a terminal: `sudo find / -name hops.db 2>/dev/null`
+**On Windows or a Mac, with no Data folder line (HOPS 2), or HOPS doesn't open?** Search for
+its database, `hops.db`, on the computer HOPS runs on. It can take a few minutes. The folder
+it finds the file in is your data folder.
+
+- Mac, in Terminal: `sudo find / -name hops.db 2>/dev/null`
 - Windows, in PowerShell:
   `Get-ChildItem C:\ -Filter hops.db -Recurse -ErrorAction SilentlyContinue | Select-Object FullName`
-
-If it finds one under `/var/lib/docker/`, you have Docker.
 
 ### 2. Put the new version in
 
@@ -857,53 +929,16 @@ above each command says what to put there. If a command has none, use it as it i
 
 ---
 
-### Steps for Linux, installed with the install script
+### Steps for Linux
 
-The install script is the `curl … install.sh` command from the README. You can be in any
-folder.
+These are for every HOPS on Linux that isn't in Docker, HOPS 2 included.
 
-1. **Connect.** Open a terminal on the computer HOPS runs on, or connect to it with SSH.
-2. **Back up.** This stops HOPS, copies its data and its program, and starts it again.
+1. **Connect.** Open a terminal on the computer HOPS runs on, or connect to it with SSH. If
+   you start HOPS yourself, leave it running.
 
-   **Change `<data_folder>`** to your Data folder, normally `/var/lib/hops`, with no `/`
-   at the end. **Change `<old_version>`** to the version you have now, such as `3.1.0`:
-
-   ```bash
-   sudo systemctl stop hops
-   sudo mkdir <data_folder>-<old_version> &&
-   sudo cp -a <data_folder>/. <data_folder>-<old_version>/ &&
-   sudo cp -a /opt/hops/hops /opt/hops/hops-<old_version>
-   sudo systemctl start hops
-   ```
-
-   **If you see an error, stop here:** your HOPS hasn't changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
-   name in place of `<old_version>`, such as `3.1.0-b`, in all of these.
-3. **Upgrade.** Run the install script again. It stops HOPS, puts the new version in
-   and starts it:
-
-   ```bash
-   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
-   ```
-
-If the new version can't start, the script puts the old one back, unless HOPS has
-already begun to update your data. It then tells you what to do instead.
-
-If the script says your `hops.service` *was not written by install.sh*, nothing was
-changed: follow [Steps for Linux, a program you put there
-yourself](#steps-for-linux-a-program-you-put-there-yourself).
-
-Next: [What you'll see](#what-youll-see).
-
----
-
-### Steps for a Proxmox container
-
-These are for a **container** whose Data folder is `/var/lib/hops`. For a virtual machine,
-or another Data folder, follow the Linux steps the [table](#1-find-your-hops) gives.
-
-1. **Connect.** In the Proxmox web page, find HOPS's container on the left: its number is
-   in front of its name. Then click your server's name, then **Shell**, and go into the
-   container.
+   **Is HOPS in a Proxmox container** (not a virtual machine)? In the Proxmox web page, find
+   the container on the left: its number is in front of its name. Then click your server's
+   name, then **Shell**, and go into the container.
 
    **Change `<container_number>`** to its number, such as `105`:
 
@@ -913,103 +948,90 @@ or another Data folder, follow the Linux steps the [table](#1-find-your-hops) gi
 
    If it says a configuration file *does not exist*, that number is not a container:
    HOPS is probably in a virtual machine.
-2. **Back up.** This stops HOPS, copies its data and its program, and starts it again.
+2. **Type the install command.**
 
-   **Change `<old_version>`** to the version you have now, such as `3.1.0`:
+   On a computer, a virtual machine or a Raspberry Pi. If it asks for a password, type your
+   Linux one; nothing shows as you type it:
 
    ```bash
-   systemctl stop hops
-   mkdir /var/lib/hops-<old_version> &&
-   cp -a /var/lib/hops/. /var/lib/hops-<old_version>/ &&
-   cp -a /opt/hops/hops /opt/hops/hops-<old_version>
-   systemctl start hops
+   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
    ```
 
-   **If you see an error, stop here:** your HOPS hasn't changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
-   name in place of `<old_version>`, such as `3.1.0-b`, in all of these.
-3. **Upgrade.** Run the install script. It stops HOPS, puts the new version in and
-   starts it:
+   In a Proxmox container:
 
    ```bash
    curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | bash
    ```
 
-4. Type `exit` to leave the container.
+3. **Read what it found, and answer.** Nothing has changed yet. If it is right, type `y` and
+   press **Enter**. If it isn't, press only **Enter**: then nothing is changed.
 
-Next: [What you'll see](#what-youll-see).
+   Here is an example of a HOPS that is upgraded where it is:
 
----
+   ```
+   Found HOPS 3.1.0 in /opt/hops
+     It runs as the service hops, and its data is in /var/lib/hops
 
-### Steps for Linux, a program you put there yourself
+   This will:
+     1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+     2. Copy your data to /var/lib/hops.previous (24 MB)
+     3. Put HOPS 3.2.0 in /opt/hops
+     4. Start HOPS, now and whenever this computer starts
+     5. Check that it opens
+   The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+   kept from an earlier upgrade, it is deleted once the new one works.
 
-These work on any Linux computer, virtual machine or container. If you are signed in as
-`root` and it says `sudo: command not found`, leave out the word `sudo` each time.
-
-1. **Connect.** Open a terminal on the computer HOPS runs on, or connect to it with SSH.
-2. **Find the HOPS program.**
-
-   - **HOPS starts with the computer (it is a service).** Run this, and look at the
-     line that starts with `ExecStart=`. The program is what comes first, such as
-     `/home/sam/hops/hops-linux-amd64`:
-
-     ```bash
-     sudo systemctl cat hops
-     ```
-
-     If it says `No files found`, your service has another name, and
-     `systemctl list-unit-files '*hops*'` shows it. Use that name wherever these steps say
-     `systemctl … hops`.
-   - **You start HOPS yourself, in a terminal window.** It is the program you type to
-     start it, with its folder in front, such as `/home/sam/hops/hops-linux-amd64`.
-3. **Download the new version.** The last command shows its version.
-
-   **Change `<chip>`** to `amd64` for an Intel or AMD computer, or `arm64` for a
-   Raspberry Pi or another ARM one:
-
-   ```bash
-   cd ~
-   curl -fL -o hops-new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-linux-<chip>
-   chmod +x hops-new
-   ./hops-new --version
+   Go ahead? [y/N]
    ```
 
-   **If you see an error, stop here:** your HOPS hasn't changed.
-4. **Stop HOPS.** If you start it yourself, press **Ctrl+C** in its window. If it is a
-   service:
+   And one of a HOPS in another folder, which is moved to `/opt/hops`:
 
-   ```bash
-   sudo systemctl stop hops
+   ```
+   Found HOPS 3.1.0 in /home/sam/HOPS/backend
+     It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+   This will:
+     1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+     2. Copy your data to /var/lib/hops (2 MB)
+     3. Put HOPS 3.2.0 in /opt/hops
+     4. Start HOPS, now and whenever this computer starts
+     5. Check that it opens
+   Your old HOPS and its data stay where they are, so you can go back.
+
+   Go ahead? [y/N]
    ```
 
-5. **Back up.** Copy HOPS's data.
+   If something is in the way that you have to do yourself, it changes nothing and shows you
+   what to type.
+4. **Wait for the end.** It takes a few minutes, and it is done when it says:
 
-   **Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`, with no
-   `/` at the end. **Change `<old_version>`** to the version you have now, such as `3.1.0`:
-
-   ```bash
-   sudo mkdir <data_folder>-<old_version> &&
-   sudo cp -a <data_folder>/. <data_folder>-<old_version>/
+   ```
+   HOPS 3.2.0 is installed and running, with all your data.
    ```
 
-   **If you see an error, don't go on:** start HOPS again as in step 7. Your HOPS hasn't
-   changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
-   name in place of `<old_version>`, such as `3.1.0-b`, here and in the next steps.
-6. **Upgrade.** Keep the old program under another name, and put the new one in its place.
+   Below that is the address to open, and where your old HOPS is kept.
+5. **In a Proxmox container,** type `exit` to leave it.
 
-   **Change `<program>`** to the program from step 2, with its folder, such as
-   `/home/sam/hops/hops-linux-amd64`. **Change `<old_version>`** as in step 5:
+**If it couldn't install HOPS 3.2.0,** it puts your old HOPS back, with all your data. It says
+why, and what to do.
 
-   ```bash
-   sudo mv <program> <program>-<old_version> &&
-   sudo mv ~/hops-new <program>
-   ```
+**If you closed the window or lost the connection,** the work goes on to its end. Do steps 1
+and 2 again: it says that it is still running, or that HOPS 3.2.0 is installed.
 
-7. **Start HOPS.** If you start it yourself, do it the way you always do. If it is a
-   service:
+**If the computer went off or restarted before the end,** do steps 1 to 3 again: it puts things
+right.
 
-   ```bash
-   sudo systemctl start hops
-   ```
+**What it keeps of your old HOPS:**
+
+| Your HOPS was | What is kept |
+|---------------|--------------|
+| Upgraded where it was | The old program in `/opt/hops/previous`, and a copy of your data from just before the upgrade in `/var/lib/hops.previous`. The next upgrade replaces both. |
+| Moved | The old HOPS and its data, where they were. It is turned off. If its program was `/opt/hops/hops`, that is now in `/opt/hops/previous`. |
+
+From now on, use this command to upgrade. If HOPS was moved, a new program that you put in the
+old folder does nothing.
+
+All that it showed from your answer on is also in the file `/var/log/hops-install.log`.
 
 Next: [What you'll see](#what-youll-see).
 
@@ -1338,8 +1360,10 @@ now](#hops-isnt-available-right-now)).
 **What is different now?** The [Changelog](CHANGELOG.md) lists what is new in each
 version, and what the upgrade changes in the dashboards you already have.
 
-**Keep the copies for a while.** The copies the steps made, with your old version in their
-names, are your way back. Once you are happy with the new version, you can delete them.
+**Keep the copies for a while.** They are your way back. With Docker, on Windows and on a Mac,
+they have your old version in their names. On Linux, the command kept them, and said where:
+in `/opt/hops/previous` and `/var/lib/hops.previous`, or your old HOPS where it was. Once you
+are happy with the new version, you can delete them.
 
 ---
 
@@ -1348,27 +1372,29 @@ names, are your way back. Once you are happy with the new version, you can delet
 3.1.0 can't open data that 3.2.0 has updated, so you put your old data back as well as
 the old program.
 
-- **Did you follow the upgrade steps above?** Then you have a copy of both, with your old
-  version in their names. Follow the steps for your computer in this table. Everything goes
-  back to how it was, your password included.
+- **Did you follow the upgrade steps above?** Then you have both. Follow the steps for your
+  computer in this table. Everything goes back to how it was, your password included.
 - **No copies?** Go to [Go back with HOPS's own backup](#go-back-with-hopss-own-backup).
 
 | HOPS runs on | Follow |
 |--------------|--------|
-| Linux, installed with the install script, or a Proxmox container | [Go back: install script or Proxmox container](#go-back-install-script-or-proxmox-container) |
-| Linux, a program you put there yourself | [Go back: a Linux program you put there yourself](#go-back-a-linux-program-you-put-there-yourself) |
+| Linux without Docker, a Proxmox container included | [Go back: Linux](#go-back-linux) |
 | Docker | [Go back: Docker](#go-back-docker) |
 | Windows | [Go back: Windows](#go-back-windows) |
 | A Mac | [Go back: Mac](#go-back-mac) |
 
-What you changed since the upgrade is not carried back. The steps keep it, with `3.2.0` in
-its name, except with Docker, where the old copy replaces it.
+What you changed since the upgrade is not carried back. On Linux, the steps say where it
+stays. On Windows and a Mac, they keep it with `3.2.0` in its name. With Docker, the old copy
+replaces it.
 
 ---
 
-### Go back: install script or Proxmox container
+### Go back: Linux
 
-1. Get a terminal with full rights. On a Linux computer or virtual machine:
+The install command kept your old HOPS. First see where.
+
+1. Get a terminal with full rights. On a computer, a virtual machine or a Raspberry Pi, open
+   a terminal or connect to it with SSH, and type:
 
    ```bash
    sudo -i
@@ -1381,49 +1407,110 @@ its name, except with Docker, where the old copy replaces it.
    pct enter <container_number>
    ```
 
-2. Put the old data and program back, and start HOPS.
-
-   **Change `<data_folder>`** to your Data folder, normally `/var/lib/hops`, with no `/` at
-   the end. **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`:
+2. Read what the command said at its end:
 
    ```bash
-   systemctl stop hops
-   mv <data_folder> <data_folder>-3.2.0 &&
-   mv <data_folder>-<old_version> <data_folder> &&
-   cp -a /opt/hops/hops-<old_version> /opt/hops/hops
-   systemctl start hops
+   cat /var/log/hops-install.log
    ```
 
-3. Type `exit`.
+3. Find the line near the end that begins with *Your HOPS*, and follow only the steps it
+   sends you to:
+
+   | It says | Follow |
+   |---------|--------|
+   | *Your HOPS 3.1.0 is kept in /opt/hops/previous* | [Go back: Linux, upgraded where it was](#go-back-linux-upgraded-where-it-was) |
+   | *Your HOPS 3.1.0 is off now* | [Go back: Linux, moved](#go-back-linux-moved) |
+   | Neither, or there is no such file | [Go back with HOPS's own backup](#go-back-with-hopss-own-backup) |
 
 ---
 
-### Go back: a Linux program you put there yourself
+### Go back: Linux, upgraded where it was
 
-1. Stop HOPS. If you start it yourself, press **Ctrl+C** in its window. If it is a service:
+You have done the 3 steps of [Go back: Linux](#go-back-linux), and are in that terminal.
 
-   ```bash
-   sudo systemctl stop hops
-   ```
+1. Stop HOPS, put the old data, program and service back, and start it. Paste it all in one
+   go.
 
-2. Put the old data and program back.
-
-   **Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`, with no `/`
-   at the end. **Change `<program>`** to your HOPS program with its folder, such as
-   `/home/sam/hops/hops-linux-amd64`. **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`:
+   **Change `<data_folder>`** to the folder that the log names for the copy of your data,
+   without `.previous` at its end. It is normally `/var/lib/hops`:
 
    ```bash
-   sudo mv <data_folder> <data_folder>-3.2.0 &&
-   sudo mv <data_folder>-<old_version> <data_folder> &&
-   sudo mv <program> <program>-3.2.0 &&
-   sudo mv <program>-<old_version> <program>
+   systemctl stop hops
+   /bin/mv -T <data_folder> <data_folder>-3.2.0 &&
+   /bin/mv -T <data_folder>.previous <data_folder> &&
+   chown -R hops:hops <data_folder> &&
+   chmod 750 <data_folder> &&
+   /bin/cp /opt/hops/previous/hops /opt/hops/hops &&
+   /bin/cp /opt/hops/previous/hops.service /etc/systemd/system/hops.service &&
+   systemctl daemon-reload &&
+   systemctl start hops
    ```
 
-3. Start HOPS. If you start it yourself, do it the way you always do. If it is a service:
+   **If you see an error,** HOPS is off, and nothing is deleted. If it says `Directory not
+   empty`, you have gone back before: type them all again, with another name in place of
+   `<data_folder>-3.2.0`, such as `/var/lib/hops-3.2.0-b`. If it says anything else, [ask for
+   help](https://github.com/weaversgrainthorpe/HOPS/issues) with what it says.
+2. Type `exit`.
+
+What you changed since the upgrade stays in the folder with `-3.2.0` at the end of its name.
+
+---
+
+### Go back: Linux, moved
+
+You have done the 3 steps of [Go back: Linux](#go-back-linux), and are in that terminal.
+
+1. Turn the new HOPS off:
 
    ```bash
-   sudo systemctl start hops
+   systemctl disable --now hops
    ```
+
+2. **Only if the log says *Its program is kept in /opt/hops/previous*,** put that program back.
+   Do it before you start anything: 3.2.0 would update your old data.
+
+   ```bash
+   /bin/cp /opt/hops/previous/hops /opt/hops/hops
+   ```
+
+3. See which service started your old HOPS. This shows the line in which it was turned off:
+
+   ```bash
+   grep "systemctl disable" /var/log/hops-install.log
+   ```
+
+4. Start the old HOPS. Do only the one that fits what you saw:
+
+   - **It names `hops.service`.** Put that service back, and start it:
+
+     ```bash
+     /bin/cp -a /opt/hops/previous/hops.service* /etc/systemd/system/ &&
+     systemctl daemon-reload &&
+     systemctl enable --now hops
+     ```
+
+   - **It names another service,** such as `dashboards.service`. Start that one, and take the
+     new one away.
+
+     **Change `<old_service>`** to its name without `.service`, such as `dashboards`:
+
+     ```bash
+     systemctl enable --now <old_service>
+     rm -f /etc/systemd/system/hops.service
+     systemctl daemon-reload
+     ```
+
+   - **It shows nothing,** because you started HOPS yourself. Take the new service away:
+
+     ```bash
+     rm -f /etc/systemd/system/hops.service
+     systemctl daemon-reload
+     ```
+
+5. Type `exit`. If you started HOPS yourself, start your old one now, the way you did before.
+
+What you changed since the upgrade stays in `/var/lib/hops`. If you upgrade again, the command
+puts that aside in a folder beside it, and says where.
 
 ---
 
@@ -1540,8 +1627,8 @@ These replace everything HOPS has now with the copy.
 
 ### Go back with HOPS's own backup
 
-Use this when you didn't copy the data folder before you upgraded. HOPS made a backup
-then. It brings back your dashboards and settings, but not the icons and backgrounds you
+Use this when you have no copy of the data folder from before you upgraded. HOPS made a
+backup then. It brings back your dashboards and settings, but not the icons and backgrounds you
 added: 3.1.0 shows an empty frame for each, and you add them again.
 
 1. Follow [Put a backup back by hand](#put-a-backup-back-by-hand) for your computer, with
@@ -1608,70 +1695,33 @@ Afterwards, HOPS checks the status of the same tiles as 2.2.1 did, and no
 others. The User Guide's [Upgrading from HOPS 2](USER_GUIDE.md#upgrading-from-hops-2)
 says what became of groups, sizes and settings.
 
-**Check these first,** then follow [the steps for your
+**On Linux,** follow [Steps for Linux](#steps-for-linux). There is nothing to check first: the
+command finds HOPS 2's data folder and starts HOPS 3 the right way.
+
+**On Windows and a Mac,** check these first, then follow [the steps for your
 computer](#1-find-your-hops).
 
 - **Keep the same data folder.** HOPS 2 used `../data` (relative to the
   folder it was started from) when `--data` was not given; HOPS 3 uses a
   `data` folder next to the program. If your 2.x start command or service
-  had no `--data`, add one that points at your existing data folder. For a Linux
-  service, run `sudo systemctl edit --full hops` and add it at the end of the
-  `ExecStart=` line. (If you
+  had no `--data`, add one that points at your existing data folder. (If you
   forget and HOPS 3 finds your HOPS 2 database at `../data`, it won't start
   empty and creates nothing: a browser shows only *HOPS isn't available right
   now*, and HOPS's log names the `--data` to use. See [Logs](#logs) for where
   the log is.)
 - **Remove `--frontend`.** Releases before 2.2.0 needed
   `--frontend <folder>`. HOPS 3 doesn't have that option and won't start
-  with it; remove it from your service file or start command.
-- **Docker** needs nothing special: the volume and its path are the same.
+  with it; remove it from your service or start command.
+
+**Docker** needs nothing special: the volume and its path are the same.
 
 Wherever the steps ask for `<old_version>`, put `2.2.1`.
 
 ### Upgrading from v2 with install.sh
 
-The install script leaves a `hops.service` it did not write alone: it stops, names the
-file, and changes nothing. That is so for HOPS 2 set up with `scripts/install-service.sh`,
-and for any service you wrote yourself, 3.1.0 included.
-
-**To upgrade it,** follow [Steps for Linux, a program you put there
-yourself](#steps-for-linux-a-program-you-put-there-yourself). That is all you need.
-
-**To let the install script look after it from then on** (optional), upgrade it first, then:
-
-1. Stop and remove the old service:
-
-   ```bash
-   sudo systemctl disable --now hops
-   sudo rm /etc/systemd/system/hops.service
-   sudo systemctl daemon-reload
-   ```
-
-2. Create the user the new service runs as:
-
-   ```bash
-   sudo useradd --system --user-group --home-dir /var/lib/hops --no-create-home --shell /usr/sbin/nologin hops
-   ```
-
-3. Copy the data, and hand it to that user.
-
-   **Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`, with no `/`
-   at the end:
-
-   ```bash
-   sudo mkdir -p /var/lib/hops &&
-   sudo cp -a <data_folder>/. /var/lib/hops/ &&
-   sudo chown -R hops:hops /var/lib/hops &&
-   sudo chmod 0750 /var/lib/hops
-   ```
-
-4. Run the install script:
-
-   ```bash
-   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
-   ```
-
-Your old data folder stays where it was. Delete it once HOPS is working.
+The install command upgrades a HOPS 2 like any other, also one whose service you wrote yourself
+or made with `scripts/install-service.sh`. It copies the data to `/var/lib/hops`, and turns the
+old HOPS off. Follow [Steps for Linux](#steps-for-linux).
 
 ### Rolling back from 3.x to 2.2.1
 
@@ -1680,8 +1730,8 @@ as the old program.
 
 **If you followed the upgrade steps,** you have a copy of your data and of the 2.2.1
 program. Use the table in [Rolling back from 3.2.0 to
-3.1.0](#rolling-back-from-320-to-310): the steps are the same, with `2.2.1` for
-`<old_version>`. With Docker, put back the `image:` line you had before.
+3.1.0](#rolling-back-from-320-to-310): the steps are the same. Where they ask for
+`<old_version>`, put `2.2.1`. With Docker, put back the `image:` line you had before.
 
 **If you didn't,** follow [Go back with HOPS's own backup](#go-back-with-hopss-own-backup),
 with 2.2.1 in place of 3.1.0: its program is on [its release
@@ -1925,8 +1975,8 @@ get a temporary password, and start HOPS. Follow the set for your computer:
 ### By hand: a Linux program you put there yourself
 
 In these steps, `<data_folder>` is your Data folder, and `<program>` is your HOPS program
-with its folder. [Steps for Linux, a program you put there
-yourself](#steps-for-linux-a-program-you-put-there-yourself) says how to find it.
+with its folder. It is what you type to start HOPS. If HOPS is a service, it is what comes
+first after `ExecStart=` when you run `systemctl cat hops`.
 
 1. Stop HOPS. If you start it yourself, press **Ctrl+C** in its window. If it is a service,
    run `sudo systemctl stop hops`. Then list your backups, the newest at the bottom, and
@@ -2190,13 +2240,18 @@ the data folder).
 
 ```bash
 sudo systemctl disable --now hops
-sudo rm -f /etc/systemd/system/hops.service /etc/systemd/system/hops.service.prev
-sudo rm -rf /etc/systemd/system/hops.service.d   # your drop-ins, if any
+sudo rm -f /etc/systemd/system/hops.service
+sudo rm -rf /etc/systemd/system/hops.service.d   # your changes to the service, if any
 sudo systemctl daemon-reload
-sudo rm -rf /opt/hops
-sudo rm -rf /var/lib/hops                         # your data: skip this to keep it
+sudo rm -rf /opt/hops                            # the program, and the one from before it
+sudo rm -rf /var/lib/hops                        # your data: skip this to keep it
+sudo rm -rf /var/lib/hops.previous               # its copy from before the last upgrade
+sudo rm -f /var/log/hops-install.log /var/log/hops-install.log.1
 sudo userdel hops
 ```
+
+If the install command moved your HOPS from another folder, the old one is still there: delete
+its program and its data folder too.
 
 **A Linux service you wrote yourself:** run these, then delete the program and its data
 folder:
@@ -2236,8 +2291,8 @@ sudo rm -rf /usr/local/hops
 The last line deletes your data as well as the program: to keep the data, copy
 `/usr/local/hops/data` somewhere else first.
 
-**Copies made when you upgraded** are beside the program and the data folder, with a version
-in their names. Delete them too if you don't want them.
+**Copies you made when you upgraded or went back** are beside the program and the data folder,
+with a version in their names. Delete them too if you don't want them.
 
 ---
 
