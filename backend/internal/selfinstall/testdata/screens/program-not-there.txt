@@ -8,6 +8,6 @@ This will:
 This may be a HOPS on a disk that isn't connected:
   service hops.service: its program isn't there (/mnt/disk/hops/hops)
 If it is, answer n, connect the disk, and run this command again. If you deleted that
-HOPS, answer y.
+HOPS, answer y: its service is replaced.
 
 Go ahead anyway? [y/N]

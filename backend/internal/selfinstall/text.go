@@ -466,7 +466,8 @@ func (d *decider) programGone(services []string) string {
 		p.under("%s", prose(s))
 	}
 	if d.HasTerminal {
-		p.say("If it is, answer n, connect the disk, and run this command again. If you deleted that HOPS, answer y.")
+		p.say("If it is, answer n, connect the disk, and run this command again. If you deleted that HOPS, answer y: its service " +
+			"is replaced.")
 	}
 	return p.done()
 }
@@ -806,6 +807,63 @@ func (d *decider) placeTaken(in, other *hopsfind.Install) string {
 	}
 	p.steps(append(steps, upgradeFrom(in.DataDir))...)
 	return p.done()
+}
+
+// nameTaken refuses to write over the service of a HOPS that is to be left alone.
+func (d *decider) nameTaken(in, other *hopsfind.Install) string {
+	var p page
+	p.say("The new HOPS runs as the service %s, and another HOPS already uses that name: %s in %s. Nothing was changed.", serviceName,
+		d.called(other), folderOf(other))
+	if other.DataDir != "" {
+		p.gap()
+		p.say("To upgrade that one instead, type:")
+		p.run(again("--from", other.DataDir))
+	}
+	const newName = serviceName + "-other.service"
+	file, changes := d.Layout.Unit(), ""
+	for line := range strings.Lines(d.Units[other.Service]) {
+		name, ok := strings.CutPrefix(strings.TrimSpace(line), "# /")
+		switch {
+		case ok && strings.HasSuffix(name, "/"+serviceFile):
+			file = "/" + name
+		case ok && strings.Contains(name, "/"+serviceFile+".d/"):
+			changes = "/" + filepath.Dir(name)
+		}
+	}
+	rename := step{words("Give the service of the HOPS in %s another name, %s. That one stays as it is otherwise. Type these lines, one at a time:",
+		folderOf(other), bareName(newName))}
+	if active(other) {
+		rename = append(rename, typed("sudo systemctl disable --now "+serviceFile))
+	}
+	move := func(from, end string) {
+		to := filepath.Join(filepath.Dir(d.Layout.Unit()), newName) + end
+		rename = append(rename, typed("sudo mv "+hopsfind.ShellQuote(from)+" "+hopsfind.ShellQuote(to)))
+	}
+	move(file, "")
+	if changes != "" {
+		move(changes, ".d")
+	}
+	rename = append(rename, typed("sudo systemctl daemon-reload"))
+	switch {
+	case other.PID != 0 && other.Enabled:
+		rename = append(rename, typed("sudo systemctl enable --now "+newName))
+	case other.Enabled:
+		rename = append(rename, typed("sudo systemctl enable "+newName))
+	case other.PID != 0:
+		rename = append(rename, typed("sudo systemctl start "+newName))
+	}
+	p.gap()
+	p.say("To upgrade the one in %s:", cmp.Or(folderOfProgram(in), in.DataDir))
+	p.steps(rename, upgradeFrom(in.DataDir))
+	return p.done()
+}
+
+// folderOfProgram is folderOf, or "" for a HOPS of which only the data is known.
+func folderOfProgram(in *hopsfind.Install) string {
+	if in.Program == "" {
+		return ""
+	}
+	return folderOf(in)
 }
 
 func (d *decider) insideStandard(in *hopsfind.Install) string {

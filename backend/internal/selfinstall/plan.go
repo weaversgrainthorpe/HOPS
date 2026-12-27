@@ -258,6 +258,9 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 		if !inPlace && other != in && d.inPlace(other) && (active(other) || other.Program == d.Layout.Program()) {
 			return no(d.placeTaken(in, other))
 		}
+		if other != in && other.Kind == hopsfind.SystemService && other.Service == serviceFile { // the new one gets that name
+			return no(d.nameTaken(in, other))
+		}
 	}
 	data := d.Layout.Data()
 	if in.DataDir != data && inside(data, in.DataDir) {

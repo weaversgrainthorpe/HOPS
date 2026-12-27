@@ -233,7 +233,11 @@ func decisions() []decision {
 			says: []string{"1. HOPS 3.1.0 in /home/sam/HOPS/backend", "2. HOPS in /srv/hops", "last changed on 27 December 2026 at 14:05",
 				"Type its number, or q to stop."}},
 		{name: "choose-no-such-number", facts: facts(sams(), second()), o: Options{Pick: 5}, want: Choose, asks: true, says: []string{"no number 5"}},
-		{name: "choose-picked", facts: facts(sams(), second()), o: Options{Pick: 2}, want: Move, asks: true,
+		{name: "choose-picked-name-taken", facts: facts(sams(), second()), o: Options{Pick: 2}, want: Refuse, says: []string{
+			"another HOPS already uses that name: HOPS 3.1.0 in /home/sam/HOPS/backend", "Nothing was changed", line + " -s -- --from /home/sam/HOPS/data",
+			"sudo mv /etc/systemd/system/hops.service /etc/systemd/system/hops-other.service", "sudo systemctl enable --now hops-other.service",
+			line + " -s -- --from /srv/hops/data"}, saysNo: []string{"hops.service.d"}},
+		{name: "choose-picked", facts: facts(with(sams(), func(in *hopsfind.Install) { in.Service = "home.service" }), second()), o: Options{Pick: 2}, want: Move, asks: true,
 			says: []string{"Found HOPS in /srv/hops", "left alone: HOPS 3.1.0 in /home/sam/HOPS/backend", "The new service is called hops"}},
 		{name: "data-without-program", facts: change(facts(), dataOnly), want: UseDataInPlace, asks: true,
 			says: []string{"Found your HOPS data in /var/lib/hops, last changed on 27 December 2026, but no HOPS program", "/var/lib/hops.previous"}},
@@ -264,7 +268,7 @@ func decisions() []decision {
 		}), want: Refuse, says: []string{"Nothing was changed"}, saysNo: []string{"No HOPS was found"}},
 		{name: "program-not-there", facts: change(facts(), func(f *Facts) {
 			f.Found.Looked = []string{"service hops.service: its program isn't there (/mnt/disk/hops/hops)"}
-		}), want: FreshInstall, asks: true, says: []string{"/mnt/disk/hops/hops", "connect the disk", "Go ahead anyway?"}},
+		}), want: FreshInstall, asks: true, says: []string{"/mnt/disk/hops/hops", "connect the disk", "is replaced", "Go ahead anyway?"}},
 		{name: "program-not-there-no-terminal", facts: change(facts(), noTerminal, func(f *Facts) {
 			f.Found.Looked = []string{"service hops.service: its program isn't there (/mnt/disk/hops/hops)"}
 		}), o: Options{Yes: true}, want: Refuse, says: []string{"/mnt/disk/hops/hops"}, saysNo: []string{"answer n"}},
@@ -549,6 +553,34 @@ func TestDecide_StandardPlace(t *testing.T) {
 	f.Layout.Root = "/tmp/x"
 	if p := Decide(f, Options{}); p.Action != UpgradeInPlace {
 		t.Errorf("under a root: %q", p.Action)
+	}
+}
+
+// The service of a HOPS that is left alone is never written over: the new one is called hops.
+func TestDecide_ServiceNameTaken(t *testing.T) {
+	inLondon(t)
+	off := with(stopped(sams()), func(in *hopsfind.Install) { in.Enabled = false })
+	inOpt := with(installed(), func(in *hopsfind.Install) { in.Service = "home.service" })
+	dropIn := func(f *Facts) {
+		f.Units["hops.service"] = strings.Replace(unitMoved, "/etc/", "/usr/lib/", 1) + "\n# /etc/systemd/system/hops.service.d/a.conf\n[Service]\nNice=5\n"
+	}
+	for _, c := range []struct {
+		what         string
+		f            Facts
+		o            Options
+		says, saysNo string
+	}{
+		{"off", facts(off, second()), Options{Pick: 2}, "sudo systemctl daemon-reload", "enable --now"},
+		{"the one to upgrade is in the standard place", facts(sams(), inOpt), Options{}, "hops-other.service", ""},
+		{"changed with systemctl edit", change(facts(sams(), second()), dropIn), Options{Pick: 2},
+			"sudo mv /usr/lib/systemd/system/hops.service /etc/systemd/system/hops-other.service", ""},
+		{"the changes too", change(facts(sams(), second()), dropIn), Options{Pick: 2},
+			"sudo mv /etc/systemd/system/hops.service.d /etc/systemd/system/hops-other.service.d", ""},
+	} {
+		p := Decide(c.f, c.o)
+		if p.Action != Refuse || !strings.Contains(p.Refusal, c.says) || c.saysNo != "" && strings.Contains(p.Refusal, c.saysNo) {
+			t.Errorf("%s: %q\n%s", c.what, p.Action, shown(p))
+		}
 	}
 }
 
