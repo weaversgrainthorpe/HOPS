@@ -654,8 +654,8 @@ func TestUpgradeRecordsTheFirstCleanUpsWait(t *testing.T) {
 	if err != nil || derr != nil || !done || until != at+FirstCleanupWait || FirstCleanupWait != 24*3600*1000 {
 		t.Fatalf("until %d, done %v at %d: %v %v", until, done, at, err, derr)
 	}
-	if !listed(t, in.db, "Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
-		"setting, where 3.1 had several. Nothing to do.") {
+	if !listed(t, in.db, "Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2.0 sets this with one "+
+		"setting, where 3.1.0 had several. Nothing to do.") {
 		t.Fatalf("the move isn't a line of the list: %q", listing(t, in.db))
 	}
 	none := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `DELETE FROM app_settings WHERE key LIKE 'backup.%'`)

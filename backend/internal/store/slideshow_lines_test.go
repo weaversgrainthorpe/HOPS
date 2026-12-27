@@ -39,7 +39,7 @@ func TestASlideshowsRepeatedPicturesAreOneLineSayingHowMany(t *testing.T) {
 			`Database › Removed pictures. ` + chooseOthers, // review r30, R30-2
 		slideshowWhere + `used 2 pictures from websites. HOPS now keeps its own copies of those pictures, so the ` +
 			`slideshow looks the same and keeps them even when the websites are down. Nothing to do`,
-		slideshowWhere + `had 2 built-in backgrounds that HOPS 3.2 doesn't have, so they were removed and the slideshow ` +
+		slideshowWhere + `had 2 built-in backgrounds that HOPS 3.2.0 doesn't have, so they were removed and the slideshow ` +
 			`goes on without them. ` + chooseOthers,
 		// Review 3.6c list r3, P3: what the admin sees (the old slideshow skipped a blank picture); r4, R4-10: one "it"
 		// for one thing.

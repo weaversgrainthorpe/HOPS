@@ -30,7 +30,7 @@ type AddedDashboard struct {
 func SampleAddedWords(added []AddedDashboard, when string) string {
 	var each, usual, now []string
 	for _, a := range added {
-		what := "a tour of what HOPS 3.2 can do"
+		what := "a tour of what HOPS 3.2.0 can do"
 		if a.AdminOnly {
 			what = "which only you see when signed in"
 		}

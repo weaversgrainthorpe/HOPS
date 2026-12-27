@@ -136,5 +136,5 @@ func olderName(release string) string {
 	if strings.HasPrefix(release, "v2.") {
 		return "HOPS 2"
 	}
-	return "HOPS 3.0 or 3.1"
+	return "HOPS 3.0.0, 3.0.1 or 3.1.0"
 }

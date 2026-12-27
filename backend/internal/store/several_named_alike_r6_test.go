@@ -94,7 +94,7 @@ func TestAMergedLineSpeaksOfEachThingInItsBody(t *testing.T) {
 			`Dashboard "Home", each of the 2 tabs named "Apps": each tab's background was bigger than HOPS takes, so ` +
 				`it was removed and each tab now shows what's behind it. To choose others: `},
 		{Change{Kind: ChangeBuiltInMissing, Place: dashPlace, Field: "value", Old: "/presets/old-sky.jpg", ShowsNow: reasonBehind},
-			`Each of the 2 dashboards named "Home" had a built-in background that HOPS 3.2 doesn't have, so it was removed and ` +
+			`Each of the 2 dashboards named "Home" had a built-in background that HOPS 3.2.0 doesn't have, so it was removed and ` +
 				`each dashboard now shows what's behind it. To choose others: `},
 		{Change{Kind: ChangePictureMissing, Place: dashPlace, Field: "images", ShowsNow: reasonSlideGone},
 			`Each of the 2 dashboards named "Home": each dashboard's slideshow used a background that HOPS couldn't find`},
@@ -122,7 +122,7 @@ func TestAMergedLineSpeaksOfEachThingInItsBody(t *testing.T) {
 			`Dashboard "Home", tab "Apps": the tab's background was one HOPS couldn't find among its files, so it was ` +
 				`removed and the tab now shows what's behind it. To choose another: `},
 		{Change{Kind: ChangeBuiltInMissing, Place: dashPlace, Field: "value", Old: "/presets/old-sky.jpg", ShowsNow: reasonBehind},
-			`Dashboard "Home": the dashboard had a built-in background that HOPS 3.2 doesn't have, so it was removed and the ` +
+			`Dashboard "Home": the dashboard had a built-in background that HOPS 3.2.0 doesn't have, so it was removed and the ` +
 				`dashboard now shows what's behind it. To choose another: `},
 	} {
 		if w := sentenceOf(WordsFor(c.c)); !strings.HasPrefix(w, c.want) || strings.Contains(w, "and it now shows") {

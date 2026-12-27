@@ -263,7 +263,7 @@ describe('NoticesBanner: a notice with a list', () => {
     config.set({
       ...cfg(),
       notices: [{
-        id: 'stored-7', text: 'HOPS 3.2 changed how it stores your data. Here is everything that changed, and anything it couldn\'t keep.',
+        id: 'stored-7', text: 'HOPS 3.2.0 changed how it stores your data. Here is everything that changed, and anything it couldn\'t keep.',
         // An answer that still carries technical words (an older HOPS sent them): the page never shows them.
         ...({ detail: 'notice detail words' } as object),
         lines: [{ text: 'Largest background was at its old default (50 MB), so it now follows HOPS\'s default, 25 MB.' },

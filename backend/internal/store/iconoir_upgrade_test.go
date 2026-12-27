@@ -43,7 +43,7 @@ func TestUpgradeFrom31KeepsIconoirIcons(t *testing.T) {
 			t.Errorf("a line claims when a set stopped being included: %q", l)
 		}
 	}
-	if !listed(t, in.db, `the tile "A" in the folder "Full" used an icon that HOPS 3.1 fetched from the internet, which HOPS never does now, so it shows its plain icon. To choose another:`) {
+	if !listed(t, in.db, `the tile "A" in the folder "Full" used an icon that HOPS 3.1.0 fetched from the internet, which HOPS never does now, so it shows its plain icon. To choose another:`) {
 		t.Fatalf("the unknown set's line: %q", listing(t, in.db))
 	}
 	checkUpgraded(t, in)

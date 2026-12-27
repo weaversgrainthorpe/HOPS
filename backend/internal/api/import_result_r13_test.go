@@ -116,7 +116,7 @@ func TestImportLeadSaysTheWholeFilePictureLinesByThemselves(t *testing.T) {
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (the file's pictures unreadable): %s", msg)
 	// No Tidy-up part: the file's order and status check keys are 3.x's own (Task 5.B1b, W1), not HOPS 2's leftovers.
-	want := `From a HOPS 3.0 or 3.1 export: added 1 dashboard, "First". HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under Check these.`
+	want := `From a HOPS 3.0.0, 3.0.1 or 3.1.0 export: added 1 dashboard, "First". HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under Check these.`
 	if msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}

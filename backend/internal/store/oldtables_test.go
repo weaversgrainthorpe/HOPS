@@ -262,7 +262,7 @@ UPDATE app_settings SET value = '7' WHERE key = 'status.check_interval_minutes'`
 			icon := rowSetting(t, db, "upload_max_icon_bytes")
 			if r.form == OldHOPS2 {
 				c := changeFor(t, out, ChangeSettingDefault, "upload.max_bytes_icon")
-				if icon != nil || !strings.Contains(c.Words(), `Settings: "Largest icon" was at the old default, 8 MB, so it now has HOPS 3.2's default, 2 MB. To change it:`) {
+				if icon != nil || !strings.Contains(c.Words(), `Settings: "Largest icon" was at the old default, 8 MB, so it now has HOPS 3.2.0's default, 2 MB. To change it:`) {
 					t.Fatalf("%v %q", icon, c.Words())
 				}
 				changeFor(t, out, ChangeSettingDefault, "upload.max_bytes_background") // 50 MB → 25 MB
@@ -353,7 +353,7 @@ INSERT INTO app_settings (key, value) VALUES ('layout.default_mode', 'grid')`)
 	if v := rowSetting(t, db, "upload_max_icon_bytes"); v != int64(10<<20) {
 		t.Fatalf("icon limit %v", v)
 	}
-	if c := changeFor(t, out, ChangeSettingClamped, "upload.max_bytes_icon"); !strings.Contains(c.Words(), `Settings: "Largest icon" was 50 MB, outside what HOPS 3.2 allows, so it is now 10 MB, and icon files bigger than that are refused when you upload one. To change it:`) {
+	if c := changeFor(t, out, ChangeSettingClamped, "upload.max_bytes_icon"); !strings.Contains(c.Words(), `Settings: "Largest icon" was 50 MB, outside what HOPS 3.2.0 allows, so it is now 10 MB, and icon files bigger than that are refused when you upload one. To change it:`) {
 		t.Fatal(c.Words())
 	}
 	if v := rowSetting(t, db, "status_timeout_seconds"); v != nil {
@@ -365,7 +365,7 @@ INSERT INTO app_settings (key, value) VALUES ('layout.default_mode', 'grid')`)
 	if v := rowSetting(t, db, "log_level"); v != "warn" {
 		t.Fatalf("log level %v", v)
 	}
-	if c := changeFor(t, out, ChangeSettingDropped, "layout.default_mode"); !strings.Contains(c.Words(), "Settings: your old data held a setting HOPS 3.2 doesn't know, so it wasn't kept") {
+	if c := changeFor(t, out, ChangeSettingDropped, "layout.default_mode"); !strings.Contains(c.Words(), "Settings: your old data held a setting HOPS 3.2.0 doesn't know, so it wasn't kept") {
 		t.Fatal(c.Words())
 	}
 }
@@ -428,11 +428,11 @@ func TestTheMoveToOneBackupNumberIsALineAndWaitsTheFirstCleanUp(t *testing.T) {
 		set, want string
 	}{
 		{"v3.1.0", OldHOPS3, `UPDATE app_settings SET value = '25' WHERE key = 'backup.keep_count'`,
-			"Backups: HOPS keeps your newest 25 backups, plus every one you pin, as before. HOPS 3.2 sets this with one " +
-				"setting, where 3.1 had several. Nothing to do. To change it: " + backupNumberHow},
+			"Backups: HOPS keeps your newest 25 backups, plus every one you pin, as before. HOPS 3.2.0 sets this with one " +
+				"setting, where 3.1.0 had several. Nothing to do. To change it: " + backupNumberHow},
 		{"v3.0.1", OldHOPS3, ``,
-			"Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one " +
-				"setting, where 3.0 had several. Nothing to do. To change it: " + backupNumberHow},
+			"Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2.0 sets this with one " +
+				"setting, where 3.0.0 or 3.0.1 had several. Nothing to do. To change it: " + backupNumberHow},
 	} {
 		db := oldDB(t, tc.release, adminRow, tc.set)
 		out := mustUpgradeOld(t, db, tc.form)
@@ -593,7 +593,7 @@ FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.buil
 		t.Fatalf("%d kept: %+v", n, out.Changes)
 	}
 	// An app icon this HOPS no longer ships goes; only the one the admin had coloured is said.
-	if c := changesOf(out, ChangeEntryDropped); len(c) != 1 || !strings.Contains(c[0].Words(), `Icons: your changed copy of the built-in icon "Gone Red" is of one HOPS 3.2 no longer has, so it wasn't kept`) {
+	if c := changesOf(out, ChangeEntryDropped); len(c) != 1 || !strings.Contains(c[0].Words(), `Icons: your changed copy of the built-in icon "Gone Red" is of one HOPS 3.2.0 no longer has, so it wasn't kept`) {
 		t.Fatalf("%+v", c)
 	}
 	if c := changesOf(out, ChangeEntryMerged); len(c) != 1 || !strings.Contains(c[0].Words(), `Icons: your icon "Home again" was a second copy of the built-in icon "Red home", so HOPS keeps one`) {
@@ -694,7 +694,7 @@ func TestOldStatusStartsFresh(t *testing.T) {
 		t.Fatalf("tracking since %d", out.StatusTrackingSince)
 	}
 	c := changesOf(out, ChangeStatusFresh)
-	if len(c) != 1 || !strings.HasPrefix(c[0].Words(), "Status checks: HOPS 3.2 starts its status checks afresh") ||
+	if len(c) != 1 || !strings.HasPrefix(c[0].Words(), "Status checks: HOPS 3.2.0 starts its status checks afresh") ||
 		!strings.Contains(c[0].Words(), "Settings › Dashboards › Dead links counts failures from the upgrade. Nothing to do") {
 		t.Fatalf("%+v", c)
 	}

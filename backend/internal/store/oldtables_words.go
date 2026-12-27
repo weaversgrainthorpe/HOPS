@@ -239,12 +239,12 @@ const backupNumberHow = "Settings › Global settings › Backups › Number of 
 // the release the data came from.
 func backupNumberWords(c Change) string {
 	keeps := "Backups: HOPS keeps your newest " + counted.Text(numberOf(c.New)) + " backups, plus every one you pin"
-	several := "HOPS 3.2 sets this with one setting, where " + c.Release + " had several. "
+	several := "HOPS 3.2.0 sets this with one setting, where " + releaseNumbers(c.Release) + " had several. "
 	change := "To change it: " + backupNumberHow
 	if c.Count > 0 {
 		// Review L12: when the deleting starts (the first clean-up waits a day: once_done first-cleanup-wait).
 		return keeps + ". Before, it also kept every backup newer than " +
-			hopstime.DurationWords(time.Duration(c.Count)*24*time.Hour) + "; HOPS 3.2 doesn't keep backups by age, so a " +
+			hopstime.DurationWords(time.Duration(c.Count)*24*time.Hour) + "; HOPS 3.2.0 doesn't keep backups by age, so a " +
 			"day after the upgrade it starts deleting the older ones that aren't pinned. " + several +
 			"To keep a backup: Settings › Backups, click its pin. " + change
 	}
@@ -306,12 +306,12 @@ func oldWords(c Change) (string, bool) {
 	switch c.Kind {
 	case ChangeSettingDefault:
 		return "Settings: " + settingLabel(c.Field) + " was at the old default, " + settingValueWords(c.Field, c.Old) +
-			", so it now has HOPS 3.2's default, " + settingValueWords(c.Field, c.New) + ". To change it: " +
+			", so it now has HOPS 3.2.0's default, " + settingValueWords(c.Field, c.New) + ". To change it: " +
 			globalSetting(c.Field), true
 	case ChangeSettingsAtDefault:
 		return settingsLineWords(c), true
 	case ChangeSettingClamped:
-		return "Settings: " + settingLabel(c.Field) + " was " + settingValueWords(c.Field, c.Old) + ", outside what HOPS 3.2 " +
+		return "Settings: " + settingLabel(c.Field) + " was " + settingValueWords(c.Field, c.Old) + ", outside what HOPS 3.2.0 " +
 			"allows, so it is now " + settingValueWords(c.Field, c.New) + clampedEffect[c.Field] + ". To change it: " +
 			globalSetting(c.Field), true
 	case ChangeBackupNumber:
@@ -371,7 +371,7 @@ func oldWords(c Change) (string, bool) {
 		if c.Count == 1 {
 			scans = "the results of your earlier scan were"
 		}
-		return "Discovery: " + scans + " cleared, because HOPS 3.2 keeps scans differently. Your detectors, and the tiles " +
+		return "Discovery: " + scans + " cleared, because HOPS 3.2.0 keeps scans differently. Your detectors, and the tiles " +
 			"you added from scans, are unchanged. To see what's on your network again: Settings › Discovery, click New scan", true
 	case ChangeNotCarried:
 		if c.Field == "sessions" {
@@ -384,7 +384,7 @@ func oldWords(c Change) (string, bool) {
 			"again by itself. " + nothingToDo, true
 	case ChangeNoticeDropped:
 		if c.Field == uploadMoveNotice {
-			return "Settings: a notice you hadn't dismissed said that HOPS 3.0 moved your upload size limits to its new " +
+			return "Settings: a notice you hadn't dismissed said that an earlier HOPS 3 moved your upload size limits to its new " +
 				"defaults (" + trunc(textOf(c.Old)) + "), and left the limits you had changed yourself as they were. That " +
 				"is still so; only the notice itself isn't kept. " + nothingToDo, true
 		}
@@ -403,7 +403,7 @@ func oldWords(c Change) (string, bool) {
 		return listArea(c.Field) + ": your old data had no " + oldTableWords[c.Field] + ", which it normally always has, so " +
 			"HOPS's defaults apply instead. " + next, true
 	case ChangeStatusFresh:
-		return "Status checks: HOPS 3.2 starts its status checks afresh, so each tile shows its state again after its first " +
+		return "Status checks: HOPS 3.2.0 starts its status checks afresh, so each tile shows its state again after its first " +
 			"check, and Settings › Dashboards › Dead links counts failures from the upgrade. " + nothingToDo, true
 	case ChangeNoAdmin:
 		return "Signing in: your old data had no admin account HOPS could keep, " + newAdminWords, true
@@ -435,13 +435,13 @@ func entryDroppedWords(c Change, area, name string, named func() string) string 
 		return "Discovery: your detector " + name + " couldn't be read, so it wasn't kept. To make it again: Settings › " +
 			"Discovery › Detectors, click Add detector"
 	case c.Field == "icons" && c.Reason == reasonBuiltInGone:
-		return "Icons: your changed copy of the built-in icon " + name + " is of one HOPS 3.2 no longer has, so it wasn't " +
+		return "Icons: your changed copy of the built-in icon " + name + " is of one HOPS 3.2.0 no longer has, so it wasn't " +
 			"kept. " + iconUsesWords
 	case c.Field == "icons" && c.Reason == reasonIconUnknown:
-		return "Icons: your icon " + name + " was a copy of an icon HOPS 3.2 doesn't have, so it wasn't kept. " + iconUsesWords
+		return "Icons: your icon " + name + " was a copy of an icon HOPS 3.2.0 doesn't have, so it wasn't kept. " + iconUsesWords
 	case c.Field == "backgrounds" && c.Reason == reasonBuiltInGone:
 		// Review L3: an entry of the old backgrounds list that was a built-in HOPS 3.2 doesn't have.
-		return "Backgrounds: the built-in background " + name + " is one HOPS 3.2 no longer has, so it was removed from " +
+		return "Backgrounds: the built-in background " + name + " is one HOPS 3.2.0 no longer has, so it was removed from " +
 			"your backgrounds. Anything that used it has its own line in this list. " + nothingToDo
 	}
 	return area + ": " + named() + " couldn't be read, so it wasn't kept. " + nothingToDo
@@ -474,7 +474,7 @@ func entryFixedWords(c Change, area, name string, named func() string) string {
 		edit := detectorEdit(textOf(c.Old))
 		switch c.Reason {
 		case reasonIconUnknown:
-			return "Discovery: your detector " + name + " had an icon HOPS 3.2 doesn't have, so it now shows the plain icon. " +
+			return "Discovery: your detector " + name + " had an icon HOPS 3.2.0 doesn't have, so it now shows the plain icon. " +
 				"To pick another: " + edit + ", choose an icon, and click Save"
 		case reasonConfidence:
 			return "Discovery: your detector " + name + " had a confidence HOPS doesn't know, so it is now Medium. To change " +
@@ -492,7 +492,7 @@ func entryFixedWords(c Change, area, name string, named func() string) string {
 			return "Discovery: your detector " + name + " had an empty part, which was left out; it finds the same things " +
 				"as before. " + nothingToDo
 		case reasonBuiltInGone:
-			return "Discovery: your changed copy of the built-in detector " + name + " is of one HOPS 3.2 no longer has; it " +
+			return "Discovery: your changed copy of the built-in detector " + name + " is of one HOPS 3.2.0 no longer has; it " +
 				"is kept, marked out of date, and still finds what it found. " + nothingToDo
 		case reasonBaseUnknown:
 			return "Discovery: your changed copy of the built-in detector " + name + " doesn't say which version of the " +
@@ -505,10 +505,10 @@ func entryFixedWords(c Change, area, name string, named func() string) string {
 		return area + ": " + named() + " had a name longer than HOPS takes, so it was shortened. To rename it: " +
 			manageCategories(list) + ", then click Edit… on its row"
 	case reasonIconUnknown:
-		return area + ": your " + strings.TrimPrefix(named(), "the ") + " had an icon HOPS 3.2 doesn't have, so it now shows " +
+		return area + ": your " + strings.TrimPrefix(named(), "the ") + " had an icon HOPS 3.2.0 doesn't have, so it now shows " +
 			"none. To choose another: " + manageCategories(list) + ", then click Edit… on its row"
 	case reasonBuiltInNowYours:
-		return area + ": " + named() + " was a built-in one HOPS 3.2 no longer has, so it is now one of yours, with " +
+		return area + ": " + named() + " was a built-in one HOPS 3.2.0 no longer has, so it is now one of yours, with " +
 			"everything in it. " + nothingToDo
 	case reasonIconColourGone:
 		return area + ": your " + strings.TrimPrefix(named(), "the ") + " had a colour, which HOPS showed only in its icon picker, never on a tile, so the " +

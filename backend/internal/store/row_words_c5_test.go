@@ -17,7 +17,7 @@ func TestAListsEditIsOnItsRow(t *testing.T) {
 			`Icons: the icon category "Media" had a name longer than HOPS takes, so it was shortened. To rename it: ` +
 				`Settings › Icons, click Manage categories, then click Edit… on its row.`},
 		{Change{Kind: ChangeEntryFixed, Field: IconCategories, Old: "Media", Reason: reasonIconUnknown},
-			`Icons: your icon category "Media" had an icon HOPS 3.2 doesn't have, so it now shows none. To choose another: ` +
+			`Icons: your icon category "Media" had an icon HOPS 3.2.0 doesn't have, so it now shows none. To choose another: ` +
 				`Settings › Icons, click Manage categories, then click Edit… on its row.`},
 		{Change{Kind: ChangeEntryFixed, Field: "icons", Old: "router", Reason: reasonCategoryToUploads},
 			`Icons: your icon "router" was in a category that isn't there any more, so it is now in Uploads. To move it: ` +

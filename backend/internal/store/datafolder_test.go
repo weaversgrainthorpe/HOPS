@@ -613,7 +613,7 @@ FROM notices ORDER BY kind`,
 		}
 	}
 	got := run.of(ChangeOldNoticeEnded)
-	if len(got) != 2 || !strings.Contains(got[0].Words(), "HOPS 3.2 has no such limit, so that notice no longer applies. Nothing to do") ||
+	if len(got) != 2 || !strings.Contains(got[0].Words(), "HOPS 3.2.0 has no such limit, so that notice no longer applies. Nothing to do") ||
 		!strings.Contains(got[1].Words(), "that list is now part of HOPS's database, so the notice no longer applies") {
 		t.Fatalf("%+v", got)
 	}

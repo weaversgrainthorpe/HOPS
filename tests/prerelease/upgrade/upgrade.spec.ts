@@ -335,7 +335,7 @@ const compared = (d: { id: string }) => !ADDED_SAMPLE.test(d.id) && !skipIds.has
  * The upgrade report's line that says HOPS added the 3.2 Sample and Admin tools (store sampleAddedLine, worded by
  * sampleplace.SampleAddedWords), as the page shows it under Settings › Global settings, "Show the report".
  */
-const SAMPLE_ADDED_LINE = 'Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2", ' +
+const SAMPLE_ADDED_LINE = 'Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2.0 can do, and "Admin tools 3.2", ' +
 	'which only you see when signed in. To change or delete them: Settings › Dashboards. Nothing else to do';
 /** Any words of the candidate's that say HOPS added the Sample (a report's line, or a notice of its own). */
 const SAMPLE_ADDED_WORDS = /HOPS added .*"Sample 3\.2"/;
@@ -1661,7 +1661,7 @@ const b15Key = (dash: string, tab: string, folder: string, parent: string) => JS
  */
 function textColourShownLines(lines: string[]): Map<string, string> {
 	const out = new Map<string, string>();
-	const re = /^Dashboard "(.*)", tab "(.*)": the folder "(.*?)"(?: in the folder "(.*)")? had a text colour saved that .+ never showed\. HOPS 3\.2 shows it/;
+	const re = /^Dashboard "(.*)", tab "(.*)": the folder "(.*?)"(?: in the folder "(.*)")? had a text colour saved that .+ never showed\. HOPS 3\.2\.0 shows it/;
 	for (const l of lines) {
 		if (!/had a text colour saved that .+ never showed/.test(l)) continue;
 		const m = re.exec(l);
@@ -2777,7 +2777,7 @@ test('3.1.0 icon files without a library entry are added to Uploads on the upgra
 });
 
 /** The upgrade report's line for the lowered limit (store ChangeSettingClamped's words). */
-const CLAMP_LINE = 'Settings: "Largest import file" was 1024 MB, outside what HOPS 3.2 allows, so it is now 200 MB, and files bigger ' +
+const CLAMP_LINE = 'Settings: "Largest import file" was 1024 MB, outside what HOPS 3.2.0 allows, so it is now 200 MB, and files bigger ' +
 	'than that are refused when you import dashboards or check a file on Settings › Discovery › Sites. To change it: on ' +
 	'Settings › Global settings, find "Largest import file", change it, and click Save.';
 
@@ -2841,10 +2841,10 @@ const none = (start: string, cause: string): WantLine => ({ group: 'nothing-to-d
 function escapeRe(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 /** The lines every upgrade of a 3.x release's own fresh install (its Sample, its 2 backups) says, `closed` being how many folders inside folders it closes. */
 function lines3(release: '3.0.1' | '3.1.0', closed: number): WantLine[] {
-	const was = release.slice(0, 3);
+	const was = release === '3.1.0' ? '3.1.0' : '3.0.0 or 3.0.1'; // as the report names it: 3.0.0 and 3.0.1 can not be told apart
 	return [
-		none('Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2"', 'every upgrade adds the 3.2 Sample'),
-		none(`Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one setting, where ${was} had several.`, "the release's own backup settings, at their defaults"),
+		none('Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2.0 can do, and "Admin tools 3.2"', 'every upgrade adds the 3.2 Sample'),
+		none(`Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2.0 sets this with one setting, where ${was} had several.`, "the release's own backup settings, at their defaults"),
 		none('Settings: No other changes. Nothing to do.', "the release's own settings, at defaults 3.2 keeps"),
 		none('Signing in: The upgrade signed everyone out once', "the seed's sign-in"),
 		none(`Dashboards: ${closed} folders inside other folders were closed`, "the open folders inside folders (the Sample's, and the fixture's)"),
@@ -2855,9 +2855,9 @@ function lines3(release: '3.0.1' | '3.1.0', closed: number): WantLine[] {
 }
 /** The lines every upgrade of 2.2.1's own fresh install (its one backup, its upload limits at their defaults) says. */
 const lines2: WantLine[] = [
-	none('Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2"', 'every upgrade adds the 3.2 Sample'),
-	look('Settings: "Largest background" was at the old default, 50 MB, so it now has HOPS 3.2\'s default, 25 MB.', "2.2.1's own default"),
-	look('Settings: "Largest icon" was at the old default, 8 MB, so it now has HOPS 3.2\'s default, 2 MB.', "2.2.1's own default"),
+	none('Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2.0 can do, and "Admin tools 3.2"', 'every upgrade adds the 3.2 Sample'),
+	look('Settings: "Largest background" was at the old default, 50 MB, so it now has HOPS 3.2.0\'s default, 25 MB.', "2.2.1's own default"),
+	look('Settings: "Largest icon" was at the old default, 8 MB, so it now has HOPS 3.2.0\'s default, 2 MB.', "2.2.1's own default"),
 	none('Settings: No other changes. Nothing to do.', "2.2.1's other settings, at defaults 3.2 keeps"),
 	none('Signing in: The upgrade signed everyone out once', "the seed's sign-in"),
 	none('Backups: HOPS has no record of which pictures your backup from {backup made} uses', "2.2.1's own backup at its start (2.2.1 kept no such record)"),
@@ -2886,7 +2886,7 @@ const INPLACE_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {
 		none('Dashboard "V2 home", tab "Widths": the note "Note" in the folder "Third B" had its way of opening saved, though it never showed', "the note's opening (a v2 entry's)")],
 	...Object.fromEntries((['3.0.1', '3.1.0'] as const).map((r) => [r, [...lines3(r, 6),
 		look('Dashboard "Upgrade grid", tab "Offsets": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
-		look('Dashboard "Upgrade grid", tab "Nested minimum": the folder "Tight" was too small for HOPS 3.2, so it is now bigger, and the tiles "Beside" and "Below" moved down to make room.', 'the folder at 3.1\'s minimum holding a folder (B3)')]]))
+		look('Dashboard "Upgrade grid", tab "Nested minimum": the folder "Tight" was too small for HOPS 3.2.0, so it is now bigger, and the tiles "Beside" and "Below" moved down to make room.', 'the folder at 3.1\'s minimum holding a folder (B3)')]]))
 } as Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]>;
 for (const src of SOURCES) {
 	test(`${src.name} data with one of each group of the upgrade's list: listed exactly, stored as a fresh install, the same by import`, async () => {

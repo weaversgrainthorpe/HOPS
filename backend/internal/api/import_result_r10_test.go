@@ -25,8 +25,8 @@ func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
 		name, kind, lead string
 		file             []byte
 	}{
-		{"HOPS 3.2", "A HOPS 3.2 export", "From a HOPS 3.2 export: ", own},
-		{"HOPS 3", "A HOPS 3.0 or 3.1 export", "From a HOPS 3.0 or 3.1 export: ", v3},
+		{"HOPS 3.2.0", "A HOPS 3.2.0 export", "From a HOPS 3.2.0 export: ", own},
+		{"HOPS 3", "A HOPS 3.0.0, 3.0.1 or 3.1.0 export", "From a HOPS 3.0.0, 3.0.1 or 3.1.0 export: ", v3},
 		{"HOPS 2", "A HOPS 2 export", "From a HOPS 2 export: ", v2},
 	} {
 		code, prev := c.importFileWith(tc.file, map[string]string{"preview": "true"})
@@ -39,7 +39,7 @@ func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
 		if _, has := prev["format"]; has {
 			t.Errorf("%s: the preview sends a second name for the kind of file: %v", tc.name, prev["format"])
 		}
-		if from := importFrom(importKindOf(map[string]string{"HOPS 3.2": "hops", "HOPS 3": "hops-v3", "HOPS 2": "hops"}[tc.name], tc.file)); from != tc.lead {
+		if from := importFrom(importKindOf(map[string]string{"HOPS 3.2.0": "hops", "HOPS 3": "hops-v3", "HOPS 2": "hops"}[tc.name], tc.file)); from != tc.lead {
 			t.Errorf("%s: importFrom = %q", tc.name, from)
 		}
 		// With choices (the dialog's way) and without (its preview couldn't be made).
@@ -59,7 +59,7 @@ func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
 		}
 		msg := res["message"].(string)
 		t.Logf("IMPORT result (%s, with the dialog's choices): %s", tc.name, msg)
-		did := map[string]string{"HOPS 3.2": "kept both, the new one is \"", "HOPS 3": "kept both, the new one is \"", "HOPS 2": "added 1 dashboard, \"Solo\""}[tc.name]
+		did := map[string]string{"HOPS 3.2.0": "kept both, the new one is \"", "HOPS 3": "kept both, the new one is \"", "HOPS 2": "added 1 dashboard, \"Solo\""}[tc.name]
 		if !strings.HasPrefix(msg, tc.lead+did) || strings.Contains(msg, "format") {
 			t.Errorf("%s: %q", tc.name, msg)
 		}

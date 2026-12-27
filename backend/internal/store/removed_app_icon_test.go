@@ -20,7 +20,7 @@ func TestATileWithTheRemovedChromeDevtoolsIconIsMadePlainAndSaid(t *testing.T) {
 			c = ch
 		}
 	}
-	const want = `Dashboard "Home", tab "Main": the tile "C" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and ` +
+	const want = `Dashboard "Home", tab "Main": the tile "C" has an icon HOPS 3.2.0 doesn't have, so it couldn't be shown and ` +
 		`HOPS now shows its plain icon. To choose another: open the dashboard, click the pencil in the top bar, then the ` +
 		`tile's pencil, and pick an icon`
 	if c.Words() != want {

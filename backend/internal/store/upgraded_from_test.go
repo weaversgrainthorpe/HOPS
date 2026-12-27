@@ -33,9 +33,9 @@ WHERE i.kind = '`+ItemUpgradedFrom+`'`, upgradeNoticeKind+" 3.1")
 		ChangeInnerClosed+`') AND (old_value IS NOT NULL OR new_value IS NOT NULL)`, "0")
 	// Each line still names it.
 	for _, part := range []string{
-		`the folder "Media" had a text colour saved that HOPS 3.1 never showed.`,
-		"(HOPS 3.1 showed it as its folder tile anyway)",
-		"where 3.1 had several",
+		`the folder "Media" had a text colour saved that HOPS 3.1.0 never showed.`,
+		"(HOPS 3.1.0 showed it as its folder tile anyway)",
+		"where 3.1.0 had several",
 	} {
 		if !listed(t, in.db, part) {
 			t.Errorf("no line says %q:\n%s", part, strings.Join(listing(t, in.db), "\n"))
@@ -65,7 +65,7 @@ WHERE i.kind = '`+ItemUpgradedFrom+`'`, RestoreReportKind+" 3.1")
 		t.Fatal(err)
 	}
 	all := strings.Join(restoreReportLines(t, ns), "\n")
-	if !strings.Contains(all, "where 3.1 had several") {
+	if !strings.Contains(all, "where 3.1.0 had several") {
 		t.Errorf("the restore's backups line doesn't name 3.1:\n%s", all)
 	}
 	if strings.Contains(all, ItemUpgradedFrom) {

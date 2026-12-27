@@ -30,9 +30,9 @@ func TestAnUpgradeSaysWhatAPlaceThatLostItsIconShows(t *testing.T) {
 		UNION ALL SELECT 'tab ' || name || ' ' || coalesce(icon_choice, '(nothing chosen)') FROM tabs WHERE name = 'Main' ORDER BY 1`,
 		"A (nothing chosen)", "Full (nothing chosen)", "tab Main (nothing chosen)")
 	for _, want := range []string{
-		`the tab used an icon that HOPS 3.1 fetched from the internet, which HOPS never does now, so the tab now has no icon. To choose another:`,
-		`the folder "Full" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and the folder now has no icon. To choose another:`,
-		`the tile "A" in the folder "Full" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another:`,
+		`the tab used an icon that HOPS 3.1.0 fetched from the internet, which HOPS never does now, so the tab now has no icon. To choose another:`,
+		`the folder "Full" has an icon HOPS 3.2.0 doesn't have, so it couldn't be shown and the folder now has no icon. To choose another:`,
+		`the tile "A" in the folder "Full" has an icon HOPS 3.2.0 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another:`,
 	} {
 		if !listed(t, in.db, want) {
 			t.Errorf("not listed: %s\nthe list: %q", want, listing(t, in.db))

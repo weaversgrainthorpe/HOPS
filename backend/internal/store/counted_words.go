@@ -190,7 +190,7 @@ func countedWords(c Change, n int) (string, bool) {
 			", " + saved + ". " + nothingToDo, true
 	case ChangeSettingDropped:
 		if c.Reason == reasonUnknownSetting {
-			return "Settings: your old data held " + s.of("a", "setting", "settings") + " HOPS 3.2 doesn't know, so " +
+			return "Settings: your old data held " + s.of("a", "setting", "settings") + " HOPS 3.2.0 doesn't know, so " +
 				s.pick("it wasn't", "they weren't") + " kept. Nothing you see has changed. " + nothingToDo, true
 		}
 	case ChangeEntryDropped:
@@ -279,7 +279,7 @@ func slideshowWords(c Change, s some) (string, bool) {
 			"keeps its own "+s.pick("copy of that picture", "copies of those pictures")+", so the slideshow looks the same "+
 			"and keeps "+s.it()+" even when the "+s.pick("website is", "websites are")+" down. "+nothingToDo), true
 	case ChangeBuiltInMissing:
-		return lineAt(c.Place, show+" had "+s.of("a", "built-in background", "built-in backgrounds")+" that HOPS 3.2 "+
+		return lineAt(c.Place, show+" had "+s.of("a", "built-in background", "built-in backgrounds")+" that HOPS 3.2.0 "+
 			"doesn't have"+gone+". "+another), true
 	case ChangeUnknownValue: // a picture of the slideshow left blank (the document's check refuses any other)
 		blank := show + " had " + s.of("a", "background left blank", "backgrounds left blank")

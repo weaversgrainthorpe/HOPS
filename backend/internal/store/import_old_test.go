@@ -248,8 +248,8 @@ func TestImportOldExportListsKeptTextColours(t *testing.T) {
 	}
 	want := []string{
 		`Dashboard "Home", tab "Apps": the folder "Media" had a text colour saved that your older HOPS never showed.`,
-		`Dashboard "Home", tab "Apps": the folder "Line" had a text colour saved, which HOPS 3.0 never showed on an ` +
-			`outline folder and HOPS 3.1 did. HOPS 3.2 shows it, so its text may look different`,
+		`Dashboard "Home", tab "Apps": the folder "Line" had a text colour saved, which HOPS 3.0.0 and 3.0.1 never showed on an ` +
+			`outline folder and HOPS 3.1.0 did. HOPS 3.2.0 shows it, so its text may look different`,
 		`Dashboard "Home", tab "Apps": the folder "Inner" in the folder "Outer" had a text colour saved that`,
 	}
 	if len(lines) != 3 {

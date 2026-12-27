@@ -60,10 +60,10 @@ func addSampleAtStart(ctx context.Context, db *sql.DB, dir string, now int64) er
 	}
 	switch {
 	case err != nil:
-		slog.Error("could not add the 3.2 sample dashboards; the next start tries again", "component", "upgrade", "error", err)
+		slog.Error("could not add the 3.2.0 sample dashboards; the next start tries again", "component", "upgrade", "error", err)
 		return err
 	case len(added) > 0:
-		slog.Info("added the 3.2 sample dashboards (once)", "component", "upgrade", "dashboards", added)
+		slog.Info("added the 3.2.0 sample dashboards (once)", "component", "upgrade", "dashboards", added)
 	}
 	return nil
 }

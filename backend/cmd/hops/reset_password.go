@@ -235,7 +235,7 @@ func olderHOPS(form store.OldForm) string {
 	case store.OldHOPS2:
 		return "HOPS 2"
 	case store.OldHOPS3:
-		return "HOPS 3.0 or 3.1"
+		return "HOPS 3.0.0, 3.0.1 or 3.1.0"
 	}
 	return "the older HOPS it came from"
 }

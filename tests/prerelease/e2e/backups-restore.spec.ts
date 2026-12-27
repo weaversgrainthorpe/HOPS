@@ -222,7 +222,7 @@ test.describe('restoring a backup, and a factory reset', () => {
 		expect(fs.existsSync(path.join(dataDir, 'hops.db.restore-failed'))).toBe(false);
 	});
 
-	test('a backup HOPS 3.1 made is added from a file and restored through the dialog, converted first (Task 199)', async () => {
+	test('a backup HOPS 3.1.0 made is added from a file and restored through the dialog, converted first (Task 199)', async () => {
 		// The 3.1 backup, as the Go upgrade tests make one (store's anOldBackup): HOPS 3.1.0's own tables and what it
 		// seeds by itself, then the upgrade proof's 3.1 dashboards. Its "Nested minimum" tab holds the folder "Tight",
 		// holding a folder, smaller than 3.2 can draw it, so the conversion makes it bigger and moves "Beside" and

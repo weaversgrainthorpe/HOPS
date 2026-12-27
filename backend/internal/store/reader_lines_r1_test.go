@@ -49,7 +49,7 @@ func TestReaderLineOldFilesNameTheirPlace(t *testing.T) {
 // L3: a built-in background in the old backgrounds list that HOPS 3.2 no longer has.
 func TestReaderLineBuiltInBackgroundGone(t *testing.T) {
 	c := Change{Kind: ChangeEntryDropped, Field: "backgrounds", Old: "Sunset", Reason: reasonBuiltInGone}
-	wantLine(t, c, `Backgrounds: the built-in background "Sunset" is one HOPS 3.2 no longer has, so it was removed from `+
+	wantLine(t, c, `Backgrounds: the built-in background "Sunset" is one HOPS 3.2.0 no longer has, so it was removed from `+
 		`your backgrounds. Anything that used it has its own line in this list. Nothing to do.`)
 	if c.LookAt() {
 		t.Fatal("it asks nothing: its users have their own lines")
@@ -142,7 +142,7 @@ func TestReaderLineFolderGrownNamesWhatMoved(t *testing.T) {
 	grown := func(moved ...MovedItem) Change {
 		return Change{Kind: ChangeFolderGrown, Place: folderPlace, Field: "placement", Old: "8×6", New: "8×8", Moved: moved}
 	}
-	const lead = `Dashboard "Home", tab "Apps": the folder "Tools" was too short for HOPS 3.2, so it is now taller, and `
+	const lead = `Dashboard "Home", tab "Apps": the folder "Tools" was too short for HOPS 3.2.0, so it is now taller, and `
 	const tail = ` moved down to make room. Nothing was lost. Nothing to do, but you may want to look at the tab and tidy it.`
 	wantLine(t, grown(MovedItem{Name: "Router", Kind: KindLink}, MovedItem{Name: "Printers", Kind: KindFolder}),
 		lead+`the tile "Router" and the folder "Printers"`+tail)
@@ -205,8 +205,8 @@ func TestReaderLineBackupsByAge(t *testing.T) {
 	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: "10", Count: 30,
 		Release: "3.1"},
 		"Backups: HOPS keeps your newest 10 backups, plus every one you pin. Before, it also kept every backup newer "+
-			"than 30 days; HOPS 3.2 doesn't keep backups by age, so a day after the upgrade it starts deleting the "+
-			"older ones that aren't pinned. HOPS 3.2 sets this with one setting, where 3.1 had several. To keep a "+
+			"than 30 days; HOPS 3.2.0 doesn't keep backups by age, so a day after the upgrade it starts deleting the "+
+			"older ones that aren't pinned. HOPS 3.2.0 sets this with one setting, where 3.1.0 had several. To keep a "+
 			"backup: Settings › Backups, click its pin. To change it: "+how)
 }
 
@@ -222,19 +222,19 @@ func TestReaderLineClampedSaysLookOnlyForLooks(t *testing.T) {
 
 // L14 (controller, 2026-12-06): a line names the release the data came from; when HOPS can't tell, "your older HOPS".
 func TestReaderLineNamesTheOldRelease(t *testing.T) {
-	const closed = "Your dashboards: 2 folders inside other folders were closed, because HOPS 3.2 opens a folder inside a " +
+	const closed = "Your dashboards: 2 folders inside other folders were closed, because HOPS 3.2.0 opens a folder inside a " +
 		"folder in place when you click it ("
-	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Release: "3.0"}, closed+"HOPS 3.0 showed it as its folder tile anyway). Nothing to do.")
+	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Release: "3.0"}, closed+"HOPS 3.0.0 or 3.0.1 showed it as its folder tile anyway). Nothing to do.")
 	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2}, closed+"your older HOPS showed it as its folder tile anyway). Nothing to do.")
 	shown := func(release string) Change {
 		return Change{Kind: ChangeTextColourShown, Place: Place{Kind: KindFolder, Name: "Media", Dashboard: "Home", Tab: "Apps"},
 			Field: "textColor", Release: release}
 	}
 	const folderHad = `Dashboard "Home", tab "Apps": the folder "Media" had a text colour saved that `
-	const nowShown = " never showed. HOPS 3.2 shows it, so its text may look different. To check or change it: open the " +
+	const nowShown = " never showed. HOPS 3.2.0 shows it, so its text may look different. To check or change it: open the " +
 		"dashboard, click the pencil in the top bar, then the folder's pencil, and look at Text colour."
-	wantLine(t, shown("3.1"), folderHad+"HOPS 3.1"+nowShown)
-	wantLine(t, shown("3.0"), folderHad+"HOPS 3.0"+nowShown)
+	wantLine(t, shown("3.1"), folderHad+"HOPS 3.1.0"+nowShown)
+	wantLine(t, shown("3.0"), folderHad+"HOPS 3.0.0 or 3.0.1"+nowShown)
 	wantLine(t, shown(""), folderHad+"your older HOPS"+nowShown)
 	// Q2: HOPS 2's data is "your HOPS 2".
 	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Release: "2"}, closed+"your HOPS 2 showed it as its folder tile anyway). Nothing to do.")
@@ -347,9 +347,9 @@ func TestReaderLineIconNotKeptPointsAtItsUses(t *testing.T) {
 		want string
 	}{
 		{Change{Kind: ChangeEntryDropped, Field: "icons", Old: "server", Reason: reasonBuiltInGone},
-			`Icons: your changed copy of the built-in icon "server" is of one HOPS 3.2 no longer has, so it wasn't kept.` + uses},
+			`Icons: your changed copy of the built-in icon "server" is of one HOPS 3.2.0 no longer has, so it wasn't kept.` + uses},
 		{Change{Kind: ChangeEntryDropped, Field: "icons", Old: "router", Reason: reasonIconUnknown},
-			`Icons: your icon "router" was a copy of an icon HOPS 3.2 doesn't have, so it wasn't kept.` + uses},
+			`Icons: your icon "router" was a copy of an icon HOPS 3.2.0 doesn't have, so it wasn't kept.` + uses},
 	} {
 		wantLine(t, tc.c, tc.want)
 		if tc.c.LookAt() {
@@ -386,7 +386,7 @@ func TestTheSameBuiltInBackgroundGoneTwiceIsOneLine(t *testing.T) {
 		},
 	})
 	in.mustUpgrade()
-	const want = `Backgrounds: the built-in background "Sunset" is one HOPS 3.2 no longer has, so it was removed from ` +
+	const want = `Backgrounds: the built-in background "Sunset" is one HOPS 3.2.0 no longer has, so it was removed from ` +
 		`your backgrounds. Anything that used it has its own line in this list. Nothing to do`
 	n := 0
 	for _, l := range listing(t, in.db) {

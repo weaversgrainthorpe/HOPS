@@ -311,7 +311,7 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 			up, err = configdoc.JSONForm(up)
 		}
 		if err != nil {
-			return nil, nil, couldntConvert("HOPS 3.0 or 3.1", err.Error())
+			return nil, nil, couldntConvert("HOPS 3.0.0, 3.0.1 or 3.1.0", err.Error())
 		}
 		return up, append(out, layoutChanges(lu)...), nil
 	}
@@ -369,10 +369,10 @@ func layoutUpgradeRefusal(doc configdoc.Obj, le *configdoc.LayoutUpgradeError) *
 	if tabs, _ := dash["tabs"].([]any); le.Tab >= 0 && le.Tab < len(tabs) {
 		tab, _ = tabs[le.Tab].(configdoc.Obj)
 	}
-	why := "it isn't laid out the way HOPS 3.0 and 3.1 wrote their dashboards"
+	why := "it isn't laid out the way HOPS 3.0.0, 3.0.1 and 3.1.0 wrote their dashboards"
 	if tab != nil {
 		// A grid of the wrong width too: its columns are grid units, said only in Detail (R4).
-		why = "its " + quotedText(nameOr(rawString(tab, "name"))) + " tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs"
+		why = "its " + quotedText(nameOr(rawString(tab, "name"))) + " tab isn't laid out the way HOPS 3.0.0, 3.0.1 and 3.1.0 wrote their tabs"
 	}
 	return convertRefusal("", rawDashWhere(dash)+" couldn't be brought up to date for this HOPS, because "+why, le.Error())
 }
@@ -436,7 +436,7 @@ var v2Globals = map[string][]string{"theme": {"mode", "customCss"}, "settings": 
 // fromV2: doc is HOPS 2 data the middle step brought to this form (the converter counts what HOPS 2 alone wrote: leftover).
 func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing, fromV2 bool) (*conversion, error) {
 	if v, ok := configdoc.LayoutVersionOf(doc); !configdoc.IsV3(doc) || !ok || v != configdoc.LayoutVersion {
-		return nil, convertRefusal("", "it isn't in HOPS 3.2's form, which this step converts", "want schemaVersion 3, layoutVersion 3")
+		return nil, convertRefusal("", "it isn't in HOPS 3.2.0's form, which this step converts", "want schemaVersion 3, layoutVersion 3")
 	}
 	raw, has := doc["dashboards"]
 	list, isList := raw.([]any)
@@ -444,7 +444,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing,
 		return nil, convertRefusal("", "its dashboards aren't a list HOPS can read", fmt.Sprintf("dashboards is %T", raw))
 	}
 	if err := configdoc.VerifyIDs(doc); err != nil {
-		return nil, convertRefusal("", "it isn't laid out the way HOPS 3.2 keeps it", err.Error())
+		return nil, convertRefusal("", "it isn't laid out the way HOPS 3.2.0 keeps it", err.Error())
 	}
 	c := &converter{add: add, pics: pics, done: map[string]resolved{}, placeOf: map[string]Place{},
 		pathWhy: map[string]string{}, pathOld: map[string]string{}, importing: importing, iconNames: iconNamesOf(doc), fromV2: fromV2}

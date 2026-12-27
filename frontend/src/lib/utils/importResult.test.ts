@@ -37,7 +37,7 @@ describe('importProblems', () => {
   // Controller, 2026-12-06 (review 3.6c list r5, R5-4): a folder made bigger needs nothing from the admin, so it is a
   // note shown with the success, never a problem that turns the import amber.
   it('lists every folder made bigger on import as a note, not a problem', () => {
-    const line = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    const line = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2.0, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     expect(importProblems({ success: true, message: 'ok', changes: [line] })).toEqual([]);
     expect(importNotes({ success: true, message: 'ok', changes: [line] })).toEqual([line]);
   });
@@ -57,7 +57,7 @@ describe('importProblems', () => {
   it('sorts each line into Check these, You may want to look at or Nothing to do', () => {
     const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know wasn\'t kept: "mood" (tab "Main"). Nothing you see has changed. Nothing to do.';
     const tile = 'The tile "A" on dashboard "Home" (was "custom") is now Medium.';
-    const folder = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    const folder = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2.0, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     const r = { success: true, message: 'ok', changesNothingToDo: [unknown], changes: [tile, folder] };
     expect(importProblems(r)).toEqual([]);
     expect(importNotes(r)).toEqual([tile, folder]);
@@ -122,7 +122,7 @@ describe('pictures copied in from other sites', () => {
 describe('copyInFor', () => {
 	const p = {
 		preview: true as const,
-		kind: 'A HOPS 3.2 export',
+		kind: 'A HOPS 3.2.0 export',
 		copyIn: { backgrounds: 3, icons: 5 },
 		dashboards: [
 			{ index: 0, name: 'A', path: '/a', tabs: 1, clash: null, copyBackgrounds: 1, copyIcons: 2 },
@@ -171,7 +171,7 @@ describe('ICON_MATCH_FAILED (review R27-3)', () => {
 // an icon (the import's own count).
 describe('import on the tables', () => {
   it('puts the conversion lines in their groups', () => {
-    const look = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2, so it is now wider.';
+    const look = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2.0, so it is now wider.';
     const none = 'Your dashboards: 2 folders inside other folders were closed. Nothing to do.';
     const r = { success: true, message: 'ok', changes: [look], changesNothingToDo: [none] };
     expect(importProblems(r)).toEqual([]);
@@ -196,7 +196,7 @@ describe('import on the tables', () => {
   });
 
   it('says how many tiles Auto-match icons gives an icon, only when it is ticked', () => {
-    const p = { preview: true as const, kind: 'A HOPS 3.2 export', dashboards: [
+    const p = { preview: true as const, kind: 'A HOPS 3.2.0 export', dashboards: [
       { index: 0, name: 'Home', path: '/home', tabs: 1, clash: null, iconsMatched: 2 },
       { index: 1, name: 'Work', path: '/work', tabs: 1, clash: null, iconsMatched: 1 }] };
     expect(previewReading(p, true).icons).toEqual(['Auto-match icons gives 3 tiles an icon that matches their names when you import']);
@@ -206,7 +206,7 @@ describe('import on the tables', () => {
   });
 
   it('with plain-icon tiles, says what Auto-match icons does once, in the plain-icon line (Task 5.A8c, S8)', () => {
-    const base = { preview: true as const, kind: 'A HOPS 3.2 export',
+    const base = { preview: true as const, kind: 'A HOPS 3.2.0 export',
       counts: { dashboards: 1, tabs: 1, folders: 0, tiles: 3, notes: 0, fontAwesome: 0, otherIcons: 0, generic: 1, links: 0 } };
     const dash = (m: number) => [{ index: 0, name: 'Home', path: '/home', tabs: 1, clash: null, iconsMatched: m }];
     expect(previewReading({ ...base, dashboards: dash(1) }, true).icons).toEqual(['1 tile with the plain icon; Auto-match icons gives it an icon that matches its name when you import']);

@@ -309,7 +309,7 @@ func lostOutcome(group string) string {
 	case "version-check":
 		return "HOPS has no record of it now. To check again, open About HOPS (" + plainerr.AboutIconWhere + ") and click Check now"
 	case "sample-added":
-		return "if the backup was made before HOPS 3.2, HOPS adds them again. If you don't want them, delete them on Settings › Dashboards"
+		return "if the backup was made before HOPS 3.2.0, HOPS adds them again. If you don't want them, delete them on Settings › Dashboards"
 	case "save-counts":
 		return "HOPS set the restored dashboards' save counts from its clock. If a dashboard was open for editing " +
 			"before the restore, reload that page before you save"

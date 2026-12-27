@@ -94,7 +94,7 @@ func TestImportTablesPreviewWritesNothing(t *testing.T) {
 	if _, ok := clashes[0]["revision"].(float64); !ok {
 		t.Fatalf("the clash has no revision for a Replace: %v", clashes[0])
 	}
-	if resp["kind"] != "A HOPS 3.2 export" {
+	if resp["kind"] != "A HOPS 3.2.0 export" {
 		t.Errorf("kind %v", resp["kind"])
 	}
 	// The same with preview in the address (as the page sends it).

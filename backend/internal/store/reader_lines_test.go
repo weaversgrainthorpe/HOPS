@@ -35,12 +35,12 @@ func TestReaderLineBackups(t *testing.T) {
 	const how = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save."
 	// As it kept before (3.1's defaults: the newest 10): the owner's approved words, word for word.
 	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: "10", Release: "3.1"},
-		"Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
-			"setting, where 3.1 had several. Nothing to do. To change it: "+how)
+		"Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2.0 sets this with one "+
+			"setting, where 3.1.0 had several. Nothing to do. To change it: "+how)
 	// The release the old data came from, as the code works it out.
 	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: "25", Release: "3.0"},
-		"Backups: HOPS keeps your newest 25 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
-			"setting, where 3.0 had several. Nothing to do. To change it: "+how)
+		"Backups: HOPS keeps your newest 25 backups, plus every one you pin, as before. HOPS 3.2.0 sets this with one "+
+			"setting, where 3.0.0 or 3.0.1 had several. Nothing to do. To change it: "+how)
 	// Kept by age as well: TestReaderLineBackupsByAge. The other shapes can't come from released data (review L2).
 }
 
@@ -64,7 +64,7 @@ func TestReaderLineDetectorPicture(t *testing.T) {
 // Line 4, scans cleared.
 func TestReaderLineScans(t *testing.T) {
 	wantLine(t, Change{Kind: ChangeScansCleared, Count: 4},
-		"Discovery: the results of your 4 earlier scans were cleared, because HOPS 3.2 keeps scans differently. Your "+
+		"Discovery: the results of your 4 earlier scans were cleared, because HOPS 3.2.0 keeps scans differently. Your "+
 			"detectors, and the tiles you added from scans, are unchanged. To see what's on your network again: Settings › "+
 			"Discovery, click New scan.")
 }
@@ -82,11 +82,11 @@ func TestReaderLineFolderGrown(t *testing.T) {
 	p := Place{Kind: KindFolder, Name: "Media", Dashboard: "Home", Tab: "Apps"}
 	wantLine(t, Change{Kind: ChangeFolderGrown, Place: p, Field: "placement", Old: "8×6", New: "8×8",
 		Moved: []MovedItem{{Name: "Router", Kind: KindLink}, {Name: "Printers", Kind: KindFolder}}},
-		`Dashboard "Home", tab "Apps": the folder "Media" was too short for HOPS 3.2, so it is now `+
+		`Dashboard "Home", tab "Apps": the folder "Media" was too short for HOPS 3.2.0, so it is now `+
 			`taller, and the tile "Router" and the folder "Printers" moved down to make room. Nothing was lost. Nothing to do, but you may `+
 			`want to look at the tab and tidy it.`)
 	wantLine(t, Change{Kind: ChangeFolderGrown, Place: p, Field: "placement", Old: "8×6", New: "8×8"},
-		`Dashboard "Home", tab "Apps": the folder "Media" was too short for HOPS 3.2, so it is now `+
+		`Dashboard "Home", tab "Apps": the folder "Media" was too short for HOPS 3.2.0, so it is now `+
 			`taller. Nothing was lost. Nothing to do, but you may want to look at the tab and tidy it.`)
 }
 
@@ -95,7 +95,7 @@ func TestReaderLineFolderGrown(t *testing.T) {
 func TestReaderLineTextColours(t *testing.T) {
 	wantLine(t, Change{Kind: ChangeTextColourShown, Place: Place{Kind: KindFolder, Name: "Media", Dashboard: "Home", Tab: "Apps"},
 		Field: "textColor", Release: "3.1"}, // the owner's data: 3.1 (review L14)
-		`Dashboard "Home", tab "Apps": the folder "Media" had a text colour saved that HOPS 3.1 never showed. HOPS 3.2 `+
+		`Dashboard "Home", tab "Apps": the folder "Media" had a text colour saved that HOPS 3.1.0 never showed. HOPS 3.2.0 `+
 			`shows it, so its text may look different. To check or change it: open the dashboard, click the pencil in the `+
 			`top bar, then the folder's pencil, and look at Text colour.`)
 }
@@ -117,7 +117,7 @@ func TestReaderLineBuiltInMissing(t *testing.T) {
 	const step = `To choose another: open the dashboard, click the pencil in the top bar, then the folder's pencil, and pick an icon.`
 	wantLine(t, Change{Kind: ChangeBuiltInMissing, Place: folder, Field: "icon", Old: "logos:docker", Release: "3.1",
 		ShowsNow: reasonGenericIcon},
-		`Dashboard "Home", tab "Apps": the folder "Tools" used an icon that HOPS 3.1 fetched from the internet, which `+
+		`Dashboard "Home", tab "Apps": the folder "Tools" used an icon that HOPS 3.1.0 fetched from the internet, which `+
 			`HOPS never does now, so the folder now has no icon. `+step)
 	wantLine(t, Change{Kind: ChangeBuiltInMissing, Place: folder, Field: "icon", Old: "logos:docker", ShowsNow: reasonGenericIcon},
 		`Dashboard "Home", tab "Apps": the folder "Tools" used an icon that your older HOPS fetched from the internet, `+

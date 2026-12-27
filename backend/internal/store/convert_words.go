@@ -727,7 +727,7 @@ func WordsFor(c Change) string {
 			return lineAt(c.Place, thing+" had an old colour background whose colour HOPS couldn't read, so it was removed. "+
 				"To give it a colour: "+editWords(c.Place)+", and choose Colour")
 		}
-		return lineAt(c.Place, thing+" had both a colour of its own and an old colour background. HOPS 3.2 keeps its own "+
+		return lineAt(c.Place, thing+" had both a colour of its own and an old colour background. HOPS 3.2.0 keeps its own "+
 			"colour, so the old background was removed. If it looks different, to change its colour: "+editWords(c.Place)+
 			", and choose Colour")
 	case ChangePictureMerged:
@@ -821,7 +821,7 @@ func WordsFor(c Change) string {
 			if c.Field == "images" {
 				what = "had a built-in background in its slideshow"
 			}
-			return lineAt(c.Place, pic+" "+what+" that HOPS 3.2 doesn't have, so it was removed and "+showsNow(c)+". "+chooseAnother(c))
+			return lineAt(c.Place, pic+" "+what+" that HOPS 3.2.0 doesn't have, so it was removed and "+showsNow(c)+". "+chooseAnother(c))
 		}
 		if !builtInSet(key) {
 			// A set HOPS doesn't include: every released HOPS fetched such an icon from the internet (Task R3.6c-IC,
@@ -833,7 +833,7 @@ func WordsFor(c Change) string {
 			return lineAt(c.Place, pic+" used an icon that "+olderHOPS(c)+" fetched from the "+
 				"internet, which HOPS never does now, so "+now+". "+chooseAnother(c))
 		}
-		return lineAt(c.Place, pic+" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and "+iconNow(c)+
+		return lineAt(c.Place, pic+" has an icon HOPS 3.2.0 doesn't have, so it couldn't be shown and "+iconNow(c)+
 			". "+chooseAnother(c))
 	case ChangeUnknownValue:
 		if c.Field == "openMode" && textOf(c.Old) == hops2PopUp {
@@ -933,23 +933,23 @@ func WordsFor(c Change) string {
 	case ChangeFolderGrown:
 		// Owner, 2026-12-05 (line 7, "yes"); no grid units.
 		short, bigger := grownWords(textOf(c.Old), textOf(c.New))
-		w := thing + " was too " + short + " for HOPS 3.2, so it is now " + bigger
+		w := thing + " was too " + short + " for HOPS 3.2.0, so it is now " + bigger
 		if len(c.Moved) > 0 {
 			w += ", and " + movedWords(c.Moved) + " moved down to make room"
 		}
 		return lineAt(c.Place, w+". Nothing was lost. Nothing to do, but you may want to look at the tab and tidy it")
 	case ChangeInnerClosed:
-		return fmt.Sprintf("Your dashboards: %s inside other folders %s closed, because HOPS 3.2 opens a folder inside a "+
+		return fmt.Sprintf("Your dashboards: %s inside other folders %s closed, because HOPS 3.2.0 opens a folder inside a "+
 			"folder in place when you click it (%s showed it as its folder tile anyway). %s", countOf(c.Count, "folder"),
 			wasWere(c.Count), olderHOPS(c), nothingToDo)
 	case ChangeTextColourShown:
 		if c.outline { // an imported 3.0 or 3.1 file, which doesn't say which (phase 3.9 b4); the upgrade clears the mark
-			return lineAt(c.Place, thing+" had a text colour saved, which HOPS 3.0 never showed on an outline folder and "+
-				"HOPS 3.1 did. HOPS 3.2 shows it, so its text may look different. To check or change it: "+
+			return lineAt(c.Place, thing+" had a text colour saved, which HOPS 3.0.0 and 3.0.1 never showed on an outline folder and "+
+				"HOPS 3.1.0 did. HOPS 3.2.0 shows it, so its text may look different. To check or change it: "+
 				editWords(c.Place)+", and look at Text colour")
 		}
 		// Owner, 2026-12-09 ("Folder text colour kept"): kept, so it is shown, with a note to check.
-		return lineAt(c.Place, thing+" had a text colour saved that "+olderHOPS(c)+" never showed. HOPS 3.2 shows it, so "+
+		return lineAt(c.Place, thing+" had a text colour saved that "+olderHOPS(c)+" never showed. HOPS 3.2.0 shows it, so "+
 			"its text may look different. To check or change it: "+editWords(c.Place)+", and look at Text colour")
 	}
 	// A kind with no words is a bug; it is still said, never dropped, with where to report it (the R20 report pattern;
@@ -977,7 +977,7 @@ func unknownFieldWords(c Change, n int) string {
 }
 
 // olderHOPS names the release the old data came from (Release; controller, 2026-12-06, review L14 and Q2): "HOPS
-// 3.0"; "your HOPS 2"; "your older HOPS" when HOPS couldn't tell which.
+// 3.1.0"; "your HOPS 2"; "your older HOPS" when HOPS couldn't tell which.
 func olderHOPS(c Change) string {
 	if app := otherApp(c); app != "" {
 		return app // a Homer, Dashy or Heimdall file you imported (ImportChangeLines)
@@ -988,8 +988,20 @@ func olderHOPS(c Change) string {
 	case releaseHOPS2:
 		return "your HOPS 2" // its 2.x release can't be told, but it is HOPS 2 (controller, 2026-12-06, Q2)
 	default:
-		return "HOPS " + r
+		return "HOPS " + releaseNumbers(r)
 	}
+}
+
+// releaseNumbers writes a release line (oldRelease) as the release numbers a reader knows (owner, 2026-12-27: "its
+// 3.2.0"): "3.1" is 3.1.0; "3.0" is 3.0.0 or 3.0.1, which keep their data alike and can't be told apart.
+func releaseNumbers(line string) string {
+	switch line {
+	case "3.1":
+		return "3.1.0"
+	case release30:
+		return "3.0.0 or 3.0.1"
+	}
+	return line
 }
 
 // movedWords names what a folder made bigger pushed down, each by its kind (owner, 2026-12-05, line 7: "the

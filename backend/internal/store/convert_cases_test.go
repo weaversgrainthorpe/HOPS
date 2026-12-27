@@ -137,7 +137,7 @@ func TestConvertFolderColour(t *testing.T) {
 	if b.Color != "#123456" || b.Folder.Background != nil {
 		t.Fatalf("b: colour %q background %+v, want its own colour kept and the background gone", b.Color, b.Folder.Background)
 	}
-	if c := changeOf(t, got, "b", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "had both a colour of its own and an old colour background. HOPS 3.2 keeps its own colour") {
+	if c := changeOf(t, got, "b", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "had both a colour of its own and an old colour background. HOPS 3.2.0 keeps its own colour") {
 		t.Fatalf("b: %+v %s", c, c.Words())
 	}
 	cc := itemOf(t, got, "c")
@@ -338,7 +338,7 @@ func TestConvertPictures(t *testing.T) {
 		"p": "used a picture from a website as its icon, and HOPS couldn't copy it, so it was removed and HOPS now shows its plain icon. " +
 			"Its old address is on Settings › Database › Removed pictures. To choose another:", // review r30, R30-2
 		"q": "used a picture from a website as its icon that is one of HOPS's own built-in icons, so HOPS now uses its own. The tile looks exactly as before. Nothing to do",
-		"s": "has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another:"} {
+		"s": "has an icon HOPS 3.2.0 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another:"} {
 		field := "iconUrl"
 		if id == "s" {
 			field = "icon"
@@ -646,11 +646,11 @@ func TestConvertLayoutRefusalNamesTheDashboard(t *testing.T) {
 	for _, tc := range []struct{ name, tabs, want, notWant string }{
 		// Grid units only in Detail (R4, phase 3.9 b13b item 7).
 		{"a grid not 24 columns", tabs(`{"columns": 30, "children": []}`, 0),
-			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs`, "columns"},
+			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0.0, 3.0.1 and 3.1.0 wrote their tabs`, "columns"},
 		{"a grid with no width", tabs(`{"children": []}`, 0),
-			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs`, "columns"},
+			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0.0, 3.0.1 and 3.1.0 wrote their tabs`, "columns"},
 		{"a tab with no grid", tabs(`"none"`, 0),
-			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs`, ""},
+			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0.0, 3.0.1 and 3.1.0 wrote their tabs`, ""},
 		{"over the tab limit", tabs(`{"columns": 30, "children": []}`, MaxTabs),
 			`the dashboard "Home": it has more than 200 tabs, the most one dashboard can have`, "columns"},
 	} {
@@ -684,7 +684,7 @@ func TestConvertLayoutRefusalNamesTheDashboard(t *testing.T) {
 // Wording round W2: data of an older release HOPS couldn't convert is said of the file at an import (never "the data",
 // the start-up's word), and of your data at start-up, each once, with the technical side kept for Settings › Logs.
 func TestCouldntConvertIsSaidOfTheFileAtAnImport(t *testing.T) {
-	for _, from := range []string{"HOPS 2", "HOPS 3.0 or 3.1"} {
+	for _, from := range []string{"HOPS 2", "HOPS 3.0.0, 3.0.1 or 3.1.0"} {
 		r := couldntConvert(from, "the converter's own words")
 		im := convertImportRefused(r)
 		want := "couldn't import the file, nothing was changed: HOPS couldn't convert this " + from + " file to the form " +

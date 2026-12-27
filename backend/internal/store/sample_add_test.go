@@ -46,7 +46,7 @@ func sampleLines(t *testing.T, db *sql.DB, reportKind string) ([]string, int) {
 
 // bothAdded is the report's one line for the two dashboards added under their own names (owner, 2026-12-09: "talk
 // about them in the same sentence rather than as 2 independent things"; Admin tools described truly).
-const bothAdded = `Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2", ` +
+const bothAdded = `Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2.0 can do, and "Admin tools 3.2", ` +
 	`which only you see when signed in. To change or delete them: Settings › Dashboards. Nothing else to do`
 
 func TestTheUpgradeAddsTheSampleOnce(t *testing.T) {
@@ -100,7 +100,7 @@ func TestTheSampleIsAddedBesideDashboardsWithItsNames(t *testing.T) {
 	wantRows(t, in.db, `SELECT path FROM dashboards WHERE name = 'Sample 3.2 (2)'`, "/sample-3-2-2")
 	wantRows(t, in.db, `SELECT path FROM dashboards WHERE name = 'Admin tools 3.2'`, "/admin-tools-3-2")
 	lines, own := sampleLines(t, in.db, upgradeNoticeKind)
-	if want := []string{`Dashboards: HOPS added 2 dashboards: "Sample 3.2 (2)", a tour of what HOPS 3.2 can do, and "Admin ` +
+	if want := []string{`Dashboards: HOPS added 2 dashboards: "Sample 3.2 (2)", a tour of what HOPS 3.2.0 can do, and "Admin ` +
 		`tools 3.2", which only you see when signed in. You already had a dashboard called "Sample 3.2" or at its address, ` +
 		`so the new one is "Sample 3.2 (2)". To change or delete them: Settings › Dashboards. Nothing else to do`}; own != 0 ||
 		!slices.Equal(lines, want) {
@@ -116,7 +116,7 @@ func TestTheSampleLineForms(t *testing.T) {
 		t.Errorf("one:\n got %q\nwant %q", got, want)
 	}
 	both := []NoticeItem{{Subject: "Sample 3.2 (2)", Kind: itemSampleRenamed}, {Subject: "Admin tools 3.2 (3)", Kind: itemAdminToolsRenamed}}
-	if got, want := sampleAddedLine(both), `Dashboards: HOPS added 2 dashboards: "Sample 3.2 (2)", a tour of what HOPS 3.2 can `+
+	if got, want := sampleAddedLine(both), `Dashboards: HOPS added 2 dashboards: "Sample 3.2 (2)", a tour of what HOPS 3.2.0 can `+
 		`do, and "Admin tools 3.2 (3)", which only you see when signed in. You already had dashboards called "Sample 3.2" `+
 		`and "Admin tools 3.2" or at their addresses, so the new ones are "Sample 3.2 (2)" and "Admin tools 3.2 (3)". To `+
 		`change or delete them: Settings › Dashboards. Nothing else to do`; got != want {
@@ -124,7 +124,7 @@ func TestTheSampleLineForms(t *testing.T) {
 	}
 	n := Shown(NewNotice{Kind: "sample-added", Items: []NoticeItem{{Subject: "Sample 3.2", Kind: itemSampleDashboard},
 		{Subject: "Admin tools 3.2", Kind: itemAdminTools}}})
-	if want := `HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2", which only ` +
+	if want := `HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2.0 can do, and "Admin tools 3.2", which only ` +
 		`you see when signed in. To change or delete them: Settings › Dashboards. Nothing else to do`; n.Words != want {
 		t.Errorf("notice of its own:\n got %q\nwant %q", n.Words, want)
 	}

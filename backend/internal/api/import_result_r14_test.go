@@ -180,7 +180,7 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 	}
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (a picture only a No icon tile holds): %s", msg)
-	if msg != `From a HOPS 3.0 or 3.1 export: added 1 dashboard, "First". 1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.` {
+	if msg != `From a HOPS 3.0.0, 3.0.1 or 3.1.0 export: added 1 dashboard, "First". 1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.` {
 		t.Errorf("message: %q", msg)
 	}
 	if got := tablesPreviewOf(t, file); len(got) != 0 {

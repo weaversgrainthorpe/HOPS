@@ -56,7 +56,7 @@ func TestUpgradeGrowsAFolderAndListsWhatMoved(t *testing.T) {
 		}
 	}
 	// The owner's approved line 7 (2026-12-05), no grid units; what moved is named by its kind (review 3.6c list, L9).
-	want := `Dashboard "Upgrade grid", tab "Nested minimum": the folder "Tight" was too small for HOPS 3.2, so it ` +
+	want := `Dashboard "Upgrade grid", tab "Nested minimum": the folder "Tight" was too small for HOPS 3.2.0, so it ` +
 		`is now bigger, and the tiles "Beside" and "Below" moved down to make room. Nothing was lost. Nothing to do, but ` +
 		`you may want to look at the tab and tidy it`
 	if w := ch.Words(); w != want {

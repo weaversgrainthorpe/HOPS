@@ -223,7 +223,7 @@ func folderWords(c Change) (string, bool) {
 	case ChangeOldNoticeEnded:
 		if c.Field == noticeCeiling {
 			return "Backups: an earlier notice said HOPS had deleted backups to stay under its old most-backups limit; HOPS " +
-				"3.2 has no such limit, so that notice no longer applies. " + nothingToDo, true
+				"3.2.0 has no such limit, so that notice no longer applies. " + nothingToDo, true
 		}
 		return "Backups: an earlier notice said HOPS had rebuilt its list of deleted pictures kept for your backups; that " +
 			"list is now part of HOPS's database, so the notice no longer applies. " + nothingToDo, true

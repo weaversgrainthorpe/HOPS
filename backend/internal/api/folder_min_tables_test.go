@@ -80,7 +80,7 @@ func checkEnlarged(t *testing.T, r *Router, h http.Handler, file []byte, name st
 		t.Fatalf("import: %d %v", code, res)
 	}
 	t.Logf("IMPORT result (a folder below its minimum): %s", res["message"])
-	want := `Dashboard "` + name + `", tab "Tab": the folder "Media" was too narrow for HOPS 3.2, so it is now ` +
+	want := `Dashboard "` + name + `", tab "Tab": the folder "Media" was too narrow for HOPS 3.2.0, so it is now ` +
 		`wider, and the tile "Router" moved down to make room. Nothing was lost. Nothing to do, but you may want to ` +
 		`look at the tab and tidy it.`
 	found := 0

@@ -205,7 +205,7 @@ c.commit()
 			// Owner, 2026-12-05: the list's two small headings, each over its own lines.
 			const group = (heading: string) =>
 				notice.locator('.line-group').filter({ has: page.locator('.line-group-heading', { hasText: heading }) }).locator('li');
-			const moved = `"Largest background" was at the old default, 50 MB, so it now has HOPS 3.2's default, 25 MB. To change it:`;
+			const moved = `"Largest background" was at the old default, 50 MB, so it now has HOPS 3.2.0's default, 25 MB. To change it:`;
 			// Owner, 2026-12-09 ("much better"): the settings line says only that nothing else changed, as another line
 			// (the limit moved) reports a settings change.
 			const left = 'No other changes. Nothing to do.';

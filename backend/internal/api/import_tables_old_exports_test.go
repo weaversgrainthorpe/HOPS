@@ -373,10 +373,10 @@ func TestImportTablesNewAddressIsInBracketsAfterTheOneName(t *testing.T) {
 	}
 	own := exportOf(t, r, "d1")
 	check("HOPS 3, with the dialog's choices", importWith(t, c, own)["message"].(string),
-		`From a HOPS 3.2 export: kept both, the new one is "Home (2)" (at /d1-2, because /d1 is already taken by your dashboard "Home").`)
+		`From a HOPS 3.2.0 export: kept both, the new one is "Home (2)" (at /d1-2, because /d1 is already taken by your dashboard "Home").`)
 	_, res := c.importFile(own)
 	check("HOPS 3, without choices", res["message"].(string),
-		`From a HOPS 3.2 export: added 1 dashboard, "Home (3)" (at /d1-3, because you already have a dashboard called "Home" at /d1).`)
+		`From a HOPS 3.2.0 export: added 1 dashboard, "Home (3)" (at /d1-3, because you already have a dashboard called "Home" at /d1).`)
 
 	solo := v2File(v2Dash("solo", "Solo", "/solo"))
 	check("HOPS 2, with the dialog's choices", importWith(t, c, solo)["message"].(string), `From a HOPS 2 export: added 1 dashboard, "Solo".`)
