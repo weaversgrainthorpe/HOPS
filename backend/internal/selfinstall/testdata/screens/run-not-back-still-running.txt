@@ -1,5 +1,5 @@
-Your dashboards can't be opened now. HOPS 3.2.0 didn't get in place, and your HOPS 3.1.0
-couldn't be put back.
+HOPS 3.2.0 doesn't work, and it couldn't be turned off. So your HOPS 3.1.0 couldn't be put
+back yet.
   What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
   (connection refused). Its service isn't running.
   What couldn't be put back: The disk didn't answer.
