@@ -106,14 +106,8 @@ This will:
 Go ahead? [y/N]
 ```
 
-Type `y` and press **Enter**. When it is done, it shows the address to open:
-
-```
-HOPS 3.2.0 is installed and running.
-
-To open it, type this in a web browser:
-  http://192.168.1.10:8080
-```
+Type `y` and press **Enter**. When it is done, it says *HOPS 3.2.0 is installed and running*,
+and shows the address to open.
 
 #### If something goes wrong
 
@@ -1013,7 +1007,8 @@ These are for every HOPS on Linux that isn't in Docker, HOPS 2 included.
 5. **In a Proxmox container,** type `exit` to leave it.
 
 **If it couldn't install HOPS 3.2.0,** it puts your old HOPS back, with all your data. It says
-why, and what to do.
+why, and what to do. All that it showed from your answer on is also in the file
+`/var/log/hops-install.log`.
 
 **If you closed the window or lost the connection,** the work goes on to its end. Do steps 1
 and 2 again: it says that it is still running, or that HOPS 3.2.0 is installed.
@@ -1030,8 +1025,6 @@ right.
 
 From now on, use this command to upgrade. If HOPS was moved, a new program that you put in the
 old folder does nothing.
-
-All that it showed from your answer on is also in the file `/var/log/hops-install.log`.
 
 Next: [What you'll see](#what-youll-see).
 
@@ -1432,7 +1425,10 @@ You have done the 3 steps of [Go back: Linux](#go-back-linux), and are in that t
    go.
 
    **Change `<data_folder>`** to the folder that the log names for the copy of your data,
-   without `.previous` at its end. It is normally `/var/lib/hops`:
+   without `.previous` at its end. It is normally `/var/lib/hops`.
+
+   **Have you gone back before?** Then a folder with `-3.2.0` at the end of its name is there
+   already: use another name in place of `<data_folder>-3.2.0`, such as `/var/lib/hops-3.2.0-b`.
 
    ```bash
    systemctl stop hops
@@ -1447,12 +1443,12 @@ You have done the 3 steps of [Go back: Linux](#go-back-linux), and are in that t
    ```
 
    **If you see an error,** HOPS is off, and nothing is deleted. If it says `Directory not
-   empty`, you have gone back before: type them all again, with another name in place of
-   `<data_folder>-3.2.0`, such as `/var/lib/hops-3.2.0-b`. If it says anything else, [ask for
-   help](https://github.com/weaversgrainthorpe/HOPS/issues) with what it says.
+   empty`, that name is taken: type them all again, with another one. If it says anything else,
+   [ask for help](https://github.com/weaversgrainthorpe/HOPS/issues) with what it says.
 2. Type `exit`.
 
-What you changed since the upgrade stays in the folder with `-3.2.0` at the end of its name.
+What you changed since the upgrade stays in the folder with `-3.2.0` in its name. To upgrade
+again, follow [Steps for Linux](#steps-for-linux).
 
 ---
 
