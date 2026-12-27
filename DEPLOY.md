@@ -120,10 +120,12 @@ the Proxmox web UI, or SSH to the host). It refuses to run anywhere else.
 
 ```bash
 curl -fsSLO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-proxmox.sh
-bash hops-proxmox.sh            # asks: menus, or a y/N question without whiptail
-bash hops-proxmox.sh --yes      # no questions: flags and defaults
-bash hops-proxmox.sh --dry-run  # print what it would do, change nothing
+bash hops-proxmox.sh
 ```
+
+It shows its settings and asks before it makes anything. To see what it would do and
+change nothing, run `bash hops-proxmox.sh --dry-run`. To use the settings below without
+being asked, run `bash hops-proxmox.sh --yes`.
 
 Download it first rather than piping it to `bash`: the menus need the
 terminal.
@@ -151,8 +153,8 @@ from the host. It prints that address and the container ID.
 | `--dry-run` | off; prints every `pct`/`pveam`/`pvesm`/`pvesh` command instead |
 
 - **No root password** is set in the container. Get a shell on the host with
-  `pct enter <container_number>` (or SSH with `--ssh-key`). **Change
-  `<container_number>`** to the ID the script printed, such as `105`.
+  `pct enter <container_number>` (or SSH with `--ssh-key`).
+  **Change `<container_number>`** to the ID the script printed, such as `105`.
 - **If a step fails**, the script stops with the reason. A container it
   already created is left in place for you to inspect; the message gives you the
   command to go into it, and the one to remove it.
@@ -440,8 +442,29 @@ Control Manager can't run `hops-windows-amd64.exe` directly.
 [NSSM](https://nssm.cc/) (the Non-Sucking Service Manager) is a small, free
 wrapper that runs it as an auto-restarting service.
 
-These steps use the folder `C:\hops`. Put HOPS there first: the program, with its
-`data` folder beside it. Then the commands work as they are.
+These steps use the folder `C:\hops`, so the commands work as they are. Put HOPS there
+first:
+
+- **You have been running HOPS in a window?** Close that window, or the service can't start.
+  Then copy its folder, with your dashboards, to `C:\hops`. Click **Start**, type
+  `powershell` and press **Enter**.
+
+  **Change `<hops_folder>`** to the folder HOPS is in now. If you followed the README, it is
+  `C:\Users\` and your user name, then `\hops`:
+
+  ```powershell
+  Copy-Item "<hops_folder>" C:\hops -Recurse
+  ```
+
+- **New to HOPS?** This makes the folder and downloads HOPS into it:
+
+  ```powershell
+  mkdir C:\hops\data
+  curl.exe -fL -o C:\hops\hops-windows-amd64.exe https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
+  ```
+
+If `C:\hops` already exists, use the first only after you have renamed the old one:
+otherwise the copy goes inside it.
 
 > If a path in quotes has spaces, leave off the last backslash:
 > `--data "C:\hops test\data"`, not `--data "C:\hops test\data\"`. Pressing Tab in
@@ -544,9 +567,15 @@ The first one asks for your Mac password; nothing shows as you type it.
    chmod +x /usr/local/hops/hops
    ```
 
-   If you have been running HOPS by hand and want to keep what you made, stop
-   it (**Control+C** in its window), then copy everything inside its data
-   folder into `/usr/local/hops/data`.
+   **Have you been running HOPS in a window?** Stop it first (**Control+C** in that window),
+   or the service can't start. Then copy the dashboards you made.
+
+   **Change `<hops_folder>`** to the folder HOPS was in. If you followed the README, it is
+   `~/hops`:
+
+   ```bash
+   cp -a <hops_folder>/data/. /usr/local/hops/data/
+   ```
 
 3. Tell macOS about it. Paste all of this at once:
 
@@ -635,6 +664,9 @@ HOPS's address and port. In each:
   `localhost`, which can lead HOPS to distrust it). If the proxy is on another
   computer, or in a container of its own, use the address of the computer HOPS
   runs on.
+- **Make the name lead to the proxy.** In your router's local DNS settings, or Pi-hole's if
+  you use it, add the name with the address of the computer the proxy runs on. Until you do,
+  the browser says it can't find the site.
 - **Give HOPS a name of its own.** It can't be a folder under another name, such as
   `example.lan/hops/`.
 
@@ -649,7 +681,8 @@ name you open HOPS by](#the-name-you-open-hops-by).
 
 1. Go to **Settings › Global settings › Sign-in & security › Trusted proxy
    addresses** and add the proxy's address: `127.0.0.1/32` if it runs on the same
-   computer, or its own, such as `192.168.1.5/32`.
+   computer, or its own, such as `192.168.1.5/32`. If the proxy or HOPS runs in Docker,
+   add `172.16.0.0/12` instead: the addresses Docker normally gives out.
 2. Click **Restart HOPS** on that page.
 
 HOPS then knows who is really connecting, and that you use HTTPS. Until you do this,
@@ -822,9 +855,6 @@ heading that begins **Steps for**, and ends at **Next**.
 **Anything in `<angle brackets>` is for you to change,** brackets included. The line
 above each command says what to put there. If a command has none, use it as it is.
 
-The copies the steps make have `3.1.0` in their names. It is only a label: leave it,
-whichever version you have.
-
 ---
 
 ### Steps for Linux, installed with the install script
@@ -833,16 +863,21 @@ The install script is the `curl … install.sh` command from the README. You can
 folder.
 
 1. **Connect.** Open a terminal on the computer HOPS runs on, or connect to it with SSH.
-2. **Back up.** This stops HOPS, copies its data, and starts it again.
+2. **Back up.** This stops HOPS, copies its data and its program, and starts it again.
 
-   **Change `<data_folder>`** to your Data folder, normally `/var/lib/hops`:
+   **Change `<data_folder>`** to your Data folder, normally `/var/lib/hops`, with no `/`
+   at the end. **Change `<old_version>`** to the version you have now, such as `3.1.0`:
 
    ```bash
    sudo systemctl stop hops
-   sudo cp -a <data_folder> <data_folder>-3.1.0
+   sudo mkdir <data_folder>-<old_version> &&
+   sudo cp -a <data_folder>/. <data_folder>-<old_version>/ &&
+   sudo cp -a /opt/hops/hops /opt/hops/hops-<old_version>
    sudo systemctl start hops
    ```
 
+   **If you see an error, stop here:** your HOPS hasn't changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
+   name in place of `<old_version>`, such as `3.1.0-b`, in all of these.
 3. **Upgrade.** Run the install script again. It stops HOPS, puts the new version in
    and starts it:
 
@@ -863,14 +898,12 @@ Next: [What you'll see](#what-youll-see).
 
 ### Steps for a Proxmox container
 
-These are for a container where HOPS was installed with the Proxmox script or the
-install script. Its Data folder is `/var/lib/hops`. If yours is another folder, follow [Steps for
-Linux, a program you put there yourself](#steps-for-linux-a-program-you-put-there-yourself)
-instead.
+These are for a **container** whose Data folder is `/var/lib/hops`. For a virtual machine,
+or another Data folder, follow the Linux steps the [table](#1-find-your-hops) gives.
 
-1. In the Proxmox web page, find HOPS's container on the left: its number is in front
-   of its name. Then click your server's name, then **Shell**.
-2. Go into the container.
+1. **Connect.** In the Proxmox web page, find HOPS's container on the left: its number is
+   in front of its name. Then click your server's name, then **Shell**, and go into the
+   container.
 
    **Change `<container_number>`** to its number, such as `105`:
 
@@ -878,23 +911,30 @@ instead.
    pct enter <container_number>
    ```
 
-3. Stop HOPS, copy its data, and start it again.
+   If it says a configuration file *does not exist*, that number is not a container:
+   HOPS is probably in a virtual machine.
+2. **Back up.** This stops HOPS, copies its data and its program, and starts it again.
 
-   **Change `<data_folder>`** to your Data folder, normally `/var/lib/hops`:
+   **Change `<old_version>`** to the version you have now, such as `3.1.0`:
 
    ```bash
    systemctl stop hops
-   cp -a <data_folder> <data_folder>-3.1.0
+   mkdir /var/lib/hops-<old_version> &&
+   cp -a /var/lib/hops/. /var/lib/hops-<old_version>/ &&
+   cp -a /opt/hops/hops /opt/hops/hops-<old_version>
    systemctl start hops
    ```
 
-4. Run the install script. It stops HOPS, puts the new version in and starts it:
+   **If you see an error, stop here:** your HOPS hasn't changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
+   name in place of `<old_version>`, such as `3.1.0-b`, in all of these.
+3. **Upgrade.** Run the install script. It stops HOPS, puts the new version in and
+   starts it:
 
    ```bash
    curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | bash
    ```
 
-5. Type `exit` to leave the container.
+4. Type `exit` to leave the container.
 
 Next: [What you'll see](#what-youll-see).
 
@@ -902,25 +942,26 @@ Next: [What you'll see](#what-youll-see).
 
 ### Steps for Linux, a program you put there yourself
 
-These work on any Linux computer, virtual machine or container. If
-you are signed in as `root` and it says `sudo: command not found`, leave out the word
-`sudo`.
+These work on any Linux computer, virtual machine or container. If you are signed in as
+`root` and it says `sudo: command not found`, leave out the word `sudo` each time.
 
-1. Open a terminal on the computer HOPS runs on, or connect to it with SSH.
-2. Find where the HOPS program is.
+1. **Connect.** Open a terminal on the computer HOPS runs on, or connect to it with SSH.
+2. **Find the HOPS program.**
 
    - **HOPS starts with the computer (it is a service).** Run this, and look at the
      line that starts with `ExecStart=`. The program is what comes first, such as
-     `/home/sam/hops/hops-linux-amd64`. Your data folder comes after `--data`.
+     `/home/sam/hops/hops-linux-amd64`:
 
      ```bash
      sudo systemctl cat hops
      ```
 
+     If it says `No files found`, your service has another name, and
+     `systemctl list-unit-files '*hops*'` shows it. Use that name wherever these steps say
+     `systemctl … hops`.
    - **You start HOPS yourself, in a terminal window.** It is the program you type to
      start it, with its folder in front, such as `/home/sam/hops/hops-linux-amd64`.
-3. Download the new version. The last command shows its version. If you see an error,
-   stop here: nothing has changed.
+3. **Download the new version.** The last command shows its version.
 
    **Change `<chip>`** to `amd64` for an Intel or AMD computer, or `arm64` for a
    Raspberry Pi or another ARM one:
@@ -932,26 +973,38 @@ you are signed in as `root` and it says `sudo: command not found`, leave out the
    ./hops-new --version
    ```
 
-4. Stop HOPS. If you start it yourself, press **Ctrl+C** in its window. If it is a
+   **If you see an error, stop here:** your HOPS hasn't changed.
+4. **Stop HOPS.** If you start it yourself, press **Ctrl+C** in its window. If it is a
    service:
 
    ```bash
    sudo systemctl stop hops
    ```
 
-5. Copy your data, keep the old program, and put the new one in its place.
+5. **Back up.** Copy HOPS's data.
 
-   **Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`.
-   **Change `<program>`** to the program from step 2, with its folder, such as
-   `/home/sam/hops/hops-linux-amd64`:
+   **Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`, with no
+   `/` at the end. **Change `<old_version>`** to the version you have now, such as `3.1.0`:
 
    ```bash
-   sudo cp -a <data_folder> <data_folder>-3.1.0
-   sudo mv <program> <program>-3.1.0
+   sudo mkdir <data_folder>-<old_version> &&
+   sudo cp -a <data_folder>/. <data_folder>-<old_version>/
+   ```
+
+   **If you see an error, don't go on:** start HOPS again as in step 7. Your HOPS hasn't
+   changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
+   name in place of `<old_version>`, such as `3.1.0-b`, here and in the next steps.
+6. **Upgrade.** Keep the old program under another name, and put the new one in its place.
+
+   **Change `<program>`** to the program from step 2, with its folder, such as
+   `/home/sam/hops/hops-linux-amd64`. **Change `<old_version>`** as in step 5:
+
+   ```bash
+   sudo mv <program> <program>-<old_version> &&
    sudo mv ~/hops-new <program>
    ```
 
-6. Start HOPS. If you start it yourself, do it the way you always do. If it is a
+7. **Start HOPS.** If you start it yourself, do it the way you always do. If it is a
    service:
 
    ```bash
@@ -964,17 +1017,15 @@ Next: [What you'll see](#what-youll-see).
 
 ### Steps for Docker
 
-These must be run in the folder that holds HOPS's `docker-compose.yml`.
-
-1. Open a terminal on the computer Docker runs on, and find that folder:
+1. **Find HOPS's folder.** Open a terminal on the computer Docker runs on:
 
    ```bash
    docker compose ls -a
    ```
 
-   On HOPS's line, **CONFIG FILES** shows the file with its folder, such as
-   `/home/sam/hops/docker-compose.yml`.
-2. Go to the folder.
+   On HOPS's line, **CONFIG FILES** shows its `docker-compose.yml` with its folder, such
+   as `/home/sam/hops/docker-compose.yml`.
+2. **Go to that folder.** The other steps only work there.
 
    **Change `<compose_folder>`** to the folder the file is in, such as
    `/home/sam/hops`:
@@ -983,15 +1034,20 @@ These must be run in the folder that holds HOPS's `docker-compose.yml`.
    cd <compose_folder>
    ```
 
-3. Stop HOPS and copy its data into a file in that folder. The second command
-   lists what it copies: check that `./hops.db` is there.
+3. **Back up.** This stops HOPS, and copies its data into a file in that folder.
+
+   **Change `<old_version>`** to the version you have now, such as `3.1.0`:
 
    ```bash
    docker compose stop
-   docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine tar czvf /backup/hops-3.1.0.tar.gz -C /app/data .
+   docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "test ! -e /backup/hops-<old_version>.tar.gz && tar czvf /backup/hops-<old_version>.tar.gz -C /app/data ."
    ```
 
-4. See which version Docker is set to get:
+   It lists what it copies: check that `./hops.db` is there. **If you see an error,**
+   don't go on: start HOPS again with `docker compose start`. If it lists nothing, a copy
+   with that name is there from an earlier try: use another name in place of
+   `<old_version>`, such as `3.1.0-b`.
+4. **See which version Docker is set to get:**
 
    ```bash
    docker compose config --images
@@ -1000,7 +1056,7 @@ These must be run in the folder that holds HOPS's `docker-compose.yml`.
    If HOPS's line ends in `:latest`, there is nothing to change. If it ends in a
    version, such as `:3.1.0`, you chose that one yourself: put the new version in
    its place, on the `image:` line of `docker-compose.yml`.
-5. Get the new version and start it:
+5. **Upgrade.** Get the new version and start it:
 
    ```bash
    docker compose pull
@@ -1017,30 +1073,47 @@ These are for a HOPS that runs in a PowerShell window. If it starts with Windows
 no window of its own, follow [Steps for Windows, when HOPS is a
 service](#steps-for-windows-when-hops-is-a-service).
 
-1. Click **Start**, type `powershell` and press **Enter**.
-2. Go to HOPS's folder.
+1. **Open PowerShell.** Click **Start**, type `powershell` and press **Enter**.
+2. **Go to HOPS's folder.**
 
    **Change `<hops_folder>`** to the folder your Data folder is in. For
    `C:\Users\sam\hops\data`, it is `C:\Users\sam\hops`:
 
    ```powershell
    cd "<hops_folder>"
+   dir
    ```
 
-3. Download the new version beside the old one. The last command shows its version.
-   If you see an error, stop here: nothing has changed.
+   You should see `data` and `hops-windows-amd64.exe`. If yours have other names, use
+   those in the steps below.
+3. **Download the new version** beside the old one. The last command shows its version.
 
    ```powershell
    curl.exe -fL -o hops-new.exe https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
    .\hops-new.exe --version
    ```
 
-4. Stop HOPS: close the window it runs in.
-5. Copy your data, put the new program in place of the old one, and start it:
+   **If you see an error, stop here:** your HOPS hasn't changed.
+4. **Stop HOPS:** close the window it runs in.
+5. **Back up.** Copy HOPS's data.
+
+   **Change `<old_version>`** to the version you have now, such as `3.1.0`. If
+   the list in step 2 already has a `data-` folder with that version, from an earlier try,
+   use another name, such as `3.1.0-b`:
 
    ```powershell
-   Copy-Item data data-3.1.0 -Recurse
-   Rename-Item hops-windows-amd64.exe hops-3.1.0.exe
+   Copy-Item data "data-<old_version>" -Recurse
+   ```
+
+   **If you see red text, don't go on:** start HOPS again the way you always do. It hasn't
+   changed.
+6. **Upgrade.** Keep the old program under another name, put the new one in its place, and
+   start it.
+
+   **Change `<old_version>`** as in step 5:
+
+   ```powershell
+   Rename-Item hops-windows-amd64.exe "hops-<old_version>.exe"
    Rename-Item hops-new.exe hops-windows-amd64.exe
    .\hops-windows-amd64.exe --data .\data
    ```
@@ -1053,39 +1126,61 @@ Next: [What you'll see](#what-youll-see).
 
 These are for a HOPS that starts with Windows and has no window of its own.
 
-1. Click **Start**, type `powershell`, click **Run as administrator**, then
-   **Yes**.
-2. Go to HOPS's folder.
+1. **Open PowerShell as administrator.** Click **Start**, type `powershell`, click **Run
+   as administrator**, then **Yes**.
+2. **Go to HOPS's folder.**
 
    **Change `<hops_folder>`** to the folder your Data folder is in. For
    `C:\hops\data`, it is `C:\hops`:
 
    ```powershell
    cd "<hops_folder>"
+   dir
    ```
 
-3. Download the new version beside the old one. The last command shows its version.
-   If you see an error, stop here: nothing has changed.
+   You should see `data`, `hops-windows-amd64.exe` and `nssm.exe`. If `nssm.exe` isn't
+   there, this shows where it is. Copy it into this folder before you go on:
+
+   ```powershell
+   (Get-CimInstance Win32_Service -Filter "Name='HOPS'").PathName
+   ```
+
+3. **Download the new version** beside the old one. The last command shows its version.
 
    ```powershell
    curl.exe -fL -o hops-new.exe https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
    .\hops-new.exe --version
    ```
 
-4. Stop HOPS, copy its data, put the new program in place of the old one, and
-   start it:
+   **If you see an error, stop here:** your HOPS hasn't changed.
+4. **Stop HOPS:**
 
    ```powershell
    .\nssm.exe stop HOPS
-   Copy-Item data data-3.1.0 -Recurse
-   Rename-Item hops-windows-amd64.exe hops-3.1.0.exe
+   ```
+
+5. **Back up.** Copy HOPS's data.
+
+   **Change `<old_version>`** to the version you have now, such as `3.1.0`. If
+   the list in step 2 already has a `data-` folder with that version, from an earlier try,
+   use another name, such as `3.1.0-b`:
+
+   ```powershell
+   Copy-Item data "data-<old_version>" -Recurse
+   ```
+
+   **If you see red text, don't go on:** start HOPS again with `.\nssm.exe start HOPS`. It
+   hasn't changed.
+6. **Upgrade.** Keep the old program under another name, put the new one in its place, and
+   start it.
+
+   **Change `<old_version>`** as in step 5:
+
+   ```powershell
+   Rename-Item hops-windows-amd64.exe "hops-<old_version>.exe"
    Rename-Item hops-new.exe hops-windows-amd64.exe
    .\nssm.exe start HOPS
    ```
-
-   If Windows can't find `nssm.exe`, you put it in another folder. This shows
-   where:
-   `(Get-CimInstance Win32_Service -Filter "Name='HOPS'").PathName`
 
 Next: [What you'll see](#what-youll-see).
 
@@ -1099,18 +1194,20 @@ These are for a HOPS that runs in a Terminal window. If it starts with the Mac, 
 To see which chip your Mac has, open the Apple menu › **About This Mac**: it says
 **Chip Apple…** or **Processor … Intel**.
 
-1. Press **Cmd+Space**, type `terminal` and press **Return**.
-2. Go to HOPS's folder.
+1. **Open Terminal.** Press **Cmd+Space**, type `terminal` and press **Return**.
+2. **Go to HOPS's folder.**
 
    **Change `<hops_folder>`** to the folder your Data folder is in. For
    `/Users/sam/hops/data`, it is `/Users/sam/hops`:
 
    ```bash
    cd "<hops_folder>"
+   ls
    ```
 
-3. Download the new version beside the old one. The last command shows its version.
-   If you see an error, stop here: nothing has changed.
+   You should see `data` and a program whose name starts with `hops-darwin-`. If yours have
+   other names, use those in the steps below.
+3. **Download the new version** beside the old one. The last command shows its version.
 
    **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel:
 
@@ -1120,15 +1217,28 @@ To see which chip your Mac has, open the Apple menu › **About This Mac**: it s
    ./hops-new --version
    ```
 
-4. Stop HOPS: press **Control+C** in the window it runs in.
-5. Copy your data, put the new program in place of the old one, and start it.
+   **If you see an error, stop here:** your HOPS hasn't changed.
+4. **Stop HOPS:** press **Control+C** in the window it runs in.
+5. **Back up.** Copy HOPS's data.
 
-   **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel:
+   **Change `<old_version>`** to the version you have now, such as `3.1.0`:
 
    ```bash
-   cp -a data data-3.1.0
-   mv hops-darwin-<chip> hops-3.1.0
-   mv hops-new hops-darwin-<chip>
+   mkdir data-<old_version> &&
+   cp -a data/. data-<old_version>/
+   ```
+
+   **If you see an error, don't go on:** start HOPS again the way you always do. It hasn't
+   changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
+   name in place of `<old_version>`, such as `3.1.0-b`, here and in the next steps.
+6. **Upgrade.** Keep the old program under another name, put the new one in its place, and
+   start it.
+
+   **Change `<old_version>`** as in step 5. **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel:
+
+   ```bash
+   mv hops-darwin-<chip> hops-<old_version> &&
+   mv hops-new hops-darwin-<chip> &&
    ./hops-darwin-<chip> --data ./data
    ```
 
@@ -1138,14 +1248,15 @@ Next: [What you'll see](#what-youll-see).
 
 ### Steps for a Mac, when HOPS is a service
 
-These are for a HOPS set up as in [macOS (launchd)](#macos-launchd). Its folder is
-`/usr/local/hops`.
+These are for a HOPS set up as in [macOS (launchd)](#macos-launchd), in the folder
+`/usr/local/hops`. If you wrote the service yourself, use its name in place of `lan.hops`,
+and your own folder and file names.
 
 To see which chip your Mac has, open the Apple menu › **About This Mac**: it says
 **Chip Apple…** or **Processor … Intel**.
 
-1. Open Terminal, go there, and download the new version. The last command shows its
-   version. If you see an error, stop here: nothing has changed.
+1. **Open Terminal.** Press **Cmd+Space**, type `terminal` and press **Return**.
+2. **Download the new version.** The last command shows its version.
 
    **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel:
 
@@ -1156,13 +1267,32 @@ To see which chip your Mac has, open the Apple menu › **About This Mac**: it s
    ./hops-new --version
    ```
 
-2. Stop HOPS, copy its data, put the new program in place of the old one, and
-   start it:
+   **If you see an error, stop here:** your HOPS hasn't changed.
+3. **Stop HOPS:**
 
    ```bash
    sudo launchctl bootout system/lan.hops
-   cp -a data data-3.1.0
-   mv hops hops-3.1.0
+   ```
+
+4. **Back up.** Copy HOPS's data.
+
+   **Change `<old_version>`** to the version you have now, such as `3.1.0`:
+
+   ```bash
+   mkdir data-<old_version> &&
+   cp -a data/. data-<old_version>/
+   ```
+
+   **If you see an error, don't go on:** start HOPS again with the last command of step 5.
+   It hasn't changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
+   name in place of `<old_version>`, such as `3.1.0-b`, here and in the next steps.
+5. **Upgrade.** Keep the old program under another name, put the new one in its place, and
+   start it.
+
+   **Change `<old_version>`** as in step 4:
+
+   ```bash
+   mv hops hops-<old_version> &&
    mv hops-new hops
    sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist
    ```
@@ -1208,144 +1338,260 @@ now](#hops-isnt-available-right-now)).
 **What is different now?** The [Changelog](CHANGELOG.md) lists what is new in each
 version, and what the upgrade changes in the dashboards you already have.
 
+**Keep the copies for a while.** The copies the steps made, with your old version in their
+names, are your way back. Once you are happy with the new version, you can delete them.
+
+---
+
 ### Rolling back from 3.2.0 to 3.1.0
 
-3.1.0 can't open data that 3.2.0 has updated, so put your old data back as well as
-the old program. (If you put back only the program, the browser can't connect
-and HOPS keeps stopping. Your data is still fine, and 3.2.0 still opens it.)
+3.1.0 can't open data that 3.2.0 has updated, so you put your old data back as well as
+the old program.
 
-**If you followed the steps above,** you have a copy of your data and of the old
-program. Everything goes back to how it was, your password included. What you
-have now is kept too, with `3.2.0` in its name.
+- **Did you follow the upgrade steps above?** Then you have a copy of both, with your old
+  version in their names. Follow the steps for your computer in this table. Everything goes
+  back to how it was, your password included.
+- **No copies?** Go to [Go back with HOPS's own backup](#go-back-with-hopss-own-backup).
 
-*Linux, installed with the install script* (in a Proxmox container, without `sudo`).
+| HOPS runs on | Follow |
+|--------------|--------|
+| Linux, installed with the install script, or a Proxmox container | [Go back: install script or Proxmox container](#go-back-install-script-or-proxmox-container) |
+| Linux, a program you put there yourself | [Go back: a Linux program you put there yourself](#go-back-a-linux-program-you-put-there-yourself) |
+| Docker | [Go back: Docker](#go-back-docker) |
+| Windows | [Go back: Windows](#go-back-windows) |
+| A Mac | [Go back: Mac](#go-back-mac) |
 
-**Change `<data_folder>`** to your Data folder, normally `/var/lib/hops`:
+What you changed since the upgrade is not carried back. The steps keep it, with `3.2.0` in
+its name, except with Docker, where the old copy replaces it.
 
-```bash
-sudo systemctl stop hops
-sudo mv <data_folder> <data_folder>-3.2.0
-sudo cp -a <data_folder>-3.1.0 <data_folder>
-sudo cp /opt/hops/hops.prev /opt/hops/hops
-sudo systemctl start hops
-```
+---
 
-*Linux, a program you put there yourself.* Stop HOPS first, as you did to upgrade,
-and start it again afterwards.
+### Go back: install script or Proxmox container
 
-**Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`.
-**Change `<program>`** to your HOPS program with its folder, such as
-`/home/sam/hops/hops-linux-amd64`:
+1. Get a terminal with full rights. On a Linux computer or virtual machine:
 
-```bash
-sudo mv <data_folder> <data_folder>-3.2.0
-sudo cp -a <data_folder>-3.1.0 <data_folder>
-sudo mv <program> <program>-3.2.0
-sudo cp -a <program>-3.1.0 <program>
-```
+   ```bash
+   sudo -i
+   ```
 
-*Windows*, in HOPS's folder. Stop HOPS first, as you did to upgrade, and start it
-again afterwards:
+   For a Proxmox container, use the Proxmox server's **Shell** instead.
+   **Change `<container_number>`** to its number, such as `105`:
 
-```powershell
-Rename-Item data data-3.2.0
-Copy-Item data-3.1.0 data -Recurse
-Rename-Item hops-windows-amd64.exe hops-3.2.0.exe
-Copy-Item hops-3.1.0.exe hops-windows-amd64.exe
-```
+   ```bash
+   pct enter <container_number>
+   ```
 
-*Mac*, in HOPS's folder. Stop HOPS first, as you did to upgrade, and start it again
-afterwards.
+2. Put the old data and program back, and start HOPS.
 
-**Change `<program_name>`** to `hops` if HOPS is a service. If you start it yourself, it
-is `hops-darwin-arm64` for an Apple chip, or `hops-darwin-amd64` for Intel:
+   **Change `<data_folder>`** to your Data folder, normally `/var/lib/hops`, with no `/` at
+   the end. **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`:
 
-```bash
-mv data data-3.2.0
-cp -a data-3.1.0 data
-mv <program_name> hops-3.2.0
-cp -a hops-3.1.0 <program_name>
-```
+   ```bash
+   systemctl stop hops
+   mv <data_folder> <data_folder>-3.2.0 &&
+   mv <data_folder>-<old_version> <data_folder> &&
+   cp -a /opt/hops/hops-<old_version> /opt/hops/hops
+   systemctl start hops
+   ```
 
-*Docker*, in the folder that holds `docker-compose.yml` and `hops-3.1.0.tar.gz`.
-These replace everything HOPS has now with the copy:
+3. Type `exit`.
 
-```bash
-docker compose stop
-docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "tar tzf /backup/hops-3.1.0.tar.gz ./hops.db && find /app/data -mindepth 1 -delete && tar xzf /backup/hops-3.1.0.tar.gz -C /app/data"
-```
+---
 
-If it says `not found in archive`, nothing was changed. Then write
-`image: ghcr.io/weaversgrainthorpe/hops:3.1.0` in `docker-compose.yml`, and run
-`docker compose up -d`.
+### Go back: a Linux program you put there yourself
 
-**If you didn't,** use the backup HOPS took before the upgrade. It brings back
-your dashboards and settings, but not the icons and backgrounds you added:
-3.2.0 moved those to a place of its own that 3.1.0 doesn't know, so 3.1.0
-shows an empty frame for each and you add them again. With Docker, follow
-[Going back with Docker](#going-back-with-docker) instead of these steps.
+1. Stop HOPS. If you start it yourself, press **Ctrl+C** in its window. If it is a service:
 
-The backup is in the `backups` folder of HOPS's data folder, named
-`hops-backup-<date>_pre-upgrade-to-3.2.0.db.gz`.
+   ```bash
+   sudo systemctl stop hops
+   ```
 
-1. Stop HOPS (see [Running as a system service](#running-as-a-system-service)).
-2. Unpack the backup, with the 3.2.0 program still in place.
+2. Put the old data and program back.
 
-   **Change `<backup_name>`** to the backup's name without `.db.gz`. On the last line,
-   **change `<program_name>`** to your program's name, such as `hops-linux-amd64`, and
-   **`<data_folder>`** to your Data folder:
+   **Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`, with no `/`
+   at the end. **Change `<program>`** to your HOPS program with its folder, such as
+   `/home/sam/hops/hops-linux-amd64`. **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`:
 
-   | HOPS installed with | Run |
-   |---------------------|-----|
-   | Linux install script, Proxmox container | `sudo -u hops /opt/hops/hops unpack-backup /var/lib/hops/backups/<backup_name>.db.gz` |
-   | Windows | in PowerShell opened as administrator, in HOPS's folder, `.\hops-windows-amd64.exe unpack-backup data\backups\<backup_name>.db.gz` |
-   | Mac service | `/usr/local/hops/hops unpack-backup /usr/local/hops/data/backups/<backup_name>.db.gz` |
-   | A program you start yourself | in the folder the program is in, `./<program_name> unpack-backup <data_folder>/backups/<backup_name>.db.gz` |
+   ```bash
+   sudo mv <data_folder> <data_folder>-3.2.0 &&
+   sudo mv <data_folder>-<old_version> <data_folder> &&
+   sudo mv <program> <program>-3.2.0 &&
+   sudo mv <program>-<old_version> <program>
+   ```
 
-   It writes `unpacked-<backup_name>.db` in the same `backups` folder.
-3. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
-   `hops.db-shm` if they are there.
-4. Move `unpacked-<backup_name>.db` from `backups` into the data folder, and
-   rename it `hops.db`.
-5. A 3.2.0 backup never holds the admin password, so give the copy one: with
-   the 3.2.0 program still in place, run it with `reset-password` (the commands
-   are in the User Guide's [Password and
-   sessions](USER_GUIDE.md#password-and-sessions)), and note the user name and
-   temporary
-   password it prints. It changes nothing else: the copy stays as 3.1.0 left
-   it.
-6. Put the 3.1.0 program in place of the 3.2.0 one, start it, and sign in
-   with them; HOPS asks you to choose a new password.
+3. Start HOPS. If you start it yourself, do it the way you always do. If it is a service:
 
-Changes made under 3.2.0 are not carried back. Don't restore this backup from
-the 3.2.0 Backups page: 3.2.0 would simply convert it again on its next start.
-An export made by 3.2.0 can't be imported into 3.1.0: 3.1.0 says *Could not
+   ```bash
+   sudo systemctl start hops
+   ```
+
+---
+
+### Go back: Docker
+
+These replace everything HOPS has now with the copy.
+
+1. Go to the folder that holds `docker-compose.yml` and the copy.
+
+   **Change `<compose_folder>`** to it, such as `/home/sam/hops`:
+
+   ```bash
+   cd <compose_folder>
+   ```
+
+2. Stop HOPS and put the old data back.
+
+   **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`:
+
+   ```bash
+   docker compose stop
+   docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "tar tzf /backup/hops-<old_version>.tar.gz ./hops.db && find /app/data -mindepth 1 -delete && tar xzf /backup/hops-<old_version>.tar.gz -C /app/data"
+   ```
+
+   It should answer `./hops.db`. **If it says anything else, don't go on.** If it says
+   `not found in archive` or `No such file`, nothing was changed: start HOPS again with
+   `docker compose start`.
+3. In `docker-compose.yml`, change HOPS's `image:` line to
+   `image: ghcr.io/weaversgrainthorpe/hops:3.1.0`, and save it.
+4. Start HOPS:
+
+   ```bash
+   docker compose up -d
+   ```
+
+---
+
+### Go back: Windows
+
+1. Open PowerShell: click **Start** and type `powershell`. If HOPS is a service, click
+   **Run as administrator**; if not, press **Enter**.
+2. Go to HOPS's folder.
+
+   **Change `<hops_folder>`** to the folder your Data folder is in, such as `C:\hops`:
+
+   ```powershell
+   cd "<hops_folder>"
+   ```
+
+3. Stop HOPS. If you start it yourself, close its window. If it is a service:
+
+   ```powershell
+   .\nssm.exe stop HOPS
+   ```
+
+4. Put the old data and program back.
+
+   **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`:
+
+   ```powershell
+   Rename-Item data data-3.2.0
+   Rename-Item "data-<old_version>" data
+   Rename-Item hops-windows-amd64.exe hops-3.2.0.exe
+   Rename-Item "hops-<old_version>.exe" hops-windows-amd64.exe
+   ```
+
+5. Start HOPS. If you start it yourself: `.\hops-windows-amd64.exe --data .\data`. If it is
+   a service:
+
+   ```powershell
+   .\nssm.exe start HOPS
+   ```
+
+---
+
+### Go back: Mac
+
+1. Open Terminal and go to HOPS's folder.
+
+   **Change `<hops_folder>`** to the folder your Data folder is in: `/usr/local/hops` if HOPS
+   is a service:
+
+   ```bash
+   cd "<hops_folder>"
+   ```
+
+2. Stop HOPS. If you start it yourself, press **Control+C** in its window. If it is a
+   service:
+
+   ```bash
+   sudo launchctl bootout system/lan.hops
+   ```
+
+3. Put the old data and program back.
+
+   **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`.
+   **Change `<program_name>`** to `hops` if HOPS is a service. If you start it yourself, it
+   is `hops-darwin-arm64` for an Apple chip, or `hops-darwin-amd64` for Intel:
+
+   ```bash
+   mv data data-3.2.0 &&
+   mv data-<old_version> data &&
+   mv <program_name> hops-3.2.0 &&
+   mv hops-<old_version> <program_name>
+   ```
+
+4. Start HOPS. If you start it yourself, do it the way you always do. If it is a service:
+
+   ```bash
+   sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist
+   ```
+
+---
+
+### Go back with HOPS's own backup
+
+Use this when you didn't copy the data folder before you upgraded. HOPS made a backup
+then. It brings back your dashboards and settings, but not the icons and backgrounds you
+added: 3.1.0 shows an empty frame for each, and you add them again.
+
+1. Follow [Put a backup back by hand](#put-a-backup-back-by-hand) for your computer, with
+   the backup whose name ends in `_pre-upgrade-to-3.2.0.db.gz`. **Stop before the last
+   step,** the one that starts HOPS. Write down the user name and the password it gives you:
+   3.1.0 asks for both.
+2. Put the 3.1.0 program in place of the 3.2.0 one.
+
+   - **Linux.** **Change `<chip>`** to `amd64` for an Intel or AMD computer, or `arm64` for a
+     Raspberry Pi or another ARM one. **Change `<program>`** to your HOPS program with its
+     folder; with the install script or a Proxmox container, it is `/opt/hops/hops`:
+
+     ```bash
+     cd ~
+     curl -fL -o hops-old https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.1.0/hops-linux-<chip> &&
+     chmod +x hops-old &&
+     sudo mv <program> <program>-3.2.0 &&
+     sudo mv hops-old <program>
+     ```
+
+     In a Proxmox container, leave out the word `sudo`.
+   - **Windows,** in HOPS's folder:
+
+     ```powershell
+     curl.exe -fL -o hops-old.exe https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.1.0/hops-windows-amd64.exe
+     Rename-Item hops-windows-amd64.exe hops-3.2.0.exe
+     Rename-Item hops-old.exe hops-windows-amd64.exe
+     ```
+
+   - **Mac,** in HOPS's folder. **Change `<chip>`** to `arm64` for an Apple chip, or `amd64`
+     for Intel. **Change `<program_name>`** to `hops` if HOPS is a service, or to the name of
+     the program you start, such as `hops-darwin-arm64`:
+
+     ```bash
+     curl -fL -o hops-old https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.1.0/hops-darwin-<chip> &&
+     chmod +x hops-old &&
+     mv <program_name> hops-3.2.0 &&
+     mv hops-old <program_name>
+     ```
+
+   - **Docker.** In `docker-compose.yml`, change HOPS's `image:` line to
+     `image: ghcr.io/weaversgrainthorpe/hops:3.1.0`, and save it.
+3. Do the last step of [Put a backup back by hand](#put-a-backup-back-by-hand): start HOPS.
+   Sign in with the user name and password you wrote down, and choose a new password.
+
+Don't restore that backup on the 3.2.0 Backups page to go back: 3.2.0 would only update it
+again. An export made by 3.2.0 can't be imported into 3.1.0 either: 3.1.0 says *Could not
 detect the file format* and changes nothing.
 
-### Going back with Docker
-
-In the folder that holds `docker-compose.yml`, with HOPS running, list the backups:
-
-```bash
-docker compose exec hops ls data/backups
-```
-
-Then run these one at a time.
-
-**Change `<backup_name>`** to the name that ends in `_pre-upgrade-to-3.2.0.db.gz`,
-without `.db.gz`:
-
-```bash
-docker compose exec hops ./hops unpack-backup data/backups/<backup_name>.db.gz
-docker compose stop
-docker run --rm --volumes-from hops alpine sh -c "cd /app/data && mkdir from-3.2.0 && mv hops.db* from-3.2.0/ && mv 'backups/unpacked-<backup_name>.db' hops.db"
-docker compose run --rm hops reset-password --data /app/data
-```
-
-The third keeps 3.2.0's own database in a new folder, `from-3.2.0`. The last prints a user name and a temporary password: note them.
-Then write `image: ghcr.io/weaversgrainthorpe/hops:3.1.0` in
-`docker-compose.yml`, run `docker compose up -d`, and sign in with them; HOPS
-asks you to choose a new password.
+---
 
 ### Upgrading from 2.x
 
@@ -1368,7 +1614,9 @@ computer](#1-find-your-hops).
 - **Keep the same data folder.** HOPS 2 used `../data` (relative to the
   folder it was started from) when `--data` was not given; HOPS 3 uses a
   `data` folder next to the program. If your 2.x start command or service
-  had no `--data`, add one that points at your existing data folder. (If you
+  had no `--data`, add one that points at your existing data folder. For a Linux
+  service, run `sudo systemctl edit --full hops` and add it at the end of the
+  `ExecStart=` line. (If you
   forget and HOPS 3 finds your HOPS 2 database at `../data`, it won't start
   empty and creates nothing: a browser shows only *HOPS isn't available right
   now*, and HOPS's log names the `--data` to use. See [Logs](#logs) for where
@@ -1377,74 +1625,76 @@ computer](#1-find-your-hops).
   `--frontend <folder>`. HOPS 3 doesn't have that option and won't start
   with it; remove it from your service file or start command.
 - **Docker** needs nothing special: the volume and its path are the same.
-  Pull the new image and start it.
+
+Wherever the steps ask for `<old_version>`, put `2.2.1`.
 
 ### Upgrading from v2 with install.sh
 
-install.sh refuses to touch a `hops.service` it did not write. A 2.x install
-set up with `scripts/install-service.sh`, or with a hand-written unit, is
-stopped with an error that names that unit, and nothing is changed.
+The install script leaves a `hops.service` it did not write alone: it stops, names the
+file, and changes nothing. That is so for HOPS 2 set up with `scripts/install-service.sh`,
+and for any service you wrote yourself, 3.1.0 included.
 
-Upgrade such an install **in place** first: stop it, replace its program
-with the 3.x one (with the checks above), and start it again. HOPS 3
-converts the data on its first start, after taking the backup.
+**To upgrade it,** follow [Steps for Linux, a program you put there
+yourself](#steps-for-linux-a-program-you-put-there-yourself). That is all you need.
 
-To move it to the install.sh layout afterwards (optional):
+**To let the install script look after it from then on** (optional), upgrade it first, then:
 
 1. Stop and remove the old service:
-   `sudo systemctl disable --now hops && sudo rm /etc/systemd/system/hops.service && sudo systemctl daemon-reload`
-2. Create the service user:
-   `sudo useradd --system --user-group --home-dir /var/lib/hops --no-create-home --shell /usr/sbin/nologin hops`
-3. Copy the data, then hand it to that user. **Change `<old_data_folder>`** to the
-   old `--data` folder:
-   `sudo mkdir -p /var/lib/hops && sudo cp -a <old_data_folder>/. /var/lib/hops/ && sudo chown -R hops:hops /var/lib/hops && sudo chmod 0750 /var/lib/hops`
-4. Run install.sh. It refuses, with a `chown` hint, if any file under
-   `/var/lib/hops` is not owned by `hops`.
+
+   ```bash
+   sudo systemctl disable --now hops
+   sudo rm /etc/systemd/system/hops.service
+   sudo systemctl daemon-reload
+   ```
+
+2. Create the user the new service runs as:
+
+   ```bash
+   sudo useradd --system --user-group --home-dir /var/lib/hops --no-create-home --shell /usr/sbin/nologin hops
+   ```
+
+3. Copy the data, and hand it to that user.
+
+   **Change `<data_folder>`** to your Data folder, such as `/home/sam/hops/data`, with no `/`
+   at the end:
+
+   ```bash
+   sudo mkdir -p /var/lib/hops &&
+   sudo cp -a <data_folder>/. /var/lib/hops/ &&
+   sudo chown -R hops:hops /var/lib/hops &&
+   sudo chmod 0750 /var/lib/hops
+   ```
+
+4. Run the install script:
+
+   ```bash
+   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+   ```
+
+Your old data folder stays where it was. Delete it once HOPS is working.
 
 ### Rolling back from 3.x to 2.2.1
 
 HOPS 2 can't open data that HOPS 3 has updated, so put your old data back as well
 as the old program.
 
-**If you copied the whole data folder before you upgraded,** stop HOPS, put that
-copy and the 2.2.1 program back, and start it. Everything is as it was.
+**If you followed the upgrade steps,** you have a copy of your data and of the 2.2.1
+program. Use the table in [Rolling back from 3.2.0 to
+3.1.0](#rolling-back-from-320-to-310): the steps are the same, with `2.2.1` for
+`<old_version>`. With Docker, put back the `image:` line you had before.
 
-Otherwise, use the backup HOPS took before the upgrade. It brings back your
-dashboards and settings, but if the upgrade was to 3.2.0 or later, not the icons
-and backgrounds you added: add them again in 2.2.1.
+**If you didn't,** follow [Go back with HOPS's own backup](#go-back-with-hopss-own-backup),
+with 2.2.1 in place of 3.1.0: its program is on [its release
+page](https://github.com/weaversgrainthorpe/HOPS/releases/tag/v2.2.1). The backup to use is
+in the `backups` folder of HOPS's data folder:
 
-The backup is in the `backups` folder of HOPS's data folder:
+- an upgrade straight to 3.2.0 or later made
+  `hops-backup-<date>_pre-upgrade-to-<version>.db.gz`;
+- an upgrade to 3.0.0, 3.0.1 or 3.1.0 made `hops-backup-<date>_pre-v3-migration.db`.
 
-- made by 3.2.0 or later: `hops-backup-<date>_pre-upgrade-to-<version>.db.gz`,
-  which has to be unpacked;
-- made by 3.0.0, 3.0.1 or 3.1.0: `hops-backup-<date>_pre-v3-migration.db`, used as it is.
+If the upgrade was to 3.2.0 or later, add your own icons and backgrounds again in 2.2.1.
 
-To go back:
-
-1. Stop HOPS.
-2. If the backup ends in `.db.gz`, unpack it with the 3.x program still in
-   place, as in step 2 of [Rolling back from 3.2.0 to
-   3.1.0](#rolling-back-from-320-to-310), which has the command for each system.
-   (With Docker, follow [Going back with Docker](#going-back-with-docker) for
-   all of these steps, and put the image you used before in
-   `docker-compose.yml`.)
-3. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
-   `hops.db-shm` if they are there.
-4. Move the unpacked file from `backups` into the data folder, and rename it
-   `hops.db`. For a backup made by 3.0.0, 3.0.1 or 3.1.0, copy the `.db` file there as
-   `hops.db` instead.
-5. Give the copy an admin password: a copy made by 3.2.0 or later holds
-   none, and neither does a 3.0.0, 3.0.1 or 3.1.0 copy once 3.2.0 has started on your
-   data. Still with the 3.x program, run it with `reset-password` (the commands
-   are in the User Guide's [Password and
-   sessions](USER_GUIDE.md#password-and-sessions)), and note the user name
-   and temporary password it prints. It changes nothing else: the copy
-   stays as 2.2.1 left it.
-6. Put the v2.2.1 program in place of the 3.x one, start it, and sign in
-   with them; HOPS asks you to choose a new password.
-
-Changes made under 3.x are not carried back. Don't restore this backup from
-the 3.x Backups page: 3.x would simply convert it again on its next start.
+Changes made since the upgrade are not carried back.
 
 ---
 
@@ -1509,7 +1759,8 @@ restore*.
 4. Check your dashboards, then [take HOPS off](#uninstalling) the old computer.
 
 Bookmarks, and anything else that points at the old computer's address, need the new
-one.
+one. **If you use SSH script tiles,** change **Address computers use for HOPS** on **Settings
+› HOPS helpers**, then choose **Manage › HOPS has a new address** on each computer there.
 
 ### Export and import
 
@@ -1530,102 +1781,394 @@ This keeps absolutely everything, your password included. It is the copy to have
 you may want to go back to an older version of HOPS. HOPS must be stopped while you
 make it. (The steps in [Upgrading](#upgrading) already do this.)
 
-**Linux, when HOPS is a service.** In a Proxmox container, leave out `sudo`.
+**Linux, when HOPS is a service.** In a Proxmox container, or signed in as `root`, leave out
+the word `sudo` each time.
 
-**Change `<data_folder>`** to your Data folder. The Linux install script uses
-`/var/lib/hops`:
+**Change `<data_folder>`** to your Data folder, with no `/` at the end. The install script
+uses `/var/lib/hops`. **Change `<copy_name>`** to a name you haven't used before, such as
+today's date, `2026-12-27`:
 
 ```bash
 sudo systemctl stop hops
-sudo cp -a <data_folder> <data_folder>-copy
+sudo mkdir <data_folder>-<copy_name> &&
+sudo cp -a <data_folder>/. <data_folder>-<copy_name>/
 sudo systemctl start hops
 ```
 
-To put it back, **change `<data_folder>`** in the same way:
+To put it back, **change `<data_folder>`** in the same way, and **change `<copy_name>`** to the
+name you gave the copy. What HOPS has now is kept, with `replaced` in its name:
 
 ```bash
 sudo systemctl stop hops
-sudo mv <data_folder> <data_folder>-replaced
-sudo cp -a <data_folder>-copy <data_folder>
+sudo mv <data_folder> <data_folder>-replaced-<copy_name> &&
+sudo cp -a <data_folder>-<copy_name> <data_folder>
 sudo systemctl start hops
 ```
 
 **Docker.** In the folder that holds `docker-compose.yml` (`docker compose ls -a`
 shows it). The second command lists what it copies: check that `./hops.db` is there.
 
-```bash
-docker compose stop
-docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine tar czvf /backup/hops-backup.tar.gz -C /app/data .
-docker compose start
-```
-
-To put it back, replacing everything HOPS has now:
+**Change `<copy_name>`** to a name you haven't used before, such as today's date,
+`2026-12-27`:
 
 ```bash
 docker compose stop
-docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "tar tzf /backup/hops-backup.tar.gz ./hops.db && find /app/data -mindepth 1 -delete && tar xzf /backup/hops-backup.tar.gz -C /app/data"
+docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine tar czvf /backup/hops-<copy_name>.tar.gz -C /app/data .
 docker compose start
 ```
 
-If it says `not found in archive`, the copy holds no HOPS data, and nothing was
-changed.
+To put it back, replacing everything HOPS has now, **change `<copy_name>`** to the name you
+gave the copy:
 
-**Windows, a Mac, or a program you start yourself.** Stop HOPS, copy the `data` folder
-beside the program, and start HOPS again. To put it back, stop HOPS, rename `data`,
-and give the copy the name `data`. If HOPS is a service, see how to stop and start it
-in [Windows (NSSM)](#windows-nssm) or [macOS (launchd)](#macos-launchd).
+```bash
+docker compose stop
+docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "tar tzf /backup/hops-<copy_name>.tar.gz ./hops.db && find /app/data -mindepth 1 -delete && tar xzf /backup/hops-<copy_name>.tar.gz -C /app/data"
+docker compose start
+```
+
+If it says `not found in archive` or `No such file`, there is no HOPS data in a copy with
+that name, and nothing was changed.
+
+**Windows, a Mac, or a program you start yourself.**
+
+1. Stop HOPS. If it has a window, close it. As a service: `C:\hops\nssm.exe stop HOPS` in
+   PowerShell opened as administrator, or `sudo launchctl bootout system/lan.hops` on a Mac.
+2. Copy the `data` folder beside the program, and give the copy a name of its own, such as
+   `data-2026-12-27`.
+3. Start HOPS again. As a service: `C:\hops\nssm.exe start HOPS`, or
+   `sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist` on a Mac.
+
+To put it back, stop HOPS, rename `data`, give the copy the name `data`, and start HOPS.
 
 ### Put a backup back by hand
 
-Use this only when HOPS can't start. If it opens, [put a backup
-back](#put-a-backup-back) in HOPS instead.
+Use this only when HOPS can't start, or to go back to an older version. If HOPS opens, [put
+a backup back](#put-a-backup-back) in HOPS instead.
 
-These commands are for the Linux install script, which keeps HOPS in `/opt/hops` and
-your data in `/var/lib/hops`; in a Proxmox container, type `runuser -u hops --` where they say `sudo -u hops`, and
-leave out the other `sudo`s. For Windows, a Mac or Docker, use the commands in [Rolling
-back from 3.2.0 to 3.1.0](#rolling-back-from-320-to-310), but keep the program you have.
+It takes 5 steps: stop HOPS, unpack the backup, put it in place of the data HOPS can't use,
+get a temporary password, and start HOPS. Follow the set for your computer:
 
-1. Stop HOPS, and list your backups, the newest at the bottom:
+| HOPS runs on | Follow |
+|--------------|--------|
+| Linux, installed with the install script, or a Proxmox container | [By hand: install script or Proxmox container](#by-hand-install-script-or-proxmox-container) |
+| Linux, a program you put there yourself | [By hand: a Linux program you put there yourself](#by-hand-a-linux-program-you-put-there-yourself) |
+| Docker | [By hand: Docker](#by-hand-docker) |
+| Windows | [By hand: Windows](#by-hand-windows) |
+| A Mac | [By hand: Mac](#by-hand-mac) |
 
-   ```bash
-   sudo systemctl stop hops
-   sudo ls -ltr /var/lib/hops/backups
-   ```
+---
 
-2. Choose one, and note its name.
-3. Move the data HOPS can't use out of the way:
+### By hand: install script or Proxmox container
 
-   ```bash
-   sudo mkdir /var/lib/hops-before
-   sudo sh -c 'mv /var/lib/hops/hops.db* /var/lib/hops-before/'
-   ```
-
-4. Unpack the backup and put it in place.
-
-   **Change `<backup_name>`** to its name without `.db.gz`:
+1. Get a terminal with full rights. On a Linux computer or virtual machine:
 
    ```bash
-   sudo -u hops /opt/hops/hops unpack-backup /var/lib/hops/backups/<backup_name>.db.gz
-   sudo -u hops mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db
+   sudo -i
    ```
 
-   If the backup's name ends in `.db`, run this instead, and **change `<backup_name>`**
-   to its name without `.db`:
-   `sudo -u hops cp /var/lib/hops/backups/<backup_name>.db /var/lib/hops/hops.db`
-5. A backup holds no password, so give HOPS a temporary one, and note what it prints:
+   For a Proxmox container, use the Proxmox server's **Shell** instead.
+   **Change `<container_number>`** to its number, such as `105`:
 
    ```bash
-   sudo /opt/hops/hops reset-password --data /var/lib/hops
+   pct enter <container_number>
    ```
 
-   It may print a user name too. HOPS 3.2.0 doesn't ask for it.
-6. Start HOPS, open it in your browser, and sign in with the temporary password:
+   Then stop HOPS and list your backups, the newest at the bottom. Choose one:
 
    ```bash
-   sudo systemctl start hops
+   systemctl stop hops
+   ls -ltr /var/lib/hops/backups
    ```
 
-Once your dashboards are back, you can delete `/var/lib/hops-before`.
+2. Unpack it.
+
+   **Change `<backup_name>`** to the backup's name without `.db.gz`:
+
+   ```bash
+   runuser -u hops -- /opt/hops/hops unpack-backup /var/lib/hops/backups/<backup_name>.db.gz
+   ```
+
+   **Does its name end in `.db`, not `.db.gz`?** Then it isn't packed, so run this
+   instead. **Change `<backup_name>`** to its name without `.db`:
+
+   ```bash
+   runuser -u hops -- cp /var/lib/hops/backups/<backup_name>.db /var/lib/hops/backups/unpacked-<backup_name>.db
+   ```
+
+3. Put it in place. The data HOPS can't use goes to `/var/lib/hops-before`.
+
+   **Change `<backup_name>`** as in step 2:
+
+   ```bash
+   mkdir /var/lib/hops-before &&
+   mv /var/lib/hops/hops.db* /var/lib/hops-before/ &&
+   mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db
+   ```
+
+   If it says `File exists`, you have done this before: use another name in place of
+   `hops-before`. If it says `cannot stat`, there was no database to move: run only the last
+   line.
+4. A backup holds no password. This gives HOPS a temporary one: write down what it prints.
+
+   ```bash
+   /opt/hops/hops reset-password --data /var/lib/hops
+   ```
+
+5. Start HOPS, open it in your browser, and sign in with the temporary password:
+
+   ```bash
+   systemctl start hops
+   ```
+
+---
+
+### By hand: a Linux program you put there yourself
+
+In these steps, `<data_folder>` is your Data folder, and `<program>` is your HOPS program
+with its folder. [Steps for Linux, a program you put there
+yourself](#steps-for-linux-a-program-you-put-there-yourself) says how to find it.
+
+1. Stop HOPS. If you start it yourself, press **Ctrl+C** in its window. If it is a service,
+   run `sudo systemctl stop hops`. Then list your backups, the newest at the bottom, and
+   choose one.
+
+   **Change `<data_folder>`** to yours, such as `/home/sam/hops/data`:
+
+   ```bash
+   sudo ls -ltr <data_folder>/backups
+   ```
+
+2. Unpack it.
+
+   **Change `<backup_name>`** to the backup's name without `.db.gz`.
+   **Change `<data_folder>`** to yours, such as `/home/sam/hops/data`, and
+   **change `<program>`** to yours, such as `/home/sam/hops/hops-linux-amd64`:
+
+   ```bash
+   sudo <program> unpack-backup <data_folder>/backups/<backup_name>.db.gz
+   ```
+
+   **Does its name end in `.db`, not `.db.gz`?** Then it isn't packed, so run this
+   instead. **Change `<backup_name>`** to its name without `.db`, and
+   **change `<data_folder>`** to yours, such as `/home/sam/hops/data`:
+
+   ```bash
+   sudo cp <data_folder>/backups/<backup_name>.db <data_folder>/backups/unpacked-<backup_name>.db
+   ```
+
+3. Put it in place. The data HOPS can't use goes to a folder beside your Data folder, with
+   `-before` at the end of its name.
+
+   **Change `<backup_name>`** and **change `<data_folder>`** as in step 2:
+
+   ```bash
+   sudo mkdir <data_folder>-before &&
+   sudo sh -c 'mv <data_folder>/hops.db* <data_folder>-before/' &&
+   sudo mv <data_folder>/backups/unpacked-<backup_name>.db <data_folder>/hops.db &&
+   sudo chown --reference=<data_folder> <data_folder>/hops.db
+   ```
+
+   If it says `File exists`, you have done this before: use another word in place of
+   `before`. If it says `cannot stat`, there was no database to move: run only the last 2
+   lines.
+4. A backup holds no password. This gives HOPS a temporary one: write down what it prints.
+
+   **Change `<program>`** and **change `<data_folder>`** as in step 2:
+
+   ```bash
+   sudo <program> reset-password --data <data_folder>
+   ```
+
+5. Start HOPS the way you always do, or with `sudo systemctl start hops` if it is a service.
+   Open it in your browser, and sign in with the temporary password.
+
+---
+
+### By hand: Docker
+
+1. Go to the folder that holds `docker-compose.yml`.
+
+   **Change `<compose_folder>`** to it, such as `/home/sam/hops`:
+
+   ```bash
+   cd <compose_folder>
+   ```
+
+   Then stop HOPS and list your backups, the newest at the bottom. Choose one:
+
+   ```bash
+   docker compose stop
+   docker run --rm --volumes-from hops alpine ls -ltr /app/data/backups
+   ```
+
+2. Unpack it.
+
+   **Change `<backup_name>`** to the backup's name without `.db.gz`:
+
+   ```bash
+   docker compose run --rm hops unpack-backup /app/data/backups/<backup_name>.db.gz
+   ```
+
+   **Does its name end in `.db`, not `.db.gz`?** Then it isn't packed, so run this
+   instead. **Change `<backup_name>`** to its name without `.db`:
+
+   ```bash
+   docker run --rm --volumes-from hops alpine cp -p /app/data/backups/<backup_name>.db /app/data/backups/unpacked-<backup_name>.db
+   ```
+
+3. Put it in place. The data HOPS can't use goes to a new folder, `before`, in HOPS's data.
+
+   **Change `<backup_name>`** as in step 2:
+
+   ```bash
+   docker run --rm --volumes-from hops alpine sh -c "cd /app/data && mkdir before && mv hops.db* before/ && mv 'backups/unpacked-<backup_name>.db' hops.db"
+   ```
+
+   If it says `File exists`, you have done this before: use another word in place of
+   `before`, both times.
+4. A backup holds no password. This gives HOPS a temporary one: write down what it prints.
+
+   ```bash
+   docker compose run --rm hops reset-password --data /app/data
+   ```
+
+5. Start HOPS, open it in your browser, and sign in with the temporary password:
+
+   ```bash
+   docker compose up -d
+   ```
+
+---
+
+### By hand: Windows
+
+1. Open PowerShell: click **Start** and type `powershell`. If HOPS is a service, click
+   **Run as administrator**; if not, press **Enter**. Then go to HOPS's folder.
+
+   **Change `<hops_folder>`** to the folder the `data` folder is in, such as `C:\hops`:
+
+   ```powershell
+   cd "<hops_folder>"
+   ```
+
+   Stop HOPS: close its window, or run `.\nssm.exe stop HOPS` if it is a service. Then list
+   your backups, the newest at the bottom, and choose one:
+
+   ```powershell
+   dir data\backups | Sort-Object LastWriteTime
+   ```
+
+2. Unpack it.
+
+   **Change `<backup_name>`** to the backup's name without `.db.gz`:
+
+   ```powershell
+   .\hops-windows-amd64.exe unpack-backup "data\backups\<backup_name>.db.gz"
+   ```
+
+   **Does its name end in `.db`, not `.db.gz`?** Then it isn't packed, so run this
+   instead. **Change `<backup_name>`** to its name without `.db`:
+
+   ```powershell
+   Copy-Item "data\backups\<backup_name>.db" "data\backups\unpacked-<backup_name>.db"
+   ```
+
+3. Move the data HOPS can't use to a new folder, `before`:
+
+   ```powershell
+   mkdir before
+   Move-Item data\hops.db* before
+   ```
+
+   If it says `before` already exists, you have done this before: use another word, both
+   times.
+4. Put the backup in place.
+
+   **Change `<backup_name>`** as in step 2:
+
+   ```powershell
+   Move-Item "data\backups\unpacked-<backup_name>.db" data\hops.db
+   ```
+
+   A backup holds no password. This gives HOPS a temporary one: write down what it prints.
+
+   ```powershell
+   .\hops-windows-amd64.exe reset-password --data data
+   ```
+
+5. Start HOPS the way you always do, or with `.\nssm.exe start HOPS` if it is a service.
+   Open it in your browser, and sign in with the temporary password.
+
+---
+
+### By hand: Mac
+
+1. Open Terminal and go to HOPS's folder.
+
+   **Change `<hops_folder>`** to the folder the `data` folder is in: `/usr/local/hops` if HOPS
+   is a service:
+
+   ```bash
+   cd "<hops_folder>"
+   ```
+
+   Stop HOPS: press **Control+C** in its window, or run
+   `sudo launchctl bootout system/lan.hops` if it is a service. Then list your backups, the
+   newest at the bottom, and choose one:
+
+   ```bash
+   ls -ltr data/backups
+   ```
+
+2. Unpack it.
+
+   **Change `<backup_name>`** to the backup's name without `.db.gz`.
+   **Change `<program_name>`** to `hops` if HOPS is a service, or to the name of the program
+   you start, such as `hops-darwin-arm64`:
+
+   ```bash
+   ./<program_name> unpack-backup data/backups/<backup_name>.db.gz
+   ```
+
+   **Does its name end in `.db`, not `.db.gz`?** Then it isn't packed, so run this
+   instead. **Change `<backup_name>`** to its name without `.db`:
+
+   ```bash
+   cp data/backups/<backup_name>.db data/backups/unpacked-<backup_name>.db
+   ```
+
+3. Put it in place. The data HOPS can't use goes to a new folder, `before`.
+
+   **Change `<backup_name>`** as in step 2:
+
+   ```bash
+   mkdir before &&
+   mv data/hops.db* before/ &&
+   mv data/backups/unpacked-<backup_name>.db data/hops.db
+   ```
+
+   If it says `File exists`, you have done this before: use another word in place of
+   `before`, both times.
+4. A backup holds no password. This gives HOPS a temporary one: write down what it prints.
+
+   **Change `<program_name>`** as in step 2:
+
+   ```bash
+   ./<program_name> reset-password --data data
+   ```
+
+5. Start HOPS the way you always do, or with
+   `sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist` if it is a
+   service. Open it in your browser, and sign in with the temporary password.
+
+---
+
+### Afterwards
+
+Once your dashboards are back, you can delete the folder with `before` in its name.
+
+The temporary password may come with a user name. HOPS 3.2.0 doesn't ask for it; older
+versions do.
 
 **Backups listed only by their file name.** Settings › Backups may show some at the
 bottom of the page. HOPS made them after the backup you put back. They still work: to
@@ -1643,7 +2186,7 @@ want.
 Copy anything you want to keep first (a backup **Download**, an export, or
 the data folder).
 
-**install.sh** (and inside a Proxmox container):
+**Linux install script:**
 
 ```bash
 sudo systemctl disable --now hops
@@ -1653,6 +2196,15 @@ sudo systemctl daemon-reload
 sudo rm -rf /opt/hops
 sudo rm -rf /var/lib/hops                         # your data: skip this to keep it
 sudo userdel hops
+```
+
+**A Linux service you wrote yourself:** run these, then delete the program and its data
+folder:
+
+```bash
+sudo systemctl disable --now hops
+sudo rm /etc/systemd/system/hops.service
+sudo systemctl daemon-reload
 ```
 
 **Proxmox container:** on the host. This deletes the container and everything in it.
@@ -1684,6 +2236,9 @@ sudo rm -rf /usr/local/hops
 The last line deletes your data as well as the program: to keep the data, copy
 `/usr/local/hops/data` somewhere else first.
 
+**Copies made when you upgraded** are beside the program and the data folder, with a version
+in their names. Delete them too if you don't want them.
+
 ---
 
 ## Troubleshooting
@@ -1701,10 +2256,13 @@ The last line deletes your data as well as the program: to keep the data, copy
 
 ### Can't reach the web interface
 
+- Check HOPS is running. Linux: `sudo systemctl status hops`. Docker, in its folder:
+  `docker compose ps`. A Windows service: `C:\hops\nssm.exe status HOPS`. Started by hand:
+  its window is open. If it isn't running, see [HOPS won't start](#hops-wont-start).
 - Check the port: HOPS logs it on startup (`addr=[::]:8080`: the number at the
   end).
-- Check firewall rules, for example `sudo ufw allow <port>` with UFW. **Change
-  `<port>`** to HOPS's port, normally `8080`.
+- Check firewall rules, for example `sudo ufw allow <port>` with UFW.
+  **Change `<port>`** to HOPS's port, normally `8080`.
 - With Docker, check the port mapping in `docker-compose.yml`.
 - If **Settings › Global settings › Server › Listen on** is **This computer
   only**, or HOPS was started with `--host 127.0.0.1`, it only answers on
@@ -1723,6 +2281,8 @@ The last line deletes your data as well as the program: to keep the data, copy
 - `flag provided but not defined`: the start command has an option HOPS
   doesn't know, often an old `--frontend`. See
   [Command-line options](#command-line-options).
+- If its log says it can't use the database, [put a backup back by
+  hand](#put-a-backup-back-by-hand).
 
 ### HOPS starts but my dashboards are missing
 
@@ -1757,7 +2317,8 @@ What it usually is:
   The cause is often a full disk, or HOPS not being allowed to write to the
   `backups` folder of its data folder. Put that right, then start HOPS again.
 - **The upgrade itself failed.** Nothing was changed. Put the HOPS you had
-  before back and start it: it opens your data as before. Then
+  before back ([Rolling back from 3.2.0 to 3.1.0](#rolling-back-from-320-to-310)) and start
+  it: it opens your data as before. Then
   [report the problem](https://github.com/weaversgrainthorpe/HOPS/issues) with
   the lines from HOPS's log.
 - **This data was last used by a newer HOPS.** Start the newer HOPS again.
@@ -1780,7 +2341,7 @@ choose a new one.
 | Docker | `docker exec hops ./hops reset-password` |
 | Windows, in HOPS's folder, in PowerShell opened as administrator | `.\hops-windows-amd64.exe reset-password` |
 | Mac service | `/usr/local/hops/hops reset-password` |
-| A program you start yourself, in its folder | `./<program_name> reset-password`. **Change `<program_name>`** to your program's name, such as `hops-linux-amd64` |
+| A program you put there yourself, service or not, in its folder | `./<program_name> reset-password`. **Change `<program_name>`** to your program's name, such as `hops-linux-amd64` |
 
 It finds your data by itself, and prints the folder it used. If it finds more than
 one, or none, it changes nothing and lists what it found: run it again with `--data`

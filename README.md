@@ -134,7 +134,7 @@ best. Click yours and follow it to the end. (Done this before? The commands are
 in the grey boxes.)
 
 <details>
-<summary><b>A Linux computer, a Raspberry Pi, or a Proxmox container you already have</b></summary>
+<summary><b>A Linux computer or virtual machine, a Raspberry Pi, or a Proxmox container you already have</b></summary>
 
 For Debian, Ubuntu, Raspberry Pi OS and other Linux systems that use systemd.
 
@@ -365,9 +365,8 @@ cd hops
 ```
 
 **To start it with Windows:** follow [Windows (NSSM)](DEPLOY.md#windows-nssm)
-in the Deployment Guide. It runs HOPS from `C:\hops`. To keep the
-dashboards you have made, first close HOPS's window and copy your whole `hops`
-folder there.
+in the Deployment Guide. It runs HOPS from `C:\hops`, and says how to bring
+the dashboards you have made.
 
 **Next:** [Going further](#going-further) →
 
@@ -388,8 +387,7 @@ cd hops
 ```
 
 **To start it with the Mac:** follow [macOS (launchd)](DEPLOY.md#macos-launchd)
-in the Deployment Guide. It says when to copy across the dashboards you have
-made.
+in the Deployment Guide. It says how to bring the dashboards you have made.
 
 **Next:** [Going further](#going-further) →
 
@@ -503,12 +501,14 @@ a temporary password; sign in with that and choose a new one.
 
 | Installed with | Run |
 |----------------|-----|
-| Linux install script or Proxmox script | `sudo /opt/hops/hops reset-password` |
+| Linux install script | `sudo /opt/hops/hops reset-password` |
 | Docker | `docker exec hops ./hops reset-password` |
 | Windows, in HOPS's folder, in PowerShell opened as administrator | `.\hops-windows-amd64.exe reset-password` |
 | Mac, in HOPS's folder | `./hops-darwin-<chip> reset-password`. **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel |
 
-If it can't find your data, add `--data` and the data folder.
+Installed another way, or as a service on a Mac? See [Forgotten
+password](DEPLOY.md#forgotten-password). If it can't find your data, add `--data` and the
+data folder.
 
 **You're in?** Carry on at [Fill your first dashboard](#3-fill-your-first-dashboard) →
 
