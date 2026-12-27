@@ -13,6 +13,7 @@ To upgrade HOPS with the data in another folder:
      more than 1, take the one that changed when you last changed something in that HOPS.
      If it lists nothing, the data is on a disk or another computer that isn't connected
      now: connect it, and type that line again.
-  2. Change <data_folder> to that folder, such as /srv/hops/data. Keep the quotes, and
+  2. (Something has to be done first. This line says what.)
+     Change <data_folder> to that folder, such as /srv/hops/data. Keep the quotes, and
      type:
        curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from "<data_folder>"

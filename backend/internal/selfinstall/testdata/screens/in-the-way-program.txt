@@ -13,6 +13,7 @@ To upgrade the one in /srv/hops:
   2. Put the service of the HOPS in /opt/hops away. That one then no longer starts, and
      its program is replaced, but its data stays. Type these lines, one at a time:
        sudo mv -i /etc/systemd/system/kids.service /etc/systemd/system/kids.service.old
+       sudo mv -i /etc/systemd/system/kids.service.d /etc/systemd/system/kids.service.d.old
        sudo systemctl daemon-reload
   3. Upgrade it:
        curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /srv/hops/data

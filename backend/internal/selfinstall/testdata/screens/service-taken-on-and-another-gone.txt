@@ -1,0 +1,7 @@
+There is already a service called hops on this computer, which is on and starts
+/home/sam/start.sh. The new HOPS needs that name. Nothing was changed.
+
+If you don't need that service, or it is what starts your old HOPS, turn it off:
+  sudo systemctl disable --now hops.service
+Then type this. The file of that service is kept, in /opt/hops/previous:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

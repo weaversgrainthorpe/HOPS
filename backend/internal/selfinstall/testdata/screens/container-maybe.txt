@@ -2,14 +2,20 @@ HOPS runs on this computer, and it may run in a container: that couldn't be told
 command doesn't upgrade one in a container. Nothing was changed.
 
 If you use Docker:
-  1. Find the folder with the docker-compose.yml of HOPS. This shows it, under CONFIG
+  1. Find the file that HOPS is set up in. This shows it, with its folder, under CONFIG
      FILES:
        docker compose ls -a
-  2. Change <folder> to that folder, without the name of the file at the end, and type:
+     It looks like /home/sam/hops/docker-compose.yml. If HOPS isn't in that list, it was
+     started another way, such as with docker run. The guide has the steps for Docker:
+     https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#steps-for-docker
+  2. Change <folder> to its folder, which is all of that up to the last /, and type:
        cd "<folder>"
-  3. Look in the file, at the line of HOPS that starts with image: If it ends in a
-     version, such as 3.1.0, change that to 3.2.0 and save the file. This opens it:
-       sudo nano docker-compose.yml
+  3. Change <file> to the name of the file, which is what comes after the last /, and type
+     this to open it:
+       sudo nano "<file>"
+     In the part for HOPS, find the line that has image: in it. If that line ends in a
+     version, such as 3.1.0, change the version to 3.2.0. Then press Ctrl+O and Enter to
+     save the file, and Ctrl+X to close it.
   4. Type these lines, one at a time:
        docker compose pull
        docker compose up -d

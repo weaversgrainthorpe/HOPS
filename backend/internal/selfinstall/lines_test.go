@@ -3,6 +3,7 @@
 package selfinstall
 
 import (
+	"cmp"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -14,51 +15,142 @@ import (
 )
 
 // Every line that a refusal gives to type leads on: a reader who does what the steps say, and then types it, isn't
-// refused again. It is done here on the facts, never on this computer.
+// refused again, and gets what the line was for. It is done here on the facts, never on this computer.
 func TestDecide_LinesLeadOn(t *testing.T) {
 	inLondon(t)
 	followed := 0
 	for _, c := range decisions() {
-		if p := Decide(c.facts, c.o); p.Action == Refuse {
-			followed += followAll(t, c.name, c.facts, p.Refusal, 1)
+		p := Decide(c.facts, c.o)
+		if problem := unsaid(c.facts, p); problem != "" {
+			t.Errorf("%s: %s:\n%s", c.name, problem, shown(p))
+		}
+		if p.Action != Refuse {
+			continue
+		}
+		// What the find step lists: the data of a HOPS that is known, or else another folder, or the standard one.
+		folders := []string{""}
+		if strings.Contains(p.Refusal, aFolder) {
+			folders = []string{"/srv/found/data", "/var/lib/hops"}
+			for _, in := range c.facts.Found.Installs {
+				if c.facts.HasDatabase[in.DataDir] {
+					folders = append(folders, in.DataDir)
+				}
+			}
+		}
+		for _, found := range folders {
+			followed += followAll(t, c.name+", finding "+cmp.Or(found, "nothing"), c.facts, c.o, p.Refusal, found, 1)
 		}
 	}
 	t.Logf("%d lines followed", followed)
-	if followed < 40 {
+	if followed < 90 {
 		t.Errorf("only %d lines were followed", followed)
 	}
 }
 
 // followAll follows each way that a refusal gives. A line that is said to need something first may be refused, and then
 // those steps lead on: more is how often.
-func followAll(t *testing.T, name string, facts Facts, refusal string, more int) (followed int) {
+func followAll(t *testing.T, name string, facts Facts, was Options, refusal, found string, more int) (followed int) {
 	f, first := copied(facts), false
 	for text := range strings.Lines(refusal) {
 		text = strings.TrimSpace(text)
-		if strings.Contains(text, "Something has to be done first") {
+		if strings.Contains(text, "to be done first") {
 			first = more > 0
 		}
 		at := strings.Index(text, "curl -fsSL ")
 		if at < 0 {
-			follow(t, &f, text)
+			follow(t, &f, was, text)
 			continue
 		}
 		if strings.HasSuffix(text, "| bash") { // inside a container
 			continue
 		}
-		o := typedOptions(t, &f, text[at:])
+		o := typedOptions(t, &f, text[at:], found)
 		next := Decide(f, o)
+		problem := unsaid(f, next)
 		switch {
+		case problem != "":
 		case next.Action != Refuse:
+			problem = notMeant(f, o, next)
 		case first:
-			followed += followAll(t, name, f, next.Refusal, more-1)
+			followed += followAll(t, name, f, o, next.Refusal, found, more-1)
 		default:
-			t.Errorf("%s: after\n%s\nthis is refused:\n  %s\n%s", name, refusal, text, shown(next))
+			problem = "this is refused"
+		}
+		if problem != "" {
+			t.Errorf("%s: after\n%s\n%s:\n  %s\n%s", name, refusal, problem, text, shown(next))
 		}
 		followed++
 		f, first = copied(facts), false // the next line is another way
 	}
 	return followed
+}
+
+// notMeant is how a plan isn't what its line was for, "" if it is.
+func notMeant(f Facts, o Options, p Plan) string {
+	real := func(folder string) string { return cmp.Or(f.Real[folder], folder) }
+	switch {
+	case p.Action == Choose, p.Action == ContinueUnfinished:
+	case o.From == "":
+		if p.Action == FreshInstall && len(f.Found.Installs) > 0 {
+			return "this installs a new HOPS beside the old one"
+		}
+	case p.Action == UseDataInPlace:
+		if real(o.From) != real(f.Layout.Data()) {
+			return "this uses other data than --from"
+		}
+	case p.Old == nil || real(p.Old.DataDir) != real(o.From):
+		return "this isn't about the folder of --from: " + string(p.Action)
+	}
+	return ""
+}
+
+// unsaid is what a plan does to another HOPS, or to a service that is there, without saying or knowing so. "" is nothing.
+func unsaid(f Facts, p Plan) string {
+	if !slices.Contains(installs, p.Action) {
+		return ""
+	}
+	target, own := f.Layout.Data(), false
+	if p.Old != nil {
+		own = isServiceHops(p.Old)
+		if p.Action != Move {
+			target = p.Old.DataDir
+		}
+	}
+	text := strings.Join(strings.Fields(p.Screen), " ")
+	there := f.OtherService != nil || slices.ContainsFunc(f.Found.Looked, func(line string) bool { return strings.HasPrefix(line, "service hops.service: its program") })
+	for _, in := range f.Found.Installs {
+		there = there || isServiceHops(&in)
+		if p.Old != nil && in.Program == p.Old.Program && in.Service == p.Old.Service && in.PID == p.Old.PID && in.DataDir == p.Old.DataDir {
+			continue
+		}
+		taken := isServiceHops(&in) || in.Program == f.Layout.Program() || in.DataDir == target
+		if at := strings.Index(text, "left alone: "); at >= 0 && in.Program != "" && taken && strings.Contains(text[at:], " in "+folderOf(&in)+".") {
+			return "it says it leaves " + folderOf(&in) + " alone, and takes what that uses"
+		}
+	}
+	program, folder := unitStarts(f.Units[serviceFile])
+	fits := isInstallers(f.Units[serviceFile]) && program == f.Layout.Program() && folder == target && f.OtherService == nil
+	if want := there && !own && !fits; p.KeepUnit != want {
+		return "KeepUnit is " + strconv.FormatBool(p.KeepUnit) + ", but the service that is there starts " + program + " with " + folder + ", and the new HOPS uses " + target
+	}
+	if p.KeepUnit && !strings.Contains(text, "kept in "+f.Layout.Kept()) {
+		return "it doesn't say that the old service is kept"
+	}
+	return ""
+}
+
+// unitStarts is the program and the --data that a service has in the end, folder "" if only systemd can fill that in.
+func unitStarts(unit string) (program, folder string) {
+	for line := range strings.Lines(unit) {
+		start, ok := strings.CutPrefix(strings.TrimSpace(line), "ExecStart=")
+		if w := strings.Fields(start); ok && len(w) > 0 {
+			program, folder = w[0], ""
+			if at := slices.Index(w, "--data"); at > 0 && !strings.Contains(w[at+1], "%") {
+				folder = w[at+1]
+			}
+		}
+	}
+	return program, folder
 }
 
 func copied(f Facts) Facts {
@@ -68,14 +160,14 @@ func copied(f Facts) Facts {
 	}
 	f.Found.Installs = slices.DeleteFunc(f.Found.Installs, func(in hopsfind.Install) bool { return in.Program == "" })
 	f.HasDatabase, f.Sizes, f.Unfit, f.Free = maps.Clone(f.HasDatabase), maps.Clone(f.Sizes), maps.Clone(f.Unfit), maps.Clone(f.Free)
+	f.Units = maps.Clone(f.Units)
 	return f
 }
 
 // follow does to the facts what a line on the screen, or the words around it, have the reader do.
-func follow(t *testing.T, f *Facts, text string) {
+func follow(t *testing.T, f *Facts, was Options, text string) {
 	t.Helper()
 	each := func(change func(in *hopsfind.Install) (keep bool)) {
-		f.Found.Installs = slices.DeleteFunc(f.Found.Installs, func(in hopsfind.Install) bool { return false })
 		var left []hopsfind.Install
 		for _, in := range f.Found.Installs {
 			if change(&in) {
@@ -103,6 +195,7 @@ func follow(t *testing.T, f *Facts, text string) {
 			}
 			if in.Service == last && in.Kind == hopsfind.SystemService {
 				in.PID, in.Enabled = 0, false
+				_, in.DataDir = unitStarts(f.Units[last]) // only its file tells now
 			}
 			return true
 		})
@@ -121,6 +214,9 @@ func follow(t *testing.T, f *Facts, text string) {
 			return true
 		})
 	case strings.HasPrefix(text, "sudo mv -i "):
+		if strings.Contains(w[3], "@") {
+			t.Errorf("this takes away the service that others are made from: %s", text)
+		}
 		each(func(in *hopsfind.Install) bool { return in.Service != filepath.Base(w[3]) })
 	case strings.HasPrefix(text, "sudo mv -T "), strings.HasPrefix(text, "sudo cp -a ") && len(w) == 5:
 		from, to := w[3], w[4]
@@ -128,7 +224,7 @@ func follow(t *testing.T, f *Facts, text string) {
 		if w[1] == "mv" {
 			f.HasDatabase[from], f.Sizes[from] = false, Tree{}
 		}
-		if from == f.Layout.Data() {
+		if from == f.Layout.Data() && w[1] == "mv" {
 			f.DataInPlace = nil
 		}
 	case strings.HasPrefix(text, "sudo mv /opt/hops/install-record.json "):
@@ -136,9 +232,15 @@ func follow(t *testing.T, f *Facts, text string) {
 	case strings.HasPrefix(text, "sudo dmesg"), strings.Contains(text, "no_root_squash"), strings.HasPrefix(text, "sudo rm "), strings.Contains(text, " && sudo rm "),
 		strings.Contains(text, "changed while it was"), strings.Contains(text, "ls -l "), strings.Contains(text, "Couldn't look everywhere"):
 		clear(f.Unfit)
+		if f.DataInPlace == nil {
+			f.HasDatabase[f.Layout.Data()] = false
+		}
 		f.Found.Blocked = nil
 		for _, in := range f.Found.Installs {
 			f.HasDatabase[in.DataDir] = in.DataDir != ""
+		}
+		if was.From != "" {
+			f.HasDatabase[was.From], f.Sizes[was.From] = true, size(24)
 		}
 	case strings.Contains(text, "connect it, and type:"):
 		f.HasDatabase[f.Layout.Data()] = true
@@ -150,19 +252,19 @@ func follow(t *testing.T, f *Facts, text string) {
 }
 
 // typedOptions are the options in a line that was printed, with what the finder and the facts then say of them.
-func typedOptions(t *testing.T, f *Facts, text string) Options {
+func typedOptions(t *testing.T, f *Facts, text, found string) Options {
 	t.Helper()
-	f.HasTerminal = true       // whoever types it is there
-	found := "/srv/found/data" // what the find step lists: the data of a HOPS that is known, or else this
-	for _, in := range f.Found.Installs {
-		if f.HasDatabase[in.DataDir] {
-			found = in.DataDir
+	f.HasTerminal = true // whoever types it is there
+	if strings.Contains(text, aFolder) {
+		tree := size(24)
+		f.HasDatabase[found], f.Sizes[found] = true, tree
+		if found == f.Layout.Data() {
+			f.DataInPlace = &tree
 		}
 	}
 	text = strings.NewReplacer("<data_folder>", found, "<address>", "192.0.2.20", "'", "", `"`, "").Replace(text)
-	_, version, ok := strings.Cut(text, "/releases/download/v")
-	if ok {
-		f.Self, _, _ = strings.Cut(version, "/")
+	if _, version, ok := strings.Cut(text, "--version "); ok {
+		f.Self = strings.TrimPrefix(strings.Fields(version)[0], "v")
 		if damaged, ok := f.RecordProblem.(*DamagedRecord); ok && damaged.ToVersion == f.Self {
 			f.RecordProblem = nil // that version can read it
 		}
@@ -190,7 +292,10 @@ func typedOptions(t *testing.T, f *Facts, text string) Options {
 	if o.From == "" {
 		return o
 	}
-	f.HasDatabase[o.From], f.Sizes[o.From] = true, size(24)
+	if !f.HasDatabase[o.From] {
+		f.Found.Looked = append(slices.Clone(f.Found.Looked), o.From+" ("+hopsfind.FromFolder+"): no hops.db")
+		return o
+	}
 	known := false
 	for i := range f.Found.Installs {
 		if in := &f.Found.Installs[i]; in.DataDir == o.From {

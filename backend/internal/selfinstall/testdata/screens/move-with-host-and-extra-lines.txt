@@ -24,6 +24,9 @@ them:
 If you still want one, type this afterwards, and put the line in, with the line in [ ]
 above it:
   sudo systemctl edit hops
+What isn't shown here could be a password. To see the whole lines, type this before you go
+ahead:
+  systemctl cat hops.service
 
 /home/sam/HOPS/data/lost+found isn't copied: that folder is the disk's own, not HOPS's. It
 stays where it is.

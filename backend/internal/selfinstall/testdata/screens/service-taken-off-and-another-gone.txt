@@ -1,0 +1,16 @@
+No HOPS was found on this computer, so this installs a new one.
+
+This will:
+  1. Put HOPS 3.2.0 in /opt/hops, and its data in /var/lib/hops
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+There is already a service called hops here, which is off and starts /home/sam/start.sh.
+The new HOPS takes that name. The old service's file is kept in /opt/hops/previous.
+
+This may be a HOPS on a disk that isn't connected:
+  service hops-old.service: its program isn't there (/mnt/disk/hops/hops)
+If it is, answer n, connect the disk, and run this command again. If you deleted that
+HOPS, answer y.
+
+Go ahead anyway? [y/N]

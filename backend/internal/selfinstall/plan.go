@@ -3,7 +3,6 @@ package selfinstall
 import (
 	"cmp"
 	"errors"
-	"net/netip"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -47,9 +46,11 @@ type Facts struct {
 	// Real is by data folder, the standard one and the --from one too: the folder it really is, with every link followed.
 	// absent = it isn't there, or that couldn't be told, and it is taken for what it is called.
 	Real  map[string]string
-	Sizes map[string]Tree   // by data folder
-	Unfit map[string]error  // by data folder, the standard one too: Measure's reason why it can't be copied
-	Units map[string]string // by service: what "systemctl cat" says; absent = couldn't be read
+	Sizes map[string]Tree  // by data folder
+	Unfit map[string]error // by data folder, the standard one too: Measure's reason why it can't be copied
+	// Units is by service: what "systemctl cat" says, of the service hops too whenever that is there, whatever it starts.
+	// absent = couldn't be read.
+	Units map[string]string
 	Free  map[string]int64  // by folder: FreeSpace of each data folder, the folder each is in, and the program folder
 	Disks map[string]string // by folder, as Free: the folder its disk is mounted on ("/"); absent = not known
 	Fixed map[string]bool   // by data folder: a disk is mounted there, or it is a link, so Swap can't rename it
@@ -128,13 +129,13 @@ func Decide(f Facts, o Options) Plan {
 	d := &decider{Facts: f, o: o}
 	if damaged := (*DamagedRecord)(nil); f.RecordProblem != nil {
 		if errors.As(f.RecordProblem, &damaged) && d.newerThanThis(damaged.ToVersion) {
-			return refuse("", d.newerHasToFinish(damaged.ToVersion))
+			return refuse("", d.newerHasToFinish(damaged.ToVersion, damaged.URL))
 		}
 		return refuse("", d.recordDamaged())
 	}
 	if f.Record != nil {
 		if d.newerThanThis(f.Record.ToVersion) {
-			return refuse("", d.newerHasToFinish(f.Record.ToVersion))
+			return refuse("", d.newerHasToFinish(f.Record.ToVersion, f.Record.URL))
 		}
 		p := Plan{Action: ContinueUnfinished, Screen: d.pickingUp(*f.Record)}
 		if f.Record.Old.DataDir != "" {
@@ -142,8 +143,10 @@ func Decide(f Facts, o Options) Plan {
 		}
 		return p
 	}
-	if o.Host != "" && !goodHost(o.Host) {
-		return refuse("", d.badHost(nil))
+	if o.Host != "" {
+		if _, err := listenHost(o.Host); err != nil {
+			return refuse("", d.badHost(nil))
+		}
 	}
 	d.sort()
 	data := f.Layout.Data()
@@ -159,9 +162,12 @@ func Decide(f Facts, o Options) Plan {
 	case f.Unfit[data] != nil:
 		return refuse("", d.dataInPlaceUnfit(f.Unfit[data]))
 	case f.DataInPlace != nil:
-		return d.useDataInPlace(data)
+		return d.useDataInPlace(nil)
 	}
-	return d.withoutHOPS(Plan{Action: FreshInstall}, "", Tree{})
+	if there, told := f.HasDatabase[data]; there || !told {
+		return refuse("", d.dataInPlaceUnfit(nil))
+	}
+	return d.withoutHOPS(Plan{Action: FreshInstall}, nil, "", Tree{})
 }
 
 func refuse(screen, why string) Plan { return Plan{Action: Refuse, Screen: screen, Refusal: why} }
@@ -217,11 +223,13 @@ func (d *decider) sort() {
 	// without its program, is what this command puts right.
 	name := "service hops"
 	if len(d.hops) > 0 {
-		name = "service " + serviceFile + ":"
+		name = goneUnit
 	}
+	program, data := startOf(d.Units[serviceFile])
+	itsOwn := d.HasDatabase[d.Layout.Data()] && d.fits(program, data, d.Layout.Data())
 	for _, line := range d.Found.Looked {
 		if strings.HasPrefix(line, name) && strings.Contains(line, programNotThere) &&
-			!(d.HasDatabase[d.Layout.Data()] && strings.Contains(line, programNotThere+d.Layout.Program()+")")) {
+			!(itsOwn && line == goneUnit+" its program isn't there ("+d.Layout.Program()+")") {
 			d.gone = append(d.gone, line)
 		}
 	}
@@ -229,6 +237,9 @@ func (d *decider) sort() {
 
 // programNotThere is in hopsfind's line about a service whose program is gone, before the program's name.
 const programNotThere = ": its program isn't there ("
+
+// goneUnit is what a line in gone about the service hops begins with.
+const goneUnit = "service " + serviceFile + ":"
 
 // signedIn reports whether a HOPS was started by hand by someone who had signed in, over SSH or at the screen, on a system
 // where that makes it part of the service that let them in. That service doesn't start it again.
@@ -328,8 +339,10 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 		return Plan{Action: Nothing, Old: in, Screen: d.nothing(in), Host: in.Host}
 	}
 	host := cmp.Or(d.o.Host, in.Host)
-	if host != "" && !goodHost(host) {
-		return no(d.badHost(in))
+	if host != "" {
+		if _, err := listenHost(host); err != nil {
+			return no(d.badHost(in))
+		}
 	}
 
 	// Its data has to be known to be there: a HOPS on an empty folder starts as a new one.
@@ -362,14 +375,14 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	case standard && in.Program == "" && why != nil:
 		return no(d.unfit(in, why))
 	case standard && in.Program == "":
-		return d.useDataInPlace(in.DataDir)
+		return d.useDataInPlace(in)
 	case !standard && inside(d.real(data), d.real(in.DataDir)):
 		return no(d.insideStandard(in))
 	case !standard && inPlace:
 		data = in.DataDir
 	}
 
-	p := Plan{Action: Move, Old: in, Host: host, KeepUnit: d.keepsUnit(in)}
+	p := Plan{Action: Move, Old: in, Host: host, KeepUnit: d.keepsUnit(in, data)}
 	switch {
 	case same:
 		p.Action = Repair
@@ -398,7 +411,7 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	for _, l := range lost {
 		p.NotCarried = append(p.NotCarried, l.text)
 	}
-	p.Screen = found + "\n" + d.willDo(p.Action, in, data, size) + d.notes(in, p.Action, size, lost, unknown)
+	p.Screen = found + "\n" + d.willDo(p.Action, in, data, size) + d.notes(p, in, in.DataDir, size, lost, unknown)
 	return d.ask(p)
 }
 
@@ -407,8 +420,13 @@ func (d *decider) otherHost(in *hopsfind.Install) bool {
 	return d.o.Host != "" && strings.Trim(d.o.Host, "[]") != strings.Trim(in.Host, "[]")
 }
 
-// useDataInPlace is the plan for HOPS data in the standard place without a HOPS; name is what that folder was found as.
-func (d *decider) useDataInPlace(name string) Plan {
+// useDataInPlace is the plan for HOPS data in the standard place without a HOPS; in is what that folder was found as, nil if
+// it wasn't asked for with --from.
+func (d *decider) useDataInPlace(in *hopsfind.Install) Plan {
+	name := d.Layout.Data()
+	if in != nil {
+		name = in.DataDir
+	}
 	size, ok := d.Sizes[name]
 	if !ok && d.DataInPlace != nil {
 		size = *d.DataInPlace
@@ -416,11 +434,11 @@ func (d *decider) useDataInPlace(name string) Plan {
 	if there, told := d.HasDatabase[name]; !there {
 		return refuse("", d.filesInPlace(told))
 	}
-	return d.withoutHOPS(Plan{Action: UseDataInPlace}, name, size)
+	return d.withoutHOPS(Plan{Action: UseDataInPlace}, in, name, size)
 }
 
-// withoutHOPS is the plan for a new HOPS; with is the data it starts with, "" for none.
-func (d *decider) withoutHOPS(p Plan, with string, size Tree) Plan {
+// withoutHOPS is the plan for a new HOPS; with is the data it starts with, "" for none, and in what that was found as.
+func (d *decider) withoutHOPS(p Plan, in *hopsfind.Install, with string, size Tree) Plan {
 	port, known := d.Ports[with]
 	if with == "" {
 		port, known = newHOPSPort, true
@@ -440,13 +458,13 @@ func (d *decider) withoutHOPS(p Plan, with string, size Tree) Plan {
 	if short != nil {
 		return refuse("", d.noRoom(*short))
 	}
-	p.Host, p.KeepUnit = d.o.Host, d.keepsUnit(nil)
+	p.Host, p.KeepUnit = d.o.Host, d.keepsUnit(in, d.Layout.Data())
 	if p.Action == FreshInstall {
 		p.Screen = d.noneFound(d.HasTerminal && !d.o.Yes && len(d.gone) == 0)
 	} else {
-		p.Screen = d.onlyData(size)
+		p.Screen = d.onlyData(in, size)
 	}
-	p.Screen += "\n" + d.willDo(p.Action, nil, d.Layout.Data(), size) + d.notes(nil, p.Action, size, nil, unknown)
+	p.Screen += "\n" + d.willDo(p.Action, nil, d.Layout.Data(), size) + d.notes(p, in, with, size, nil, unknown)
 	return d.ask(p)
 }
 
@@ -510,11 +528,17 @@ func (d *decider) itsOldService(in, other *hopsfind.Install, from bool) bool {
 		(d.sameFolder(in.DataDir, other.DataDir) || from && (other.DataDir == "" || told && !there))
 }
 
-// inTheWay is what upgrading in writes over that is another HOPS's, nil if nothing is. It is the only check of that.
+// inTheWay is what upgrading in writes over that is another HOPS's, nil if nothing is. It is the only check of that. One of
+// the services made from a template (hops@kids) is only in the way while it is on: its file is that of the others too, so it
+// can't be put away.
 func (d *decider) inTheWay(in, other *hopsfind.Install, from bool) []prose {
-	if d.itsOldService(in, other, from) {
+	if d.itsOldService(in, other, from) || !active(other) && strings.Contains(other.Service, "@") {
 		return nil
 	}
+	return d.writesOver(in, other)
+}
+
+func (d *decider) writesOver(in, other *hopsfind.Install) []prose {
 	var parts []prose
 	if !isServiceHops(in) && (isServiceHops(other) || other.StartedBy == serviceFile && !other.StartedByUserService) {
 		parts = append(parts, words("the service name %s", serviceName))
@@ -543,17 +567,91 @@ func (d *decider) wouldGoAhead(in *hopsfind.Install) bool {
 	return then.upgrade(in).Action != Refuse
 }
 
-// serviceTaken reports whether a service hops that is on starts something else than a HOPS that was found.
-func (d *decider) serviceTaken() bool {
-	return d.OtherService != nil && d.OtherService.On && len(d.gone) == 0
+// needsMoreFirst reports whether --from another folder is refused too, though in, nil if there is none, has been turned off:
+// something else is in the way. Its own screen then says what to do.
+func (d *decider) needsMoreFirst(in *hopsfind.Install) bool {
+	elsewhere := &hopsfind.Install{Kind: hopsfind.ByHand}
+	if in != nil {
+		off := *in
+		off.PID, off.Enabled = 0, false
+		if len(d.inTheWay(elsewhere, &off, true)) > 0 {
+			return true
+		}
+	}
+	return d.serviceTaken() || slices.ContainsFunc(d.others(in), func(other *hopsfind.Install) bool {
+		return other.DataDir == "" && active(other) || len(d.inTheWay(elsewhere, other, true)) > 0
+	})
 }
 
-// keepsUnit reports whether the service hops that is there has to be kept for going back, though it isn't in's own.
-func (d *decider) keepsUnit(in *hopsfind.Install) bool {
-	return d.OtherService != nil || slices.ContainsFunc(d.gone, func(line string) bool { return strings.HasPrefix(line, "service "+serviceFile+":") }) ||
-		in != nil && slices.ContainsFunc(d.others(in), func(other *hopsfind.Install) bool {
-			return d.itsOldService(in, other, d.o.From != "") && !ours(d.Units[serviceFile])
-		})
+// serviceTaken reports whether a service hops that is on starts something else than a HOPS that was found. One whose
+// program isn't there is asked about instead.
+func (d *decider) serviceTaken() bool {
+	return d.OtherService != nil && d.OtherService.On && !d.unitGone()
+}
+
+// unitGone reports whether the program of the service hops isn't there.
+func (d *decider) unitGone() bool {
+	return slices.ContainsFunc(d.gone, func(line string) bool { return strings.HasPrefix(line, goneUnit) })
+}
+
+// oldService is the HOPS of the service hops, when that isn't in's own; nil if there is none.
+func (d *decider) oldService(in *hopsfind.Install) *hopsfind.Install {
+	if in != nil && isServiceHops(in) {
+		return nil
+	}
+	for _, other := range d.others(in) {
+		if isServiceHops(other) {
+			return other
+		}
+	}
+	return nil
+}
+
+// keepsUnit reports whether the service hops that is there has to be put away for going back, though it isn't in's own. Left
+// in place, its drop-ins would decide how the new HOPS starts, so only one that fits stays. data is the new one's folder.
+func (d *decider) keepsUnit(in *hopsfind.Install, data string) bool {
+	if d.OtherService != nil || d.unitGone() {
+		return true
+	}
+	old := d.oldService(in)
+	return old != nil && !d.fits(old.Program, old.DataDir, data)
+}
+
+// fits reports whether the service hops, which starts program with its data in folder, is already the new HOPS's: an
+// installer wrote it, and with its drop-ins it starts the standard program with the new one's data folder.
+func (d *decider) fits(program, folder, data string) bool {
+	return isInstallers(d.Units[serviceFile]) && program == d.Layout.Program() && d.sameFolder(folder, data)
+}
+
+// startOf is the program that a service starts, and the --data it gives it: "" for one that isn't there, or that only systemd
+// can fill in.
+func startOf(unit string) (program, data string) {
+	for _, l := range readUnitLines(unit) {
+		if l.key != "ExecStart" {
+			continue
+		}
+		words := quotedWord.FindAllString(strings.TrimLeft(l.value, "-@:+!"), -1)
+		for i := range words {
+			words[i] = strings.Trim(words[i], `"'`)
+		}
+		if len(words) == 0 {
+			continue
+		}
+		program, data = words[0], ""
+		for i, word := range words {
+			name, value, joined := strings.Cut(strings.TrimLeft(word, "-"), "=")
+			if !strings.HasPrefix(word, "-") || name != "data" {
+				continue
+			}
+			if !joined && i+1 < len(words) {
+				value = words[i+1]
+			}
+			if data = strings.Trim(value, `"'`); strings.ContainsAny(value, `%$\`) {
+				data = ""
+			}
+		}
+	}
+	return program, data
 }
 
 // isKeptCopy reports whether in is only the copy of the data that is kept for going back, which the next upgrade deletes.
@@ -563,25 +661,6 @@ func (d *decider) isKeptCopy(in *hopsfind.Install) bool {
 
 // canGoBack reports whether a HOPS is kept that go-back can put back.
 func (d *decider) canGoBack() bool { return d.Kept != nil && d.Kept.Old.Program != "" }
-
-// goodHost reports whether HOPS can be told to listen on host: an address, or the name of a computer. It is the check that
-// UnitText makes of it.
-func goodHost(host string) bool {
-	bare := host
-	if in, ok := strings.CutPrefix(host, "["); ok && strings.HasSuffix(in, "]") {
-		bare = strings.TrimSuffix(in, "]")
-	}
-	if a, err := netip.ParseAddr(bare); err == nil {
-		return a.Zone() == "" || zoneName.MatchString(a.Zone())
-	}
-	return bare == host && len(host) <= 253 && computerName.MatchString(host) && !numbersOnly.MatchString(host)
-}
-
-var (
-	zoneName     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
-	computerName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?)*$`)
-	numbersOnly  = regexp.MustCompile(`^[0-9.]+$`)
-)
 
 // ---- room on the disks ----
 
@@ -644,17 +723,11 @@ func (d *decider) room(needs []need) (unknown []need, short *need) {
 // it is in, or a word of its command ("" for section).
 type lostLine struct{ section, text string }
 
-// ours reports whether a service, as "systemctl cat" shows it, was written by a HOPS installer: install.sh up to 3.1.0, or
-// this program.
-func ours(unit string) bool {
-	return strings.Contains(unit, "# Written by HOPS") || strings.Contains(unit, `# Written by "hops install"`)
-}
-
 // notCarried lists what isn't ordinary in how a HOPS is started. --data and --host are carried over, and --frontend was
 // HOPS 2's own. The changes made to HOPS's own service with "systemctl edit" stay.
 func (d *decider) notCarried(in *hopsfind.Install, inPlace bool) []lostLine {
 	unit := d.Units[in.Service]
-	own := inPlace && isServiceHops(in) && ours(unit)
+	own := inPlace && isServiceHops(in) && isInstallers(unit)
 	var lost []lostLine
 	if !own {
 		for _, option := range otherOptions(in.Args) {
@@ -698,7 +771,9 @@ var (
 	// secretWord is a word after which nothing is shown: a password or a key could be in it.
 	secretWord = regexp.MustCompile(`(?i)(pass|pwd|secret|token|key|credential|auth)[\w-]*[= ]?`)
 	// signIn is the name and the password in an address: http://sam:pw@192.0.2.1.
-	signIn      = regexp.MustCompile(`//\S*@`)
+	signIn = regexp.MustCompile(`//\S*@`)
+	// runs is a setting of a service that runs a program.
+	runs        = regexp.MustCompile(`^Exec(Condition|Start|Stop|Reload)`)
 	settingName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	// quotedWord is a word of a service's line, as systemd takes them: a part in quotes can have spaces in it.
 	quotedWord = regexp.MustCompile(`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|[^\s"'\\])+|\S+`)
@@ -707,8 +782,14 @@ var (
 const notShown = "(not shown here)"
 
 // withoutSecret is text, or as much of it as can be shown when a password or a key may be in it. Of what goes into the
-// environment only the names are shown, as any of it could be one.
+// environment only the names are shown, and of what is run only the program, as any of the rest could be one.
 func withoutSecret(name, text string) string {
+	if program := quotedWord.FindString(text); runs.MatchString(name) && program != "" {
+		if strings.TrimSpace(text) == program {
+			return program
+		}
+		return program + " " + notShown
+	}
 	if name == "Environment" {
 		var shown []string
 		for _, word := range quotedWord.FindAllString(text, -1) {
