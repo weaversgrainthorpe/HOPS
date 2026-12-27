@@ -79,6 +79,9 @@ func CopyTree(ctx context.Context, src, dst string) (Tree, error) {
 	if err := apart(from.real, dst, half); err != nil {
 		return Tree{}, err
 	}
+	if err := Settle(dst); err != nil {
+		return Tree{}, err
+	}
 	if there, err := exists(dst); err != nil {
 		return Tree{}, err
 	} else if there {
@@ -113,9 +116,6 @@ func (f *folder) copyInto(ctx context.Context, dst string) (Tree, error) {
 	if err != nil {
 		return Tree{}, err
 	}
-	if err := Settle(real); err != nil {
-		return Tree{}, err
-	}
 	if names, err := contents(real); err != nil {
 		return Tree{}, err
 	} else if len(names) > 0 {
@@ -135,13 +135,14 @@ func (f *folder) copyInto(ctx context.Context, dst string) (Tree, error) {
 // there. Each is renamed. When dst can't be renamed (a disk is mounted there, or it is a link to a folder elsewhere),
 // its contents are copied to aside and newDir's are copied into it, each compared by SHA-256, and newDir is then
 // removed. That needs free, on dst's disk, the Room of newDir, as what is in dst stays until the end; and, on aside's
-// disk, the Room of dst. (When both are on one disk, the 2 together.) What was copied belongs to whoever runs this, so
+// disk, the Room of dst. (When both are on one disk, the 2 together.) Where dst came with a container's image, its disk needs
+// the Room of dst once more: renaming one of the image's files writes a copy of it. What was copied belongs to whoever runs this, so
 // the caller gives dst and aside their owner after a Swap, not only before it. dst's own lost+found stays in it.
 //
 // On an error nothing has changed: dst and newDir are as they were, and the error says so by naming the folder the old
 // data is whole in. That folder is dst, or aside in the one bad case: putting dst back failed too, and the new data is
 // then in newDir or dst. (With nothing in dst before, it is the new data that is named.) The one error that comes with
-// the swap done is a *Leftover.
+// the swap done is a *Leftover: a newDir that was copied and can't be renamed, to be removed, always gives one.
 //
 // After a power cut partway, dst isn't there (aside and newDir are then both whole), or gives ErrUnfinished, or is whole.
 // The next Swap or CopyTree to dst, or Settle, first puts back what was in it. Run again with the same 3 folders, Swap
@@ -156,6 +157,11 @@ func Swap(newDir, dst, aside string) error {
 	}
 	if err := Settle(dst); err != nil {
 		return err
+	}
+	for _, dir := range []string{newDir, aside} {
+		if err := clearUnneeded(dir); err != nil {
+			return err
+		}
 	}
 	if info, err := os.Lstat(newDir); err != nil {
 		return couldnt("use", newDir, err)
@@ -202,8 +208,8 @@ func Swap(newDir, dst, aside string) error {
 	return swapInside(newDir, dst, real, aside)
 }
 
-// errCantRename: one of the folders can't be renamed, and nothing is (any other rename is undone). A mount point is EBUSY; EXDEV is a folder that
-// came with a container's image.
+// errCantRename: one of the folders can't be renamed, and nothing is (any other rename is undone). A mount point is
+// EBUSY; EXDEV is a folder that came with a container's image.
 var errCantRename = errors.New("the folder can't be renamed")
 
 // renameEach does the renames in turn, and undoes them if one fails. what is the data the error says is whole: in
@@ -262,8 +268,8 @@ func swapInside(newDir, dst, real, aside string) error {
 		if back := settle(real); back != nil {
 			return wholeIn(also(err, back), old, aside)
 		}
-		if extra := do.RemoveAll(aside); extra != nil {
-			err = also(err, couldnt("remove the copy in", aside, extra))
+		if still, extra := discard(aside); extra != nil {
+			err = also(err, couldnt("remove the copy in", still, extra))
 		}
 		return wholeIn(err, old, dst)
 	}
@@ -272,14 +278,52 @@ func swapInside(newDir, dst, real, aside string) error {
 		left.Folders = append(left.Folders, newDir)
 		return left
 	}
-	if err := do.RemoveAll(newDir); err != nil {
+	if still, err := discard(newDir); err != nil {
 		if left == nil {
 			left = &Leftover{Err: err}
 		}
-		left.Folders = append(left.Folders, newDir)
+		left.Folders = append(left.Folders, still)
 	}
 	if left != nil {
 		return left
+	}
+	return nil
+}
+
+// unneeded ends the name a data folder gets before it is removed, so that one that is only partly removed can't be taken
+// for a data folder.
+const unneeded = ".unneeded"
+
+// discard removes the data folder dir. On an error, still is where it is now: dir, whole, or under its other name.
+func discard(dir string) (still string, err error) {
+	gone := dir + unneeded
+	if err := do.Rename(dir, gone); err != nil {
+		return dir, err
+	}
+	// Until the disk has that name, a power cut can bring the first one back.
+	if err := do.SyncDir(filepath.Dir(dir)); err != nil {
+		return gone, err
+	}
+	return gone, do.RemoveAll(gone)
+}
+
+// clearUnneeded removes what a discard that was cut off left of dir, or of a folder beside it named after it, such as
+// dir.previous.
+func clearUnneeded(dir string) error {
+	all, err := os.ReadDir(filepath.Dir(dir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return couldnt("read the folder", filepath.Dir(dir), err)
+	}
+	for _, e := range all {
+		if strings.HasPrefix(e.Name(), filepath.Base(dir)+".") && strings.HasSuffix(e.Name(), unneeded) {
+			p := filepath.Join(filepath.Dir(dir), e.Name())
+			if err := do.RemoveAll(p); err != nil {
+				return couldnt("remove the copy that is no longer needed in", p, err)
+			}
+		}
 	}
 	return nil
 }
@@ -391,13 +435,16 @@ func (f *folder) placeInside(ctx context.Context, dst string) (*listing, error) 
 
 // Settle puts the data folder dst right when a Swap or CopyTree into it was cut off: it then holds exactly what it held
 // before, or, if the new data was all in place, that. nil: it is whole now, or there was nothing to put right, or no dst.
+// It then clears what is left of a folder beside dst that was being removed; if only that fails, the error names it.
 func Settle(dst string) error {
 	dst, err := filepath.Abs(dst)
 	if err != nil {
 		return couldnt("find", dst, err)
 	}
-	if there, err := exists(dst); err != nil || !there {
+	if there, err := exists(dst); err != nil {
 		return err
+	} else if !there {
+		return clearUnneeded(dst)
 	}
 	real, err := realFolder(dst)
 	if err != nil {
@@ -408,14 +455,21 @@ func Settle(dst string) error {
 	}
 	err = settle(real)
 	if err == nil {
-		return nil
+		return clearUnneeded(dst)
 	}
 	const all = ". Nothing is lost: all of the data is in "
-	if at, aerr := unfinished(real); aerr == nil && (at == workClearing || at == workFilling) {
+	at, aerr := unfinished(real)
+	if aerr == nil && (at == workClearing || at == workFilling) && !emptyOrGone(filepath.Join(real, at, "old")) {
 		return &problem{err.Error() + all + named(dst) + ", some of it in the folder " + named(filepath.Join(real, at)) +
 			", so don't delete that", err}
 	}
 	return &problem{err.Error() + all + named(dst), err}
+}
+
+// emptyOrGone is false when it can't be told.
+func emptyOrGone(dir string) bool {
+	in, err := os.ReadDir(dir)
+	return err == nil && len(in) == 0 || errors.Is(err, fs.ErrNotExist)
 }
 
 // settle ends a placeInside that failed or was cut off: dst holds exactly what it held before, or, once the new
@@ -449,9 +503,11 @@ func settle(dst string) error {
 				return err
 			}
 		}
-		if err := syncDir(dst); err != nil {
-			return err
-		}
+	}
+	// The disk has to have it all, and the name of the stage, before anything is removed: a power cut could otherwise
+	// bring back an earlier stage, with part of what undoing it needs gone.
+	if err := syncDir(dst); err != nil {
+		return err
 	}
 	if err := do.RemoveAll(work); err != nil {
 		return couldnt("remove the unfinished copy in", work, err)
@@ -505,8 +561,9 @@ func moveAll(from, to, work string) error {
 }
 
 // move renames from to to. A folder that came with a container's image can't be renamed (EXDEV), though the files in it
-// can: then to is made, and what is in from is moved into it, and so on down. Nothing is copied or deleted, so when that
-// is cut off, each file is in one of the 2, and moving either way finishes it: to is then there already.
+// can: then to is made, and what is in from is moved into it, and so on down. (The system writes a copy of an image's file
+// to rename it, which needs room, but it does that by itself and in one step.) So when this is cut off, each file is in
+// one of the 2, and moving either way finishes it: to is then there already.
 func move(from, to, work string) error {
 	err := rename(from, to)
 	if !errors.Is(err, syscall.EXDEV) && !errors.Is(err, fs.ErrExist) {
