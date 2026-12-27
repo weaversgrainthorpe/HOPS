@@ -1007,6 +1007,23 @@ func (s *linuxSys) PortHolder(port int) (string, error) {
 	return named(strings.TrimSpace(string(name))) + " (process " + holders[0] + ")", nil
 }
 
+func (s *linuxSys) Holds(pid, port int) (bool, error) {
+	sockets, err := s.sockets(port)
+	if err != nil || len(sockets) == 0 {
+		return false, err
+	}
+	for _, socket := range sockets {
+		holders := s.holders([]string{socket})
+		if slices.Contains(holders, strconv.Itoa(pid)) {
+			return true, nil
+		}
+		if len(holders) == 0 {
+			err = &problem{"couldn't find out whose port " + strconv.Itoa(port) + " is: the program that has it couldn't be seen", fs.ErrNotExist}
+		}
+	}
+	return false, err
+}
+
 func (s *linuxSys) Listens(service string, port int) (bool, error) {
 	unit, err := unitName(service)
 	if err != nil {

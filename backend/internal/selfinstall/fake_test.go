@@ -36,6 +36,7 @@ type fakeSys struct {
 	wontStop map[string]bool          // a service, or a process number, that keeps running
 	starts   map[string][]string      // a service, and the units (hops.timer) that start it again
 	ports    map[int]string           // the other programs that listen
+	holds    map[int]int              // the port of a running HOPS, by its process number
 	health   func(host string, port int) (Health, error)
 	here     UnitOptions
 	log      string
@@ -47,7 +48,7 @@ func newFakeSys(t *testing.T) *fakeSys {
 	t.Helper()
 	f := &fakeSys{layout: Layout{Root: tempDir(t)}, clock: time.Date(2026, 12, 27, 14, 5, 0, 0, time.UTC),
 		owners: map[string]string{}, services: map[string]*fakeService{}, byHand: map[int]hopsfind.Install{},
-		wontStop: map[string]bool{}, starts: map[string][]string{}, ports: map[int]string{}, here: UnitOptions{Group: ourAccount, Native: true}}
+		wontStop: map[string]bool{}, starts: map[string][]string{}, ports: map[int]string{}, holds: map[int]int{}, here: UnitOptions{Group: ourAccount, Native: true}}
 	for _, d := range []string{f.layout.Unit(), f.layout.Program(), f.layout.Data()} {
 		must(t, os.MkdirAll(filepath.Dir(d), 0o755))
 	}
@@ -232,6 +233,10 @@ func (f *fakeSys) Running(service string) (bool, error) {
 
 func (f *fakeSys) PortHolder(port int) (string, error) {
 	return f.ports[port], f.call("PortHolder", strconv.Itoa(port))
+}
+
+func (f *fakeSys) Holds(pid, port int) (bool, error) {
+	return f.holds[pid] == port, f.call("Holds", strconv.Itoa(pid), strconv.Itoa(port))
 }
 
 // Listens: a port that no other program has is the running service's own.

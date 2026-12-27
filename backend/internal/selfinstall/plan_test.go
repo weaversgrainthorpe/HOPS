@@ -265,6 +265,20 @@ func decisions() []decision {
 	from := func(dir string) Options { return Options{From: dir} }
 
 	return []decision{
+		{name: "service-elsewhere", facts: change(facts(installed()), func(f *Facts) {
+			f.UnitElsewhere = &UnitElsewhere{File: "/usr/lib/systemd/system/hops.service", Boot: true}
+		}), want: Refuse, says: []string{"Nothing was changed", "sudo mv -i /usr/lib/systemd/system/hops.service /etc/systemd/system/hops.service",
+			"sudo systemctl daemon-reload", "sudo systemctl reenable hops", theLine}},
+		{name: "service-elsewhere-off", facts: change(facts(), func(f *Facts) {
+			f.UnitElsewhere = &UnitElsewhere{File: "/lib/systemd/system/hops.service"}
+		}), want: Refuse, says: []string{"sudo mv -i /lib/systemd/system/hops.service"}, saysNo: []string{"reenable"}},
+		{name: "service-elsewhere-made", facts: change(facts(), func(f *Facts) {
+			f.UnitElsewhere = &UnitElsewhere{File: "/run/systemd/generator/hops.service", Boot: true}
+		}), want: Refuse, says: []string{"Nothing was changed", "/run/systemd/generator/hops.service", theLine}, saysNo: []string{" mv "}},
+		{name: "service-elsewhere-nothing-to-do", facts: change(facts(installed()), broken, func(f *Facts) {
+			f.Healthy, f.UnitElsewhere = true, &UnitElsewhere{File: "/lib/systemd/system/hops.service"}
+		}), want: Nothing},
+
 		// The spec's 2 screens in full, then its table "The other screens, in short".
 		{name: "move", facts: facts(sams()), want: Move, asks: true},
 		{name: "nothing-to-do", facts: change(facts(installed()), broken, func(f *Facts) { f.Healthy = true }), want: Nothing},

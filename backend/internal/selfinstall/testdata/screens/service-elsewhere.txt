@@ -1,0 +1,14 @@
+Found HOPS 3.1.0 in /opt/hops
+  It runs as the service hops, and its data is in /var/lib/hops
+
+Nothing was changed. This computer has a service hops, but its file isn't in
+/etc/systemd/system, where this command needs it:
+  /usr/lib/systemd/system/hops.service
+
+HOPS stays as it is when you move it:
+  1. Move the file. Type these lines, one at a time:
+       sudo mv -i /usr/lib/systemd/system/hops.service /etc/systemd/system/hops.service
+       sudo systemctl daemon-reload
+       sudo systemctl reenable hops
+  2. Run this command again:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

@@ -1,0 +1,9 @@
+Nothing was changed. This computer has a service hops, but its file isn't in
+/etc/systemd/system, where this command needs it:
+  /run/systemd/generator/hops.service
+
+That file is made by another program on this computer, again and again: Podman does that,
+for example. So it has to go there:
+  1. Remove the service hops in the program that makes it, or give it another name there.
+  2. Run this command again:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

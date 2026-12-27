@@ -1,0 +1,471 @@
+package selfinstall
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// Gather finds out everything that Decide goes by, and changes nothing. s.Exe is this program, and self its version. What
+// can't be found out is absent from the facts, with the reason in Unknown; it is an error only when nothing could be decided
+// without it, or when a HOPS is busy with something that mustn't be stopped halfway. HasTerminal is the caller's to say.
+func Gather(sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts, error) {
+	f := Facts{Layout: l, Self: self, Versions: map[string]string{}, HasDatabase: map[string]bool{}, Real: map[string]string{}, Sizes: map[string]Tree{},
+		Unfit: map[string]error{}, Units: map[string]string{}, Free: map[string]int64{}, Disks: map[string]string{}, Fixed: map[string]bool{},
+		Ports: map[string]int{}, PortHolder: map[string]string{}}
+	info, err := os.Stat(s.Exe)
+	if err != nil {
+		return f, couldnt("look at this program", s.Exe, err)
+	}
+	f.SelfSize = info.Size()
+	f.Record, f.RecordProblem = l.ReadRecord()
+	f.Kept, f.KeptProblem = l.ReadKeptRecord()
+	if f.Record != nil || f.RecordProblem != nil {
+		return f, nil // Decide goes by nothing else then: what is in place may be half of one HOPS and half of another
+	}
+	g := &gatherer{Facts: &f, sys: sys, search: s, upToDate: map[string]bool{}}
+	f.Found = s.Installs(o.From)
+	g.folders(o.From)
+	if err := g.services(); err != nil {
+		return f, err
+	}
+	if err := g.ports(); err != nil {
+		return f, err
+	}
+	g.disks()
+	return f, nil
+}
+
+// gatherer is one Gather under way.
+type gatherer struct {
+	*Facts
+	sys      Sys
+	search   hopsfind.Search
+	data     []string        // every data folder there is something to say of
+	upToDate map[string]bool // those with their data in today's form, which this version doesn't have to change
+}
+
+// unknown notes why something couldn't be found out.
+func (g *gatherer) unknown(err error) {
+	if text := err.Error(); !slices.Contains(g.Unknown, text) {
+		g.Unknown = append(g.Unknown, text)
+	}
+}
+
+// ---- the data folders ----
+
+func (g *gatherer) folders(from string) {
+	standard := g.Layout.Data()
+	g.data = []string{standard}
+	for _, in := range g.Found.Installs {
+		g.data = append(g.data, in.DataDir)
+	}
+	if from != "" {
+		g.data = append(g.data, from)
+	}
+	slices.Sort(g.data)
+	g.data = slices.DeleteFunc(slices.Compact(g.data), func(dir string) bool { return dir == "" })
+	for _, dir := range g.data {
+		g.folder(dir)
+	}
+	// Of the copy for going back, only this: it is never upgraded.
+	if kept := Previous(standard); !slices.Contains(g.data, kept) {
+		if g.real(kept) {
+			g.hasDatabase(kept)
+		}
+	}
+	if size, ok := g.Sizes[standard]; ok {
+		if in, err := contents(standard); err != nil {
+			g.Unfit[standard] = couldnt("read the folder", standard, err)
+		} else if len(in) > 0 {
+			g.DataInPlace = &size
+		}
+	}
+}
+
+// folder finds out what a data folder holds.
+func (g *gatherer) folder(dir string) {
+	if !g.real(dir) {
+		switch there, err := exists(dir); {
+		case err != nil:
+			g.Unfit[dir] = err
+		case there:
+			g.Unfit[dir] = &problem{named(dir) + " is a link to a folder that isn't there", fs.ErrNotExist}
+		default:
+			g.HasDatabase[dir] = false
+		}
+		return
+	}
+	size, err := Measure(dir)
+	if err != nil {
+		g.Unfit[dir] = err
+	} else {
+		g.Sizes[dir] = size
+	}
+	if errors.Is(err, ErrUnfinished) || errors.Is(err, fs.ErrInvalid) {
+		return // what is in it now says nothing
+	}
+	g.hasDatabase(dir)
+}
+
+// real finds the folder that dir really is. false: that isn't there.
+func (g *gatherer) real(dir string) bool {
+	real, err := filepath.EvalSymlinks(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	if err != nil {
+		g.unknown(couldnt("find out where this folder really is:", dir, err))
+		return true // what is wrong with it is seen when it is read
+	}
+	g.Real[dir] = real
+	return true
+}
+
+func (g *gatherer) hasDatabase(dir string) {
+	there, err := exists(filepath.Join(dir, database))
+	if err != nil {
+		g.unknown(err)
+		return
+	}
+	g.HasDatabase[dir] = there
+}
+
+// ---- the service hops, and the files of the others ----
+
+func (g *gatherer) services() error {
+	if g.search.Systemctl == nil {
+		return ErrNoSystemd
+	}
+	for _, in := range g.Found.Installs {
+		if in.Kind == hopsfind.SystemService {
+			g.unit(in.Service)
+		}
+	}
+	const asking = "find out whether this computer has a service hops"
+	out, err := g.search.Systemctl("show", "--property=LoadState", "--property=ActiveState", "--property=UnitFileState", "--property=FragmentPath", "--", serviceFile)
+	if err != nil {
+		return &problem{"couldn't " + asking + ": " + why(err), err}
+	}
+	said := map[string]string{}
+	for line := range strings.Lines(string(out)) {
+		name, value, _ := strings.Cut(strings.TrimSpace(line), "=")
+		said[name] = value
+	}
+	if said["LoadState"] == "" || said["ActiveState"] == "" {
+		return &problem{"couldn't " + asking + ": systemd's answer was " + named(strings.TrimSpace(string(out))), fs.ErrInvalid}
+	}
+	inItsPlace, err := exists(g.Layout.Unit())
+	if err != nil {
+		return err
+	}
+	if !inItsPlace && said["LoadState"] == "not-found" {
+		return nil
+	}
+	g.unit(serviceFile)
+	boot := strings.HasPrefix(said["UnitFileState"], "enabled")
+	if !inItsPlace { // the usual folder comes before the others, so a file, or a link, in it is the one that counts
+		g.UnitElsewhere = &UnitElsewhere{File: cmp.Or(said["FragmentPath"], g.unitFile()), Boot: boot}
+	}
+	startsHOPS := slices.ContainsFunc(g.Found.Installs, func(in hopsfind.Install) bool {
+		return in.Kind == hopsfind.SystemService && in.Service == serviceFile || in.StartedBy == serviceFile && !in.StartedByUserService
+	})
+	programGone := slices.ContainsFunc(g.Found.Looked, func(line string) bool {
+		return strings.HasPrefix(line, goneUnit) && strings.Contains(line, programNotThere)
+	})
+	if startsHOPS || programGone {
+		return nil
+	}
+	g.OtherService = &OtherService{On: boot || !slices.Contains([]string{"inactive", "failed"}, said["ActiveState"])}
+	for _, l := range readUnitLines(g.Units[serviceFile]) {
+		if l.key == "ExecStart" {
+			g.OtherService.Starts = l.value
+		}
+	}
+	return nil
+}
+
+func (g *gatherer) unit(service string) {
+	if _, known := g.Units[service]; known {
+		return
+	}
+	text, err := g.search.Systemctl("cat", "--", service)
+	if err != nil {
+		g.unknown(&problem{"couldn't read the service " + named(service) + ": " + why(err), err})
+		return
+	}
+	g.Units[service] = string(text)
+}
+
+// unitFile is the file of the service hops, for a systemd that doesn't say which.
+func (g *gatherer) unitFile() string {
+	for _, dir := range g.search.UnitDirs {
+		if file := filepath.Join(dir, serviceFile); isThere(file) {
+			return file
+		}
+	}
+	return ""
+}
+
+// ---- ports and versions ----
+
+func (g *gatherer) ports() error {
+	for _, dir := range g.data {
+		if !g.HasDatabase[dir] {
+			continue
+		}
+		port, now, err := savedPort(dir)
+		if err != nil {
+			g.unknown(&problem{"couldn't find out which port the HOPS with its data in " + named(dir) + " is set to: " + why(err), err})
+		} else {
+			g.Ports[dir], g.upToDate[dir] = port, now
+		}
+		var its []hopsfind.Install
+		for _, in := range g.Found.Installs {
+			if in.DataDir == dir && in.PID != 0 {
+				its = append(its, in)
+			}
+		}
+		has := false // its own HOPS has the port it is set to
+		for _, in := range its {
+			held, err := g.version(in)
+			if err != nil {
+				return err
+			}
+			has = has || slices.Contains(held, port)
+		}
+		if g.Ports[dir] == 0 || has {
+			continue
+		}
+		if err := g.holder(dir, port); err != nil {
+			return err
+		}
+	}
+	for _, in := range g.Found.Installs {
+		g.unheard(in)
+	}
+	return g.holder("", newHOPSPort)
+}
+
+func (g *gatherer) holder(dir string, port int) error {
+	holder, err := g.sys.PortHolder(port)
+	if err != nil {
+		return err
+	}
+	if holder != "" {
+		g.PortHolder[dir] = holder
+	}
+	return nil
+}
+
+// portsOf is where the HOPS with its data in dir may answer: the port in its settings first, then the one it had last.
+func (f Facts) portsOf(dir string) []int {
+	var ports []int
+	if port := f.Ports[dir]; port != 0 {
+		ports = append(ports, port)
+	}
+	if there, err := exists(filepath.Join(dir, safemode.LastPortFile)); err != nil || !there {
+		return ports
+	}
+	if last, err := lastPort(dir); err == nil && !slices.Contains(ports, last) {
+		ports = append(ports, last)
+	}
+	return ports
+}
+
+// version asks a running HOPS what it is, at the ports it may have. held are those that it has: an answer from any other
+// port is another program's, another HOPS's even.
+func (g *gatherer) version(in hopsfind.Install) (held []int, err error) {
+	asked := g.portsOf(in.DataDir)
+	if len(asked) == 0 {
+		asked = []int{newHOPSPort}
+	}
+	what := "the version of the HOPS in " + named(folderOf(&in)) + " (process " + strconv.Itoa(in.PID) + ") couldn't be read: "
+	for _, port := range asked {
+		at := "port " + strconv.Itoa(port)
+		its, err := g.sys.Holds(in.PID, port)
+		if err != nil {
+			g.unknown(&problem{what + err.Error(), err})
+			continue
+		}
+		if !its {
+			g.unknown(&problem{what + "it doesn't have " + at, fs.ErrNotExist})
+			continue
+		}
+		held = append(held, port)
+		h, err := g.sys.Health(in.Host, port)
+		switch {
+		case err != nil:
+			g.unknown(&problem{what + err.Error(), err})
+		case h.Status == "updating":
+			return nil, &updating{folderOf(&in)}
+		case h.Status == "" || h.Version == "":
+			g.unknown(&problem{what + "its answer at " + at + " doesn't say", fs.ErrInvalid})
+		default:
+			g.Versions[in.DataDir] = h.Version
+			g.Healthy = g.Healthy || h.Status == "ok" && h.Version == g.Self && g.inPlace(in)
+		}
+	}
+	return held, nil
+}
+
+// updating is a HOPS that is changing its data for a new version now. Stopping it would make it begin again.
+type updating struct{ folder string }
+
+func (u *updating) Error() string {
+	return "the HOPS in " + named(u.folder) + " is updating its data now"
+}
+
+func (g *gatherer) inPlace(in hopsfind.Install) bool {
+	return in.Program == g.Layout.Program() || g.Real[in.DataDir] != "" && g.Real[in.DataDir] == g.Real[g.Layout.Data()]
+}
+
+// unheard is for a HOPS in the standard place that can't say its version, as it doesn't run, or doesn't answer. When its program
+// is this very one, and its data is already in the form that this version has, putting it right changes no data.
+func (g *gatherer) unheard(in hopsfind.Install) {
+	if g.Versions[in.DataDir] != "" || !g.upToDate[in.DataDir] || in.Kind == hopsfind.InContainer || !g.inPlace(in) || in.Program == "" {
+		return
+	}
+	same, err := sameFile(in.Program, g.search.Exe)
+	if err != nil {
+		g.unknown(&problem{"couldn't compare " + named(in.Program) + " with this program: " + why(err), err})
+		return
+	}
+	if same {
+		g.Versions[in.DataDir] = g.Self
+	}
+}
+
+func sameFile(a, b string) (bool, error) {
+	x, err := os.Open(a) // #nosec G304 -- the program of a HOPS that was found
+	if err != nil {
+		return false, err
+	}
+	defer x.Close()
+	y, err := os.Open(b) // #nosec G304 -- this program
+	if err != nil {
+		return false, err
+	}
+	defer y.Close()
+	p, q := make([]byte, 256<<10), make([]byte, 256<<10)
+	for {
+		n, errA := io.ReadFull(x, p)
+		m, errB := io.ReadFull(y, q)
+		for _, err := range []error{errA, errB} {
+			if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+				return false, err
+			}
+		}
+		if !bytes.Equal(p[:n], q[:m]) {
+			return false, nil
+		}
+		if errA != nil { // both have ended: they gave as much
+			return true, nil
+		}
+	}
+}
+
+// privately is held while there is a copy of somebody's settings in a temporary folder, so that a program that is stopped can
+// first let it be removed.
+var privately sync.Mutex
+
+// savedPort is the port in the settings of the HOPS with its data in dir. They are read from a private copy, as reading a
+// database can make files beside it. now: the data is in the form that this version has.
+func savedPort(dir string) (port int, now bool, err error) {
+	privately.Lock()
+	defer privately.Unlock()
+	read := func() error {
+		return safemode.WithPrivateCopy(filepath.Join(dir, database), func(db *sql.DB) error {
+			ctx := context.Background()
+			form, err := store.FindForm(ctx, db)
+			if err != nil {
+				return err
+			}
+			now = form == store.FormNew
+			port, _, err = store.SavedListen(ctx, db)
+			return err
+		})
+	}
+	if err = read(); err != nil {
+		err = read() // a HOPS that runs may have written to it just then
+	}
+	return port, now, err
+}
+
+// ---- disks ----
+
+func (g *gatherer) disks() {
+	mounts, err := g.mounts()
+	if err != nil {
+		g.unknown(err)
+	}
+	folders := []string{g.Layout.ProgramDir()}
+	for _, dir := range g.data {
+		folders = append(folders, dir, filepath.Dir(dir))
+	}
+	slices.Sort(folders)
+	for _, dir := range slices.Compact(folders) {
+		if free, err := FreeSpace(dir); err != nil {
+			g.unknown(err)
+		} else {
+			g.Free[dir] = free
+		}
+		real, err := resolve(dir)
+		if err != nil {
+			g.unknown(couldnt("find", dir, err))
+			continue
+		}
+		if at := mountOf(mounts, real); at != "" {
+			g.Disks[dir] = at
+		}
+	}
+	for _, dir := range g.data {
+		info, err := os.Lstat(dir)
+		g.Fixed[dir] = err == nil && info.Mode()&fs.ModeSymlink != 0 || g.Real[dir] != "" && g.Disks[dir] == g.Real[dir]
+	}
+}
+
+// mounts are the folders that something is mounted on.
+func (g *gatherer) mounts() ([]string, error) {
+	file := filepath.Join(g.search.ProcDir, "self", "mountinfo")
+	b, err := os.ReadFile(file) // #nosec G304 -- a /proc entry
+	if err != nil {
+		return nil, couldnt("find out which disk is mounted where, in", file, err)
+	}
+	var all []string
+	for line := range strings.Lines(string(b)) {
+		const mountPoint = 4
+		if f := strings.Fields(line); len(f) > mountPoint {
+			all = append(all, mountName.Replace(f[mountPoint]))
+		}
+	}
+	return all, nil
+}
+
+// mountName turns a name in mountinfo back into what it is.
+var mountName = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+
+// mountOf is the mount that a folder is in, "" if it isn't known.
+func mountOf(mounts []string, dir string) string {
+	at := ""
+	for _, m := range mounts {
+		if len(m) > len(at) && inside(m, dir) {
+			at = m
+		}
+	}
+	return at
+}

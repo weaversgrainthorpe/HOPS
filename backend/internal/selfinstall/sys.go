@@ -80,6 +80,9 @@ type Sys interface {
 
 	// PortHolder is the program that listens on a port, in words, or "" when it is free.
 	PortHolder(port int) (string, error)
+	// Holds: the running program with this number is one of those that listen on a port. When it can't be told whose the port
+	// is, that is an error.
+	Holds(pid, port int) (bool, error)
 	// Listens: the program that listens on a port is one of the service's own. No when nothing on this computer listens
 	// there. When it can't be told whose it is, that is an error.
 	Listens(service string, port int) (bool, error)

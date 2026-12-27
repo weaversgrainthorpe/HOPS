@@ -1174,6 +1174,35 @@ func (d *decider) otherServiceInTheWay(in *hopsfind.Install) string {
 	return p.done()
 }
 
+// unitFolders are where a service comes from that somebody, or a package, put there and that so can be moved. In the others,
+// something makes it anew each time the computer starts.
+var unitFolders = []string{"/usr/lib/systemd/system", "/lib/systemd/system", "/usr/local/lib/systemd/system"}
+
+// unitElsewhere is for a service hops whose file isn't in the folder that this command writes in, so that it couldn't put it
+// back.
+func (d *decider) unitElsewhere() string {
+	var p page
+	at, file := *d.UnitElsewhere, d.Layout.Unit()
+	p.say("Nothing was changed. This computer has a service %s, but its file isn't in %s, where this command needs it:", serviceName, filepath.Dir(file))
+	p.run(plainText(words("%s", at.File)))
+	p.gap()
+	if !slices.Contains(unitFolders, filepath.Dir(at.File)) {
+		p.say("That file is made by another program on this computer, again and again: Podman does that, for example. So it has to go there:")
+		p.steps(
+			step{words("Remove the service %s in the program that makes it, or give it another name there.", serviceName)},
+			step{prose("Run this command again:"), typed(d.again().String())})
+		return p.done()
+	}
+	move := step{prose("Move the file. Type these lines, one at a time:"),
+		typed("sudo mv -i " + hopsfind.ShellQuote(at.File) + " " + hopsfind.ShellQuote(file)), typed("sudo systemctl daemon-reload")}
+	if at.Boot {
+		move = append(move, typed("sudo systemctl reenable "+serviceName))
+	}
+	p.say("HOPS stays as it is when you move it:")
+	p.steps(move, step{prose("Run this command again:"), typed(d.again().String())})
+	return p.done()
+}
+
 func (d *decider) insideStandard(in *hopsfind.Install) string {
 	var p page
 	data := d.Layout.Data()

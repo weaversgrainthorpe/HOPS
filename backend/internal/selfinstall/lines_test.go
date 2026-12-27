@@ -213,6 +213,11 @@ func follow(t *testing.T, f *Facts, was Options, text string) {
 			}
 			return true
 		})
+	case strings.HasPrefix(text, "sudo mv -i ") && last == f.Layout.Unit():
+		f.UnitElsewhere = nil
+	case strings.HasPrefix(text, "1. Remove the service hops in the program that makes it"):
+		f.UnitElsewhere = nil
+		each(func(in *hopsfind.Install) bool { return in.Service != serviceFile })
 	case strings.HasPrefix(text, "sudo mv -i "):
 		if strings.Contains(w[3], "@") {
 			t.Errorf("this takes away the service that others are made from: %s", text)

@@ -60,22 +60,33 @@ type Facts struct {
 	PortHolder map[string]string
 	// OtherService is the service hops when it is there and starts none of Found: a script, say. nil = there is none.
 	OtherService *OtherService
-	Healthy      bool   // the HOPS in the standard place answers and is this version
-	Self         string // this program's version
-	SelfSize     int64  // the size of its file
-	Record       *Record
+	// UnitElsewhere is the file of the service hops when that isn't where this command can replace it. nil = it is, or there is
+	// no such service.
+	UnitElsewhere *UnitElsewhere
+	Healthy       bool   // the HOPS in the standard place answers and is this version
+	Self          string // this program's version
+	SelfSize      int64  // the size of its file
+	Record        *Record
 	// RecordProblem is ReadRecord's error.
 	RecordProblem error
 	// Kept is the record of the HOPS kept for going back, nil = none, and KeptProblem ReadKeptRecord's error.
 	Kept        *Record
 	KeptProblem error
 	HasTerminal bool
+	// Unknown is why something couldn't be found out, for the log: the screen only says that it couldn't.
+	Unknown []string
 }
 
 // OtherService is a service that isn't a HOPS that was found.
 type OtherService struct {
 	Starts string // its ExecStart, "" if that couldn't be read
 	On     bool   // it runs, or starts with the computer
+}
+
+// UnitElsewhere is a service file outside /etc/systemd/system.
+type UnitElsewhere struct {
+	File string
+	Boot bool // it starts with the computer
 }
 
 // Options is what the admin asked for. URL, Version and Host are as typed, "" = not given. Pick is the number typed at
@@ -481,6 +492,13 @@ func (d *decider) settle(folder string, in *hopsfind.Install) Plan {
 // without knowing of a service whose program is gone, or of a place that couldn't be looked at, so it doesn't answer for
 // them.
 func (d *decider) ask(p Plan) Plan {
+	if d.UnitElsewhere != nil {
+		found := ""
+		if p.Old != nil {
+			found = d.found(p.Old)
+		}
+		return refuse(found, d.unitElsewhere())
+	}
 	if len(d.Found.Blocked) > 0 {
 		p.Screen += "\n" + d.couldntLook("answer n, ")
 	}
