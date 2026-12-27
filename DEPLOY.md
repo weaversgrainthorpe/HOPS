@@ -2,128 +2,112 @@
 
 **Version 3.2.0**
 
-This guide covers installing HOPS, running it as a service, upgrading it,
-backing it up and removing it. For a step-by-step first install, see
-[Zero to Dashboard Hero](QUICKSTART.md).
+This is the guide to go to when you want to do something with HOPS itself:
+upgrade it, back it up, start it with the computer, open it by a name, or move or
+remove it. Each part starts at the beginning and gives you every command.
 
-## Contents
+New to HOPS? The [README](README.md#2-install-it) takes you through installing it,
+one step at a time. What you can do inside HOPS is in the [User
+Guide](USER_GUIDE.md), and what is different in each version is in the
+[Changelog](CHANGELOG.md).
 
-- [Installation methods](#installation-methods)
-- [Linux install script (install.sh)](#linux-install-script-installsh)
-- [Proxmox container (hops-proxmox.sh)](#proxmox-container-hops-proxmoxsh)
-- [Binary download](#binary-download)
-- [Docker](#docker)
-- [Build from source](#build-from-source)
-- [Command-line options](#command-line-options)
-- [Runtime configuration](#runtime-configuration)
-- [Running as a system service](#running-as-a-system-service)
-- [Reverse proxy](#reverse-proxy)
-- [Upgrading](#upgrading)
-- [Backup & restore](#backup--restore)
-- [Uninstalling](#uninstalling)
-- [Troubleshooting](#troubleshooting)
-- [Security](#security)
+## Find your way
 
-## Installation methods
-
-| Method | Best for |
-|--------|----------|
-| [Linux install script](#linux-install-script-installsh) | Linux and Raspberry Pi with systemd. Installs a service; re-run it to upgrade. |
-| [Proxmox container](#proxmox-container-hops-proxmoxsh) | Proxmox VE. Creates a small Debian 12 container with HOPS in it. |
-| [Binary download](#binary-download) | Any OS, including Windows. One self-contained file, nothing to install. |
-| [Docker](#docker) | If you already run a Docker / Compose stack. |
-| [Build from source](#build-from-source) | Contributors and custom builds. |
-
-HOPS needs a **64-bit** OS. 32-bit systems are not supported, and the
-original Raspberry Pi Zero / Zero W can't run a 64-bit OS. The smallest
-machine HOPS is built for is a Raspberry Pi Zero 2 W running 64-bit
-Raspberry Pi OS.
-
-> **Raspberry Pi:** runs on 64-bit Raspberry Pi, Zero 2 W and up.
->
-> **macOS:** tested on an Intel Mac with macOS 14. The build for Macs with an
-> Apple chip comes from the same code but hasn't been tried yet. If you run
-> it, please
-> [report how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
+| I want to... | Go to |
+|--------------|-------|
+| Install HOPS for the first time | [Install it](README.md#2-install-it) in the README |
+| Choose where or how it is installed | [Installing: the details](#installing-the-details) |
+| Start HOPS with the computer | [Running as a system service](#running-as-a-system-service) |
+| Open HOPS by a name, or with HTTPS | [Reverse proxy](#reverse-proxy) |
+| Move to a newer version, or back to an older one | [Upgrading](#upgrading) |
+| Keep my dashboards safe, get them back, or move them | [Backup & restore](#backup--restore) |
+| Take HOPS off a computer | [Uninstalling](#uninstalling) |
+| Get in again: I've forgotten the password | [Forgotten password](#forgotten-password) |
+| Fix something that isn't working | [Troubleshooting](#troubleshooting) |
+| Keep other people out | [Security](#security) |
 
 ---
 
-## Linux install script (install.sh)
+## Installing: the details
 
-On a Linux machine with systemd (Debian, Ubuntu, Raspberry Pi OS, a Proxmox
-container), one script installs HOPS as a service, and re-running it upgrades:
+There are 5 ways to install HOPS. They all give you the same HOPS.
+
+| Way | Good for |
+|-----|----------|
+| [Linux install script](#linux-install-script-installsh) | A Linux computer or Raspberry Pi. HOPS starts with the computer. |
+| [Proxmox container](#proxmox-container-hops-proxmoxsh) | A Proxmox server. It makes a small container with HOPS in it. |
+| [Binary download](#binary-download) | Windows, a Mac, or anything else. One file, nothing to install. |
+| [Docker](#docker) | You already use Docker. |
+| [Build from source](#build-from-source) | You want to change HOPS, or build it yourself. |
+
+HOPS needs a **64-bit** operating system. The smallest computer it is built for is
+a Raspberry Pi Zero 2 W with 64-bit Raspberry Pi OS. (The original Pi Zero and
+Zero W can't run a 64-bit system.) It is tested on an Intel Mac with macOS 14. The
+version for Macs with an Apple chip comes from the same code but hasn't been tried
+yet: if you run it, please
+[say how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
+
+### Linux install script (install.sh)
+
+For Linux with systemd, such as Debian, Ubuntu or Raspberry Pi OS. Run this in a
+terminal, in any folder:
 
 ```bash
 curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
 ```
 
-- It checks your **userland**, not just the kernel (so 32-bit Raspberry Pi
-  OS on a 64-bit kernel counts as 32-bit and is refused). It downloads the
-  binary with `SHA256SUMS` and refuses to install on a checksum mismatch.
-- Program: `/opt/hops/hops`. Data: `/var/lib/hops`. Service: `hops.service`,
-  run as the `hops` system user with systemd hardening.
-- It finishes only when `/api/health` answers, then prints the address to
-  open; after a new install it also says how to sign in the first time (the
-  password `admin`, then HOPS asks you to choose your own). A new install
-  listens on port 8080; change the port in HOPS under
-  **Settings › Global settings › Server › Port HOPS answers on**, then click
-  **Restart HOPS** on that page.
-- It needs root, `curl` or `wget`, `sha256sum` and systemd. It works out the
-  architecture (`amd64` or `arm64`) by itself.
-- If anything goes wrong it stops and says what. A failed new install is
-  undone (the service is removed and the binary moved aside), so a re-run
-  starts clean.
-- Options go after `bash -s --`, for example
-  `curl -fsSL <url>/install.sh | sudo bash -s -- --version 3.1.0`:
+When it finishes, it shows the address to open. You then have:
 
-  | Option | Meaning |
-  |--------|---------|
-  | `--url <base>` | Download from this directory instead of the latest GitHub release. It must hold `hops-linux-<arch>` and `SHA256SUMS`. |
-  | `--version <x.y.z>` | Install release `v<x.y.z>` (when `--url` is not given). HOPS must then report this version on `/api/health`, or the install counts as failed. |
-  | `--port <n>` | The port to check health on. Default: the port HOPS last used, else 8080. This does **not** set HOPS's port (that is a Settings item); it must match it. |
-  | `-h`, `--help` | Show the help. |
+| What | Where |
+|------|-------|
+| The program | `/opt/hops/hops` |
+| Your data | `/var/lib/hops` |
+| The service, which starts HOPS with the computer | `hops.service`, run by a user of its own, `hops` |
 
-- **Upgrading:** run the same command again. The version you had is kept as
-  `/opt/hops/hops.prev`, and its service file as
-  `/etc/systemd/system/hops.service.prev`.
-  - **While HOPS updates your data,** the script waits, for as long as it takes,
-    and says how long it has been. If you stop the script (Ctrl+C), HOPS goes on
-    by itself.
-  - **If the new version can't start,** the script puts the old one back and
-    says so. Your data was not changed.
-  - **If it goes wrong after HOPS has begun to update your data,** the script
-    leaves the new version in place, because the old one may not be able to read
-    the data any more. It says what happened and where your safety backup is.
-    Open HOPS's address and sign in there to see what to do next (see [HOPS isn't
-    available right now](#hops-isnt-available-right-now)). To go back to 3.1.0
-    instead, see [Rolling back from 3.2.0 to
-    3.1.0](#rolling-back-from-320-to-310).
-  - **If the upgrade is interrupted** (Ctrl+C, or your connection drops), the
-    script puts the old version back if your data hasn't been touched yet.
-    Otherwise the new one finishes by itself. What the script did is in
-    `/opt/hops/install-interrupted.log`.
-- **Customising the service:** do not edit `/etc/systemd/system/hops.service`.
-  The installer rewrites it on every run and prints what it changed. If its
-  `ExecStart` line was edited, the installer refuses to run until you move
-  that change into a drop-in. Put local changes in a drop-in, which the
-  installer never touches: `sudo systemctl edit hops`. To make HOPS answer
-  only programs on this computer (a reverse proxy here), don't add
-  `--host`: choose **This computer only** in **Settings › Global settings ›
-  Server › Listen on** instead. An older drop-in that still passes
-  `--host 127.0.0.1` keeps working (the health check follows it), and the
-  settings page then says that `--host` decides.
-- **Trust:** the checksum proves the download is intact, not who served it.
-  Over `https://` (the default) the transport is authenticated and the
-  script refuses redirects to plain http. A plain `http://` `--url` (for
-  example a LAN test server) gives no such guarantee, and the script warns
-  when you use one.
+**To use another port,** change it in HOPS: **Settings › Global settings › Server ›
+Port HOPS answers on**, then click **Restart HOPS** on that page.
 
-A v2 install that you set up yourself is not taken over by install.sh. See
-[Upgrading from 2.x](#upgrading-from-2x).
+**To upgrade,** follow [Upgrading](#upgrading). It is the same line again.
 
----
+**If something goes wrong,** the script stops and says what. It puts things back as
+they were, unless a new version has begun to update your data; then it tells you what
+to do. If your connection dropped while it was
+running, `/opt/hops/install-interrupted.log` says how it ended.
 
-## Proxmox container (hops-proxmox.sh)
+#### Options
+
+They go after `bash -s --`, for example
+`curl -fsSL <url>/install.sh | sudo bash -s -- --version 3.1.0`:
+
+| Option | Meaning |
+|--------|---------|
+| `--version <x.y.z>` | Install that release instead of the latest. |
+| `--url <base>` | Download from this address instead of GitHub. It must hold `hops-linux-<arch>` and `SHA256SUMS`. |
+| `--port <n>` | The port the script checks HOPS on, if it can't work it out. It doesn't change HOPS's port. |
+| `-h`, `--help` | Show the help. |
+
+#### Changing the service
+
+Don't edit `/etc/systemd/system/hops.service`: the script writes it again each time
+it runs. Run `sudo systemctl edit hops` and put your changes there instead; the
+script never touches those.
+
+To let only programs on this computer reach HOPS, such as a reverse proxy, you
+don't need to change the service: choose **This computer only** in **Settings › Global
+settings › Server › Listen on**.
+
+#### What the script checks
+
+- It needs root, systemd, `sha256sum`, and `curl` or `wget`. It refuses a 32-bit
+  system.
+- It checks the download against the release's `SHA256SUMS`, and refuses one that
+  doesn't match. That proves the file arrived whole; HTTPS is what proves it came
+  from GitHub. With `--url` and a plain `http://` address you don't have that proof,
+  and the script says so.
+- It never takes over a `hops.service` you wrote yourself. To move such an install
+  over, see [Upgrading from v2 with install.sh](#upgrading-from-v2-with-installsh).
+
+### Proxmox container (hops-proxmox.sh)
 
 Run this in the **Proxmox VE host shell** as root (the node's **Shell** in
 the Proxmox web UI, or SSH to the host). It refuses to run anywhere else.
@@ -168,17 +152,15 @@ from the host. It prints that address and the container ID.
 - Inside the container HOPS is an ordinary install.sh install: the program
   is `/opt/hops/hops`, the data `/var/lib/hops`.
 - **Upgrading:** see [Proxmox container](#proxmox-container) under Upgrading.
-- HOPS starts on port 8080. Change it in HOPS under Settings, then run
-  `systemctl restart hops` in the container.
+- HOPS starts on port 8080. To change it, use **Settings › Global settings ›
+  Server › Port HOPS answers on**, then click **Restart HOPS** on that page.
 
----
-
-## Binary download
+### Binary download
 
 HOPS is a single program with no runtime dependencies: no database server,
 no runtime environment, nothing else to install.
 
-### 1. Download
+#### 1. Download
 
 Go to the [Releases](https://github.com/weaversgrainthorpe/HOPS/releases)
 page and download the file for your platform:
@@ -199,7 +181,7 @@ From the command line (replace the file name with yours):
 curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-linux-amd64
 ```
 
-### 2. Run
+#### 2. Run
 
 **Linux / macOS:**
 
@@ -225,60 +207,15 @@ and set a new password when asked.
 > On macOS, a file downloaded with a web browser may be blocked as "from an
 > unidentified developer". Downloading with `curl` as above avoids that.
 
-### The data folder
+HOPS runs until you close that window. To have it start with the computer, see
+[Running as a system service](#running-as-a-system-service).
 
-Everything HOPS keeps (dashboards, settings, backups, uploads) lives in one
-folder, the **data folder**. Pass it with `--data`. If you leave `--data`
-out, HOPS uses a folder called `data` **next to the HOPS program** (not the
-folder you started it from), so the same data is found however you start it.
-If that folder has no database but HOPS 2's default place (`../data`) does,
-HOPS doesn't start with a new, empty one: a browser shows only *HOPS isn't
-available right now*, and HOPS's log names the `--data` to start it with (see
-[HOPS isn't available right now](#hops-isnt-available-right-now)). Nothing
-is created. Giving `--data` explicitly is still the clearest choice for
-a service.
-
-The data folder can be on a network share (`\\server\share\…`). If the share
-can't keep HOPS's database in its normal mode, which is slower, the log warns
-and Settings shows a notice. On any system, a `?` or `#` in the folder's path
-is fine. On Windows, don't end a path in quotes with a backslash:
-`--data "C:\HOPS Data"`, not `--data "C:\HOPS Data\"`.
-
-**Where is my data folder?**
-
-| Installed with | Data folder |
-|----------------|-------------|
-| Linux install script (`install.sh`), Proxmox container | `/var/lib/hops` |
-| Docker | `/app/data` inside the container, kept in the `hops-data` volume (see [Data persistence](#data-persistence)) |
-| Binary download (Linux, Windows, macOS) | `data` next to the program, unless it was started with `--data` |
-
-Signed in, **About HOPS** (the ⓘ button) shows the data folder of the HOPS
-you are using.
-
-```
-data/
-├── hops.db          # the SQLite database (with hops.db-wal / hops.db-shm while HOPS runs)
-├── pictures/        # the icons and backgrounds you added, each kept once
-├── backups/         # automatic and manual backups
-├── reports/         # what each upgrade and restore did, as text files (once there has been one)
-├── .last-port       # the port HOPS last used
-└── .last-listen     # whether HOPS last answered every network connection or this computer only
-```
-
-HOPS names each file in `pictures/` with a code, not the name you gave the
-picture. To copy your own icons and backgrounds to another HOPS, use an export
-or a backup's **Download** (see [Backup & restore](#backup--restore)).
-
-To run HOPS permanently, see [Running as a system service](#running-as-a-system-service).
-
----
-
-## Docker
+### Docker
 
 Docker is entirely optional: the binary download above needs nothing
 installed. It's here for people who already run a Docker / Compose stack.
 
-### 1. Get the compose file
+#### 1. Get the compose file
 
 A ready-to-use `docker-compose.yml` ships with each release. It pulls the
 published multi-arch image (x86-64 and ARM64):
@@ -303,18 +240,18 @@ Each release is also tagged with its version (for example
 on your own schedule. To build the image from source instead, replace the
 `image:` line with `build: .` in a clone of the repository.
 
-### 2. Start HOPS
+#### 2. Start HOPS
 
 ```bash
 docker compose up -d
 ```
 
-### 3. Open HOPS
+#### 3. Open HOPS
 
 Open **http://localhost:8080**, sign in with the password `admin`, and set a
 new password when asked.
 
-### Customising the port
+#### Customising the port
 
 Change the port mapping in `docker-compose.yml`, not the port in Settings:
 
@@ -323,7 +260,7 @@ ports:
   - "3000:8080"  # open HOPS on port 3000
 ```
 
-### Data persistence
+#### Data persistence
 
 Your database, backups, uploaded backgrounds and icons are in the `hops-data`
 volume, mounted at `/app/data`. It survives container restarts and image
@@ -331,40 +268,13 @@ updates.
 
 Docker puts the name of the folder that holds `docker-compose.yml` in front
 of the volume's name: from a folder called `hops`, `docker volume ls` shows
-it as `hops_hops-data`. The commands below find it through the container, so
-you don't need its name.
+it as `hops_hops-data`.
 
-**To copy all of it to a file,** in the folder that holds
-`docker-compose.yml`, run these one at a time (HOPS is stopped first, so the
-database isn't being written):
+**To copy all of it to a file, or put it back,** see [Copy the whole data
+folder](#copy-the-whole-data-folder). **To upgrade,** see
+[Upgrading](#upgrading).
 
-```bash
-docker compose stop
-docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine tar czvf /backup/hops-backup.tar.gz -C /app/data .
-docker compose start
-```
-
-The second one lists every file it copies: check that `./hops.db` is there.
-The file `hops-backup.tar.gz` is then in that folder. It holds your sign-in
-as well as your data, so keep it somewhere private.
-
-**To put that copy back,** put `hops-backup.tar.gz` in the same folder and
-run these one at a time. They replace everything HOPS has now:
-
-```bash
-docker compose stop
-docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "tar tzf /backup/hops-backup.tar.gz ./hops.db && find /app/data -mindepth 1 -delete && tar xzf /backup/hops-backup.tar.gz -C /app/data"
-docker compose start
-```
-
-The second one checks that the copy holds a HOPS database before it removes
-anything. If it says `not found in archive`, nothing was changed.
-
-(Until 26 December 2026 this guide gave a different command, with
-`-v hops-data:/data`. With the volume named as above, it made a file with
-nothing in it. If you have a copy made that way, make a new one.)
-
-### Network Discovery on Docker — important
+#### Network Discovery on Docker — important
 
 If you plan to use **Network Discovery** from inside a container, be aware
 of a Docker networking limit that's beyond HOPS's control.
@@ -415,9 +325,7 @@ homelab services (Pi-hole, Plex, the *arr apps, NAS pages) answer HTTP on a
 known port and are still found. See the
 [Network Discovery chapter in the User Guide](USER_GUIDE.md#network-discovery).
 
----
-
-## Build from source
+### Build from source
 
 Most people should use the [binary download](#binary-download): it needs
 nothing installed and is the same program built here. Build from source if
@@ -449,100 +357,55 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and tests.
 
 ---
 
-## Command-line options
+## The data folder
 
-Only start-up options that are needed before HOPS can open its database are
-flags. Everything else, the port included, is set in HOPS under
-**Settings › Global settings** (see [Runtime configuration](#runtime-configuration)).
+Everything HOPS keeps is in one folder: your dashboards, settings, icons,
+backgrounds and backups.
 
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--data <folder>` | a `data` folder next to the HOPS program | The data folder: database, backups and uploads. |
-| `--host <address>` | _(not given)_ | Emergency override only: the address to listen on, in place of **Settings › Global settings › Server › Listen on** (use that setting instead). Kept so older service files with `--host 127.0.0.1` still work; while it is given, the Listen on row says so and can't be changed. Remove it from the service's command line to choose in Settings again. |
+| Installed with | Data folder |
+|----------------|-------------|
+| Linux install script, Proxmox container | `/var/lib/hops` |
+| Docker | `/app/data` inside the container, kept in the `hops-data` volume |
+| Binary download | `data`, beside the program, unless you started it with another `--data` |
 
-`hops --help` lists them, and the 2 commands: `reset-password` (below)
-and `unpack-backup <file.db.gz>`, which unpacks a backup beside it, as
-`unpacked-<its name>.db` (a name Settings › Backups doesn't list), so it can
-be put back by hand (see [Database problems](#database-problems)). Any other flag is an error and HOPS will not
-start. (In particular, `--frontend` from HOPS 2.1 and earlier no longer
-exists; remove it from old service files.)
+**Not sure?** Sign in and click **ⓘ** (About HOPS) in the top bar: it shows the
+data folder of the HOPS you are using.
 
-To reset a forgotten admin password, run the program with
-`reset-password` on the computer that runs HOPS (for example
-`sudo /opt/hops/hops reset-password`, or
-`docker exec hops ./hops reset-password`). It finds the data folder
-itself: next to the program, the `--data` of a running HOPS (Linux and
-macOS), a systemd unit (with any `systemctl edit` override) or NSSM
-service that runs HOPS, then `/var/lib/hops` and `/app/data`. If it finds
-exactly one, it prints `Data folder:`, the folder and how it found it, then
-a temporary password, and signs out every browser. On data an older version
-left (2.2.1, 3.0.0, 3.0.1 or 3.1.0, such as a copy put back to go back to that
-version), it also prints the user name that version asks for, and changes
-nothing else, so that version still opens it; this HOPS upgrades it when it
-starts. If it finds several or
-none, or there is a folder it isn't allowed to look inside (run it with
-`sudo` then), it changes nothing and lists what it found and where it
-looked; then give the folder with `hops reset-password --data <folder>`.
-Run as root on Linux or macOS, it makes the change as the user that owns
-`hops.db`.
+```
+data/
+├── hops.db          # your dashboards and settings (with hops.db-wal and hops.db-shm while HOPS runs)
+├── pictures/        # the icons and backgrounds you added, each kept once
+├── backups/         # automatic and manual backups
+├── reports/         # what each upgrade and restore did
+├── .last-port       # the port HOPS last used
+└── .last-listen     # whether HOPS last answered every network connection or this computer only
+```
 
----
+Leave the files in it to HOPS. To take your icons and backgrounds to another HOPS,
+use [an export or a backup](#backup--restore): the files in `pictures/` are named
+with codes, not the names you gave them.
 
-## Runtime configuration
-
-Everything else is set in HOPS itself. Sign in and click the **gear**
-(Settings) in the top bar, then **Global settings**. Each setting shows its
-default and what it does, and the few that only apply after a restart are
-marked **Applies after restart**. **Restart HOPS**, near the top of
-the page, lists any saved setting HOPS isn't using yet, and its button
-restarts HOPS (the same way a backup restore does); **Other ways to restart
-HOPS** under it gives the command for each kind of install. Values are kept
-in the database, so they survive upgrades.
-
-The groups are:
-
-- **Sign-in & security:** **Stay signed in for**, **Sign out when unused
-  for**, **Failed sign-ins allowed per minute**, **Trusted proxy
-  addresses** (applies after restart; see [Reverse proxy](#reverse-proxy)),
-  and **Other names for HOPS** (applies at once; see
-  [The name you open HOPS by](#the-name-you-open-hops-by)).
-- **Look & motion:** **Animations**, **Moving folder backgrounds**, **Show
-  the edit and Settings buttons to visitors**, **Keep the tabs and Recently
-  used at the top while scrolling**, **Date and time style**.
-- **Editing:** **Leave edit mode after**.
-- **Status checks:** **Check whether tiles are up** (Off checks nothing),
-  **Check every**, **Wait for an answer for**, **Treat a link as dead after**.
-- **Discovery:** **Devices scanned at once**, **Time per port**, **Longest
-  scan**.
-- **Uploads:** **Largest background**, **Largest icon**,
-  **Largest import file**, **Largest backup you can upload**.
-- **Backups:** **Number of backups kept** (see [Backup & restore](#backup--restore)).
-- **Server:** **Port HOPS answers on** and **Listen on** (both apply after
-  restart; checked before saving, and read-only in a container), **How much
-  HOPS writes to its log**.
-- **Advanced** (collapsed): the 4 HTTP timeouts (apply after restart).
-  Uploads and downloads of backups, imports, icons and backgrounds are not cut off by
-  them: each gets the time its size needs.
-
-The defaults suit a typical homelab.
+**Choosing another folder.** Start HOPS with `--data` and the folder. It can be on a
+network share (`\\server\share\…`); on some shares HOPS is slower, and a notice in
+Settings says so. On Windows, don't end a path in quotes with a backslash: type
+`--data "C:\HOPS Data"`, not `--data "C:\HOPS Data\"`.
 
 ---
 
 ## Running as a system service
 
+A service starts HOPS with the computer, before anyone signs in, and starts it again
+if it stops. The Linux install script, the Proxmox container and Docker already do
+this. On Windows and a Mac, you set it up once.
+
 ### Linux (systemd)
 
-Use the [Linux install script](#linux-install-script-installsh). It creates
-`hops.service` (program `/opt/hops/hops`, data `/var/lib/hops`, the `hops`
-system user, `Restart=on-failure`, systemd hardening), starts it, and waits
-until HOPS answers. Re-running it upgrades HOPS. Put local changes in a
-drop-in (`sudo systemctl edit hops`).
+The [Linux install script](#linux-install-script-installsh) makes the service for
+you.
 
-If you write your own unit instead, install.sh will not manage it later: it
-refuses to touch a `hops.service` it did not write. Give your unit an
-explicit `--data` and `Restart=on-failure` (or `always`). Restoring a backup
-restarts HOPS: it normally starts itself again in place, and only if that
-fails does it exit with code 75 for the service manager to restart it.
+If you write your own instead, give it an explicit `--data` and
+`Restart=on-failure` or `Restart=always`. HOPS needs that to come back after you
+restore a backup.
 
 Check the service:
 
@@ -568,13 +431,9 @@ wrapper that runs it as an auto-restarting service.
 
 Assuming HOPS lives in `C:\hops` (the program plus a `data` folder):
 
-> When you quote a folder path on Windows, leave off the final backslash:
-> `--data "C:\hops test\data"`, not `--data "C:\hops test\data\"`. Windows
-> reads `\"` as a quote that is part of the name, and HOPS stops with a
-> "syntax is incorrect" error. Pressing Tab in PowerShell often adds that
-> backslash. If the path ends in a stray quote mark, HOPS now stops
-> before doing anything and says so, and tells you to remove the trailing
-> backslash.
+> If a path in quotes has spaces, leave off the last backslash:
+> `--data "C:\hops test\data"`, not `--data "C:\hops test\data\"`. Pressing Tab in
+> PowerShell often adds one, and HOPS then can't start.
 
 1. Download NSSM from [nssm.cc/download](https://nssm.cc/download), unzip
    it, and put `win64\nssm.exe` in `C:\hops`.
@@ -734,73 +593,91 @@ Battery › Options**, and works while the MacBook is plugged in and open.
 
 ---
 
+## Runtime configuration
+
+There is no settings file. Everything is set in HOPS: sign in, click the **gear**
+in the top bar, then **Global settings**. The port, the network connections HOPS
+answers, sign-in limits, upload sizes and how much it logs are all there. Each
+setting says what it does, and the few that need a restart say so. The User Guide's
+[Global settings](USER_GUIDE.md#global-settings) explains each one.
+
+---
+
 ## Reverse proxy
 
-Proxy everything at the root of a host name (HOPS does not support being
-served from a sub-path such as `/hops/`) to the HOPS port, 8080 by default.
-Pass the name you open HOPS by on to HOPS unchanged (Caddy, Nginx Proxy
-Manager and Traefik do this by default; the nginx example below does it with
-`proxy_set_header Host $host`).
+You need this chapter if you want to open HOPS by a name such as
+`hops.example.lan`, with HTTPS, or from outside your home. If you open it by its
+address, such as `http://192.168.1.10:8080`, you don't.
 
-Then tell HOPS about the proxy: add its address under **Settings › Global
-settings › Sign-in & security › Trusted proxy addresses** (for example
-`192.168.1.5/32`, or `127.0.0.1/32` if the proxy runs on the same machine),
-and click **Restart HOPS** on that page. Only then does HOPS believe the proxy's
-`X-Forwarded-For` and `X-Forwarded-Proto` headers: for the per-client
-sign-in limit, the logs, and marking its cookies `Secure` over HTTPS. Left
-empty (the default), HOPS ignores those headers, so nobody can fake them.
+A reverse proxy is a program that answers for HOPS and passes everything on to it.
+HOPS doesn't do HTTPS by itself: the proxy does. It takes 3 steps.
 
-For a proxy on the same machine, give it HOPS's address as `127.0.0.1`, as the
-examples below do, not `localhost`: with `localhost` the proxy may reach HOPS
-from `::1`, which `127.0.0.1/32` doesn't cover, and HOPS then doesn't believe
-its headers. For a proxy on another computer, or in a container of its own, put
-HOPS's own address in place of `127.0.0.1` in the examples.
+### Step 1: Set up the proxy
 
-If the proxy runs on the same machine, you can also make HOPS answer only
-programs on that machine: open HOPS through the proxy, then choose **This
-computer only** in **Settings › Global settings › Server › Listen on** and click **Restart HOPS**. Point the proxy
-at `http://127.0.0.1:8080` (your port). HOPS refuses this choice when you
-are using it from another device, which couldn't reach it afterwards. A
-proxy running in a Docker container on the same machine usually can't reach
-HOPS this way (to the container, 127.0.0.1 is the container itself): keep
-**Every network connection** for it, and add the proxy under **Trusted proxy
-addresses** instead.
+Use the example for yours: [Caddy](#caddy), [nginx](#nginx) or
+[Traefik](#traefik). In Nginx Proxy Manager, add a proxy host for the name, with
+HOPS's address and port. In each:
+
+- **HOPS's port** is 8080, unless you changed it.
+- **HOPS's address** is `127.0.0.1` if the proxy runs on the same computer (not
+  `localhost`, which can lead HOPS to distrust it). If the proxy is on another
+  computer, or in a container of its own, use the address of the computer HOPS
+  runs on.
+- **Give HOPS a name of its own.** It can't be a folder under another name, such as
+  `example.lan/hops/`.
+
+### Step 2: Tell HOPS the name
+
+Open HOPS by the new name. You see a page titled **HOPS didn't open**, because HOPS
+only opens by names it knows. Check that the name it shows large is yours, type your
+HOPS password and click **Add *name* and open HOPS**. You do this once. More in [The
+name you open HOPS by](#the-name-you-open-hops-by).
+
+### Step 3: Tell HOPS to trust the proxy
+
+1. Go to **Settings › Global settings › Sign-in & security › Trusted proxy
+   addresses** and add the proxy's address: `127.0.0.1/32` if it runs on the same
+   computer, or its own, such as `192.168.1.5/32`.
+2. Click **Restart HOPS** on that page.
+
+HOPS then knows who is really connecting, and that you use HTTPS. Until you do this,
+it treats everyone who comes through the proxy as one person, so one of them typing
+a wrong password too often blocks the others for a minute.
+
+**Want HOPS to answer only through the proxy?** If both are on the same computer,
+open HOPS through the proxy, choose **This computer only** in **Settings › Global
+settings › Server › Listen on**, and click **Restart HOPS**. Don't do this if the
+proxy runs in a Docker container: it usually can't reach HOPS that way.
 
 ### The name you open HOPS by
 
-HOPS opens only by names it knows, so a website you visit can't use your
-browser to reach HOPS. It always opens by an IP address (such as
-`http://192.168.1.10:8080`), whichever one it is: such a website can only
-use a name. It also always knows `localhost`, the name of the computer it runs
-on (with and without `.local`), and the name in **Address computers use for
-HOPS** on **Settings › HOPS helpers**. Add any other name you open HOPS by,
-such as the proxy's `hops.example.lan` in the examples below, under
-**Settings › Global settings › Sign-in & security › Other names for HOPS**:
-type the name alone (no `https://`, no port), click **Add**, then **Save**.
-It works at once, with no restart. In Docker it doesn't know the name of the
-computer Docker runs on, so add that name too if you use it. To add every
+HOPS opens only by names it knows. This stops a website you visit from using your
+browser to reach HOPS.
+
+**It always knows:**
+
+- any IP address, such as `http://192.168.1.10:8080`;
+- `localhost`;
+- the name of the computer it runs on, with or without `.local` (in Docker, not the
+  name of the computer Docker runs on);
+- the name in **Address computers use for HOPS** on **Settings › HOPS helpers**.
+
+**To add any other name,** open HOPS by it and use the page titled **HOPS didn't
+open**, as in [step 2](#step-2-tell-hops-the-name). Or add it in **Settings › Global
+settings › Sign-in & security › Other names for HOPS**: type the name alone (no
+`https://`, no port), click **Add**, then **Save**. It works at once. To add every
 name in a domain, type `*.example.lan`.
 
-If you open HOPS by a name it doesn't know yet, it shows a page titled
-**HOPS didn't open** instead. That page gives HOPS's own address to open,
-with the steps to add the name. If there is no address you can open (HOPS
-in Docker reached only through a proxy container, or **This computer only**
-on a computer with no screen), sign in on that page instead: check that the
-name it shows large is your own name for HOPS, type your HOPS password and
-click **Add *name* and open HOPS**. HOPS adds that name, signs you in and
-opens. The page adds only the name you opened it by, and it uses the same
-sign-in, with the same limit on wrong passwords, as HOPS's own. A HOPS that
-still has its first password (just installed) can't add a name this way:
-open it by its address first, sign in and choose a password of your own.
+A new HOPS that still has its first password can't add a name on that page. Open it
+by its address first, sign in, and choose your own password.
 
-**SSH script tiles.** The HOPS helper on each computer, and the run window
-in the browser, keep a connection open to HOPS and stream over it. HOPS
-asks nginx not to buffer these (`X-Accel-Buffering: no`), so the examples
-below work as they are. A helper can't get past a sign-in proxy (one that
-asks for a password before HOPS), so set **Address computers use for
-HOPS** on **Settings › HOPS helpers** to an address that reaches HOPS
-directly. See
-[SSH script tiles](USER_GUIDE.md#ssh-script-tiles).
+### SSH script tiles behind a proxy
+
+These work as they are with the examples below. If your proxy asks for a password of
+its own before it lets anyone reach HOPS, your other computers' HOPS helpers can't get
+past it: set **Address computers use for HOPS** on **Settings › HOPS helpers** to an
+address that reaches HOPS directly. See [SSH script
+tiles](USER_GUIDE.md#ssh-script-tiles).
 
 ### Caddy
 
@@ -860,18 +737,13 @@ services:
 
 ### HTTPS
 
-HOPS does not handle TLS itself. Use a reverse proxy (Caddy, nginx,
-Traefik) for HTTPS. This is strongly recommended for anything reachable
-from outside your home network.
+Use HTTPS for anything people can reach from outside your home. The proxy provides
+it: Caddy does by itself, and nginx and Traefik need a certificate set up.
 
-HOPS's offline copy also needs HTTPS. It lets a browser open your dashboards
-as last seen, with a warning, while the server is down. Browsers only allow it
-on `https://` addresses and `localhost`, so on a plain `http://` address the
-page simply won't open during an outage. **About** shows whether this browser
-has the copy. If a sign-in proxy guards HOPS, the copy can't be saved until you
-are signed in, and HOPS says so if it couldn't save it. A browser signed in
-to HOPS keeps no copy, so the copy is there for visitors' browsers, and for
-yours once you sign out. **About HOPS** says which applies.
+**It also gives you the offline copy.** Browsers then keep a copy of your dashboards
+and show it, with a warning, when HOPS can't be reached. They only do this on
+`https://` addresses and `localhost`. A browser that is signed in keeps no copy, so
+nothing private is stored. **About HOPS** says whether this browser has one.
 
 ---
 
@@ -1202,7 +1074,7 @@ report** lists each thing and what to do about it, if anything.
 
 **If you see *HOPS didn't open*,** you opened it by a name it doesn't know yet,
 such as a reverse proxy's (`hops.example.lan`) or one from your router
-(`myserver.lan`). From 3.2.0, HOPS opens only by names it knows. Check that the
+(`myserver.lan`). Check that the
 name it shows large is yours, type your HOPS password and click **Add *name* and
 open HOPS**. You do this once, and it then works for everyone. Its IP address,
 `localhost` and the name of the computer it runs on always work (in Docker, not
@@ -1214,23 +1086,10 @@ work. Your data has not been changed. Sign in on that page to see what went
 wrong and what to do next (see [HOPS isn't available right
 now](#hops-isnt-available-right-now)).
 
-### Upgrading from 3.0.0, 3.0.1 or 3.1.0
+**What is different now?** The [Changelog](CHANGELOG.md) lists what is new in each
+version, and what the upgrade changes in the dashboards you already have.
 
-Follow [the steps above](#upgrading). Your dashboards look as they did, except
-that a few folders may be bigger. These are different afterwards:
-
-- **Everyone is signed out, once.** Sign in again with the same password. HOPS
-  no longer asks for a user name.
-- **The report tells you what changed.** It is in the notice at the top of
-  Settings. The user guide explains [the changes you may
-  see](USER_GUIDE.md#upgrading-from-300-301-or-310).
-- **The data folder is tidier.** HOPS keeps its pictures in one new place,
-  `pictures/`, and removes the old `icons/` and `backgrounds/` folders once it
-  has checked its own copy of every picture. If it isn't sure about a file, it
-  keeps it and lists it on **Settings › Backups** under *Old files HOPS no
-  longer uses*, where you can delete it.
-
-#### Rolling back from 3.2.0 to 3.1.0
+### Rolling back from 3.2.0 to 3.1.0
 
 3.1.0 can't open data that 3.2.0 has updated, so put your old data back as well as
 the old program. (If you put back only the program, the browser can't connect
@@ -1271,10 +1130,17 @@ mv hops-linux-amd64 hops-3.2.0
 cp -a hops-3.1.0 hops-linux-amd64
 ```
 
-*Docker*: put `hops-3.1.0.tar.gz` back as in [Data
-persistence](#data-persistence), using that name. Before the last command there,
-write `image: ghcr.io/weaversgrainthorpe/hops:3.1.0` in `docker-compose.yml`, and
-start HOPS with `docker compose up -d` instead.
+*Docker*, in the folder that holds `docker-compose.yml` and `hops-3.1.0.tar.gz`.
+These replace everything HOPS has now with the copy:
+
+```bash
+docker compose stop
+docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "tar tzf /backup/hops-3.1.0.tar.gz ./hops.db && find /app/data -mindepth 1 -delete && tar xzf /backup/hops-3.1.0.tar.gz -C /app/data"
+```
+
+If it says `not found in archive`, nothing was changed. Then write
+`image: ghcr.io/weaversgrainthorpe/hops:3.1.0` in `docker-compose.yml`, and run
+`docker compose up -d`.
 
 **If you didn't,** use the backup HOPS took before the upgrade. It brings back
 your dashboards and settings, but not the icons and backgrounds you added:
@@ -1349,8 +1215,8 @@ never deletes it, and it is [your way back to
 nothing is changed and 2.2.1 still opens your data.
 
 Afterwards, HOPS checks the status of the same tiles as 2.2.1 did, and no
-others. What else is different is in the user guide's [Upgrading from HOPS
-2](USER_GUIDE.md#upgrading-from-hops-2).
+others. The User Guide's [Upgrading from HOPS 2](USER_GUIDE.md#upgrading-from-hops-2)
+says what became of groups, sizes and settings.
 
 **Check these first,** then follow [the steps for your
 computer](#1-find-your-hops).
@@ -1440,125 +1306,177 @@ the 3.x Backups page: 3.x would simply convert it again on its next start.
 
 ## Backup & restore
 
-> HOPS's database is HOPS's own. Don't change it with other tools (such as DB Browser for SQLite or the sqlite3 command): it can break your setup in ways HOPS can't always repair.
+HOPS backs itself up, so there is nothing to set up. The one thing it can't do for
+you is keep a copy somewhere else, in case the computer breaks. That takes a minute:
+see [Keep a copy somewhere safe](#keep-a-copy-somewhere-safe).
 
-To keep a copy of your data, use HOPS's own backups (below) or a copy of the
-whole data folder made while HOPS is stopped ([Manual backup](#manual-backup)).
-To put one back, restore it on **Settings › Backups**, or by hand as
-[Database problems](#database-problems) shows when HOPS can't start.
+| I want to... | Go to |
+|--------------|-------|
+| Be ready if the computer breaks | [Keep a copy somewhere safe](#keep-a-copy-somewhere-safe) |
+| Undo a mistake, or go back to last week | [Put a backup back](#put-a-backup-back) |
+| Move HOPS to another computer | [Move HOPS to another computer](#move-hops-to-another-computer) |
+| Copy a dashboard to another HOPS, or share it | [Export and import](#export-and-import) |
+| Keep absolutely everything before a big change | [Copy the whole data folder](#copy-the-whole-data-folder) |
+| Get my data back when HOPS won't start | [Put a backup back by hand](#put-a-backup-back-by-hand) |
 
-### Automatic backups
+### What HOPS does by itself
 
-HOPS makes a backup by itself:
+It makes a backup when it starts, before every save, and before an upgrade, a restore
+or a factory reset. It keeps your newest 100 and deletes older ones. To change that
+number, use **Settings › Global settings › Backups**. A backup you **pin** is never
+deleted.
 
-- when it starts (but not after **Restart HOPS**, which changes nothing);
-- before every save;
-- before a restore or a factory reset;
-- before an upgrade changes anything.
+A backup holds your dashboards, settings, icons and backgrounds. It never holds your
+HOPS password. If one can't be made, Settings shows a warning until one can. The User
+Guide's [Backups](USER_GUIDE.md#backups) has the rest.
 
-Backups are in the `backups/` folder of the data folder. They are compressed,
-so their names end in `.db.gz` (those made by 3.1.0 and older end in `.db`). A
-backup never holds the admin password. HOPS checks each one as soon as it is
-made, and **Check database** (**Settings › Database**) checks them all.
+### Keep a copy somewhere safe
 
-**If a backup fails,** Settings shows a warning, with the time and the reason,
-until one succeeds. A save still goes ahead. An upgrade, a restore and a factory
-reset don't: nothing is changed. After a failed upgrade, HOPS also doesn't open
-your dashboards until the cause is put right (see [HOPS isn't available right
-now](#hops-isnt-available-right-now)).
+1. Sign in, click the **gear** in the top bar, and go to **Backups**.
+2. Click **Create backup**. It appears at the top of the list.
+3. Click the down arrow (**Download**) on its row.
+4. Move the `.zip` it gives you to another computer or a USB stick.
 
-**How many are kept:** set **Number of backups kept** in **Settings › Global
-settings › Backups** (100, unless you change it; from 3 to 1,000). HOPS keeps
-that many of the newest, plus every backup that is pinned. It deletes the others
-after each backup and once a day. **Clean up now** on the Backups page does it
-at once, and shows you what it would delete first. HOPS never deletes a damaged
-backup by itself, and doesn't count it.
+Do it again now and then, and after you have changed a lot. The file holds any
+password or key you typed into a tile's address, so keep it private.
 
-**Pinned backups** are never deleted automatically and don't count towards the
-number. These start pinned: the ones you create or add from a file, and the
-safety backups HOPS makes before an upgrade, a restore or a factory reset. The
-pin on the right of each row pins or unpins a backup.
+### Put a backup back
 
-**After an upgrade from 3.0.0, 3.0.1 or 3.1.0,** which had 3 backup settings, the number is
-what your old HOPS kept, and the upgrade's report says what it is. The first
-clean-up waits a day, so you have time to raise the number or pin backups. If
-your old HOPS also kept backups by their age, that has gone, and the report says
-so.
+1. Go to **Settings › Backups** and find the backup you want by its date and time.
+   Is it a `.zip` you kept somewhere else? Click **Add a backup from a file** first,
+   and it joins the list.
+2. Click the circular arrow (**Restore**) on its row.
+3. Type a new password for HOPS, twice, and click **Restore**. A backup doesn't hold
+   your old one.
 
-HOPS checks its database before every backup and never backs up a damaged
-one; **Settings › Database** shows the last check and has **Check database**.
+HOPS makes a safety backup of what you have now, restarts, and comes back with the
+backup's dashboards and settings. Sign in with the new password. A notice at the top
+of Settings says how it went, with anything you should look at.
 
-### The Backups page
+**Changed your mind?** Restore the safety backup: it is in the list, as *Before a
+restore*.
 
-On **Settings › Backups** you can:
+### Move HOPS to another computer
 
-- **Create backup** at any time.
-- **Download** a backup: a `.zip` holding the database, the uploaded
-  images it uses, and a manifest with each file's SHA-256. Keep a copy
-  somewhere other than the HOPS machine.
-- **Add a backup from a file**: a HOPS backup `.zip`, or a backup file from
-  HOPS's `backups` folder (`.db.gz`, or an older plain `.db`; both accepted
-  with a warning that they hold no pictures). It is checked and listed as
-  *Added from a file* (`…_uploaded` in its file name), pinned; it is not restored until you click the circular-arrow button
-  (**Restore**) on its row. Any password
-  inside it is dropped.
-- **Restore** a backup. The Restore dialog asks for a new admin password
-  (twice): a backup never holds one, so the restored HOPS takes it. HOPS
-  stays on the port it uses now, whatever port the backup was made on. HOPS
-  takes a safety backup of the current data first, then restarts and
-  applies the restore before it opens the database. Changes made in the few seconds before the restart are not
-  included. If the restore can't be applied, HOPS keeps running on its
-  current data and says so in a notice and on **Settings › Backups**, with
-  why and what to do (**Settings › Logs** has the technical reason, until
-  HOPS next restarts); the backup's unpacked copy (`hops.db.restore-failed`) is
-  listed there as **Restore that failed kept from …**, with the down-arrow button (**Download**) and
-  the bin button (**Delete**). A restore that is waiting for a restart can be undone with
-  **Cancel the restore**.
-- **Delete** backups you no longer need.
+1. On the old computer, [download a backup](#keep-a-copy-somewhere-safe).
+2. [Install HOPS](README.md#2-install-it) on the new one, sign in, and choose a
+   password.
+3. On the new one, [put that backup back](#put-a-backup-back).
+4. Check your dashboards, then [take HOPS off](#uninstalling) the old computer.
 
-Images: when you delete an uploaded icon or background, HOPS keeps the file
-as long as a backup still uses it, so restoring an older backup brings its
-pictures back. **Clean up now** names those that go with the backups it
-deletes.
-
-**If HOPS is stopped partway through a restore,** the next start finishes the
-restore or undoes it, and Settings says which. If HOPS can't tell which files are
-safe to keep, it deletes nothing and doesn't open your dashboards: the browser
-shows *HOPS isn't available right now*. Sign in there for the steps to put your
-data back (see [HOPS isn't available right
-now](#hops-isnt-available-right-now)).
-
-### Manual backup
-
-The simplest manual backup is a copy of the whole data folder, made while
-HOPS is stopped (the database is written while HOPS runs):
-
-```bash
-sudo systemctl stop hops
-sudo cp -a /var/lib/hops /var/lib/hops-backup-$(date +%Y%m%d)
-sudo systemctl start hops
-```
-
-(For install.sh and Proxmox installs the data folder is `/var/lib/hops`;
-otherwise use your `--data` folder.) Without stopping HOPS, use **Download**
-on the Backups page instead.
-
-To restore a whole-folder copy, stop HOPS, put the copied folder back in
-place of the data folder, and start HOPS.
+Bookmarks, and anything else that points at the old computer's address, need the new
+one.
 
 ### Export and import
 
-An export is a single JSON file holding one or all dashboards, with your
-uploaded icons and backgrounds inside it, so it can be imported into another
-HOPS. Use it to move dashboards between servers or share a setup. It is not
-a backup: it holds dashboards only, not settings or your password.
+An export is one file with one or all of your dashboards, and the icons and
+backgrounds they use. Use it to copy a dashboard to another HOPS or to share it. It
+isn't a backup: it doesn't hold your settings.
 
-Export one dashboard with the **Export** button next to it in **Settings ›
-Dashboards**, or while editing with **Export dashboards** in the top bar
-(which offers **Export all** and **Export one dashboard**). **Import** on the
-same page
-reads HOPS exports and Homer, Dashy and Heimdall files; see
-[Import](USER_GUIDE.md#import) in the User Guide.
+- **To export,** go to **Settings › Dashboards** and click **Export** beside a
+  dashboard.
+- **To import,** click **Import** on the same page. It also reads files from Homer,
+  Dashy and Heimdall.
+
+More in the User Guide's [Import and export](USER_GUIDE.md#import-and-export).
+
+### Copy the whole data folder
+
+This keeps absolutely everything, your password included. It is the copy to have if
+you may want to go back to an older version of HOPS. HOPS must be stopped while you
+make it. (The steps in [Upgrading](#upgrading) already do this.)
+
+**Linux install script.** In a Proxmox container, leave out `sudo`:
+
+```bash
+sudo systemctl stop hops
+sudo cp -a /var/lib/hops /var/lib/hops-copy
+sudo systemctl start hops
+```
+
+To put it back:
+
+```bash
+sudo systemctl stop hops
+sudo mv /var/lib/hops /var/lib/hops-replaced
+sudo cp -a /var/lib/hops-copy /var/lib/hops
+sudo systemctl start hops
+```
+
+**Docker.** In the folder that holds `docker-compose.yml` (`docker compose ls -a`
+shows it). The second command lists what it copies: check that `./hops.db` is there.
+
+```bash
+docker compose stop
+docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine tar czvf /backup/hops-backup.tar.gz -C /app/data .
+docker compose start
+```
+
+To put it back, replacing everything HOPS has now:
+
+```bash
+docker compose stop
+docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "tar tzf /backup/hops-backup.tar.gz ./hops.db && find /app/data -mindepth 1 -delete && tar xzf /backup/hops-backup.tar.gz -C /app/data"
+docker compose start
+```
+
+If it says `not found in archive`, the copy holds no HOPS data, and nothing was
+changed.
+
+**Windows, a Mac, or a program you start yourself.** Stop HOPS, copy the `data` folder
+beside the program, and start HOPS again. To put it back, stop HOPS, rename `data`,
+and give the copy the name `data`. If HOPS is a service, see how to stop and start it
+in [Windows (NSSM)](#windows-nssm) or [macOS (launchd)](#macos-launchd).
+
+### Put a backup back by hand
+
+Use this only when HOPS can't start. If it opens, [put a backup
+back](#put-a-backup-back) in HOPS instead.
+
+The examples are for the Linux install script
+and Proxmox installs (program `/opt/hops/hops`, data folder `/var/lib/hops`,
+run as the `hops` user); with your own setup, use your program, your
+`--data` folder and the user HOPS runs as.
+
+1. Stop HOPS: `sudo systemctl stop hops` (for other setups, see [Running
+   as a system service](#running-as-a-system-service)).
+2. Pick a backup in the data folder's `backups/` folder. One ending in
+   `.db.gz` must be unpacked first, as the user HOPS runs as:
+   `sudo -u hops /opt/hops/hops unpack-backup /var/lib/hops/backups/<its name>.db.gz`
+   writes `unpacked-<its name>.db` beside it. A `.db` one, from 3.1.0 or
+   older, is used as it is.
+3. In the data folder, move `hops.db`, `hops.db-wal` and `hops.db-shm` (if
+   present) aside.
+4. Move the unpacked file into the data folder as `hops.db`
+   (`sudo -u hops mv /var/lib/hops/backups/unpacked-<its name>.db /var/lib/hops/hops.db`),
+   or copy a `.db` one, so the backup stays in the list
+   (`sudo -u hops cp /var/lib/hops/backups/<its name>.db /var/lib/hops/hops.db`).
+5. A backup holds no admin password (3.2.0 removes it from the `.db` ones
+   older versions made when it upgrades your data), so give it one: run
+   `sudo /opt/hops/hops reset-password` (see [Command-line
+   options](#command-line-options)) and note the temporary password it
+   prints. For a backup in an older version's form (a `.db` one, or one
+   named `…_pre-upgrade-to-<version>.db.gz`) it prints a user name too, which
+   only that older version asks for; HOPS upgrades the data when it starts,
+   and the temporary password still works.
+6. Start HOPS (`sudo systemctl start hops`) and sign in with the temporary
+   password; HOPS asks you to choose a new one.
+
+Backups the one you put back doesn't know about, the one you used among them,
+aren't lost. They are still in the `backups` folder, and **Settings › Backups**
+lists them by file name below the others. To use one, download it and add it
+again (see [Settings › Backups](USER_GUIDE.md#settings--backups)): HOPS still
+has the icons and backgrounds it uses. While one of those files is there, HOPS
+doesn't let you delete leftover pictures, as they may be that backup's. So
+once you have added the ones you want, delete each of those files, then the
+leftover pictures.
+
+With no `hops.db` at all, HOPS starts fresh with the Sample dashboard and
+the password `admin`, so keep the files you moved aside until you're sure.
+
+> HOPS's database is HOPS's own. Don't change it with other tools (such as DB Browser
+> for SQLite or the sqlite3 command): it can break your setup in ways HOPS can't
+> always repair.
 
 ---
 
@@ -1604,6 +1522,30 @@ The last line deletes your data as well as the program: to keep the data, copy
 ---
 
 ## Troubleshooting
+
+| What you see | Go to |
+|--------------|-------|
+| The browser can't connect | [Can't reach the web interface](#cant-reach-the-web-interface) |
+| **HOPS didn't open** | [The name you open HOPS by](#the-name-you-open-hops-by) |
+| **HOPS isn't available right now** | [HOPS isn't available right now](#hops-isnt-available-right-now) |
+| **HOPS is updating** | Wait: HOPS opens by itself (see [What you'll see](#what-youll-see)) |
+| HOPS stops as soon as it starts | [HOPS won't start](#hops-wont-start) |
+| HOPS opens, but not with your dashboards | [HOPS starts but my dashboards are missing](#hops-starts-but-my-dashboards-are-missing) |
+| It doesn't take your password | [Forgotten password](#forgotten-password) |
+| Something else | HOPS's [log](#logs) usually says why |
+
+### Can't reach the web interface
+
+- Check the port: HOPS logs it on startup (`addr=[::]:8080`: the number at the
+  end).
+- Check firewall rules, for example `sudo ufw allow 8080` with UFW.
+- With Docker, check the port mapping in `docker-compose.yml`.
+- If **Settings › Global settings › Server › Listen on** is **This computer
+  only**, or HOPS was started with `--host 127.0.0.1`, it only answers on
+  that machine.
+- If the saved port couldn't be used when HOPS started, HOPS went back to
+  the last port that worked and says so at the top of Global settings; its
+  log says `could not listen on the saved address`.
 
 ### HOPS won't start
 
@@ -1659,62 +1601,24 @@ What it usually is:
   line in the service file.
 - **A restore was cut off partway.** Follow the steps under **To recover**.
 
-### Can't reach the web interface
+### Forgotten password
 
-- Check the port: HOPS logs it on startup (`addr=[::]:8080`: the number at the
-  end).
-- Check firewall rules, for example `sudo ufw allow 8080` with UFW.
-- With Docker, check the port mapping in `docker-compose.yml`.
-- If **Settings › Global settings › Server › Listen on** is **This computer
-  only**, or HOPS was started with `--host 127.0.0.1`, it only answers on
-  that machine.
-- If the saved port couldn't be used when HOPS started, HOPS went back to
-  the last port that worked and says so at the top of Global settings; its
-  log says `could not listen on the saved address`.
+On the computer that runs HOPS, run the line for how you installed it. It prints a
+temporary password and signs out every browser. Sign in with it, and HOPS asks you to
+choose a new one.
 
-### Database problems
+| Installed with | Run |
+|----------------|-----|
+| Linux install script | `sudo /opt/hops/hops reset-password` |
+| Proxmox container, inside it (`pct enter <ID>`) | `/opt/hops/hops reset-password` |
+| Docker | `docker exec hops ./hops reset-password` |
+| Windows, in HOPS's folder, in PowerShell opened as administrator | `.\hops-windows-amd64.exe reset-password` |
+| Mac service | `/usr/local/hops/hops reset-password` |
+| A program you start yourself, in its folder | `./hops-linux-amd64 reset-password` (your program's name) |
 
-Restore a backup from **Settings › Backups**. If HOPS can't start at all,
-put a backup back by hand. The examples are for the Linux install script
-and Proxmox installs (program `/opt/hops/hops`, data folder `/var/lib/hops`,
-run as the `hops` user); with your own setup, use your program, your
-`--data` folder and the user HOPS runs as.
-
-1. Stop HOPS: `sudo systemctl stop hops` (for other setups, see [Running
-   as a system service](#running-as-a-system-service)).
-2. Pick a backup in the data folder's `backups/` folder. One ending in
-   `.db.gz` must be unpacked first, as the user HOPS runs as:
-   `sudo -u hops /opt/hops/hops unpack-backup /var/lib/hops/backups/<its name>.db.gz`
-   writes `unpacked-<its name>.db` beside it. A `.db` one, from 3.1.0 or
-   older, is used as it is.
-3. In the data folder, move `hops.db`, `hops.db-wal` and `hops.db-shm` (if
-   present) aside.
-4. Move the unpacked file into the data folder as `hops.db`
-   (`sudo -u hops mv /var/lib/hops/backups/unpacked-<its name>.db /var/lib/hops/hops.db`),
-   or copy a `.db` one, so the backup stays in the list
-   (`sudo -u hops cp /var/lib/hops/backups/<its name>.db /var/lib/hops/hops.db`).
-5. A backup holds no admin password (3.2.0 removes it from the `.db` ones
-   older versions made when it upgrades your data), so give it one: run
-   `sudo /opt/hops/hops reset-password` (see [Command-line
-   options](#command-line-options)) and note the temporary password it
-   prints. For a backup in an older version's form (a `.db` one, or one
-   named `…_pre-upgrade-to-<version>.db.gz`) it prints a user name too, which
-   only that older version asks for; HOPS upgrades the data when it starts,
-   and the temporary password still works.
-6. Start HOPS (`sudo systemctl start hops`) and sign in with the temporary
-   password; HOPS asks you to choose a new one.
-
-Backups the one you put back doesn't know about, the one you used among them,
-aren't lost. They are still in the `backups` folder, and **Settings › Backups**
-lists them by file name below the others. To use one, download it and add it
-again (see [Settings › Backups](USER_GUIDE.md#settings--backups)): HOPS still
-has the icons and backgrounds it uses. While one of those files is there, HOPS
-doesn't let you delete leftover pictures, as they may be that backup's. So
-once you have added the ones you want, delete each of those files, then the
-leftover pictures.
-
-With no `hops.db` at all, HOPS starts fresh with the Sample dashboard and
-the password `admin`, so keep the files you moved aside until you're sure.
+It finds your data by itself, and prints the folder it used. If it finds more than
+one, or none, it changes nothing and lists what it found: run it again with `--data`
+and the right folder at the end.
 
 ### Logs
 
@@ -1740,6 +1644,24 @@ you started it:
 
 When you report a problem, include the lines from around the time it
 happened.
+
+---
+
+## Command-line options
+
+You don't need these day to day: everything except where the data is kept is set in
+HOPS (see [Runtime configuration](#runtime-configuration)).
+
+| Option or command | What it does |
+|-------------------|--------------|
+| `--data <folder>` | Use this [data folder](#the-data-folder). Without it, HOPS uses `data`, beside the program. |
+| `--host <address>` | For emergencies only: the address to listen on, in place of **Listen on** in Settings, which then says so and can't be changed. Take it out of the start command to choose in Settings again. |
+| `reset-password` | Give HOPS a temporary password (see [Forgotten password](#forgotten-password)). |
+| `unpack-backup <file.db.gz>` | Unpack a backup beside itself, to [put it back by hand](#put-a-backup-back-by-hand). |
+| `--help` | List them. |
+
+HOPS doesn't start with an option it doesn't know. A common one is `--frontend`, from
+HOPS 2.1 and older: remove it from your start command or service file.
 
 ---
 

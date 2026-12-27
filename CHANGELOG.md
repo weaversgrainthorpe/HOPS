@@ -86,7 +86,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Icons from sets HOPS doesn't include:** they show the plain icon;
   choose another on Settings › Icons.
 - **An icon's own colour,** which 3.1.0 showed only in its icon picker:
-  tiles look the same. [More](USER_GUIDE.md#upgrading-from-300-301-or-310)
+  tiles look the same.
 - **Scans guessing names under your home domain:** use Sites from a file.
 - **Scans of internet addresses:** Discovery scans only your own network. To
   check sites on the internet, use Sites from a file.
@@ -104,29 +104,62 @@ The [User Guide](USER_GUIDE.md) explains each one.
 
 ### Upgrading
 
-- **HOPS now opens only by names it knows.** Its IP address, `localhost` and
-  the name of the computer it runs on work as before. If you open it by
-  another name (a reverse proxy's, one from your router, or in Docker the name
-  of the computer Docker runs on), you see a page titled **HOPS didn't open**:
-  type your HOPS password there and click **Add *name* and open HOPS**, once.
-  [More](DEPLOY.md#upgrading)
-- **Automatic.** Install 3.2.0 over 2.x, 3.0.0, 3.0.1 or 3.1.0 with the same data folder
-  and start it. Your dashboards look as they did.
-- **A pinned backup comes first,** *Before the upgrade to 3.2.0* on
-  Settings › Backups. It is your way back, but it doesn't hold the icons and
-  backgrounds you added. If you might go back, stop HOPS and copy its whole
-  data folder before you upgrade. The
-  [Installation & Deployment Guide](DEPLOY.md#rolling-back-from-320-to-310)
-  has the steps. Changes made in 3.2.0 aren't carried back.
-- **Everyone is signed out once.**
-- **One report lists everything the upgrade did,** at the top of the
-  Settings pages, with what to look at first and where to click; most lines
-  need nothing from you. [More](USER_GUIDE.md#upgrading-from-300-301-or-310)
-- **Check Number of backups kept** (Settings › Global settings › Backups):
-  it is set from your old settings, and the first clean-up waits a day, so
-  pin or download any backup you want to keep first. [More](USER_GUIDE.md#retention)
-- **A 3.2.0 export can't be imported into 3.0.0, 3.0.1 or 3.1.0.** If you might go back,
-  export from your old version first.
+[Upgrading](DEPLOY.md#upgrading) in the Installation & Deployment Guide has the
+steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3.1.0.
+
+**The first time you open it:**
+
+- **It may say *HOPS didn't open*.** HOPS now opens only by names it knows. Its IP
+  address, `localhost` and the name of the computer it runs on work as before. By
+  another name (a reverse proxy's, one from your router, or in Docker the name of the
+  computer Docker runs on), type your HOPS password on that page and click **Add
+  *name* and open HOPS**, once.
+- **Everyone is signed out, once.** Sign in with the same password. If your old HOPS
+  had 2 user names, only one of their passwords still works. If it had none HOPS could
+  keep, the password is `admin`, and HOPS asks you to choose your own.
+- **A report says what the upgrade did.** It is in a notice at the top of Settings,
+  with what to look at first and where to click. Most lines need nothing from you.
+
+**Check these:**
+
+- **Number of backups kept** (**Settings › Global settings › Backups**). The 3 old
+  backup settings are now this one number, set to what your old HOPS kept. HOPS no
+  longer keeps backups by their age. The first clean-up waits a day, so raise the
+  number, or pin any backup you want to keep, before then.
+- **2 new dashboards,** *Sample 3.2* and *Admin tools 3.2*, are added beside yours.
+  Delete them if you don't want them.
+- **Some folders may be bigger.** A folder that holds other folders needs room for one
+  to open inside it. If it was too small, it is made bigger and what is next to it
+  moves down.
+- **Pictures from other websites** are copied into HOPS. One it couldn't copy is
+  removed, and a notice links to the list.
+- **A dashboard or tab name over 200 characters** is kept, but you can't save changes to
+  that dashboard until you shorten it. **Save** says where.
+
+**You don't need to do anything about these:**
+
+- Folders that were open inside other folders are closed. They look the same, as 3.1.0
+  never showed them open.
+- Folders with more than one page have new page buttons (« ‹ 1 2 3 ›).
+- A folder's old colour background is now the folder's own colour, unless it already
+  had one.
+- The icon category *Found on your network* is now *Discovered*, and the background
+  category *Uploaded* is now *Uploads*, unless you had renamed them. A category of
+  yours with the same name as another gets a number added, such as *Other apps 3.1*.
+- Settings you never changed follow the new defaults. Those you did change are kept.
+- The same picture added twice is kept once, and used everywhere the others were.
+- Your older backups no longer hold the old password and sign-ins.
+- HOPS removes the old picture folders, `icons/` and `backgrounds/`, once it has
+  checked its own copy of each picture. A file it isn't sure about is kept and listed
+  on **Settings › Backups**.
+
+**If you might go back:** export from your old version first. An export from 3.2.0
+can't be imported into 3.0.0, 3.0.1 or 3.1.0, and changes made in 3.2.0 aren't carried
+back.
+
+**Docker, if you copied your data by hand:** the guide's old command, with
+`-v hops-data:/data`, could make a file with nothing in it. Make a new copy with the
+[new one](DEPLOY.md#copy-the-whole-data-folder).
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
 
