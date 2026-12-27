@@ -602,6 +602,9 @@ export async function ensureFullConfig(): Promise<void> {
   if (get(config)?.signedOutView) {
     otherDashboards.set('loading');
     await loadConfig({ background: true });
+    // A newer read took this one over (signing in starts one of its own): this one's answer was dropped, so
+    // the store still holds the signed-out view. Wait for the newer read: its answer is the one that counts.
+    for (let i = 0; i < 3 && inFlight; i++) await inFlight.promise;
     const err = get(configError);
     if (err) {
       otherDashboards.set({ error: err });

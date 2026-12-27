@@ -1056,6 +1056,29 @@ describe('the signed-out view never reaches a save', () => {
     rest.resolve(signedOut(full('a', 3), full('b', 7)));
     await expect(waiting).rejects.toThrow(STILL_SIGNED_OUT_VIEW);
   });
+
+  // Finishing the first sign-in starts 2 reads of the dashboards at once (signing in's own, and the page's
+  // ensureFullConfig). When the other one starts second, it takes over: ensureFullConfig waits for it, and never
+  // shows "Couldn't load the other dashboards" for a read that is still on its way.
+  it('ensureFullConfig waits for a newer read that took over, and shows no failure meanwhile', async () => {
+    config.set(signedOut(full('a', 3)));
+    const first = deferred<Config>();
+    const second = deferred<Config>();
+    vi.mocked(api.getConfig).mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+    const seen: unknown[] = [];
+    const stop = otherDashboards.subscribe((s) => seen.push(s));
+    const waiting = ensureFullConfig();
+    const newer = loadConfig({ background: true });
+    first.resolve(doc(full('a', 3))); // the read that was taken over answers first: its answer is dropped
+    await flush();
+    second.resolve(doc(full('a', 3)));
+    await expect(waiting).resolves.toBeUndefined();
+    await newer;
+    stop();
+    expect(seen.filter((s) => typeof s === 'object')).toEqual([]);
+    expect(get(config)?.signedOutView).toBeUndefined();
+    expect(get(otherDashboards)).toBe('ready');
+  });
 });
 
 describe('signing out drops the admin config', () => {
