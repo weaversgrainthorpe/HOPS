@@ -221,7 +221,7 @@ func TestUpgradeFrom31ListsNoOutlineFolderTextColour(t *testing.T) {
 
 func TestUpgradeFrom30ListsEachOutlineFolderTextColour(t *testing.T) {
 	_, lines := upgradedOutlines(t, "v3.0.1")
-	steps30 := strings.Replace(textColourSteps, "HOPS 3.1.0", "HOPS 3.0", 1)
+	steps30 := strings.Replace(textColourSteps, "HOPS 3.1.0", "HOPS 3.0.0 or 3.0.1", 1)
 	want := []string{
 		`Dashboard "Home", tab "Apps": the folder "Media"` + steps30,
 		`Dashboard "Home", tab "Apps": the folder "Inner" in the folder "Outer"` + steps30,

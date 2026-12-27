@@ -181,7 +181,8 @@
     /* ----- Why grid ----- */
     .why-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 1.2rem; }
     .why-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 1.4rem 1.4rem; }
-    .why-card h3 { margin: 0 0 0.4rem; font-size: 1.1rem; color: var(--accent); }
+    h3.group { margin: 2.2rem 0 0.9rem; font-size: 1.25rem; }
+    .why-card h3, .why-card h4 { margin: 0 0 0.4rem; font-size: 1.1rem; color: var(--accent); }
     .why-card p { margin: 0; color: var(--text-muted); font-size: 0.96rem; }
 
     /* ----- Screenshots grid ----- */
@@ -226,7 +227,8 @@
       <div class="brand">HOPS <span class="badge">v3.2.0</span></div>
       <nav class="nav-links">
         <a href="#features">Why HOPS</a>
-        <a href="#new">What's new</a>
+        <a href="#does">What it does</a>
+        <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/CHANGELOG.md">What's new</a>
         <a href="#screenshots">Screenshots</a>
         <a href="#install">Install</a>
         <a href="compare.html">Compare</a>
@@ -287,180 +289,100 @@
       </div>
     </section>
 
-    <section id="new">
+    <section id="does">
       <div class="container">
-        <h2>New in 3.2.0</h2>
-        <p class="section-lede">3.2.0 runs scripts from a tile, lets you act on many tiles at once, and keeps every icon and background inside HOPS. It upgrades any 2.x, 3.0.0, 3.0.1 or 3.1.0 install in place.</p>
+        <h2>What it does</h2>
+        <p class="section-lede">Everything here is in HOPS now. The <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/CHANGELOG.md"><b>Changelog</b></a> says what is new in each version. Already using HOPS? <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#upgrading"><b>Upgrading</b></a> has every command for your computer, and your dashboards come with you.</p>
+        <h3 class="group">Build your dashboards</h3>
         <div class="why-grid">
           <div class="why-card">
-            <h3>Run scripts from a tile</h3>
-            <p>Click an SSH script tile to restart a service or check a disk on one of your computers (Linux, Windows or Mac), and watch what it prints. Adding a computer takes one command; HOPS holds no SSH keys or passwords. A new script tile can be run only by someone signed in, unless you let visitors run it. HOPS runs your scripts but doesn't check them, so use only ones you trust. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#running-scripts-from-a-tile">How it works, and why</a>.</p>
+            <h4>Drag, drop, undo</h4>
+            <p>Drag things around, drop a tile on another to make a folder, and right-click for Edit, Duplicate, Cut, Copy and Move or copy to. Undo and redo every step. Nothing is kept until you click Save, and 2 browsers never overwrite each other's work.</p>
           </div>
           <div class="why-card">
-            <h3>Tick many at once</h3>
+            <h4>Tick many at once</h4>
             <p>Tick tiles, folders or tabs, then delete, move, resize or make a folder of them in one step, with one Undo.</p>
           </div>
           <div class="why-card">
-            <h3>Folders that open where they sit</h3>
-            <p>A folder inside a folder opens among the other tiles. The folder around it keeps the size you gave it and pages what doesn't fit. Fit to contents makes a folder on a tab just big enough. Every folder starts as its Starts setting says, the same for everyone.</p>
+            <h4>Folders inside folders</h4>
+            <p>A folder holds tiles, other folders, or both. It opens where it sits, keeps the size you gave it, and pages what doesn't fit. Choose from 7 looks, from Rounded to a cartoon folder.</p>
           </div>
           <div class="why-card">
-            <h3>5 sizes, a finer grid</h3>
-            <p>Tiles come in 5 sizes, from Small to Large, and folders line up more closely. Your 3.0.0, 3.0.1 and 3.1.0 dashboards move over by themselves and look as they did.</p>
+            <h4>5 sizes, readable on any colour</h4>
+            <p>Tiles come in 5 sizes, from Small to Large, anywhere on the grid. HOPS picks black or white text, whichever is easier to read on the colour you chose, or you choose your own.</p>
           </div>
           <div class="why-card">
-            <h3>Status checks that say why</h3>
-            <p>Each tile can have its own wait time, answers that count as up, and text the page must contain. A failed check says why in plain words.</p>
+            <h4>Icons and backgrounds, all inside HOPS</h4>
+            <p>About 16,940 built-in icons and about 90 backgrounds work with no internet. Add your own by upload or web address, and HOPS keeps a copy. Put a colour, a picture or a slideshow behind a dashboard, a tab or a folder.</p>
           </div>
           <div class="why-card">
-            <h3>Every picture inside HOPS</h3>
-            <p>About 16,940 built-in icons and about 90 backgrounds, all of them working with no internet. Add your own by upload or web address and HOPS keeps a copy, in your own categories, and shows everywhere each one is used before you delete it.</p>
-          </div>
-          <div class="why-card">
-            <h3>Discovery knows more</h3>
-            <p>It recognises services by patterns and certificate names, and you can edit a result before you add it. Settings › Discovery shows your latest scan itself, kept until you start another or click Clear, so you can pick from it when you like.</p>
-          </div>
-          <div class="why-card">
-            <h3>Sites from a file</h3>
-            <p>Give HOPS your browser's bookmarks, your reverse proxy's settings or an nmap results file. It checks every address in it, on your home network or on the internet, reads each site's name, copies its icon into HOPS and offers the sites that answer as tiles; sites already on your dashboards are marked, with where they are, and not ticked, so nothing is added twice. It never keeps the file.</p>
-          </div>
-          <div class="why-card">
-            <h3>Admin only dashboards</h3>
-            <p>Mark a dashboard Admin only and HOPS shows it only to you, signed in. Everyone else never sees it, its tiles or its address.</p>
-          </div>
-          <div class="why-card">
-            <h3>Phones show your dashboards</h3>
-            <p>A phone gets your dashboards with a ☰ menu for text size, theme, Help and About HOPS, and nothing else to tap by mistake. Settings and editing need a tablet or computer.</p>
-          </div>
-          <div class="why-card">
-            <h3>A new Sample</h3>
-            <p>Sample 3.2, a tour of what HOPS 3.2.0 can do on 5 tabs (Home, Homelab, Tiles, Folders and Look), and Admin tools 3.2, which only you see when signed in. An upgrade adds them once, next to your own.</p>
-          </div>
-          <div class="why-card">
-            <h3>Search every dashboard</h3>
-            <p>Find tabs, folders and tiles on this dashboard or all of them, and Locate one to see where it lives. Every list says how many it found.</p>
-          </div>
-          <div class="why-card">
-            <h3>One editor at a time</h3>
-            <p>2 browsers never overwrite each other's work. Take over editing ends an edit left open somewhere else.</p>
-          </div>
-          <div class="why-card">
-            <h3>Backups that look after themselves</h3>
-            <p>Each one is checked as it is made and takes about a sixth of the room. Pin the ones you want to keep for good, and choose how many others HOPS keeps.</p>
-          </div>
-          <div class="why-card">
-            <h3>Safer by default</h3>
-            <p>HOPS has been through a full security review. People who aren't signed in are sent less, backups never hold a sign-in, and HOPS opens only by names it knows: a new name asks for your password once.</p>
-          </div>
-          <div class="why-card">
-            <h3>Imports say what they left out</h3>
-            <p>Bringing in Homer, Dashy or Heimdall? The result lists everything that wasn't brought in, one line each, and what to do where there is something to do.</p>
-          </div>
-          <div class="why-card">
-            <h3>A newer version, when you ask</h3>
-            <p>Check now in About HOPS asks GitHub only when you click it. HOPS never checks by itself, and sends nothing about you.</p>
+            <h4>Notes and SSH tiles</h4>
+            <p>A note tile holds a heading or a reminder, shaped as a speech bubble, a sticky note, a pinned note and more. An SSH tile opens your computer's SSH app at the right address.</p>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section id="new-3-1">
-      <div class="container">
-        <h2>New in 3.1.0</h2>
-        <p class="section-lede">3.1.0 adds ways to move and describe your dashboards, and makes the whole app look and read the same everywhere. It upgrades any 3.0.0 or 3.0.1 install in place.</p>
+        <h3 class="group">Fill them quickly</h3>
         <div class="why-grid">
           <div class="why-card">
-            <h3>Move dashboards between installs</h3>
-            <p><b>Export all</b> saves every dashboard, with its icons and backgrounds, in one file. Import shows what's in a file before anything changes: for each dashboard with a name you already have, choose Replace, Keep both or Skip, so you can take just part of a file.</p>
+            <h4>Network discovery</h4>
+            <p>Point HOPS at your network and it finds what's already running: 90+ common services, including Pi-hole, Proxmox, Plex, the *arr apps, NAS pages and AI tools. It's a head start, not magic, and nothing lands on your dashboard until you accept it.</p>
           </div>
           <div class="why-card">
-            <h3>Readable on any colour</h3>
-            <p>Tiles, folders and tabs each have a Text colour. Auto picks whichever of black or white is easier to read on the colour you chose, and HOPS warns you if your own choice would be hard to read.</p>
+            <h4>Sites from a file</h4>
+            <p>Give HOPS your browser's bookmarks, your reverse proxy's settings or an nmap results file. It checks every address in it, and offers the sites that answer as tiles, with their names and icons.</p>
           </div>
           <div class="why-card">
-            <h3>See what anything is</h3>
-            <p>Hover over a tile or folder, or reach it with the keyboard, for its name in larger text and then its description. Folders can now have a description too, and tiles can be duplicated from their dialog.</p>
+            <h4>Add to HOPS</h4>
+            <p>Drag the Add to HOPS bookmark to your browser's bar. On any service's page, click it, and HOPS opens with the address, name and icon filled in.</p>
           </div>
           <div class="why-card">
-            <h3>One look everywhere</h3>
-            <p>Buttons, dialogs and labels look and read the same on every page, so there's less to learn: Save is always in the same place, the tile, folder and tab dialogs share one layout, and deleting is always red.</p>
-          </div>
-          <div class="why-card">
-            <h3>A tidier top bar for visitors</h3>
-            <p>Hide the edit and Settings buttons from anyone who isn't signed in. Installed HOPS apps keep the Settings button, since they have no address bar.</p>
-          </div>
-          <div class="why-card">
-            <h3>Still there when the server isn't</h3>
-            <p>Over HTTPS, each browser that isn't signed in keeps an offline copy. If HOPS can't be reached, your dashboards still open as last seen, with a banner saying so, and the page updates by itself when HOPS is back.</p>
-          </div>
-          <div class="why-card">
-            <h3>Quicker with big setups</h3>
-            <p>The dashboard you open loads first and the rest arrive in the background, so with many dashboards the first tiles appear about twice as fast on a phone.</p>
-          </div>
-          <div class="why-card">
-            <h3>Folders that fit</h3>
-            <p>A minimised folder can show its own icon instead of the icons inside it. (In 3.2.0, a folder inside a folder opens where it sits.)</p>
-          </div>
-          <div class="why-card">
-            <h3>Clear when something's wrong</h3>
-            <p>Imports say exactly why a file can't be read and list anything HOPS doesn't recognise. HOPS warns you when its data folder is on a network share, and resetting a forgotten password works on Windows, macOS and Docker as well as Linux.</p>
+            <h4>Move and share dashboards</h4>
+            <p>Export all saves every dashboard, with its icons and backgrounds, in one file. Import shows what's in a file before anything changes, and lists anything it couldn't bring across.</p>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section id="v3">
-      <div class="container">
-        <h2>HOPS 3: the big rework</h2>
-        <p class="section-lede">HOPS 3.0.0 reworked how dashboards are laid out and edited. Upgrading from v2 is automatic.</p>
+        <h3 class="group">Use them every day</h3>
         <div class="why-grid">
           <div class="why-card">
-            <h3>Folders inside folders</h3>
-            <p>Place tiles and folders anywhere on each tab's grid, in 5 sizes. A folder can hold tiles, other folders, or both. Folders page when they're full, can start minimised, and come in 7 looks, from Rounded to a cartoon folder, with the tab on the left, centre or right.</p>
+            <h4>Run scripts from a tile</h4>
+            <p>Click a tile to restart a service or check a disk on one of your computers (Linux, Windows or Mac), and watch what it prints. HOPS holds no SSH keys or passwords. It doesn't check your scripts, so use only ones you trust. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#running-scripts-from-a-tile">How it works, and why</a>.</p>
           </div>
           <div class="why-card">
-            <h3>A new drag-and-drop editor</h3>
-            <p>Drag things around, drop a tile on another to make a folder, tick several and act on them together, and right-click for Edit, Duplicate, Cut, Copy and Move or copy to. Undo and redo every step. Nothing is kept until you click Save.</p>
+            <h4>Status checks, kept quiet</h4>
+            <p>An up/down badge on the tiles you choose; Off by default. Each tile can have its own rules for what counts as up, and a failed check says why in plain words.</p>
           </div>
           <div class="why-card">
-            <h3>Home and away addresses</h3>
-            <p>Give a tile an away address for Tailscale, a VPN or a public address. A Home / Away button in the top bar picks which one tiles open, in each browser on its own.</p>
+            <h4>Dead links and duplicates</h4>
+            <p>One page lists tiles that have stopped answering, with where they live. Another finds tiles that point at the same address and merges them on your say-so.</p>
           </div>
           <div class="why-card">
-            <h3>Your view, your browser</h3>
-            <p>Home/Away, theme, text size and the optional Recently used row are remembered by each browser. Your phone and your desktop can differ, and nobody else's view changes. Folders start open or minimised, on their first page, as you set them for everyone; opening, minimising or paging one while you look lasts for that visit.</p>
+            <h4>Home and away addresses</h4>
+            <p>Give a tile a second address for Tailscale, a VPN or the internet. A Home / Away button in the top bar picks which one tiles open, in each browser on its own.</p>
           </div>
           <div class="why-card">
-            <h3>Status checks, kept quiet</h3>
-            <p>An up/down badge on tiles you turn a check On for; Off by default. The global setting, dashboards, tabs and folders can each turn checks Off for everything inside them. Self-signed HTTPS and login prompts count as up. One page lists tiles that are On but blocked.</p>
+            <h4>Your view, your browser</h4>
+            <p>Each browser remembers its own theme, text size, Home or Away, and Recently used row. Your phone and your desktop can differ.</p>
           </div>
           <div class="why-card">
-            <h3>Add to HOPS</h3>
-            <p>Drag the Add to HOPS bookmark to your browser's bar. On any service's page, click it, and HOPS opens with the address, name and icon filled in. Pick where it goes and click Add.</p>
+            <h4>On your phone</h4>
+            <p>A phone shows your dashboards with a small menu, and nothing to tap by mistake. Settings and editing need a tablet or computer.</p>
+          </div>
+        </div>
+        <h3 class="group">Leave it running</h3>
+        <div class="why-grid">
+          <div class="why-card">
+            <h4>Backups that look after themselves</h4>
+            <p>HOPS backs itself up when it starts, before every save, and before an upgrade or a restore. Each backup is checked as it is made. Pin the ones you want to keep for good.</p>
           </div>
           <div class="why-card">
-            <h3>Dead links and duplicates</h3>
-            <p>One page lists tiles whose status check has been failing for a while, with where they live. Another finds tiles that point at the same address and merges them on your say-so, showing exactly what it would keep and delete.</p>
+            <h4>Safe by default</h4>
+            <p>Mark a dashboard Admin only and nobody else sees it. Backups never hold your password, and HOPS opens only by names it knows. An SSH script tile runs only for someone signed in, unless you let visitors run it.</p>
           </div>
           <div class="why-card">
-            <h3>Network discovery</h3>
-            <p>Point HOPS at your network and it finds what's already running: 90+ common services, including Pi-hole, Proxmox, Plex, the *arr apps, NAS UIs and AI tools. HOPS keeps your latest scan for you to tick through when you like, and Re-scan runs it again. It's a head start, not magic, so nothing lands on your dashboard until you accept it.</p>
+            <h4>Still there when the server isn't</h4>
+            <p>Over HTTPS, each browser that isn't signed in keeps an offline copy. If HOPS can't be reached, your dashboards still open as last seen, with a banner saying so.</p>
           </div>
           <div class="why-card">
-            <h3>Backgrounds everywhere</h3>
-            <p>A colour, a background image or a slideshow behind the dashboard, behind each tab, or inside a folder. About 90 built-in backgrounds work offline, or upload your own.</p>
-          </div>
-          <div class="why-card">
-            <h3>SSH and note tiles</h3>
-            <p>An SSH tile opens your computer's SSH app at a host, port and user, and checks that its port answers. A note tile holds a heading or a reminder, with no link.</p>
-          </div>
-          <div class="why-card">
-            <h3>Backups with retention</h3>
-            <p>HOPS backs itself up when it starts, before every save, and before a restore, reset or upgrade. Choose how many to keep. Downloads include their images, a restore takes a safety backup first, and a failed backup always shows a warning.</p>
-          </div>
-          <div class="why-card">
-            <h3>Automatic upgrade from v2</h3>
-            <p>On its first start, HOPS 3 takes a protected backup of your whole v2 database, then converts your dashboards. If the backup fails, it doesn't convert. The backup is never deleted automatically: it's your way back to 2.2.1.</p>
+            <h4>Private</h4>
+            <p>No telemetry. HOPS looks for a newer version only when you click Check now, and sends nothing about you.</p>
           </div>
         </div>
       </div>
