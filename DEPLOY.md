@@ -2397,8 +2397,21 @@ with a version in their names. Delete them too if you don't want them.
   its window is open. If it isn't running, see [HOPS won't start](#hops-wont-start).
 - Check the port: HOPS logs it on startup (`addr=[::]:8080`: the number at the
   end).
-- Check firewall rules, for example `sudo ufw allow <port>` with UFW.
-  **Change `<port>`** to HOPS's port, normally `8080`.
+- Check the firewall of the computer HOPS is on: it may be keeping other computers out.
+  Let HOPS's port through it.
+
+  With UFW, as on Ubuntu and Debian. **Change `<port>`** to HOPS's port, normally `8080`:
+
+  ```bash
+  sudo ufw allow <port>
+  ```
+
+  With firewalld, as on Fedora, Rocky Linux and AlmaLinux. **Change `<port>`** to HOPS's
+  port, normally `8080`:
+
+  ```bash
+  sudo firewall-cmd --permanent --add-port=<port>/tcp && sudo firewall-cmd --reload
+  ```
 - With Docker, check the port mapping in `docker-compose.yml`.
 - If **Settings › Global settings › Server › Listen on** is **This computer
   only**, or HOPS was started with `--host 127.0.0.1`, it only answers on
