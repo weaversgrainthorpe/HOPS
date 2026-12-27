@@ -5,6 +5,7 @@ package hopsfind
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -32,15 +33,34 @@ func systemctlLimit(asked string) time.Duration {
 	return 5 * time.Second
 }
 
+// mostOfAnswer is the most that is read of a systemctl answer: "systemctl cat" shows a service's files whole.
+const mostOfAnswer = 4 * mostOfUnitFile
+
 // askSystemctl is systemctl's answer, or why there is none.
 func askSystemctl(path string, limit time.Duration, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, path, args...).Output() // #nosec G204 -- fixed arguments and unit names found on disk
-	if err != nil && ctx.Err() != nil {
+	cmd := exec.CommandContext(ctx, path, args...) // #nosec G204 -- fixed arguments and unit names found on disk
+	answer, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err = cmd.Start(); err == nil {
+		var out []byte
+		out, err = io.ReadAll(io.LimitReader(answer, mostOfAnswer+1))
+		if len(out) > mostOfAnswer {
+			cancel()
+			_ = cmd.Wait() // it was stopped here
+			return nil, errors.New("systemd's answer is too long")
+		}
+		if err = errors.Join(err, cmd.Wait()); err == nil {
+			return out, nil
+		}
+	}
+	if ctx.Err() != nil {
 		return nil, errors.New("systemd took too long to answer")
 	}
-	return out, err
+	return nil, err
 }
 
 // Default looks next to this program, at running HOPS programs

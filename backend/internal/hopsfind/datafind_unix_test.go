@@ -69,6 +69,36 @@ func TestAPipeIsNotWaitedOn(t *testing.T) {
 	}
 }
 
+// A file far too big to be a service's is not read into memory, and is said: root's search reads files kept in people's
+// own folders. One of the most that is read, 1 MiB, still is.
+func TestInstalls_TooBigAFile(t *testing.T) {
+	const start = "[Service]\nExecStart=/opt/hops/hops --data /d\n"
+	for _, big := range []string{"hops.service", "hops.service.d/data.conf"} {
+		c := newComputer(t, "/opt/hops/hops")
+		c.unit("hops.service", start)
+		c.unit(big, start)
+		path := filepath.Join(c.units, big)
+		blocked := func(size int64) string {
+			t.Helper()
+			if err := os.Truncate(path, size); err != nil { // the rest is a hole: it takes no room on the disk
+				t.Fatal(err)
+			}
+			return strings.Join(c.s.Installs("").Blocked, "\n")
+		}
+		if got := blocked(1 << 20); got != "" {
+			t.Errorf("%s of 1 MiB: blocked %q", big, got)
+		}
+		if got, want := blocked(1<<20+1), path+": couldn't read it (it's too big to be a service file)"; got != want {
+			b, err := readUnitFile(path)
+			t.Errorf("%s of 1 byte more: blocked %q, want %q; %d bytes were read (%v)", big, got, want, len(b), err)
+		}
+	}
+	// systemctl shows a file whole, however big.
+	if out, err := askSystemctl("/bin/sh", time.Minute, "-c", "head -c 5000000 /dev/zero"); err == nil || err.Error() != "systemd's answer is too long" {
+		t.Errorf("systemctl's answer: %d bytes, %v", len(out), err)
+	}
+}
+
 // A service turned off with "systemctl mask" is a link to /dev/null: nothing to read, and nothing wrong.
 func TestInstalls_MaskedService(t *testing.T) {
 	c := newComputer(t)

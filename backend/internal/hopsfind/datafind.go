@@ -353,6 +353,10 @@ func templateOf(name string) string {
 	return before + "@.service"
 }
 
+// mostOfUnitFile is the most that is read of a service file: one can be linked from anyone's folder, and be made to fill
+// the memory.
+const mostOfUnitFile = 1 << 20
+
 // readUnitFile reads a service file or drop-in. One linked to a device (/dev/null: "systemctl mask") is empty, as
 // systemd takes it.
 func readUnitFile(path string) ([]byte, error) {
@@ -370,7 +374,11 @@ func readUnitFile(path string) ([]byte, error) {
 	case !st.Mode().IsRegular() && !st.IsDir(): // reading a folder says that it is one
 		return nil, errors.New("not a regular file")
 	}
-	return io.ReadAll(f)
+	b, err := io.ReadAll(io.LimitReader(f, mostOfUnitFile+1))
+	if err == nil && len(b) > mostOfUnitFile {
+		return nil, errors.New("it's too big to be a service file")
+	}
+	return b, err
 }
 
 // openAtOnce opens a file to read it, without waiting when it is a pipe that nothing writes to: what it is can only be
