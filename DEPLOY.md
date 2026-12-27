@@ -905,11 +905,12 @@ Next: [What you'll see](#what-youll-see).
    cd C:\Users\sam\hops
    ```
 
-2. Download the new version beside the old one. If it shows an error, stop here:
-   nothing has changed.
+2. Download the new version beside the old one. The last line
+   shows its version. If you see an error, stop here: nothing has changed.
 
    ```powershell
    curl.exe -fL -o hops-new.exe https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
+   .\hops-new.exe --version
    ```
 
 3. Stop HOPS: close the window it runs in.
@@ -931,11 +932,12 @@ Next: [What you'll see](#what-youll-see).
    cd C:\hops
    ```
 
-2. Download the new version beside the old one. If it shows an error, stop here:
-   nothing has changed.
+2. Download the new version beside the old one. The last line
+   shows its version. If you see an error, stop here: nothing has changed.
 
    ```powershell
    curl.exe -fL -o hops-new.exe https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
+   .\hops-new.exe --version
    ```
 
 3. Stop HOPS, copy its data, put the new program in place of the old one, and
@@ -969,11 +971,13 @@ they say `arm64`. (Apple menu › **About This Mac** says which you have.)
    cd /Users/sam/hops
    ```
 
-2. Download the new version beside the old one. If it shows an error, stop here:
-   nothing has changed.
+2. Download the new version beside the old one. The last line
+   shows its version. If you see an error, stop here: nothing has changed.
 
    ```bash
    curl -fL -o hops-new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-arm64
+   chmod +x hops-new
+   ./hops-new --version
    ```
 
 3. Stop HOPS: press **Control+C** in the window it runs in.
@@ -983,19 +987,20 @@ they say `arm64`. (Apple menu › **About This Mac** says which you have.)
    cp -a data data-3.1.0
    mv hops-darwin-arm64 hops-3.1.0
    mv hops-new hops-darwin-arm64
-   chmod +x hops-darwin-arm64
    ./hops-darwin-arm64 --data ./data
    ```
 
 **If HOPS is a service** set up as in [macOS (launchd)](#macos-launchd), its
 folder is `/usr/local/hops`:
 
-1. Open Terminal, go there, and download the new version. If it shows an error,
-   stop here: nothing has changed.
+1. Open Terminal, go there, and download the new version. The last line
+   shows its version. If you see an error, stop here: nothing has changed.
 
    ```bash
    cd /usr/local/hops
    curl -fL -o hops-new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-arm64
+   chmod +x hops-new
+   ./hops-new --version
    ```
 
 2. Stop HOPS, copy its data, put the new program in place of the old one, and
@@ -1006,7 +1011,6 @@ folder is `/usr/local/hops`:
    cp -a data data-3.1.0
    mv hops hops-3.1.0
    mv hops-new hops
-   chmod +x hops
    sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist
    ```
 
@@ -1017,6 +1021,47 @@ Next: [What you'll see](#what-youll-see).
 On a Raspberry Pi or another ARM computer, type `arm64` wherever these say
 `amd64`.
 
+**If HOPS is a service** (it starts with the computer, and has no window of its own):
+
+1. Open a terminal on the computer HOPS runs on, or connect to it with SSH. Find
+   the program and the data folder:
+
+   ```bash
+   sudo systemctl cat hops
+   ```
+
+   The line that starts with `ExecStart=` shows the program first, and the data
+   folder after `--data`, such as
+   `ExecStart=/home/sam/hops/hops-linux-amd64 --data /home/sam/hops/data`. They may
+   be in different folders. In the steps below, use yours in place of
+   `/home/sam/hops/hops-linux-amd64` and `/home/sam/hops/data`.
+2. Download the new version. The last line shows its version. If you see an error,
+   stop here: nothing has changed.
+
+   ```bash
+   cd ~
+   curl -fL -o hops-new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-linux-amd64
+   chmod +x hops-new
+   ./hops-new --version
+   ```
+
+3. Stop HOPS and copy its data:
+
+   ```bash
+   sudo systemctl stop hops
+   sudo cp -a /home/sam/hops/data /home/sam/hops/data-3.1.0
+   ```
+
+4. Put the new program in place of the old one, and start it:
+
+   ```bash
+   sudo mv /home/sam/hops/hops-linux-amd64 /home/sam/hops/hops-3.1.0
+   sudo mv ~/hops-new /home/sam/hops/hops-linux-amd64
+   sudo systemctl start hops
+   ```
+
+**If you start HOPS yourself, in a terminal window:**
+
 1. Open a terminal on the computer HOPS runs on, and go to HOPS's folder, using
    yours:
 
@@ -1026,29 +1071,24 @@ On a Raspberry Pi or another ARM computer, type `arm64` wherever these say
 
 2. Type `ls` to see what your HOPS program is called. If it isn't
    `hops-linux-amd64`, use its name in step 5.
-3. Download the new version beside the old one. If it shows an error, stop here:
-   nothing has changed.
+3. Download the new version beside the old one. The last line
+   shows its version. If you see an error, stop here: nothing has changed.
 
    ```bash
    curl -fL -o hops-new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-linux-amd64
+   chmod +x hops-new
+   ./hops-new --version
    ```
 
-4. Stop HOPS: press **Ctrl+C** in the window it runs in. If you made a service for
-   it, run `sudo systemctl stop hops` instead.
-5. Copy your data and put the new program in place of the old one:
+4. Stop HOPS: press **Ctrl+C** in the window it runs in.
+5. Copy your data, put the new program in place of the old one, and start it:
 
    ```bash
    cp -a data data-3.1.0
    mv hops-linux-amd64 hops-3.1.0
    mv hops-new hops-linux-amd64
-   chmod +x hops-linux-amd64
+   ./hops-linux-amd64 --data ./data
    ```
-
-6. Start HOPS: `./hops-linux-amd64 --data ./data`, or
-   `sudo systemctl start hops` if you made a service for it.
-
-If your data folder isn't beside the program, `sudo systemctl cat hops` shows
-both, on the line that starts with `ExecStart`.
 
 Next: [What you'll see](#what-youll-see).
 
@@ -1121,7 +1161,8 @@ Copy-Item hops-3.1.0.exe hops-windows-amd64.exe
 
 *Mac, or a Linux program you put there yourself*, in HOPS's folder. Stop HOPS
 first and start it again afterwards. Use your program's name: `hops` if it is a
-Mac service.
+Mac service. If your program and data are in different folders, run the first 2
+lines in the folder that holds `data`, and the last 2 in the program's.
 
 ```bash
 mv data data-3.2.0
@@ -1667,6 +1708,7 @@ HOPS (see [Runtime configuration](#runtime-configuration)).
 | `--host <address>` | For emergencies only: the address to listen on, in place of **Listen on** in Settings, which then says so and can't be changed. Take it out of the start command to choose in Settings again. |
 | `reset-password` | Give HOPS a temporary password (see [Forgotten password](#forgotten-password)). |
 | `unpack-backup <file.db.gz>` | Unpack a backup beside itself, to [put it back by hand](#put-a-backup-back-by-hand). |
+| `--version` | Show the version of this HOPS program, and don't start it. |
 | `--help` | List them. |
 
 HOPS doesn't start with an option it doesn't know. A common one is `--frontend`, from

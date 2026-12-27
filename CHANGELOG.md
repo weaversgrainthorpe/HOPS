@@ -32,6 +32,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
   Settings, and your logs sent to a syslog server. [More](USER_GUIDE.md#global-settings)
 - **Check now** tells you when a newer HOPS is out; HOPS never checks by
   itself. [More](USER_GUIDE.md#newer-versions)
+- **`--version`** on the command line shows which version a HOPS program is,
+  without starting it. [More](DEPLOY.md#command-line-options)
 - **Check database** says what is wrong with your saved data, where, and
   what to do. [More](USER_GUIDE.md#checking-the-database)
 - **A new Sample** to explore. [More](USER_GUIDE.md#the-sample)

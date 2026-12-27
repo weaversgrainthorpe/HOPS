@@ -83,8 +83,14 @@ func run() bool {
 	// Dev-only flags (--frontend) exist only in `-tags dev` builds.
 	applyDevFlags := registerDevFlags()
 	host := flag.String("host", "", "Emergency override: the address to listen on (e.g. 127.0.0.1), in place of Listen on in Settings › Global settings › Server. Leave it out to use that setting.")
+	showVersion := flag.Bool("version", false, "Show the version of this HOPS program, and don't start it")
 	flag.Usage = usage
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println(version.String())
+		return false
+	}
 
 	if err := checkDataDirArg(*dataDir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
