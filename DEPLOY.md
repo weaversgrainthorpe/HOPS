@@ -1539,7 +1539,7 @@ You have done the 3 steps of [Go back: Linux](#go-back-linux), and are in that t
      systemctl daemon-reload
      ```
 
-   - *You started it yourself.* Take the new service away:
+   - *You started it yourself,* or the log says neither of these. Take the new service away:
 
      ```bash
      rm -f /etc/systemd/system/hops.service
