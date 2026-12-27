@@ -149,12 +149,12 @@ func TestRecord_OfANewerHOPS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newer := strings.NewReplacer(`"ToVersion": "3.2.0"`, `"ToVersion": "3.3.0"`, `"WasRunning"`, `"Ran"`, `"copied"`, `"packed"`).Replace(string(b))
+	newer := strings.NewReplacer(`"ToVersion": "3.2.0"`, `"ToVersion": "3.3.0"`, `"URL": ""`, `"URL": "http://192.168.1.5:8000"`, `"WasRunning"`, `"Ran"`, `"copied"`, `"packed"`).Replace(string(b))
 	if err := os.WriteFile(l.RecordFile(), []byte(newer), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err = l.ReadRecord()
-	if d := (*DamagedRecord)(nil); !errors.As(err, &d) || d.ToVersion != "3.3.0" || d.File != l.RecordFile() {
+	if d := (*DamagedRecord)(nil); !errors.As(err, &d) || d.ToVersion != "3.3.0" || d.URL != "http://192.168.1.5:8000" || d.File != l.RecordFile() {
 		t.Errorf("%#v", err)
 	}
 }

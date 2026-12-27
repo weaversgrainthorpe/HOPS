@@ -661,7 +661,7 @@ func (s *linuxSys) end(old hopsfind.Install) error {
 	running := func() (bool, error) {
 		res, err := s.look()
 		return slices.ContainsFunc(res.Installs, func(in hopsfind.Install) bool {
-			return in.PID == old.PID && in.Kind == hopsfind.ByHand && in.StartedBy == "" && sameData(in.DataDir, old.DataDir)
+			return in.PID == old.PID && in.Kind == hopsfind.ByHand && (in.StartedBy == "" || signedIn(&in)) && sameData(in.DataDir, old.DataDir)
 		}), err
 	}
 	is, err := running()

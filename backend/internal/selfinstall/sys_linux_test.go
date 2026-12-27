@@ -455,6 +455,30 @@ func TestStop_ByHandGetsTERM(t *testing.T) {
 	b.commands(t)
 }
 
+// Where signing in over SSH has no session of its own, a HOPS started that way is part of the service ssh. Decide takes it
+// for one started by hand, and it is stopped like one.
+func TestStop_StartedOverSSH(t *testing.T) {
+	b := newBox(t)
+	must(t, os.MkdirAll(filepath.Join(b.layout.Root, "data"), 0o755))
+	aRunningHOPS(t, b.layout.Root, "ssh.service")
+	b.look = func() (hopsfind.Result, error) {
+		return lookForRunning(hopsfind.Search{ProcDir: b.proc, IsHOPS: func(string) (bool, error) { return true, nil }})
+	}
+	b.onTERM = func(int) { must(t, os.RemoveAll(filepath.Join(b.proc, "42"))) }
+	res, err := b.look()
+	must(t, err)
+	if len(res.Installs) != 1 || res.Installs[0].StartedBy != "ssh.service" {
+		t.Fatalf("found %+v", res)
+	}
+	old := res.Installs[0]
+	old.StartedBy = "" // as in Plan.Old
+	must(t, b.Stop(old))
+	if !slices.Equal(b.signals, []string{"42 " + syscall.SIGTERM.String()}) {
+		t.Errorf("signals: %q", b.signals)
+	}
+	b.commands(t)
+}
+
 func TestStop_ByHandNeverKilled(t *testing.T) {
 	b := newBox(t)
 	old := b.byHand(t)
@@ -576,14 +600,11 @@ func TestOpenProcess(t *testing.T) {
 	must(t, p.Release())
 }
 
-// What Stop goes by: a service's program is seen among the running ones, with its data folder.
-func TestLookForRunning(t *testing.T) {
-	root := tempDir(t)
+// aRunningHOPS makes a /proc in root with this program and a HOPS, process 42, that is part of a service.
+func aRunningHOPS(t *testing.T, root, service string) {
+	t.Helper()
 	proc := filepath.Join(root, "proc")
-	if _, err := lookForRunning(hopsfind.Search{ProcDir: proc}); err == nil {
-		t.Error("no /proc, and no error")
-	}
-	for pid, cgroup := range map[string]string{"self": "0::/system.slice/hops-install.service", "42": "0::/system.slice/hops.service"} {
+	for pid, cgroup := range map[string]string{"self": "0::/system.slice/hops-install.service", "42": "0::/system.slice/" + service} {
 		dir := filepath.Join(proc, pid)
 		must(t, os.MkdirAll(filepath.Join(dir, "ns"), 0o755))
 		link(t, "pid:[1]", filepath.Join(dir, "ns", "pid"))
@@ -595,6 +616,16 @@ func TestLookForRunning(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Join(root, "backend"), 0o755))
 	link(t, filepath.Join(root, "backend", "hops"), filepath.Join(dir, "exe"))
 	link(t, filepath.Join(root, "backend"), filepath.Join(dir, "cwd"))
+}
+
+// What Stop goes by: a service's program is seen among the running ones, with its data folder.
+func TestLookForRunning(t *testing.T) {
+	root := tempDir(t)
+	proc := filepath.Join(root, "proc")
+	if _, err := lookForRunning(hopsfind.Search{ProcDir: proc}); err == nil {
+		t.Error("no /proc, and no error")
+	}
+	aRunningHOPS(t, root, "hops.service")
 	res, err := lookForRunning(hopsfind.Search{ProcDir: proc, IsHOPS: func(string) (bool, error) { return true, nil }})
 	must(t, err)
 	if len(res.Installs) != 1 || len(res.Blocked) > 0 {

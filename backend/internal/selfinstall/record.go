@@ -38,6 +38,7 @@ type Record struct {
 	Kind        string // the Action
 	FromVersion string // "" if it couldn't be read, or there was no HOPS
 	ToVersion   string
+	URL         string           // Options.URL: where ToVersion was fetched from, as typed
 	Old         hopsfind.Install // the HOPS that was here; empty if there was none
 	OldUnitFile string           // its service's file, "" if none
 	WasRunning  bool
@@ -101,12 +102,13 @@ func readRecord(file string) (*Record, error) {
 		}
 	}
 	if err != nil || len(b) > mostOfRecord || !r.whole() {
-		// One of a newer HOPS may have more in it than is known here, so its version is all that is looked for.
-		var version struct{ ToVersion string }
-		if json.Unmarshal(b, &version) != nil {
-			version.ToVersion = ""
+		// One of a newer HOPS may have more in it than is known here, so its version, and where that came from, is all that is
+		// looked for.
+		var to struct{ ToVersion, URL string }
+		if json.Unmarshal(b, &to) != nil {
+			to.ToVersion, to.URL = "", ""
 		}
-		return nil, &DamagedRecord{file, version.ToVersion, err}
+		return nil, &DamagedRecord{file, to.ToVersion, to.URL, err}
 	}
 	return &r, nil
 }
@@ -116,6 +118,7 @@ func readRecord(file string) (*Record, error) {
 type DamagedRecord struct {
 	File      string
 	ToVersion string // the version it is about, "" if even that can't be read
+	URL       string // where that was fetched from, as typed
 	cause     error
 }
 

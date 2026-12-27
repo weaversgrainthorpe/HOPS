@@ -260,7 +260,7 @@ func (w *work) begin(p Plan) error {
 	if !slices.Contains(installs, p.Action) || !w.sys.Root() || w.with.Version == "" {
 		return &problem{"there is nothing here that can be installed, or this isn't run as root", fs.ErrInvalid}
 	}
-	w.r = Record{Kind: string(p.Action), FromVersion: w.with.FromVersion, ToVersion: w.with.Version, Data: w.l.Data(), At: w.sys.Now().UTC(),
+	w.r = Record{Kind: string(p.Action), FromVersion: w.with.FromVersion, ToVersion: w.with.Version, URL: w.with.Options.URL, Data: w.l.Data(), At: w.sys.Now().UTC(),
 		Host: p.Host, Ports: w.with.Ports}
 	if p.Old != nil && p.Action != FreshInstall && p.Action != UseDataInPlace { // of those, all that is known is a folder
 		w.r.Old = *p.Old

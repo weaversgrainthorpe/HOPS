@@ -9,7 +9,8 @@ This will:
 Your old data stays where it is. If a HOPS that uses it still starts by itself somewhere,
 turn that one off, or you'll have 2.
 
-The new HOPS takes the place of the service hops, which is off. That one's file is kept in
-/opt/hops/previous.
+The new HOPS takes the place of the service hops, which is off. Where that one keeps its
+data couldn't be told: part of its start command is only filled in when it starts
+(%h/data). The old service's file is kept in /opt/hops/previous.
 
 Go ahead? [y/N]

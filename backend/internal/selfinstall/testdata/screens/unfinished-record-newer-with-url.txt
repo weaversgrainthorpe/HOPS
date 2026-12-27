@@ -1,0 +1,5 @@
+An earlier run of this command, for HOPS 3.3.0, was cut off. This one is for HOPS 3.2.0,
+which is older and can't finish that. Nothing was changed.
+
+To finish it with HOPS 3.3.0, type:
+  curl -fsSL http://192.168.1.5:8000/hops/install.sh | sudo bash -s -- --url http://192.168.1.5:8000/hops/ --version 3.3.0

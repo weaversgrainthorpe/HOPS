@@ -1,0 +1,15 @@
+Found your HOPS data in /var/lib/hops, last changed on 27 December 2026, but no HOPS that
+uses it. This installs HOPS 3.2.0 and uses that data.
+
+This will:
+  1. Copy your data to /var/lib/hops.previous (24 MB)
+  2. Put HOPS 3.2.0 in /opt/hops
+  3. Start HOPS, now and whenever this computer starts
+  4. Check that it opens
+The copy is your data as it is now, in case you need it. If a copy is kept there from an
+earlier upgrade, it is deleted once the new HOPS works.
+
+The new HOPS takes the place of the service hops, which is off. Where that one keeps its
+data couldn't be told. The old service's file is kept in /opt/hops/previous.
+
+Go ahead? [y/N]
