@@ -20,8 +20,8 @@
 #   --url <base>        Where install.sh, SHA256SUMS and the HOPS binaries
 #                       are downloaded from. Default: the latest GitHub
 #                       release (or the --version release).
-#   --version <x.y.z>   Install this HOPS version; it must report it on
-#                       /api/health or the install counts as failed.
+#   --version <x.y.z>   Install this HOPS version, 3.2.0 or newer; it must
+#                       report it on /api/health or the install counts as failed.
 #   --ssh-key <file>    Public key file to authorise for root SSH. No root
 #                       password is set; `pct enter <id>` on this host
 #                       always gives a root shell.
@@ -103,7 +103,8 @@ Options:
   --bridge <name>           Network bridge, DHCP (default: vmbr0)
   --url <base>              Where install.sh, SHA256SUMS and the binaries are
                             (default: the latest GitHub release)
-  --version <x.y.z>         Require this HOPS version on /api/health
+  --version <x.y.z>         Install this HOPS version, 3.2.0 or newer, and
+                            require it on /api/health
   --ssh-key <file>          Public key for root SSH (no password is set;
                             `pct enter <id>` always gives a shell)
   --template-storage <name> Where the Debian 12 template is kept (default:
@@ -291,7 +292,12 @@ num disk "$disk" 1
 [[ $bridge =~ ^[A-Za-z0-9._-]+$ ]] || fail "--bridge '$bridge' is not a valid bridge name"
 version=${version#v}
 if [[ -n $version && ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
-  fail "--version '$version' is not a version like 3.0.0 or 3.0.0-rc1"
+  fail "--version '$version' is not a version like 3.2.0 or 3.2.0-rc1"
+fi
+# An older install.sh doesn't know --yes, and an older HOPS can't install itself.
+if [[ $version =~ ^([0-9]+)\.([0-9]+)\. ]] && (( 10#${BASH_REMATCH[1]} < 3 || (10#${BASH_REMATCH[1]} == 3 && 10#${BASH_REMATCH[2]} < 2) )); then
+  fail "This script only installs HOPS 3.2.0 and newer, not HOPS $version. Nothing was downloaded or created." \
+    "the steps for HOPS $version are in the guide of that version: https://github.com/weaversgrainthorpe/HOPS/blob/v$version/DEPLOY.md"
 fi
 if [[ -z $url ]]; then
   if [[ -n $version ]]; then url="$RELEASE_URL_PREFIX/v$version"; else url=$DEFAULT_URL; fi
@@ -339,9 +345,13 @@ else
   [[ $install_sha == "$listed" ]] || fail "install.sh checksum mismatch: expected $listed, got $install_sha" \
     "the download is corrupt or was tampered with; nothing was created"
   log "install.sh checksum OK ($install_sha)"
+  # Seen before the container is made: an install.sh of before 3.2.0 would refuse --yes in it.
+  grep -q '^INSTALLS_ITSELF=' "$tmp/install.sh" || fail "What is at $url is a HOPS older than 3.2.0, and this script only installs HOPS 3.2.0 and newer. Nothing was created." \
+    "re-run with --version and a newer one from https://github.com/weaversgrainthorpe/HOPS/releases, or with a --url that holds HOPS 3.2.0 or newer"
 fi
 
-inst_args=(--url "$url")
+# There is nobody to ask in the container: the questions were asked here.
+inst_args=(--yes --url "$url")
 [[ -n $version ]] && inst_args+=(--version "$version")
 
 # health_from_host <ip> <timeout> — succeeds once HOPS answers healthy.
