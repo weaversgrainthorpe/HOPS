@@ -42,8 +42,9 @@ func TestUnitText_SameAsInstallSh(t *testing.T) {
 			continue
 		}
 		first, got, _ = strings.Cut(got, "\n")
-		// The install.sh of 3.1.0 refuses a service file without its own mark, so it can't put 3.1.0 over this one.
-		if !strings.HasPrefix(first, "# Written by ") || strings.Contains(first, "Written by HOPS install.sh") {
+		// "# Written by HOPS" is how HOPS knows its own ones. The install.sh of 3.1.0 refuses a service file without all of
+		// its own mark ("# Written by HOPS install.sh"), so it can't put 3.1.0 over this one.
+		if first != `# Written by HOPS ("hops install", service file 3).` {
 			t.Errorf("%+v: the first line is %q", c.o, first)
 		}
 		if got != want {
@@ -347,19 +348,21 @@ func TestMoveUnitFiles_PowerCut(t *testing.T) {
 
 func TestWriteUnitFile(t *testing.T) {
 	quick(t)
+	const mark = "# Written by HOPS (a test).\n"
+	const first, second = mark + "first\n", mark + "second\n"
 	from, _ := unitPlaces(t)
 	// The admin's own copies of it aren't touched.
 	for _, own := range []string{".new", ".old", ".bak"} {
 		must(t, os.WriteFile(from+own, []byte("own"), 0o600))
 	}
 	must(t, os.WriteFile(from+unitCopying, []byte("cut off"), 0o600))
-	must(t, writeUnitFile(from, "first\n"))
-	must(t, writeUnitFile(from, "second\n"))
+	must(t, writeUnitFile(from, first))
+	must(t, writeUnitFile(from, second))
 	b, err := os.ReadFile(from)
 	must(t, err)
 	info, err := os.Stat(from)
 	must(t, err)
-	if string(b) != "second\n" || info.Mode().Perm()&0o600 != 0o600 {
+	if string(b) != second || info.Mode().Perm()&0o600 != 0o600 {
 		t.Errorf("the file has %q, mode %v", b, info.Mode())
 	}
 	if n := inTheFolders(t, from); len(n) != 4 {
@@ -367,10 +370,47 @@ func TestWriteUnitFile(t *testing.T) {
 	}
 	was := do
 	do.Sync = func(*os.File) error { return errStep }
-	err = writeUnitFile(from, "third\n")
+	err = writeUnitFile(from, mark+"third\n")
 	do = was
 	names(t, err, named(from))
-	if b, _ := os.ReadFile(from); string(b) != "second\n" || len(inTheFolders(t, from)) != 4 {
+	if b, _ := os.ReadFile(from); string(b) != second || len(inTheFolders(t, from)) != 4 {
 		t.Errorf("after a failure the file has %q, beside %q", b, inTheFolders(t, from))
+	}
+}
+
+// A hops.service that somebody else wrote is never written over, whatever was checked before.
+func TestWriteUnitFile_NotOurs(t *testing.T) {
+	quick(t)
+	good, err := UnitText(UnitOptions{Data: "/var/lib/hops"})
+	must(t, err)
+	installSh, err := os.ReadFile(filepath.Join("testdata", "unit", "computer.service"))
+	must(t, err)
+	for _, c := range []struct {
+		place func(file string) error
+		ours  bool
+	}{
+		{func(f string) error { return os.WriteFile(f, installSh, 0o600) }, true},
+		{func(f string) error { return os.WriteFile(f, []byte(good), 0o600) }, true},
+		{func(f string) error { return os.WriteFile(f, []byte("[Unit]\n# Written by HOPS install.sh\n"), 0o600) }, false},
+		{func(f string) error { return os.WriteFile(f, nil, 0o600) }, false},
+		{func(f string) error { return os.Symlink("/dev/null", f) }, false}, // systemctl mask
+		{func(f string) error { return os.Mkdir(f, 0o700) }, false},
+	} {
+		file, _ := unitPlaces(t)
+		must(t, c.place(file))
+		was := unitAt(t, file)
+		err := writeUnitFile(file, good)
+		if c.ours {
+			must(t, err)
+			continue
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			t.Fatalf("over %v: %v", was, err)
+		}
+		names(t, err, named(file))
+		sameTree(t, "the service file", unitAt(t, file), was, true)
+		if n := inTheFolders(t, file); len(n) != 1 {
+			t.Errorf("left behind: %q", n)
+		}
 	}
 }

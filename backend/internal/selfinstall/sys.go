@@ -2,7 +2,11 @@ package selfinstall
 
 import (
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
@@ -22,27 +26,35 @@ type Sys interface {
 	// Root: this program may change the whole computer.
 	Root() bool
 
-	// Account makes the account hops that HOPS runs as, unless it is there. created is true also when it was made but an
-	// error came after. warning is for the admin: the account that was there looks like a person's.
-	Account() (created bool, warning string, err error)
-	// RemoveAccount removes the account hops: only for the undo of a run that made it. One that isn't there is no error,
-	// and one that looks like a person's is never removed.
-	RemoveAccount() error
+	// Account makes the account hops that HOPS runs as, with a group of its own, unless the account is there. made is what
+	// this call made, after an error too: it goes into the record at once. warning is for the admin: the account that was
+	// there looks like a person's.
+	Account() (made Made, warning string, err error)
+	// RemoveAccount removes what an Account call of the same run made, and nothing else. What isn't there any more is no
+	// error, and an account that looks like a person's is never removed.
+	RemoveAccount(made Made) error
 	// Own gives a data folder, and everything in it, to the account hops, closed to other accounts: a copy, never the
-	// folder of a HOPS that is moved.
+	// folder of a HOPS that is moved. After an error only root can use the folder, and the same call can be made again.
 	Own(dir string) error
 	// Private gives a kept folder, and everything in it, to root, and closes it to every other account.
 	Private(dir string) error
+	// Label gives a file or folder that was put in its place the SELinux label of that place, such as the program
+	// /opt/hops/hops. On a computer that doesn't use SELinux there is nothing to do. The service file and what Own is given
+	// have theirs already.
+	Label(path string) error
 
 	// Stop stops a HOPS and sees that none uses its data folder for the 10 seconds after. *StillRunning is one that
-	// didn't stop, or that something started again. One that was started by hand is asked to end and has 60 seconds;
-	// it is never killed. Only a SystemService and a ByHand that no service started can be stopped: any other is an error.
+	// didn't stop, or that something started again; or another HOPS that uses the same data, and then nothing was stopped.
+	// Nor was it when a timer, socket or path unit would start it again (*StartedAgainBy). One that was started by hand is
+	// asked to end and has 60 seconds; it is never killed. Only a SystemService and a ByHand that no service started can be
+	// stopped: any other is an error.
 	Stop(old hopsfind.Install) error
 	// StartOld starts a HOPS that Stop stopped. byHand: it was started by hand, so nothing was done, and only the admin
 	// can start it.
 	StartOld(old hopsfind.Install) (byHand bool, err error)
 
-	// SetBoot turns a service's start with the computer on or off, and checks that it is so.
+	// SetBoot turns a service's start with the computer on or off, and checks that it is so: a timer or a link that starts
+	// it all the same is an error that names it.
 	SetBoot(service string, on bool) error
 	// MoveUnit moves a service file and its drop-ins (the folder of the same name with ".d"), together or not at all, and
 	// has systemd read its files again. Either may be missing, not both (fs.ErrNotExist). Anything else at to is refused
@@ -50,7 +62,8 @@ type Sys interface {
 	MoveUnit(from, to string) error
 	// UnitHere is what the service file has to say differently on this computer. Account comes first.
 	UnitHere() (UnitOptions, error)
-	// WriteUnit writes the service file of the installed HOPS and has systemd read it. After an error it may be there.
+	// WriteUnit writes the service file of the installed HOPS and has systemd read it. After an error it may be there. A
+	// hops.service that HOPS didn't write is refused (fs.ErrExist): that one is moved first.
 	WriteUnit(text string) error
 	// Start starts a service, also one that failed too often to be started again. One that is running is left running. It
 	// doesn't say that HOPS works: WaitNew does.
@@ -60,10 +73,14 @@ type Sys interface {
 
 	// PortHolder is the program that listens on a port, in words, or "" when it is free.
 	PortHolder(port int) (string, error)
+	// Listens: the program that listens on a port is one of the service's own. No when nothing listens there, or when it
+	// couldn't be told whose it is.
+	Listens(service string, port int) (bool, error)
 	// Health asks the HOPS that was told to listen on host ("" is everywhere) how it is. An answer that isn't HOPS's has
 	// no Status; no answer is an error.
 	Health(host string, port int) (Health, error)
-	// Log is what a service wrote in the computer's log since then, or a sentence that says why there is nothing.
+	// Log is what systemd says of a service now, and what it wrote in the computer's log since then, or a sentence that
+	// says why there is nothing.
 	Log(service string, since time.Time) string
 
 	Now() time.Time
@@ -77,28 +94,156 @@ var (
 	ErrNotCovered = errors.New("HOPS can't install itself on this kind of computer")
 )
 
-// StillRunning is a HOPS that uses the data folder after it was stopped, or may: nothing can be copied from it.
+// Made is what a run made of the account hops, for the undo.
+type Made struct{ Account, Group bool }
+
+// StillRunning is a HOPS that uses the data folder, or may: nothing can be copied from it.
 type StillRunning struct {
-	PID       int
-	Program   string
-	StartedBy string // the service it was started from, "" if none
-	Again     bool   // it wasn't running before: something started it
-	Unsure    bool   // its data folder couldn't be told, so it may be another one's
+	HOPS   hopsfind.Install // as it was found running
+	Other  bool             // it isn't the one that was to be stopped, and was running before that: nothing was stopped
+	Again  bool             // it came after the old one had stopped: something started it
+	Unsure bool             // its data folder couldn't be told, so it may be using another
 }
 
 func (s *StillRunning) Error() string {
-	who := "process " + strconv.Itoa(s.PID) + " (" + named(s.Program) + ")"
-	if s.StartedBy != "" {
-		who += ", started by the service " + named(s.StartedBy)
+	who := "process " + strconv.Itoa(s.HOPS.PID) + " (" + named(s.HOPS.Program) + ")"
+	unsure := ""
+	if s.Unsure {
+		unsure = ". Its data folder couldn't be told"
 	}
 	switch {
-	case s.Unsure:
-		return "a HOPS is running whose data folder couldn't be told, so it may be using the same data: " + who +
-			". Stop it, then run this command again"
+	case s.Other && s.Unsure:
+		return "HOPS wasn't stopped, because another HOPS may be using the same data: " + who + unsure + ". " + howToStop(s.HOPS)
+	case s.Other:
+		return "HOPS wasn't stopped, because another HOPS is using the same data: " + who + ". " + howToStop(s.HOPS)
+	}
+	if s.HOPS.StartedBy != "" {
+		who += ", started by the service " + named(s.HOPS.StartedBy)
+	}
+	switch {
+	case s.Again && s.Unsure:
+		return "HOPS was stopped, but then a HOPS was started that may be using the same data: " + who + unsure +
+			". Stop it, and turn off what starts it (a cron job, a script or another service). Then run this command again"
 	case s.Again:
 		return "HOPS was stopped, but something started it again: " + who +
 			". Turn off what starts it (a cron job, a script or another service), then run this command again"
 	}
 	return "HOPS was asked to stop, but it is still running: " + who +
 		". It may be finishing a backup. Wait a few minutes, then run this command again"
+}
+
+// howToStop is what the admin types to stop a HOPS that this command leaves alone.
+func howToStop(in hopsfind.Install) string {
+	const first = "Stop that one, then run this command again. To stop it, "
+	kill := "type: sudo kill " + strconv.Itoa(in.PID)
+	service, own := serviceOf(in)
+	if service == "" {
+		return first + kill
+	}
+	off := "type: sudo systemctl disable --now " + hopsfind.ShellQuote(service)
+	if own {
+		account := "the account that it runs as"
+		if in.User != "" {
+			account = "the account " + named(in.User)
+		}
+		off = "sign in as " + account + " and type, without sudo: systemctl --user disable --now " + hopsfind.ShellQuote(service)
+	}
+	return first + "if the service " + named(service) + " does nothing but start HOPS, " + off +
+		". If that service does other things too, take HOPS out of what it starts, and then " + kill
+}
+
+// serviceOf is the service a running HOPS is of, or was started by, "" if none. own: it is an account's own.
+func serviceOf(in hopsfind.Install) (service string, own bool) {
+	if in.Service != "" {
+		return in.Service, in.Kind == hopsfind.UserService
+	}
+	return in.StartedBy, in.StartedByUserService
+}
+
+// StartedAgainBy is the units (hops.timer) that would start a service again after it was stopped. Nothing was stopped.
+type StartedAgainBy struct {
+	Service string
+	Units   []string
+}
+
+func (s *StartedAgainBy) Error() string {
+	it := "that"
+	if len(s.Units) > 1 {
+		it = "them"
+	}
+	return "HOPS wasn't stopped, because " + allNamed(s.Units) + " would start the service " + named(s.Service) + " again. Turn " + it +
+		" off, then run this command again. To turn " + it + " off, " + turnUnitsOff(s.Units)
+}
+
+func allNamed(all []string) string {
+	quoted := make([]string, len(all))
+	for i, one := range all {
+		quoted[i] = named(one)
+	}
+	return strings.Join(quoted, " and ")
+}
+
+func turnUnitsOff(units []string) string {
+	line := "type: sudo systemctl disable --now"
+	for _, u := range units {
+		line += " " + hopsfind.ShellQuote(u)
+	}
+	return line
+}
+
+// stoppable refuses a HOPS that Stop and StartOld aren't for.
+func stoppable(old hopsfind.Install) error {
+	switch {
+	case old.Kind == hopsfind.SystemService && old.Service != "":
+		return nil
+	case old.Kind == hopsfind.ByHand && old.StartedBy == "":
+		return nil
+	case old.StartedBy != "":
+		return &problem{"this HOPS was started by the service " + named(old.StartedBy) + ", which may start it again, so it can't be stopped from here", errors.ErrUnsupported}
+	}
+	return &problem{"this HOPS can't be stopped or started from here: the way it runs is " + named(string(old.Kind)), errors.ErrUnsupported}
+}
+
+// refuseStop is why old can't be stopped, going by it and by every HOPS that is running.
+func refuseStop(old hopsfind.Install, running []hopsfind.Install) error {
+	if err := stoppable(old); err != nil {
+		return err
+	}
+	if old.DataDir == "" {
+		return &problem{"HOPS wasn't stopped: its data folder isn't known, so nobody could see whether it stays stopped", fs.ErrInvalid}
+	}
+	for _, in := range running {
+		if service, own := serviceOf(in); in.PID == old.PID || old.Kind == hopsfind.SystemService && !own && service == old.Service {
+			continue
+		}
+		if uses, unsure := usesData(in, old.DataDir); uses {
+			return &StillRunning{HOPS: in, Other: true, Unsure: unsure}
+		}
+	}
+	return nil
+}
+
+// usesData: a running HOPS uses a data folder, or may. One in a container has folders of its own.
+func usesData(in hopsfind.Install, data string) (uses, unsure bool) {
+	if in.Kind == hopsfind.InContainer {
+		return false, false
+	}
+	unsure = in.DataDir == ""
+	return unsure || sameData(in.DataDir, data), unsure
+}
+
+// sameData: 2 paths of one folder, by a link or because it is mounted in 2 places.
+func sameData(a, b string) bool {
+	x, errA := os.Stat(a)
+	y, errB := os.Stat(b)
+	if errA == nil && errB == nil {
+		return os.SameFile(x, y)
+	}
+	real := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return filepath.Clean(p)
+	}
+	return real(a) == real(b)
 }

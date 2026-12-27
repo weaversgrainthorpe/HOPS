@@ -3,4 +3,4 @@
 package selfinstall
 
 // OS is this computer. Only Linux is covered.
-func OS(Layout) (Sys, error) { return nil, ErrNotCovered }
+func OS(Layout, func(string)) (Sys, error) { return nil, ErrNotCovered }

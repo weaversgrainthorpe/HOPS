@@ -23,6 +23,9 @@ type UnitOptions struct {
 	Native    bool   // systemd is built for the same processor as HOPS, so it can hold HOPS to that one's system calls
 }
 
+// writtenByHOPS begins the first line of each service file that a HOPS installer wrote, install.sh's too.
+const writtenByHOPS = "# Written by HOPS"
+
 // UnitText is the service file of the installed HOPS. Its options come from this computer and from an old service file,
 // so one that could add to a line, or make another, is an error.
 func UnitText(o UnitOptions) (string, error) {
@@ -54,7 +57,7 @@ func UnitText(o UnitOptions) (string, error) {
 	}
 
 	var b strings.Builder
-	b.WriteString(`# Written by "hops install" (service file 3).
+	b.WriteString(writtenByHOPS + ` ("hops install", service file 3).
 # Re-running the installer rewrites this file. Do not edit it: put local
 # changes (e.g. a different --data folder) in a drop-in with
 # ` + "`systemctl edit hops`" + `, which the installer never touches. HOPS's settings,
@@ -151,13 +154,16 @@ const (
 	unitMoved   = ".hops-moved.old" // whole at the other place
 )
 
-// writeUnitFile writes a service file beside itself and then gives it its name.
+// writeUnitFile writes a service file beside itself and then gives it its name. One that HOPS didn't write isn't replaced.
 func writeUnitFile(file, text string) error {
+	if err := oursToReplace(file); err != nil {
+		return err
+	}
 	half := file + unitCopying
 	if err := do.RemoveAll(half); err != nil {
 		return couldnt("remove the unfinished file", half, err)
 	}
-	err := writeNew(half, strings.NewReader(text))
+	err := writeNewFile(half, strings.NewReader(text))
 	if err == nil {
 		err = chmod(half, 0o644)
 	}
@@ -174,8 +180,29 @@ func writeUnitFile(file, text string) error {
 	return syncDir(filepath.Dir(file))
 }
 
-// writeNew writes a file that isn't there yet, onto the disk itself.
-func writeNew(file string, from io.Reader) error {
+// oursToReplace refuses a service file that no HOPS installer wrote.
+func oursToReplace(file string) error {
+	info, err := os.Lstat(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return couldnt("look at", file, err)
+	}
+	if info.Mode().IsRegular() {
+		b, err := os.ReadFile(file) // #nosec G304 -- a service file, only read
+		if err != nil {
+			return couldnt("read", file, err)
+		}
+		if strings.HasPrefix(string(b), writtenByHOPS) {
+			return nil
+		}
+	}
+	return &problem{"the service file " + named(file) + " wasn't written by HOPS's installer, so it wasn't replaced", fs.ErrExist}
+}
+
+// writeNewFile writes a file that isn't there yet, onto the disk itself.
+func writeNewFile(file string, from io.Reader) error {
 	f, err := do.Create(file)
 	if err != nil {
 		return couldnt("make the file", file, err)
@@ -194,27 +221,37 @@ func writeNew(file string, from io.Reader) error {
 // and to the disk, before anything is taken away, so that one of the 2 places always has all of them; and at both the
 // file is never there without its drop-ins, as systemd would then start something else.
 func moveUnitFiles(from, to string) error {
+	at, stuck, err := moveParts(from, to)
+	if stuck {
+		return wholeIn(err, unitWhole, at)
+	}
+	return err
+}
+
+// unitWhole is what wholeIn says of a service file.
+const unitWhole = "the service file, with its changes,"
+
+// moveParts is moveUnitFiles, and says where the service is whole after it. stuck: it couldn't put everything back.
+func moveParts(from, to string) (at string, stuck bool, err error) {
 	for _, place := range []string{from, to} { // from a move that was cut off
 		for _, half := range []string{unitCopying, ".d" + unitCopying, unitMoved, ".d" + unitMoved} {
 			if err := do.RemoveAll(place + half); err != nil {
-				return couldnt("remove what is left of an unfinished move,", place+half, err)
+				return from, false, couldnt("remove what is left of an unfinished move,", place+half, err)
 			}
 		}
 	}
 	if err := freeForUnit(from, to); err != nil {
-		return err
+		return from, false, err
 	}
 	if err := placeUnit(from, to); err != nil {
-		return err
+		return from, false, err
 	}
-	err := takeUnitAway(from)
-	if err == nil {
-		return nil
+	if err = takeUnitAway(from); err == nil {
+		return to, false, nil
 	}
 	// What was taken away may be gone already, so it is put back from the other place.
-	const what = "the service file, with its changes,"
 	if back := placeUnit(to, from); back != nil {
-		return wholeIn(also(err, back), what, to)
+		return to, true, also(err, back)
 	}
 	back := takeUnitAway(to)
 	for _, part := range []string{"", ".d"} {
@@ -223,9 +260,9 @@ func moveUnitFiles(from, to string) error {
 		}
 	}
 	if back != nil {
-		return wholeIn(also(err, back), what, from)
+		return from, true, also(err, back)
 	}
-	return err
+	return from, false, err
 }
 
 // freeForUnit refuses a place that has another service file or drop-ins than the ones to be moved there. The same ones
@@ -368,7 +405,7 @@ func copyAsIs(from, to string) error {
 		if err != nil {
 			return couldnt("read", from, err)
 		}
-		err = writeNew(to, f)
+		err = writeNewFile(to, f)
 		_ = f.Close() // it was only read
 		if err != nil {
 			return err

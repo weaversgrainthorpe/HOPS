@@ -2,6 +2,7 @@ package selfinstall
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"debug/elf"
 	"errors"
@@ -28,16 +29,19 @@ type linuxSys struct {
 	proc    string                            // /proc
 	units   []string                          // the folders systemd reads service files from
 	tool    func(name string) (string, error) // the full path of one of the system's tools
-	run     func(limit time.Duration, program string, args ...string) (string, error)
+	run     func(limit time.Duration, program string, args ...string) (out, said string, err error)
+	note    func(string)                    // for the installer's log
+	noted   map[string]bool                 // what it was told
 	look    func() (hopsfind.Result, error) // every HOPS that is running
 	process func(pid int) (process, error)
-	chown   func(path string, uid, gid int) error
+	chown   func(in *os.Root, name string, uid, gid int) error
 	now     func() time.Time
 	sleep   func(time.Duration)
 }
 
-// OS is this computer, with everything in l's places. ErrNoSystemd: it has no systemd.
-func OS(l Layout) (Sys, error) {
+// OS is this computer, with everything in l's places. note gets what a tool of the system's that did its work said besides,
+// for the log: it may be a warning. ErrNoSystemd: this computer has no systemd.
+func OS(l Layout, note func(string)) (Sys, error) {
 	switch st, err := os.Stat("/run/systemd/system"); { // what sd_booted(3) looks at
 	case errors.Is(err, fs.ErrNotExist), err == nil && !st.IsDir():
 		return nil, ErrNoSystemd
@@ -51,7 +55,7 @@ func OS(l Layout) (Sys, error) {
 	running := hopsfind.Search{ProcDir: all.ProcDir, SelfPID: all.SelfPID}
 	return &linuxSys{layout: l, proc: all.ProcDir, units: all.UnitDirs, tool: systemTool, run: runTool,
 		look:    func() (hopsfind.Result, error) { return lookForRunning(running) },
-		process: openProcess, chown: os.Lchown, now: time.Now, sleep: time.Sleep}, nil
+		process: openProcess, chown: (*os.Root).Lchown, note: note, noted: map[string]bool{}, now: time.Now, sleep: time.Sleep}, nil
 }
 
 func (s *linuxSys) Root() bool            { return os.Geteuid() == 0 }
@@ -125,37 +129,46 @@ const (
 	changeLimit = 5 * time.Minute  // to start or stop a service: systemd's own limit is 90 seconds, unless its file says more
 )
 
-// runTool runs a tool and gives what it printed, not what it said on its error output: that is in the error. It gets no
-// environment of the person's, and speaks English.
-func runTool(limit time.Duration, program string, args ...string) (string, error) {
+// runTool runs a tool and gives what it printed, and apart from that what it said on its error output, on one line: that is
+// in the error too. It gets no environment of the person's, and speaks English.
+func runTool(limit time.Duration, program string, args ...string) (out, said string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, args...) // #nosec G204 -- a tool of the system's by its full path, never through a shell
 	cmd.Env = []string{"PATH=" + strings.Join(toolDirs, ":"), "LC_ALL=C.UTF-8"}
 	cmd.Dir = "/"
 	cmd.WaitDelay = time.Second
-	var out, said bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &said
-	err := cmd.Run()
+	var printed, aside bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &printed, &aside
+	err = cmd.Run()
+	out, said = printed.String(), strings.Join(strings.Fields(aside.String()), " ")
 	if err == nil {
-		return out.String(), nil
+		return out, said, nil
 	}
-	e := &toolError{line: strings.Join(append([]string{program}, args...), " "), said: strings.Join(strings.Fields(said.String()), " "), code: -1, cause: err}
+	e := &toolError{line: strings.Join(append([]string{program}, args...), " "), said: said, code: -1, cause: err}
 	if ctx.Err() != nil {
 		e.cause, e.said = errors.Join(ctx.Err(), err), "it took longer than "+hopstime.DurationWords(limit)
 	} else if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
 		e.code = exit.ExitCode()
 	}
-	return out.String(), e
+	return out, said, e
 }
 
-// use runs a tool by its name.
+// use runs a tool by its name. What it says besides its answer goes to note, once: many are asked again and again.
 func (s *linuxSys) use(limit time.Duration, name string, args ...string) (string, error) {
 	path, err := s.tool(name)
 	if err != nil {
 		return "", err
 	}
-	return s.run(limit, path, args...)
+	out, said, err := s.run(limit, path, args...)
+	if err == nil && said != "" {
+		line := strings.Join(append([]string{name}, args...), " ") + " said: " + named(said)
+		if !s.noted[line] {
+			s.noted[line] = true
+			s.note(line)
+		}
+	}
+	return out, err
 }
 
 func exitCode(err error) int {
@@ -203,19 +216,85 @@ func (s *linuxSys) Running(service string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	what := "find out whether the service " + named(unit) + " is running"
-	out, err := s.use(askLimit, "systemctl", "show", "--property=ActiveState", "--", unit)
-	if err != nil {
-		return false, failed(what, err)
-	}
-	switch state := strings.TrimSpace(out); state {
-	case "ActiveState=active", "ActiveState=reloading", "ActiveState=refreshing":
-		return true, nil
-	case "ActiveState=inactive", "ActiveState=failed", "ActiveState=activating", "ActiveState=deactivating", "ActiveState=maintenance":
-		return false, nil // activating: it is between 2 tries
+	switch state, err := s.state(unit); state {
+	case "active", "reloading", "refreshing":
+		return true, err
 	default:
-		return false, &problem{"couldn't " + what + ": systemd's answer was " + named(state), fs.ErrInvalid}
+		return false, err // activating: it is between 2 tries
 	}
+}
+
+// property is what systemd says of a unit under one or more names, each on a line of its own ("MainPID=812").
+func (s *linuxSys) property(what, unit string, wanted ...string) (map[string]string, error) {
+	args := []string{"show"}
+	for _, name := range wanted {
+		args = append(args, "--property="+name)
+	}
+	out, err := s.use(askLimit, "systemctl", append(args, "--", unit)...)
+	if err != nil {
+		return nil, failed(what, err)
+	}
+	said := map[string]string{}
+	for line := range strings.Lines(out) {
+		if name, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			said[name] = value
+		}
+	}
+	for _, name := range wanted {
+		if _, ok := said[name]; !ok {
+			return nil, &problem{"couldn't " + what + ": systemd's answer was " + named(strings.TrimSpace(out)), fs.ErrInvalid}
+		}
+	}
+	return said, nil
+}
+
+// state is what systemd calls a unit's state now: one of the 8 it has.
+func (s *linuxSys) state(unit string) (string, error) {
+	what := "find out whether " + named(unit) + " is running"
+	said, err := s.property(what, unit, "ActiveState")
+	if err != nil {
+		return "", err
+	}
+	state := said["ActiveState"]
+	if !slices.Contains([]string{"active", "reloading", "refreshing", "inactive", "failed", "activating", "deactivating", "maintenance"}, state) {
+		return "", &problem{"couldn't " + what + ": systemd's answer was " + named("ActiveState="+state), fs.ErrInvalid}
+	}
+	return state, nil
+}
+
+// triggers is the timers, sockets and paths that would start a service: all that systemd knows, on or off.
+func (s *linuxSys) triggers(unit string) ([]string, error) {
+	said, err := s.property("find out what starts the service "+named(unit), unit, "TriggeredBy")
+	return strings.Fields(said["TriggeredBy"]), err
+}
+
+// startAgain refuses a service that one of its triggers would start again after it was stopped: now, or once the computer
+// has started again.
+func (s *linuxSys) startAgain(unit string) error {
+	units, err := s.triggers(unit)
+	if err != nil {
+		return err
+	}
+	again := &StartedAgainBy{Service: unit}
+	for _, u := range units {
+		state, err := s.state(u)
+		if err != nil {
+			return err
+		}
+		on := state != "inactive" && state != "failed"
+		if !on {
+			if on, _, err = s.enabled(u); err != nil {
+				return &problem{"couldn't find out whether " + named(u) + " would start the service " + named(unit) + " again: " + err.Error(), err}
+			}
+		}
+		if on {
+			again.Units = append(again.Units, u)
+		}
+	}
+	if len(again.Units) > 0 {
+		return again
+	}
+	return nil
 }
 
 func (s *linuxSys) SetBoot(service string, on bool) error {
@@ -223,35 +302,20 @@ func (s *linuxSys) SetBoot(service string, on bool) error {
 	if err != nil {
 		return err
 	}
-	word, what := "disable", "stop the service "+named(unit)+" from starting with the computer"
+	what := "stop the service " + named(unit) + " from starting with the computer"
 	if on {
-		word, what = "enable", "make the service "+named(unit)+" start with the computer"
-	}
-	// disable also removes the service file itself when it is a link to a file elsewhere. It has to stay, to be started again.
-	file := filepath.Join(filepath.Dir(s.layout.Unit()), unit)
-	link := ""
-	if info, err := os.Lstat(file); err == nil && info.Mode()&fs.ModeSymlink != 0 {
-		if link, err = os.Readlink(file); err != nil {
-			return couldnt("read", file, err)
-		}
-	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return couldnt("look at", file, err)
-	}
-	_, err = s.use(askLimit, "systemctl", word, "--", unit)
-	if err != nil {
-		err = failed(what, err)
-	}
-	if link != "" {
-		if back := s.linkAgain(link, file); back != nil && err != nil {
-			return also(err, back)
-		} else if back != nil {
-			return back
-		}
+		what = "make the service " + named(unit) + " start with the computer"
+		_, err = s.use(askLimit, "systemctl", "enable", "--", unit)
+	} else {
+		err = s.disable(unit)
 	}
 	if err != nil {
-		return err
+		return failed(what, err)
 	}
-	starts, how, err := s.startsAtBoot(unit)
+	starts, how, err := s.enabled(unit)
+	if err == nil && !on && !starts {
+		starts, how, err = s.triggerEnabled(unit)
+	}
 	if err != nil {
 		return &problem{"couldn't " + what + ": " + err.Error(), err}
 	}
@@ -261,36 +325,38 @@ func (s *linuxSys) SetBoot(service string, on bool) error {
 	return nil
 }
 
-// linkAgain puts back a service file that is a link, if it is gone.
-func (s *linuxSys) linkAgain(link, file string) error {
-	there, err := exists(file)
-	if err != nil || there {
+// disable stops a service from starting with the computer. systemctl disable would also remove the service file itself
+// when that is a link to a file elsewhere, and it has to stay, to be started again: then only the links that start the
+// service are removed.
+func (s *linuxSys) disable(unit string) error {
+	dir := filepath.Dir(s.layout.Unit())
+	file := filepath.Join(dir, unit)
+	info, err := os.Lstat(file)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return couldnt("look at", file, err)
+	}
+	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		_, err := s.use(askLimit, "systemctl", "disable", "--", unit)
 		return err
 	}
-	if err := os.Symlink(link, file); err != nil {
-		return &problem{"couldn't put back the service file " + named(file) + ", a link to " + named(link) + ": " + why(err), err}
+	links, err := startLinks([]string{dir}, unit)
+	if err != nil {
+		return err
+	}
+	for _, link := range links {
+		if err := do.Remove(link); err != nil {
+			return couldnt("remove the link", link, err)
+		}
 	}
 	return s.reload()
 }
 
-// startsAtBoot is whether a service starts with the computer, and how that is known. A link in one of systemd's folders
-// makes it start whatever systemctl calls it.
-func (s *linuxSys) startsAtBoot(unit string) (starts bool, how string, err error) {
-	out, err := s.use(askLimit, "systemctl", "is-enabled", "--", unit)
-	state := strings.TrimSpace(out)
-	if state == "" { // its exit code only says yes or no
-		if err == nil {
-			err = &problem{"systemd gave no answer", fs.ErrInvalid}
-		}
-		return false, "", failed("find out whether it does now", err)
-	}
-	if strings.HasPrefix(state, "enabled") {
-		return true, "it still says that the service is " + named(state), nil
-	}
-	for _, d := range s.units {
+// startLinks is the links in systemd's folders that make a unit start with another one.
+func startLinks(dirs []string, unit string) (links []string, err error) {
+	for _, d := range dirs {
 		entries, err := os.ReadDir(d)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return false, "", couldnt("read the folder", d, err)
+			return nil, couldnt("read the folder", d, err)
 		}
 		for _, e := range entries {
 			if !strings.HasSuffix(e.Name(), ".wants") && !strings.HasSuffix(e.Name(), ".requires") {
@@ -298,13 +364,51 @@ func (s *linuxSys) startsAtBoot(unit string) (starts bool, how string, err error
 			}
 			link := filepath.Join(d, e.Name(), unit)
 			if there, err := exists(link); err != nil {
-				return false, "", err
+				return nil, err
 			} else if there {
-				return true, "the link " + named(link) + " starts it", nil
+				links = append(links, link)
 			}
 		}
 	}
-	return false, "it says that the service is " + named(state), nil
+	return links, nil
+}
+
+// enabled is whether a unit starts with the computer by itself, and how that is known. A link in one of systemd's folders
+// makes it start whatever systemctl calls it.
+func (s *linuxSys) enabled(unit string) (starts bool, how string, err error) {
+	out, err := s.use(askLimit, "systemctl", "is-enabled", "--", unit)
+	state := strings.TrimSpace(out)
+	if state == "" { // its exit code only says yes or no
+		if err == nil {
+			err = &problem{"systemd gave no answer", fs.ErrInvalid}
+		}
+		return false, "", failed("find out whether "+named(unit)+" starts with the computer now", err)
+	}
+	if strings.HasPrefix(state, "enabled") {
+		return true, "it still says that " + named(unit) + " is " + named(state), nil
+	}
+	links, err := startLinks(s.units, unit)
+	if err != nil {
+		return false, "", err
+	}
+	if len(links) > 0 {
+		return true, "the link " + named(links[0]) + " starts it", nil
+	}
+	return false, "it says that " + named(unit) + " is " + named(state), nil
+}
+
+// triggerEnabled is whether something else that starts with the computer starts a service.
+func (s *linuxSys) triggerEnabled(unit string) (starts bool, how string, err error) {
+	units, err := s.triggers(unit)
+	if err != nil {
+		return false, "", err
+	}
+	for _, u := range units {
+		if on, _, err := s.enabled(u); err != nil || on {
+			return on, named(u) + " starts it too. To turn that off, " + turnUnitsOff([]string{u}), err
+		}
+	}
+	return false, "", nil
 }
 
 func (s *linuxSys) reload() error {
@@ -325,11 +429,12 @@ func (s *linuxSys) MoveUnit(from, to string) error {
 	if err == nil {
 		return nil
 	}
-	if back := moveUnitFiles(to, from); back != nil {
-		return also(err, back)
+	at, _, back := moveParts(to, from)
+	if back == nil {
+		back = s.reload()
 	}
-	if again := s.reload(); again != nil {
-		return also(err, again)
+	if back != nil {
+		return wholeIn(also(err, back), unitWhole, at)
 	}
 	return err
 }
@@ -342,6 +447,15 @@ func (s *linuxSys) WriteUnit(text string) error {
 		return err
 	}
 	return s.reload()
+}
+
+func (s *linuxSys) Label(path string) error {
+	if there, err := exists(path); err != nil {
+		return err
+	} else if !there {
+		return couldnt("set the SELinux label of", path, fs.ErrNotExist)
+	}
+	return s.relabel(path)
 }
 
 // relabel gives what was put somewhere the SELinux label of its place. Without restorecon a computer doesn't use them.
@@ -409,8 +523,9 @@ func sameProcessor(program string) bool {
 }
 
 const (
-	logLines  = 200
-	mostOfLog = 64 << 10
+	statusLines = 12 // the rest is what it says in the log, or the programs it runs
+	logLines    = 200
+	mostOfLog   = 64 << 10
 )
 
 func (s *linuxSys) Log(service string, since time.Time) string {
@@ -418,7 +533,24 @@ func (s *linuxSys) Log(service string, since time.Time) string {
 	if err != nil {
 		return "(" + err.Error() + ")"
 	}
-	out, err := s.use(askLimit, "journalctl", "--no-pager", "--lines="+strconv.Itoa(logLines),
+	return s.statusNow(unit) + "\n\n" + s.logSince(unit, since)
+}
+
+func (s *linuxSys) statusNow(unit string) string {
+	out, err := s.use(askLimit, "systemctl", "status", "--no-pager", "--full", "--lines=0", "--", unit)
+	if strings.TrimSpace(out) == "" { // its exit code says how the service is, so only no answer is a failure
+		if err == nil {
+			err = &problem{"it gave no answer", fs.ErrInvalid}
+		}
+		return "(" + failed("ask systemd how the service "+named(unit)+" is", err).Error() + ")"
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return strings.Join(lines[:min(len(lines), statusLines)], "\n")
+}
+
+func (s *linuxSys) logSince(unit string, since time.Time) string {
+	// Without --quiet, an empty log is a line that says so.
+	out, err := s.use(askLimit, "journalctl", "--quiet", "--no-pager", "--lines="+strconv.Itoa(logLines),
 		"--since=@"+strconv.FormatInt(since.Unix(), 10), "--unit="+unit)
 	out = strings.TrimSpace(out)
 	if len(out) > mostOfLog {
@@ -449,37 +581,28 @@ func lookForRunning(s hopsfind.Search) (hopsfind.Result, error) {
 	return s.Installs(""), nil
 }
 
-// stoppable refuses a HOPS that Stop and StartOld aren't for.
-func stoppable(old hopsfind.Install) error {
-	switch {
-	case old.Kind == hopsfind.SystemService && old.Service != "":
-		return nil
-	case old.Kind == hopsfind.ByHand && old.StartedBy == "":
-		return nil
-	case old.StartedBy != "":
-		return &problem{"this HOPS was started by the service " + named(old.StartedBy) + ", which may start it again, so it can't be stopped from here", errors.ErrUnsupported}
-	}
-	return &problem{"this HOPS can't be stopped or started from here: the way it runs is " + named(string(old.Kind)), errors.ErrUnsupported}
-}
-
 func (s *linuxSys) Stop(old hopsfind.Install) error {
-	if err := stoppable(old); err != nil {
+	if err := refuseStop(old, nil); err != nil {
 		return err
-	}
-	if old.DataDir == "" {
-		return &problem{"HOPS wasn't stopped: its data folder isn't known, so nobody could see whether it stays stopped", fs.ErrInvalid}
 	}
 	before, err := s.look()
 	if err != nil {
 		return err
 	}
 	if old.Kind == hopsfind.SystemService {
-		unit, err := unitName(old.Service)
-		if err != nil {
+		if old.Service, err = unitName(old.Service); err != nil {
 			return err
 		}
-		if _, err := s.use(changeLimit, "systemctl", "stop", "--", unit); err != nil {
-			return failed("stop the service "+named(unit), err)
+	}
+	if err := refuseStop(old, before.Installs); err != nil {
+		return err
+	}
+	if old.Kind == hopsfind.SystemService {
+		if err := s.startAgain(old.Service); err != nil {
+			return err
+		}
+		if _, err := s.use(changeLimit, "systemctl", "stop", "--", old.Service); err != nil {
+			return failed("stop the service "+named(old.Service), err)
 		}
 	} else if old.PID != 0 {
 		if err := s.end(old); err != nil {
@@ -498,11 +621,12 @@ func (s *linuxSys) staysStopped(old hopsfind.Install, before hopsfind.Result) er
 			return err
 		}
 		for _, in := range res.Installs {
-			if in.Kind == hopsfind.InContainer || in.DataDir != "" && !sameData(in.DataDir, old.DataDir) {
+			uses, unsure := usesData(in, old.DataDir)
+			if !uses {
 				continue
 			}
 			was := slices.ContainsFunc(before.Installs, func(b hopsfind.Install) bool { return b.PID == in.PID })
-			return &StillRunning{PID: in.PID, Program: in.Program, StartedBy: in.StartedBy, Again: !was, Unsure: in.DataDir == ""}
+			return &StillRunning{HOPS: in, Again: !was, Unsure: unsure}
 		}
 		for _, line := range res.Blocked { // the ones from before were said when HOPS was looked for
 			if !slices.Contains(before.Blocked, line) {
@@ -514,16 +638,6 @@ func (s *linuxSys) staysStopped(old hopsfind.Install, before hopsfind.Result) er
 		}
 		s.sleep(time.Second)
 	}
-}
-
-func sameData(a, b string) bool {
-	real := func(p string) string {
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			return r
-		}
-		return filepath.Clean(p)
-	}
-	return real(a) == real(b)
 }
 
 // process is a running program that is held on to, so that a signal can't reach another one that gets its number.
@@ -573,7 +687,7 @@ func (s *linuxSys) end(old hopsfind.Install) error {
 			return err
 		}
 		if !s.now().Before(until) {
-			return &StillRunning{PID: old.PID, Program: old.Program}
+			return &StillRunning{HOPS: old}
 		}
 	}
 }
@@ -652,25 +766,45 @@ func (s *linuxSys) firstPerson() int {
 	return usual
 }
 
-func (s *linuxSys) Account() (created bool, warning string, err error) {
+func (s *linuxSys) Account() (made Made, warning string, err error) {
 	a, err := s.account()
 	if err != nil {
-		return false, "", err
+		return Made{}, "", err
 	}
 	if a != nil {
 		if s.person(a) {
-			return false, "The account " + named(ourAccount) + " was already on this computer, and it looks like one that a person signs in with (its number is " +
+			return Made{}, "The account " + named(ourAccount) + " was already on this computer, and it looks like one that a person signs in with (its number is " +
 				strconv.Itoa(a.uid) + " and its shell is " + named(a.shell) + "). HOPS will run as that account, so whoever signs in with it can read and change HOPS's data. If that is all right, there is nothing to do.", nil
 		}
-		return false, "", nil
+		return Made{}, "", nil
+	}
+	there, err := s.group()
+	if err != nil {
+		return Made{}, "", err
+	}
+	if there { // whoever is in it could read HOPS's data, and removing the account later could take it away
+		return Made{}, "", &problem{"couldn't make the account " + named(ourAccount) + " that HOPS runs as: this computer has no such account, but it does have the group " +
+			named(ourAccount) + ", and HOPS needs that name for a group of its own. If nothing uses that group, remove it, then run this command again. To remove it, type: sudo groupdel " +
+			ourAccount, fs.ErrExist}
 	}
 	if err := s.makeAccount(); err != nil {
-		return false, "", failed("make the account "+named(ourAccount)+" that HOPS runs as", err)
+		return s.halfMade(failed("make the account "+named(ourAccount)+" that HOPS runs as", err))
 	}
 	if a, err = s.account(); err == nil && a == nil {
 		err = &problem{"the account " + named(ourAccount) + " was made, but this computer doesn't know it", fs.ErrNotExist}
 	}
-	return true, "", err
+	return Made{Account: true, Group: true}, "", err
+}
+
+// halfMade is what there is of the account after it couldn't be made: neither part was there before. One that can't be
+// looked for may be there.
+func (s *linuxSys) halfMade(err error) (Made, string, error) {
+	a, accountErr := s.account()
+	group, groupErr := s.group()
+	if left := errors.Join(accountErr, groupErr); left != nil {
+		err = also(err, cmp.Or(accountErr, groupErr))
+	}
+	return Made{Account: a != nil || accountErr != nil, Group: group || groupErr != nil}, "", err
 }
 
 // makeAccount makes a system account with a group of its own, no home folder and no way to sign in: with useradd, or with
@@ -687,14 +821,8 @@ func (s *linuxSys) makeAccount() error {
 	if _, small := s.tool("adduser"); small != nil {
 		return &problem{err.Error() + ", and no " + named("adduser") + " either", errors.Join(err, small)}
 	}
-	there, err := s.group()
-	if err != nil {
+	if _, err := s.use(askLimit, "addgroup", "-S", ourAccount); err != nil {
 		return err
-	}
-	if !there {
-		if _, err := s.use(askLimit, "addgroup", "-S", ourAccount); err != nil {
-			return err
-		}
 	}
 	_, err = s.use(askLimit, "adduser", "-S", "-D", "-H", "-h", s.layout.Data(), "-s", shell, "-G", ourAccount, ourAccount)
 	return err
@@ -712,18 +840,25 @@ func (s *linuxSys) group() (bool, error) {
 	return true, nil
 }
 
-func (s *linuxSys) RemoveAccount() error {
-	a, err := s.account()
-	if err != nil || a == nil {
-		return err
+func (s *linuxSys) RemoveAccount(made Made) error {
+	if made.Account {
+		a, err := s.account()
+		if err != nil {
+			return err
+		}
+		if a != nil && s.person(a) {
+			return &problem{"the account " + named(ourAccount) + " wasn't removed: it looks like one that a person signs in with", fs.ErrPermission}
+		}
+		if a != nil {
+			if err := s.useEither("userdel", "deluser"); err != nil {
+				return failed("remove the account "+named(ourAccount), err)
+			}
+		}
 	}
-	if s.person(a) {
-		return &problem{"the account " + named(ourAccount) + " wasn't removed: it looks like one that a person signs in with", fs.ErrPermission}
+	if !made.Group {
+		return nil
 	}
-	if err := s.useEither("userdel", "deluser"); err != nil {
-		return failed("remove the account "+named(ourAccount), err)
-	}
-	// Whether its group goes with it is a setting of the computer's. One that stays would be in the way of the next install.
+	// Whether it went with the account is a setting of the computer's. One that stays would be in the way of the next install.
 	there, err := s.group()
 	if err != nil || !there {
 		return err
@@ -751,79 +886,169 @@ func (s *linuxSys) Own(dir string) error {
 	if a == nil {
 		return noAccount()
 	}
-	real, err := s.give(dir, a.uid, a.gid, 0o750)
+	f, err := s.give(dir, a.uid, a.gid)
 	if err != nil {
 		return err
 	}
-	return s.relabel(real)
+	defer f.close()
+	if err := s.relabel(f.real); err != nil {
+		return err
+	}
+	return s.giveOne(f, ".", a.uid, a.gid, 0o750)
 }
 
 func (s *linuxSys) Private(dir string) error {
-	_, err := s.give(dir, 0, 0, 0o700)
-	return err
+	f, err := s.give(dir, 0, 0)
+	if err != nil {
+		return err
+	}
+	f.close()
+	return nil
 }
 
-// give gives a folder and all that is in it to an account, which can then change it: a file or folder that its owner
-// couldn't change was only open to root. The folder itself gets mode. The disk's own lost+found stays root's.
-func (s *linuxSys) give(dir string, uid, gid int, mode fs.FileMode) (real string, err error) {
-	if real, err = realFolder(dir); err != nil {
-		return "", err
+// give closes a folder to all but root, and gives everything in it to an account, which can then change it: a file or folder
+// that its owner couldn't change was only open to root. The disk's own lost+found stays root's. A program that has the
+// folder open could still swap something in it for a link, so all of it goes by the open folder, which no link leads out of.
+func (s *linuxSys) give(dir string, uid, gid int) (*folder, error) {
+	f, err := openFolder(dir)
+	if err != nil {
+		return nil, err
 	}
-	err = filepath.WalkDir(real, func(p string, d fs.DirEntry, err error) error {
+	if err = s.giveOne(f, ".", 0, 0, 0o700); err == nil {
+		err = s.giveAll(f, ".", uid, gid)
+	}
+	if err != nil {
+		f.close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// giveAll gives what is in the folder in.
+func (s *linuxSys) giveAll(f *folder, in string, uid, gid int) error {
+	was, err := f.root.Lstat(in)
+	if err != nil {
+		return couldnt("look at", f.path(in), err)
+	}
+	names, err := f.names(in, was)
+	if err != nil {
+		return couldnt("read the folder", f.path(in), err)
+	}
+	for _, name := range names {
+		rel := filepath.Join(in, name)
+		info, err := f.root.Lstat(rel)
 		if err != nil {
-			return couldnt("read", p, err)
+			return couldnt("look at", f.path(rel), err)
 		}
-		if filepath.Dir(p) == real && d.Name() == lostFound {
-			return fs.SkipDir
+		mode := info.Mode().Perm() | 0o600
+		switch {
+		case rel == lostFound && info.IsDir():
+			continue
+		case info.Mode()&fs.ModeSymlink != 0: // which has no permissions of its own
+			if err := s.chown(f.root, rel, uid, gid); err != nil {
+				return couldnt("set the owner of", f.path(rel), err)
+			}
+			continue
+		case info.IsDir():
+			mode |= 0o700
 		}
-		if err := s.chown(p, uid, gid); err != nil {
-			return couldnt("set the owner of", p, err)
+		if err := s.giveOne(f, rel, uid, gid, mode); err != nil {
+			return err
 		}
-		if d.Type()&fs.ModeSymlink != 0 {
-			return nil
+		if info.IsDir() {
+			if err := s.giveAll(f, rel, uid, gid); err != nil {
+				return err
+			}
 		}
-		info, err := d.Info()
-		if err != nil {
-			return couldnt("look at", p, err)
-		}
-		want := info.Mode().Perm() | 0o600
-		if d.IsDir() {
-			want |= 0o700
-		}
-		if p == real {
-			want = mode
-		}
-		if want != info.Mode().Perm() {
-			return chmod(p, want)
-		}
-		return nil
-	})
-	return real, err
+	}
+	return nil
+}
+
+func (s *linuxSys) giveOne(f *folder, rel string, uid, gid int, mode fs.FileMode) error {
+	if err := s.chown(f.root, rel, uid, gid); err != nil {
+		return couldnt("set the owner of", f.path(rel), err)
+	}
+	if err := f.root.Chmod(rel, mode); err != nil {
+		return couldnt("set the permissions of", f.path(rel), err)
+	}
+	return nil
 }
 
 // ---- the port ----
 
 func (s *linuxSys) PortHolder(port int) (string, error) {
-	what := "find out whether port " + strconv.Itoa(port) + " is free"
-	var sockets []string
+	sockets, err := s.sockets(port)
+	if err != nil || len(sockets) == 0 {
+		return "", err
+	}
+	const unknown = "a program that couldn't be told"
+	holders := s.holders(sockets)
+	if len(holders) == 0 {
+		return unknown, nil
+	}
+	name, err := os.ReadFile(filepath.Join(s.proc, holders[0], "comm")) // #nosec G304 -- a /proc entry
+	if err != nil {
+		return unknown + " (process " + holders[0] + ")", nil
+	}
+	return named(strings.TrimSpace(string(name))) + " (process " + holders[0] + ")", nil
+}
+
+func (s *linuxSys) Listens(service string, port int) (bool, error) {
+	unit, err := unitName(service)
+	if err != nil {
+		return false, err
+	}
+	sockets, err := s.sockets(port)
+	if err != nil || len(sockets) == 0 {
+		return false, err
+	}
+	what := "find out whether port " + strconv.Itoa(port) + " is the service " + named(unit) + "'s"
+	said, err := s.property(what, unit, "MainPID", "ControlGroup")
+	if err != nil {
+		return false, err
+	}
+	if _, err := strconv.Atoi(said["MainPID"]); err != nil {
+		return false, &problem{"couldn't " + what + ": systemd's answer was " + named(said["MainPID"]), err}
+	}
+	return slices.ContainsFunc(s.holders(sockets), func(pid string) bool {
+		return pid == said["MainPID"] || said["ControlGroup"] != "" && s.inGroup(pid, said["ControlGroup"])
+	}), nil
+}
+
+// inGroup: a program runs in a control group of systemd's, or in one beneath it. Not one that can't be looked at.
+func (s *linuxSys) inGroup(pid, group string) bool {
+	b, err := os.ReadFile(filepath.Join(s.proc, pid, "cgroup")) // #nosec G304 -- a /proc entry
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(b)) {
+		// "0::/system.slice/hops.service", or on an older Linux "1:name=systemd:/system.slice/hops.service".
+		f := strings.SplitN(strings.TrimSpace(line), ":", 3)
+		if len(f) == 3 && (f[1] == "" || f[1] == "name=systemd") && (f[2] == group || strings.HasPrefix(f[2], group+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
+// sockets is those that listen on a port, by their names in /proc.
+func (s *linuxSys) sockets(port int) (all []string, err error) {
+	what := "find out what uses port " + strconv.Itoa(port)
 	for _, table := range []string{"tcp", "tcp6"} {
-		b, err := os.ReadFile(filepath.Join(s.proc, "net", table))
+		b, err := os.ReadFile(filepath.Join(s.proc, "net", table)) // #nosec G304 -- a /proc entry
 		if table == "tcp6" && errors.Is(err, fs.ErrNotExist) {
 			continue // this computer has no IPv6
 		}
 		if err != nil {
-			return "", couldntDo(what, err)
+			return nil, couldntDo(what, err)
 		}
 		found, err := listening(string(b), port)
 		if err != nil {
-			return "", couldntDo(what, err)
+			return nil, couldntDo(what, err)
 		}
-		sockets = append(sockets, found...)
+		all = append(all, found...)
 	}
-	if len(sockets) == 0 {
-		return "", nil
-	}
-	return s.holder(sockets), nil
+	return all, nil
 }
 
 // listening is the sockets that listen on a port, in a table of /proc/net.
@@ -847,30 +1072,22 @@ func listening(table string, port int) (sockets []string, err error) {
 	return sockets, nil
 }
 
-// holder is the program that has one of the sockets open. That there is one is known: only its name may not be.
-func (s *linuxSys) holder(sockets []string) string {
-	const unknown = "a program that couldn't be told"
-	programs, err := os.ReadDir(s.proc)
-	if err != nil {
-		return unknown
-	}
+// holders is the numbers of the programs that have one of the sockets open. That there is one is known, but it may not let
+// itself be looked at.
+func (s *linuxSys) holders(sockets []string) (pids []string) {
+	programs, _ := os.ReadDir(s.proc) // without /proc there were no sockets either
 	for _, p := range programs {
 		if strings.Trim(p.Name(), "0123456789") != "" {
 			continue // only the folders named by a number are programs
 		}
-		dir := filepath.Join(s.proc, p.Name())
-		open, _ := os.ReadDir(filepath.Join(dir, "fd")) // of one that has ended, or isn't ours to look at: none
-		for _, o := range open {
-			to, err := os.Readlink(filepath.Join(dir, "fd", o.Name()))
-			if err != nil || !slices.Contains(sockets, to) {
-				continue
-			}
-			name, err := os.ReadFile(filepath.Join(dir, "comm")) // #nosec G304 -- a /proc entry
-			if err != nil {
-				return unknown + " (process " + p.Name() + ")"
-			}
-			return named(strings.TrimSpace(string(name))) + " (process " + p.Name() + ")"
+		dir := filepath.Join(s.proc, p.Name(), "fd")
+		open, _ := os.ReadDir(dir) // of one that has ended, or isn't ours to look at: none
+		if slices.ContainsFunc(open, func(o fs.DirEntry) bool {
+			to, err := os.Readlink(filepath.Join(dir, o.Name()))
+			return err == nil && slices.Contains(sockets, to)
+		}) {
+			pids = append(pids, p.Name())
 		}
 	}
-	return unknown
+	return pids
 }

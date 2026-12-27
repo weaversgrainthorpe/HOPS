@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -98,8 +99,8 @@ type WaitState string
 
 // The ways of not being ready.
 const (
-	Silent          WaitState = "silent"           // nothing answered
-	Answers         WaitState = "answers"          // something did, but not a HOPS of this version that is ready
+	Silent          WaitState = "silent"           // it didn't answer; another program at its port may have
+	Answers         WaitState = "answers"          // it did, but not as a HOPS of this version that is ready
 	StoppedUpdating WaitState = "stopped updating" // it was updating the data, and then didn't answer any more
 	CantStart       WaitState = "can't start"      // it says it can't start safely on this data
 )
@@ -107,7 +108,7 @@ const (
 // NotReady is a HOPS that was started and didn't get ready.
 type NotReady struct {
 	State   WaitState
-	Address string // where it was asked last
+	Address string // where it answered last, or was asked first
 	Last    Health // its last answer, if any
 	text    string
 	cause   error
@@ -118,18 +119,22 @@ func (n *NotReady) Unwrap() error { return n.cause }
 
 // WaitNew waits until the installed HOPS, just started with this data folder and --host ("" is none), says that it is ok
 // and the wanted version ("" is any). 60 seconds without a good answer is a *NotReady, but while it says that it is
-// updating the data it has all the time it needs, and say gets a line a minute. It is asked at the port HOPS writes in
-// its data folder when it listens, which changes when another one was saved in Settings. Only ctx ends it early.
-func WaitNew(ctx context.Context, sys Sys, data, host, version string, say func(string)) error {
-	return waitFor(ctx, sys, ourService, data, host, version, say)
+// updating the data it has all the time it needs, and say gets a line a minute. Only ctx ends it early.
+//
+// It is asked at the port HOPS last listened on, which it writes in the data folder and can change meanwhile, and at each of
+// ports: the one saved in its settings, where it answers while it is updating. Another program may have those now, another
+// HOPS even, so an answer only counts from a program of the service.
+func WaitNew(ctx context.Context, sys Sys, data, host string, ports []int, version string, say func(string)) error {
+	return waitFor(ctx, sys, ourService, data, host, ports, version, say)
 }
 
 // waitFor is WaitNew for a service of any name.
-func waitFor(ctx context.Context, sys Sys, service, data, host, version string, say func(string)) error {
-	var last Health
-	var lastErr, portErr error
-	var at string
-	state := Silent
+func waitFor(ctx context.Context, sys Sys, service, data, host string, ports []int, version string, say func(string)) error {
+	var asked []int
+	var answered int // the port of n's Address and Last
+	var failures map[int]error
+	var portErr error
+	n := &NotReady{State: Silent}
 	quietFrom := sys.Now()
 	var saidAt time.Time
 	saidLong := false
@@ -137,25 +142,28 @@ func waitFor(ctx context.Context, sys Sys, service, data, host, version string, 
 		if err := ctx.Err(); err != nil {
 			return &problem{"stopped waiting for HOPS", err}
 		}
-		var port int
-		port, portErr = lastPort(data)
-		at = healthAddress(host, port)
-		var h Health
-		h, lastErr = sys.Health(host, port)
-		now := sys.Now()
-		if lastErr == nil {
-			last = h
+		asked, portErr = askedPorts(data, ports)
+		failures = map[int]error{}
+		for _, port := range asked {
+			h, err := askOurs(sys, service, host, port)
+			if err != nil {
+				failures[port] = err
+				continue
+			}
+			now := sys.Now()
+			answered, n.Address, n.Last = port, healthAddress(host, port), h
 			switch h.Status {
 			case "ok":
-				state = Answers
+				n.State = Answers
 				if version == "" || h.Version == version {
-					var running bool
-					if running, lastErr = sys.Running(service); running && lastErr == nil {
+					if running, err := sys.Running(service); err != nil {
+						failures[port] = err
+					} else if running {
 						return nil
 					}
 				}
 			case "updating":
-				state, quietFrom = StoppedUpdating, now
+				n.State, quietFrom = StoppedUpdating, now
 				if saidAt.IsZero() {
 					say("HOPS is updating your data, which can take several minutes on a small computer.")
 					saidAt = now
@@ -170,72 +178,165 @@ func waitFor(ctx context.Context, sys Sys, service, data, host, version string, 
 					}
 				}
 			case "unavailable", "unsafe-to-start":
-				return &NotReady{State: CantStart, Address: at, Last: h, text: "HOPS started, but says that it can't start safely on this data"}
+				n.State, n.text = CantStart, "HOPS started, but says that it can't start safely on this data"
+				return n
 			default:
-				state = Answers
+				n.State = Answers
 			}
 		}
-		if now.Sub(quietFrom) >= quietLimit {
+		if sys.Now().Sub(quietFrom) >= quietLimit {
 			break
 		}
 		sys.Sleep(askEvery)
 	}
-	n := &NotReady{State: state, Address: at, Last: last}
-	running, runErr := sys.Running(service)
-	n.cause = errors.Join(lastErr, runErr, portErr)
-	n.text = notReadyText(n, version, lastErr)
+	if n.Address == "" {
+		n.Address = healthAddress(host, asked[0])
+	}
+	causes := []error{portErr}
+	if n.State == Answers {
+		n.text = answersText(n, version)
+		if err := failures[answered]; err != nil {
+			n.text += " (" + err.Error() + ")"
+			causes = append(causes, err)
+		}
+	} else {
+		n.text = silentText(n.State, host, asked, failures)
+		for _, port := range asked {
+			who, err := whoHas(sys, service, port)
+			n.text += who
+			causes = append(causes, failures[port], err)
+		}
+	}
+	running, err := sys.Running(service)
 	switch {
-	case runErr != nil:
-		n.text += ". Whether its service is running couldn't be found out: " + runErr.Error()
+	case err != nil:
+		n.text += ". Whether its service is running couldn't be found out: " + err.Error()
 	case !running:
 		n.text += ". Its service isn't running"
 	}
 	if portErr != nil {
 		n.text += ". The port HOPS used last couldn't be read, so its usual one was tried: " + portErr.Error()
 	}
+	n.cause = errors.Join(append(causes, err)...)
 	return n
 }
 
-// notReadyText is what happened, without the state of the service.
-func notReadyText(n *NotReady, version string, lastErr error) string {
-	limit := hopstime.DurationWords(quietLimit)
-	detail := ""
-	if lastErr != nil {
-		detail = " (" + lastErr.Error() + ")"
+// askedPorts is where HOPS may be listening. An error is beside them.
+func askedPorts(data string, saved []int) ([]int, error) {
+	last, err := lastPort(data)
+	asked := []int{last}
+	for _, p := range saved {
+		if p > 0 && p <= 65535 && !slices.Contains(asked, p) {
+			asked = append(asked, p)
+		}
 	}
+	return asked, err
+}
+
+var (
+	errOther = errors.New("another program answers there")
+	errWhose = errors.New("whose answer it is couldn't be found out")
+)
+
+// askOurs is Health, only from a program of the service.
+func askOurs(sys Sys, service, host string, port int) (Health, error) {
+	h, err := sys.Health(host, port)
+	if err != nil {
+		return Health{}, err
+	}
+	ours, err := sys.Listens(service, port)
+	if err != nil {
+		return Health{}, &problem{err.Error(), errors.Join(errWhose, err)}
+	}
+	if !ours {
+		return Health{}, errOther
+	}
+	return h, nil
+}
+
+// silentText is where HOPS didn't answer, and how asking failed.
+func silentText(state WaitState, host string, asked []int, failures map[int]error) string {
+	var where, how []string
+	for _, port := range asked {
+		where = append(where, healthAddress(host, port))
+		if err := failures[port]; err != nil && !errors.Is(err, errOther) && !errors.Is(err, errWhose) { // whoHas says those
+			how = append(how, err.Error())
+		}
+	}
+	text := "HOPS"
+	if state == StoppedUpdating {
+		text += " was updating the data, and then"
+	}
+	text += " didn't answer at " + strings.Join(where, " or ") + " for " + hopstime.DurationWords(quietLimit)
+	if len(how) > 0 {
+		text += " (" + strings.Join(how, "; ") + ")"
+	}
+	return text
+}
+
+// whoHas is the program that has a port where HOPS didn't answer, "" when that is HOPS or none.
+func whoHas(sys Sys, service string, port int) (string, error) {
+	at := strconv.Itoa(port)
+	holder, err := sys.PortHolder(port)
+	if err != nil {
+		return ". Which program has port " + at + " couldn't be found out: " + err.Error(), err
+	}
+	if holder == "" {
+		return "", nil
+	}
+	ours, err := sys.Listens(service, port)
 	switch {
-	case n.State == Silent:
-		return "HOPS didn't answer at " + n.Address + " for " + limit + detail
-	case n.State == StoppedUpdating:
-		return "HOPS was updating the data, and then didn't answer at " + n.Address + " for " + limit + detail
+	case err != nil:
+		return ". Port " + at + " is used by " + holder + ", and whether that is this HOPS couldn't be found out: " + err.Error(), err
+	case ours:
+		return "", nil
+	}
+	return ". Another program has port " + at + ": " + holder, nil
+}
+
+// answersText is how HOPS answered, when that isn't as it should.
+func answersText(n *NotReady, version string) string {
+	at := " at " + n.Address
+	switch {
 	case n.Last.Status == "ok" && version != "" && n.Last.Version != version:
-		return "HOPS " + n.Last.Version + " answers at " + n.Address + ", and not HOPS " + version + detail
+		return "HOPS " + n.Last.Version + " answers" + at + ", and not HOPS " + version
 	case n.Last.Status == "ok":
-		return "a HOPS answers at " + n.Address + ", but it isn't certain that it is the installed one" + detail
+		return "HOPS answers" + at + ", but systemd doesn't say that its service is running"
 	case n.Last.Status != "":
-		return "HOPS answers at " + n.Address + ", but wasn't ready within " + limit + ": it says it is " + named(n.Last.Status) + detail
+		return "HOPS answers" + at + ", but wasn't ready within " + hopstime.DurationWords(quietLimit) + ": it says it is " + named(n.Last.Status)
 	}
 	const most = 200
 	body := strings.Join(strings.Fields(n.Last.Body), " ")
 	if len(body) > most {
 		body = strings.ToValidUTF8(body[:most], "") + " ..."
 	}
-	return "what answers at " + n.Address + " isn't HOPS: it says " + named(body) + detail
+	return "HOPS was started, but what answers" + at + " isn't an answer of HOPS's: it says " + named(body)
 }
 
 // lastPort is the port HOPS last listened on, or its usual one before it ever has. One that can't be read is an error
 // beside the usual one.
 func lastPort(data string) (int, error) {
 	file := filepath.Join(data, safemode.LastPortFile)
-	b, err := os.ReadFile(file) // #nosec G304 -- a fixed name in the data folder
+	f, err := os.OpenFile(file, os.O_RDONLY|dontWait, 0) // #nosec G304 -- a fixed name in the data folder
 	if errors.Is(err, fs.ErrNotExist) {
 		return safemode.DefaultPort, nil
 	}
 	if err != nil {
 		return safemode.DefaultPort, couldnt("read", file, err)
 	}
+	defer func() { _ = f.Close() }() // it was only read
+	if info, err := f.Stat(); err != nil {
+		return safemode.DefaultPort, couldnt("look at", file, err)
+	} else if !info.Mode().IsRegular() {
+		return safemode.DefaultPort, &problem{named(file) + " isn't a file", fs.ErrInvalid}
+	}
+	const most = 16
+	b, err := io.ReadAll(io.LimitReader(f, most+1))
+	if err != nil {
+		return safemode.DefaultPort, couldnt("read", file, err)
+	}
 	port, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	if err != nil || port < 1 || port > 65535 {
+	if err != nil || len(b) > most || port < 1 || port > 65535 {
 		return safemode.DefaultPort, &problem{named(file) + " has no port number in it", fs.ErrInvalid}
 	}
 	return port, nil

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 )
 
 // box is a Linux computer whose commands, programs and clock are made up: nothing here reaches the real ones.
@@ -25,6 +27,8 @@ type box struct {
 	ran     []string                         // each command, whole
 	answer  func(cmd string) (string, error) // to a command that isn't in answers; nil is "" and no error
 	answers map[string]said
+	aside   map[string]string // what a command that worked says on its error output
+	passed  []string          // what was passed on for the installer's log
 	clock   time.Time
 	at      map[time.Duration]func() // what happens at a time after the start
 	start   time.Time
@@ -45,9 +49,11 @@ func newBox(t *testing.T) *box {
 	t.Helper()
 	root := tempDir(t)
 	start := time.Date(2026, 12, 27, 14, 5, 0, 0, time.UTC)
-	b := &box{missing: map[string]bool{}, answers: map[string]said{}, clock: start, start: start,
+	b := &box{missing: map[string]bool{}, aside: map[string]string{}, clock: start,
+		answers: map[string]said{askTriggers: {"TriggeredBy=\n", 0}}, start: start,
 		at: map[time.Duration]func(){}, running: map[int]hopsfind.Install{}, owned: map[string]string{}}
 	b.linuxSys = &linuxSys{
+		noted:  map[string]bool{},
 		layout: Layout{Root: root}, proc: filepath.Join(root, "proc"), units: []string{filepath.Join(root, "etc/systemd/system")},
 		tool: func(name string) (string, error) {
 			if b.missing[name] {
@@ -55,18 +61,21 @@ func newBox(t *testing.T) *box {
 			}
 			return "/usr/bin/" + name, nil
 		},
-		run: func(_ time.Duration, program string, args ...string) (string, error) {
+		run: func(_ time.Duration, program string, args ...string) (string, string, error) {
 			cmd := strings.Join(append([]string{program}, args...), " ")
 			b.ran = append(b.ran, cmd)
 			a, ok := b.answers[cmd]
 			if !ok {
 				if b.answer != nil {
-					return b.answer(cmd)
+					out, err := b.answer(cmd)
+					return out, b.aside[cmd], err
 				}
-				return "", nil
+				return "", b.aside[cmd], nil
 			}
-			return a.result(cmd)
+			out, err := a.result(cmd)
+			return out, b.aside[cmd], err
 		},
+		note: func(line string) { b.passed = append(b.passed, line) },
 		look: func() (hopsfind.Result, error) {
 			res := hopsfind.Result{Blocked: slices.Clone(b.blocked)}
 			for _, in := range b.running {
@@ -75,8 +84,8 @@ func newBox(t *testing.T) *box {
 			return res, nil
 		},
 		process: func(pid int) (process, error) { return boxProcess{b, pid}, nil },
-		chown: func(path string, uid, gid int) error {
-			b.owned[path] = fmt.Sprintf("%d:%d", uid, gid)
+		chown: func(in *os.Root, name string, uid, gid int) error {
+			b.owned[filepath.Join(in.Name(), name)] = fmt.Sprintf("%d:%d", uid, gid)
 			return nil
 		},
 		now: func() time.Time { return b.clock },
@@ -140,7 +149,7 @@ func (b *box) oldService(t *testing.T) hopsfind.Install {
 		Service: "hops.service", PID: 4242}
 	b.running[in.PID] = asSeen(in)
 	b.answer = func(cmd string) (string, error) {
-		if cmd == "/usr/bin/systemctl stop -- hops.service" {
+		if cmd == stopIt {
 			delete(b.running, 4242)
 		}
 		return "", nil
@@ -175,17 +184,17 @@ func (b *box) exe(t *testing.T, pid int, program string) {
 func stillRunning(t *testing.T, err error, pid int) *StillRunning {
 	t.Helper()
 	var s *StillRunning
-	if !errors.As(err, &s) || s.PID != pid {
+	if !errors.As(err, &s) || s.HOPS.PID != pid {
 		t.Fatalf("got %v, want a StillRunning of process %d", err, pid)
 	}
-	names(t, err, "process "+strconv.Itoa(pid), named(s.Program))
+	names(t, err, "process "+strconv.Itoa(pid), named(s.HOPS.Program))
 	return s
 }
 
 func TestStop_Service(t *testing.T) {
 	b := newBox(t)
 	must(t, b.Stop(b.oldService(t)))
-	b.commands(t, "/usr/bin/systemctl stop -- hops.service")
+	b.commands(t, askTriggers, stopIt)
 	if d := b.clock.Sub(b.start); d < 10*time.Second || d > 12*time.Second {
 		t.Errorf("it watched for %v", d)
 	}
@@ -197,7 +206,7 @@ func TestStop_Service(t *testing.T) {
 func TestStop_ServiceFails(t *testing.T) {
 	b := newBox(t)
 	old := b.oldService(t)
-	b.answers["/usr/bin/systemctl stop -- hops.service"] = said{"Failed to stop hops.service: Access denied\n", 4}
+	b.answers[stopIt] = said{"Failed to stop hops.service: Access denied\n", 4}
 	err := b.Stop(old)
 	names(t, err, `"hops.service"`, "Failed to stop hops.service: Access denied")
 	var tool *toolError
@@ -217,10 +226,11 @@ func TestStop_ComesBack(t *testing.T) {
 			b.running[4300] = in
 		}
 		s := stillRunning(t, b.Stop(old), 4300)
-		if !s.Again || s.StartedBy != "cron.service" {
+		if !s.Again || s.Other || s.HOPS.StartedBy != "cron.service" {
 			t.Errorf("%+v", s)
 		}
-		names(t, s, "started it again", `"cron.service"`)
+		names(t, s, "HOPS was stopped, but something started it again", `"cron.service"`)
+		saysNot(t, s, "backup", "asked to stop")
 	}
 }
 
@@ -228,12 +238,16 @@ func TestStop_ServiceDoesntEnd(t *testing.T) {
 	b := newBox(t)
 	old := b.oldService(t)
 	b.answer = nil // systemd says it's done, and it isn't
-	if s := stillRunning(t, b.Stop(old), 4242); s.Again {
+	s := stillRunning(t, b.Stop(old), 4242)
+	if s.Again || s.Other {
 		t.Errorf("%+v", s)
 	}
+	names(t, s, "HOPS was asked to stop, but it is still running", "finishing a backup")
+	saysNot(t, s, "started it again")
 }
 
-// Another HOPS is left alone, unless it uses the same data, by whatever name, or may do.
+// Another HOPS is left alone, unless it uses the same data, by whatever name, or may do: then nothing is stopped, as the
+// data couldn't be copied, and that one was never asked to stop.
 func TestStop_OtherHOPS(t *testing.T) {
 	b := newBox(t)
 	old := b.oldService(t)
@@ -241,18 +255,163 @@ func TestStop_OtherHOPS(t *testing.T) {
 	b.running[5001] = hopsfind.Install{Program: "/app/hops", Kind: hopsfind.InContainer, PID: 5001}
 	must(t, b.Stop(old))
 
-	b = newBox(t)
-	old = b.oldService(t)
-	also := filepath.Join(b.layout.Root, "also")
-	link(t, old.DataDir, also)
-	b.running[5000] = hopsfind.Install{Program: "/srv/hops", DataDir: also, Kind: hopsfind.ByHand, PID: 5000}
-	stillRunning(t, b.Stop(old), 5000)
+	for name, c := range map[string]struct {
+		other  hopsfind.Install
+		unsure bool
+		says   []string
+		not    []string
+	}{
+		"by hand": {hopsfind.Install{Kind: hopsfind.ByHand}, false, []string{"another HOPS is using the same data", "sudo kill 5000"}, []string{"systemctl"}},
+		"a service": {hopsfind.Install{Kind: hopsfind.ByHand, StartedBy: "hops 2.service"}, false,
+			[]string{`the service "hops 2.service"`, "sudo systemctl disable --now 'hops 2.service'", "sudo kill 5000"}, []string{"--user"}},
+		"started by an account's service": {hopsfind.Install{Kind: hopsfind.ByHand, StartedBy: "hops.service", StartedByUserService: true, User: "sam"}, false,
+			[]string{`"sam"`, "without sudo", ": systemctl --user disable --now hops.service", "sudo kill 5000"}, []string{"sudo systemctl"}},
+		"an account's service": {hopsfind.Install{Kind: hopsfind.UserService, Service: "hops.service"}, false,
+			[]string{"the account that it runs as", ": systemctl --user disable --now hops.service"}, []string{"sudo systemctl"}},
+		"unknown data": {hopsfind.Install{Kind: hopsfind.ByHand}, true, []string{"another HOPS may be using the same data", "couldn't be told", "sudo kill 5000"}, nil},
+	} {
+		for _, byHand := range []bool{false, true} {
+			b := newBox(t)
+			old := b.oldService(t)
+			if byHand {
+				old = b.byHand(t)
+			}
+			also := filepath.Join(b.layout.Root, "also")
+			link(t, old.DataDir, also)
+			c.other.Program, c.other.PID, c.other.DataDir = "/srv/hops", 5000, also
+			if c.unsure {
+				c.other.DataDir = ""
+			}
+			b.running[5000] = c.other
+			s := stillRunning(t, b.Stop(old), 5000)
+			if !s.Other || s.Again || s.Unsure != c.unsure {
+				t.Errorf("%s: %+v", name, s)
+			}
+			names(t, s, append(c.says, "HOPS wasn't stopped", "run this command again")...)
+			saysNot(t, s, append(c.not, "backup", "asked to stop", "started it again")...)
+			b.commands(t)
+			if len(b.signals) > 0 || len(b.running) != 2 {
+				t.Errorf("%s: signals %q, running %v", name, b.signals, b.running)
+			}
+		}
+	}
+}
 
-	b = newBox(t)
-	old = b.oldService(t)
-	b.running[5000] = hopsfind.Install{Program: "/srv/hops", Kind: hopsfind.ByHand, PID: 5000}
-	if s := stillRunning(t, b.Stop(old), 5000); !s.Unsure {
+// One that comes, or whose data folder can't be told any more, after the old one was stopped.
+func TestStop_UnsureAfter(t *testing.T) {
+	b := newBox(t)
+	old := b.oldService(t)
+	b.at[3*time.Second] = func() {
+		b.running[5000] = hopsfind.Install{Program: "/srv/hops", Kind: hopsfind.ByHand, PID: 5000}
+	}
+	s := stillRunning(t, b.Stop(old), 5000)
+	if !s.Again || !s.Unsure {
 		t.Errorf("%+v", s)
+	}
+	names(t, s, "couldn't be told", "may be using the same data", "HOPS was stopped")
+	saysNot(t, s, "started it again", "backup")
+}
+
+// The service's program is itself, also when its script started that.
+func TestStop_ItsOwnProgram(t *testing.T) {
+	b := newBox(t)
+	old := b.oldService(t)
+	old.PID = 4000 // the script
+	must(t, b.Stop(old))
+	b.commands(t, askTriggers, stopIt)
+}
+
+const (
+	askTriggers = "/usr/bin/systemctl show --property=TriggeredBy -- hops.service"
+	stopIt      = "/usr/bin/systemctl stop -- hops.service"
+)
+
+// triggered gives hops.service a timer and a socket that are as systemd says.
+func (b *box) triggered(active, enabled string, code int) {
+	b.answers[askTriggers] = said{"TriggeredBy=hops.timer hops.socket\n", 0}
+	b.answers["/usr/bin/systemctl show --property=ActiveState -- hops.timer"] = said{"ActiveState=" + active + "\n", 0}
+	b.answers["/usr/bin/systemctl is-enabled -- hops.timer"] = said{enabled + "\n", code}
+	b.answers["/usr/bin/systemctl show --property=ActiveState -- hops.socket"] = said{"ActiveState=inactive\n", 0}
+	b.answers["/usr/bin/systemctl is-enabled -- hops.socket"] = said{"disabled\n", 1}
+}
+
+// systemctl stop succeeds, and only says aside that a timer will start the service again.
+func TestStop_TimerStartsItAgain(t *testing.T) {
+	for _, c := range []struct {
+		active, enabled string
+		code            int
+		refused         bool
+	}{{"active", "disabled", 1, true}, {"inactive", "enabled", 0, true}, {"active", "enabled", 0, true}, {"inactive", "disabled", 1, false}} {
+		b := newBox(t)
+		old := b.oldService(t)
+		b.triggered(c.active, c.enabled, c.code)
+		err := b.Stop(old)
+		if !c.refused {
+			must(t, err)
+			continue
+		}
+		var again *StartedAgainBy
+		if !errors.As(err, &again) || !slices.Equal(again.Units, []string{"hops.timer"}) || again.Service != "hops.service" {
+			t.Fatalf("%+v: got %v", c, err)
+		}
+		names(t, err, "HOPS wasn't stopped", `"hops.timer"`, "sudo systemctl disable --now hops.timer")
+		saysNot(t, err, "hops.socket")
+		if slices.Contains(b.ran, stopIt) || len(b.running) != 1 {
+			t.Errorf("%+v: it ran %q", c, b.ran)
+		}
+	}
+	names(t, &StartedAgainBy{Service: "hops.service", Units: []string{"hops.timer", "hops.socket"}},
+		`"hops.timer" and "hops.socket"`, "sudo systemctl disable --now hops.timer hops.socket")
+}
+
+// Not knowing what starts it again is never "nothing does".
+func TestStop_CantAskWhatStartsIt(t *testing.T) {
+	for cmd, a := range map[string]said{
+		askTriggers: {"Failed to connect to bus", 1},
+		"/usr/bin/systemctl show --property=ActiveState -- hops.timer": {"Failed to connect to bus", 1},
+		"/usr/bin/systemctl is-enabled -- hops.timer":                  {"", 1},
+	} {
+		b := newBox(t)
+		old := b.oldService(t)
+		b.triggered("inactive", "disabled", 1)
+		b.answers[cmd] = a
+		if err := b.Stop(old); err == nil || slices.Contains(b.ran, stopIt) {
+			t.Errorf("%s: %v, after %q", cmd, err, b.ran)
+		}
+	}
+	b := newBox(t)
+	old := b.oldService(t)
+	b.answers[askTriggers] = said{"", 0}
+	if err := b.Stop(old); err == nil {
+		t.Error("systemd gave no answer, and no error")
+	}
+}
+
+// What a tool that worked says aside is a warning: it goes to the installer's log, once.
+func TestToolsAside(t *testing.T) {
+	b := newBox(t)
+	old := b.oldService(t)
+	b.aside[stopIt] = "Stopping 'hops.service', but its triggering units are still active: hops.\x1b[2Jtimer"
+	must(t, b.Stop(old))
+	b.running[4242] = asSeen(old)
+	must(t, b.Stop(old))
+	if len(b.passed) != 1 || !strings.Contains(b.passed[0], "still active: hops.") || !strings.Contains(b.passed[0], "systemctl stop") ||
+		strings.Contains(b.passed[0], "\x1b") {
+		t.Errorf("noted: %q", b.passed)
+	}
+}
+
+func TestSameData(t *testing.T) {
+	dir := tempDir(t)
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	must(t, os.WriteFile(a, nil, 0o600))
+	if sameData(a, b) || !sameData(b, b+"/") {
+		t.Error("of 2 names of which 1 or none is there")
+	}
+	// The same thing at 2 paths without a link between them, as a folder is that is mounted in 2 places.
+	must(t, os.Link(a, b))
+	if !sameData(a, b) {
+		t.Error("the same thing by another path isn't the same")
 	}
 }
 
@@ -276,6 +435,7 @@ func TestStop_CantLook(t *testing.T) {
 	if err := b.Stop(old); !errors.Is(err, why) {
 		t.Errorf("got %v", err)
 	}
+	saysNot(t, b.Stop(old), "still running")
 	b.commands(t) // nothing was stopped, as it couldn't be seen to have worked
 }
 
@@ -506,7 +666,7 @@ func TestSetBoot(t *testing.T) {
 	b = newBox(t)
 	b.answers[isEnabled] = said{"disabled\n", 1}
 	must(t, b.SetBoot("hops.service", false))
-	b.commands(t, disable, isEnabled)
+	b.commands(t, disable, isEnabled, askTriggers)
 
 	// One with no [Install] part: systemctl enable changes nothing, and calls it a success.
 	b.answers[isEnabled] = said{"static\n", 0}
@@ -534,22 +694,62 @@ func TestSetBoot_StartedByALink(t *testing.T) {
 	must(t, b.SetBoot("hops", true))
 }
 
-// disable also removes the service file itself when that is a link to a file kept elsewhere: the service would be gone.
+// disable also removes the service file itself when that is a link to a file kept elsewhere. A power cut then would leave
+// the old HOPS without its service, so disable isn't used: only the links that start it are removed.
 func TestSetBoot_ServiceFileIsALink(t *testing.T) {
 	b := newBox(t)
 	file := b.layout.Unit()
 	link(t, "/home/sam/HOPS/hops.service", file)
 	b.answers[isEnabled] = said{"linked\n", 1}
-	b.answer = func(cmd string) (string, error) {
-		if cmd == disable {
-			return "", os.Remove(file)
-		}
-		return "", nil
+	var starts []string
+	for _, d := range []string{"multi-user.target.wants", "network.target.requires"} {
+		must(t, os.Mkdir(filepath.Join(b.units[0], d), 0o755))
+		starts = append(starts, filepath.Join(b.units[0], d, "hops.service"))
+		link(t, "/home/sam/HOPS/hops.service", starts[len(starts)-1])
+		link(t, "/home/sam/other.service", filepath.Join(b.units[0], d, "other.service"))
 	}
 	must(t, b.SetBoot("hops", false))
-	b.commands(t, disable, reload, isEnabled)
+	b.commands(t, reload, isEnabled, askTriggers)
 	if to, err := os.Readlink(file); to != "/home/sam/HOPS/hops.service" {
 		t.Errorf("the service file is now %q, %v", to, err)
+	}
+	for _, l := range starts {
+		if there, err := exists(l); there || err != nil {
+			t.Errorf("%s is still there (%v)", l, err)
+		}
+		if there, err := exists(filepath.Join(filepath.Dir(l), "other.service")); !there || err != nil {
+			t.Errorf("the link of another service is gone (%v)", err)
+		}
+	}
+
+	link(t, "/home/sam/HOPS/hops.service", starts[0])
+	was := do
+	do.Remove = func(string) error { return errStep }
+	err := b.SetBoot("hops", false)
+	do = was
+	names(t, err, named(starts[0]))
+	if !errors.Is(err, errStep) {
+		t.Errorf("%v doesn't keep its cause", err)
+	}
+}
+
+// A timer starts it after the computer has started, whatever the service says of itself.
+func TestSetBoot_Timer(t *testing.T) {
+	b := newBox(t)
+	b.answers[isEnabled] = said{"disabled\n", 1}
+	b.triggered("inactive", "enabled", 0)
+	names(t, b.SetBoot("hops", false), `"hops.service"`, `"hops.timer"`, "sudo systemctl disable --now hops.timer")
+	b.triggered("inactive", "disabled", 1)
+	must(t, b.SetBoot("hops", false))
+	b.answers[askTriggers] = said{"Failed to connect to bus", 1}
+	if err := b.SetBoot("hops", false); err == nil {
+		t.Error("it couldn't be checked, and no error")
+	}
+
+	// It doesn't make up for a service that couldn't be turned on.
+	b.triggered("active", "enabled", 0)
+	if err := b.SetBoot("hops", true); err == nil {
+		t.Error("the service isn't on, and no error")
 	}
 }
 
@@ -576,20 +776,75 @@ func TestMoveUnit(t *testing.T) {
 	b.commands(t)
 }
 
+// Neither the move nor the way back can be finished: the admin is told where the service file is.
+func TestMoveUnit_SaysWhereItIs(t *testing.T) {
+	start := func() (b *box, from, to string) {
+		b = newBox(t)
+		from, to = b.layout.Unit(), filepath.Join(b.layout.ProgramDir(), "hops.service")
+		oldUnit(t, from)
+		b.answers[reload] = said{"Reload daemon failed", 1}
+		return b, from, to
+	}
+	b, from, to := start()
+	names(t, b.MoveUnit(from, to), "Reload daemon failed", "whole in "+named(from)) // it was moved back, but systemd can't be told
+
+	// And moving back fails, at each of its steps.
+	was := do
+	t.Cleanup(func() { do = was })
+	for fail := 1; ; fail++ {
+		b, from, to = start()
+		want := unitAt(t, from)
+		failed := false
+		b.answers = nil
+		b.answer = func(cmd string) (string, error) {
+			if cmd != reload {
+				return "", nil
+			}
+			everyStep(func(n int) error {
+				if n >= fail {
+					failed = true
+					return errStep
+				}
+				return nil
+			})
+			return said{"Reload daemon failed", 1}.result(cmd)
+		}
+		err := b.MoveUnit(from, to)
+		do = was
+		whole := false
+		for _, place := range []string{from, to} {
+			if strings.Contains(err.Error(), "whole in "+named(place)) {
+				whole = true
+				sameTree(t, "the service that is said to be whole after "+err.Error(), unitAt(t, place), want, false)
+			}
+		}
+		if !whole {
+			t.Errorf("step %d: it doesn't say where the service file is: %v", fail, err)
+		}
+		if !failed {
+			if fail < 10 {
+				t.Errorf("only %d steps could fail", fail-1)
+			}
+			return
+		}
+	}
+}
+
 func TestWriteUnit(t *testing.T) {
+	const ours = "# Written by HOPS (a test).\n[Unit]\n"
 	b := newBox(t)
 	b.missing["restorecon"] = true // most computers don't have it
-	must(t, b.WriteUnit("[Unit]\n"))
+	must(t, b.WriteUnit(ours))
 	b.commands(t, reload)
-	if text, err := os.ReadFile(b.layout.Unit()); string(text) != "[Unit]\n" {
+	if text, err := os.ReadFile(b.layout.Unit()); string(text) != ours {
 		t.Errorf("the file has %q, %v", text, err)
 	}
 	b.missing["restorecon"] = false
 	b.answers["/usr/bin/restorecon -R "+b.layout.Unit()] = said{"restorecon: Read-only file system", 255}
-	names(t, b.WriteUnit("[Unit]\n"), named(b.layout.Unit()), "Read-only file system")
+	names(t, b.WriteUnit(ours), named(b.layout.Unit()), "Read-only file system")
 	b.ran = nil
 	b.answers = map[string]said{reload: {"no", 1}}
-	if err := b.WriteUnit("[Unit]\n"); err == nil {
+	if err := b.WriteUnit(ours); err == nil {
 		t.Error("systemd didn't read it, and no error")
 	}
 }
@@ -639,23 +894,34 @@ func TestUnitHere(t *testing.T) {
 
 func TestLog(t *testing.T) {
 	b := newBox(t)
-	ask := fmt.Sprintf("/usr/bin/journalctl --no-pager --lines=200 --since=@%d --unit=hops.service", b.start.Unix())
+	const status = "/usr/bin/systemctl status --no-pager --full --lines=0 -- hops.service"
+	ask := fmt.Sprintf("/usr/bin/journalctl --quiet --no-pager --lines=200 --since=@%d --unit=hops.service", b.start.Unix())
+	check := func(want string) {
+		t.Helper()
+		if got := b.Log("hops", b.start); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	b.answers[status] = said{"hops.service - HOPS\n  Active: failed (Result: exit-code)\n", 3} // as for each that doesn't run
 	b.answers[ask] = said{"line 1\nline 2\n", 0}
-	if got := b.Log("hops", b.start); got != "line 1\nline 2" {
-		t.Errorf("got %q", got)
-	}
-	b.commands(t, ask)
+	check("hops.service - HOPS\n  Active: failed (Result: exit-code)\n\nline 1\nline 2")
+	b.commands(t, status, ask)
 	b.answers[ask] = said{"", 0}
-	if got := b.Log("hops", b.start); !strings.Contains(got, `"hops.service" wrote nothing`) {
-		t.Errorf("got %q", got)
-	}
+	check("hops.service - HOPS\n  Active: failed (Result: exit-code)\n\n(the service \"hops.service\" wrote nothing in the log)")
 	b.answers[ask] = said{"No journal files were opened due to insufficient permissions.", 1}
-	if got := b.Log("hops", b.start); !strings.Contains(got, "couldn't read") || !strings.Contains(got, "insufficient permissions") {
+	got := b.Log("hops", b.start)
+	if !strings.Contains(got, "couldn't read") || !strings.Contains(got, "insufficient permissions") || !strings.Contains(got, "Active: failed") {
 		t.Errorf("got %q", got)
 	}
+	b.answers[status] = said{strings.Repeat("a line\n", 40), 0} // the programs of a busy service
 	b.answers[ask] = said{strings.Repeat("é", 100_000) + "the end", 0}
-	if got := b.Log("hops", b.start); len(got) > 66_000 || !strings.HasSuffix(got, "the end") || !strings.HasPrefix(got, "(") {
-		t.Errorf("%d bytes, from %.60q", len(got), got)
+	if got := b.Log("hops", b.start); len(got) > 66_000 || !strings.HasSuffix(got, "the end") || strings.Count(got, "a line\n") != 12 || !strings.Contains(got, "(only the end)") {
+		t.Errorf("%d bytes, from %.200q", len(got), got)
+	}
+	b.answers[status] = said{"", 1}
+	b.answers[ask] = said{"line 1\n", 0}
+	if got := b.Log("hops", b.start); !strings.Contains(got, "(couldn't ask systemd") || !strings.HasSuffix(got, "line 1") {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -686,46 +952,100 @@ func TestAccount_Made(t *testing.T) {
 	b := newBox(t)
 	useradd := "/usr/bin/useradd --system --user-group --home-dir " + b.layout.Data() + " --no-create-home --shell /usr/bin/nologin hops"
 	b.made(useradd)
-	if created, warning, err := b.Account(); !created || warning != "" || err != nil {
-		t.Errorf("got %v, %q, %v", created, warning, err)
+	b.answers[askGroup] = said{"", 2}
+	if made, warning, err := b.Account(); made != (Made{true, true}) || warning != "" || err != nil {
+		t.Errorf("got %v, %q, %v", made, warning, err)
 	}
-	b.commands(t, askAccount, useradd, askAccount)
+	b.commands(t, askAccount, askGroup, useradd, askAccount)
 
 	b = newBox(t)
 	b.missing["useradd"], b.missing["nologin"] = true, true
 	adduser := "/usr/bin/adduser -S -D -H -h " + b.layout.Data() + " -s /bin/false -G hops hops"
 	b.made(adduser)
 	b.answers[askGroup] = said{"", 2}
-	if created, _, err := b.Account(); !created || err != nil {
-		t.Errorf("got %v, %v", created, err)
+	if made, _, err := b.Account(); made != (Made{true, true}) || err != nil {
+		t.Errorf("got %v, %v", made, err)
 	}
 	b.commands(t, askAccount, askGroup, "/usr/bin/addgroup -S hops", adduser, askAccount)
 }
 
 func TestAccount_CantBeMade(t *testing.T) {
 	b := newBox(t)
-	b.answers[askAccount] = said{"", 2}
+	b.answers[askAccount], b.answers[askGroup] = said{"", 2}, said{"", 2}
 	b.missing["useradd"], b.missing["adduser"] = true, true
-	created, _, err := b.Account()
+	made, _, err := b.Account()
 	names(t, err, `"hops"`, `"useradd"`, `"adduser"`)
-	if created {
-		t.Error("it says it made one")
+	if made != (Made{}) {
+		t.Errorf("it says it made %+v", made)
 	}
 
 	b.missing["useradd"] = false
 	b.answer = func(cmd string) (string, error) {
-		return said{"useradd: group hops exists - if you want to add this user to that group, use -g.", 9}.result(cmd)
+		return said{"useradd: cannot lock /etc/passwd; try again later.", 1}.result(cmd)
 	}
-	created, _, err = b.Account()
-	names(t, err, `"hops"`, "group hops exists")
-	if created {
-		t.Error("it says it made one")
+	made, _, err = b.Account()
+	names(t, err, `"hops"`, "cannot lock /etc/passwd")
+	if made != (Made{}) {
+		t.Errorf("it says it made %+v", made)
 	}
 
 	// Made, and then it isn't there: the undo has to know that it was made.
 	b.answer = nil
-	if created, _, err = b.Account(); !created || err == nil {
-		t.Errorf("got %v, %v", created, err)
+	if made, _, err = b.Account(); made != (Made{true, true}) || err == nil {
+		t.Errorf("got %v, %v", made, err)
+	}
+}
+
+// A tool can fail when it has made the account, or only its group: what is there now goes in the record.
+func TestAccount_HalfMade(t *testing.T) {
+	for _, c := range []struct {
+		account, group said
+		want           Made
+		says           string
+	}{
+		{said{systemOne + "\n", 0}, said{"hops:x:990:\n", 0}, Made{true, true}, "no space"},
+		{said{"", 2}, said{"hops:x:990:\n", 0}, Made{false, true}, "no space"},
+		{said{"", 2}, said{"", 2}, Made{}, "no space"},
+		{said{"can't connect", 1}, said{"can't connect", 1}, Made{true, true}, "can't connect"}, // it may be there
+	} {
+		for _, small := range []bool{false, true} {
+			b := newBox(t)
+			b.missing["useradd"] = small
+			b.answers[askAccount], b.answers[askGroup] = said{"", 2}, said{"", 2}
+			b.answer = func(cmd string) (string, error) {
+				if strings.HasPrefix(cmd, "/usr/bin/addgroup") {
+					return "", nil
+				}
+				b.answers[askAccount], b.answers[askGroup] = c.account, c.group
+				return said{"no space left on device", 1}.result(cmd)
+			}
+			made, _, err := b.Account()
+			names(t, err, `"hops"`, "no space left on device", c.says)
+			if made != c.want {
+				t.Errorf("%+v, small %v: it says it made %+v", c, small, made)
+			}
+		}
+	}
+}
+
+// A group of that name was there without the account. Its members could read HOPS's data, and removing the account would
+// take the group away too, so nothing is made.
+func TestAccount_GroupOnly(t *testing.T) {
+	for _, small := range []bool{false, true} {
+		b := newBox(t)
+		b.missing["useradd"] = small
+		b.answers[askAccount], b.answers[askGroup] = said{"", 2}, said{"hops:x:990:sam\n", 0}
+		made, _, err := b.Account()
+		names(t, err, `the group "hops"`, "sudo groupdel hops")
+		if made != (Made{}) {
+			t.Errorf("it says it made %+v", made)
+		}
+		b.commands(t, askAccount, askGroup)
+	}
+	b := newBox(t)
+	b.answers[askAccount], b.answers[askGroup] = said{"", 2}, said{"can't connect", 1}
+	if made, _, err := b.Account(); err == nil || made != (Made{}) {
+		t.Errorf("it couldn't look for the group: %v, %v", made, err)
 	}
 }
 
@@ -759,9 +1079,9 @@ func TestAccount_LoginUser(t *testing.T) {
 		if c.loginDefs != "" {
 			must(t, os.WriteFile(filepath.Join(b.layout.Root, "etc/login.defs"), []byte(c.loginDefs), 0o600))
 		}
-		created, warning, err := b.Account()
-		if created || err != nil || (warning != "") != c.warns {
-			t.Errorf("%s: %v, %q, %v", c.line, created, warning, err)
+		made, warning, err := b.Account()
+		if made != (Made{}) || err != nil || (warning != "") != c.warns {
+			t.Errorf("%s: %v, %q, %v", c.line, made, warning, err)
 		}
 		if c.warns && (!strings.Contains(warning, `"hops"`) || !strings.Contains(warning, "HOPS will run as that account")) {
 			t.Errorf("%s: %q", c.line, warning)
@@ -771,31 +1091,39 @@ func TestAccount_LoginUser(t *testing.T) {
 }
 
 func TestRemoveAccount(t *testing.T) {
+	both := Made{true, true}
 	b := newBox(t)
 	b.passwd(systemOne)
 	b.answers[askGroup] = said{"", 2}
-	must(t, b.RemoveAccount())
+	must(t, b.RemoveAccount(both))
 	b.commands(t, askAccount, "/usr/bin/userdel hops", askGroup)
 
 	b.answers[askGroup] = said{"hops:x:990:\n", 0} // some systems keep the group
-	must(t, b.RemoveAccount())
+	must(t, b.RemoveAccount(both))
 	b.commands(t, askAccount, "/usr/bin/userdel hops", askGroup, "/usr/bin/groupdel hops")
 
 	b.missing["userdel"], b.missing["groupdel"] = true, true
-	must(t, b.RemoveAccount())
+	must(t, b.RemoveAccount(both))
 	b.commands(t, askAccount, "/usr/bin/deluser hops", askGroup, "/usr/bin/delgroup hops")
 
 	b.answers["/usr/bin/deluser hops"] = said{"deluser: hops is in use", 8}
-	names(t, b.RemoveAccount(), `"hops"`, "hops is in use")
+	names(t, b.RemoveAccount(both), `"hops"`, "hops is in use")
 	b.ran = nil
 
-	b.answers[askAccount] = said{"", 2}
-	must(t, b.RemoveAccount())
-	b.commands(t, askAccount)
+	b.answers[askAccount] = said{"", 2} // only the group was made
+	must(t, b.RemoveAccount(both))
+	b.commands(t, askAccount, askGroup, "/usr/bin/delgroup hops")
 
 	b.passwd("hops:x:1000:1000::/home/hops:/bin/bash")
-	names(t, b.RemoveAccount(), `"hops"`)
+	names(t, b.RemoveAccount(both), `"hops"`)
 	b.commands(t, askAccount)
+
+	// Only what this run made: the rest was the computer's.
+	b.passwd(systemOne)
+	must(t, b.RemoveAccount(Made{}))
+	b.commands(t)
+	must(t, b.RemoveAccount(Made{Group: true}))
+	b.commands(t, askGroup, "/usr/bin/delgroup hops")
 }
 
 func TestOwn(t *testing.T) {
@@ -809,13 +1137,14 @@ func TestOwn(t *testing.T) {
 	link(t, "icons", filepath.Join(data, "pictures"))
 	link(t, elsewhere, filepath.Join(data, "out"))
 	put(t, data, "lost+found/x", "", 0o600, longAgo)
-	link(t, data, b.layout.Data()) // the data folder is a link to another disk
+	put(t, data, "icons/lost+found/y", "", 0o600, longAgo) // not the disk's
+	link(t, data, b.layout.Data())                         // the data folder is a link to another disk
 	must(t, b.Own(b.layout.Data()))
 	b.commands(t, askAccount, "/usr/bin/restorecon -R "+data)
 
 	want := []string{data}
 	for _, n := range []string{"a.txt", "backups", "hops.db", "hops.db-wal", "icons", "icons/ spaced 'name' é.svg", "icons/deep",
-		"icons/deep/er", "icons/deep/er/one.png", "icons/nothing.svg", "out", "pictures"} {
+		"icons/deep/er", "icons/deep/er/one.png", "icons/lost+found", "icons/lost+found/y", "icons/nothing.svg", "out", "pictures"} {
 		want = append(want, filepath.Join(data, n))
 	}
 	var got []string
@@ -849,11 +1178,149 @@ func TestOwn_Fails(t *testing.T) {
 	}
 	b.passwd(systemOne)
 	names(t, b.Own(b.layout.Data()+"-not"), named(b.layout.Data()+"-not"))
-	b.chown = func(path string, _, _ int) error { return &fs.PathError{Op: "lchown", Path: path, Err: syscall.EPERM} }
+	b.chown = func(_ *os.Root, name string, _, _ int) error {
+		return &fs.PathError{Op: "lchownat", Path: name, Err: syscall.EPERM}
+	}
 	err := b.Own(b.layout.Data())
 	names(t, err, named(b.layout.Data()))
 	if !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("%v doesn't keep its cause", err)
+	}
+}
+
+// modes is the permissions of everything in a folder, and of the folder.
+func modes(t *testing.T, dir string) map[string]fs.FileMode {
+	t.Helper()
+	all := map[string]fs.FileMode{}
+	must(t, filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
+		must(t, err)
+		info, err := os.Lstat(p)
+		must(t, err)
+		all[p] = info.Mode()
+		return nil
+	}))
+	return all
+}
+
+// A program that still has the folder open swaps a folder in it for a link to one elsewhere, while root changes owners.
+// Nothing outside may be changed.
+func TestOwnAndPrivate_CantBeLedOut(t *testing.T) {
+	for name, give := range map[string]func(*box, string) error{"Own": (*box).Own, "Private": (*box).Private} {
+		b := newBox(t)
+		b.passwd(systemOne)
+		outside := filepath.Join(b.layout.Root, "outside")
+		put(t, outside, "secret/key", "key", 0o400, longAgo)
+		must(t, os.Chmod(outside, 0o500))
+		before := modes(t, outside)
+		data := b.layout.Data()
+		dataFolder(t, data, "a")
+		chown, swapped := b.chown, false
+		b.chown = func(in *os.Root, name string, uid, gid int) error {
+			if err := chown(in, name, uid, gid); err != nil {
+				return err
+			}
+			if real := filepath.Join(data, "icons"); filepath.Join(in.Name(), name) == real && !swapped {
+				swapped = true
+				must(t, os.Rename(real, filepath.Join(data, "icons-was")))
+				link(t, outside, real)
+			}
+			return nil
+		}
+		err := give(b, data)
+		if !swapped || err == nil {
+			t.Errorf("%s: swapped %v, and the error is %v", name, swapped, err)
+		}
+		if after := modes(t, outside); !maps.Equal(after, before) {
+			t.Errorf("%s: outside it was %v and is %v", name, before, after)
+		}
+		for p := range b.owned {
+			if rel, err := filepath.Rel(data, p); err != nil || strings.HasPrefix(rel, "icons/") || strings.HasPrefix(rel, "..") {
+				t.Errorf("%s: %s was given away", name, p)
+			}
+		}
+		must(t, os.Chmod(outside, 0o700))
+	}
+}
+
+// Nobody else can get into the folder until all of it is done; after an error it stays closed.
+func TestOwnAndPrivate_ClosedMeanwhile(t *testing.T) {
+	for name, give := range map[string]func(*box, string) error{"Own": (*box).Own, "Private": (*box).Private} {
+		for _, fails := range []bool{false, true} {
+			b := newBox(t)
+			b.passwd(systemOne)
+			data := b.layout.Data()
+			dataFolder(t, data, "a")
+			must(t, os.Chmod(data, 0o755))
+			mode := func() fs.FileMode {
+				info, err := os.Stat(data)
+				must(t, err)
+				return info.Mode().Perm()
+			}
+			chown := b.chown
+			var order []string
+			b.chown = func(in *os.Root, name string, uid, gid int) error {
+				path := filepath.Join(in.Name(), name)
+				order = append(order, path+" "+fmt.Sprint(uid))
+				if path != data && (mode() != 0o700 || b.owned[data] != "0:0") {
+					t.Errorf("%s of %s: the folder is %v, of %s", name, path, mode(), b.owned[data])
+				}
+				if fails && strings.HasSuffix(path, "hops.db") {
+					return errStep
+				}
+				return chown(in, name, uid, gid)
+			}
+			b.answer = func(cmd string) (string, error) {
+				if strings.Contains(cmd, "restorecon") && mode() != 0o700 {
+					t.Errorf("restorecon while the folder is %v", mode())
+				}
+				return "", nil
+			}
+			err := give(b, data)
+			if fails != (err != nil) {
+				t.Errorf("%s: %v", name, err)
+			}
+			if order[0] != data+" 0" {
+				t.Errorf("%s: it began with %s", name, order[0])
+			}
+			want, owner := fs.FileMode(0o700), "0:0"
+			if name == "Own" && !fails {
+				want, owner = 0o750, "990:990"
+			}
+			if mode() != want || b.owned[data] != owner {
+				t.Errorf("%s, fails %v: the folder is %v, of %s", name, fails, mode(), b.owned[data])
+			}
+		}
+	}
+}
+
+// A file named lost+found isn't the disk's own folder, and what comes after it isn't passed over.
+func TestOwn_FileNamedLostFound(t *testing.T) {
+	b := newBox(t)
+	b.passwd(systemOne)
+	data := b.layout.Data()
+	for _, n := range []string{"a", lostFound, "zz"} {
+		put(t, data, n, "", 0o600, longAgo)
+	}
+	must(t, b.Own(data))
+	for _, n := range []string{"a", lostFound, "zz"} {
+		if b.owned[filepath.Join(data, n)] != "990:990" {
+			t.Errorf("%s belongs to %q", n, b.owned[filepath.Join(data, n)])
+		}
+	}
+}
+
+func TestLabel(t *testing.T) {
+	b := newBox(t)
+	program := b.layout.Program()
+	put(t, filepath.Dir(program), "hops", "", 0o755, longAgo)
+	must(t, b.Label(program))
+	b.commands(t, "/usr/bin/restorecon -R "+program)
+	b.answers["/usr/bin/restorecon -R "+program] = said{"restorecon: Read-only file system", 255}
+	names(t, b.Label(program), named(program), "Read-only file system")
+	b.missing["restorecon"] = true // no SELinux: nothing to do
+	must(t, b.Label(program))
+	if err := b.Label(program + "-not"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("one that isn't there: %v", err)
 	}
 }
 
@@ -908,6 +1375,56 @@ func TestPortHolder(t *testing.T) {
 	}
 }
 
+// A port is a service's when its main program, or another in its control group, has it open.
+func TestListens(t *testing.T) {
+	const (
+		head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+		on   = "   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 5551 1 0 100 0 0 10 0\n"
+		ask  = "/usr/bin/systemctl show --property=MainPID --property=ControlGroup -- hops.service"
+	)
+	for name, c := range map[string]struct {
+		pid, cgroup, systemd string
+		want                 bool
+	}{
+		"main program":          {"812", "0::/x", "MainPID=812\nControlGroup=\n", true},
+		"control group":         {"812", "0::/system.slice/hops.service", "MainPID=700\nControlGroup=/system.slice/hops.service\n", true},
+		"beneath it":            {"812", "0::/system.slice/hops.service/child", "MainPID=700\nControlGroup=/system.slice/hops.service\n", true},
+		"older Linux":           {"812", "4:cpu:/\n1:name=systemd:/system.slice/hops.service\n0::/", "MainPID=700\nControlGroup=/system.slice/hops.service\n", true},
+		"another service":       {"812", "0::/system.slice/hops.service2", "MainPID=700\nControlGroup=/system.slice/hops.service\n", false},
+		"another control":       {"812", "4:cpu:/system.slice/hops.service", "MainPID=700\nControlGroup=/system.slice/hops.service\n", false},
+		"service stopped":       {"812", "0::/", "MainPID=0\nControlGroup=\n", false},
+		"program can't be told": {"", "", "MainPID=700\nControlGroup=/system.slice/hops.service\n", false},
+	} {
+		b := newBox(t)
+		put(t, b.proc, "net/tcp", head+on, 0o600, longAgo)
+		put(t, b.proc, "700/cgroup", "0::/system.slice/hops.service\n", 0o600, longAgo) // ours, but it doesn't have the port
+		if c.pid != "" {
+			put(t, b.proc, c.pid+"/cgroup", c.cgroup+"\n", 0o600, longAgo)
+			put(t, b.proc, c.pid+"/fd/0", "", 0o600, longAgo)
+			link(t, "socket:[5551]", filepath.Join(b.proc, c.pid, "fd/7"))
+		}
+		b.answers[ask] = said{c.systemd, 0}
+		if got, err := b.Listens("hops", 8080); got != c.want || err != nil {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
+		if got, err := b.Listens("hops", 80); got || err != nil {
+			t.Errorf("%s: a free port: %v, %v", name, got, err)
+		}
+		for _, bad := range []said{{"Failed to connect to bus", 1}, {"", 0}, {"MainPID=x\n", 0}} {
+			b.answers[ask] = bad
+			if _, err := b.Listens("hops", 8080); err == nil {
+				t.Errorf("systemd says %+v, and no error", bad)
+			} else {
+				names(t, err, "8080")
+			}
+		}
+	}
+	b := newBox(t)
+	if _, err := b.Listens("hops", 8080); err == nil {
+		t.Error("the ports can't be read, and no error")
+	}
+}
+
 func TestPortHolder_Real(t *testing.T) {
 	b := newBox(t)
 	b.proc = "/proc"
@@ -949,27 +1466,27 @@ func TestRunTool(t *testing.T) {
 	must(t, err)
 	t.Setenv("LANG", "de_DE.UTF-8")
 	t.Setenv("SYSTEMD_OFFLINE", "1")
-	out, err := runTool(time.Minute, sh, "-c", `echo "$LC_ALL $LANG $SYSTEMD_OFFLINE"; echo aside >&2`)
-	if out != "C.UTF-8  \n" || err != nil {
-		t.Errorf("got %q, %v", out, err)
+	out, aside, err := runTool(time.Minute, sh, "-c", `echo "$LC_ALL $LANG $SYSTEMD_OFFLINE"; echo a >&2; echo  side >&2`)
+	if out != "C.UTF-8  \n" || aside != "a side" || err != nil {
+		t.Errorf("got %q, %q, %v", out, aside, err)
 	}
-	out, err = runTool(time.Minute, sh, "-c", "echo half; echo 'it went  wrong' >&2; echo 'twice' >&2; exit 3")
+	out, _, err = runTool(time.Minute, sh, "-c", "echo half; echo 'it went  wrong' >&2; echo 'twice' >&2; exit 3")
 	var tool *toolError
 	var exit *exec.ExitError
 	if !errors.As(err, &tool) || !errors.As(err, &exit) || tool.code != 3 || tool.said != "it went wrong twice" || out != "half\n" {
 		t.Errorf("got %q, %+v", out, err)
 	}
 	names(t, failed("do it", err), "couldn't do it", `"it went wrong twice"`)
-	_, err = runTool(time.Minute, sh, "-c", "exit 4")
+	_, _, err = runTool(time.Minute, sh, "-c", "exit 4")
 	names(t, failed("do it", err), "exit status 4")
-	_, err = runTool(20*time.Millisecond, sh, "-c", "exec sleep 60")
+	_, _, err = runTool(20*time.Millisecond, sh, "-c", "exec sleep 60")
 	names(t, failed("do it", err), "took longer than")
-	_, err = runTool(time.Minute, sh+"-not")
+	_, _, err = runTool(time.Minute, sh+"-not")
 	names(t, failed("do it", err), "it isn't there")
 }
 
 func TestOS(t *testing.T) {
-	s, err := OS(Layout{Root: tempDir(t)})
+	s, err := OS(Layout{Root: tempDir(t)}, func(string) {})
 	if err != nil {
 		if !errors.Is(err, ErrNoSystemd) {
 			t.Error(err)
@@ -992,5 +1509,45 @@ func TestMoveUnitFiles_NotAFile(t *testing.T) {
 	names(t, moveUnitFiles(from, to), named(pipe))
 	if len(inTheFolders(t, from)) != 2 || len(inTheFolders(t, to)) > 0 {
 		t.Errorf("it is at %v and %v", inTheFolders(t, from), inTheFolders(t, to))
+	}
+}
+
+// A pipe in the place of HOPS's own file would be waited for, for ever.
+func TestLastPort_NotAPort(t *testing.T) {
+	for name, place := range map[string]func(string) error{
+		"pipe": func(p string) error { return syscall.Mkfifo(p, 0o600) },
+		"pipe that is open": func(p string) error {
+			if err := syscall.Mkfifo(p, 0o600); err != nil {
+				return err
+			}
+			w, err := os.OpenFile(p, os.O_RDWR, 0)
+			t.Cleanup(func() { _ = w.Close() })
+			return err
+		},
+		"folder": func(p string) error { return os.Mkdir(p, 0o700) },
+		"long":   func(p string) error { return os.WriteFile(p, []byte("80"+strings.Repeat(" ", 1<<20)), 0o600) },
+	} {
+		data := tempDir(t)
+		file := filepath.Join(data, safemode.LastPortFile)
+		must(t, place(file))
+		done := make(chan error, 1)
+		go func() {
+			port, err := lastPort(data)
+			if port != safemode.DefaultPort {
+				err = errors.Join(err, fmt.Errorf("the port is %d", port))
+			}
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Errorf("%s: no error", name)
+				continue
+			}
+			names(t, err, named(file))
+			saysNot(t, err, "the port is")
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s: it is still waiting", name)
+		}
 	}
 }

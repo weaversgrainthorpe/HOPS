@@ -3,8 +3,10 @@ package selfinstall
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,7 +34,8 @@ type fakeSys struct {
 	services map[string]*fakeService
 	byHand   map[int]hopsfind.Install // running, started by hand
 	wontStop map[string]bool          // a service, or a process number, that keeps running
-	ports    map[int]string
+	starts   map[string][]string      // a service, and the units (hops.timer) that start it again
+	ports    map[int]string           // the other programs that listen
 	health   func(host string, port int) (Health, error)
 	here     UnitOptions
 	log      string
@@ -44,7 +47,7 @@ func newFakeSys(t *testing.T) *fakeSys {
 	t.Helper()
 	f := &fakeSys{layout: Layout{Root: tempDir(t)}, clock: time.Date(2026, 12, 27, 14, 5, 0, 0, time.UTC),
 		owners: map[string]string{}, services: map[string]*fakeService{}, byHand: map[int]hopsfind.Install{},
-		wontStop: map[string]bool{}, ports: map[int]string{}, here: UnitOptions{Group: ourAccount, Native: true}}
+		wontStop: map[string]bool{}, starts: map[string][]string{}, ports: map[int]string{}, here: UnitOptions{Group: ourAccount, Native: true}}
 	for _, d := range []string{f.layout.Unit(), f.layout.Program(), f.layout.Data()} {
 		must(t, os.MkdirAll(filepath.Dir(d), 0o755))
 	}
@@ -85,22 +88,24 @@ func (f *fakeSys) hasUnit(name string) error {
 
 func (f *fakeSys) Root() bool { return !f.notRoot }
 
-func (f *fakeSys) Account() (bool, string, error) {
+func (f *fakeSys) Account() (Made, string, error) {
 	if err := f.call("Account"); err != nil {
-		return false, "", err
+		return Made{}, "", err
 	}
 	if f.account {
-		return false, f.person, nil
+		return Made{}, f.person, nil
 	}
 	f.account = true
-	return true, "", nil
+	return Made{Account: true, Group: true}, "", nil
 }
 
-func (f *fakeSys) RemoveAccount() error {
+func (f *fakeSys) RemoveAccount(made Made) error {
 	if err := f.call("RemoveAccount"); err != nil {
 		return err
 	}
-	f.account = false
+	if made.Account {
+		f.account = false
+	}
 	return nil
 }
 
@@ -122,6 +127,16 @@ func (f *fakeSys) give(what, dir, owner string, mode fs.FileMode) error {
 func (f *fakeSys) Own(dir string) error     { return f.give("Own", dir, ourAccount, 0o750) }
 func (f *fakeSys) Private(dir string) error { return f.give("Private", dir, "root", 0o700) }
 
+func (f *fakeSys) Label(path string) error {
+	if err := f.call("Label", path); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(path); err != nil {
+		return couldnt("find", path, err)
+	}
+	return nil
+}
+
 func (f *fakeSys) Stop(old hopsfind.Install) error {
 	name := old.Service
 	if old.Kind == hopsfind.ByHand {
@@ -130,8 +145,14 @@ func (f *fakeSys) Stop(old hopsfind.Install) error {
 	if err := f.call("Stop", name); err != nil {
 		return err
 	}
+	if err := refuseStop(old, slices.Collect(maps.Values(f.byHand))); err != nil {
+		return err
+	}
+	if units := f.starts[name]; len(units) > 0 {
+		return &StartedAgainBy{Service: name, Units: units}
+	}
 	if f.wontStop[name] {
-		return &StillRunning{PID: old.PID, Program: old.Program}
+		return &StillRunning{HOPS: old}
 	}
 	if old.Kind == hopsfind.ByHand {
 		delete(f.byHand, old.PID)
@@ -142,6 +163,9 @@ func (f *fakeSys) Stop(old hopsfind.Install) error {
 }
 
 func (f *fakeSys) StartOld(old hopsfind.Install) (bool, error) {
+	if err := stoppable(old); err != nil {
+		return false, err
+	}
 	if old.Kind == hopsfind.ByHand {
 		return true, f.call("StartOld")
 	}
@@ -194,6 +218,11 @@ func (f *fakeSys) PortHolder(port int) (string, error) {
 	return f.ports[port], f.call("PortHolder", strconv.Itoa(port))
 }
 
+// Listens: a port that no other program has is the running service's own.
+func (f *fakeSys) Listens(service string, port int) (bool, error) {
+	return f.ports[port] == "" && f.service(service).Running, f.call("Listens", service, strconv.Itoa(port))
+}
+
 func (f *fakeSys) Health(host string, port int) (Health, error) {
 	if err := f.call("Health", host, strconv.Itoa(port)); err != nil {
 		return Health{}, err
@@ -210,5 +239,53 @@ func (f *fakeSys) Sleep(d time.Duration) {
 	f.clock = f.clock.Add(d)
 	if f.tick != nil {
 		f.tick()
+	}
+}
+
+// The steps are tested against the fake, so it mustn't stop or start what the real one refuses to.
+func TestFakeSys_Refuses(t *testing.T) {
+	f := newFakeSys(t)
+	must(t, os.WriteFile(f.unitFile("hops"), nil, 0o600))
+	good := hopsfind.Install{Kind: hopsfind.SystemService, Service: "hops.service", DataDir: "/home/sam/HOPS/data"}
+	f.service("hops").Running = true
+	for name, change := range map[string]func(*hopsfind.Install){
+		"container":            func(in *hopsfind.Install) { in.Kind = hopsfind.InContainer },
+		"started by a service": func(in *hopsfind.Install) { in.Kind, in.StartedBy = hopsfind.ByHand, "cron.service" },
+		"unknown data folder":  func(in *hopsfind.Install) { in.DataDir = "" },
+	} {
+		in := good
+		change(&in)
+		if err := f.Stop(in); err == nil || !f.service("hops").Running {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := f.StartOld(in); err == nil && in.DataDir != "" {
+			t.Errorf("%s: started", name)
+		}
+	}
+	f.byHand[5000] = hopsfind.Install{Kind: hopsfind.ByHand, PID: 5000, DataDir: good.DataDir}
+	var other *StillRunning
+	if err := f.Stop(good); !errors.As(err, &other) || !other.Other || other.HOPS.PID != 5000 || !f.service("hops").Running {
+		t.Errorf("another HOPS on its data: %v", err)
+	}
+	must(t, f.Stop(f.byHand[5000]))
+	f.starts["hops.service"] = []string{"hops.timer"}
+	var again *StartedAgainBy
+	if err := f.Stop(good); !errors.As(err, &again) || !f.service("hops").Running {
+		t.Errorf("a timer: %v", err)
+	}
+	f.starts = nil
+	must(t, f.Stop(good))
+	if f.service("hops").Running {
+		t.Error("it wasn't stopped")
+	}
+}
+
+// saysNot checks that an error doesn't tell of something that didn't happen.
+func saysNot(t *testing.T, err error, words ...string) {
+	t.Helper()
+	for _, w := range words {
+		if strings.Contains(err.Error(), w) {
+			t.Errorf("%q is in: %v", w, err)
+		}
 	}
 }

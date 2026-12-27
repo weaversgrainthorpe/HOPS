@@ -173,8 +173,8 @@ func (w *waiting) port(t *testing.T, text string) {
 	must(t, os.WriteFile(filepath.Join(w.data, safemode.LastPortFile), []byte(text), 0o600))
 }
 
-func (w *waiting) wait(host, version string) error {
-	return WaitNew(context.Background(), w, w.data, host, version, func(s string) { w.said = append(w.said, s) })
+func (w *waiting) wait(host, version string, saved ...int) error {
+	return WaitNew(context.Background(), w, w.data, host, saved, version, func(s string) { w.said = append(w.said, s) })
 }
 
 func (w *waiting) gone() time.Duration { return w.clock.Sub(w.start) }
@@ -228,13 +228,143 @@ func TestWaitNew_AnotherVersion(t *testing.T) {
 	}
 }
 
+// other has another program answer at a port.
+func (w *waiting) other(port int, who string, h Health) {
+	w.ports[port] = who
+	was := w.health
+	w.health = func(host string, p int) (Health, error) {
+		if p == port {
+			return h, nil
+		}
+		if was == nil {
+			return Health{}, errors.New("nothing answers")
+		}
+		return was(host, p)
+	}
+}
+
+// .last-port is copied with the old data, so another HOPS may be listening there, of the same version even.
+func TestWaitNew_AnotherHOPS(t *testing.T) {
+	const who = `"hops" (process 700)`
+	for name, h := range map[string]Health{"ready": {Status: "ok", Version: "3.2.0"}, "updating": {Status: "updating"},
+		"can't start": {Status: "unavailable"}, "not HOPS": {Body: "<html>a router's page"}} {
+		for _, old := range []string{"", "9000\n"} {
+			// At the last port, or at a saved one.
+			w := newWaiting(t)
+			port, saved := safemode.DefaultPort, []int{9100}
+			if old != "" {
+				w.port(t, old)
+				port = 9000
+			}
+			w.other(port, who, h)
+			n := notReady(t, w.wait("", "3.2.0", saved...), Silent)
+			names(t, n, strconv.Itoa(port), "9100", who)
+			if w.gone() < time.Minute || w.gone() > 65*time.Second || len(w.said) > 0 || n.Last != (Health{}) {
+				t.Errorf("%s: after %v it had said %q, and has %+v", name, w.gone(), w.said, n.Last)
+			}
+
+			w = newWaiting(t)
+			w.other(9100, who, h)
+			names(t, notReady(t, w.wait("", "3.2.0", saved...), Silent), "Another program has port 9100: "+who)
+
+			w = newWaiting(t)
+			w.port(t, "8080\n")
+			w.other(9100, who, h)
+			ours := w.health
+			w.health = func(host string, port int) (Health, error) {
+				if port == 8080 && w.gone() > 30*time.Second {
+					return Health{Status: "ok", Version: "3.2.0"}, nil
+				}
+				return ours(host, port)
+			}
+			must(t, w.wait("", "3.2.0", saved...))
+			if w.gone() < 30*time.Second || w.gone() > 35*time.Second {
+				t.Errorf("%s at the saved port: it waited %v", name, w.gone())
+			}
+		}
+	}
+}
+
+// While HOPS updates its data it answers at the port saved in Settings, and .last-port still has the old one, or isn't
+// there at all.
+func TestWaitNew_UpdatingAtTheSavedPort(t *testing.T) {
+	for _, last := range []string{"", "8080\n"} {
+		w := newWaiting(t)
+		if last != "" {
+			w.port(t, last)
+		}
+		w.health = func(_ string, port int) (Health, error) {
+			switch {
+			case port != 9000:
+				return Health{}, errors.New("nothing answers")
+			case w.gone() < 5*time.Minute:
+				return Health{Status: "updating", Seconds: int64(w.gone() / time.Second)}, nil
+			}
+			return Health{Status: "ok", Version: "3.2.0"}, nil
+		}
+		w.other(8080, `"hops" (process 700)`, Health{Status: "ok", Version: "3.2.0"})
+		must(t, w.wait("", "3.2.0", 9000, 0, 9000))
+		if w.gone() < 5*time.Minute || w.gone() > 5*time.Minute+5*time.Second || len(w.said) < 5 {
+			t.Errorf("after %v it had said %q", w.gone(), w.said)
+		}
+		if got := w.asked(); !slices.Equal(got, []string{" 8080", " 9000"}) {
+			t.Errorf("asked %q", got)
+		}
+	}
+}
+
+func TestWaitNew_CantStartAtTheSavedPort(t *testing.T) {
+	w := newWaiting(t)
+	w.health = func(_ string, port int) (Health, error) {
+		if port != 9000 {
+			return Health{}, errors.New("nothing answers")
+		}
+		return Health{Status: "unavailable"}, nil
+	}
+	n := notReady(t, w.wait("", "3.2.0", 9000), CantStart)
+	if n.Address != "http://127.0.0.1:9000" || n.Last.Status != "unavailable" {
+		t.Errorf("%+v", n)
+	}
+}
+
+// silentOurs is a computer where HOPS has the port, but doesn't answer.
+type silentOurs struct{ *waiting }
+
+func (silentOurs) PortHolder(int) (string, error) { return `"hops" (process 812)`, nil }
+
+func TestWaitNew_OursIsNoOther(t *testing.T) {
+	w := newWaiting(t)
+	err := WaitNew(context.Background(), silentOurs{w}, w.data, "", nil, "3.2.0", func(string) {})
+	saysNot(t, notReady(t, err, Silent), "812", "Another program")
+}
+
+// Whose answer it is can't be found out: it doesn't count, and that is said.
+func TestWaitNew_CantTellWhose(t *testing.T) {
+	why := errors.New("systemd is away")
+	for _, what := range []string{"Listens", "PortHolder"} {
+		w := newWaiting(t)
+		w.other(8080, `"hops" (process 700)`, Health{Status: "ok", Version: "3.2.0"})
+		w.fail = func(call string) error {
+			if strings.HasPrefix(call, what) {
+				return why
+			}
+			return nil
+		}
+		err := w.wait("", "3.2.0")
+		names(t, notReady(t, err, Silent), "systemd is away", "8080")
+		if !errors.Is(err, why) {
+			t.Errorf("%v doesn't keep its cause", err)
+		}
+	}
+}
+
 // Something answers on the port, but the service has ended: it can't be the new HOPS.
 func TestWaitNew_NotTheService(t *testing.T) {
 	w := newWaiting(t)
 	w.service(ourService).Running = false
-	w.health = func(string, int) (Health, error) { return Health{Status: "ok", Version: "3.2.0"}, nil }
-	n := notReady(t, w.wait("", "3.2.0"), Answers)
-	names(t, n, "isn't running")
+	w.other(8080, `"hops" (process 700)`, Health{Status: "ok", Version: "3.2.0"})
+	n := notReady(t, w.wait("", "3.2.0"), Silent)
+	names(t, n, "isn't running", `"hops" (process 700)`)
 }
 
 func TestWaitNew_CantAskSystemd(t *testing.T) {
@@ -259,7 +389,7 @@ func TestWaitNew_NotHOPS(t *testing.T) {
 	w.health = func(string, int) (Health, error) { return Health{Body: "<html>\x1b[2J a router's page"}, nil }
 	err := w.wait("", "3.2.0")
 	notReady(t, err, Answers)
-	names(t, err, "a router's page")
+	names(t, err, "a router's page", "http://127.0.0.1:8080")
 	if strings.Contains(err.Error(), "\x1b") {
 		t.Errorf("a code for the terminal is in %q", err)
 	}
@@ -327,8 +457,9 @@ func TestWaitNew_CantStart(t *testing.T) {
 func TestWaitNew_Silent(t *testing.T) {
 	w := newWaiting(t)
 	w.health = func(string, int) (Health, error) { return Health{}, errors.New("connection refused") }
-	n := notReady(t, w.wait("192.0.2.10", "3.2.0"), Silent)
-	names(t, n, "http://192.0.2.10:8080", "1 minute", "connection refused")
+	n := notReady(t, w.wait("192.0.2.10", "3.2.0", 8080), Silent) // the saved port is the last one, as it mostly is
+	names(t, n, "at http://192.0.2.10:8080 for 1 minute", "connection refused")
+	saysNot(t, n, "Another program")
 	if w.gone() < time.Minute || w.gone() > 65*time.Second {
 		t.Errorf("it waited %v", w.gone())
 	}
@@ -401,7 +532,7 @@ func TestWaitNew_Stopped(t *testing.T) {
 			stop()
 		}
 	}
-	err := WaitNew(ctx, w, w.data, "", "3.2.0", func(string) {})
+	err := WaitNew(ctx, w, w.data, "", nil, "3.2.0", func(string) {})
 	if !errors.Is(err, context.Canceled) || w.gone() > 3*time.Minute+5*time.Second {
 		t.Errorf("after %v: %v", w.gone(), err)
 	}
