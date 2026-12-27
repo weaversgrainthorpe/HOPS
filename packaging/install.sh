@@ -1,859 +1,486 @@
 #!/usr/bin/env bash
-# HOPS installer / upgrader for Linux (systemd). Run as root; --help for usage.
+# HOPS installer and upgrader: https://github.com/weaversgrainthorpe/HOPS
 #
-# The whole script is one main() called on the last line, so a truncated
-# `curl | bash` download runs nothing. Every failure prints a clear message
-# and exits non-zero.
-set -euo pipefail
+#   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+#
+# This script only downloads the HOPS program for this computer, checks it and runs it: `hops install`, with the
+# options that were given to this script. What is found on this computer, what is changed and how it is put back
+# when something fails is all in that program (backend/internal/selfinstall).
+#
+# Runs with bash 3.2 and the tools of macOS too. There is no `set -e`: each step that can fail says so in words.
+{ # Everything is inside these brackets, so that nothing of a script that was cut off while it came in is run.
+set -uf
 
-DEFAULT_URL="https://github.com/weaversgrainthorpe/HOPS/releases/latest/download"
-RELEASE_URL_PREFIX="https://github.com/weaversgrainthorpe/HOPS/releases/download"
-INSTALL_DIR=/opt/hops
-BIN="$INSTALL_DIR/hops"
-PREV="$INSTALL_DIR/hops.prev"
-FAILED="$INSTALL_DIR/hops.failed"
-DATA_DIR=/var/lib/hops
-UNIT_FILE=/etc/systemd/system/hops.service
-UNIT_PREV="$UNIT_FILE.prev"
-SERVICE=hops
-SVC_USER=hops
-HEALTH_TIMEOUT=60
-# While HOPS says it is updating its data (an upgrade converting it, on a small
-# computer or a big setup), install.sh keeps waiting with no deadline, and says
-# so this often (seconds); past UPDATING_LONG it says where HOPS's log is, as
-# HOPS's own "HOPS is updating" page does.
-UPDATING_SAY_EVERY=60
-UPDATING_LONG=600
-# Units this script writes carry this marker; a hops.service without it was
-# set up some other way (e.g. a v2 install) and is never touched.
-UNIT_MARKER="# Written by HOPS install.sh"
-UNIT_TEMPLATE=2
+RELEASES=https://github.com/weaversgrainthorpe/HOPS/releases
+ISSUES=https://github.com/weaversgrainthorpe/HOPS/issues
+# Each HOPS program that has `hops install` has this word in it (WorkCommand in backend/internal/selfinstall/session.go),
+# and no older one has. An older one is never run: HOPS 2 doesn't know the word install, and would start as root.
+INSTALLS_ITSELF="install-work"
 
 print_help() {
-  cat <<'EOF'
-HOPS installer / upgrader for Linux (systemd).
-
-Usage (as root):
-  curl -fsSL <base-url>/install.sh | sudo bash -s -- [options]
+  cat <<'HELP'
+Usage:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- [options]
   sudo bash install.sh [options]
 
-Options (install options only; HOPS settings are set in its GUI):
-  --url <base>       Download from here. The directory must hold
-                     hops-linux-<arch> and SHA256SUMS.
-                     Default: the latest GitHub release.
-  --version <x.y.z>  Install this release (GitHub tag v<x.y.z>) when --url is
-                     not given. In every case HOPS must then report this
-                     version on /api/health, or the install counts as failed.
-  --port <n>         The port HOPS listens on, where health is checked.
-                     Default: the port HOPS last used, else 8080. The port is
-                     a HOPS setting: a new install starts on 8080; change it
-                     in HOPS under Settings.
-  -h, --help         Show this help.
+This installs HOPS on this computer, or upgrades the HOPS that is here. It downloads HOPS and checks the download. HOPS
+then shows what it found and what it will do, and asks you. Where it can't ask, as in a script of your own, it goes ahead
+with an install or an upgrade, but moves a HOPS to another place only with --yes.
 
-Installs /opt/hops/hops, data in /var/lib/hops, and a hardened hops.service
-run as the `hops` system user. Re-running upgrades in place: the previous
-binary and unit are kept (hops.prev, hops.service.prev) and put back if the
-new version fails before it changes your data. While the new version says it
-is updating your data, the installer waits for it. Once it has begun
-changing your data, the previous version is never put back on its own: the
-installer says what happened and what to do. Local service changes belong in
-a drop-in (systemctl edit hops); the installer rewrites hops.service itself.
+Options:
+  --yes                don't ask, go ahead. What HOPS isn't sure about is still not done
+  --from <folder>      the data folder of the HOPS to upgrade: the one with the file hops.db in it
+  --host <address>     have HOPS answer on this address only. Without it, it is as Settings in HOPS says
+  --port <number>      go ahead only if this is the port that HOPS answers on
+  --version <version>  install this version, such as 3.2.0, and not the newest one. It can't be older than 3.2.0
+  --url <address>      download from this folder on a web server, and not from GitHub. It must hold SHA256SUMS and the
+                       program for this computer, such as hops-linux-amd64
+  --help, -h           show this, and do nothing
 
-If a run is interrupted (Ctrl+C, a dropped SSH session) after the service was
-stopped, it puts the previous version back (unless the new one has begun
-changing your data: then that one goes on) and records what it did in
-/opt/hops/install-interrupted.log.
-EOF
+--url and --version together: the download comes from the address after --url, and is only installed if it is the version
+after --version.
+HELP
 }
 
-log() { echo "hops-install: $*"; }
-warn() { echo "hops-install: WARNING: $*" >&2; }
-die() { echo "hops-install: ERROR: $*" >&2; exit 1; }
+# ---- what is shown ----
 
-# ---- helpers ----------------------------------------------------------------
+folder=""    # of the download
+running=0    # hops install has been started
+began=0      # something has been shown
 
-# fetch <url> <dest> — fails loudly on any HTTP or network error. Over https
-# it refuses redirects to anything but https.
-fetch() {
-  local src=$1 dest=$2
-  if [[ $fetcher == curl ]]; then
-    local proto=()
-    if [[ $src == https://* ]]; then proto=(--proto "=https" --proto-redir "=https"); fi
-    curl -fsSL "${proto[@]}" --retry 3 --connect-timeout 15 -o "$dest" "$src" || die "download failed: $src"
-  elif [[ $src == https://* ]]; then
-    wget_https "$src" "$dest"
-  else
-    wget -q --tries=3 --timeout=15 -O "$dest" "$src" || die "download failed: $src"
-  fi
-  [[ -s $dest ]] || die "download was empty: $src"
-}
-
-# wget_https <url> <dest> — wget follows redirects to plain http even with
-# --https-only (that flag only affects recursive mode), so redirects are
-# followed here by hand and every hop must stay on https.
-wget_https() {
-  local u=$1 dest=$2 hop hdrs status loc rc detail
-  for hop in 1 2 3 4 5 6; do
-    rc=0
-    hdrs=$(wget -q --max-redirect=0 --server-response --tries=3 --timeout=15 -O "$dest" "$u" 2>&1) || rc=$?
-    if (( rc == 0 )); then return 0; fi
-    status=$(printf '%s\n' "$hdrs" | awk '$1 ~ /^HTTP\// {s=$2} END {print s}')
-    loc=$(printf '%s\n' "$hdrs" | awk 'tolower($1) == "location:" {l=$2} END {print l}' | tr -d '\r')
-    if [[ $status != 3?? || -z $loc ]]; then
-      # -q hides wget's reason (DNS, refused, TLS, timeout): ask once more.
-      detail=$({ wget --max-redirect=0 --tries=1 --timeout=15 -O /dev/null "$u" 2>&1 || true; } | grep -v -e '^ ' -e '^$' | tail -n 2 | tr '\n' ' ') || detail=""
-      die "download failed: $u (wget exit $rc${status:+, HTTP $status})${detail:+: $detail}"
-    fi
-    case $loc in
-      //*) loc="https:$loc" ;;                                                  # protocol-relative
-      /*) loc="${u%%://*}://$(echo "${u#*://}" | cut -d/ -f1)$loc" ;;          # host-relative
-    esac
-    [[ $loc == https://* ]] || die "download of $1 was redirected to '$loc', which is not an absolute https:// address — refusing"
-    u=$loc
-    (( hop < 6 )) || break
-  done
-  die "download of $1: too many redirects"
-}
-
-# health_get <url> — HOPS's answer into $health_body, also its "updating"
-# and "can't start safely" answers, which come with an error status; non-zero
-# when nothing answered. Never via a proxy.
-health_get() {
-  local out=""
-  health_body=""
-  if [[ $fetcher == curl ]]; then
-    out=$(curl -sS --noproxy '*' --max-time 5 "$1" 2>/dev/null) || out=""
-  else
-    out=$(wget -q --no-proxy --timeout=5 --tries=1 --content-on-error -O - "$1" 2>/dev/null) || true
-  fi
-  [[ -n $out ]] || return 1
-  health_body=$out
-}
-
-# health_status — the "status" of the last answer (ok, updating, unavailable,
-# unsafe-to-start, busy, degraded), empty when it has none.
-health_status() {
-  if [[ $health_body =~ \"status\":\"([a-z-]+)\" ]]; then echo "${BASH_REMATCH[1]}"; fi
-}
-
-# dur_words <seconds> — "40 seconds", "1 minute", "12 minutes".
-dur_words() {
-  local s=$1
-  if (( s == 1 )); then echo "1 second"
-  elif (( s < 60 )); then echo "$s seconds"
-  elif (( s < 120 )); then echo "1 minute"
-  else echo "$((s / 60)) minutes"
-  fi
-}
-
-port_in_use() {
-  local p=$1
-  if command -v ss >/dev/null 2>&1; then
-    ss -Hltn "sport = :$p" 2>/dev/null | grep -q .
-  else
-    (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null
-  fi
-}
-
-port_holder() {
-  local p=$1 who=""
-  if command -v ss >/dev/null 2>&1; then
-    who=$(ss -Hltnp "sport = :$p" 2>/dev/null | grep -o 'users:(([^)]*' | head -1 | sed 's/users:((//') || who=""
-  fi
-  echo "${who:-unknown process}"
-}
-
-primary_ip() {
-  local ip=""
-  if command -v ip >/dev/null 2>&1; then
-    ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}') || ip=""
-  fi
-  if [[ -z $ip ]] && command -v hostname >/dev/null 2>&1; then
-    ip=$(hostname -I 2>/dev/null | awk '{print $1}') || ip=""
-  fi
-  echo "${ip:-<this-machine-ip>}"
-}
-
-# The address HOPS binds, from the effective ExecStart (a drop-in may add
-# --host). Empty / wildcard means "all interfaces" → probe 127.0.0.1.
-bound_host() {
-  local exec h=""
-  exec=$(systemctl show -p ExecStart "$SERVICE" 2>/dev/null) || exec=""
-  if [[ $exec =~ --host[=[:space:]]+([^[:space:];]+) ]]; then h=${BASH_REMATCH[1]}; fi
-  echo "$h"
-}
-
-health_host() {
-  local h
-  h=$(bound_host)
-  case $h in
-    ""|0.0.0.0|::|"[::]") echo 127.0.0.1 ;;
-    *:*) echo "[${h#[}" | sed 's/\]*$/]/' ;;
-    *) echo "$h" ;;
-  esac
-}
-
-read_last_port() {
-  local p=""
-  if [[ -r $DATA_DIR/.last-port ]]; then p=$(tr -dc '0-9' < "$DATA_DIR/.last-port"); fi
-  echo "$p"
-}
-
-# wait_healthy — succeeds once /api/health answers status "ok" (and the
-# expected version, when one is required) while the service is running.
-# It follows .last-port, which a starting HOPS rewrites, so a port change
-# saved in Settings but not yet applied is found rather than misreported.
-health_body=""
-health_port=""
-wait_healthy() {
-  local want_version=$1 deadline=$((SECONDS + HEALTH_TIMEOUT)) host p=""
-  health_body=""
-  host=$(health_host)
-  while (( SECONDS < deadline )); do
-    p=$(read_last_port); p=${p:-$port}
-    if health_get "http://$host:$p/api/health"; then
-      if [[ $(health_status) == ok ]] && systemctl is-active --quiet "$SERVICE"; then
-        if [[ -z $want_version || $health_body == *"\"version\":\"$want_version\""* ]]; then
-          health_port=$p
-          return 0
-        fi
+# told <text>... shows each on lines of 90 at most. One that starts with 2 spaces is to be typed, or a list, and stays as it is.
+told() {
+  local text word line
+  for text in "$@"; do
+    case $text in '' | '  '*) printf '%s\n' "$text"; continue ;; esac
+    line=""
+    for word in $text; do
+      if [ -n "$line" ] && [ $((${#line} + 1 + ${#word})) -gt 90 ]; then
+        printf '%s\n' "$line"
+        line=$word
+      else
+        line="${line:+$line }$word"
       fi
-    fi
-    sleep 2
-  done
-  health_port=$p
-  return 1
-}
-
-# wait_new — waits for the new HOPS, as wait_healthy, except while it says it
-# is updating its data: then it keeps waiting with no deadline (each
-# "updating" answer starts HEALTH_TIMEOUT again) and says so. It stops at once
-# on HOPS's "can't start safely" page. Non-zero: $new_state is what HOPS last
-# answered: updating, cant-start, answers (not "ok", or another version) or
-# silent (nothing).
-new_state=""
-wait_new() {
-  local want_version=$1 deadline=$((SECONDS + HEALTH_TIMEOUT)) host p="" said=-1 long_said=0 secs
-  host=$(health_host)
-  new_state=silent
-  while (( SECONDS < deadline )); do
-    p=$(read_last_port); p=${p:-$port}
-    health_port=$p
-    if health_get "http://$host:$p/api/health"; then
-      case $(health_status) in
-        ok)
-          if systemctl is-active --quiet "$SERVICE" && [[ -z $want_version || $health_body == *"\"version\":\"$want_version\""* ]]; then
-            return 0
-          fi
-          new_state=answers ;;
-        updating)
-          seen_updating=1
-          new_state=updating
-          secs=0
-          if [[ $health_body =~ \"seconds\":([0-9]+) ]]; then secs=${BASH_REMATCH[1]}; fi
-          if (( said < 0 )); then
-            log "HOPS is updating your data before it opens. This can take several minutes on a small computer; install.sh waits until it is ready."
-            log "You can stop install.sh (Ctrl+C) at any time: HOPS goes on updating by itself."
-            said=$SECONDS
-          elif (( SECONDS - said >= UPDATING_SAY_EVERY )); then
-            log "HOPS is still updating your data ($(dur_words "$secs") so far) ..."
-            said=$SECONDS
-          fi
-          if (( secs >= UPDATING_LONG && ! long_said )); then
-            log "This is taking longer than usual. HOPS's log says what it is doing: sudo journalctl -u $SERVICE -f"
-            long_said=1
-          fi
-          deadline=$((SECONDS + HEALTH_TIMEOUT)) ;;
-        unavailable|unsafe-to-start)
-          new_state=cant-start
-          return 1 ;;
-        *) new_state=answers ;;
-      esac
-    fi
-    sleep 2
-  done
-  return 1
-}
-
-# ---- once the new HOPS has begun changing the data ------------------------
-# From then on the previous version is never put back on its own: it may not
-# be able to read data the new one has begun to change (3.1 can't read 3.2's).
-
-had_data=0       # the data folder held HOPS's database when the new HOPS started
-data_before=""   # data_print then
-started_new=0    # the new HOPS has been started
-started_at=0     # when (seconds since 1970)
-seen_updating=0  # it said it was updating the data
-
-# data_print — the database files' sizes and change times (its shared-memory
-# index, hops.db-shm, is not data and is left out).
-data_print() {
-  local f
-  for f in "$DATA_DIR/hops.db" "$DATA_DIR/hops.db-wal" "$DATA_DIR/hops.db-journal"; do
-    if [[ -e $f ]]; then stat -c '%n %s %y' "$f" 2>/dev/null || echo "$f unreadable"; else echo "$f none"; fi
+    done
+    printf '%s\n' "$line"
   done
 }
 
-# touched — the new HOPS has begun changing the data that was there: it said
-# it was updating it, or the database files changed.
-touched() {
-  (( started_new && had_data )) || return 1
-  (( seen_updating )) && return 0
-  [[ "$(data_print)" != "$data_before" ]]
-}
+say() { told "$@"; began=1; }
 
-# open_address — where to open HOPS (the LAN address when it listens on all).
-open_address() {
-  local ip
-  ip=$(health_host)
-  case $(bound_host) in ""|0.0.0.0|::|"[::]") ip=$(primary_ip) ;; esac
-  echo "http://$ip:${health_port:-$port}"
-}
-
-# safe_words — where the data as it was before is: the new HOPS's safety
-# backup, made at this start before it changed anything.
-safe_words() {
-  local b=""
-  if [[ -d $DATA_DIR/backups ]] && (( started_at > 0 )); then
-    b=$(find "$DATA_DIR/backups" -maxdepth 1 -type f -name 'hops-backup-*_pre-upgrade-to-*.db.gz' -newermt "@$started_at" 2>/dev/null | sort | tail -n 1) || b=""
-  fi
-  if [[ -n $b ]]; then
-    echo "Your data as it was before is safe: HOPS kept it in the safety backup $b."
-  else
-    echo "Your data is safe: HOPS changes nothing until it has made a safety backup of it, in $DATA_DIR/backups."
-  fi
-}
-
-# kept_new <what happened> <what to do> — the new HOPS has begun changing the
-# data: it stays in place, and the admin is told so, that the data is safe and
-# what to do. Ends the run (exit 1).
-kept_new() {
-  critical=0
-  if ! systemctl is-active --quiet "$SERVICE"; then systemctl start "$SERVICE" >/dev/null 2>&1 || true; fi
-  {
-    echo "hops-install: ERROR: $1"
-    echo "hops-install: The new HOPS was left in place, not put back to the previous version: it has begun updating your data, and the previous version may not be able to read it."
-    echo "hops-install: $(safe_words)"
-    echo "hops-install: What to do: $2"
-  } >&2
+# stop <text>... ends the command. The texts say what is wrong, that nothing was changed, and what to do.
+stop() {
+  if [ "$began" = 1 ]; then echo >&2; fi
+  told "$@" >&2
   exit 1
 }
 
-show_logs() {
-  {
-    echo "---- systemctl status / last 30 log lines (journalctl -u $SERVICE -n 30) ----"
-    systemctl status "$SERVICE" --no-pager -l 2>/dev/null | head -12 || true
-    journalctl -u "$SERVICE" -n 30 --no-pager 2>/dev/null || echo "(journalctl unavailable)"
-    echo "-----------------------------------------------------------------------------"
-  } >&2
+# mistyped <line> ends it for an option that isn't right.
+mistyped() {
+  told "$1 Nothing was downloaded or changed." "" >&2
+  print_help >&2
+  exit 2
 }
 
-# Message tail for failures before the service is touched.
-unchanged="Nothing was changed."
+# shown <text>: what was typed, without what a terminal would obey.
+shown() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177'; }
 
-# Every file under the data directory must belong to the service user, or
-# HOPS cannot write it (e.g. data copied in by root from a v2 install).
-check_data_owner() {
-  local bad
-  [[ -d $DATA_DIR ]] || return 0
-  bad=$(find "$DATA_DIR" ! -user "$SVC_USER" -print -quit 2>/dev/null) || bad=""
-  if [[ -n $bad ]]; then
-    die "$bad is owned by '$(stat -c %U "$bad")', not '$SVC_USER', so HOPS could not write its data. Fix with: chown -R $SVC_USER:$svc_group $DATA_DIR   then re-run. $unchanged"
+# quoted <word>: as it has to be typed.
+quoted() {
+  case $1 in
+    '' | *[!A-Za-z0-9_./:=,@%+-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# line_to_type <sudo or nothing> <option>...: this command, as it was typed.
+line_to_type() {
+  local with=$1 file=${BASH_SOURCE[0]:-} out word
+  shift
+  if [ -n "$file" ] && [ -f "$file" ]; then
+    out="${with}bash $(quoted "$file")"
+  else
+    if command -v curl >/dev/null 2>&1 || ! command -v wget >/dev/null 2>&1; then out="curl -fsSL"; else out="wget -qO-"; fi
+    out="$out $(quoted "$url/install.sh") | ${with}bash"
+    if [ $# -gt 0 ]; then out="$out -s --"; fi
   fi
+  for word in ${1+"$@"}; do out="$out $(quoted "$word")"; done
+  printf '%s' "$out"
 }
 
-# ---- the critical section guard --------------------------------------------
-# Between stopping the service and a verified result, any exit (die, signal,
-# set -e) must leave the machine as it was: old binary + unit back, service
-# restarted if it was running. Fresh installs are cleanly un-installed.
-critical=0
-swapped_bin=0
-swapped_unit=0
-was_active=0
-was_enabled=0
-upgrade=0
+# ---- how it ends ----
 
-# restore_previous — the caller stops the service first. Never writes over a
-# file in place: copy to .restore, then rename (atomic; allowed even over a
-# running executable; a full disk fails the copy, not the target).
-restore_previous() {
-  if (( swapped_bin )); then
-    cp -p "$BIN" "$FAILED.tmp" 2>/dev/null && mv -f "$FAILED.tmp" "$FAILED" 2>/dev/null
-    rm -f "$FAILED.tmp" 2>/dev/null
-    if ! { cp -p "$PREV" "$BIN.restore" && mv -f "$BIN.restore" "$BIN"; }; then
-      rm -f "$BIN.restore"
-      return 1
+# shellcheck disable=SC2317  # these 2 are called by the traps
+clean_up() {
+  local code=$?
+  if [ -n "$folder" ] && ! rm -rf "$folder"; then
+    told "The folder of the download couldn't be removed. It isn't needed any more, and does no harm. To remove it, type:" \
+      "  sudo rm -rf $(quoted "$folder")" >&2
+  fi
+  exit "$code"
+}
+
+# A signal that comes while hops install runs is for that: it says what it does with it, and is waited for. (bash runs
+# this when the program it waits for has ended. Because it is a handler, and not '', that program still gets the signal.)
+# shellcheck disable=SC2317
+signalled() {
+  if [ "$running" = 1 ]; then return; fi
+  if [ "$1" != 129 ]; then printf '\n%s\n' "Stopped. Nothing was changed." >&2; fi
+  exit "$1"
+}
+
+# ---- the options ----
+
+read_options() {
+  local option value needs
+  while [ $# -gt 0 ]; do
+    option=${1%%=*}
+    case $option in
+      -h | --help) print_help; exit 0 ;;
+      --yes)
+        if [ "$1" != --yes ]; then mistyped "\"--yes\" is typed by itself, without \"$(shown "${1#--yes}")\"."; fi
+        shift
+        continue ;;
+      --url | --host) needs="an address after it" ;;
+      --version) needs="a version after it" ;;
+      --from) needs="a folder after it" ;;
+      --port) needs="a number from 1 to 65535 after it" ;;
+      -*) mistyped "There is no option \"$(shown "$option")\"." ;;
+      *) mistyped "\"$(shown "$1")\" isn't an option." ;;
+    esac
+    needs="\"$option\" needs $needs"
+    if [ "$1" != "$option" ]; then
+      value=${1#*=}
+    else
+      value=${2-}
+      case $value in -*) value="" ;; esac # the next option
+      if [ -n "$value" ]; then shift; fi
     fi
-    swapped_bin=0
-  fi
-  if (( swapped_unit )); then
-    if [[ -e $UNIT_PREV ]]; then
-      if ! { cp -p "$UNIT_PREV" "$UNIT_FILE.restore" && mv -f "$UNIT_FILE.restore" "$UNIT_FILE"; }; then
-        rm -f "$UNIT_FILE.restore"
-        return 1
-      fi
-    fi
-    swapped_unit=0
-  fi
-  systemctl daemon-reload || return 1
-  if (( ! was_enabled )); then systemctl disable "$SERVICE" >/dev/null 2>&1 || return 1; fi
-}
-
-# say — a message from the exit trap. It must never fail (a dropped SSH
-# session makes writes to the terminal fail), and it is also appended to
-# $TRAP_LOG so the outcome can be read after reconnecting.
-TRAP_LOG="$INSTALL_DIR/install-interrupted.log"
-# shellcheck disable=SC2317  # called from the trap handler
-say() {
-  echo "hops-install: $*" >&2 2>/dev/null || true
-  { echo "$(date '+%F %T' 2>/dev/null) $*" >> "$TRAP_LOG"; } 2>/dev/null || true
-}
-
-uninstall_failed_fresh() {
-  if (( swapped_unit )) || [[ -e $UNIT_FILE ]]; then
-    systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
-  fi
-  if (( swapped_bin )) && [[ -e $BIN ]]; then mv -f "$BIN" "$FAILED" 2>/dev/null || rm -f "$BIN"; fi
-  rm -f "$UNIT_FILE"
-  systemctl daemon-reload >/dev/null 2>&1 || true
-}
-
-# shellcheck disable=SC2317  # invoked via trap
-on_exit() {
-  local rc=$?
-  set +e
-  trap '' INT TERM HUP PIPE   # finish restoring even if interrupted again or the output is gone
-  rm -rf "${tmp:-/nonexistent}" "$BIN.new" "$UNIT_FILE.new" 2>/dev/null
-  if (( critical )); then
-    critical=0
-    if ! touched && (( started_new )); then
-      # Stopped first, then looked at again: it may have begun as it stopped.
-      systemctl stop "$SERVICE" >/dev/null 2>&1
-    fi
-    if touched; then
-      systemctl is-active --quiet "$SERVICE" || systemctl start "$SERVICE" >/dev/null 2>&1
-      say "install.sh was stopped (exit $rc) after the new HOPS had begun updating your data. HOPS was left running and goes on by itself: it was not put back to the previous version, which may not be able to read your data now."
-      say "$(safe_words)"
-      say "Nothing else to do: open $(open_address) in a few minutes. It says \"HOPS is updating\" until it is ready, then opens HOPS. If it doesn't, HOPS's log says why: sudo journalctl -u $SERVICE -n 50"
-    elif (( upgrade )); then
-      say "the upgrade stopped part-way (exit $rc) — putting the previous HOPS back."
-      systemctl stop "$SERVICE" >/dev/null 2>&1
-      if restore_previous; then
-        if (( was_active )); then
-          if systemctl restart "$SERVICE" >/dev/null 2>&1; then
-            if HEALTH_TIMEOUT=30 wait_healthy ""; then
-              say "previous binary and unit restored; the previous version is running and healthy on port $health_port. The upgrade did NOT happen, and your data was not changed."
-            else
-              say "previous binary and unit restored and $SERVICE restarted, but it is NOT answering /api/health. Check: journalctl -u $SERVICE -n 30"
-            fi
-          else
-            say "previous binary and unit restored, but $SERVICE did NOT restart. Check: journalctl -u $SERVICE -n 30"
-          fi
-        else
-          say "previous binary and unit restored ($SERVICE was not running before, so it was left stopped). The upgrade did NOT happen."
+    shift
+    if [ -z "$value" ]; then mistyped "$needs."; fi
+    case $option in
+      --url)
+        if ! [[ $value =~ ^https?://[^/[:space:]][^[:space:]]*$ ]]; then
+          mistyped "$needs that starts with https:// or http://, not \"$(shown "$value")\"."
         fi
-      else
-        say "RESTORE FAILED — HOPS may be broken. Previous binary: $PREV, previous unit: $UNIT_PREV."
-      fi
-    else
-      local had_bin=$swapped_bin
-      uninstall_failed_fresh
-      if (( had_bin )); then
-        say "the install stopped part-way (exit $rc); it was undone: service disabled and removed, binary moved to $FAILED."
-      else
-        say "the install stopped before HOPS was put in place (exit $rc); no service or binary was installed."
-      fi
-    fi
-    say "(this outcome is also recorded in $TRAP_LOG)"
-    (( rc != 0 )) || rc=1
-  fi
-  exit "$rc"
-}
-
-# ---- unit file ---------------------------------------------------------------
-
-write_unit() {
-  local out=$1 container=$2 native=$3
-  {
-    echo "$UNIT_MARKER (unit template $UNIT_TEMPLATE)."
-    cat <<EOF
-# Re-running the installer rewrites this file. Do not edit it: put local
-# changes (e.g. a different --data folder) in a drop-in with
-# \`systemctl edit hops\`, which the installer never touches. HOPS's settings,
-# its port and where it listens included, are set in HOPS itself
-# (Settings › Global settings), never here.
-[Unit]
-Description=HOPS - Home Operations Portal System
-Documentation=https://github.com/weaversgrainthorpe/HOPS
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=$SVC_USER
-Group=$svc_group
-WorkingDirectory=$DATA_DIR
-ExecStart=$BIN --data $DATA_DIR
-Restart=on-failure
-RestartSec=5
-UMask=0027
-
-# Hardening
-NoNewPrivileges=true
-ProtectSystem=strict
-ReadWritePaths=$DATA_DIR
-ProtectHome=true
-PrivateTmp=true
-RestrictSUIDSGID=true
-RestrictRealtime=true
-RestrictNamespaces=true
-LockPersonality=true
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
-# Lets HOPS bind a port below 1024 if one is chosen in Settings.
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE
-AmbientCapabilities=CAP_NET_BIND_SERVICE
-EOF
-    if [[ $container == none ]]; then
-      cat <<'EOF'
-PrivateDevices=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectKernelLogs=true
-ProtectControlGroups=true
-ProtectClock=true
-ProtectHostname=true
-EOF
-    else
-      echo "# Running in a container ($container): device/kernel/clock/hostname"
-      echo "# protections are left out; unprivileged containers often refuse them."
-    fi
-    if [[ $native == yes ]]; then
-      echo "SystemCallArchitectures=native"
-    fi
-    cat <<'EOF'
-
-[Install]
-WantedBy=multi-user.target
-EOF
-  } > "$out"
-}
-
-# Lines that matter when comparing units (comments and blanks dropped).
-unit_body() { grep -vE '^[[:space:]]*(#|$)' "$1" || true; }
-
-# ---- main ---------------------------------------------------------------------
-
-main() {
-  local url="" version="" port_arg=""
-  while [[ $# -gt 0 ]]; do
-    case $1 in
-      --url) [[ $# -ge 2 ]] || die "--url needs a value"; url=$2; shift 2 ;;
-      --url=*) url=${1#*=}; shift ;;
-      --version) [[ $# -ge 2 ]] || die "--version needs a value"; version=$2; shift 2 ;;
-      --version=*) version=${1#*=}; shift ;;
-      --port) [[ $# -ge 2 ]] || die "--port needs a value"; port_arg=$2; shift 2 ;;
-      --port=*) port_arg=${1#*=}; shift ;;
-      -h|--help) print_help; exit 0 ;;
-      *) die "unknown option '$1' (see --help)" ;;
+        url=$value ;;
+      --version)
+        if ! [[ $value =~ ^v?([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(-[A-Za-z0-9.]+)?$ ]]; then
+          mistyped "$needs, such as 3.2.0, not \"$(shown "$value")\"."
+        fi
+        version=${value#v}
+        old=0
+        if ((10#${BASH_REMATCH[1]} < 3 || (10#${BASH_REMATCH[1]} == 3 && 10#${BASH_REMATCH[2]} < 2))); then old=1; fi ;;
+      --port)
+        if ! [[ $value =~ ^[0-9]{1,6}$ ]] || ((10#$value < 1 || 10#$value > 65535)); then
+          mistyped "$needs, not \"$(shown "$value")\"."
+        fi ;;
     esac
   done
+}
 
-  version=${version#v}
-  if [[ -n $version && ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
-    die "--version '$version' is not a version like 3.0.0 or 3.0.0-rc1"
-  fi
-  if [[ -n $port_arg ]] && ! { [[ $port_arg =~ ^[0-9]+$ ]] && (( port_arg >= 1 && port_arg <= 65535 )); }; then
-    die "--port '$port_arg' is not a port number (1-65535)"
-  fi
-  if [[ -z $url ]]; then
-    if [[ -n $version ]]; then url="$RELEASE_URL_PREFIX/v$version"; else url=$DEFAULT_URL; fi
-  fi
-  url=${url%/}
-  case $url in
-    https://*) ;;
-    http://*) warn "--url is plain http: the checksum proves the files are intact, not who served them (fine for a trusted LAN only)." ;;
-    *) die "--url '$url' must start with https:// or http://" ;;
+# ---- this computer ----
+
+# which_file sets $file: the name of the program for this computer.
+which_file() {
+  local system machine bits="" kind
+  local no32="This system runs a 32-bit OS, and HOPS needs a 64-bit one. On a Raspberry Pi 3, 4, 5 or Zero 2 W, install the 64-bit Raspberry Pi OS. The original Pi Zero / Zero W can't run a 64-bit OS, so it isn't supported."
+  system=$(uname -s) || system=unknown
+  machine=$(uname -m) || machine=unknown
+  case $system in
+    Linux)
+      # What the system is made for, not its kernel: a 32-bit Raspberry Pi OS can have a 64-bit kernel.
+      if command -v dpkg >/dev/null 2>&1 && kind=$(dpkg --print-architecture 2>/dev/null) && [ -n "$kind" ]; then
+        machine=$kind
+      else
+        bits=$(getconf LONG_BIT 2>/dev/null) || bits=""
+      fi
+      case $machine in
+        amd64 | x86_64) file=hops-linux-amd64 ;;
+        arm64 | aarch64) file=hops-linux-arm64 ;;
+        armhf | armel | armv6l | armv7l | armv8l | i?86) bits=32 ;;
+      esac
+      if [ "$bits" = 32 ]; then stop "$no32 Nothing was changed."; fi ;;
+    Darwin)
+      # A Terminal under Rosetta says x86_64 on a Mac with an Apple chip.
+      if [ "$machine" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then machine=arm64; fi
+      case $machine in
+        x86_64) file=hops-darwin-amd64 ;;
+        arm64) file=hops-darwin-arm64 ;;
+      esac ;;
+    *)
+      stop "There is no HOPS for this computer's system, \"$(shown "$system")\". Nothing was changed. HOPS runs on Linux, macOS and Windows. The guide says how to install it on each:" \
+        "  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md" ;;
   esac
-
-  # ---- preflight (nothing is changed until the downloads verify) -----------
-
-  if [[ $(id -u) -ne 0 ]]; then
-    die "must run as root: curl -fsSL <base-url>/install.sh | sudo bash -s -- [options]   (or: sudo bash install.sh [options])"
+  if [ -z "$file" ]; then
+    stop "There is no HOPS for this computer's processor, \"$(shown "$machine")\". Nothing was changed." \
+      "HOPS runs on 64-bit Intel and AMD processors (x86_64), and on 64-bit ARM ones (arm64), such as a Raspberry Pi's."
   fi
-  if [[ -s $TRAP_LOG ]]; then
-    log "note: an earlier run was interrupted; what it did is recorded in $TRAP_LOG"
-  fi
-  [[ $(uname -s) == Linux ]] || die "this installer is for Linux; see DEPLOY.md for other systems"
-  [[ -d /run/systemd/system ]] || die "systemd is not running on this machine; install.sh needs systemd (see DEPLOY.md for other options)"
-  local cmd
-  for cmd in systemctl sha256sum install awk getent id grep sed; do
-    command -v "$cmd" >/dev/null 2>&1 || die "required command '$cmd' not found"
-  done
+}
 
+# find_tools sets $fetcher and $hasher.
+find_tools() {
+  local install="On Debian, Ubuntu and Raspberry Pi OS, this installs it:" again="Then run the same command again."
   if command -v curl >/dev/null 2>&1; then
     fetcher=curl
-  elif command -v wget >/dev/null 2>&1; then
-    fetcher=wget
+  elif command -v wget >/dev/null 2>&1 && wget --version 2>/dev/null | grep -q '^GNU Wget'; then
+    fetcher=wget # the small wget of BusyBox can't be told to stay on https
   else
-    die "neither curl nor wget is installed; install one and re-run"
+    stop "This command needs the program \"curl\" to download HOPS, and this computer hasn't got it. Nothing was changed." \
+      "$install" "  sudo apt install curl" "$again"
   fi
-
-  # Architecture of the userland (what systemd and the OS are built for),
-  # not the kernel: 32-bit Raspberry Pi OS on a 64-bit kernel is still 32-bit.
-  # HOPS ships 64-bit builds only.
-  local no32="this system runs a 32-bit OS, and HOPS needs a 64-bit one. On a Raspberry Pi 3, 4, 5 or Zero 2 W, install the 64-bit Raspberry Pi OS. The original Pi Zero / Zero W can't run a 64-bit OS, so it isn't supported."
-  local arch="" native=yes how dpkg_arch bits
-  if command -v dpkg >/dev/null 2>&1 && dpkg_arch=$(dpkg --print-architecture 2>/dev/null); then
-    how="dpkg: $dpkg_arch"
-    case $dpkg_arch in
-      amd64) arch=amd64 ;;
-      arm64) arch=arm64 ;;
-      armhf|armel|i386) die "$no32" ;;
-      *) die "unsupported architecture '$dpkg_arch' (supported: amd64, arm64)" ;;
-    esac
+  if command -v sha256sum >/dev/null 2>&1; then
+    hasher=sha256sum
+  elif command -v shasum >/dev/null 2>&1; then
+    hasher="shasum -a 256" # macOS
   else
-    bits=$(getconf LONG_BIT 2>/dev/null) || bits=""
-    how="uname -m: $(uname -m), userland bits: ${bits:-unknown}"
-    case $(uname -m) in
-      x86_64|amd64) [[ $bits == 32 ]] && die "$no32"; arch=amd64 ;;
-      aarch64|arm64) [[ $bits == 32 ]] && die "$no32"; arch=arm64 ;;
-      armv6l|armv7l|armv8l|i?86) die "$no32" ;;
-      *) die "unsupported CPU architecture '$(uname -m)' (supported: x86_64, aarch64)" ;;
-    esac
-    # Unsure whether the userland matches the binary → no syscall-arch filter.
-    [[ -n $bits ]] || native=no
+    stop "This command needs the program \"sha256sum\" to check the download, and this computer hasn't got it. Nothing was changed." \
+      "$install" "  sudo apt install coreutils" "$again"
   fi
-  local asset="hops-linux-$arch"
-
-  local container=none
-  if command -v systemd-detect-virt >/dev/null 2>&1; then
-    container=$(systemd-detect-virt --container 2>/dev/null) || container=none
-  fi
-
-  # Refuse a hops.service this script did not write (v2 or a manual setup).
-  local frag
-  frag=$(systemctl show -p FragmentPath --value "$SERVICE" 2>/dev/null) || frag=""
-  if [[ -n $frag && $frag != "$UNIT_FILE" ]]; then
-    die "an existing $SERVICE service from another install method was found at $frag (ExecStart: $(systemctl show -p ExecStart --value "$SERVICE" 2>/dev/null | grep -o 'path=[^;]*' | head -1)). install.sh will not replace it. See DEPLOY.md, \"Upgrading from v2 with install.sh\"."
-  fi
-  if [[ -e $UNIT_FILE ]] && ! grep -qF "$UNIT_MARKER" "$UNIT_FILE"; then
-    die "an existing $UNIT_FILE was not written by install.sh (ExecStart: $(grep -m1 '^ExecStart=' "$UNIT_FILE" | cut -d= -f2-)). It is probably a v2 or manual install; install.sh will not replace it or its data. See DEPLOY.md, \"Upgrading from v2 with install.sh\". Nothing was changed."
-  fi
-  if [[ -e $UNIT_FILE ]]; then
-    local old_exec
-    old_exec=$(grep -m1 '^ExecStart=' "$UNIT_FILE" | cut -d= -f2-) || old_exec=""
-    if [[ $old_exec != "$BIN --data $DATA_DIR" ]]; then
-      die "$UNIT_FILE was edited: its ExecStart is '$old_exec' (install.sh writes '$BIN --data $DATA_DIR'). Re-running would drop that change. Move it to a drop-in (sudo systemctl edit $SERVICE: an empty 'ExecStart=' line, then your ExecStart line), restore the ExecStart line in $UNIT_FILE, and re-run. Nothing was changed."
-    fi
-  fi
-
-  [[ -e $BIN ]] && upgrade=1
-
-  # Existing service user: must be usable as a system account.
-  svc_group=$SVC_USER
-  if getent passwd "$SVC_USER" >/dev/null; then
-    local uid shell uid_min
-    uid=$(id -u "$SVC_USER")
-    svc_group=$(id -gn "$SVC_USER")
-    shell=$(getent passwd "$SVC_USER" | cut -d: -f7)
-    uid_min=$(awk '$1=="UID_MIN"{print $2}' /etc/login.defs 2>/dev/null) || uid_min=""
-    uid_min=${uid_min:-1000}
-    if (( uid >= uid_min )) || [[ $shell != */nologin && $shell != */false ]]; then
-      warn "the existing '$SVC_USER' account (uid $uid, shell $shell) looks like a login user, not a system account. HOPS will run as it."
-    fi
-  fi
-  if getent passwd "$SVC_USER" >/dev/null; then check_data_owner; fi
-
-  # The port HOPS will listen on is a HOPS setting. HOPS records the port it
-  # last used in .last-port; a brand-new install uses 8080.
-  local last_port expect_port
-  last_port=$(read_last_port)
-  expect_port=${last_port:-8080}
-  if [[ -z $port_arg ]]; then
-    port=$expect_port
-  elif [[ $port_arg != "$expect_port" ]]; then
-    if [[ -z $last_port ]]; then
-      die "--port $port_arg: a new HOPS install always starts on 8080. Install without --port, then change the port in HOPS under Settings."
-    fi
-    die "--port $port_arg, but HOPS is configured to listen on $expect_port (from $DATA_DIR/.last-port). Change the port in HOPS under Settings, or re-run without --port."
-  else
-    port=$port_arg
-  fi
-  # A new install has nothing to stop, so a busy port can be refused now.
-  if [[ ! -e $BIN ]] && port_in_use "$port"; then
-    die "port $port is already in use by $(port_holder "$port"); HOPS starts on $port. Free the port and re-run. $unchanged"
-  fi
-
-  # ---- download + verify -----------------------------------------------------
-
-  tmp=$(mktemp -d)
-  trap on_exit EXIT
-  trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
-
-  log "architecture: $asset ($how)"
-  log "downloading from $url (with $fetcher)"
-  fetch "$url/$asset" "$tmp/$asset"
-  fetch "$url/SHA256SUMS" "$tmp/SHA256SUMS"
-
-  local expected actual
-  expected=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/SHA256SUMS")
-  [[ -n $expected ]] || die "SHA256SUMS from $url has no entry for $asset — refusing to install an unverified binary. Nothing was changed."
-  actual=$(sha256sum "$tmp/$asset" | awk '{print $1}')
-  if [[ $actual != "$expected" ]]; then
-    die "checksum mismatch for $asset — expected $expected, got $actual. The download is corrupt or was tampered with; nothing was installed or changed."
-  fi
-  log "checksum OK ($actual)"
-
-  # ---- prepare everything that can fail, before touching the service --------
-
-  if ! getent passwd "$SVC_USER" >/dev/null; then
-    local nologin=/usr/sbin/nologin
-    [[ -x $nologin ]] || nologin=/bin/false
-    if command -v useradd >/dev/null 2>&1; then
-      useradd --system --user-group --home-dir "$DATA_DIR" --no-create-home --shell "$nologin" "$SVC_USER" \
-        || die "could not create the '$SVC_USER' system user"
-    elif command -v adduser >/dev/null 2>&1; then
-      addgroup -S "$SVC_USER" 2>/dev/null || true
-      adduser -S -D -H -h "$DATA_DIR" -s "$nologin" -G "$SVC_USER" "$SVC_USER" \
-        || die "could not create the '$SVC_USER' system user"
-    else
-      die "neither useradd nor adduser is available to create the '$SVC_USER' user"
-    fi
-    svc_group=$(id -gn "$SVC_USER")
-    log "created system user '$SVC_USER'"
-  fi
-
-  install -d -m 0755 "$INSTALL_DIR" || die "could not create $INSTALL_DIR"
-  install -d -o "$SVC_USER" -g "$svc_group" -m 0750 "$DATA_DIR" || die "could not create $DATA_DIR"
-  if (( ! upgrade )); then
-    unchanged="Only the '$SVC_USER' user and the directories $INSTALL_DIR and $DATA_DIR were created; nothing else changed."
-  fi
-  check_data_owner
-
-  # New binary and unit staged next to their targets (a full disk fails here).
-  install -m 0755 "$tmp/$asset" "$BIN.new" || die "could not write $BIN.new (disk full?). $unchanged"
-  write_unit "$tmp/hops.service" "$container" "$native"
-  install -m 0644 "$tmp/hops.service" "$UNIT_FILE.new" || die "could not write $UNIT_FILE.new. $unchanged"
-  if [[ $container != none ]]; then
-    log "running in a container ($container): unit leaves out device/kernel/clock/hostname protections"
-  fi
-
-  if (( upgrade )); then
-    log "existing install found — upgrading in place"
-    if ! { cp -p "$BIN" "$PREV.tmp" && mv -f "$PREV.tmp" "$PREV"; }; then
-      rm -f "$PREV.tmp"
-      die "could not keep the current binary as $PREV (disk full?). Nothing was changed."
-    fi
-    if [[ -e $UNIT_FILE ]]; then
-      cp -p "$UNIT_FILE" "$UNIT_PREV" || die "could not keep the current unit as $UNIT_PREV. Nothing was changed."
-      if [[ "$(unit_body "$UNIT_FILE")" != "$(unit_body "$UNIT_FILE.new")" ]]; then
-        log "hops.service changes (previous kept as $UNIT_PREV; local changes belong in 'systemctl edit hops'):"
-        if command -v diff >/dev/null 2>&1; then
-          diff -u <(unit_body "$UNIT_FILE") <(unit_body "$UNIT_FILE.new") | sed -n '3,$p' | sed 's/^/    /' || true
-        else
-          echo "    (diff not installed; compare $UNIT_PREV with $UNIT_FILE)"
-        fi
-      fi
-    else
-      rm -f "$UNIT_PREV"
-    fi
-    log "previous binary kept as $PREV"
-  fi
-
-  # ---- critical section: stop → swap → start --------------------------------
-
-  if systemctl is-active --quiet "$SERVICE"; then was_active=1; fi
-  if systemctl is-enabled --quiet "$SERVICE" 2>/dev/null; then was_enabled=1; fi
-  critical=1
-  if (( was_active )); then
-    systemctl stop "$SERVICE" || die "could not stop $SERVICE"
-  fi
-  if port_in_use "$port"; then
-    die "port $port is already in use by $(port_holder "$port"), so the new HOPS could not be checked there. Free the port and re-run."
-  fi
-
-  mv -f "$BIN.new" "$BIN" || die "could not move the new binary into place at $BIN"
-  swapped_bin=1
-  mv -f "$UNIT_FILE.new" "$UNIT_FILE" || die "could not move the new unit into place at $UNIT_FILE"
-  swapped_unit=1
-  systemctl daemon-reload || die "systemctl daemon-reload failed"
-  systemctl enable "$SERVICE" >/dev/null 2>&1 || die "could not enable $SERVICE"
-  # What the data was before the new HOPS starts on it (the previous one is stopped).
-  if [[ -e $DATA_DIR/hops.db ]]; then had_data=1; fi
-  data_before=$(data_print)
-  started_at=$(date +%s)
-  started_new=1
-  systemctl restart "$SERVICE" || true   # health below decides success
-
-  log "waiting up to ${HEALTH_TIMEOUT}s for /api/health (port $port; longer while HOPS says it is updating your data) ..."
-  if wait_new "$version"; then
-    critical=0
-    local ip
-    ip=$(health_host)
-    # Bound to all interfaces → show the LAN address; else the bound one.
-    case $(bound_host) in ""|0.0.0.0|::|"[::]") ip=$(primary_ip) ;; esac
-    echo
-    if (( upgrade )); then log "HOPS upgraded and healthy."; else log "HOPS installed and healthy."; fi
-    log "health: $health_body"
-    if [[ $health_port != "$port" ]]; then
-      log "note: HOPS came up on port $health_port, not $port (a port change saved in Settings took effect on restart)."
-    fi
-    rm -f "$INSTALL_DIR/hops.failed"
-    if [[ -e $TRAP_LOG ]]; then mv -f "$TRAP_LOG" "$TRAP_LOG.old" || true; fi
-    echo
-    echo "  Open HOPS:  http://$ip:$health_port"
-    if (( ! upgrade && ! had_data )); then
-      echo "  To sign in the first time, click the gear (Settings) at the top right and"
-      echo "  type the password admin. HOPS then asks you to choose a password of your own."
-    fi
-    echo
-    exit 0
-  fi
-
-  # ---- health failed ---------------------------------------------------------
-
-  local why="HOPS did not report healthy on port $health_port within ${HEALTH_TIMEOUT}s"
-  [[ -n $version ]] && why="$why (expected version $version)"
-  [[ -n $health_body ]] && why="$why; last health answer: $health_body"
-  # `critical` stays set until the undo below has finished, so a signal or a
-  # failed write in this stretch still ends in the exit trap's restore.
-  show_logs
-
-  local look="If it doesn't open, HOPS's log says why: sudo journalctl -u $SERVICE -n 50"
-  # It began changing the data (looked at again once stopped: it may have
-  # begun as it stopped): it stays in place, started again.
-  if ! touched; then systemctl stop "$SERVICE" >/dev/null 2>&1 || true; fi
-  if touched; then
-    case $new_state in
-      cant-start) kept_new "HOPS began updating your data, then stopped: it says it can't start safely." \
-        "open $(open_address) and sign in: the page says what went wrong and what to do next. HOPS's log says more: sudo journalctl -u $SERVICE -n 50" ;;
-      updating) kept_new "HOPS stopped answering for ${HEALTH_TIMEOUT} seconds while it was updating your data." \
-        "wait a few minutes, then open $(open_address). $look" ;;
-      *) kept_new "$why, and it has begun changing your data." \
-        "wait a few minutes, then open $(open_address). $look" ;;
-    esac
-  fi
-
-  if (( upgrade )); then
-    if [[ $new_state == cant-start ]]; then why="HOPS said it can't start safely on your data, before it changed anything (its log lines above say why)"; fi
-    echo "hops-install: $why — rolling back to the previous binary and unit (your data was not changed)." >&2 || true
-    restore_previous || die "ROLLBACK FAILED: could not restore $PREV / $UNIT_PREV. HOPS is NOT running. The failed binary is at $FAILED."
-    if (( ! was_active )); then
-      critical=0
-      die "upgrade FAILED: $why. Previous binary and unit restored; $SERVICE was not running before, so it was left stopped. Failed binary: $FAILED."
-    fi
-    systemctl restart "$SERVICE" || true
-    critical=0
-    if wait_healthy ""; then
-      die "upgrade FAILED and was rolled back: $why. The previous HOPS is running again on port $health_port ($health_body). The failed binary is kept at $FAILED."
-    fi
-    show_logs
-    die "upgrade FAILED and the rollback did not come up healthy either. HOPS is NOT running. Restored binary: $BIN (copy at $PREV); failed binary: $FAILED. Check: journalctl -u $SERVICE -n 30"
-  fi
-
-  uninstall_failed_fresh
-  critical=0
-  die "install FAILED: $why. The service was disabled and removed and the binary moved to $FAILED, so a re-run starts clean. See the log lines above."
 }
 
-main "$@"
+# ---- a folder for the download ----
+
+# make_folder sets $folder: a new one of root's, where a program can be started.
+make_folder() {
+  local place
+  case $file in
+    hops-darwin-*) set -- "/Library/Application Support" /var/root ;;
+    *) set -- /opt /var/lib ;; # as hops install does with its own
+  esac
+  for place in "$@"; do
+    folder=$(mktemp -d "$place/.hops-download.XXXXXX" 2>/dev/null) || folder=""
+    if [ -n "$folder" ] && printf '#!/bin/sh\n' 2>/dev/null >"$folder/try" && chmod 700 "$folder/try" && "$folder/try" 2>/dev/null; then
+      return
+    fi
+    if [ -n "$folder" ]; then rm -rf "$folder"; fi
+    folder=""
+    say "No program can be started from \"$place\". Its disk may be mounted with the option noexec, or be full."
+  done
+  stop "HOPS can't be installed yet, as it needs one of those folders. Nothing was changed." \
+    "To let programs run from the disk of \"$1\", until this computer starts again, type:" \
+    "  sudo mount -o remount,exec $(quoted "$(df -Pk "$1" | sed -n '2s/^.*%[[:space:]]*//p')")" \
+    "To see how full each disk is, type:" "  df -h" "Once that is put right, run the same command again."
+}
+
+# ---- the download ----
+
+# fetch <name>: that file from $url, into $folder. It ends the command when that fails.
+fetch() {
+  local to=$folder/$1 how status=""
+  how=failed
+  if [ "$fetcher" = curl ]; then with_curl "$url/$1" "$to"; else with_wget "$url/$1" "$to"; fi
+  # A connection that ended is something else when part of the file had come.
+  case $how in name | silent | slow | failed) if [ -s "$to" ]; then how=halfway; fi ;; esac
+  if [ "$how" != ok ]; then not_fetched "$1"; fi
+}
+
+# with_curl and with_wget <address> <file> set $how: ok, or what went wrong.
+with_curl() {
+  local only="=http,https"
+  case $1 in https://*) only="=https" ;; esac
+  status=$(curl -gfsL --proto "$only" --proto-redir "$only" --retry 3 --connect-timeout 15 --speed-limit 1 --speed-time 20 \
+    -w '%{http_code}' -o "$2" "$1" </dev/null)
+  case $? in
+    0) how=ok ;;
+    1) how=unsafe ;;
+    5 | 6) how=name ;;
+    7) how=silent ;;
+    18) how=halfway ;;
+    22 | 47) how=refused ;; # 47: sent on again and again
+    23) how=unwritten ;;
+    28) how=slow ;;
+    35 | 51 | 53 | 54 | 58 | 59 | 60 | 66 | 77 | 80 | 82 | 83 | 90 | 91) how=certificate ;;
+  esac
+}
+
+# wget goes on to an http:// address even with --https-only (that is for -r), so each step is taken here, one at a time.
+with_wget() {
+  local at=$1 to=$2 said code next
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    said=$(LC_ALL=C wget -nv --server-response --max-redirect=0 --tries=3 --timeout=15 -O "$to" "$at" 2>&1 </dev/null)
+    code=$?
+    status=$(printf '%s\n' "$said" | awk '$1 ~ /^HTTP\// { s = $2 } END { print s }')
+    case $code in
+      0) how=ok; return ;;
+      3) how=unwritten; return ;;
+      4)
+        how=silent
+        case $said in *"unable to resolve"*) how=name ;; *"timed out"*) how=slow ;; esac
+        return ;;
+      5) how=certificate; return ;;
+      8) how=refused ;;
+      *) how=failed; return ;;
+    esac
+    next=$(printf '%s\n' "$said" | tr -d '\r' | awk 'tolower($1) == "location:" { l = $2 } END { print l }')
+    case $status in 3??) ;; *) return ;; esac
+    case $next in
+      '') return ;;
+      *://*) ;;
+      /*) next=$(printf '%s' "$at" | sed 's|^\([a-z]*://[^/]*\).*|\1|')$next ;;
+      *) return ;;
+    esac
+    case $1,$next in https://*,https://* | http://*,http://* | http://*,https://*) ;; *) how=unsafe; return ;; esac
+    at=$next
+  done
+}
+
+# not_fetched <name> ends the command, and says why.
+not_fetched() {
+  local name=$1 again="Then run the same command again." host test reason
+  host=$(printf '%s' "$url" | sed 's|^\([a-z]*://\)\([^/]*@\)\{0,1\}\([^/]*\).*|\1\3|')
+  if [ "$fetcher" = curl ]; then test="  curl -I $(quoted "$host")"; else test="  wget --spider $(quoted "$host")"; fi
+  case $how in
+    name | silent | slow | failed)
+      case $how in
+        name) reason="Its name couldn't be looked up." ;;
+        silent) reason="Nothing answered there." ;;
+        slow) reason="It took too long to answer." ;;
+        *) reason="The connection was lost before anything came." ;;
+      esac
+      local check="Check that this computer is on the network, and that the address is right."
+      if [ "$from" = GitHub ]; then check="Check that this computer can reach the internet."; fi
+      stop "Couldn't reach $from, so HOPS wasn't downloaded. Nothing was changed. $reason" \
+        "$check To test it, type:" "$test" "When that shows an answer, run the same command again." ;;
+    halfway)
+      stop "The download from $from was cut off halfway, so what came wasn't used. Nothing was changed." \
+        "The connection was lost, or nothing came any more. Run the same command again." ;;
+    unwritten)
+      stop "There is no room for the download on the disk that ${folder%/*} is on, or nothing can be written to it. HOPS wasn't downloaded, and nothing was changed." \
+        "Make room on that disk. To see how full it is, type:" "  df -h $(quoted "${folder%/*}")" "$again" ;;
+    certificate)
+      stop "Couldn't make a safe connection to $from, so HOPS wasn't downloaded. Nothing was changed." \
+        "This is often because the date of this computer is wrong. It says that it is now $(LC_ALL=C date '+%d %B %Y at %H:%M' | sed 's/^0//')." \
+        "If that isn't right, put it right first. Where the clock is set over the network, type:" "  sudo timedatectl set-ntp true" \
+        "If the date is right, the list of certificates that this computer trusts may be missing or too old. On Debian, Ubuntu and Raspberry Pi OS, this puts it right:" \
+        "  sudo apt install ca-certificates" "$again" ;;
+    unsafe)
+      stop "$from sent this command on to an address that doesn't start with https://, so HOPS wasn't downloaded. Nothing was changed." \
+        "Something on your network may have answered in its place. Run the same command again, or try another network." ;;
+  esac
+  case $status in
+    404 | 410)
+      if [ "$from" != GitHub ]; then
+        stop "There is no file $name at $from. Nothing was changed." \
+          "The address after --url must be of a folder that holds SHA256SUMS and $file. Check it, then run the command again with the right one."
+      elif [ -n "$version" ] && [ "$name" = SHA256SUMS ]; then
+        stop "GitHub has no HOPS $version. Nothing was changed. The versions that it has are listed here:" "  $RELEASES" \
+          "Run the command again with one of those after --version, or without --version for the newest."
+      fi
+      stop "GitHub has no file $name for this HOPS. Nothing was changed." \
+        "A new version may be on its way there just now. Wait a few minutes, then run the same command again. If it still says this, please tell us:" "  $ISSUES" ;;
+    401 | 403 | 407)
+      stop "$from refused to give the file $name, so HOPS wasn't downloaded. Nothing was changed." \
+        "It may want a name and password, or a proxy or firewall on your network may be in between. To see what answers, type:" "$test" \
+        "Once that is put right, run the same command again." ;;
+  esac
+  stop "$from has a problem of its own just now and didn't give the file $name, so HOPS wasn't downloaded. Nothing was changed." \
+    "Wait a few minutes, then run the same command again."
+}
+
+# download puts the program in $folder, checked.
+download() {
+  local listed got
+  say "Downloading HOPS${version:+ $version} for this computer from $from ..."
+  fetch SHA256SUMS
+  listed=$(awk -v f="$file" '$2 == f || $2 == "*" f { print tolower($1); exit }' "$folder/SHA256SUMS")
+  if ! [[ $listed =~ ^[0-9a-f]{64}$ ]]; then
+    if [ "$from" = GitHub ]; then
+      stop "The list of checksums that came from GitHub (SHA256SUMS) doesn't have $file in it, so that can't be checked. It wasn't downloaded, and nothing was changed." \
+        "Something on your network may have answered in its place. Run the same command again, or try another network. If it still says this, please tell us:" "  $ISSUES"
+    fi
+    stop "The file SHA256SUMS at $from doesn't have $file in it, so that can't be checked. It wasn't downloaded, and nothing was changed." \
+      "Make that list again. In the folder with the programs, type:" "  sha256sum hops-* install.sh > SHA256SUMS" "Then run the same command again."
+  fi
+  fetch "$file"
+  # shellcheck disable=SC2086  # it can be a program and its options
+  got=$($hasher "$folder/$file" | awk '{ print $1 }')
+  if [ "$got" != "$listed" ]; then
+    set -- "The file $file arrived damaged: it isn't the one in the list at $from (SHA256SUMS). HOPS wasn't started, and nothing was changed."
+    if [ "$from" = GitHub ]; then
+      stop "$1" "Run the same command again. If it says this once more, somebody may have changed that file. Please tell us:" "  $ISSUES"
+    fi
+    stop "$1" "Run the same command again. If it says this once more, the list may be older than the file, or somebody may have changed the file. If you put it there yourself, make the list again. In the folder with the programs, type:" \
+      "  sha256sum hops-* install.sh > SHA256SUMS"
+  fi
+  say "It arrived undamaged."
+}
+
+# look_at_it finds out what was downloaded. It is only started when it is known to have `hops install`.
+look_at_it() {
+  local has
+  if ! LC_ALL=C grep -qF "$INSTALLS_ITSELF" "$folder/$file"; then
+    if [ "$from" != GitHub ]; then
+      stop "The file $file from $from is a HOPS older than 3.2.0, or it isn't HOPS. This command only installs HOPS 3.2.0 and newer, so it wasn't started, and nothing was changed." \
+        "Put HOPS 3.2.0 or newer there, then run the same command again. Or leave out --url: HOPS then comes from GitHub. An older HOPS has its steps in the guide of its own version:" \
+        "  https://github.com/weaversgrainthorpe/HOPS/blob/v<version>/DEPLOY.md" "Change <version> to that version, such as 3.1.0."
+    elif [ -n "$version" ]; then
+      stop "What GitHub has as HOPS $version isn't that, so it wasn't started, and nothing was changed. Please tell us:" "  $ISSUES"
+    fi
+    stop "The newest HOPS on GitHub is older than 3.2.0, and this command only installs HOPS 3.2.0 and newer. It wasn't started, and nothing was changed." \
+      "Look in this list for a version that is newer:" "  $RELEASES" \
+      "Then type this line, with that version in both places of <version>, such as 3.2.0-rc1:" "  curl -fsSL $RELEASES/download/v<version>/install.sh | sudo bash -s -- --version <version>"
+  fi
+  if ! chmod 700 "$folder/$file" || ! has=$("$folder/$file" --version 2>/dev/null </dev/null); then
+    stop "The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed." \
+      "To see what this computer is, type:" "  uname -a" "Please tell us, with what that shows:" "  $ISSUES"
+  fi
+  if [ -n "$version" ] && [ "$has" != "$version" ]; then
+    stop "The HOPS from $from is version $(shown "$has"), not $version. It wasn't installed, and nothing was changed." \
+      "To install HOPS $(shown "$has"), run the command again with that after --version."
+  fi
+}
+
+# ---- main ----
+
+main() {
+  # `local` in bash is seen by the functions that are called from here.
+  local url="" version="" old=0 from=GitHub file="" fetcher="" hasher=""
+  read_options ${1+"$@"}
+  if [ "$old" = 1 ]; then
+    stop "This command only installs HOPS 3.2.0 and newer, not HOPS $version. Nothing was downloaded or changed." \
+      "The steps for HOPS $version are in the guide of that version:" \
+      "  https://github.com/weaversgrainthorpe/HOPS/blob/v$version/DEPLOY.md"
+  fi
+  if [ -n "$url" ]; then
+    while [ "${url%/}" != "$url" ]; do url=${url%/}; done
+    from="\"$(shown "$url" | sed 's|^\([a-z]*://\)[^/]*@|\1|')\"" # without a password that is in it
+  elif [ -n "$version" ]; then
+    url=$RELEASES/download/v$version
+  else
+    url=$RELEASES/latest/download
+  fi
+
+  if [ "$(id -u)" != 0 ]; then
+    if command -v sudo >/dev/null 2>&1; then
+      stop "This command changes the whole computer, so it needs the rights of an administrator. Nothing was changed. Type:" \
+        "  $(line_to_type "sudo " ${1+"$@"})"
+    fi
+    stop "This command changes the whole computer, so it needs the rights of an administrator. Nothing was changed. This computer has no sudo, so first become root, with root's password. Type:" "  su -" "Then type:" \
+      "  $(line_to_type "" ${1+"$@"})"
+  fi
+
+  which_file
+  find_tools
+  trap clean_up EXIT
+  trap 'signalled 130' INT
+  trap 'signalled 143' TERM
+  trap 'signalled 129' HUP
+  trap 'signalled 141' PIPE
+  case $url in
+    http://*) say "The address after --url starts with http://, so nothing proves who sends the files. The check only shows that they arrive undamaged. Use such an address only on a network of your own." ;;
+  esac
+  make_folder
+  download
+  look_at_it
+
+  echo
+  # Its input isn't this script's, which is the script itself in `curl … | sudo bash`. It asks its questions in the terminal.
+  running=1
+  "$folder/$file" install ${1+"$@"} </dev/null
+}
+
+main ${1+"$@"}
+exit
+}
