@@ -437,6 +437,17 @@ func TestRun_LeftoversOfACut(t *testing.T) {
 	}
 }
 
+// One that has nothing in it just goes.
+func TestRun_EmptyLeftover(t *testing.T) {
+	r := newTrial(t, kindOf(t, "move"))
+	must(t, os.Mkdir(r.path("/opt/hops/previous.incoming"), 0o700))
+	r.run(false)
+	r.fails("empty")
+	if wrong := r.finished(); wrong != "" || strings.Contains(r.out.Text, "was cut off") || isThere(SetAside(r.path("/opt/hops/previous.incoming"), hopstime.FileStamp(r.clockAt()))) {
+		t.Errorf("%s\n%s", wrong, r.out.Text)
+	}
+}
+
 // clockAt is when the run began.
 func (r *trial) clockAt() time.Time { return time.Date(2026, 12, 27, 14, 5, 0, 0, time.UTC) }
 

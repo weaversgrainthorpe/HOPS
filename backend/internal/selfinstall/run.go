@@ -453,7 +453,7 @@ func (w *work) makeFolder(context.Context) error {
 		if err != nil {
 			return err
 		}
-		if !there {
+		if !there || do.Remove(dir) == nil { // it was empty
 			continue
 		}
 		to := SetAside(dir, w.stamp())
