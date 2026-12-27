@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,9 +16,10 @@ import (
 	"strings"
 )
 
-// Search is where `hops reset-password` looks for a data folder when it
-// is not given --data. Every root is a field so tests can point it at a fake
-// tree; Default fills it in for the platform it runs on.
+// Search is where HOPS is looked for: DataFolders finds its data (for `hops
+// reset-password` when it isn't given --data), Installs each HOPS itself. Every
+// root is a field so tests can point it at a fake tree; Default fills it in for
+// the platform it runs on.
 type Search struct {
 	Exe       string                                     // this program ("" when unknown)
 	ProcDir   string                                     // Linux /proc; "" skips it
@@ -28,6 +30,9 @@ type Search struct {
 	Systemctl func(args ...string) ([]byte, error)       // nil when there is no systemctl
 	Services  func() ([]ServiceCommand, []string, error) // Windows services and problems; nil skips it
 	WellKnown []string                                   // the folders the installers use
+	IsHOPS    func(program string) (bool, error)         // whether a program file is HOPS; nil is the real IsHOPS
+
+	programDirs []string // where systemd looks for a program given with no folder; nil is systemd's own list
 }
 
 // ServiceCommand is how a running program or a service starts HOPS: the
@@ -55,9 +60,13 @@ type DataResult struct {
 	// BlockedDirs names each folder it could not look inside, with how it
 	// was found.
 	BlockedDirs []string
+	// Installed is the one of several folders that the installed HOPS uses,
+	// "" when none is known to be. It is only looked for when there are
+	// several.
+	Installed string
 }
 
-// find returns every folder with a hops.db, in search order and each once,
+// DataFolders returns every folder with a hops.db, in search order and each once,
 // and a line for every place it looked.
 func (s Search) DataFolders() DataResult {
 	var res DataResult
@@ -168,6 +177,15 @@ func (s Search) DataFolders() DataResult {
 	for _, d := range s.WellKnown {
 		consider(d, "usual install location")
 	}
+	if len(res.Found) > 1 {
+		dir, unread := s.installedData()
+		res.Looked, res.Blocked = append(res.Looked, unread...), res.Blocked+len(unread)
+		for _, c := range res.Found {
+			if dir != "" && sameFolder(c.Dir, dir) {
+				res.Installed = c.Dir
+			}
+		}
+	}
 	return res
 }
 
@@ -186,14 +204,12 @@ type systemdUnit struct {
 	cmds []ServiceCommand
 }
 
-// systemdUnits finds the hops*.service units, by name in the unit folders
-// and from systemctl, and reads each one's effective ExecStart: from
-// `systemctl cat` (the unit with its drop-ins, quoting kept) when there is
-// a systemctl, else from the unit file and its .d/*.conf drop-ins.
-func (s Search) systemdUnits() ([]systemdUnit, []string) {
-	var problems []string
+// unitNames lists the services whose names match pattern, by name in the unit folders and from systemctl, with what
+// systemctl says of each ("enabled", "alias", ...; none without it). unread has a line for each folder that couldn't
+// be read; notListed says why systemctl couldn't list them ("" when it did).
+func (s Search) unitNames(pattern string) (names []string, states map[string]string, unread []string, notListed string) {
+	states = map[string]string{}
 	seen := map[string]bool{}
-	var names []string
 	add := func(n string) {
 		if !seen[n] {
 			seen[n] = true
@@ -204,29 +220,43 @@ func (s Search) systemdUnits() ([]systemdUnit, []string) {
 		entries, err := os.ReadDir(d)
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
-				problems = append(problems, Textf("%s: couldn't read the folder (%s)", d, ErrReason(err)))
+				unread = append(unread, Textf("%s: couldn't read the folder (%s)", d, ErrReason(err)))
 			}
 			continue
 		}
 		for _, e := range entries {
-			if ok, _ := filepath.Match("hops*.service", e.Name()); ok {
+			if ok, _ := filepath.Match(pattern, e.Name()); ok {
 				add(e.Name())
 			}
 		}
 	}
 	if s.Systemctl != nil {
-		out, err := s.Systemctl("list-unit-files", "--no-legend", "--plain", "hops*.service")
+		out, err := s.Systemctl("list-unit-files", "--no-legend", "--plain", pattern)
 		if err != nil {
-			problems = append(problems, Textf("systemctl: couldn't list units (%v); reading the unit files instead", err))
+			notListed = Textf("systemctl: couldn't list units (%v); reading the unit files instead", err)
 		}
 		sc := bufio.NewScanner(bytes.NewReader(out))
 		for sc.Scan() {
 			if f := strings.Fields(sc.Text()); len(f) > 0 && strings.HasSuffix(f[0], ".service") {
 				add(f[0])
+				if len(f) > 1 {
+					states[f[0]] = f[1]
+				}
 			}
 		}
 	}
 	sort.Strings(names)
+	return names, states, unread, notListed
+}
+
+// systemdUnits finds the hops*.service units and reads each one's effective
+// ExecStart: from `systemctl cat` (the unit with its drop-ins, quoting kept)
+// when there is a systemctl, else from the unit file and its .d/*.conf drop-ins.
+func (s Search) systemdUnits() ([]systemdUnit, []string) {
+	names, _, problems, notListed := s.unitNames("hops*.service")
+	if notListed != "" {
+		problems = append(problems, notListed)
+	}
 
 	var units []systemdUnit
 	for _, n := range names {
@@ -432,6 +462,28 @@ func isHOPSProgram(p string) bool {
 	return strings.HasPrefix(strings.ToLower(filepath.Base(p)), "hops")
 }
 
+// readArgs reads HOPS's arguments as HOPS does: the options given, each by its name without dashes (the last one counts;
+// "" for one with no value), and what is left from the first word that isn't one.
+func readArgs(args []string) (given map[string]string, rest []string) {
+	given = map[string]string{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			return given, args[i+1:]
+		}
+		if len(a) < 2 || a[0] != '-' {
+			return given, args[i:]
+		}
+		name, value, joined := strings.Cut(strings.TrimPrefix(a[1:], "-"), "=")
+		if !joined && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+			i++
+			value = args[i]
+		}
+		given[name] = value
+	}
+	return given, nil
+}
+
 // dataDir is the data folder this command uses: its --data made absolute
 // against dir, or else the default next to the program. It is "" when that
 // cannot be known, and for a reset-password run (not a server).
@@ -439,24 +491,8 @@ func (c ServiceCommand) dataDir() string {
 	if isResetRun(c.Args) {
 		return ""
 	}
-	data, given := "", false
-	for i := 0; i < len(c.Args); i++ {
-		a := c.Args[i]
-		switch {
-		case a == "--":
-			i = len(c.Args)
-		case a == "--data" || a == "-data":
-			if i+1 < len(c.Args) {
-				data, given = c.Args[i+1], true
-				i++
-			}
-		case strings.HasPrefix(a, "--data="):
-			data, given = strings.TrimPrefix(a, "--data="), true
-		case strings.HasPrefix(a, "-data="):
-			data, given = strings.TrimPrefix(a, "-data="), true
-		}
-	}
-	if given {
+	given, _ := readArgs(c.Args)
+	if data, ok := given["data"]; ok {
 		if data == "" {
 			return ""
 		}
@@ -478,48 +514,79 @@ func (c ServiceCommand) dataDir() string {
 	return d
 }
 
-// unitCommands reads the ExecStart lines of a systemd unit (its file, then
-// its drop-ins) that start HOPS, with the unit's WorkingDirectory (systemd's
-// default is /). An empty ExecStart= drops the ones before it.
-func unitCommands(unit []byte) []ServiceCommand {
-	var execs []string
-	wd := "/"
-	sc := bufio.NewScanner(bytes.NewReader(unit))
+// unitSettings is what a systemd unit (its file, then its drop-ins) says of how it starts, as written: its ExecStart
+// lines, its WorkingDirectory and its User ("" when it gives none).
+type unitSettings struct {
+	starts    []string
+	dir, user string
+}
+
+// readUnit reads a unit's lines as systemd does: an empty ExecStart= drops the ones before it, a \ at the end of a line
+// carries it on, and a comment in between is skipped.
+func readUnit(unit []byte) unitSettings {
+	var u unitSettings
+	sc := bufio.NewScanner(io.MultiReader(bytes.NewReader(unit), strings.NewReader("\n\n"))) // so a last line ending in a \ is read too
 	var cont strings.Builder
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
+		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
 		if strings.HasSuffix(line, "\\") {
 			cont.WriteString(strings.TrimSuffix(line, "\\") + " ")
 			continue
 		}
-		if cont.Len() > 0 {
-			line = cont.String() + line
-			cont.Reset()
-		}
-		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
-			continue
-		}
+		line = cont.String() + line
+		cont.Reset()
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
 			continue
 		}
+		v = strings.TrimSpace(v)
 		switch strings.TrimSpace(k) {
 		case "ExecStart":
-			if v = strings.TrimSpace(v); v == "" {
-				execs = nil // an empty ExecStart= clears the earlier ones
+			if v == "" {
+				u.starts = nil
 			} else {
-				execs = append(execs, v)
+				u.starts = append(u.starts, v)
 			}
 		case "WorkingDirectory":
-			if d := strings.TrimPrefix(strings.TrimSpace(v), "-"); filepath.IsAbs(d) {
-				wd = d
-			}
+			u.dir = strings.TrimPrefix(v, "-")
+		case "User":
+			u.user = v
 		}
 	}
+	return u
+}
+
+// startWords is an ExecStart line's program and arguments, without the marks systemd allows before the program. asIs is
+// the ":" mark: $ is an ordinary character in this line.
+func startWords(line string) (argv []string, asIs bool) {
+	argv = splitCommandLine(line, true)
+	if len(argv) == 0 {
+		return nil, false
+	}
+	program := strings.TrimLeft(argv[0], "-@:+!|")
+	marks := strings.TrimSuffix(argv[0], program)
+	argv[0] = program
+	if strings.Contains(marks, "@") && len(argv) > 1 { // the next word is only the name it runs under
+		argv = append(argv[:1], argv[2:]...)
+	}
+	return argv, strings.Contains(marks, ":")
+}
+
+// unitCommands reads the ExecStart lines of a systemd unit (its file, then
+// its drop-ins) that start HOPS, with the unit's WorkingDirectory (systemd's
+// default is /).
+func unitCommands(unit []byte) []ServiceCommand {
+	u := readUnit(unit)
+	wd := "/"
+	if filepath.IsAbs(u.dir) {
+		wd = u.dir
+	}
 	var out []ServiceCommand
-	for _, e := range execs {
-		e = strings.TrimLeft(e, "-@:+!")
-		argv := splitCommandLine(e, true)
+	for _, line := range u.starts {
+		argv, _ := startWords(line)
 		if len(argv) == 0 || !isHOPSProgram(argv[0]) {
 			continue
 		}
@@ -528,46 +595,58 @@ func unitCommands(unit []byte) []ServiceCommand {
 	return out
 }
 
-// splitCommandLine splits a command line into words. posix: '...' and "..."
-// quote and a backslash escapes the next character (systemd, sh). Otherwise
-// only "..." quotes, as on Windows.
+// splitCommandLine splits a command line into words. posix is systemd's way:
+// '...' and "..." quote, and a backslash starts one of its escapes (\x20, \s);
+// before any other character it is dropped. Otherwise only "..." quotes, as on
+// Windows.
 func splitCommandLine(s string, posix bool) []string {
 	var words []string
-	var cur strings.Builder
+	var cur []byte
 	inWord := false
-	var quote rune
-	runes := []rune(s)
-	for i := 0; i < len(runes); i++ {
-		r := runes[i]
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
 		switch {
+		case posix && c == '\\' && i+1 < len(s):
+			ch, n := unescaped(s[i:])
+			cur, inWord = append(cur, ch...), true
+			i += n - 1
 		case quote != 0:
-			if r == quote {
+			if c == quote {
 				quote = 0
-			} else if posix && r == '\\' && quote == '"' && i+1 < len(runes) {
-				i++
-				cur.WriteRune(runes[i])
 			} else {
-				cur.WriteRune(r)
+				cur = append(cur, c)
 			}
-		case r == '"' || (posix && r == '\''):
-			quote, inWord = r, true
-		case posix && r == '\\' && i+1 < len(runes):
-			i++
-			cur.WriteRune(runes[i])
-			inWord = true
-		case r == ' ' || r == '\t':
+		case c == '"' || (posix && c == '\''):
+			quote, inWord = c, true
+		case c == ' ' || c == '\t':
 			if inWord {
-				words = append(words, cur.String())
-				cur.Reset()
-				inWord = false
+				words, cur, inWord = append(words, string(cur)), nil, false
 			}
 		default:
-			cur.WriteRune(r)
-			inWord = true
+			cur, inWord = append(cur, c), true
 		}
 	}
 	if inWord {
-		words = append(words, cur.String())
+		words = append(words, string(cur))
 	}
 	return words
+}
+
+// unescaped is what the escape at the start of s stands for, and how many bytes of s it takes.
+func unescaped(s string) (string, int) {
+	switch s[1] {
+	case 's':
+		return " ", 2
+	case '"', '\'':
+		return s[1:2], 2
+	}
+	ch, multibyte, rest, err := strconv.UnquoteChar(s, 0)
+	if err != nil {
+		return s[1:2], 2
+	}
+	if multibyte {
+		return string(ch), len(s) - len(rest)
+	}
+	return string([]byte{byte(ch)}), len(s) - len(rest)
 }

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -120,19 +121,30 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		case len(res.Found) == 1:
 			dataDir = res.Found[0].Dir
 			hopsfind.Say(stdout, "Data folder: %s (%s)\n", dataDir, strings.Join(res.Found[0].Found, "; "))
+		case res.Installed != "":
+			// Several, as after HOPS was moved to its standard place: the installed one's.
+			dataDir = res.Installed
+			var others []hopsfind.DataFolder
+			for _, c := range res.Found {
+				if c.Dir == dataDir {
+					hopsfind.Say(stdout, "Data folder: %s (%s)\n", dataDir, strings.Join(c.Found, "; "))
+				} else {
+					others = append(others, c)
+				}
+			}
+			hopsfind.Say(stdout, "This is the data of the HOPS installed on this computer (the service hops). There is HOPS data in %s too, which won't be changed:\n",
+				counted.Words(len(others), "other folder", "other folders"))
+			for _, c := range others {
+				hopsfind.Say(stdout, "  %s (%s)\n", c.Dir, strings.Join(c.Found, "; "))
+			}
+			sayBlocked(stdout, res)
+			hopsfind.Say(stdout, "To reset the password there, run it again with that folder:\n  %s %s --data <folder>\n\n", hopsfind.ShellQuote(program), resetPasswordCommand)
 		default:
 			hopsfind.Say(stderr, "Found HOPS data in %d folders, so nothing was changed:\n", len(res.Found))
 			for _, c := range res.Found {
 				hopsfind.Say(stderr, "  %s (%s)\n", c.Dir, strings.Join(c.Found, "; "))
 			}
-			if res.Blocked > 0 {
-				hopsfind.Say(stderr, "and could not look inside %d more (run it with sudo to see them):\n", res.Blocked)
-				for _, l := range res.Looked {
-					if advised := withSudoAdvice(l); advised != l {
-						hopsfind.Say(stderr, "  %s\n", advised)
-					}
-				}
-			}
+			sayBlocked(stderr, res)
 			hopsfind.Say(stderr, "Choose one and run it again with that folder:\n  %s %s --data <folder>\n", hopsfind.ShellQuote(program), resetPasswordCommand)
 			return 1
 		}
@@ -220,6 +232,19 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	}
 	slog.Info("admin password reset from the command line; every session ended", "component", "auth", "data_dir", dataDir)
 	return 0
+}
+
+// sayBlocked lists the places that couldn't be looked inside, if any.
+func sayBlocked(w io.Writer, res hopsfind.DataResult) {
+	if res.Blocked == 0 {
+		return
+	}
+	hopsfind.Say(w, "and could not look inside %d more (run it with sudo to see them):\n", res.Blocked)
+	for _, l := range res.Looked {
+		if advised := withSudoAdvice(l); advised != l {
+			hopsfind.Say(w, "  %s\n", advised)
+		}
+	}
 }
 
 // withSudoAdvice is one line of where HOPS's data was looked for, with what to do when the place couldn't be looked

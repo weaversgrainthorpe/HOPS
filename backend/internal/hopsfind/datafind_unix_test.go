@@ -11,7 +11,9 @@ import (
 
 // A unit folder that can't be read is said, never taken for one with no services.
 func TestFindDataUnreadableUnitFolder(t *testing.T) {
-	looked := func(units string) string { return strings.Join(Search{UnitDirs: []string{units}}.DataFolders().Looked, "\n") }
+	looked := func(units string) string {
+		return strings.Join(Search{UnitDirs: []string{units}}.DataFolders().Looked, "\n")
+	}
 
 	notAFolder := filepath.Join(t.TempDir(), "units")
 	if err := os.WriteFile(notAFolder, nil, 0o600); err != nil {

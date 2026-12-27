@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -305,5 +306,79 @@ func TestSwitchingUserFitsAMacsGroupLimit(t *testing.T) {
 	}
 	if got := groupsToSet("darwin", 20, nil); len(got) != 1 || got[0] != 20 {
 		t.Errorf("no other groups: %v", got)
+	}
+}
+
+// After HOPS was moved to its standard place there are 2 data folders, the old one kept: the one the installed service
+// uses is the one whose password is reset, it is named, and the other is said to be left alone.
+func TestResetPassword_InstalledServiceFirst(t *testing.T) {
+	now := dataFolder(t, filepath.Join(t.TempDir(), "var-lib-hops"))
+	old := dataFolder(t, filepath.Join(t.TempDir(), "old data"))
+	proc := t.TempDir()
+	fakeProc(t, proc, "10", []string{"/home/sam/HOPS/hops", "--data", old}, "/")
+	const installed = "/opt/hops/hops"
+	search := func(program, state string) hopsfind.Search {
+		text := "[Service]\nExecStart=" + program + " --data " + now + "\n"
+		return hopsfind.Search{ProcDir: proc, WellKnown: []string{now},
+			Systemctl: fakeSystemctl("hops.service "+state+" enabled\n", map[string]string{"hops.service": text}),
+			IsHOPS:    func(p string) (bool, error) { return p == program, nil }}
+	}
+	run := func(s hopsfind.Search) (code int, out, errs string) {
+		var o, e bytes.Buffer
+		code = resetPassword("", nil, &o, &e, s, notRoot)
+		return code, o.String(), e.String()
+	}
+
+	// Anything less certain is asked about, as before.
+	notHOPS, unread := search(installed, "enabled"), search(installed, "enabled")
+	notHOPS.IsHOPS = func(string) (bool, error) { return false, nil }
+	unread.IsHOPS = func(p string) (bool, error) {
+		return false, &fs.PathError{Op: "open", Path: p, Err: fs.ErrPermission}
+	}
+	for what, s := range map[string]hopsfind.Search{
+		"a service that is off":        search(installed, "disabled"),
+		"a service in another folder":  search("/home/sam/new/hops", "enabled"),
+		"a service that isn't HOPS":    notHOPS,
+		"a program that can't be read": unread,
+	} {
+		code, out, errs := run(s)
+		if code != 1 || out != "" || !strings.Contains(errs, "Found HOPS data in 2 folders, so nothing was changed:\n") {
+			t.Errorf("%s: exit %d, %q, %q", what, code, out, errs)
+		}
+		wantSudo := "and could not look inside 1 more (run it with sudo to see them):\n" +
+			"  /opt/hops/hops (service hops.service): cannot look inside (permission denied) — run it with sudo\n"
+		if strings.Contains(errs, wantSudo) != (what == "a program that can't be read") {
+			t.Errorf("%s: %s", what, errs)
+		}
+	}
+	if mustChange(t, now) != 0 || mustChange(t, old) != 0 {
+		t.Fatal("a database was changed")
+	}
+
+	code, out, errs := run(search(installed, "enabled"))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	want := "Data folder: " + now + " (service hops.service; usual install location)\n" +
+		"This is the data of the HOPS installed on this computer (the service hops). There is HOPS data in 1 other folder too, which won't be changed:\n" +
+		"  " + old + " (running HOPS, process 10)\n" +
+		"To reset the password there, run it again with that folder:\n  hops reset-password --data <folder>\n\nTemporary password: "
+	if !strings.HasPrefix(out, want) {
+		t.Errorf("output:\n%s\nwant it to start:\n%s", out, want)
+	}
+	if mustChange(t, now) != 1 || mustChange(t, old) != 0 {
+		t.Error("the wrong password was reset")
+	}
+
+	// A folder it can't look inside doesn't change which one is the installed HOPS's, but it is said.
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	more := search(installed, "enabled")
+	more.WellKnown = append(more.WellKnown, loop)
+	code, out, errs = run(more)
+	if want := "and could not look inside 1 more (run it with sudo to see them):\n  " + loop + " (usual install location): cannot look inside ("; code != 0 || !strings.Contains(out, want) {
+		t.Errorf("exit %d, output lacks %q:\n%s%s", code, want, out, errs)
 	}
 }
