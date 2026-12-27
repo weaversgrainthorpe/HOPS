@@ -54,9 +54,8 @@ type computer struct {
 	runs     map[string]*proc  // by service, or process number
 	bad      map[string]string // by version: how it doesn't work: "dies", "silent", "unsafe"
 	lands    int               // the port a HOPS gets, when it isn't the one it wants
-	atPort   func(service string)
+	onHit    func(name string)
 	breaches []string
-	checked  bool // only between changes
 
 	// Every call and every change to the disk has a number. At number at (and after it, when onward), how happens.
 	n      int
@@ -95,6 +94,9 @@ func (c *computer) hit(name string, disk bool) (before, half, after error) {
 	c.look("before " + name)
 	c.n++
 	c.points = append(c.points, name)
+	if c.onHit != nil {
+		c.onHit(name)
+	}
 	if c.how == "" || c.n < c.at || c.n > c.at && !c.onward || c.only != nil && !c.only(name) {
 		return nil, nil, nil
 	}
@@ -331,7 +333,10 @@ func (c *computer) look(when string) {
 	c.t.Helper()
 	var on []hopsfind.Install
 	for name, s := range c.services {
-		if in, isHOPS := c.effective(name); isHOPS && s.Boot {
+		if !s.Boot {
+			continue
+		}
+		if in, isHOPS := c.effective(name); isHOPS {
 			on = append(on, in)
 		}
 	}
@@ -364,6 +369,7 @@ func (c *computer) begin(name string, in hopsfind.Install) {
 	}
 	put := func(file, text string) {
 		must(c.t, os.WriteFile(file, []byte(text), 0o600))
+		must(c.t, os.Chtimes(file, c.clock, c.clock))
 		info, err := os.Lstat(file)
 		must(c.t, err)
 		c.ids[inodeOf(info)] = [2]int{c.uid(in.User), c.uid(in.User)}
@@ -375,13 +381,14 @@ func (c *computer) begin(name string, in hopsfind.Install) {
 	db, _ := os.ReadFile(file)
 	if of := versionOf(string(db)); of != version && c.bad[version] != "unsafe" { // it is asked about after this
 		if of != "" {
-			must(c.t, os.MkdirAll(filepath.Join(in.DataDir, "backups"), 0o700))
+			if dir := filepath.Join(in.DataDir, "backups"); !isThere(dir) {
+				must(c.t, os.Mkdir(dir, 0o700))
+				c.owned(dir, c.uid(in.User))
+			}
 			backup := filepath.Join(in.DataDir, "backups", "hops-backup-2026-12-27_14-06-00Z_pre-upgrade-to-"+version+".db.gz")
 			put(backup, string(db))
-			must(c.t, os.Chtimes(backup, c.clock, c.clock))
 		}
 		put(file, "data of "+version+":"+strings.TrimPrefix(string(db), "data of "+of+":"))
-		must(c.t, os.Chtimes(file, c.clock, c.clock))
 	}
 	port := cmp.Or(c.lands, safemode.DefaultPort)
 	if last, err := lastPort(in.DataDir); err == nil && c.lands == 0 {
@@ -645,9 +652,8 @@ func (c *computer) owned(dir string, uid int) {
 
 func (c *computer) data(dir, version string, uid int) string {
 	dir = c.path(dir)
-	dataFolder(c.t, dir, "a")
-	must(c.t, os.WriteFile(filepath.Join(dir, database), []byte("data of "+version+":dashboards"), 0o600))
-	must(c.t, os.Chtimes(filepath.Join(dir, database), longAgo, longAgo))
+	put(c.t, dir, database, "data of "+version+":dashboards", 0o600, longAgo.Add(2*time.Hour))
+	put(c.t, dir, "icons/one.png", "a picture", 0o644, longAgo)
 	put(c.t, dir, safemode.LastPortFile, "8080\n", 0o644, longAgo)
 	put(c.t, dir, "own/script.sh", "", 0o750, longAgo)
 	put(c.t, dir, "own/read-only.txt", "", 0o400, longAgo)
@@ -944,14 +950,14 @@ func (r *trial) finished() string {
 	switch {
 	case p == nil:
 		return "the service hops doesn't run"
-	case p.version != "3.2.0" || p.DataDir != data:
+	case p.version != r.with.Version || p.DataDir != data:
 		return fmt.Sprintf("it is HOPS %s on %s", p.version, p.DataDir)
 	case !r.service(ourService).Boot:
 		return "it doesn't start with the computer"
 	case len(r.runs) != 1:
 		return "another HOPS runs too"
 	}
-	if b, _ := os.ReadFile(filepath.Join(data, database)); r.p.Action != FreshInstall && string(b) != "data of 3.2.0:dashboards" {
+	if b, _ := os.ReadFile(filepath.Join(data, database)); r.p.Action != FreshInstall && !strings.HasPrefix(string(b), "data of "+r.with.Version+":dashboards") {
 		return fmt.Sprintf("the database is %q", b)
 	}
 	var left []string
@@ -1178,6 +1184,7 @@ func (r *trial) sameButOff(what string, first bool) {
 	r.t.Helper()
 	now := r.state()
 	was := maps.Clone(r.before)
+	delete(now, "/opt/hops/failed-start.log")
 	if first {
 		delete(now, "/opt/hops/install-record.json.new")
 	}

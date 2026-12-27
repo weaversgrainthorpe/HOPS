@@ -65,7 +65,7 @@ import (
 //	                  the old data
 //	boot on   all     the new service starts with the       STARTED              off                                   all in place; the new HOPS may start
 //	                  computer                                                                                         with the computer
-//	start     all     starts it                             started              stopped                               the same, and running until then
+//	start     all     starts it                             started              off, then stopped                     the same, and running until then
 //	check     all     waits until it says it is ok, and     started              - (what it wrote is kept)             the same
 //	                  is this version
 //	tidy      all     the .incoming copies get their kept   checked              never: from here on, a failure is     the new HOPS in use; the next run
@@ -141,7 +141,7 @@ func jobs() []job {
 		{stepUnit, StageCopied, nil, (*work).placeUnit, (*work).unplaceUnit, needs(stepStart)},
 		{stepLook, StagePlaced, func(w *work) bool { return w.kind() != FreshInstall }, (*work).lookAgain, nil, nil},
 		{stepBootOn, StageStarted, nil, (*work).newBootOn, (*work).newBootOff, needs(stepStart)},
-		{stepStart, StageStarted, nil, (*work).startNew, (*work).stopNew, nil},
+		{stepStart, StageStarted, nil, (*work).startNew, (*work).stopNewForGood, nil},
 		{stepCheck, StageStarted, nil, (*work).checkNew, nil, nil},
 	}
 }
@@ -330,7 +330,7 @@ func (w *work) whatOfUnit(p Plan) (unitWas, error) {
 type hostHasNoEffect struct{ host, file string }
 
 func (h *hostHasNoEffect) Error() string {
-	return "the service hops has a change of its own that says how HOPS is started, in " + named(h.file) + ", so --host " + named(h.host) + " would have no effect"
+	return "the service hops has a change of its own that says how HOPS is started, in " + named(h.file) + ", so --host " + hopsfind.ShellQuote(h.host) + " would have no effect"
 }
 
 // readUnit is the text of a service file; a link is followed, as systemd does.
@@ -671,6 +671,7 @@ func (w *work) unlessLeft(err error) error {
 		folders[i] = words("%s", f)
 	}
 	if left.Unconfirmed {
+		w.r.Keep = append(w.r.Keep, left.Folders...)
 		w.note(words("The disk didn't confirm that it has kept your data, so the copies used on the way are still in %s. Restart this computer and see that HOPS opens "+
 			"with everything in it. After that you can delete them.", list(folders)))
 	} else {
@@ -689,6 +690,9 @@ func (w *work) note(p prose) {
 // uncopyData removes the copies: undoing the step after it has put them there, or never took them.
 func (w *work) uncopyData() error {
 	for _, dir := range []string{w.incoming(), w.copied()} {
+		if slices.Contains(w.r.Keep, dir) {
+			continue
+		}
 		if err := do.RemoveAll(dir + ".new"); err != nil { // of a CopyTree that was cut off
 			return couldnt("remove the unfinished copy in", dir+".new", err)
 		}
@@ -916,9 +920,11 @@ func (w *work) placeUnit(context.Context) error {
 }
 
 func (w *work) unplaceUnit() error {
-	if half := w.l.Unit() + unitCopying; w.r.Unit != unitWasMoved { // MoveUnit clears its own
-		if err := do.RemoveAll(half); err != nil {
-			return couldnt("remove the unfinished file", half, err)
+	if w.r.Unit != unitWasMoved { // of a step that was cut off; for that one, MoveUnit does this
+		for _, half := range []string{unitCopying, unitMoved} {
+			if err := do.RemoveAll(w.l.Unit() + half); err != nil {
+				return couldnt("remove the unfinished file", w.l.Unit()+half, err)
+			}
 		}
 	}
 	kept, err := exists(w.keptUnit())
@@ -1000,6 +1006,16 @@ func (w *work) newBootOff() error {
 func (w *work) startNew(context.Context) error {
 	w.tell(words("Starting HOPS %s.", w.r.ToVersion))
 	return w.sys.Start(ourService)
+}
+
+// stopNewForGood also keeps it from starting with the computer, and does that first: after a power cut in between, it would
+// run again, and the next run would go on from the step after this one.
+func (w *work) stopNewForGood() error {
+	if err := w.newBootOff(); err != nil {
+		return err
+	}
+	w.r.Undone = append(w.r.Undone, stepBootOn)
+	return w.stopNew()
 }
 
 func (w *work) stopNew() error {

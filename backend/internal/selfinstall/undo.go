@@ -64,27 +64,28 @@ func (w *work) putBack(why error) Outcome {
 }
 
 // undo undoes the step in the record and all before it. One that fails doesn't stop the others that are still safe. It can't
-// be stopped halfway: nothing here looks at whether the admin wants to stop.
+// be stopped halfway: nothing here looks at whether the admin wants to stop. A run after this one does only what isn't
+// undone: the old HOPS may be running by then.
 func (w *work) undo() *undone {
 	u := &undone{failed: map[string]error{}}
 	w.tell("Putting everything back as it was.")
 	all := jobs()
-	from := slices.IndexFunc(all, func(s job) bool { return s.name == w.r.Step })
+	at := func(name string) int { return slices.IndexFunc(all, func(s job) bool { return s.name == name }) }
+	from := at(w.r.Step)
 	if from < 0 {
 		from = len(all) - 1 // each undo goes by what is there
 	}
-	stop := slices.IndexFunc(all, func(s job) bool { return s.name == stepStop })
-	if w.resumed { // the computer may have been off since: then the old one is off too, wherever this run was
-		from = max(from, stop)
+	if w.resumed { // the computer may have been off since: then the old one is off too, wherever the last run was
+		from = max(from, at(stepStop))
+		w.r.Undone = slices.DeleteFunc(slices.Clone(w.r.Undone), func(name string) bool { return name == stepStop })
 	}
 	w.r.Changed = w.r.Changed || w.r.Stage.started()
-	w.r.Undoing = true
+	w.r.Undoing, w.r.Keep = true, nil
 	if w.r.Stage.started() {
 		w.r.Stage = StagePlaced // from now on, the new HOPS isn't what is wanted
 	}
-	at := w.r.Step
 	for _, s := range slices.Backward(all[:from+1]) {
-		if s.undo == nil || s.when != nil && !s.when(w) {
+		if s.undo == nil || s.when != nil && !s.when(w) || slices.Contains(w.r.Undone, s.name) {
 			continue
 		}
 		if !u.back() && slices.Contains(harmless, s.name) {
@@ -95,29 +96,34 @@ func (w *work) undo() *undone {
 			u.failed[s.name] = errWaits
 			continue
 		}
-		if u.back() { // the record stays at the first that failed, so that the next run does that again
-			at = s.name
-		}
-		w.r.Step = at
-		// Without the record every step still goes by what is there; so when it can't be written, the old HOPS goes first.
-		if err := many.WriteRecord(w.l, w.r); err != nil {
-			w.tell(words("Couldn't write down how far this is, and went on: %s", prose(hopsfind.Shown(err.Error()))))
-		}
+		w.recordUndo() // which are undone by now, too
 		if err := s.undo(w); err != nil {
 			u.failed[s.name] = err
 			w.tell(words("This couldn't be put back: %s", prose(hopsfind.Shown(err.Error()))))
+			continue
 		}
+		w.r.Undone = append(w.r.Undone, s.name)
 	}
 	if u.back() {
 		if u.cleared = w.l.ClearRecord(); u.cleared == nil {
 			u.cleared = w.removeFolders()
 		}
+	} else {
+		w.recordUndo()
 	}
 	u.byHand = w.off
-	if w.r.WasRunning && w.r.Old.Kind == hopsfind.SystemService && from >= stop && w.busy == nil && u.failed[stepStop] == nil {
+	if w.r.WasRunning && w.r.Old.Kind == hopsfind.SystemService && from >= at(stepStop) && w.busy == nil && u.failed[stepStop] == nil {
 		u.silent = w.answers()
 	}
 	return u
+}
+
+// recordUndo writes down how far the undoing is. Without that, every undo still goes by what is there; so when it can't be
+// written, having the old HOPS back goes first.
+func (w *work) recordUndo() {
+	if err := many.WriteRecord(w.l, w.r); err != nil {
+		w.tell(words("Couldn't write down how far this is, and went on: %s", prose(hopsfind.Shown(err.Error()))))
+	}
 }
 
 // answers waits until the old HOPS is ready.

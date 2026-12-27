@@ -47,8 +47,9 @@ type Record struct {
 	At          time.Time // when the install began
 
 	// What Run, Undo and Resume add. run.go has the table of what each step leaves.
-	Step       string   // the step that was about to be done, or about to be undone
+	Step       string   // the step that was about to be done
 	Undoing    bool     // that step and every one before it are being undone
+	Undone     []string // those that are undone already
 	Changed    bool     // the new HOPS was started, so its data may not be what it was
 	Host       string   // the new HOPS's --host, "" for none
 	Ports      []int    // where it may answer, besides the port in its data folder
@@ -57,6 +58,7 @@ type Record struct {
 	ProgramWas bool     // there was something called hops in the program folder
 	DataWas    bool     // Data was there
 	Aside      string   // where that goes when other data takes its place, "" if it stays
+	Keep       []string // copies that stay until the computer was restarted: the disk didn't confirm the change they were for
 	Newer      string   // where the new HOPS's data is kept when the admin chose to go back from it, "" to delete it
 	DataBack   bool     // undoing: what was in Data before is there again
 	Owners     *Owners  // whose Data was, and what is in it; nil before that was looked at

@@ -403,6 +403,10 @@ func (w *work) notUndone(why error, u *undone) string {
 	switch {
 	case !w.hadOld():
 		p.say("HOPS %s isn't installed, and what it put on this computer couldn't all be taken away again.", w.r.ToVersion)
+	case w.r.WasRunning && u.failed[stepStop] == nil && w.r.Old.Kind == hopsfind.SystemService:
+		p.say("HOPS %s didn't get in place. %s was started again, but not everything is as it was before.", w.r.ToVersion, capital(w.oldName()))
+	case w.busy != nil:
+		p.say("HOPS %s didn't get in place. %s is running, but not everything is as it was before.", w.r.ToVersion, capital(w.oldName()))
 	case w.r.WasRunning:
 		p.say("HOPS isn't running. HOPS %s didn't get in place, and %s couldn't be put back.", w.r.ToVersion, w.oldName())
 	default:
@@ -508,7 +512,9 @@ func (w *work) byHandSteps(u *undone) []step {
 	case w.r.Old.Service != "":
 		all = append(all, step{words("The service %s needs nothing: its file is as it was.", bareName(w.r.Old.Service))})
 	}
-	return append(all, w.startByHand(sudo)...)
+	all = append(all, w.startByHand(u, sudo)...)
+	return append(all, step{prose("When HOPS opens again, take away the note about this run. Otherwise the next run of this command would put things back once more:"),
+		sudo("rm", w.l.RecordFile())})
 }
 
 // program is what the kept program is.
@@ -551,18 +557,25 @@ func (w *work) dataByHand(sudo func(...string) typed) []step {
 	return []step{s}
 }
 
-func (w *work) startByHand(sudo func(...string) typed) []step {
+func (w *work) startByHand(u *undone, sudo func(...string) typed) []step {
 	old := w.r.Old
 	if !w.hadOld() {
 		return nil
 	}
 	if old.Kind == hopsfind.ByHand {
-		if !w.r.WasRunning {
+		if !w.r.WasRunning || w.busy != nil {
 			return nil
 		}
 		return []step{{"Start HOPS again. " + w.typeAs(), typed(w.startLine())}}
 	}
 	switch {
+	case w.r.WasEnabled && w.r.WasRunning && u.failed[stepStop] == nil:
+		if u.failed[stepBootOff] == nil {
+			return nil
+		}
+		return []step{{words("%s doesn't start by itself when this computer starts. Have it do that again:", capital(w.oldName())), sudo("systemctl", "enable", bareName(old.Service))}}
+	case w.r.WasRunning && u.failed[stepStop] == nil:
+		return nil
 	case w.r.WasEnabled && w.r.WasRunning:
 		return []step{{words("%s is off. Start it, now and whenever this computer starts:", capital(w.oldName())), sudo("systemctl", "enable", "--now", bareName(old.Service))}}
 	case w.r.WasRunning:
