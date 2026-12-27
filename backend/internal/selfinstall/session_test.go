@@ -319,6 +319,7 @@ func TestInstall_NotHere(t *testing.T) {
 	w.says(text, "Nothing was changed.", "sudo /home/sam/hops install")
 	w.shownAs("session-not-root.txt", text)
 	w.shownAs("session-no-systemd.txt", NoComputer(ErrNoSystemd, "/home/sam/hops"))
+	w.shownAs("session-no-window.txt", NoTerminal(couldnt("open", "/dev/tty", fs.ErrPermission)))
 	w.shownAs("session-another-system.txt", NoComputer(ErrNotCovered, `C:\hops.exe`))
 	w.shownAs("session-no-systemctl.txt", NoComputer(&noToolError{"systemctl"}, "/home/sam/hops"))
 }

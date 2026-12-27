@@ -17,6 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 
@@ -25,11 +26,21 @@ import (
 
 const resetPasswordCommand = hopsfind.ResetPasswordCommand
 
-// usage prints the command-line help, including the subcommand.
+// usage prints the command-line help, including the subcommands.
 func usage() {
-	out := flag.CommandLine.Output()
-	fmt.Fprintf(out, "Usage:\n  hops [options]                  start HOPS\n  hops %s [--data <folder>]   forgotten password: print a one-time temporary password\n  hops %s <file.db.gz>        unpack a backup beside it, to put it back by hand\n\nOptions:\n", resetPasswordCommand, unpackBackupCommand)
+	_, _ = io.WriteString(flag.CommandLine.Output(), usageText())
 	flag.PrintDefaults()
+}
+
+func usageText() string {
+	return fmt.Sprintf(`Usage:
+  hops [options]                  start HOPS
+  hops %s [options]          install HOPS on this Linux computer, or upgrade it: hops %[1]s --help says more
+  hops %s [--data <folder>]   forgotten password: print a one-time temporary password
+  hops %s <file.db.gz>        unpack a backup beside it, to put it back by hand
+
+Options:
+`, selfinstall.InstallCommand, resetPasswordCommand, unpackBackupCommand)
 }
 
 // accountOps are the user lookups reset-password needs, so tests can stand

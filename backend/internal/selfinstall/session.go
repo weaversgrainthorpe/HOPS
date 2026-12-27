@@ -282,7 +282,7 @@ func sayWhyNoLog(folder string, why error) error {
 
 func whyNoLog(folder string) error {
 	f, err := os.Open(filepath.Join(folder, workProblem)) // #nosec G304 -- in the unit's own folder
-	if errors.Is(err, fs.ErrNotExist) { // which is as it should be
+	if errors.Is(err, fs.ErrNotExist) {                   // which is as it should be
 		return nil
 	}
 	if err != nil {

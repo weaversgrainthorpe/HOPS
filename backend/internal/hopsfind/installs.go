@@ -704,7 +704,7 @@ func (f *finder) folder(from string) {
 
 // commands are HOPS's own words that do one thing and end, rather than serve dashboards. A new one is added here too, or
 // its running program is taken for another HOPS.
-var commands = []string{ResetPasswordCommand, UnpackBackupCommand}
+var commands = []string{ResetPasswordCommand, UnpackBackupCommand, "install", "install-work", "go-back", "uninstall"}
 
 // Serves reports whether HOPS started with args serves dashboards. (HOPS 2 ignores a word it doesn't know.)
 func Serves(args []string) bool {

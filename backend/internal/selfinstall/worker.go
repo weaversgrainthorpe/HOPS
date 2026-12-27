@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -23,17 +24,18 @@ type Worker struct {
 	PID      int       // this program's number
 	Err      io.Writer // for what the log can't say; systemd keeps it
 
-	log   *runLog
+	log   atomic.Pointer[runLog]
 	notes []string // from before there was a log
 }
 
 // Note is for what the system's tools said, for the log.
 func (w *Worker) Note(text string) {
-	if w.log == nil {
+	log := w.log.Load()
+	if log == nil {
 		w.notes = append(w.notes, text)
 		return
 	}
-	w.log.line(markNote, text)
+	log.line(markNote, text)
 }
 
 // endedAtOnce is the last line of a run that was told to end.
@@ -42,8 +44,8 @@ const endedAtOnce = "Ended at once: this computer is shutting down, or somebody 
 // Terminated is for the signal that ends every service, when the computer shuts down say. Nothing can be started any more then, so
 // nothing is undone: the record is there for the next run. The program has to end right after it.
 func (w *Worker) Terminated() {
-	if w.log != nil {
-		w.log.say(endedAtOnce)
+	if log := w.log.Load(); log != nil {
+		log.say(endedAtOnce)
 	}
 }
 
@@ -57,8 +59,9 @@ func (w *Worker) Run(ctx context.Context) int {
 		return exitUsage
 	}
 	h, answers, err := w.takeOver()
+	var log *runLog
 	if err == nil {
-		w.log, err = startLog(w.Layout, id[1], w.Computer.Now)
+		log, err = startLog(w.Layout, id[1], w.Computer.Now)
 	}
 	if err != nil {
 		if answers != nil {
@@ -71,8 +74,9 @@ func (w *Worker) Run(ctx context.Context) int {
 		return exitNot
 	}
 	defer func() { _ = answers.Close() }() // it was only read
+	w.log.Store(log)
 	for _, n := range w.notes {
-		w.log.line(markNote, n)
+		log.line(markNote, n)
 	}
 	if err := removeFolder(w.Folder); err != nil { // this program goes on without it
 		w.Note(err.Error())
@@ -86,7 +90,7 @@ func (w *Worker) Run(ctx context.Context) int {
 	case out.OK:
 		how = endInstalled
 	}
-	if err := w.log.end(out.Text, how); err != nil {
+	if err := log.end(out.Text, how); err != nil {
 		w.complain("Couldn't write the log: " + why(err) + "\n" + out.Text)
 	}
 	if how == endInstalled {
@@ -133,14 +137,14 @@ func (w *Worker) work(ctx context.Context, h handover, answers *os.File) Outcome
 	with := With{Program: w.Search.Exe, Version: w.Version, Address: w.Address, Options: h.Options}
 	if facts.Record != nil {
 		ask := func(question string) (bool, error) { return w.ask(ctx, h.Terminal, answers, question) }
-		return Resume(ctx, w.Computer, w.Layout, *facts.Record, with, ask, w.log.say)
+		return Resume(ctx, w.Computer, w.Layout, *facts.Record, with, ask, w.log.Load().say)
 	}
 	data := w.Layout.Data()
 	if p.Old != nil {
 		data = p.Old.DataDir
 	}
 	with.FromVersion, with.Ports = facts.Versions[data], facts.portsOf(data)
-	return Run(ctx, w.Computer, w.Layout, p, with, w.log.say)
+	return Run(ctx, w.Computer, w.Layout, p, with, w.log.Load().say)
 }
 
 // ask has a question answered in the window that started this. Only a yes that was typed there after it was shown is one.
@@ -148,9 +152,10 @@ func (w *Worker) ask(ctx context.Context, terminal bool, answers *os.File, quest
 	if !terminal {
 		return false, errors.New("there is no terminal")
 	}
-	w.log.line(markAsk, question)
-	w.log.line(markOwn, ownAsks)
-	defer w.log.line(markOwn, ownAnswered)
+	log := w.log.Load()
+	log.line(markAsk, question)
+	log.line(markOwn, ownAsks)
+	defer log.line(markOwn, ownAnswered)
 	stopped := context.AfterFunc(ctx, func() { _ = answers.Close() }) // which ends the reading
 	defer stopped()
 	b := make([]byte, 16)

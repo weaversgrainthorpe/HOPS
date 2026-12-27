@@ -1,0 +1,4 @@
+This command couldn't open the window that it was typed in, so it can't ask you anything
+there.
+  Couldn't open "/dev/tty": this computer doesn't allow it.
+

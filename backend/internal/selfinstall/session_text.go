@@ -79,6 +79,14 @@ func NoComputer(err error, program string) string {
 	return p.done()
 }
 
+// NoTerminal is for an error of OpenTerminal.
+func NoTerminal(err error) string {
+	var p page
+	p.say("This command couldn't open the window that it was typed in, so it can't ask you anything there.")
+	p.under("%s", reason(err))
+	return p.done() + "\n"
+}
+
 func (f *Front) cantLook(err error) string { return cantLook(err, f.again()) }
 
 func cantLook(err error, again line) string {

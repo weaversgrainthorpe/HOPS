@@ -41,7 +41,7 @@ type linuxSys struct {
 
 // OS is this computer, with everything in l's places. note gets what a tool of the system's that did its work said besides,
 // for the log: it may be a warning. ErrNoSystemd: this computer has no systemd.
-func OS(l Layout, note func(string)) (Sys, error) {
+func OS(l Layout, note func(string)) (Computer, error) {
 	switch st, err := os.Stat("/run/systemd/system"); { // what sd_booted(3) looks at
 	case errors.Is(err, fs.ErrNotExist), err == nil && !st.IsDir():
 		return nil, ErrNoSystemd
@@ -138,6 +138,7 @@ func runTool(limit time.Duration, program string, args ...string) (out, said str
 	cmd.Env = []string{"PATH=" + strings.Join(toolDirs, ":"), "LC_ALL=C.UTF-8"}
 	cmd.Dir = "/"
 	cmd.WaitDelay = time.Second
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // Ctrl+C in the terminal is for this program, which says what it means
 	var printed, aside bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &printed, &aside
 	err = cmd.Run()
