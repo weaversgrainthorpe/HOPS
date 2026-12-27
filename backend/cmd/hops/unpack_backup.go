@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -13,7 +14,7 @@ import (
 // are stored compressed, so putting one back by hand (when HOPS can't start,
 // or to go back to an older HOPS) needs it unpacked first, on any computer,
 // with nothing else to install.
-const unpackBackupCommand = "unpack-backup"
+const unpackBackupCommand = hopsfind.UnpackBackupCommand
 
 // runUnpackBackup unpacks the one backup named in args beside it, as
 // "unpacked-<its name>.db" (a name the backups list ignores). It returns

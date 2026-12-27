@@ -4,11 +4,44 @@ package hopsfind
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"runtime"
+	"syscall"
 	"time"
 )
+
+// dontWait opens a pipe without waiting for something to write to it.
+const dontWait = syscall.O_NONBLOCK
+
+// unitFolders are where systemd reads service files from, highest priority first ("systemd-analyze unit-paths"). /lib is
+// a folder of its own on older systems.
+var unitFolders = []string{
+	"/etc/systemd/system.control", "/run/systemd/system.control", "/run/systemd/transient", "/run/systemd/generator.early",
+	"/etc/systemd/system", "/etc/systemd/system.attached", "/run/systemd/system", "/run/systemd/system.attached", "/run/systemd/generator",
+	"/usr/local/lib/systemd/system", "/lib/systemd/system", "/usr/lib/systemd/system", "/run/systemd/generator.late",
+}
+
+// systemctlLimit is how long systemctl gets to answer: to list every service it reads every service file, which takes a
+// small computer long.
+func systemctlLimit(asked string) time.Duration {
+	if asked == listUnitFiles {
+		return 30 * time.Second
+	}
+	return 5 * time.Second
+}
+
+// askSystemctl is systemctl's answer, or why there is none.
+func askSystemctl(path string, limit time.Duration, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, args...).Output() // #nosec G204 -- fixed arguments and unit names found on disk
+	if err != nil && ctx.Err() != nil {
+		return nil, errors.New("systemd took too long to answer")
+	}
+	return out, err
+}
 
 // Default looks next to this program, at running HOPS programs
 // (/proc on Linux, ps on macOS), at systemd services, then where the install
@@ -24,13 +57,9 @@ func Default() Search {
 	switch runtime.GOOS {
 	case "linux":
 		s.ProcDir = "/proc"
-		s.UnitDirs = []string{"/etc/systemd/system", "/run/systemd/system", "/lib/systemd/system", "/usr/lib/systemd/system"}
+		s.UnitDirs = unitFolders
 		if path, err := exec.LookPath("systemctl"); err == nil {
-			s.Systemctl = func(args ...string) ([]byte, error) {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				defer cancel()
-				return exec.CommandContext(ctx, path, args...).Output() // #nosec G204 -- fixed arguments and unit names found on disk
-			}
+			s.Systemctl = func(args ...string) ([]byte, error) { return askSystemctl(path, systemctlLimit(args[0]), args...) }
 		}
 	case "darwin":
 		s.PS = func() ([]byte, error) {

@@ -10,6 +10,9 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+// dontWait is for the pipes of other systems: Windows has none in its folders.
+const dontWait = 0
+
 // Default looks next to this program, then at Windows services
 // installed with NSSM that run a HOPS program. Running programs are not
 // looked at on Windows.

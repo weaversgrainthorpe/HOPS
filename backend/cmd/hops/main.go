@@ -97,14 +97,8 @@ func run() bool {
 		os.Exit(2)
 	}
 
-	// `hops reset-password` is a one-shot command on the data folder; --data
-	// may come before it or after it.
-	if flag.Arg(0) == resetPasswordCommand {
-		os.Exit(runResetPassword(*dataDir, flag.Args()[1:], os.Stdout, os.Stderr))
-	}
-	// `hops unpack-backup <file.db.gz>`: a compressed backup, unpacked beside it (Task 187).
-	if flag.Arg(0) == unpackBackupCommand {
-		os.Exit(runUnpackBackup(flag.Args()[1:], os.Stdout, os.Stderr))
+	if run, ok := subcommands[flag.Arg(0)]; ok {
+		os.Exit(run(*dataDir, flag.Args()[1:], os.Stdout, os.Stderr))
 	}
 	// Anything else left over is a mistake (a mistyped command): say so
 	// rather than start a second server.

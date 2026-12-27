@@ -24,8 +24,34 @@ func builtProgram(t *testing.T, mod, pkg, name string) string {
 			t.Fatal(err)
 		}
 	}
+	return goBuild(t, src, name, "./"+pkg)
+}
+
+// builtFromFile builds a program of the module mod as "go run cmd/hops/main.go" does: from its file, not its package.
+func builtFromFile(t *testing.T, mod string) string {
+	t.Helper()
+	src := t.TempDir()
+	for file, text := range map[string]string{
+		"go.mod":           "module " + mod + "\n\ngo 1.27\n",
+		"internal/a/a.go":  "package a\n\nvar A = 1\n",
+		"cmd/hops/main.go": "package main\n\nimport \"" + mod + "/internal/a\"\n\nfunc main() { println(a.A) }\n",
+	} {
+		p := filepath.Join(src, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return goBuild(t, src, "main", "cmd/hops/main.go")
+}
+
+// goBuild builds what in the folder src as the file named name, and gives the file's path.
+func goBuild(t *testing.T, src, name, what string) string {
+	t.Helper()
 	out := filepath.Join(t.TempDir(), name)
-	build := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-o", out, "./"+pkg) // #nosec G204 -- the test's own words
+	build := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-o", out, what) // #nosec G204 -- the test's own words
 	build.Dir = src
 	build.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOPROXY=off", "CGO_ENABLED=0")
 	if b, err := build.CombinedOutput(); err != nil {
@@ -57,6 +83,8 @@ func TestIsHOPS(t *testing.T) {
 		"a script":                    {write("hops", "#!/bin/sh\nexec /opt/hops/hops\n"), false},
 		"an empty file":               {write("empty", ""), false},
 		"a folder":                    {dir, false},
+		"HOPS 2 started with go run":  {builtFromFile(t, "github.com/weaversgrainthorpe/HOPS"), true},
+		"another started with go run": {builtFromFile(t, "example.com/other"), false},
 	} {
 		if got, err := IsHOPS(c.program); got != c.want || err != nil {
 			t.Errorf("%s: %v, %v; want %v and no error", what, got, err, c.want)

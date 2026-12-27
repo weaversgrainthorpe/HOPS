@@ -65,11 +65,13 @@ func (c *fakeComputer) enable(name string) {
 	c.link(filepath.Join(c.units, name), filepath.Join(c.units, "multi-user.target.wants", name))
 }
 
-// process is a running program. Left empty: cgroup is a terminal's, pidNS and mntNS are the computer's own.
+// process is a running program. Left empty: cgroup is a terminal's, pidNS and mntNS are the computer's own, and it was
+// started by process 1.
 type process struct {
 	exe, cwd, cgroup, pidNS, mntNS string
 	argv                           []string
-	uid                            int
+	uid, parent                    int
+	leader                         bool // of a session of its own, as systemd starts a service
 }
 
 func (c *fakeComputer) run(pid int, p process) {
@@ -84,7 +86,11 @@ func (c *fakeComputer) run(pid int, p process) {
 		return s
 	}
 	c.file(filepath.Join(d, "cgroup"), "0::"+or(p.cgroup, "/user.slice/user-1000.slice/session-3.scope")+"\n")
-	c.file(filepath.Join(d, "status"), fmt.Sprintf("Name:\thops\nUid:\t%d\t%d\t%d\t%d\n", p.uid, p.uid, p.uid, p.uid))
+	parent, session := max(p.parent, 1), 1
+	if p.leader {
+		session = pid
+	}
+	c.file(filepath.Join(d, "status"), fmt.Sprintf("Name:\thops\nPPid:\t%d\nUid:\t%d\t%d\t%d\t%d\nNSsid:\t%d\n", parent, p.uid, p.uid, p.uid, p.uid, session))
 	c.link(or(p.pidNS, "pid:[1]"), filepath.Join(d, "ns", "pid"))
 	c.link(or(p.mntNS, "mnt:[1]"), filepath.Join(d, "ns", "mnt"))
 }
@@ -144,6 +150,27 @@ func TestInstalls_AliasAndSystemctlState(t *testing.T) {
 	}
 }
 
+// A service whose file is kept elsewhere under another name: systemctl calls it an alias, but there is no other name
+// for it in the list. What starts it with the computer is its link.
+func TestInstalls_LinkedUnderAnotherName(t *testing.T) {
+	c := newComputer(t, "/opt/a/hops")
+	const text = "[Service]\nExecStart=/opt/a/hops --data /a\n"
+	dash := filepath.Join(t.TempDir(), "dash.service")
+	c.file(dash, text)
+	c.link(dash, filepath.Join(c.units, "hops.service"))
+	c.s.Systemctl = fakeSystemctl("hops.service alias -\n", map[string]string{"hops.service": text})
+	want := Install{Program: "/opt/a/hops", Args: []string{"--data", "/a"}, Dir: "/", DataDir: "/a", Service: "hops.service",
+		Kind: SystemService, User: "root", How: []string{"service hops.service"}}
+	expect(t, c.s.Installs(""), want)
+	c.enable("hops.service")
+	want.Enabled = true
+	expect(t, c.s.Installs(""), want)
+
+	// An alias only systemctl knows of is another name for one in its list.
+	c.s.Systemctl = fakeSystemctl("far.service alias -\nhops.service alias -\n", map[string]string{"hops.service": text, "far.service": text})
+	expect(t, c.s.Installs(""), want)
+}
+
 func TestInstalls_ServiceAndItsProcessAreOne(t *testing.T) {
 	c := newComputer(t, "/opt/hops/hops")
 	unit := "[Service]\nUser=hops\nExecStart=/opt/hops/hops --data /var/lib/hops\n"
@@ -156,7 +183,7 @@ func TestInstalls_ServiceAndItsProcessAreOne(t *testing.T) {
 		PID: 412, Service: "hops.service", Kind: SystemService, User: "root", How: []string{"service hops.service", "running HOPS, process 412"}}
 	// Started by cron, it isn't cron's service: stopping cron wouldn't be right.
 	byHand := Install{Program: "/opt/hops/hops", Args: []string{"--data", "/srv/other"}, Dir: "/", DataDir: "/srv/other",
-		PID: 500, Kind: ByHand, User: "root", How: []string{"running HOPS, process 500, started by the service cron.service"}}
+		PID: 500, Kind: ByHand, User: "root", StartedBy: "cron.service", How: []string{"running HOPS, process 500, started by the service cron.service"}}
 	expect(t, c.s.Installs(""), service, byHand)
 }
 
@@ -179,6 +206,7 @@ func TestInstalls_ServiceWithAScript(t *testing.T) {
 
 	main = "6\n" // the script is still there, as cron would be
 	want.Service, want.Kind, want.Enabled = "", ByHand, false
+	want.StartedBy, want.StartedByEnabled = "start.service", true
 	want.How = []string{"running HOPS, process 7, started by the service start.service"}
 	expect(t, c.s.Installs(""), want)
 }
@@ -192,6 +220,53 @@ func TestInstalls_ServiceTemplate(t *testing.T) {
 	expect(t, c.s.Installs(""), Install{Program: "/opt/hops/hops", Args: []string{"--data", "/srv/home"}, Dir: "/", DataDir: "/srv/home",
 		PID: 7, Service: "hops@home.service", Kind: SystemService, User: "root", Enabled: true,
 		How: []string{"service hops@home.service", "running HOPS, process 7"}})
+}
+
+// A stopped one that starts with the computer is named as itself, with what its own drop-ins change.
+func TestInstalls_ServiceTemplateStopped(t *testing.T) {
+	c := newComputer(t, "/opt/hops/hops")
+	const file = "[Service]\nExecStart=/opt/hops/hops --data /srv/data\n"
+	const dropIn = "[Service]\nExecStart=\nExecStart=/opt/hops/hops --data /srv/away\n"
+	c.unit("hops@.service", file)
+	c.unit("hops@away.service.d/data.conf", dropIn)
+	for _, name := range []string{"hops@home.service", "hops@away.service"} {
+		c.link(filepath.Join(c.units, "hops@.service"), filepath.Join(c.units, "multi-user.target.wants", name))
+	}
+	want := func(name, data string) Install {
+		return Install{Program: "/opt/hops/hops", Args: []string{"--data", data}, Dir: "/", DataDir: data, Service: name,
+			Kind: SystemService, User: "root", Enabled: true, How: []string{"service " + name}}
+	}
+	both := []Install{want("hops@away.service", "/srv/away"), want("hops@home.service", "/srv/data")}
+	expect(t, c.s.Installs(""), both...)
+	c.s.Systemctl = fakeSystemctl("hops@.service indirect enabled\n", map[string]string{"hops@.service": file, "hops@home.service": file, "hops@away.service": file + dropIn})
+	expect(t, c.s.Installs(""), both...)
+}
+
+// DynamicUser= makes up an account at each start: it isn't root.
+func TestInstalls_DynamicUser(t *testing.T) {
+	c := newComputer(t, "/opt/hops/hops")
+	for lines, want := range map[string]string{"": "root", "DynamicUser=yes": "", "DynamicUser=no": "root", "DynamicUser=true\nUser=sam": "sam"} {
+		c.unit("hops.service", "[Service]\n"+lines+"\nExecStart=/opt/hops/hops --data /d\n")
+		if r := c.s.Installs(""); len(r.Installs) != 1 || r.Installs[0].User != want {
+			t.Errorf("%q: %+v, want the account %q", lines, r.Installs, want)
+		}
+	}
+}
+
+// However long a line before it is, the rest of a service's file and of systemctl's list is read.
+func TestInstalls_LongLines(t *testing.T) {
+	long := strings.Repeat("x", 100_000)
+	c := newComputer(t, "/opt/hops/hops")
+	text := "[Service]\nEnvironment=A=" + long + "\nExecStart=/opt/hops/hops --data /d\n"
+	c.unit("hops.service", text)
+	if r := c.s.Installs(""); len(r.Installs) != 1 {
+		t.Errorf("a long line in the file: found %+v, looked %q", r.Installs, r.Looked)
+	}
+	c = newComputer(t, "/opt/hops/hops")
+	c.s.Systemctl = fakeSystemctl(long+".service static -\nhops.service enabled enabled\n", map[string]string{"hops.service": text, long + ".service": ""})
+	if r := c.s.Installs(""); len(r.Installs) != 1 {
+		t.Errorf("a long line in the list: found %+v", r.Installs)
+	}
 }
 
 // The unit scripts/install-service.sh wrote up to 3.1.0, for the user sam.
@@ -385,6 +460,17 @@ func TestInstalls_Container(t *testing.T) {
 		How: []string{"running HOPS, process 7, in a container"}}
 	expect(t, c.s.Installs(""), service, inside)
 
+	// A container that shares the computer's process numbers is told by its cgroup; one this program is in itself isn't one.
+	for _, group := range []string{"/system.slice/docker-0a1b.scope", "/docker/0a1b", "/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-0a1b.scope"} {
+		shared := newComputer(t, "/app/hops")
+		shared.run(7, process{exe: "/app/hops", argv: []string{"./hops", "--data", "/app/data"}, cwd: "/app", cgroup: group})
+		expect(t, shared.s.Installs(""), inside)
+		shared.file(filepath.Join(shared.proc, "self", "cgroup"), "0::"+group+"/hops-install.service\n")
+		if r := shared.s.Installs(""); len(r.Installs) != 1 || r.Installs[0].Kind != ByHand {
+			t.Errorf("this program is in %s too: found %+v", group, r.Installs)
+		}
+	}
+
 	// When it can't be told, it is said, and it is treated as in a container: never touched.
 	if err := os.Remove(filepath.Join(c.proc, "8", "ns", "pid")); err != nil {
 		t.Fatal(err)
@@ -393,13 +479,13 @@ func TestInstalls_Container(t *testing.T) {
 	if len(r.Installs) != 3 || r.Installs[2].Kind != InContainer || r.Installs[2].PID != 8 || r.Installs[0].PID != 0 {
 		t.Errorf("found %+v", r.Installs)
 	}
-	if len(r.Blocked) != 1 || !strings.Contains(r.Blocked[0], "process 8: couldn't tell whether it runs in a container") {
+	if len(r.Blocked) != 1 || !strings.Contains(r.Blocked[0], "running HOPS, process 8: couldn't tell whether it runs in a container") {
 		t.Errorf("blocked %q", r.Blocked)
 	}
 }
 
 // Both ways Linux writes which service a program is in.
-func TestServiceOf(t *testing.T) {
+func TestCgroupOf(t *testing.T) {
 	for cgroup, want := range map[string]string{
 		"0::/system.slice/hops.service\n": "hops.service",
 		"12:pids:/system.slice/other.service\n1:name=systemd:/system.slice/hops.service\n0::/\n": "hops.service",
@@ -414,8 +500,9 @@ func TestServiceOf(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "cgroup"), []byte(cgroup), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got, own, err := serviceOf(dir)
-		if own && got != "" {
+		g, err := cgroupOf(dir)
+		got := g.service
+		if g.account != "" && got != "" {
 			got = "own " + got
 		}
 		if got != want || err != nil {
@@ -425,18 +512,31 @@ func TestServiceOf(t *testing.T) {
 }
 
 func TestInstalls_UserService(t *testing.T) {
+	const account = "/user.slice/user-1000.slice/user@1000.service"
 	c := newComputer(t, "/home/sam/hops")
+	c.run(50, process{exe: "/usr/lib/systemd/systemd", argv: []string{"systemd", "--user"}, cwd: "/", cgroup: account + "/init.scope"})
+	c.run(51, process{exe: "/usr/bin/bash", argv: []string{"bash"}, cwd: "/", cgroup: account + "/app.slice/terminal.service", parent: 50})
 	run := process{exe: "/home/sam/hops", argv: []string{"/home/sam/hops", "--data", "/home/sam/data"}, cwd: "/home/sam", uid: 54321}
-	run.cgroup = "/user.slice/user-1000.slice/user@1000.service/app.slice/pages.service"
-	c.run(7, run)
-	run.cgroup = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-terminal.scope"
-	c.run(8, run)
-	want := Install{Program: "/home/sam/hops", Args: []string{"--data", "/home/sam/data"}, Dir: "/home/sam", DataDir: "/home/sam/data",
-		PID: 7, Service: "pages.service", Kind: UserService, User: "54321", How: []string{"running HOPS, process 7, a service of the account's own (pages.service)"}}
-	inATerminal := want
-	inATerminal.PID, inATerminal.Service, inATerminal.Kind, inATerminal.How = 8, "", ByHand, []string{"running HOPS, process 8"}
+	at := func(pid, parent int, leader bool, unit string) {
+		run.parent, run.leader, run.cgroup = parent, leader, account+"/app.slice/"+unit
+		c.run(pid, run)
+	}
+	at(60, 50, true, "pages.service")
+	at(61, 51, false, "terminal.service") // typed in a terminal window that is itself a service
+	at(62, 50, false, "terminal.service") // the same, left running when its shell was closed
+	at(63, 50, true, "app-terminal.scope")
+	at(64, 51, true, "terminal.service") // typed there with setsid
+	want := func(pid int, kind Kind, service, startedBy, how string) Install {
+		return Install{Program: "/home/sam/hops", Args: []string{"--data", "/home/sam/data"}, Dir: "/home/sam", DataDir: "/home/sam/data",
+			PID: pid, Service: service, Kind: kind, User: "54321", StartedBy: startedBy, StartedByUserService: startedBy != "",
+			How: []string{fmt.Sprintf("running HOPS, process %d", pid) + how}}
+	}
 	r := c.s.Installs("")
-	expect(t, r, want, inATerminal)
+	expect(t, r, want(60, UserService, "pages.service", "", ", a service of the account's own (pages.service)"),
+		want(61, ByHand, "", "terminal.service", ", started by the account's own service terminal.service"),
+		want(62, ByHand, "", "terminal.service", ", started by the account's own service terminal.service"),
+		want(63, ByHand, "", "", ""),
+		want(64, ByHand, "", "terminal.service", ", started by the account's own service terminal.service"))
 	if !strings.Contains(strings.Join(r.Looked, "\n"), "seen only while they run") {
 		t.Errorf("nothing says a stopped one can't be seen: %q", r.Looked)
 	}
@@ -457,6 +557,23 @@ func TestInstalls_NotServers(t *testing.T) {
 	r := c.s.Installs("")
 	expect(t, r, Install{Program: "/opt/hops/hops", Args: []string{"--data", "/srv/data"}, Dir: "/", DataDir: "/srv/data", PID: 10, Kind: ByHand,
 		User: "root", How: []string{"running HOPS, process 10"}})
+}
+
+// One that ends while it is being looked at is gone, not something that couldn't be looked at.
+func TestInstalls_EndsWhileLookedAt(t *testing.T) {
+	c := newComputer(t)
+	c.run(7, process{exe: "/opt/hops/hops", argv: []string{"hops", "--data", "/d"}, cwd: "/"})
+	c.s.IsHOPS = func(string) (bool, error) {
+		if err := os.RemoveAll(filepath.Join(c.proc, "7")); err != nil {
+			t.Fatal(err)
+		}
+		return true, nil
+	}
+	r := c.s.Installs("")
+	expect(t, r)
+	if want := "running programs: looked at 1, none is HOPS"; !strings.Contains(strings.Join(r.Looked, "\n"), want) {
+		t.Errorf("looked lacks %q: %q", want, r.Looked)
+	}
 }
 
 func TestInstalls_Blocked(t *testing.T) {
@@ -505,6 +622,11 @@ func TestInstalls_Blocked(t *testing.T) {
 	c.unit("loop.service/x", "") // a folder: reading it fails for root too
 	has("a service file", blocked(c.s), "loop.service: couldn't read it (is a directory)")
 
+	// What starts with the computer.
+	c = newComputer(t)
+	c.unit("x.target.wants", "") // not a folder
+	has("what starts with the computer", blocked(c.s), "x.target.wants: couldn't read the folder, so what starts with the computer isn't all known (not a directory)")
+
 	// Whether HOPS is a service's main program.
 	c = newComputer(t, "/opt/hops/hops")
 	c.run(7, process{exe: "/opt/hops/hops", argv: []string{"hops", "--data", "/d"}, cwd: "/", cgroup: "/system.slice/start.service"})
@@ -515,7 +637,7 @@ func TestInstalls_Blocked(t *testing.T) {
 		return nil, nil
 	}
 	if r := c.s.Installs(""); len(r.Installs) != 1 || r.Installs[0].Kind != ByHand || len(r.Blocked) != 1 ||
-		!strings.Contains(r.Blocked[0], "process 7: couldn't tell whether the service start.service runs it (exit status 1)") {
+		!strings.Contains(r.Blocked[0], "running HOPS, process 7: couldn't tell whether the service start.service runs it (exit status 1)") {
 		t.Errorf("found %+v, blocked %q", r.Installs, r.Blocked)
 	}
 
@@ -523,21 +645,36 @@ func TestInstalls_Blocked(t *testing.T) {
 	has("no place to look", blocked(Search{}), "no way to look for HOPS on this system")
 }
 
-// systemctl failing to list isn't the end of it: the files are read, and that is said.
+// When systemd doesn't give its list, a HOPS can be missed, so that is in Blocked. The files are still read. It is said
+// for the person reading it: the raw reason is only in brackets.
 func TestInstalls_SystemctlFails(t *testing.T) {
 	c := newComputer(t, "/opt/hops/hops")
 	c.unit("hops.service", "[Service]\nExecStart=/opt/hops/hops --data /d\n")
+	c.unit("percent.service", "[Service]\nExecStart=/opt/hops/hops --data %h/d\n")
 	c.enable("hops.service")
 	c.s.Systemctl = func(...string) ([]byte, error) { return nil, errors.New("exit status 1") }
 	r := c.s.Installs("")
-	if len(r.Installs) != 1 || !r.Installs[0].Enabled || r.Installs[0].DataDir != "/d" {
+	if len(r.Installs) != 2 || !r.Installs[0].Enabled || r.Installs[0].DataDir != "/d" {
 		t.Errorf("found %+v", r.Installs)
 	}
+	if want := []string{"systemd didn't give its list of services, so one kept in an unusual place could be missed (exit status 1)"}; !reflect.DeepEqual(r.Blocked, want) {
+		t.Errorf("blocked %q, want %q", r.Blocked, want)
+	}
 	looked := strings.Join(r.Looked, "\n")
-	for _, want := range []string{"systemctl: couldn't list units (exit status 1)", "service hops.service: systemctl cat failed (exit status 1)"} {
+	for _, want := range []string{
+		"service hops.service: systemd didn't show how it starts, so its file was read instead (exit status 1)",
+		"service percent.service: couldn't tell its data folder: part of its start command is only filled in when it starts (%h/d)",
+	} {
 		if !strings.Contains(looked, want) {
 			t.Errorf("looked lacks %q: %s", want, looked)
 		}
+	}
+
+	// A service whose file isn't in the folders, and that systemd won't show either, is one that couldn't be looked at.
+	c = newComputer(t)
+	c.s.Systemctl = fakeSystemctl("far.service enabled enabled\n", nil)
+	if r, want := c.s.Installs(""), "service far.service: couldn't read how it starts (exit status 1)"; len(r.Blocked) != 1 || r.Blocked[0] != want {
+		t.Errorf("blocked %q, want %q", r.Blocked, want)
 	}
 }
 

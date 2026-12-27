@@ -3,6 +3,7 @@ package hopsfind
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -38,7 +39,14 @@ type Install struct {
 	Kind    Kind
 	User    string // the account it runs as, "" if it can't be known
 	Enabled bool   // starts with the computer; known only for a SystemService
-	How     []string
+
+	// StartedBy is the service that a ByHand one was started from, without being its main program: a service whose
+	// script starts HOPS, cron, or a terminal window's. It may start HOPS again. "" is none.
+	StartedBy            string
+	StartedByEnabled     bool // it starts with the computer; not known for an account's own
+	StartedByUserService bool // it is an account's own service (systemctl --user), not one of the computer's
+
+	How []string
 }
 
 // Result is every HOPS found. Blocked has a line for each place that couldn't be looked at, so a HOPS there would be
@@ -86,7 +94,9 @@ func (s Search) Installs(from string) Result {
 type finder struct {
 	Search
 	res    Result
+	names  map[string]bool   // every service file
 	states map[string]string // what systemctl says of each service
+	wanted map[string]bool   // see wantedServices
 	found  []*candidate
 }
 
@@ -95,7 +105,7 @@ type candidate struct {
 	Install
 	why      string // why its data folder couldn't be told
 	template bool   // a service file for more than one service (hops@.service)
-	used     bool   // a template with a running service
+	used     bool   // a template, with a service of it in the list itself
 }
 
 func (f *finder) block(format string, a ...any) {
@@ -122,20 +132,25 @@ func (f *finder) services() {
 		return
 	}
 	names, states, unread, notListed := f.unitNames("*.service")
-	f.states = states
+	f.names, f.states = map[string]bool{}, states
+	for _, name := range names {
+		f.names[name] = true
+	}
 	f.res.Blocked = append(f.res.Blocked, unread...)
-	if notListed != "" {
-		f.res.Looked = append(f.res.Looked, notListed)
+	if notListed != nil {
+		f.block("systemd didn't give its list of services, so one kept in an unusual place could be missed (%v)", notListed)
 	}
 	looked := 0
 	for _, name := range names {
-		if states[name] == "alias" || f.isAlias(name) {
+		if f.isAlias(name) {
 			continue // another name for a service that is in the list itself
 		}
 		looked++
-		for _, in := range f.unitInstalls(name) {
-			in.Enabled = f.enabled(name)
-			f.found = append(f.found, in)
+		f.service(name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(f.wantedServices())) {
+		if !f.names[name] && f.names[templateOf(name)] {
+			f.service(name)
 		}
 	}
 	if len(f.found) == 0 {
@@ -144,9 +159,25 @@ func (f *finder) services() {
 	f.note("services of an account's own (systemctl --user): seen only while they run")
 }
 
-// isAlias reports whether a service's file is only a link to another service's in the unit folders.
-func (s Search) isAlias(name string) bool {
-	for _, d := range s.UnitDirs {
+// service adds each HOPS a service starts. One of a template (hops@home.service) stands in the template's place.
+func (f *finder) service(name string) {
+	added := f.unitInstalls(name)
+	for _, in := range added {
+		in.Enabled = f.enabled(name)
+	}
+	if template := templateOf(name); template != "" && len(added) > 0 {
+		for _, in := range f.found {
+			in.used = in.used || in.Service == template
+		}
+	}
+	f.found = append(f.found, added...)
+}
+
+// isAlias reports whether a service is only another name for one in the list: its file is a link to another service's in
+// the unit folders. (systemctl also says "alias" of a link to a file kept elsewhere, which is in no list, so it is only
+// asked about a service that is in none of the folders.)
+func (f *finder) isAlias(name string) bool {
+	for _, d := range f.UnitDirs {
 		to, err := os.Readlink(filepath.Join(d, name))
 		if err != nil {
 			if _, err := os.Lstat(filepath.Join(d, name)); err == nil {
@@ -158,31 +189,41 @@ func (s Search) isAlias(name string) bool {
 			to = filepath.Join(d, to)
 		}
 		return filepath.Base(to) != name && strings.HasSuffix(to, ".service") &&
-			slices.ContainsFunc(s.UnitDirs, func(u string) bool { return sameFolder(u, filepath.Dir(to)) })
+			slices.ContainsFunc(f.UnitDirs, func(u string) bool { return sameFolder(u, filepath.Dir(to)) })
 	}
-	return false
+	return f.states[name] == "alias"
 }
 
-// enabled reports whether a service starts with the computer: from systemctl, else by the link that makes it so.
+// enabled reports whether a service starts with the computer: systemctl says so, or a link makes it so (which is all
+// there is to go by for one whose state is "alias", "static" or "indirect").
 func (f *finder) enabled(name string) bool {
-	if state, ok := f.states[name]; ok {
-		return strings.HasPrefix(state, "enabled")
+	return strings.HasPrefix(f.states[name], "enabled") || f.wantedServices()[name]
+}
+
+// wantedServices are the services that something else starts, by the links in the unit folders' .wants and .requires.
+func (f *finder) wantedServices() map[string]bool {
+	if f.wanted != nil {
+		return f.wanted
 	}
+	f.wanted = map[string]bool{}
 	for _, d := range f.UnitDirs {
 		entries, _ := os.ReadDir(d) // one that can't be read is in Blocked already
 		for _, e := range entries {
 			if !strings.HasSuffix(e.Name(), ".wants") && !strings.HasSuffix(e.Name(), ".requires") {
 				continue
 			}
-			link := filepath.Join(d, e.Name(), name)
-			if _, err := os.Lstat(link); err == nil {
-				return true
-			} else if !errors.Is(err, fs.ErrNotExist) {
-				f.block("service %s: couldn't tell whether it starts with the computer (%s)", name, ErrReason(err))
+			links, err := os.ReadDir(filepath.Join(d, e.Name()))
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				f.block("%s: couldn't read the folder, so what starts with the computer isn't all known (%s)", filepath.Join(d, e.Name()), ErrReason(err))
+			}
+			for _, l := range links {
+				if strings.HasSuffix(l.Name(), ".service") {
+					f.wanted[l.Name()] = true
+				}
 			}
 		}
 	}
-	return false
+	return f.wanted
 }
 
 // unitInstalls is each HOPS a service starts. Its files are read here first, as asking systemctl about every service
@@ -197,7 +238,7 @@ func (f *finder) unitInstalls(name string) []*candidate {
 		if out, err := cat(); err == nil {
 			text, problems = out, nil
 		} else {
-			problems = append(problems, Textf("service %s: systemctl cat failed (%v)", name, err))
+			problems = append(problems, Textf("service %s: couldn't read how it starts (%v)", name, err))
 		}
 	}
 	f.res.Blocked = append(f.res.Blocked, problems...)
@@ -212,7 +253,7 @@ func (f *finder) unitInstalls(name string) []*candidate {
 		if out, err := cat(); err == nil {
 			found, blocked, looked = f.hopsStarts(name, out)
 		} else {
-			f.note("service %s: systemctl cat failed (%v); reading its files instead", name, err)
+			f.note("service %s: systemd didn't show how it starts, so its file was read instead (%v)", name, err)
 		}
 	}
 	f.res.Blocked = append(f.res.Blocked, blocked...)
@@ -233,7 +274,7 @@ func (f *finder) hopsStarts(name string, unit []byte) (found []*candidate, block
 	account, accountKnown := filledIn(u.user, false)
 	if !accountKnown {
 		account = ""
-	} else if account == "" {
+	} else if account == "" && !u.dynamicUser { // that account is made up at each start
 		account = "root"
 	}
 	for _, line := range u.starts {
@@ -264,23 +305,26 @@ func (f *finder) hopsStarts(name string, unit []byte) (found []*candidate, block
 		}
 		in := &candidate{template: strings.Contains(name, "@."), Install: Install{Program: program, Dir: dir, Service: name,
 			Kind: SystemService, User: account, How: []string{Textf("service %s", name)}}}
-		allKnown := true
+		unknown := ""
 		for _, a := range argv[1:] {
 			word, known := filledIn(a, !asIs)
-			in.Args, allKnown = append(in.Args, word), allKnown && known
+			if !known {
+				unknown = word
+			}
+			in.Args = append(in.Args, word)
 		}
-		if !serves(in.Args) {
+		if !Serves(in.Args) {
 			continue
 		}
 		in.Host = hostGiven(in.Args)
-		if allKnown {
+		if unknown == "" {
 			real, err := filepath.EvalSymlinks(program)
 			if err != nil {
 				real = "" // only a HOPS with no --data needs it
 			}
 			in.DataDir, in.why = dataFolderOf(in.Args, dir, real)
 		} else {
-			in.why = "its service file leaves part of the command to systemd (% or $)"
+			in.why = Textf("part of its start command is only filled in when it starts (%s)", unknown)
 		}
 		found = append(found, in)
 	}
@@ -377,11 +421,12 @@ func (f *finder) programs() {
 			continue
 		}
 		looked++
-		if exe == "" || !serves(argv[1:]) {
+		if exe == "" || !Serves(argv[1:]) {
 			continue
 		}
-		running++
-		f.runningHOPS(pid, exe, argv[1:])
+		if f.runningHOPS(pid, exe, argv[1:]) {
+			running++
+		}
 	}
 	if running == 0 {
 		f.note("running programs: looked at %s, none is HOPS", counted.Text(looked))
@@ -427,72 +472,80 @@ func ended(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH)
 }
 
-// runningHOPS adds a running HOPS, to its service when it has one.
-func (f *finder) runningHOPS(pid int, exe string, args []string) {
+// runningHOPS adds a running HOPS, to its service when it has one. false: it ended while it was being looked at.
+func (f *finder) runningHOPS(pid int, exe string, args []string) bool {
 	dir := filepath.Join(f.ProcDir, strconv.Itoa(pid))
 	how := Textf("running HOPS, process %d", pid)
-	in := &candidate{Install: Install{Program: exe, Args: args, PID: pid, Host: hostGiven(args), Kind: ByHand, User: accountOf(dir)}}
+	status := statusOf(dir)
+	in := &candidate{Install: Install{Program: exe, Args: args, PID: pid, Host: hostGiven(args), Kind: ByHand, User: status.account}}
 	if cwd, err := os.Readlink(filepath.Join(dir, "cwd")); err == nil && !strings.HasSuffix(cwd, " (deleted)") {
 		in.Dir = cwd
 	}
-
-	own, err := os.Readlink(filepath.Join(f.ProcDir, "self", "ns", "pid"))
+	own, ownErr := os.Readlink(filepath.Join(f.ProcDir, "self", "ns", "pid"))
 	its, itsErr := os.Readlink(filepath.Join(dir, "ns", "pid"))
-	if err = errors.Join(err, itsErr); err != nil {
-		f.block("process %d: couldn't tell whether it runs in a container (%s)", pid, ErrReason(err))
+	group, groupErr := cgroupOf(dir)
+	parent, parentErr := cgroup{}, error(nil)
+	if group.account != "" {
+		parent, parentErr = cgroupOf(filepath.Join(f.ProcDir, status.parent))
 	}
-	if err != nil || own != its {
+	ownGroup, ownGroupErr := cgroupOf(filepath.Join(f.ProcDir, "self"))
+	if _, err := os.Readlink(filepath.Join(dir, "exe")); err != nil && ended(err) {
+		return false // and what couldn't be read of it says nothing
+	}
+
+	if err := errors.Join(ownErr, itsErr); err != nil {
+		f.block("%s: couldn't tell whether it runs in a container (%s)", how, ErrReason(err))
+	}
+	// Most containers have process numbers of their own. One that shares the computer's is told by its cgroup's name,
+	// unless this program is in that container too.
+	if ownErr != nil || itsErr != nil || own != its || group.container != "" && group.container != ownGroup.container {
 		in.Kind, in.How = InContainer, []string{how + ", in a container"}
 		f.found = append(f.found, in)
-		return
+		return true
 	}
 	in.DataDir, in.why = dataFolderOf(args, in.Dir, exe)
-
-	service, ofAccount, err := serviceOf(dir)
-	if err != nil {
-		f.block("process %d: couldn't tell whether it runs as a service (%s)", pid, ErrReason(err))
+	if err := errors.Join(groupErr, parentErr, ownGroupErr); err != nil {
+		f.block("%s: couldn't tell whether it runs as a service (%s)", how, ErrReason(err))
 	}
+
 	switch {
-	case service == "":
+	case group.service == "":
 		in.How = []string{how}
-	case ofAccount:
-		in.Kind, in.Service = UserService, service
-		in.How = []string{how + Textf(", a service of the account's own (%s)", service)}
+	case group.account != "" && parent.manager && parent.account == group.account && status.leader:
+		// Started by the account's own systemd. Its being in a service of the account's isn't enough: so is all that is
+		// typed in a terminal window, and what is left running when that is closed (it isn't a leader).
+		in.Kind, in.Service = UserService, group.service
+		in.How = []string{how + Textf(", a service of the account's own (%s)", group.service)}
+	case group.account != "":
+		in.StartedBy, in.StartedByUserService = group.service, true
+		in.How = []string{how + Textf(", started by the account's own service %s", group.service)}
 	default:
-		if unit := f.serviceFound(service); unit != nil {
+		if unit := f.serviceFound(group.service); unit != nil {
 			unit.join(in, how)
-			return
+			return true
 		}
-		if f.isMainProgram(service, pid) { // the service starts HOPS from a script of its own
-			in.Kind, in.Service, in.Enabled = SystemService, service, f.enabled(service)
-			in.How = []string{Textf("service %s", service), how}
+		if f.isMainProgram(group.service, pid) { // the service starts HOPS from a script of its own
+			in.Kind, in.Service, in.Enabled = SystemService, group.service, f.enabled(group.service)
+			in.How = []string{Textf("service %s", group.service), how}
 		} else {
-			in.How = []string{how + Textf(", started by the service %s", service)}
+			in.StartedBy, in.StartedByEnabled = group.service, f.enabled(group.service)
+			in.How = []string{how + Textf(", started by the service %s", group.service)}
 		}
 	}
 	f.found = append(f.found, in)
+	return true
 }
 
 // serviceFound is the HOPS found by its service file for a running service, that no running program has joined yet:
-// nil when there is none. A template's (hops@.service) is a new one for each of its running services.
+// nil when there is none. One of a template (hops@home.service) that doesn't start with the computer is only found now.
 func (f *finder) serviceFound(service string) *candidate {
-	template := ""
-	if at := strings.Index(service, "@"); at >= 0 {
-		template = service[:at+1] + ".service"
+	isIt := func(in *candidate) bool { return in.Kind == SystemService && in.Service == service }
+	if !slices.ContainsFunc(f.found, isIt) && f.names[templateOf(service)] {
+		f.service(service)
 	}
 	for _, in := range f.found {
-		if in.Kind != SystemService || in.PID != 0 {
-			continue
-		}
-		if in.Service == service {
+		if isIt(in) && in.PID == 0 {
 			return in
-		}
-		if in.template && in.Service == template {
-			in.used = true
-			one := &candidate{Install: in.Install, why: in.why}
-			one.Service, one.Enabled, one.How = service, f.enabled(service), []string{Textf("service %s", service)}
-			f.found = append(f.found, one)
-			return one
 		}
 	}
 	return nil
@@ -533,59 +586,91 @@ func (f *finder) isMainProgram(service string, pid int) bool {
 	}
 	out, err := f.Systemctl("show", "-p", "MainPID", "--value", "--", service)
 	if err != nil {
-		f.block("process %d: couldn't tell whether the service %s runs it (%v)", pid, service, err)
+		f.block("running HOPS, process %d: couldn't tell whether the service %s runs it (%v)", pid, service, err)
 		return false
 	}
 	return strings.TrimSpace(string(out)) == strconv.Itoa(pid)
 }
 
-// serviceOf is the systemd service a program runs in, from its /proc folder's cgroup: "" when it runs in none.
-// ofAccount: a service of the account's own (systemctl --user).
-func serviceOf(dir string) (service string, ofAccount bool, err error) {
+// cgroup is what the cgroup a program runs in tells of it.
+type cgroup struct {
+	service   string // the systemd service, "" for none
+	account   string // "user@1000.service" when it is under that account's own systemd (systemctl --user)
+	manager   bool   // it is that systemd itself
+	container string // the Docker or Podman container, "" for none
+}
+
+// cgroupOf reads a program's cgroup from its /proc folder.
+func cgroupOf(dir string) (cgroup, error) {
 	b, err := os.ReadFile(filepath.Join(dir, "cgroup")) // #nosec G304 -- a /proc entry
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", false, nil // a Linux without them has no systemd services
+		return cgroup{}, nil // a Linux without them has no systemd services
 	}
 	if err != nil {
-		return "", false, err
+		return cgroup{}, err
 	}
+	var all cgroup
 	for line := range strings.Lines(string(b)) {
 		// "0::/system.slice/hops.service", or on an older Linux "1:name=systemd:/system.slice/hops.service".
 		f := strings.SplitN(strings.TrimSpace(line), ":", 3)
-		if len(f) != 3 || (f[1] != "" && f[1] != "name=systemd") {
+		if len(f) != 3 {
 			continue
 		}
-		service, ofAccount = "", false
+		var g cgroup
+		before := ""
 		for _, name := range strings.Split(f[2], "/") {
 			switch {
 			case strings.HasPrefix(name, "user@") && strings.HasSuffix(name, ".service"):
-				service, ofAccount = "", true
+				g.service, g.account = "", name
 			case strings.HasSuffix(name, ".service"):
-				service = name
+				g.service = name
+			case name == "init.scope" && before == g.account:
+				g.manager = g.account != ""
+			case before == "docker" && name != "", strings.HasPrefix(name, "docker-") && strings.HasSuffix(name, ".scope"), strings.HasPrefix(name, "libpod-"):
+				all.container = name
 			}
+			before = name
 		}
-		if service != "" {
-			return service, ofAccount, nil
+		if (f[1] == "" || f[1] == "name=systemd") && all.service == "" && all.account == "" {
+			all.service, all.account, all.manager = g.service, g.account, g.manager
 		}
 	}
-	return "", false, nil
+	return all, nil
 }
 
-// accountOf is the account a program runs as, from its /proc folder: its name, or its number when it has none.
-func accountOf(dir string) string {
+// status is what a program's /proc folder says of it.
+type status struct {
+	account string // that it runs as: its name, or its number when it has none; "" when it can't be known
+	parent  string // the process that started it
+	leader  bool   // it leads a session of its own, as every service's main program does
+}
+
+func statusOf(dir string) status {
 	b, err := os.ReadFile(filepath.Join(dir, "status")) // #nosec G304 -- a /proc entry
 	if err != nil {
-		return "" // "can't be known"
+		return status{}
 	}
+	var s status
 	for line := range strings.Lines(string(b)) {
-		if f := strings.Fields(line); len(f) > 2 && f[0] == "Uid:" { // its own, then the one it acts as
-			if u, err := user.LookupId(f[2]); err == nil {
-				return u.Username
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		switch f[0] {
+		case "PPid:":
+			s.parent = f[1]
+		case "NSsid:":
+			s.leader = f[1] == filepath.Base(dir)
+		case "Uid:": // its own, then the one it acts as
+			if len(f) > 2 {
+				s.account = f[2]
+				if u, err := user.LookupId(f[2]); err == nil {
+					s.account = u.Username
+				}
 			}
-			return f[2]
 		}
 	}
-	return ""
+	return s
 }
 
 // ---- data folders ----
@@ -594,7 +679,7 @@ func accountOf(dir string) string {
 func (f *finder) folder(from string) {
 	dir, err := filepath.Abs(from)
 	if err != nil {
-		f.block("%s (%s): cannot make it a full path (%v)", from, FromFolder, err)
+		f.block("%s (%s): couldn't work out its full path (%v)", from, FromFolder, err)
 		return
 	}
 	has, err := hasDatabase(dir)
@@ -619,10 +704,10 @@ func (f *finder) folder(from string) {
 
 // commands are HOPS's own words that do one thing and end, rather than serve dashboards. A new one is added here too, or
 // its running program is taken for another HOPS.
-var commands = []string{ResetPasswordCommand, "unpack-backup"}
+var commands = []string{ResetPasswordCommand, UnpackBackupCommand}
 
-// serves reports whether HOPS started with args serves dashboards. (HOPS 2 ignores a word it doesn't know.)
-func serves(args []string) bool {
+// Serves reports whether HOPS started with args serves dashboards. (HOPS 2 ignores a word it doesn't know.)
+func Serves(args []string) bool {
 	given, rest := readArgs(args)
 	for _, only := range []string{"version", "help", "h"} {
 		if _, ok := given[only]; ok {

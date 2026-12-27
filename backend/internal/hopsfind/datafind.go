@@ -3,7 +3,6 @@
 package hopsfind
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/binary"
 	"errors"
@@ -11,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -198,6 +198,9 @@ func ErrReason(err error) string {
 	return err.Error()
 }
 
+// listUnitFiles is the systemctl word that lists every service.
+const listUnitFiles = "list-unit-files"
+
 // systemdUnit is a hops*.service and the HOPS commands it starts.
 type systemdUnit struct {
 	name string
@@ -206,8 +209,8 @@ type systemdUnit struct {
 
 // unitNames lists the services whose names match pattern, by name in the unit folders and from systemctl, with what
 // systemctl says of each ("enabled", "alias", ...; none without it). unread has a line for each folder that couldn't
-// be read; notListed says why systemctl couldn't list them ("" when it did).
-func (s Search) unitNames(pattern string) (names []string, states map[string]string, unread []string, notListed string) {
+// be read; notListed is why systemctl couldn't list them.
+func (s Search) unitNames(pattern string) (names []string, states map[string]string, unread []string, notListed error) {
 	states = map[string]string{}
 	seen := map[string]bool{}
 	add := func(n string) {
@@ -231,13 +234,10 @@ func (s Search) unitNames(pattern string) (names []string, states map[string]str
 		}
 	}
 	if s.Systemctl != nil {
-		out, err := s.Systemctl("list-unit-files", "--no-legend", "--plain", pattern)
-		if err != nil {
-			notListed = Textf("systemctl: couldn't list units (%v); reading the unit files instead", err)
-		}
-		sc := bufio.NewScanner(bytes.NewReader(out))
-		for sc.Scan() {
-			if f := strings.Fields(sc.Text()); len(f) > 0 && strings.HasSuffix(f[0], ".service") {
+		var out []byte
+		out, notListed = s.Systemctl(listUnitFiles, "--no-legend", "--plain", pattern)
+		for line := range strings.Lines(string(out)) {
+			if f := strings.Fields(line); len(f) > 0 && strings.HasSuffix(f[0], ".service") {
 				add(f[0])
 				if len(f) > 1 {
 					states[f[0]] = f[1]
@@ -254,8 +254,8 @@ func (s Search) unitNames(pattern string) (names []string, states map[string]str
 // when there is a systemctl, else from the unit file and its .d/*.conf drop-ins.
 func (s Search) systemdUnits() ([]systemdUnit, []string) {
 	names, _, problems, notListed := s.unitNames("hops*.service")
-	if notListed != "" {
-		problems = append(problems, notListed)
+	if notListed != nil {
+		problems = append(problems, Textf("systemctl: couldn't list units (%v); reading the unit files instead", notListed))
 	}
 
 	var units []systemdUnit
@@ -281,26 +281,37 @@ func (s Search) systemdUnits() ([]systemdUnit, []string) {
 // unitFiles is a unit's file (from the first unit folder that has it) and
 // then its drop-ins (<name>.d/*.conf from every folder, a name in an earlier
 // folder hiding the same name in a later one, in name order), joined as
-// systemd reads them. It is nil when no folder has the unit.
+// systemd reads them. One of a template (hops@home.service) with no file of its
+// own has the template's, and the drop-ins of both, its own hiding the
+// template's. It is nil when no folder has the unit.
 func (s Search) unitFiles(name string) ([]byte, []string) {
 	var problems []string
 	var main []byte
-	for _, d := range s.UnitDirs {
-		b, err := os.ReadFile(filepath.Join(d, name)) // #nosec G304 -- a systemd unit file found by name
+	var places, dropinDirs []string
+	for _, n := range []string{name, templateOf(name)} {
+		if n == "" {
+			continue
+		}
+		for _, d := range s.UnitDirs {
+			places = append(places, filepath.Join(d, n))
+			dropinDirs = append(dropinDirs, filepath.Join(d, n+".d"))
+		}
+	}
+	for _, place := range places {
+		b, err := readUnitFile(place)
 		if err == nil {
 			main = b
 			break
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			problems = append(problems, Textf("%s: couldn't read it (%s)", filepath.Join(d, name), ErrReason(err)))
+			problems = append(problems, Textf("%s: couldn't read it (%s)", place, ErrReason(err)))
 		}
 	}
 	if main == nil {
 		return nil, problems
 	}
 	dropins := map[string]string{}
-	for _, d := range s.UnitDirs {
-		dd := filepath.Join(d, name+".d")
+	for _, dd := range dropinDirs {
 		entries, err := os.ReadDir(dd)
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
@@ -323,7 +334,7 @@ func (s Search) unitFiles(name string) ([]byte, []string) {
 	sort.Strings(keys)
 	all := append([]byte{}, main...)
 	for _, k := range keys {
-		b, err := os.ReadFile(dropins[k]) // #nosec G304 -- a systemd drop-in found by name
+		b, err := readUnitFile(dropins[k])
 		if err != nil {
 			problems = append(problems, Textf("%s: couldn't read it (%s)", dropins[k], ErrReason(err)))
 			continue
@@ -331,6 +342,41 @@ func (s Search) unitFiles(name string) ([]byte, []string) {
 		all = append(append(all, '\n'), b...)
 	}
 	return all, problems
+}
+
+// templateOf is the service file that hops@home.service is one of (hops@.service), or "" when name isn't one of any.
+func templateOf(name string) string {
+	before, one, found := strings.Cut(name, "@")
+	if !found || strings.HasPrefix(one, ".") {
+		return ""
+	}
+	return before + "@.service"
+}
+
+// readUnitFile reads a service file or drop-in. One linked to a device (/dev/null: "systemctl mask") is empty, as
+// systemd takes it.
+func readUnitFile(path string) ([]byte, error) {
+	f, err := openAtOnce(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	switch {
+	case err != nil:
+		return nil, err
+	case st.Mode()&fs.ModeDevice != 0:
+		return []byte{}, nil
+	case !st.Mode().IsRegular() && !st.IsDir(): // reading a folder says that it is one
+		return nil, errors.New("not a regular file")
+	}
+	return io.ReadAll(f)
+}
+
+// openAtOnce opens a file to read it, without waiting when it is a pipe that nothing writes to: what it is can only be
+// asked of the open file, as it could be swapped in between.
+func openAtOnce(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|dontWait, 0) // #nosec G304 -- a program or service file found on this computer, only read
 }
 
 // runningHOPS is a running HOPS program and how it was started.
@@ -391,10 +437,9 @@ type MacProcess struct {
 // space in it is cut at the space, and a relative --data can't be resolved.
 func runningFromPS(out []byte, selfPID int, process func(pid int) (MacProcess, bool)) []runningHOPS {
 	var res []runningHOPS
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	for sc.Scan() {
-		f := strings.Fields(sc.Text())
-		if len(f) < 2 || !strings.Contains(strings.ToLower(sc.Text()), "hops") {
+	for line := range strings.Lines(string(out)) {
+		f := strings.Fields(line)
+		if len(f) < 2 || !strings.Contains(strings.ToLower(line), "hops") {
 			continue
 		}
 		pid, err := strconv.Atoi(f[0])
@@ -444,6 +489,9 @@ func parseProcArgs2(b []byte) (exe string, argv []string, ok bool) {
 
 // ResetPasswordCommand is the word after the program's name that makes it reset the password instead of starting.
 const ResetPasswordCommand = "reset-password"
+
+// UnpackBackupCommand is the word that makes it unpack a backup instead of starting.
+const UnpackBackupCommand = "unpack-backup"
 
 // isResetRun reports whether a HOPS command line is a reset-password run
 // rather than a server.
@@ -515,20 +563,20 @@ func (c ServiceCommand) dataDir() string {
 }
 
 // unitSettings is what a systemd unit (its file, then its drop-ins) says of how it starts, as written: its ExecStart
-// lines, its WorkingDirectory and its User ("" when it gives none).
+// lines, its WorkingDirectory, its User ("" when it gives none), and whether systemd makes up an account for it.
 type unitSettings struct {
-	starts    []string
-	dir, user string
+	starts      []string
+	dir, user   string
+	dynamicUser bool
 }
 
 // readUnit reads a unit's lines as systemd does: an empty ExecStart= drops the ones before it, a \ at the end of a line
 // carries it on, and a comment in between is skipped.
 func readUnit(unit []byte) unitSettings {
 	var u unitSettings
-	sc := bufio.NewScanner(io.MultiReader(bytes.NewReader(unit), strings.NewReader("\n\n"))) // so a last line ending in a \ is read too
 	var cont strings.Builder
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+	for line := range strings.Lines(string(unit) + "\n\n") { // the empty line ends a last one that ends in a \
+		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
 		}
@@ -554,6 +602,8 @@ func readUnit(unit []byte) unitSettings {
 			u.dir = strings.TrimPrefix(v, "-")
 		case "User":
 			u.user = v
+		case "DynamicUser":
+			u.dynamicUser = slices.Contains([]string{"1", "yes", "y", "true", "t", "on"}, strings.ToLower(v))
 		}
 	}
 	return u
