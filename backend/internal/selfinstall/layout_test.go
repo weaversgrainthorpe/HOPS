@@ -18,6 +18,10 @@ func TestLayout(t *testing.T) {
 			{"RecordFile", l.RecordFile(), "/opt/hops/install-record.json"},
 			{"KeptRecordFile", l.KeptRecordFile(), "/opt/hops/previous/record.json"},
 			{"LogFile", l.LogFile(), "/opt/hops/install.log"},
+			{"FailedLog", l.FailedLog(), "/opt/hops/failed-start.log"},
+			{"KeptSetAside", l.KeptSetAside("2026-12-27_14-05-00Z"), "/opt/hops/set-aside-2026-12-27_14-05-00Z"},
+			{"Incoming", Incoming(l.Kept()), "/opt/hops/previous.incoming"},
+			{"SetAside", SetAside(l.Data(), "2026-12-27_14-05-00Z"), "/var/lib/hops.set-aside-2026-12-27_14-05-00Z"},
 			{"Previous", Previous(l.Data()), "/var/lib/hops.previous"},
 		} {
 			if want := root + filepath.FromSlash(c.want); c.got != want {

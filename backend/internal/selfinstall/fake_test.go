@@ -127,6 +127,22 @@ func (f *fakeSys) give(what, dir, owner string, mode fs.FileMode) error {
 func (f *fakeSys) Own(dir string) error     { return f.give("Own", dir, ourAccount, 0o750) }
 func (f *fakeSys) Private(dir string) error { return f.give("Private", dir, "root", 0o700) }
 
+// Owners and GiveBack keep to the folder itself: run_test.go's computer has owners for everything in it.
+func (f *fakeSys) Owners(dir string, alone bool) (Owners, error) {
+	if err := f.call("Owners", dir); err != nil {
+		return Owners{}, err
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		return Owners{}, couldnt("find out whose is", dir, err)
+	}
+	return Owners{Mode: info.Mode().Perm(), Alone: alone}, nil
+}
+
+func (f *fakeSys) GiveBack(dir string, was Owners) error {
+	return f.give("GiveBack", dir, "root", was.Mode)
+}
+
 func (f *fakeSys) Label(path string) error {
 	if err := f.call("Label", path); err != nil {
 		return err

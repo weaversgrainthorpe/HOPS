@@ -37,5 +37,19 @@ func (l Layout) KeptRecordFile() string { return filepath.Join(l.Kept(), "record
 // LogFile is what an install writes as it works, and the terminal shows.
 func (l Layout) LogFile() string { return filepath.Join(l.ProgramDir(), "install.log") }
 
+// FailedLog is what a new HOPS wrote that didn't work, and so was taken out again.
+func (l Layout) FailedLog() string { return filepath.Join(l.ProgramDir(), "failed-start.log") }
+
+// KeptSetAside is where what was in Kept goes when nothing that was shown to the admin says that it is deleted.
+func (l Layout) KeptSetAside(stamp string) string {
+	return filepath.Join(l.ProgramDir(), "set-aside-"+stamp)
+}
+
+// Incoming is the name of a folder on its way to path: whole, but the new HOPS hasn't been checked.
+func Incoming(path string) string { return path + ".incoming" }
+
+// SetAside is a new name for a folder that makes way and isn't deleted. stamp is a hopstime.FileStamp.
+func SetAside(path, stamp string) string { return path + ".set-aside-" + stamp }
+
 // Previous is where the kept copy of the data folder data is: beside it.
 func Previous(data string) string { return data + ".previous" }

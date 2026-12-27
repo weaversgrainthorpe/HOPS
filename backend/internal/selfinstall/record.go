@@ -45,6 +45,25 @@ type Record struct {
 	Data        string // the data folder of the new HOPS
 	Stage       Stage
 	At          time.Time // when the install began
+
+	// What Run, Undo and Resume add. run.go has the table of what each step leaves.
+	Step       string   // the step that was about to be done, or about to be undone
+	Undoing    bool     // that step and every one before it are being undone
+	Changed    bool     // the new HOPS was started, so its data may not be what it was
+	Host       string   // the new HOPS's --host, "" for none
+	Ports      []int    // where it may answer, besides the port in its data folder
+	Unit       unitWas  // what becomes of the service hops that was there
+	UnitFile   bool     // its file was there, and not only changes made to it
+	ProgramWas bool     // there was something called hops in the program folder
+	DataWas    bool     // Data was there
+	Aside      string   // where that goes when other data takes its place, "" if it stays
+	Newer      string   // where the new HOPS's data is kept when the admin chose to go back from it, "" to delete it
+	DataBack   bool     // undoing: what was in Data before is there again
+	Owners     *Owners  // whose Data was, and what is in it; nil before that was looked at
+	FolderWas  *Owners  // whose the program folder was; nil if this run made it
+	Folders    []string // the folders that this run made to get to the program folder
+	Made       Made     // what this run made of the account hops
+	Notes      []string // what the last lines have to say besides
 }
 
 // mostOfRecord is far more than a record takes.

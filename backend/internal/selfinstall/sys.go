@@ -39,6 +39,12 @@ type Sys interface {
 	Own(dir string) error
 	// Private gives a kept folder, and everything in it, to root, and closes it to every other account.
 	Private(dir string) error
+	// Owners is who a folder and everything in it belong to, for GiveBack. alone: only the folder itself.
+	Owners(dir string, alone bool) (Owners, error)
+	// GiveBack gives a folder, and everything in it, back to those that Owners said, with the permissions that Own and
+	// Private change. What wasn't there then goes to the folder's own owner. After an error only root may be able to use the
+	// folder, and the same call can be made again.
+	GiveBack(dir string, was Owners) error
 	// Label gives a file or folder that was put in its place the SELinux label of that place, such as the program
 	// /opt/hops/hops. On a computer that doesn't use SELinux there is nothing to do. The service file and what Own is given
 	// have theirs already.
@@ -97,6 +103,22 @@ var (
 
 // Made is what a run made of the account hops, for the undo.
 type Made struct{ Account, Group bool }
+
+// Owners is who a data folder belongs to, so that it can be given back after Own.
+type Owners struct {
+	UID, GID int
+	Mode     fs.FileMode // of the folder itself: its permissions, and its set-uid, set-gid and sticky bits
+	Alone    bool        // it is about the folder itself only
+	Others   []Owned     // what is in it and isn't ordinary: another owner, or permissions that Own or a copy changes
+}
+
+// Owned is one name in a folder.
+type Owned struct {
+	Name     []byte // from the folder; bytes, as a name on Linux needn't be text
+	UID, GID int
+	Mode     fs.FileMode // as in Owners; of a link it means nothing
+	Link     bool
+}
 
 // StillRunning is a HOPS that uses the data folder, or may: nothing can be copied from it.
 type StillRunning struct {
