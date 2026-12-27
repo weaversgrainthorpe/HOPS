@@ -61,7 +61,7 @@ type computer struct {
 	n      int
 	points []string
 	at     int
-	how    string // "" (only count), "before", "after", "half", "cancel", "cut", "cut after"
+	how    string // "" (only count), "before", "after", "half", "cancel", "cut"
 	only   func(name string) bool
 	onward bool
 	hits   int
@@ -89,8 +89,8 @@ func newComputer(t *testing.T) *computer {
 
 func (c *computer) path(p string) string { return c.layout.at(p) }
 
-// hit is one more call, or change to the disk. disk: it can't fail halfway, or after it was done.
-func (c *computer) hit(name string, disk bool) (before, half, after error) {
+// hit is one more call, or change to the disk, and whether it is to fail: before it is done, halfway, or after it.
+func (c *computer) hit(name string) (before, half, after error) {
 	c.look("before " + name)
 	c.n++
 	c.points = append(c.points, name)
@@ -112,23 +112,8 @@ func (c *computer) hit(name string, disk bool) (before, half, after error) {
 		c.cancel()
 	case "cut":
 		panic(cut{})
-	case "cut after":
-		if disk {
-			panic(cut{})
-		}
-		return nil, nil, cutLater
 	}
 	return nil, nil, nil
-}
-
-var cutLater = errors.New("the power goes when this is done")
-
-// done is what a call that did its work answers. What it left is looked at before the next one.
-func (c *computer) done(after error) error {
-	if after == cutLater { //nolint:errorlint // that very one
-		panic(cut{})
-	}
-	return after
 }
 
 // plug puts c's numbers before every change to the disk, and every one of the steps in many. unplug takes them out again.
@@ -163,7 +148,7 @@ func (c *computer) plug() (unplug func()) {
 		return err
 	}
 	everyStep(func(int) error {
-		before, _, _ := c.hit("disk", true)
+		before, _, _ := c.hit("disk")
 		return before
 	})
 	ownerOf = func(info fs.FileInfo) (int, int, error) {
@@ -172,7 +157,7 @@ func (c *computer) plug() (unplug func()) {
 	}
 	many.CopyTree = func(ctx context.Context, src, dst string) (Tree, error) {
 		c.off("CopyTree", src, dst)
-		before, _, _ := c.hit("CopyTree", true)
+		before, _, _ := c.hit("CopyTree")
 		if before != nil {
 			return Tree{}, before
 		}
@@ -180,27 +165,27 @@ func (c *computer) plug() (unplug func()) {
 	}
 	many.Swap = func(newDir, dst, aside string) error {
 		c.off("Swap", newDir, dst, aside)
-		if before, _, _ := c.hit("Swap", true); before != nil {
+		if before, _, _ := c.hit("Swap"); before != nil {
 			return before
 		}
 		return wasMany.Swap(newDir, dst, aside)
 	}
 	many.Settle = func(dst string) error {
 		c.off("Settle", dst)
-		if before, _, _ := c.hit("Settle", true); before != nil {
+		if before, _, _ := c.hit("Settle"); before != nil {
 			return before
 		}
 		return wasMany.Settle(dst)
 	}
 	many.WriteRecord = func(l Layout, r Record) error {
-		before, _, after := c.hit("WriteRecord", false)
+		before, _, after := c.hit("WriteRecord")
 		if before != nil {
 			return before
 		}
 		if err := wasMany.WriteRecord(l, r); err != nil {
 			return err
 		}
-		return c.done(after)
+		return after
 	}
 	return func() { do, many, ownerOf = wasDo, wasMany, wasOwner }
 }
@@ -402,34 +387,34 @@ func (c *computer) begin(name string, in hopsfind.Install) {
 // ---- its answers ----
 
 func (c *computer) Account() (Made, string, error) {
-	before, half, after := c.hit("Account", false)
+	before, half, after := c.hit("Account")
 	switch {
 	case before != nil:
 		return Made{}, "", before
 	case c.account:
-		return Made{}, c.person, c.done(errors.Join(half, after))
+		return Made{}, c.person, errors.Join(half, after)
 	case half != nil:
 		return Made{Group: true}, "", half
 	}
 	c.account = true
-	return Made{Account: true, Group: true}, "", c.done(after)
+	return Made{Account: true, Group: true}, "", after
 }
 
 func (c *computer) RemoveAccount(made Made) error {
-	before, _, after := c.hit("RemoveAccount", false)
+	before, _, after := c.hit("RemoveAccount")
 	if before != nil {
 		return before
 	}
 	if made.Account {
 		c.account = false
 	}
-	return c.done(after)
+	return after
 }
 
 // owning does something to the owners of a folder, that can fail halfway.
 func (c *computer) owning(name, dir string, all func(*folder) error) error {
 	c.off(name, dir)
-	before, half, after := c.hit(name, false)
+	before, half, after := c.hit(name)
 	if before != nil {
 		return before
 	}
@@ -451,7 +436,7 @@ func (c *computer) owning(name, dir string, all func(*folder) error) error {
 	if err := all(f); err != nil {
 		return err
 	}
-	return c.done(after)
+	return after
 }
 
 func (c *computer) Own(dir string) error {
@@ -477,7 +462,7 @@ func (c *computer) Private(dir string) error {
 }
 
 func (c *computer) Owners(dir string, alone bool) (Owners, error) {
-	if before, _, _ := c.hit("Owners", false); before != nil {
+	if before, _, _ := c.hit("Owners"); before != nil {
 		return Owners{}, before
 	}
 	return c.real.Owners(dir, alone)
@@ -488,14 +473,14 @@ func (c *computer) GiveBack(dir string, was Owners) error {
 }
 
 func (c *computer) Label(path string) error {
-	before, _, after := c.hit("Label", false)
+	before, _, after := c.hit("Label")
 	if before != nil {
 		return before
 	}
 	if _, err := os.Lstat(path); err != nil {
 		return couldnt("find", path, err)
 	}
-	return c.done(after)
+	return after
 }
 
 func (c *computer) all() (running []hopsfind.Install) {
@@ -506,7 +491,7 @@ func (c *computer) all() (running []hopsfind.Install) {
 }
 
 func (c *computer) Stop(old hopsfind.Install) error {
-	before, _, after := c.hit("Stop", false)
+	before, _, after := c.hit("Stop")
 	if before != nil {
 		return before
 	}
@@ -529,7 +514,7 @@ func (c *computer) Stop(old hopsfind.Install) error {
 			return &StillRunning{HOPS: in, Again: true, Unsure: unsure}
 		}
 	}
-	return c.done(after)
+	return after
 }
 
 func (c *computer) StartOld(old hopsfind.Install) (bool, error) {
@@ -541,7 +526,7 @@ func (c *computer) StartOld(old hopsfind.Install) (bool, error) {
 
 func (c *computer) SetBoot(service string, on bool) error {
 	name := "SetBoot " + strconv.FormatBool(on)
-	before, _, after := c.hit(name, false)
+	before, _, after := c.hit(name)
 	if before != nil {
 		return before
 	}
@@ -549,38 +534,38 @@ func (c *computer) SetBoot(service string, on bool) error {
 		return err
 	}
 	c.service(service).Boot = on
-	return c.done(after)
+	return after
 }
 
 func (c *computer) MoveUnit(from, to string) error {
-	before, _, after := c.hit("MoveUnit", false)
+	before, _, after := c.hit("MoveUnit")
 	if before != nil {
 		return before
 	}
 	if err := moveUnitFiles(from, to); err != nil {
 		return err
 	}
-	return c.done(after)
+	return after
 }
 
 func (c *computer) UnitHere() (UnitOptions, error) {
-	before, _, _ := c.hit("UnitHere", false)
+	before, _, _ := c.hit("UnitHere")
 	return c.here, before
 }
 
 func (c *computer) WriteUnit(text string) error {
-	before, _, after := c.hit("WriteUnit", false)
+	before, _, after := c.hit("WriteUnit")
 	if before != nil {
 		return before
 	}
 	if err := writeUnitFile(c.layout.Unit(), text); err != nil {
 		return err
 	}
-	return c.done(after)
+	return after
 }
 
 func (c *computer) Start(service string) error {
-	before, _, after := c.hit("Start", false)
+	before, _, after := c.hit("Start")
 	if before != nil {
 		return before
 	}
@@ -590,27 +575,27 @@ func (c *computer) Start(service string) error {
 	if in, isHOPS := c.effective(service); isHOPS {
 		c.begin(in.Service, in)
 	}
-	return c.done(after)
+	return after
 }
 
 func (c *computer) Running(service string) (bool, error) {
-	before, _, _ := c.hit("Running", false)
+	before, _, _ := c.hit("Running")
 	return c.runs[strings.TrimSuffix(service, ".service")+".service"] != nil, before
 }
 
 func (c *computer) PortHolder(port int) (string, error) {
-	before, _, _ := c.hit("PortHolder", false)
+	before, _, _ := c.hit("PortHolder")
 	return c.ports[port], before
 }
 
 func (c *computer) Listens(service string, port int) (bool, error) {
-	before, _, _ := c.hit("Listens", false)
+	before, _, _ := c.hit("Listens")
 	p := c.runs[strings.TrimSuffix(service, ".service")+".service"]
 	return p != nil && p.port == port, before
 }
 
 func (c *computer) Health(_ string, port int) (Health, error) {
-	if before, _, _ := c.hit("Health", false); before != nil {
+	if before, _, _ := c.hit("Health"); before != nil {
 		return Health{}, before
 	}
 	for _, p := range c.runs {
@@ -1139,21 +1124,17 @@ func TestRun_PowerCut(t *testing.T) {
 			enough(t, count.points, leastChanges)
 			undone, done := 0, 0
 			for at := 1; at <= count.n; at++ {
-				for _, how := range []string{"cut", "cut after", "killed"} { // killed: only this program stops, and the computer goes on
-					if how == "cut after" && count.points[at-1] == "disk" || how == "killed" && onMount(k.name) {
+				// Each is just before a call; just after it is just before the next one. killed: only this program stops, and the
+				// computer goes on.
+				for _, how := range []string{"cut", "killed"} {
+					if how == "killed" && onMount(k.name) {
 						continue
 					}
 					what := fmt.Sprintf("%s: %s at %d of %d (%s)", k.name, how, at, count.n, count.points[at-1])
 					r := newTrial(t, k)
-					r.at, r.how = at, how
-					if how == "killed" {
-						r.how = "cut"
-					}
+					r.at, r.how = at, "cut"
 					r.run(onMount(k.name))
 					if !r.isCut {
-						if how == "cut after" {
-							continue // a call that only looks
-						}
 						t.Fatalf("%s: it wasn't cut off", what)
 					}
 					r.look("after the power cut")
