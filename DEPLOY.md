@@ -2317,6 +2317,21 @@ sudo userdel hops
 If the install command moved your HOPS from another folder, the old one is still there: delete
 its program and its data folder too.
 
+If the install command set data aside, or you went back to an older version, folders are left
+beside `/var/lib/hops`, such as `/var/lib/hops.set-aside-2026-12-27_15-36-26Z` or
+`/var/lib/hops-3.2.0`. This shows them:
+
+```bash
+ls -d /var/lib/hops[.-]*
+```
+
+Delete each one you don't want. **Change `<folder>`** to one that it showed, such as
+`/var/lib/hops-3.2.0`:
+
+```bash
+sudo rm -rf <folder>
+```
+
 **A Linux service you wrote yourself:** run these, then delete the program and its data
 folder:
 
