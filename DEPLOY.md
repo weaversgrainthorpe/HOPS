@@ -158,7 +158,7 @@ from the host. It prints that address and the container ID.
   command to go into it, and the one to remove it.
 - Inside the container HOPS is an ordinary install.sh install: the program
   is `/opt/hops/hops`, the data `/var/lib/hops`.
-- **Upgrading:** see [Proxmox container](#proxmox-container) under Upgrading.
+- **Upgrading:** see [Steps for a Proxmox container](#steps-for-a-proxmox-container).
 - HOPS starts on port 8080. To change it, use **Settings › Global settings ›
   Server › Port HOPS answers on**, then click **Restart HOPS** on that page.
 
@@ -794,12 +794,12 @@ need it below. It also tells you which steps to follow:
 
 | Data folder | Follow |
 |-------------|--------|
-| `/var/lib/hops`, on a Linux computer or virtual machine | [Linux, installed with the one line](#linux-installed-with-the-one-line) |
-| `/var/lib/hops`, in a Proxmox **container** (not a virtual machine) | [Proxmox container](#proxmox-container) |
-| Any other folder on Linux, such as `/home/sam/hops/data` | [Linux, a program you put there yourself](#linux-a-program-you-put-there-yourself) |
-| `/app/data` | [Docker](#docker-1) |
-| Starts with a letter, such as `C:\Users\sam\hops\data` | [Windows](#windows) |
-| On a Mac, such as `/Users/sam/hops/data` | [Mac](#mac) |
+| `/var/lib/hops`, on a Linux computer or virtual machine | [Steps for Linux, installed with the one line](#steps-for-linux-installed-with-the-one-line) |
+| `/var/lib/hops`, in a Proxmox **container** (not a virtual machine) | [Steps for a Proxmox container](#steps-for-a-proxmox-container) |
+| Any other folder on Linux, such as `/home/sam/hops/data` | [Steps for Linux, a program you put there yourself](#steps-for-linux-a-program-you-put-there-yourself) |
+| `/app/data` | [Steps for Docker](#steps-for-docker) |
+| Starts with a letter, such as `C:\Users\sam\hops\data` | Steps for Windows, [when you start HOPS yourself](#steps-for-windows-when-you-start-hops-yourself) or [when it is a service](#steps-for-windows-when-hops-is-a-service) |
+| On a Mac, such as `/Users/sam/hops/data` | Steps for a Mac, [when you start HOPS yourself](#steps-for-a-mac-when-you-start-hops-yourself) or [when it is a service](#steps-for-a-mac-when-hops-is-a-service) |
 
 **HOPS runs in a virtual machine,** on Proxmox or anything else? Follow the steps for
 the system inside it, as if it were a computer of its own.
@@ -816,13 +816,18 @@ If it finds one under `/var/lib/docker/`, you have Docker.
 
 ### 2. Put the new version in
 
+**Follow only the steps the table sent you to,** and skip the others. Each set has a
+heading that begins **Steps for**, and ends at **Next**.
+
 **Anything in `<angle brackets>` is for you to change,** brackets included. The line
 above each command says what to put there. If a command has none, use it as it is.
 
 The copies the steps make have `3.1.0` in their names. It is only a label: leave it,
 whichever version you have.
 
-#### Linux, installed with the one line
+---
+
+### Steps for Linux, installed with the one line
 
 You can be in any folder.
 
@@ -848,16 +853,19 @@ If the new version can't start, the line puts the old one back, unless HOPS has
 already begun to update your data. It then tells you what to do instead.
 
 If the line says your `hops.service` *was not written by install.sh*, nothing was
-changed: follow [Linux, a program you put there
-yourself](#linux-a-program-you-put-there-yourself).
+changed: follow [Steps for Linux, a program you put there
+yourself](#steps-for-linux-a-program-you-put-there-yourself).
 
 Next: [What you'll see](#what-youll-see).
 
-#### Proxmox container
+---
+
+### Steps for a Proxmox container
 
 These are for a container where HOPS was installed with the Proxmox script or the one
-line. Its Data folder is `/var/lib/hops`. If yours is another folder, follow [Linux, a
-program you put there yourself](#linux-a-program-you-put-there-yourself) instead.
+line. Its Data folder is `/var/lib/hops`. If yours is another folder, follow [Steps for
+Linux, a program you put there yourself](#steps-for-linux-a-program-you-put-there-yourself)
+instead.
 
 1. In the Proxmox web page, find HOPS's container on the left: its number is in front
    of its name. Then click your server's name, then **Shell**.
@@ -889,7 +897,9 @@ program you put there yourself](#linux-a-program-you-put-there-yourself) instead
 
 Next: [What you'll see](#what-youll-see).
 
-#### Linux, a program you put there yourself
+---
+
+### Steps for Linux, a program you put there yourself
 
 These work on any Linux computer, virtual machine or container. If
 you are signed in as `root` and it says `sudo: command not found`, leave out the word
@@ -949,7 +959,9 @@ you are signed in as `root` and it says `sudo: command not found`, leave out the
 
 Next: [What you'll see](#what-youll-see).
 
-#### Docker
+---
+
+### Steps for Docker
 
 These must be run in the folder that holds HOPS's `docker-compose.yml`.
 
@@ -996,9 +1008,13 @@ These must be run in the folder that holds HOPS's `docker-compose.yml`.
 
 Next: [What you'll see](#what-youll-see).
 
-#### Windows
+---
 
-**If you start HOPS yourself, in a PowerShell window:**
+### Steps for Windows, when you start HOPS yourself
+
+These are for a HOPS that runs in a PowerShell window. If it starts with Windows and has
+no window of its own, follow [Steps for Windows, when HOPS is a
+service](#steps-for-windows-when-hops-is-a-service).
 
 1. Click **Start**, type `powershell` and press **Enter**.
 2. Go to HOPS's folder.
@@ -1028,7 +1044,13 @@ Next: [What you'll see](#what-youll-see).
    .\hops-windows-amd64.exe --data .\data
    ```
 
-**If HOPS is a service** (it starts with Windows, and has no window of its own):
+Next: [What you'll see](#what-youll-see).
+
+---
+
+### Steps for Windows, when HOPS is a service
+
+These are for a HOPS that starts with Windows and has no window of its own.
 
 1. Click **Start**, type `powershell`, click **Run as administrator**, then
    **Yes**.
@@ -1066,12 +1088,15 @@ Next: [What you'll see](#what-youll-see).
 
 Next: [What you'll see](#what-youll-see).
 
-#### Mac
+---
+
+### Steps for a Mac, when you start HOPS yourself
+
+These are for a HOPS that runs in a Terminal window. If it starts with the Mac, follow
+[Steps for a Mac, when HOPS is a service](#steps-for-a-mac-when-hops-is-a-service).
 
 To see which chip your Mac has, open the Apple menu › **About This Mac**: it says
 **Chip Apple…** or **Processor … Intel**.
-
-**If you start HOPS yourself, in a Terminal window:**
 
 1. Press **Cmd+Space**, type `terminal` and press **Return**.
 2. Go to HOPS's folder.
@@ -1106,8 +1131,17 @@ To see which chip your Mac has, open the Apple menu › **About This Mac**: it s
    ./hops-darwin-<chip> --data ./data
    ```
 
-**If HOPS is a service** set up as in [macOS (launchd)](#macos-launchd), its
-folder is `/usr/local/hops`:
+Next: [What you'll see](#what-youll-see).
+
+---
+
+### Steps for a Mac, when HOPS is a service
+
+These are for a HOPS set up as in [macOS (launchd)](#macos-launchd). Its folder is
+`/usr/local/hops`.
+
+To see which chip your Mac has, open the Apple menu › **About This Mac**: it says
+**Chip Apple…** or **Processor … Intel**.
 
 1. Open Terminal, go there, and download the new version. The last command shows its
    version. If you see an error, stop here: nothing has changed.
@@ -1133,6 +1167,8 @@ folder is `/usr/local/hops`:
    ```
 
 Next: [What you'll see](#what-youll-see).
+
+---
 
 ### What you'll see
 
@@ -1285,7 +1321,7 @@ the 3.2.0 Backups page: 3.2.0 would simply convert it again on its next start.
 An export made by 3.2.0 can't be imported into 3.1.0: 3.1.0 says *Could not
 detect the file format* and changes nothing.
 
-#### Going back with Docker
+### Going back with Docker
 
 In the folder that holds `docker-compose.yml`, with HOPS running, list the backups:
 
@@ -1342,7 +1378,7 @@ computer](#1-find-your-hops).
 - **Docker** needs nothing special: the volume and its path are the same.
   Pull the new image and start it.
 
-#### Upgrading from v2 with install.sh
+### Upgrading from v2 with install.sh
 
 install.sh refuses to touch a `hops.service` it did not write. A 2.x install
 set up with `scripts/install-service.sh`, or with a hand-written unit, is
@@ -1364,7 +1400,7 @@ To move it to the install.sh layout afterwards (optional):
 4. Run install.sh. It refuses, with a `chown` hint, if any file under
    `/var/lib/hops` is not owned by `hops`.
 
-#### Rolling back from 3.x to 2.2.1
+### Rolling back from 3.x to 2.2.1
 
 HOPS 2 can't open data that HOPS 3 has updated, so put your old data back as well
 as the old program.
