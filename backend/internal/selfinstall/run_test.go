@@ -732,7 +732,7 @@ func (c *computer) with(from string) With {
 	return With{Program: c.program("/home/sam/download/hops", "3.2.0", samID), Version: "3.2.0", FromVersion: from, Ports: []int{8080}, Address: "192.0.2.10"}
 }
 
-func upgrading(a Action, in hopsfind.Install) Plan { return Plan{Action: a, Old: &in} }
+func upgrading(a Action, in hopsfind.Install) Plan { return Plan{Action: a, Old: &in, OnlyHOPS: true} }
 
 func (c *computer) sams() hopsfind.Install {
 	data := c.data("/home/sam/HOPS/data", "3.1.0", samID)
@@ -781,6 +781,16 @@ func kinds() []kind {
 		{"by hand", func(c *computer) (Plan, With) {
 			p := upgrading(Move, c.samsByHand())
 			p.Host = p.Old.Host
+			return p, c.with("3.1.0")
+		}},
+		{"program elsewhere", func(c *computer) (Plan, With) { // started by hand with --data /var/lib/hops
+			in := c.samsByHand()
+			in.DataDir = c.data("/var/lib/hops", "3.1.0", samID)
+			in.Args = append(in.Args, "--data", in.DataDir)
+			delete(c.runs, "903")
+			c.begin("903", in)
+			p := upgrading(UpgradeInPlace, in)
+			p.Host = in.Host
 			return p, c.with("3.1.0")
 		}},
 		{"another service hops", func(c *computer) (Plan, With) {

@@ -98,6 +98,8 @@ type With struct {
 	Ports   []int
 	Address string // this computer's address on its network, for the last lines; "" if it isn't known
 	Options Options
+	// Works is called once the new HOPS has passed its check: from then on nothing is undone. It may be nil.
+	Works func()
 }
 
 // The steps, by their names in the table.
@@ -220,7 +222,11 @@ func (w *work) incoming() string { return Incoming(w.data) }           // the ne
 func (w *work) copied() string   { return Incoming(Previous(w.data)) } // the copy of the data that is upgraded in place
 func (w *work) keeping() string  { return Incoming(w.l.Kept()) }       // what is kept for going back, on its way
 func (w *work) stamp() string    { return hopstime.FileStamp(w.at) }   // this run, in the name of a folder
-func (w *work) tell(p prose)     { w.say(plainText(p)) }               // a line for the terminal and the log
+func (w *work) tell(p prose) { // for the terminal and the log
+	var on page
+	on.put("", p)
+	w.say(strings.TrimSuffix(on.done(), "\n"))
+}
 func (w *work) hadOld() bool     { return w.old.DataDir != "" }
 func (w *work) keptUnit() string { return filepath.Join(w.keeping(), ourService) }
 func (w *work) keptProgram() string {
@@ -258,6 +264,9 @@ func Run(ctx context.Context, sys Sys, l Layout, p Plan, with With, say func(str
 		if err := s.do(w, ctx); err != nil {
 			return w.putBack(err)
 		}
+	}
+	if with.Works != nil {
+		with.Works()
 	}
 	return w.tidy()
 }

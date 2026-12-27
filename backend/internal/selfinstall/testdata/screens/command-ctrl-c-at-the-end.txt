@@ -1,0 +1,53 @@
+Found HOPS 3.1.0 in /home/sam/HOPS
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 6 is done.
+  2. Set aside the other HOPS data that is in /var/lib/hops now, last changed on 4 March
+     2026 at 07:06. It is kept, in a new folder beside it.
+  3. Copy your data to /var/lib/hops (1 MB)
+  4. Put HOPS 3.2.0 in /opt/hops
+  5. Start HOPS, now and whenever this computer starts
+  6. Check that it opens
+Your old HOPS and its data stay where they are, so you can go back.
+
+The service hops has lines of its own that aren't carried over. HOPS itself doesn't need
+them:
+    [Service]
+    Nice=5
+If you still want one, type this afterwards, and put the line in, with the line in [ ]
+above it:
+  sudo systemctl edit hops
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /var/log/hops-install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data.
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+
+HOPS 3.2.0 is installed and running already, so there is nothing to stop: this only tidies
+up, and then ends.
+
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+Your HOPS 3.1.0 is off now, and doesn't start by itself any more. It was started by the
+service hops. It is still in /home/sam/HOPS, and its data in /home/sam/HOPS/data. The
+guide says how to go back to it, under Rolling back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
+go back, you can delete the file /home/sam/HOPS/hops and the folder /home/sam/HOPS/data.
+
+The other HOPS data that was in /var/lib/hops is now in
+/var/lib/hops.set-aside-2026-12-27_14-05-00Z. If you don't need it, you can delete it.

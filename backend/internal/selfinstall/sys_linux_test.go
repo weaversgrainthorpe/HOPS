@@ -1684,3 +1684,34 @@ func TestLastPort_NotAPort(t *testing.T) {
 		}
 	}
 }
+
+// ---- the home folders, and sudo ----
+
+func TestHomes(t *testing.T) {
+	const ask = "/usr/bin/getent passwd"
+	b := newBox(t)
+	b.answers[ask] = said{"root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1::/usr/sbin:/usr/sbin/nologin\nhops:x:990:990::/srv/hops:/usr/sbin/nologin\n" +
+		"sam:x:1000:1000:Sam:/home/sam:/bin/bash\nthis isn't one\nnohome:x:1001:1001:::/bin/bash\n", 0}
+	homes, err := b.Homes()
+	if err != nil || !slices.Equal(homes, []string{"/root", "/home/sam"}) {
+		t.Errorf("got %q, %v", homes, err)
+	}
+	b.commands(t, ask)
+	for _, a := range []said{{"getent: can't connect", 1}, {"", 0}, {"", 2}, {"this isn't one\n", 0}} {
+		b.answers[ask] = a
+		if homes, err := b.Homes(); err == nil || homes != nil {
+			t.Errorf("%+v: %q, %v", a, homes, err)
+		}
+	}
+}
+
+func TestSudo(t *testing.T) {
+	b := newBox(t)
+	if !b.Sudo() {
+		t.Error("it is there")
+	}
+	b.missing["sudo"] = true
+	if b.Sudo() {
+		t.Error("it isn't there")
+	}
+}

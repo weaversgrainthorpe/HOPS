@@ -161,6 +161,77 @@ func TestCommand_NoTerminal(t *testing.T) {
 	w.ends("no terminal, move", exitNot, false, "there is nobody here to give it")
 }
 
+// A computer without sudo is a container where the admin is root: every line to type is without it.
+func TestCommand_NoSudo(t *testing.T) {
+	for _, sudo := range []bool{true, false} {
+		with := func(line string) string {
+			if sudo {
+				return line
+			}
+			return strings.ReplaceAll(line, "sudo ", "")
+		}
+		start := func(kind string, answers ...string) *window {
+			w := newWindow(t, kind, answers...)
+			w.noSudo = !sudo
+			return w
+		}
+		start("move", "n").ends("no", exitNot, false, "To run this command again, type: "+with(theLine))
+
+		w := start("upgrade")
+		w.samsByHand() // a 2nd HOPS, whose way the 1st is in
+		w.with.Options.From = w.path("/home/sam/hops/data")
+		w.ends("steps", exitNot, false, "keep it from starting again: "+with("sudo systemctl disable --now hops.service"), with("| sudo bash -s -- "), with("sudo mv -i /etc/"))
+
+		w = start("upgrade", "y")
+		w.bad["3.2.0"], w.bad["3.1.0"] = "dies", "silent"
+		w.ends("a run that failed", exitNot, true, with("sudo journalctl -u hops -n 50"), with("sudo cat /opt/hops/failed-start.log"))
+		if text := w.log(w.layout.LogFile()); strings.Contains(text, "sudo ") != sudo {
+			t.Errorf("sudo %v, and the log is:\n%s", sudo, text)
+		}
+	}
+	// Whoever isn't root is told what gives them the rights, also when it can't be seen here.
+	w := newWindow(t, "move")
+	w.notRoot, w.noSudo = true, true
+	w.ends("not root", exitNot, false, "sudo /home/sam/hops install")
+}
+
+// No screen keeps a sudo on a computer without it, and nothing else of them changes.
+func TestWithoutSudo_Screens(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "screens", "*.txt"))
+	must(t, err)
+	changed := 0
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		must(t, err)
+		text := withoutSudo(string(b))
+		if strings.Contains(strings.ReplaceAll(flat(text), "without sudo", ""), "sudo") {
+			t.Errorf("%s still has sudo in it:\n%s", f, text)
+		}
+		if flat(text) != strings.ReplaceAll(flat(string(b)), "sudo ", "") {
+			t.Errorf("%s has changed in another way:\n%s", f, text)
+		}
+		if text != string(b) {
+			changed++
+		}
+	}
+	if changed < 60 {
+		t.Errorf("only %d screens have it", changed)
+	}
+}
+
+// Once the new HOPS works, Ctrl+C is told so: nothing is put back any more.
+func TestCommand_StoppedAtTheEnd(t *testing.T) {
+	w := newWindow(t, "other data in place", "y")
+	w.onHit = func(name string) {
+		if name == "Private" { // the tidying up, for this kind
+			w.signals <- os.Interrupt
+			w.signals <- os.Interrupt
+			w.signals <- syscall.SIGHUP
+		}
+	}
+	w.ends("ctrl-c-at-the-end", exitOK, true)
+}
+
 // Ctrl+C while the work goes on puts everything back, and pressing it again doesn't cut that short.
 func TestCommand_StoppedMeanwhile(t *testing.T) {
 	w := newWindow(t, "move", "y")

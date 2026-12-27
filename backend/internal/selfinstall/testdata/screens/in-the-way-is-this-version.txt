@@ -1,0 +1,16 @@
+Found HOPS 3.1.0 in /home/sam/hops
+  It was started by hand, and its data is in /home/sam/hops/data
+
+Another HOPS is in the way: HOPS 3.2.0 in /opt/hops. It runs as the service hops. The new
+HOPS needs the service name hops, the program /opt/hops/hops and the data folder
+/var/lib/hops, which that one uses. Nothing was changed.
+
+To upgrade the one in /home/sam/hops:
+  1. Stop the HOPS in /opt/hops, and keep it from starting again:
+       sudo systemctl disable --now hops.service
+  2. Put the service of the HOPS in /opt/hops away. That one then no longer starts, and
+     its program is replaced, but its data stays. Type these lines, one at a time:
+       sudo mv -i /etc/systemd/system/hops.service /etc/systemd/system/hops.service.old
+       sudo systemctl daemon-reload
+  3. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /home/sam/hops/data

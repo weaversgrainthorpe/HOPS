@@ -173,6 +173,12 @@ func TestInstall_NoComputer(t *testing.T) {
 	if code := c.install(nil, &out, io.Discard); code != 1 || strings.Contains(out.String(), "my apps") || !strings.Contains(out.String(), "under Binary download") {
 		t.Errorf("exit code %d:\n%s", code, out.String())
 	}
+	text := strings.Join(strings.Fields(out.String()), " ")
+	for _, s := range []string{"To install HOPS here, ", "under Binary download or under Docker.", "To upgrade a HOPS that you start yourself, ", "under Upgrading, Steps for Linux without systemd"} {
+		if !strings.Contains(text, s) {
+			t.Errorf("%q isn't in:\n%s", s, out.String())
+		}
+	}
 }
 
 // The command is where the others are, and install.sh knows a HOPS that has it by its line in the usage.

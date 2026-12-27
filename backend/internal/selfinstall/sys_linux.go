@@ -62,6 +62,12 @@ func (s *linuxSys) Root() bool            { return os.Geteuid() == 0 }
 func (s *linuxSys) Now() time.Time        { return s.now() }
 func (s *linuxSys) Sleep(d time.Duration) { s.sleep(d) }
 
+// Sudo is only false when it is sure that there is none.
+func (s *linuxSys) Sudo() bool {
+	_, err := s.tool("sudo")
+	return !isMissing(err)
+}
+
 func (s *linuxSys) Health(host string, port int) (Health, error) { return askHealth(host, port) }
 
 // ---- the system's tools ----
@@ -713,6 +719,29 @@ func (s *linuxSys) StartOld(old hopsfind.Install) (bool, error) {
 type account struct {
 	uid, gid int
 	shell    string
+}
+
+// Homes says so when not even root's is known: then nothing is known of the others either.
+func (s *linuxSys) Homes() ([]string, error) {
+	what := "look for the home folders of this computer's accounts"
+	out, err := s.use(askLimit, "getent", "passwd")
+	if err != nil {
+		return nil, failed(what, err)
+	}
+	var homes []string
+	for line := range strings.Lines(out) {
+		f := strings.Split(strings.TrimSpace(line), ":")
+		if len(f) != 7 || !filepath.IsAbs(f[5]) {
+			continue
+		}
+		if uid, err := strconv.Atoi(f[2]); err == nil && (uid == 0 || s.person(&account{uid: uid, shell: f[6]})) {
+			homes = append(homes, f[5])
+		}
+	}
+	if len(homes) == 0 {
+		return nil, &problem{"couldn't " + what + ": there is none in this computer's answer", fs.ErrInvalid}
+	}
+	return homes, nil
 }
 
 // notInDatabase is getent's exit code for a name that isn't there. Any other is a failure to look.

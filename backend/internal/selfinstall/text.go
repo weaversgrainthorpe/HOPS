@@ -616,6 +616,11 @@ func (d *decider) alsoFound(p *page, in *hopsfind.Install, a Action) {
 				bareName(other.Service))
 		default:
 			p.say("Also found, and left alone: %s in %s.", d.called(other), folderOf(other))
+			if version := d.Versions[other.DataDir]; a == Nothing && other.DataDir != "" && other.Program != in.Program && version != d.Self && !d.newerThanThis(version) {
+				p.say("To have that one's dashboards here, in place of those in this HOPS, type this. It says what has to be done first:")
+				p.run(d.from(other.DataDir, other).String())
+				d.hostKept(p, other)
+			}
 		}
 	}
 	d.inContainers(p, in)
@@ -1020,7 +1025,7 @@ func (d *decider) anotherInTheWay(in *hopsfind.Install, others []*hopsfind.Insta
 			steps = append(steps, d.putServiceAway(other, which))
 		}
 	}
-	if other := others[0]; len(others) == 1 && !d.sameFolder(in.DataDir, other.DataDir) && d.wouldGoAhead(other) {
+	if other := others[0]; len(others) == 1 && !d.sameFolder(in.DataDir, other.DataDir) && d.Versions[other.DataDir] != d.Self && d.wouldGoAhead(other) {
 		p.gap()
 		p.say("To upgrade that one instead, type:")
 		p.run(d.from(other.DataDir, other).String())
@@ -1127,6 +1132,35 @@ func (d *decider) insideStandard(in *hopsfind.Install) string {
 	p.gap()
 	p.say("If you want your old HOPS again after that, move the data back first:")
 	p.run("sudo mv -T " + hopsfind.ShellQuote(out) + " " + hopsfind.ShellQuote(in.DataDir))
+	return p.done()
+}
+
+// hopsFiles are what a HOPS of before has in its data folder.
+var hopsFiles = []string{database, database + "-wal", database + "-shm", "backgrounds.json", "backgrounds", "icons", "backups", "attic"}
+
+// withOtherThings refuses a data folder that isn't HOPS's alone: all of it would be copied, and called HOPS's at the end.
+func (d *decider) withOtherThings(in *hopsfind.Install) string {
+	var p page
+	out := d.Layout.Data() + "-old-data"
+	move := func(from, to string) string {
+		line := "sudo mv"
+		for _, name := range hopsFiles {
+			line += " " + hopsfind.ShellQuote(filepath.Join(from, name))
+		}
+		return line + " " + hopsfind.ShellQuote(to)
+	}
+	p.say("Your HOPS data is in %s itself, and that folder holds other things too. This command copies the whole folder, so HOPS's files need a folder of their own first. "+
+		"Nothing was changed.", in.DataDir)
+	p.gap()
+	p.say("These steps give them one and upgrade HOPS:")
+	p.steps(slices.Concat(turnOff(in, oldOne), []step{
+		{words("Move the file hops.db, and what HOPS made beside it, to %s. It is 1 line. If it says that there is no such file for some of them, that is all right:", out),
+			typed("sudo mkdir -m 700 " + hopsfind.ShellQuote(out) + " && " + move(in.DataDir, out))},
+		d.upgradeFrom(out, in)})...)
+	d.hostKept(&p, in)
+	p.gap()
+	p.say("If you want your old HOPS again after that, move them back first:")
+	p.run(move(out, in.DataDir))
 	return p.done()
 }
 

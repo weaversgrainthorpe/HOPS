@@ -586,3 +586,22 @@ func TestHolds(t *testing.T) {
 		}
 	}
 }
+
+// The home folders are known as they really are, and when they can't be read, that is in the log.
+func TestGather_Homes(t *testing.T) {
+	c := newTrial(t, kindOf(t, "move"))
+	real := c.path("/mnt/sam")
+	must(t, os.MkdirAll(filepath.Dir(real), 0o755))
+	must(t, os.Rename(c.path("/home/sam"), real))
+	must(t, os.Symlink(real, c.path("/home/sam")))
+	f := Facts{}
+	(&gatherer{Facts: &f, sys: c}).homes()
+	if !slices.Contains(f.Homes, real) || !slices.Contains(f.Homes, c.path("/root")) || f.Unknown != nil {
+		t.Errorf("got %q, %q", f.Homes, f.Unknown)
+	}
+	c.noHomes, f = true, Facts{}
+	(&gatherer{Facts: &f, sys: c}).homes()
+	if f.Homes != nil || len(f.Unknown) != 1 {
+		t.Errorf("not known: got %q, %q", f.Homes, f.Unknown)
+	}
+}

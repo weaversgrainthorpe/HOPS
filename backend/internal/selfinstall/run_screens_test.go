@@ -43,6 +43,7 @@ func screens() []screen {
 		{"new-install-this-computer-only", "fresh", func(r *trial) { r.p.Host = "127.0.0.1"; r.run(false) }},
 		{"move", "move", works},
 		{"move-by-hand", "by hand", works},
+		{"move-folder-may-hold-more", "move", func(r *trial) { r.p.OnlyHOPS = false; r.run(false) }},
 		{"move-other-data-in-place", "other data in place", works},
 		{"move-inside-opt-hops", "inside /opt/hops", works},
 		{"move-another-service-hops", "another service hops", works},
@@ -75,6 +76,8 @@ func screens() []screen {
 			}
 			r.doingWithSync(func(ctx context.Context) Outcome { return Run(ctx, r, r.layout, r.p, r.with, r.say) })
 		}},
+		{"upgrade-program-elsewhere", "program elsewhere", works},
+		{"upgrade-container", "upgrade", func(r *trial) { r.here.Container = "lxc"; r.run(false) }},
 		{"data-in-place", "data", works},
 		{"repair", "repair", works},
 
@@ -172,9 +175,14 @@ func TestRun_Screens(t *testing.T) {
 			if text == "" || !strings.HasSuffix(text, "\n") {
 				t.Errorf("the text doesn't end its last line: %q", text)
 			}
+			for line := range strings.Lines(clean(strings.Join(r.said, "\n"))) {
+				if utf8.RuneCountInString(strings.TrimSpace(line)) > widest {
+					t.Errorf("this line is too long for the window: %s", line)
+				}
+			}
 			r.shownAs("run-"+s.name+".txt", text)
 			want["run-"+s.name+".txt"] = true
-			if s.name == "upgrade" || s.name == "failed-upgrade" {
+			if s.name == "upgrade" || s.name == "failed-upgrade" || s.name == "upgrade-container" {
 				r.shownAs("run-log-"+s.name+".txt", clean(strings.Join(r.said, "\n"))+"\n")
 				want["run-log-"+s.name+".txt"] = true
 			}

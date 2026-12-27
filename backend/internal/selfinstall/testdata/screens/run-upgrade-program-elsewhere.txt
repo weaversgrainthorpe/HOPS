@@ -1,0 +1,9 @@
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.7:8080
+
+Your HOPS 3.1.0 is still in /home/sam/hops, and a copy of your data from just before this
+in /var/lib/hops.previous. The guide says how to go back to it, under Rolling back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+What you change in HOPS from now on isn't in that copy.

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
@@ -40,6 +41,7 @@ type Command struct {
 	Out      io.Writer        // where everything goes when there is no terminal
 	Signals  <-chan os.Signal // those of Watched
 
+	noSudo  bool       // this computer hasn't got it, and this is root
 	writing sync.Mutex // the work writes, and Ctrl+C does meanwhile
 	tail    string     // how what was printed ends
 	gone    bool       // what is printed can't be seen any more
@@ -68,6 +70,7 @@ func (c *Command) Run() int {
 		c.print(notRoot(c.Line))
 		return exitNot
 	}
+	c.noSudo = !c.Sys.Sudo()
 	if old, err := os.Open(c.Layout.LogFile()); err == nil {
 		err = lockFile(old)
 		_ = old.Close() // it was only looked at
@@ -100,10 +103,19 @@ func (c *Command) Run() int {
 	}
 }
 
+// sudoToType is sudo in a line to type. In a sentence it has a comma or a colon after it.
+var sudoToType = regexp.MustCompile(`(?m)(^|[ \t])sudo(?: |(\n))`)
+
+// withoutSudo is a screen for a computer that has no sudo, as many containers haven't: whoever reads it there is root already.
+func withoutSudo(text string) string { return sudoToType.ReplaceAllString(text, "$1$2") }
+
 // print writes to the terminal, and to the log once there is one. A terminal that is gone doesn't stop the work.
 func (c *Command) print(text string) {
 	c.writing.Lock()
 	defer c.writing.Unlock()
+	if c.noSudo {
+		text = withoutSudo(text)
+	}
 	to := c.Out
 	if c.Terminal != nil {
 		to = c.Terminal
@@ -300,6 +312,7 @@ func (c *Command) startLog(facts Facts, p Plan) error {
 func (c *Command) work(p Plan, facts Facts) (out Outcome, stopped bool) {
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
+	works := atomic.Bool{}
 	ended, watched := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(watched)
@@ -308,7 +321,12 @@ func (c *Command) work(p Plan, facts Facts) (out Outcome, stopped bool) {
 			case <-ended:
 				return
 			case s := <-c.Signals:
-				if isStop(s) && !stopped {
+				switch {
+				case !isStop(s) || stopped:
+				case works.Load():
+					c.print(c.worksAlready())
+					stopped = true
+				default:
 					c.print("\nStopping. Everything is put back first, and pressing Ctrl+C again doesn't cut that short.\n")
 					stopped = true
 					stop()
@@ -321,7 +339,7 @@ func (c *Command) work(p Plan, facts Facts) (out Outcome, stopped bool) {
 		data = p.Old.DataDir
 	}
 	out = Run(ctx, c.Sys, c.Layout, p, With{Program: c.Search.Exe, Version: c.Version, FromVersion: facts.Versions[data], Ports: facts.portsOf(data),
-		Address: c.Address, Options: c.Options}, func(line string) { c.print(line + "\n") })
+		Address: c.Address, Options: c.Options, Works: func() { works.Store(true) }}, func(line string) { c.print(line + "\n") })
 	close(ended)
 	<-watched
 	return out, stopped
@@ -370,8 +388,9 @@ func NoComputer(err error) string {
 	case errors.Is(err, ErrNoSystemd):
 		p.say("This computer doesn't use systemd, which is what starts HOPS with the computer, so HOPS can't be installed here by this command. Nothing was changed.")
 		p.gap()
-		p.say("You can still run HOPS by hand, or in Docker. The guide has the steps to download and start it, under Binary download and under Docker:")
+		p.say("You can still run HOPS by hand, or in Docker. The guide has the steps:")
 		p.run(guide)
+		p.say("To install HOPS here, follow those under Binary download or under Docker. To upgrade a HOPS that you start yourself, follow those under Upgrading, Steps for Linux without systemd.")
 	default:
 		p.say("This command couldn't find out what it needs to know of this computer. Nothing was changed.")
 		p.under("%s", reason(err))
@@ -426,8 +445,15 @@ func (c *Command) noLog(err error) string {
 func (c *Command) begins() string {
 	var p page
 	p.say("The work begins. If this window is closed or the connection is lost, it goes on to its end. To stop it and have everything put back, press Ctrl+C. "+
-		"All that is shown here is also written in %s", c.Layout.LogFile())
+		"If this computer goes off or restarts before the end, type the same command again. All that is shown here is also written in %s", c.Layout.LogFile())
 	return p.done() + "\n"
+}
+
+// worksAlready answers a Ctrl+C that comes after the new HOPS has passed its check.
+func (c *Command) worksAlready() string {
+	var p page
+	p.say("HOPS %s is installed and running already, so there is nothing to stop: this only tidies up, and then ends.", c.Version)
+	return "\n" + p.done()
 }
 
 func (c *Command) stillRunning() string {

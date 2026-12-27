@@ -123,7 +123,7 @@ func facts(found ...hopsfind.Install) Facts {
 		Unfit: map[string]error{}, Units: map[string]string{}, Fixed: map[string]bool{}, Disks: map[string]string{},
 		Free:  map[string]int64{"/var/lib": 9000 * mb, "/var/lib/hops": 9000 * mb, "/opt/hops": 9000 * mb},
 		Ports: map[string]int{}, PortHolder: map[string]string{},
-		Self: "3.2.0", SelfSize: 70 * mb, HasTerminal: true}
+		Self: "3.2.0", SelfSize: 70 * mb, HasTerminal: true, Homes: []string{"/root", "/home/sam"}}
 	for _, in := range found {
 		if in.Kind == hopsfind.SystemService {
 			f.Units[in.Service] = unitOf(in)
@@ -269,6 +269,13 @@ func decisions() []decision {
 		{name: "nothing-to-do", facts: change(facts(installed()), broken, func(f *Facts) { f.Healthy = true }), want: Nothing},
 		{name: "nothing-to-do-not-at-start", facts: change(facts(with(installed(), func(in *hopsfind.Install) { in.Enabled = false })), broken, func(f *Facts) { f.Healthy = true }),
 			want: Nothing, says: []string{"sudo systemctl enable hops"}},
+		{name: "nothing-to-do-and-another", facts: change(facts(installed(), byHand()), broken, func(f *Facts) { f.Healthy = true }), want: Nothing, says: []string{
+			"left alone: HOPS 3.1.0 in /home/sam/hops.", "in place of those in this HOPS", theLine + " -s -- --from /home/sam/hops/data"}},
+		{name: "nothing-to-do-and-one-of-this-version", facts: change(facts(installed(), byHand()), broken, version("/home/sam/hops/data", "3.2.0"), func(f *Facts) { f.Healthy = true }),
+			want: Nothing, says: []string{"left alone: HOPS 3.2.0 in /home/sam/hops."}, saysNo: []string{"--from"}},
+		{name: "in-the-way-is-this-version", facts: change(facts(installed(), with(byHand(), func(in *hopsfind.Install) { in.How = append(in.How, hopsfind.FromFolder) })),
+			dataOnly, broken, func(f *Facts) { f.Healthy = true }), o: from("/home/sam/hops/data"), want: Refuse, says: []string{"HOPS 3.2.0 in /opt/hops", "To upgrade the one in /home/sam/hops:"},
+			saysNo: []string{"that one instead", "--from /var/lib/hops"}},
 		{name: "upgrade", facts: facts(installed()), want: UpgradeInPlace, asks: true,
 			says: []string{"Found HOPS 3.1.0 in /opt/hops", "Copy your data to /var/lib/hops.previous (24 MB)"}},
 		{name: "repair-not-running", facts: change(facts(stopped(installed())), broken), want: Repair, asks: true,
@@ -431,6 +438,11 @@ func decisions() []decision {
 		}), want: Refuse, says: []string{"input/output error", "Nothing was changed"}},
 		{name: "data-inside-the-standard-folder", facts: facts(with(sams(), func(in *hopsfind.Install) { in.DataDir = "/var/lib/hops/data" })), want: Refuse,
 			says: []string{"sudo systemctl disable --now hops.service", "sudo mv -T /var/lib/hops/data /var/lib/hops-old-data", theLine + " -s -- --from /var/lib/hops-old-data"}},
+
+		{name: "data-in-a-home-folder", facts: facts(with(byHand(), func(in *hopsfind.Install) { in.DataDir = "/home/sam" })), want: Refuse,
+			says: []string{"/home/sam", "holds other things too", "hops.db", "Nothing was changed", theLine + " -s -- --from /var/lib/hops-old-data"}},
+		{name: "data-in-the-program-folder", facts: facts(with(installed(), func(in *hopsfind.Install) { in.DataDir = "/opt/hops" })), want: Refuse,
+			says: []string{"/opt/hops", "holds other things too", "sudo systemctl disable --now hops.service", theLine + " -s -- --from /var/lib/hops-old-data"}},
 
 		// --from and --port.
 		{name: "from-a-folder", facts: facts(onlyFolder("/srv/old/data")), o: from("/srv/old/data"), want: Move, asks: true,
@@ -643,6 +655,43 @@ func TestDecide_RealLinkOut(t *testing.T) {
 	p := Decide(change(facts(sams()), func(f *Facts) { f.Unfit["/home/sam/HOPS/data"] = err }), Options{})
 	if p.Action != Refuse || !strings.Contains(p.Refusal, "sudo rm "+filepath.Join(data, "icons")) {
 		t.Errorf("%s\n%s", p.Action, p.Refusal)
+	}
+}
+
+// A folder with more in it than HOPS's data is never taken for HOPS's, nor any around it. All others are.
+func TestDecide_HoldsMore(t *testing.T) {
+	inLondon(t)
+	for _, c := range []struct {
+		data string
+		ok   bool
+	}{
+		{"/home/sam", false}, {"/home", false}, {"/root", false}, {"/opt/hops", false}, {"/opt", false}, {"/", false}, {"/mnt/sam", false},
+		{"/home/sam/hops", true}, {"/opt/hops/data", true}, {"/srv/hops", true}, {"/home/samson", true},
+	} {
+		f := facts(with(sams(), func(in *hopsfind.Install) { in.DataDir = c.data }))
+		f.Real["/mnt/sam"] = "/home/sam"
+		p := Decide(f, Options{})
+		if refused := p.Action == Refuse && strings.Contains(strings.Join(strings.Fields(shown(p)), " "), "holds other things too"); refused == c.ok || p.OnlyHOPS != c.ok {
+			t.Errorf("%s: %s, OnlyHOPS %v\n%s", c.data, p.Action, p.OnlyHOPS, shown(p))
+		}
+	}
+	// The standard folder is HOPS's own, whoever has it as a home.
+	if p := Decide(change(facts(installed()), func(f *Facts) { f.Homes = []string{"/var/lib/hops"} }), Options{}); p.Action != UpgradeInPlace {
+		t.Errorf("the standard folder: %s", p.Action)
+	}
+	// When the accounts couldn't be read, it goes on, and nobody is told to delete the folder.
+	if p := Decide(change(facts(sams()), func(f *Facts) { f.Homes = nil }), Options{}); p.Action != Move || p.OnlyHOPS {
+		t.Errorf("not known: %s, OnlyHOPS %v", p.Action, p.OnlyHOPS)
+	}
+}
+
+// Where there is nothing to do, the line for another HOPS leads to a move of its dashboards.
+func TestDecide_AnothersDashboards(t *testing.T) {
+	inLondon(t)
+	inPlace := size(24)
+	f := change(facts(installed(), byHand()), version("/var/lib/hops", "3.2.0"), func(f *Facts) { f.Healthy, f.DataInPlace = true, &inPlace })
+	if n := followAll(t, "nothing to do", f, Options{}, Decide(f, Options{}).Screen, "", 1); n != 2 {
+		t.Errorf("%d lines followed", n)
 	}
 }
 

@@ -232,6 +232,9 @@ func follow(t *testing.T, f *Facts, was Options, text string) {
 		if from == f.Layout.Data() && w[1] == "mv" {
 			f.DataInPlace = nil
 		}
+	case strings.HasPrefix(text, "sudo mkdir ") && len(w) > 10: // and the files of HOPS go there, out of a folder with other things in it
+		from := filepath.Dir(w[8])
+		f.HasDatabase[last], f.Sizes[last], f.HasDatabase[from] = true, f.Sizes[from], false
 	case strings.HasPrefix(text, "sudo dmesg"), strings.Contains(text, "no_root_squash"), strings.HasPrefix(text, "sudo rm "), strings.Contains(text, " && sudo rm "),
 		strings.Contains(text, "changed while it was"), strings.Contains(text, "ls -l "), strings.Contains(text, "Couldn't look everywhere"):
 		clear(f.Unfit)

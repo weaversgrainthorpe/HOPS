@@ -378,7 +378,7 @@ func TestRun_AnotherPort(t *testing.T) {
 	r = newTrial(t, kindOf(t, "fresh"))
 	r.here.Container = "lxc"
 	r.run(false)
-	if !slices.ContainsFunc(r.said, func(s string) bool { return strings.Contains(s, "This computer is a container (lxc)") }) {
+	if !slices.ContainsFunc(r.said, func(s string) bool { return strings.Contains(flat(s), "This computer is a container (lxc)") }) {
 		t.Errorf("nothing about the container: %q", r.said)
 	}
 }
@@ -394,7 +394,7 @@ func TestRun_PortNotKnown(t *testing.T) {
 	if wrong := r.finished(); wrong != "" || !r.out.OK {
 		t.Errorf("%s\n%s", wrong, r.out.Text)
 	}
-	if !slices.Contains(r.said, "Couldn't find out which port HOPS is set to, so this looks for it on port 8080, the usual one.") {
+	if !strings.Contains(flat(strings.Join(r.said, "\n")), "Couldn't find out which port HOPS is set to, so this looks for it on port 8080, the usual one.") {
 		t.Errorf("it isn't said: %q", r.said)
 	}
 }
@@ -579,5 +579,29 @@ func TestRun_DiskFull(t *testing.T) {
 		if least := map[string]int{"data": 7, "fresh": 2}[name]; written < cmp.Or(least, 10) {
 			t.Errorf("%s: only %d files were written", name, written)
 		}
+	}
+}
+
+// How the old HOPS was started is said word for word as the guide has it, and not at all when only its data is known.
+func TestRun_HowItWasStarted(t *testing.T) {
+	byService, byHand := "It was started by the service ", "You started it yourself."
+	for name, want := range map[string]string{"move": "any more. " + byService + "hops. It is still in ", "another service hops": "any more. " + byService + "dashboards. ",
+		"by hand": "is off now. " + byHand + " It is still in ", "only its data": "", "upgrade": "", "data": ""} {
+		t.Run(name, func(t *testing.T) {
+			k := name
+			if name == "only its data" {
+				k = "by hand"
+			}
+			r := newTrial(t, kindOf(t, k))
+			if name == "only its data" {
+				r.p.Old = &hopsfind.Install{DataDir: r.p.Old.DataDir, Kind: hopsfind.ByHand}
+				delete(r.runs, "903")
+			}
+			r.run(false)
+			text := flat(r.out.Text)
+			if !r.out.OK || !strings.Contains(text, want) || want == "" && (strings.Contains(text, byService) || strings.Contains(text, byHand)) {
+				t.Errorf("%q isn't right in:\n%s", want, r.out.Text)
+			}
+		})
 	}
 }

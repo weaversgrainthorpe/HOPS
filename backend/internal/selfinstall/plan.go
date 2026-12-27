@@ -67,6 +67,8 @@ type Facts struct {
 	Self          string // this program's version
 	SelfSize      int64  // the size of its file
 	HasTerminal   bool
+	// Homes are the folders that are a person's home, with every link followed. nil = that couldn't be read.
+	Homes []string
 	// Unknown is why something couldn't be found out, in full, for the log. The screen has it in 1 plain line, under the one that
 	// says "couldn't": NoVersion and NoPort by data folder, NoRoom by the folders in Free.
 	Unknown                   []string
@@ -111,6 +113,8 @@ type Plan struct {
 	// KeepUnit: the service hops that is there now, which is off, isn't Old's: its file and drop-ins go to the folder for
 	// going back before the new one is written.
 	KeepUnit bool
+	// OnlyHOPS: the folder with Old's data is known not to be a person's home folder, the program folder or one around those.
+	OnlyHOPS bool
 	// Settle is only for a FinishCopy: the data folder that a copy was never finished in.
 	Settle string
 }
@@ -348,6 +352,9 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	if d.isKeptCopy(in) {
 		return refuse("", d.fromKeptCopy(in))
 	}
+	if d.holdsMore(in.DataDir) {
+		return no(d.withOtherThings(in))
+	}
 	if other := d.mayUseTheData(in); other != nil {
 		return no(d.runningFolderUnknown(in, other))
 	}
@@ -372,7 +379,7 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 		data = in.DataDir
 	}
 
-	p := Plan{Action: Move, Old: in, Host: host, KeepUnit: d.keepsUnit(in, data)}
+	p := Plan{Action: Move, Old: in, Host: host, KeepUnit: d.keepsUnit(in, data), OnlyHOPS: d.Homes != nil}
 	switch {
 	case same:
 		p.Action = Repair
@@ -403,6 +410,13 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	}
 	p.Screen = found + "\n" + d.willDo(p.Action, in, data, size) + d.notes(p, in, in.DataDir, size, lost, unknown)
 	return d.ask(p)
+}
+
+// holdsMore reports whether a data folder is known to hold other things than HOPS's: a person's home folder, the program
+// folder, or one around those. The standard one is HOPS's own, whoever has it as a home.
+func (d *decider) holdsMore(folder string) bool {
+	return !d.sameFolder(folder, d.Layout.Data()) &&
+		slices.ContainsFunc(append([]string{d.Layout.ProgramDir()}, d.Homes...), func(other string) bool { return inside(d.real(folder), other) })
 }
 
 // otherHost reports whether another --host was asked for than a HOPS is started with.

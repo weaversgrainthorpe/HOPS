@@ -34,6 +34,7 @@ func Gather(sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts
 	g := &gatherer{Facts: &f, sys: sys, search: s, upToDate: map[string]bool{}}
 	f.Found = s.Installs(o.From)
 	g.folders(o.From)
+	g.homes()
 	if err := g.services(); err != nil {
 		return f, err
 	}
@@ -82,6 +83,21 @@ func (g *gatherer) folders(from string) {
 		} else if len(in) > 0 {
 			g.DataInPlace = &size
 		}
+	}
+}
+
+// homes finds out where people have more than HOPS's data.
+func (g *gatherer) homes() {
+	homes, err := g.sys.Homes()
+	if err != nil {
+		g.unknown(err)
+		return
+	}
+	for _, home := range homes {
+		if real, err := filepath.EvalSymlinks(home); err == nil { // most often, one that isn't there
+			home = real
+		}
+		g.Homes = append(g.Homes, home)
 	}
 }
 

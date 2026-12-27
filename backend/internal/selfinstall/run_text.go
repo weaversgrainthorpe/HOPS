@@ -183,16 +183,20 @@ func (w *work) aboutGoingBack(p *page) {
 		if w.old.Kind == hopsfind.ByHand {
 			off = "is off now"
 		}
-		p.say("%s %s. %s The guide says how to go back to it, under Rolling back:", capital(w.oldName()), off, where)
+		p.say("%s %s. %s%s The guide says how to go back to it, under Rolling back:", capital(w.oldName()), off, w.wasStarted(), where)
 		p.run(guide)
-		p.say("What you change in HOPS from now on isn't in the old one. Once you are sure that you won't go back, you can delete %s.", w.deletable())
+		p.say("What you change in HOPS from now on isn't in the old one.%s", w.deletable())
 		if w.old.Kind == hopsfind.ByHand {
 			p.gap()
 			p.say("You don't have to start HOPS yourself any more: it starts with this computer. If something starts the old one for you, such as a line in cron, take that out. Otherwise 2 of them will run.")
 		}
 	case UpgradeInPlace:
 		p.gap()
-		p.say("%s is kept in %s, and a copy of your data from just before this in %s. The guide says how to go back to it, under Rolling back:", capital(w.oldName()), w.l.Kept(), Previous(w.data))
+		is, in := prose("is kept"), w.l.Kept()
+		if w.old.Program != w.l.Program() {
+			is, in = "is still", filepath.Dir(w.old.Program)
+		}
+		p.say("%s %s in %s, and a copy of your data from just before this in %s. The guide says how to go back to it, under Rolling back:", capital(w.oldName()), is, in, Previous(w.data))
 		p.run(guide)
 		p.say("What you change in HOPS from now on isn't in that copy.")
 	case UseDataInPlace:
@@ -201,13 +205,27 @@ func (w *work) aboutGoingBack(p *page) {
 	}
 }
 
-// deletable is what is left of an old HOPS that was moved.
-func (w *work) deletable() prose {
-	old := w.old
-	if old.Program == "" || old.Program == w.l.Program() {
-		return words("%s", old.DataDir)
+// wasStarted is how the old HOPS was started, "" when only its data is known. The guide's steps for going back have these words.
+func (w *work) wasStarted() prose {
+	switch {
+	case w.old.Program == "":
+		return ""
+	case w.old.Kind == hopsfind.ByHand:
+		return "You started it yourself. "
 	}
-	return words("the file %s and the folder %s", old.Program, old.DataDir)
+	return words("It was started by the service %s. ", bareName(w.old.Service))
+}
+
+// deletable is what is left of an old HOPS that was moved, "" when its data folder may hold other things too.
+func (w *work) deletable() prose {
+	what := words("the file %s and the folder %s", w.old.Program, w.old.DataDir)
+	switch {
+	case !w.p.OnlyHOPS:
+		return ""
+	case w.old.Program == "", w.old.Program == w.l.Program():
+		what = words("%s", w.old.DataDir)
+	}
+	return words(" Once you are sure that you won't go back, you can delete %s.", what)
 }
 
 func capital(p prose) prose { return prose(strings.ToUpper(string(p[:1]))) + p[1:] }

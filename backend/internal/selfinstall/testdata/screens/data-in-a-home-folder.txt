@@ -1,0 +1,18 @@
+Found HOPS 3.1.0 in /home/sam/hops
+  It was started by hand, and its data is in /home/sam
+
+Your HOPS data is in /home/sam itself, and that folder holds other things too. This
+command copies the whole folder, so HOPS's files need a folder of their own first. Nothing
+was changed.
+
+These steps give them one and upgrade HOPS:
+  1. Stop your old HOPS. Press Ctrl+C in the window it was started in, or type:
+       sudo kill 903
+  2. Move the file hops.db, and what HOPS made beside it, to /var/lib/hops-old-data. It is
+     1 line. If it says that there is no such file for some of them, that is all right:
+       sudo mkdir -m 700 /var/lib/hops-old-data && sudo mv /home/sam/hops.db /home/sam/hops.db-wal /home/sam/hops.db-shm /home/sam/backgrounds.json /home/sam/backgrounds /home/sam/icons /home/sam/backups /home/sam/attic /var/lib/hops-old-data
+  3. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /var/lib/hops-old-data
+
+If you want your old HOPS again after that, move them back first:
+  sudo mv /var/lib/hops-old-data/hops.db /var/lib/hops-old-data/hops.db-wal /var/lib/hops-old-data/hops.db-shm /var/lib/hops-old-data/backgrounds.json /var/lib/hops-old-data/backgrounds /var/lib/hops-old-data/icons /var/lib/hops-old-data/backups /var/lib/hops-old-data/attic /home/sam

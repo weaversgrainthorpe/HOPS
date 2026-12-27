@@ -1,0 +1,10 @@
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+Your HOPS 3.1.0 is off now, and doesn't start by itself any more. It was started by the
+service hops. It is still in /home/sam/HOPS, and its data in /home/sam/HOPS/data. The
+guide says how to go back to it, under Rolling back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+What you change in HOPS from now on isn't in the old one.

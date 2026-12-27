@@ -20,7 +20,8 @@ above it:
 Go ahead? [y/N] y
 
 The work begins. If this window is closed or the connection is lost, it goes on to its
-end. To stop it and have everything put back, press Ctrl+C. All that is shown here is also
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
 written in /var/log/hops-install.log
 
 Getting HOPS 3.2.0 ready.

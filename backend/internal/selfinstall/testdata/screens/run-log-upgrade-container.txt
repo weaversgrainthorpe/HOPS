@@ -1,0 +1,9 @@
+Getting HOPS 3.2.0 ready.
+This computer is a container (lxc), so the service leaves out the protections that a
+container refuses. HOPS works the same without them.
+Stopping your HOPS 3.1.0.
+Copying your data.
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.

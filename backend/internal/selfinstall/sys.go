@@ -25,6 +25,10 @@ const (
 type Sys interface {
 	// Root: this program may change the whole computer.
 	Root() bool
+	// Sudo: this computer has the program sudo.
+	Sudo() bool
+	// Homes are the home folders of root and of the accounts that people sign in with.
+	Homes() ([]string, error)
 
 	// Account makes the account hops that HOPS runs as, with a group of its own, unless the account is there. made is what
 	// this call made, after an error too. warning is for the admin: the account that was

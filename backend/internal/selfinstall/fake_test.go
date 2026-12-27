@@ -28,6 +28,8 @@ type fakeSys struct {
 	tick func()
 
 	notRoot  bool
+	noSudo   bool
+	noHomes  bool   // the accounts can't be read
 	account  bool   // there is an account hops
 	person   string // Account's warning when it is there
 	owners   map[string]string
@@ -88,6 +90,14 @@ func (f *fakeSys) hasUnit(name string) error {
 }
 
 func (f *fakeSys) Root() bool { return !f.notRoot }
+func (f *fakeSys) Sudo() bool { return !f.noSudo }
+
+func (f *fakeSys) Homes() ([]string, error) {
+	if f.noHomes {
+		return nil, errors.New("couldn't look for the accounts: this computer has no program \"getent\"")
+	}
+	return []string{f.layout.at("/root"), f.layout.at("/home/sam")}, nil
+}
 
 func (f *fakeSys) Account() (Made, string, error) {
 	if err := f.call("Account"); err != nil {
