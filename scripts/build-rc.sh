@@ -79,11 +79,11 @@ for t in "${targets[@]}"; do
 done
 
 echo "==> Adding install.sh and hops-proxmox.sh"
-# install.sh only runs a program that has this word in it, so a program without it couldn't be installed.
+# install.sh only runs a program that has this in it, so a program without it couldn't be installed.
 word=$(sed -n 's/^INSTALLS_ITSELF="\(.*\)"$/\1/p' packaging/install.sh)
 [[ -n $word ]] || die "packaging/install.sh has no INSTALLS_ITSELF line"
 for bin in "$out"/hops-linux-* "$out"/hops-darwin-*; do
-  LC_ALL=C grep -qF -- "$word" "$bin" || die "install.sh would refuse ${bin##*/}: the word $word isn't in it (WorkCommand in backend/internal/selfinstall/session.go)"
+  LC_ALL=C grep -qF -- "$word" "$bin" || die "install.sh would refuse ${bin##*/}: \"$word\" isn't in it (installUsage in backend/cmd/hops/install.go)"
 done
 cp packaging/install.sh "$out/install.sh" || die "could not copy packaging/install.sh"
 cp packaging/proxmox/hops-proxmox.sh "$out/hops-proxmox.sh" || die "could not copy packaging/proxmox/hops-proxmox.sh"

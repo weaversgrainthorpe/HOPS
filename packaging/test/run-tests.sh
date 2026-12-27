@@ -30,12 +30,12 @@ else
 fi
 
 echo "== install.sh and the HOPS program agree"
-# The word that tells a HOPS with hops install from an older one, which must never be run.
+# The line that tells a HOPS with hops install from an older one, which must never be run.
 word=$(sed -n 's/^INSTALLS_ITSELF="\(.*\)"$/\1/p' "$INSTALL_SH")
-if [[ -n $word ]] && grep -qE "^[[:space:]]*WorkCommand[[:space:]]*= \"$word\"" "$PACKAGING/../backend/internal/selfinstall/session.go"; then
-  ok "the word that install.sh looks for in the program is in its source"
+if [[ -n $word ]] && grep -qxF "  $word" "$PACKAGING/../backend/cmd/hops/install.go"; then
+  ok "what install.sh looks for in the program is in its source"
 else
-  bad "install.sh looks for the word \"$word\" in the program, and WorkCommand in backend/internal/selfinstall/session.go isn't that"
+  bad "install.sh looks for \"$word\" in the program, and that isn't a line of installUsage in backend/cmd/hops/install.go"
 fi
 
 if ! docker version >/dev/null 2>&1; then

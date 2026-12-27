@@ -11,7 +11,7 @@ bad() { echo "FAIL: bash 3.2: $1"; failn=$((failn + 1)); sed 's/^/    /' /tmp/ou
 mkdir -p /tmp/files /tmp/bin
 cat > /tmp/files/hops-linux-amd64 <<'HOPS'
 #!/bin/sh
-# install-work
+# hops install [options]
 if [ "$1" = --version ]; then echo 3.2.0; exit 0; fi
 for a in "$@"; do echo "argument: $a"; done
 echo "input: $(wc -c | tr -d ' ') bytes"

@@ -13,9 +13,9 @@ set -uf
 
 RELEASES=https://github.com/weaversgrainthorpe/HOPS/releases
 ISSUES=https://github.com/weaversgrainthorpe/HOPS/issues
-# Each HOPS program that has `hops install` has this word in it (WorkCommand in backend/internal/selfinstall/session.go),
+# Each HOPS program that has `hops install` has this line of its help in it (installUsage in backend/cmd/hops/install.go),
 # and no older one has. An older one is never run: HOPS 2 doesn't know the word install, and would start as root.
-INSTALLS_ITSELF="install-work"
+INSTALLS_ITSELF="hops install [options]"
 
 print_help() {
   cat <<'HELP'
@@ -121,8 +121,9 @@ clean_up() {
   exit "$code"
 }
 
-# A signal that comes while hops install runs is for that: it says what it does with it, and is waited for. (bash runs
-# this when the program it waits for has ended. Because it is a handler, and not '', that program still gets the signal.)
+# A signal that comes while hops install runs is for that, and it is waited for: after Ctrl+C it puts everything back, and
+# when the window is closed it goes on to its end. (bash runs this when the program that it waits for has ended. Because
+# it is a handler, and not '', that program still gets the signal.)
 # shellcheck disable=SC2317
 signalled() {
   if [ "$running" = 1 ]; then return; fi

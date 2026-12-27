@@ -323,7 +323,7 @@ group_called() {
 # ---- in a terminal ----
 
 group_terminal() {
-  local pty line="cat $SCRIPT | sudo bash -s -- --url $LAN/good"
+  local pty n line="cat $SCRIPT | sudo bash -s -- --url $LAN/good"
   type_it() { # type_it <exit code> <command> <wait for> <type>...
     local want=$1 rc=0; shift
     python3 $HERE/terminal.py vscode "$@" > "$T/out" 2>&1 || rc=$?
@@ -337,15 +337,16 @@ group_terminal() {
     type_it 1 "$line" "Working ..." '\x03' && called "Ctrl+C" "still there after Ctrl+C" && says "Everything was put back." && saysnt "Stopped." && nothing_left && ok "$name"
     clean; name="Ctrl+C ($pty) during the download"
     type_it 130 "cat $SCRIPT | sudo bash -s -- --url $LAN/slow" "Downloading" '\x03' && says "Stopped. Nothing was changed." && not_called && nothing_left && ok "$name"
-    clean; name="the window is closed ($pty): the script ends, the work goes on"; echo window > "$T/hops-does"
+    clean; name="the window is closed ($pty): hops install goes on to its end, and then the folder goes"; echo window > "$T/hops-does"
     type_it 129 "$line" "Working ..." close
-    sleep 4
-    called "the window is gone" "the work was done" && nothing_left && ! pgrep -f 'bash -s -- --url' > /dev/null && ok "$name" || bad "$name"
+    n=0; until grep -q 'the work was done' "$T/called" || (( n++ > 100 )); do sleep 0.1; done
+    sleep 0.5
+    called "the window is gone" "the work was done" && nothing_left && ! pgrep -f 'bash -s -- --url' > /dev/null && ok "$name"
   done
   rm -f /etc/sudoers.d/zz-made-up
   clean; name="the script alone is told to stop (kill) while hops install runs: it is waited for"; echo follow > "$T/hops-does"
   bash $SCRIPT --url $LAN/good < /dev/null > "$T/out" 2>&1 &
-  local script=$! n=0 rc=0
+  local script=$! rc=0; n=0
   until grep -q Working "$T/out" 2>/dev/null || (( n++ > 100 )); do sleep 0.1; done
   kill -TERM "$script"; sleep 0.5
   if kill -0 "$script" 2>/dev/null; then echo "Ctrl+C" >> "$T/called"; wait "$script" || rc=$?; ends 1 $rc && called "still there after Ctrl+C" && nothing_left && ok "$name"

@@ -20,7 +20,7 @@ folder = sys.argv[1]
 RELEASE = "/weaversgrainthorpe/HOPS/releases/"
 
 PROGRAM = """#!/bin/bash
-# This stands in for the HOPS program. It has the word install-work in it, as each HOPS from 3.2.0 on has.
+# This stands in for the HOPS program. Each HOPS from 3.2.0 on has this in its help: hops install [options]
 VERSION=%s
 . /packaging/test/made-up-hops.sh
 """
@@ -31,7 +31,7 @@ def files(kind, version):
     if kind == "old":  # as 2.2.1 and 3.1.0: any word starts it
         program = b"#!/bin/bash\ntouch /tmp/t/old-hops-was-run\n"
     if kind == "wrong-processor":
-        program = b"\x7fELF install-work"
+        program = b"\x7fELF hops install [options]"
     if kind == "big":
         program += b"#" * 3_000_000
     made = {name: program for name in ("hops-linux-amd64", "hops-linux-arm64", "hops-darwin-amd64", "hops-darwin-arm64")}

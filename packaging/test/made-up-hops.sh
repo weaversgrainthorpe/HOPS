@@ -20,7 +20,7 @@ case $does in
     printf 'Go ahead? [y/N] ' > /dev/tty
     read -r answer < /dev/tty || answer=none
     echo "answer: $answer" >> "$T/called" ;;
-  follow)   # Ctrl+C is passed on to the work, which takes a while to put things back
+  follow)   # Ctrl+C: it takes a while to put things back
     trap 'echo "Ctrl+C" >> "$T/called"' INT
     echo "Working ..."
     n=0
@@ -29,11 +29,13 @@ case $does in
     [[ -x $0 ]] && echo "still there after Ctrl+C" >> "$T/called"
     echo "Everything was put back."
     exit 1 ;;
-  window)   # the work is outside the window, and the window's program ends when that is closed
-    setsid bash -c "sleep 2; echo 'the work was done' >> $T/called" < /dev/null > /dev/null 2>&1 &
-    trap 'echo "the window is gone" >> "$T/called"; exit 1' HUP
+  window)   # the window is closed: it goes on by itself to its end
+    trap 'echo "the window is gone" >> "$T/called"' HUP
+    trap 'echo "told to stop" >> "$T/called"' TERM
     echo "Working ..."
     n=0
-    while (( n++ < 100 )); do sleep 0.1; done ;;
+    while (( n++ < 60 )); do sleep 0.1; done
+    echo "the work was done" >> "$T/called"
+    echo "HOPS is installed." ;;
 esac
 exit 0
