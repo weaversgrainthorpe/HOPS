@@ -1,0 +1,10 @@
+HOPS 3.2.0 wasn't installed.
+  Couldn't make "/var/lib/hops.incoming.new/.last-port": the disk is full.
+
+Your HOPS 3.1.0 is back as it was, with all your data, and it is running.
+
+Make room on the disk first. To see how full each disk is, type:
+  df -h
+
+To try again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

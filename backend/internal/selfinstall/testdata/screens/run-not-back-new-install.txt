@@ -1,0 +1,23 @@
+HOPS 3.2.0 isn't installed, and what it put on this computer couldn't all be taken away
+again.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
+  (connection refused). Its service isn't running.
+  What couldn't be put back: The disk didn't answer.
+
+There was no HOPS data on this computer before, so none is lost.
+
+Do this first. Put right what is said above, if you can, or restart this computer. Then
+type this, which goes on where it stopped:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+
+If that doesn't help, this puts it back by hand. Type the lines one by one:
+  1. Turn HOPS 3.2.0 off:
+       sudo systemctl disable --now hops
+  2. What HOPS 3.2.0 made in /var/lib/hops isn't needed. Move it out of the way:
+       sudo mv -T /var/lib/hops /var/lib/hops.unneeded-2026-12-27_14-05-00Z
+  3. Take the service of HOPS 3.2.0 away:
+       sudo rm /etc/systemd/system/hops.service
+       sudo systemctl daemon-reload
+  4. Take away the note about this run. Otherwise the next run of this command would put
+     things back once more:
+       sudo rm /opt/hops/install-record.json

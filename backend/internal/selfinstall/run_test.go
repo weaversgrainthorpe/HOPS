@@ -123,9 +123,8 @@ func (c *computer) hit(name string, disk bool) (before, half, after error) {
 
 var cutLater = errors.New("the power goes when this is done")
 
-// done is what a call that did its work answers.
-func (c *computer) done(name string, after error) error {
-	c.look("after " + name)
+// done is what a call that did its work answers. What it left is looked at before the next one.
+func (c *computer) done(after error) error {
 	if after == cutLater { //nolint:errorlint // that very one
 		panic(cut{})
 	}
@@ -201,7 +200,7 @@ func (c *computer) plug() (unplug func()) {
 		if err := wasMany.WriteRecord(l, r); err != nil {
 			return err
 		}
-		return c.done("WriteRecord", after)
+		return c.done(after)
 	}
 	return func() { do, many, ownerOf = wasDo, wasMany, wasOwner }
 }
@@ -408,12 +407,12 @@ func (c *computer) Account() (Made, string, error) {
 	case before != nil:
 		return Made{}, "", before
 	case c.account:
-		return Made{}, c.person, c.done("Account", errors.Join(half, after))
+		return Made{}, c.person, c.done(errors.Join(half, after))
 	case half != nil:
 		return Made{Group: true}, "", half
 	}
 	c.account = true
-	return Made{Account: true, Group: true}, "", c.done("Account", after)
+	return Made{Account: true, Group: true}, "", c.done(after)
 }
 
 func (c *computer) RemoveAccount(made Made) error {
@@ -424,7 +423,7 @@ func (c *computer) RemoveAccount(made Made) error {
 	if made.Account {
 		c.account = false
 	}
-	return c.done("RemoveAccount", after)
+	return c.done(after)
 }
 
 // owning does something to the owners of a folder, that can fail halfway.
@@ -452,7 +451,7 @@ func (c *computer) owning(name, dir string, all func(*folder) error) error {
 	if err := all(f); err != nil {
 		return err
 	}
-	return c.done(name, after)
+	return c.done(after)
 }
 
 func (c *computer) Own(dir string) error {
@@ -496,7 +495,7 @@ func (c *computer) Label(path string) error {
 	if _, err := os.Lstat(path); err != nil {
 		return couldnt("find", path, err)
 	}
-	return c.done("Label", after)
+	return c.done(after)
 }
 
 func (c *computer) all() (running []hopsfind.Install) {
@@ -530,7 +529,7 @@ func (c *computer) Stop(old hopsfind.Install) error {
 			return &StillRunning{HOPS: in, Again: true, Unsure: unsure}
 		}
 	}
-	return c.done("Stop", after)
+	return c.done(after)
 }
 
 func (c *computer) StartOld(old hopsfind.Install) (bool, error) {
@@ -550,7 +549,7 @@ func (c *computer) SetBoot(service string, on bool) error {
 		return err
 	}
 	c.service(service).Boot = on
-	return c.done(name, after)
+	return c.done(after)
 }
 
 func (c *computer) MoveUnit(from, to string) error {
@@ -561,7 +560,7 @@ func (c *computer) MoveUnit(from, to string) error {
 	if err := moveUnitFiles(from, to); err != nil {
 		return err
 	}
-	return c.done("MoveUnit", after)
+	return c.done(after)
 }
 
 func (c *computer) UnitHere() (UnitOptions, error) {
@@ -577,7 +576,7 @@ func (c *computer) WriteUnit(text string) error {
 	if err := writeUnitFile(c.layout.Unit(), text); err != nil {
 		return err
 	}
-	return c.done("WriteUnit", after)
+	return c.done(after)
 }
 
 func (c *computer) Start(service string) error {
@@ -591,7 +590,7 @@ func (c *computer) Start(service string) error {
 	if in, isHOPS := c.effective(service); isHOPS {
 		c.begin(in.Service, in)
 	}
-	return c.done("Start", after)
+	return c.done(after)
 }
 
 func (c *computer) Running(service string) (bool, error) {
@@ -699,6 +698,15 @@ func (c *computer) ours(version, data string) hopsfind.Install {
 	put(c.t, filepath.Dir(c.layout.Unit()), ourService, text, 0o644, longAgo)
 	c.service(ourService).Boot = true
 	return c.up(ourService, 640)
+}
+
+// offOfInstallers is a service hops that a HOPS installer wrote for another HOPS, with a change, and that is off.
+func (c *computer) offOfInstallers() {
+	text, err := UnitText(UnitOptions{Data: c.path("/srv/earlier"), Native: true})
+	must(c.t, err)
+	put(c.t, filepath.Dir(c.layout.Unit()), ourService, text, 0o644, longAgo)
+	c.drop(ourService, "[Service]\nNice=5\n")
+	c.service(ourService)
 }
 
 // drop adds a change to a service.
@@ -826,6 +834,20 @@ func kinds() []kind {
 			oldUnit(c.t, c.layout.Unit())
 			c.service(ourService)
 			return Plan{Action: FreshInstall, KeepUnit: true}, c.with("")
+		}},
+		{"data, with an installer's service that is off", func(c *computer) (Plan, With) {
+			c.data("/var/lib/hops", "3.1.0", samID)
+			c.offOfInstallers()
+			in := hopsfind.Install{DataDir: c.layout.Data(), Kind: hopsfind.ByHand}
+			p := upgrading(UseDataInPlace, in)
+			p.KeepUnit = true
+			return p, c.with("")
+		}},
+		{"move, with an installer's service that is off", func(c *computer) (Plan, With) {
+			c.offOfInstallers()
+			p := upgrading(Move, c.samsByHand())
+			p.Host, p.KeepUnit = p.Old.Host, true
+			return p, c.with("3.1.0")
 		}},
 	}
 }
@@ -1069,7 +1091,7 @@ func TestRun_EveryStageCanFail(t *testing.T) {
 							bad = true
 						}
 					}
-					if bad && t.Failed() && os.Getenv("HOPS_TEST_ALL") == "" {
+					if bad {
 						return
 					}
 				}
@@ -1083,13 +1105,13 @@ func TestRun_EveryStageCanFail(t *testing.T) {
 
 // saysWhy is what the last lines don't say of an install that was undone.
 func (r *trial) saysWhy(how string) string {
-	says := []string{"To try again, type:", theLine}
+	text := flat(r.out.Text)
+	says := []string{"wasn't installed", theLine}
 	if how == "cancel" {
-		says = append(says, "Stopped, as you asked")
-	} else {
-		says = append(says, "wasn't installed")
+		says[0] = "Stopped, as you asked"
 	}
 	switch old := r.p.Old; {
+	case strings.Contains(text, "Nothing was changed."): // it hadn't begun
 	case r.p.Action == FreshInstall, old.Program == "":
 	case old.Kind == hopsfind.ByHand:
 		says = append(says, "with all your data")
@@ -1098,10 +1120,8 @@ func (r *trial) saysWhy(how string) string {
 	default:
 		says = append(says, "back as it was, with all your data, and it is running")
 	}
-	flat := strings.Join(strings.Fields(r.out.Text), " ")
 	for _, s := range says {
-		if !strings.Contains(flat, s) && (s != "To try again, type:" || !strings.Contains(flat, "type this to try again:")) && !(strings.HasPrefix(s, "back as") && strings.Contains(flat, "Nothing was changed.")) &&
-			!(s == "with all your data" && strings.Contains(flat, "Nothing was changed.")) && !(strings.HasPrefix(s, "It wasn't") && strings.Contains(flat, "Nothing was changed.")) && (s != "Stopped, as you asked" || !strings.Contains(flat, "it was stopped")) {
+		if !strings.Contains(text, s) {
 			return fmt.Sprintf("%q isn't", s)
 		}
 	}
@@ -1119,13 +1139,16 @@ func TestRun_PowerCut(t *testing.T) {
 			enough(t, count.points, leastChanges)
 			undone, done := 0, 0
 			for at := 1; at <= count.n; at++ {
-				for _, how := range []string{"cut", "cut after"} {
-					if how == "cut after" && count.points[at-1] == "disk" {
+				for _, how := range []string{"cut", "cut after", "killed"} { // killed: only this program stops, and the computer goes on
+					if how == "cut after" && count.points[at-1] == "disk" || how == "killed" && onMount(k.name) {
 						continue
 					}
 					what := fmt.Sprintf("%s: %s at %d of %d (%s)", k.name, how, at, count.n, count.points[at-1])
 					r := newTrial(t, k)
 					r.at, r.how = at, how
+					if how == "killed" {
+						r.how = "cut"
+					}
 					r.run(onMount(k.name))
 					if !r.isCut {
 						if how == "cut after" {
@@ -1134,7 +1157,9 @@ func TestRun_PowerCut(t *testing.T) {
 						t.Fatalf("%s: it wasn't cut off", what)
 					}
 					r.look("after the power cut")
-					r.reboot()
+					if how != "killed" {
+						r.reboot()
+					}
 					r.look("when the computer is on again")
 					r.how = ""
 					rec, err := r.layout.ReadRecord()
@@ -1161,12 +1186,12 @@ func TestRun_PowerCut(t *testing.T) {
 						t.Errorf("%s: undone at stage %s\n%s", what, rec.Stage, r.out.Text)
 					default:
 						undone++
-						if byHand := r.p.Action == Move && r.p.Old.Kind == hopsfind.ByHand && rec.WasRunning; r.out.Again == byHand {
+						if ended := r.p.Action == Move && r.p.Old.Kind == hopsfind.ByHand && len(r.runs) == 0; r.out.Again == ended {
 							t.Errorf("%s: look again is %v\n%s", what, r.out.Again, r.out.Text)
 						}
 						r.sameButOff(what, false)
 					}
-					if t.Failed() && os.Getenv("HOPS_TEST_ALL") == "" {
+					if t.Failed() {
 						t.Fatalf("%s\n%q", r.out.Text, r.said)
 					}
 				}
@@ -1193,7 +1218,7 @@ func (r *trial) sameButOff(what string, first bool) {
 			delete(now, gone)
 		}
 	}
-	if r.p.Old != nil && r.p.Old.Kind == hopsfind.ByHand {
+	if r.p.Old != nil && r.p.Old.Kind == hopsfind.ByHand && len(r.runs) == 0 {
 		delete(was, "running "+strconv.Itoa(r.p.Old.PID))
 	}
 	if r.p.Old != nil && r.p.Old.Kind == hopsfind.SystemService && r.p.Old.PID == 0 { // it starts with the computer

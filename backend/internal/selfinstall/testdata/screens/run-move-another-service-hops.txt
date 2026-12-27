@@ -1,0 +1,13 @@
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+Your HOPS 3.1.0 is off now, and doesn't start by itself any more. It is still in
+/srv/hops, and its data in /srv/hops/data. To go back to it, type:
+  sudo /opt/hops/hops go-back
+What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
+go back, you can delete the file /srv/hops/hops and the folder /srv/hops/data.
+
+The service hops that was on this computer before, and was off, is now in
+/opt/hops/previous/hops.service.

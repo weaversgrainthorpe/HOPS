@@ -1,0 +1,10 @@
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+If it opens on this computer but not on another one, the firewall of this computer may be
+keeping the others out: let port 8080 through it.
+
+A copy of your data from just before this is in /var/lib/hops.previous. Once you have seen
+that everything is there in HOPS, you can delete that copy.

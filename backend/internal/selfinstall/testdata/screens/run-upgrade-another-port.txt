@@ -1,0 +1,15 @@
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8081
+
+HOPS came up on port 8081, and not on port 8080, which it is set to. That happens when
+another program has that port. To see which one, type:
+  sudo ss -ltnp 'sport = :8080'
+To have HOPS on port 8080 again, stop that program, and then type:
+  sudo systemctl restart hops
+
+Your HOPS 3.1.0 is kept, with a copy of your data from just before this. To go back to it,
+type:
+  sudo /opt/hops/hops go-back
+What you change in HOPS from now on isn't in that copy.

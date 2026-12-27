@@ -1,0 +1,8 @@
+HOPS 3.2.0 is installed and running.
+
+To open it, type this in a web browser on this computer. It doesn't answer other
+computers, because it is started with --host 127.0.0.1:
+  http://127.0.0.1:8080
+
+To sign in the first time, click the gear at the top right and type the password admin.
+HOPS then asks you to choose a password of your own.

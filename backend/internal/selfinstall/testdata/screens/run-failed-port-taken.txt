@@ -1,0 +1,9 @@
+HOPS 3.2.0 wasn't installed.
+  Another program is using port 8080, which HOPS needs: "nginx" (process 99).
+
+Your HOPS 3.1.0 is back as it was, with all your data, and it is running.
+
+Stop that program first, or give it another port.
+
+To try again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

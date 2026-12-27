@@ -1,0 +1,5 @@
+Stopped, as you asked. HOPS 3.2.0 is in place, but whether it works isn't checked yet.
+Nothing was put back.
+
+To go on with it, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

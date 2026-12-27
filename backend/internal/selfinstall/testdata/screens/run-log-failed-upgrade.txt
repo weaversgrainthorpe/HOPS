@@ -1,0 +1,9 @@
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data.
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+Putting everything back as it was.
+Waiting until your HOPS 3.1.0 opens again.

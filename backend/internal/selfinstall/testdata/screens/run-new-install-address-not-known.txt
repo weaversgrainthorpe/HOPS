@@ -1,0 +1,13 @@
+HOPS 3.2.0 is installed and running.
+
+To open it, type this in a web browser, with this computer's address in place of
+<address>:
+  http://<address>:8080
+To see that address, type this here. It is the first one shown:
+  hostname -I
+
+To sign in the first time, click the gear at the top right and type the password admin.
+HOPS then asks you to choose a password of your own.
+
+If it opens on this computer but not on another one, the firewall of this computer may be
+keeping the others out: let port 8080 through it.

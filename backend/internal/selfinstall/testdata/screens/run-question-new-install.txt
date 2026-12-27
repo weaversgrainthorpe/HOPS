@@ -1,0 +1,10 @@
+HOPS 3.2.0 is in place, but it doesn't work.
+  HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (connection refused).
+
+You can take it out again. There was no HOPS on this computer before.
+  Its data was last changed on: 27 December 2026 at 14:05
+
+That data isn't deleted: it is kept in a new folder beside /var/lib/hops. If you answer n,
+everything stays as it is now.
+
+Take it out? [y/N]

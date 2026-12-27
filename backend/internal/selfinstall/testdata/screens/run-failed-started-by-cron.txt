@@ -1,0 +1,9 @@
+HOPS 3.2.0 wasn't installed.
+  HOPS was stopped, but something started it again: process 4242 ("/home/sam/hops/hops"),
+  started by the service "cron.service". Turn off what starts it (a cron job, a script or
+  another service), then run this command again.
+
+Your HOPS 3.1.0 is as it was, with all your data. It is running now, so you can open it.
+
+To try again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

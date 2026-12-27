@@ -1,0 +1,11 @@
+Nothing was put back, as you answered. HOPS 3.2.0 is still in place, and doesn't work yet.
+  HOPS started, but says that it can't start safely on this data.
+
+To see what HOPS wrote, type:
+  sudo journalctl -u hops -n 50
+
+HOPS made a safety backup of your data before it changed anything. Don't delete it:
+/var/lib/hops/backups/hops-backup-2026-12-27_14-06-00Z_pre-upgrade-to-3.2.0.db.gz
+
+This checks it once more, and asks you again if it still doesn't work:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

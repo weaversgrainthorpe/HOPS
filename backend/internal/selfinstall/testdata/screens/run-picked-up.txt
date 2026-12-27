@@ -1,0 +1,2 @@
+What the last run of this command did is undone.
+Your HOPS 3.1.0 is back as it was, with all your data, and it is running.

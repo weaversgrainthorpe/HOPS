@@ -102,7 +102,7 @@ func (w *work) worked(failed error) string {
 		p.gap()
 		p.say("To sign in the first time, click the gear at the top right and type the password admin. HOPS then asks you to choose a password of your own.")
 	}
-	if w.kind() == FreshInstall || w.kind() == UseDataInPlace {
+	if (w.kind() == FreshInstall || w.kind() == UseDataInPlace) && !w.onlyHere() {
 		p.gap()
 		p.say("If it opens on this computer but not on another one, the firewall of this computer may be keeping the others out: let port %d through it.", w.portNow())
 	}
@@ -121,6 +121,13 @@ func (w *work) portNow() int {
 	return port
 }
 
+// onlyHere: HOPS is told to answer only this computer itself.
+func (w *work) onlyHere() bool {
+	host := withoutBrackets(w.r.Host)
+	a, err := netip.ParseAddr(host)
+	return host == "localhost" || err == nil && a.IsLoopback()
+}
+
 // howToOpen is where HOPS is opened.
 func (w *work) howToOpen(p *page) {
 	host := withoutBrackets(w.r.Host)
@@ -130,7 +137,7 @@ func (w *work) howToOpen(p *page) {
 		return u.String()
 	}
 	switch {
-	case host == "localhost" || err == nil && a.IsLoopback():
+	case w.onlyHere():
 		p.say("To open it, type this in a web browser on this computer. It doesn't answer other computers, because it is started with --host %s:", w.r.Host)
 		p.run(at(host))
 		return
@@ -174,7 +181,11 @@ func (w *work) aboutGoingBack(p *page) {
 		if old.Program != "" && old.Program != w.l.Program() {
 			where = words("It is still in %s, and its data in %s.", filepath.Dir(old.Program), old.DataDir)
 		}
-		p.say("%s is off now, and doesn't start by itself any more. %s To go back to it, type:", capital(w.oldName()), where)
+		off := prose("is off now, and doesn't start by itself any more")
+		if old.Kind == hopsfind.ByHand {
+			off = "is off now"
+		}
+		p.say("%s %s. %s To go back to it, type:", capital(w.oldName()), off, where)
 		w.goBackLine(p)
 		p.say("What you change in HOPS from now on isn't in the old one. Once you are sure that you won't go back, you can delete %s.", w.deletable())
 		if old.Kind == hopsfind.ByHand {
@@ -296,6 +307,10 @@ func (w *work) failed(why error, u *undone) string {
 		w.itsLog(&p)
 	}
 	w.diskFull(&p, why)
+	if taken := (*portTaken)(nil); errors.As(why, &taken) {
+		p.gap()
+		p.say("Stop that program first, or give it another port.")
+	}
 	if bad != nil {
 		w.tryAgain(&p, "Once that is put right, type this to try again:")
 	} else {
@@ -308,8 +323,8 @@ func (w *work) failed(why error, u *undone) string {
 func (w *work) howItIsNow(p *page, u *undone) {
 	old, log := capital(w.oldName()), "sudo journalctl -u "+hopsfind.ShellQuote(bareName(w.r.Old.Service))+" -n 50"
 	switch {
-	case w.kind() == FreshInstall && !w.r.DataWas:
-		p.say("What it had put on this computer is gone again.")
+	case w.kind() == FreshInstall:
+		p.say("Everything that this command had put on this computer is gone again.")
 	case !w.hadOld():
 		p.say("Your data in %s is as it was, and everything else is too.", w.r.Data)
 	case w.busy != nil:
@@ -356,24 +371,30 @@ func (w *work) startLine() string {
 
 // leftBehind names what couldn't be cleaned up, which harms nothing.
 func (w *work) leftBehind(p *page, u *undone) {
-	var all []error
-	for _, name := range harmless {
-		if err := u.failed[name]; err != nil && !errors.Is(err, errWaits) {
-			all = append(all, err)
+	for _, one := range []struct {
+		err   error
+		after prose
+		line  string
+	}{
+		{u.failed[stepAccount], "If you don't want that account, type:", "sudo userdel " + ourAccount},
+		{u.failed[stepCopy], "You can delete that copy.", ""},
+		{u.failed[stepFolder], "", ""},
+		{u.cleared, "", ""},
+	} {
+		if one.err == nil || errors.Is(one.err, errWaits) {
+			continue
 		}
-	}
-	if u.cleared != nil {
-		all = append(all, u.cleared)
-	}
-	if len(all) > 0 {
 		p.gap()
-		p.say("Something that this command made is still there. It does no harm, and the next run of this command clears it up:")
-		for _, err := range all {
-			p.under("%s", reason(err))
+		p.say("1 thing couldn't be cleaned up, which does no harm. %s %s", reason(one.err), one.after)
+		if one.line != "" {
+			p.run(one.line)
 		}
 	}
 	w.notes(p)
 }
+
+// questions is where people ask for help.
+const questions = "https://github.com/weaversgrainthorpe/HOPS/issues"
 
 // itsLog is where to read what a HOPS wrote that didn't work.
 func (w *work) itsLog(p *page) {
@@ -383,6 +404,7 @@ func (w *work) itsLog(p *page) {
 	p.gap()
 	p.say("What HOPS %s wrote while it started is kept, and may say why it didn't work. To read it, type:", w.with.Version)
 	p.run("sudo cat " + hopsfind.ShellQuote(w.l.FailedLog()))
+	p.say("If you can't tell from that what to do, ask at %s and add what it wrote.", prose(questions))
 }
 
 func (w *work) diskFull(p *page, err error) {
@@ -403,12 +425,14 @@ func (w *work) notUndone(why error, u *undone) string {
 	switch {
 	case !w.hadOld():
 		p.say("HOPS %s isn't installed, and what it put on this computer couldn't all be taken away again.", w.r.ToVersion)
+	case u.failed[stepStart] != nil:
+		p.say("HOPS %s doesn't work, and it couldn't be turned off. So %s couldn't be put back yet.", w.r.ToVersion, w.oldName())
 	case w.r.WasRunning && u.failed[stepStop] == nil && w.r.Old.Kind == hopsfind.SystemService:
 		p.say("HOPS %s didn't get in place. %s was started again, but not everything is as it was before.", w.r.ToVersion, capital(w.oldName()))
 	case w.busy != nil:
 		p.say("HOPS %s didn't get in place. %s is running, but not everything is as it was before.", w.r.ToVersion, capital(w.oldName()))
 	case w.r.WasRunning:
-		p.say("HOPS isn't running. HOPS %s didn't get in place, and %s couldn't be put back.", w.r.ToVersion, w.oldName())
+		p.say("Your dashboards can't be opened now. HOPS %s didn't get in place, and %s couldn't be put back.", w.r.ToVersion, w.oldName())
 	default:
 		p.say("HOPS %s didn't get in place, and %s couldn't be put back.", w.r.ToVersion, w.oldName())
 	}
@@ -432,6 +456,9 @@ func (w *work) notUndone(why error, u *undone) string {
 	p.gap()
 	p.say("If that doesn't help, this puts it back by hand. Type the lines one by one:")
 	p.steps(w.byHandSteps(u)...)
+	if !w.hadOld() && w.kind() == FreshInstall {
+		return p.done()
+	}
 	p.gap()
 	p.say("Until HOPS opens with everything in it, don't delete anything in %s, or any folder beside %s whose name starts with %s",
 		w.l.ProgramDir(), w.r.Data, filepath.Base(w.r.Data)+".")
@@ -489,7 +516,7 @@ func (w *work) byHandSteps(u *undone) []step {
 	}
 
 	switch kept := w.keptProgram(); {
-	case isThere(kept):
+	case u.failed[stepProgram] != nil && isThere(kept):
 		all = append(all, step{words("%s isn't in place. Put it back:", program(w)), sudo("mv", kept, w.l.Program())})
 	case w.hadOld() && w.r.Old.Program == w.l.Program():
 		all = append(all, step{words("The program needs nothing: it is the one from before, %s.", w.l.Program())})
@@ -497,7 +524,7 @@ func (w *work) byHandSteps(u *undone) []step {
 
 	put := step{words("The service hops from before isn't in place. Put it back:")}
 	for _, part := range []string{".d", ""} { // the changes first: without them it would start another way
-		if kept := w.keptUnit() + part; isThere(kept) {
+		if kept := w.keptUnit() + part; u.failed[stepUnit] != nil && isThere(kept) {
 			if isThere(unit+part) && part != "" {
 				put = append(put, sudo("mv", "-T", unit+part, unit+part+".unneeded-"+w.stamp()))
 			}
@@ -513,7 +540,11 @@ func (w *work) byHandSteps(u *undone) []step {
 		all = append(all, step{words("The service %s needs nothing: its file is as it was.", bareName(w.r.Old.Service))})
 	}
 	all = append(all, w.startByHand(u, sudo)...)
-	return append(all, step{prose("When HOPS opens again, take away the note about this run. Otherwise the next run of this command would put things back once more:"),
+	when := prose("When HOPS opens again, take away the note about this run.")
+	if w.kind() == FreshInstall {
+		when = "Take away the note about this run."
+	}
+	return append(all, step{when + " Otherwise the next run of this command would put things back once more:",
 		sudo("rm", w.l.RecordFile())})
 }
 
@@ -616,7 +647,7 @@ func (w *work) leftAsItIs(err error) string {
 		p.say("HOPS %s is in place, but whether it works couldn't be checked.", w.r.ToVersion)
 		p.under("%s", reason(err))
 	}
-	p.say("Nothing was put back, and none of your data was changed by this command.")
+	p.say("Nothing was put back.")
 	w.diskFull(&p, err)
 	w.tryAgain(&p, "To go on with it, type:")
 	return p.done()
@@ -654,15 +685,18 @@ func (w *work) askBack(bad error, from string, before, now time.Time) string {
 	w.doesntWork(&p, bad)
 	p.gap()
 	if w.hadOld() {
-		p.say("You can go back to %s, with your data as it was then.", w.oldHOPS())
+		p.say("You can go back to %s, with your data as it was before.", w.oldHOPS())
 	} else {
 		p.say("You can take it out again, and have your data back as it was before.")
 	}
 	p.under("Your data from before was last changed on: %s", lastChange(before))
 	p.under("The data HOPS %s uses was last changed on: %s", w.r.ToVersion, lastChange(now))
 	p.gap()
-	p.say("If you go back, what was changed since then isn't in it. It isn't deleted: it is kept in a new folder beside %s. If you don't, everything stays as it is now.", w.r.Data)
+	p.say("If you do, what was changed since then isn't in it. It isn't deleted: it is kept in a new folder beside %s. If you don't, everything stays as it is now.", w.r.Data)
 	p.gap()
+	if !w.hadOld() {
+		return p.done() + "Take it out? [y/N]"
+	}
 	return p.done() + "Go back? [y/N]"
 }
 
@@ -694,7 +728,7 @@ func (w *work) helpWith(p *page) {
 	p.run("sudo journalctl -u " + serviceName + " -n 50")
 	if backup := w.safetyBackup(); backup != "" {
 		p.gap()
-		p.say("HOPS made a safety backup of your data before it changed anything: %s", backup)
+		p.say("HOPS made a safety backup of your data before it changed anything. Don't delete it: %s", backup)
 	}
 }
 
@@ -724,7 +758,7 @@ func (w *work) cantGoBack(bad, err error) string {
 	p.say("What was there before can't be put back by this command, so nothing was changed.")
 	p.under("%s", reason(err))
 	w.helpWith(&p)
-	w.tryAgain(&p, "Once that is put right, type this to check HOPS again:")
+	w.tryAgain(&p, "This checks HOPS once more:")
 	return p.done()
 }
 
@@ -733,13 +767,13 @@ func (w *work) wentBack(u *undone) string {
 	var p page
 	switch {
 	case w.kind() == Repair:
-		p.say("The program and the service from before are back, and your data is as it was a moment ago.")
-	case w.kind() == FreshInstall && !w.r.DataWas:
+		p.say("The program and the service from before are back. Your data wasn't changed.")
+	case w.kind() == FreshInstall:
 		p.say("HOPS %s is taken out.", w.r.ToVersion)
 	default:
 		p.say("HOPS %s is taken out, and what was there before is back.", w.r.ToVersion)
 	}
-	if w.kind() != FreshInstall || w.r.DataWas {
+	if w.kind() != FreshInstall {
 		w.howItIsNow(&p, u)
 	}
 	if w.r.Newer != "" && isThere(w.r.Newer) {

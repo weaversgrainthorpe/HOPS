@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -325,7 +326,7 @@ func TestResume_Refuses(t *testing.T) {
 	must(t, os.RemoveAll(Incoming(Previous(r.newData()))))
 	r.resume(false, nil) // nothing is asked that can't be done
 	r.fails("the copy is gone")
-	r.says("the copy is gone", "What was there before can't be put back by this command", "HOPS made a safety backup of your data before it changed anything: "+r.newData()+"/backups/hops-backup-")
+	r.says("the copy is gone", "What was there before can't be put back by this command", "HOPS made a safety backup of your data before it changed anything. Don't delete it: "+r.newData()+"/backups/hops-backup-")
 }
 
 // It worked, and was cut off while tidying up; now it doesn't work. What is kept for going back is still put away.
@@ -440,7 +441,7 @@ func TestRun_UndoFails(t *testing.T) {
 // saidLeft: the last lines name something that is left over.
 func (r *trial) saidLeft() bool {
 	text := flat(r.out.Text)
-	return strings.Contains(text, "is still there. It does no harm") || strings.Contains(text, "can delete")
+	return strings.Contains(text, "which does no harm") || strings.Contains(text, "can delete")
 }
 
 // typeLines does what an admin does who types the lines that put HOPS back by hand, in a real shell. What would reach
@@ -569,7 +570,7 @@ func TestRun_V2InsideOptHops(t *testing.T) {
 }
 
 func TestRun_ForeignUnitAndDropInsMovedTogether(t *testing.T) {
-	for _, name := range []string{"another service hops", "fresh, with a service that is off", "move"} {
+	for _, name := range []string{"another service hops", "fresh, with a service that is off", "data, with an installer's service that is off", "move, with an installer's service that is off", "move"} {
 		r := newTrial(t, kindOf(t, name))
 		was := unitAt(t, r.layout.Unit())
 		r.run(false)
@@ -797,5 +798,59 @@ func TestOwners(t *testing.T) {
 	must(t, os.Remove(filepath.Join(data, "later.txt")))
 	if d := difference(c.state(), was, true); d != "" {
 		t.Errorf("not given back: %s", d)
+	}
+}
+
+// The disk gets full at any file that is written, and stays so until something is removed.
+func TestRun_DiskFull(t *testing.T) {
+	quick(t)
+	for _, name := range []string{"move", "upgrade", "data", "fresh", "another service hops"} {
+		k := kindOf(t, name)
+		written := 0
+		for at := 1; ; at++ {
+			r := newTrial(t, k)
+			n, full := 0, false
+			was := do
+			do.Create = func(file string) (*os.File, error) {
+				if n++; n == at {
+					full = true
+				}
+				if full {
+					return nil, &fs.PathError{Op: "open", Path: file, Err: syscall.ENOSPC}
+				}
+				return was.Create(file)
+			}
+			do.RemoveAll = func(p string) error {
+				full = full && !isThere(p)
+				return was.RemoveAll(p)
+			}
+			do.Rename = func(from, to string) error {
+				full = full && !isThere(to)
+				return was.Rename(from, to)
+			}
+			r.run(false)
+			do = was
+			if n < at {
+				break
+			}
+			written = max(written, n)
+			what := fmt.Sprintf("%s: full at file %d of %d", name, at, written)
+			r.fails(what)
+			if r.out.OK { // it worked, and only the tidying up couldn't be done
+				r.says(what, "1 thing is left to do", "the disk is full")
+				r.resume(false, nil)
+				if wrong := r.finished(); wrong != "" {
+					t.Errorf("%s, then run again: %s", what, wrong)
+				}
+				continue
+			}
+			if wrong := r.asBefore(); wrong != "" {
+				t.Fatalf("%s: %s\n%s", what, wrong, r.out.Text)
+			}
+			r.says(what, "the disk is full", "df -h")
+		}
+		if written < 15 {
+			t.Errorf("%s: only %d files were written", name, written)
+		}
 	}
 }

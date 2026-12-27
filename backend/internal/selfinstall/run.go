@@ -21,7 +21,9 @@ import (
 // There is 1 list of steps (jobs, below) for every action. Before each one the record is written, with that step's name:
 // so what a power cut leaves is "this step may have been done, or partly, or not at all, and all before it were". Every
 // undo goes by what is there, so it can be done for a step that never began, and done again after it was cut off. Undoing
-// goes from the step in the record back to the first, and the record then says Undoing.
+// goes from the step in the record back to the first. The record then says Undoing, and which steps are undone: another run
+// leaves those alone, as the old HOPS may be running on them by then. Only "stop" is always undone again, as the computer
+// may have been off since.
 //
 //	F = FreshInstall, D = UseDataInPlace, U = UpgradeInPlace, M = Move, R = Repair. DATA is Record.Data (/var/lib/hops, or
 //	for U and R where the HOPS in place has it), PREV is /opt/hops/previous. "Old" is the HOPS that is upgraded.
@@ -54,13 +56,13 @@ import (
 //	          U D R   DATA is given to hops                 copied               U D, if the new HOPS was started:     DATA, which only root can use
 //	                                                                             the copy takes DATA's place.
 //	                                                                             All: it gets its owners back
-//	program   all     what is at /opt/hops/hops goes to     copied               the same 2 renames back               no program, or the new one
-//	                  PREV.incoming; hops.new gets its
-//	                  name
 //	unit      all     hops.service. HOPS's own: a copy to   copied               the copy is written back; or the      no service file, or the new one, which
 //	                  PREV.incoming, then written over.                          new file goes and the old one         doesn't start with the computer
 //	                  Another: moved there with its                              comes back with its changes
 //	                  changes, then the new one written
+//	program   all     what is at /opt/hops/hops goes to     copied               the same 2 renames back               no program, or the new one
+//	                  PREV.incoming; hops.new gets its
+//	                  name
 //	look      U D M R sees once more that no HOPS uses      placed               -                                     the same
 //	                  the old data
 //	boot on   all     the new service starts with the       STARTED              off                                   all in place; the new HOPS may start
@@ -76,6 +78,9 @@ import (
 // From "boot on" the record says that the new HOPS was started, as a computer that starts again then starts it by itself. After
 // a power cut from there on, nothing is undone without asking (Resume): somebody may have changed things in it. In the same
 // run, it is: the copy is minutes old. A Repair has no copy, and undoing it leaves the data as it is: it is the same version.
+//
+// "unit" comes before "program", so that undoing gets rid of the new program first: that makes the room on a full disk that
+// writing the old service file back takes.
 //
 // Start at boot is off from "boot off" to "boot on", and in the undo until everything is back. So a power cut can leave no
 // HOPS that starts with the computer, but never 2, and never one whose program or data isn't whole.
@@ -108,8 +113,8 @@ const (
 	stepPort    = "port"
 	stepCopy    = "copy"
 	stepData    = "data"
-	stepProgram = "program"
 	stepUnit    = "unit"
+	stepProgram = "program"
 	stepLook    = "look"
 	stepBootOn  = "boot on"
 	stepStart   = "start"
@@ -137,8 +142,8 @@ func jobs() []job {
 		{stepPort, StageStopped, nil, (*work).portFree, nil, nil},
 		{stepCopy, StageStopped, nil, (*work).copyData, (*work).uncopyData, needs(stepData)},
 		{stepData, StageCopied, nil, (*work).placeData, (*work).unplaceData, needs(stepStart)},
-		{stepProgram, StageCopied, nil, (*work).placeProgram, (*work).unplaceProgram, needs(stepStart)},
 		{stepUnit, StageCopied, nil, (*work).placeUnit, (*work).unplaceUnit, needs(stepStart)},
+		{stepProgram, StageCopied, nil, (*work).placeProgram, (*work).unplaceProgram, needs(stepStart)},
 		{stepLook, StagePlaced, func(w *work) bool { return w.kind() != FreshInstall }, (*work).lookAgain, nil, nil},
 		{stepBootOn, StageStarted, nil, (*work).newBootOn, (*work).newBootOff, needs(stepStart)},
 		{stepStart, StageStarted, nil, (*work).startNew, (*work).stopNewForGood, nil},
@@ -1024,6 +1029,7 @@ func (w *work) stopNew() error {
 
 // checkNew waits until HOPS is ready. If it doesn't get so, what it wrote is kept: undoing takes the service away.
 func (w *work) checkNew(ctx context.Context) error {
+	w.tell("Checking that it opens.")
 	since := w.sys.Now()
 	err := WaitNew(ctx, w.sys, w.r.Data, w.r.Host, w.r.Ports, w.r.ToVersion, w.say)
 	if err != nil && ctx.Err() == nil {

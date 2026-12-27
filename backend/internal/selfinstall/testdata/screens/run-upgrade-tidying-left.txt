@@ -1,0 +1,11 @@
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+1 thing is left to do, and HOPS works without it: some of the copies made on the way
+aren't put away yet.
+  Couldn't rename "/opt/hops/previous.incoming" to "/opt/hops/previous": the disk is
+  read-only.
+Until that is done, you can't go back to an earlier HOPS. To finish it, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

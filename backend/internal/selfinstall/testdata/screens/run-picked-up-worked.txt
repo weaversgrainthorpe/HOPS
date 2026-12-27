@@ -1,0 +1,9 @@
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+Your HOPS 3.1.0 is kept, with a copy of your data from just before this. To go back to it,
+type:
+  sudo /opt/hops/hops go-back
+What you change in HOPS from now on isn't in that copy.

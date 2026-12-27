@@ -1,0 +1,27 @@
+Your dashboards can't be opened now. HOPS 3.2.0 didn't get in place, and your HOPS 3.1.0
+couldn't be put back.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
+  (connection refused). Its service isn't running.
+  What couldn't be put back: The disk didn't answer.
+
+Your data isn't lost: as it was before, it is in /var/lib/hops.
+
+Do this first. Put right what is said above, if you can, or restart this computer. Then
+type this, which goes on where it stopped:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+
+If that doesn't help, this puts it back by hand. Type the lines one by one:
+  1. Your data is in its place, in /var/lib/hops, but HOPS may not be able to use it. Give
+     it back to the account it belongs to:
+       sudo chown -R 990:990 /var/lib/hops
+       sudo chmod 750 /var/lib/hops
+  2. The program needs nothing: it is the one from before, /opt/hops/hops.
+  3. The service hops needs nothing: its file is as it was.
+  4. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
+       sudo systemctl enable --now hops
+  5. When HOPS opens again, take away the note about this run. Otherwise the next run of
+     this command would put things back once more:
+       sudo rm /opt/hops/install-record.json
+
+Until HOPS opens with everything in it, don't delete anything in /opt/hops, or any folder
+beside /var/lib/hops whose name starts with hops.

@@ -84,6 +84,10 @@ func (w *work) undo() *undone {
 	if w.r.Stage.started() {
 		w.r.Stage = StagePlaced // from now on, the new HOPS isn't what is wanted
 	}
+	// A disk may have got full, and what follows has to write a little: the new program is by far the largest that can go now.
+	if err := do.RemoveAll(w.newProgram()); err != nil { // the first step is undone last, and does this once more
+		w.tell(reason(couldnt("remove", w.newProgram(), err)))
+	}
 	for _, s := range slices.Backward(all[:from+1]) {
 		if s.undo == nil || s.when != nil && !s.when(w) || slices.Contains(w.r.Undone, s.name) {
 			continue

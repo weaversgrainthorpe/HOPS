@@ -1,0 +1,24 @@
+HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 was started again, but not everything is
+as it was before.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
+  (connection refused). Its service isn't running.
+  What couldn't be put back: The disk didn't answer.
+
+Your data isn't lost: as it was before, it is in /srv/hops/data.
+
+Do this first. Put right what is said above, if you can, or restart this computer. Then
+type this, which goes on where it stopped:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+
+If that doesn't help, this puts it back by hand. Type the lines one by one:
+  1. Your data needs nothing: it is as it was, in /srv/hops/data.
+  2. The service hops from before isn't in place. Put it back:
+       sudo mv -T /opt/hops/previous.incoming/hops.service.d /etc/systemd/system/hops.service.d
+       sudo mv -T /opt/hops/previous.incoming/hops.service /etc/systemd/system/hops.service
+       sudo systemctl daemon-reload
+  3. When HOPS opens again, take away the note about this run. Otherwise the next run of
+     this command would put things back once more:
+       sudo rm /opt/hops/install-record.json
+
+Until HOPS opens with everything in it, don't delete anything in /opt/hops, or any folder
+beside /var/lib/hops whose name starts with hops.

@@ -1,0 +1,12 @@
+HOPS 3.2.0 wasn't installed. Nothing was changed.
+  The service hops has a change of its own that says how HOPS is started, in
+  "/etc/systemd/system/hops.service.d/override.conf", so --host 192.0.2.10 would have no
+  effect.
+
+To have HOPS answer only on 192.0.2.10:
+  1. Open that change:
+       sudo systemctl edit hops
+  2. In the last line that starts with ExecStart=, put --host 192.0.2.10 at the end, or in
+     place of the --host that is there. Save it.
+  3. Run this command again, without --host:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

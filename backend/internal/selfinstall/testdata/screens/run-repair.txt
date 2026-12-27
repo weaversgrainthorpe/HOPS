@@ -1,0 +1,4 @@
+HOPS 3.2.0 works again, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080

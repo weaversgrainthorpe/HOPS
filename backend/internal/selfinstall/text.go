@@ -115,6 +115,9 @@ func words(format string, a ...any) prose {
 // widest is how long a line gets before it goes on on the next.
 const widest = 90
 
+// wide is how much of a line a text takes. The tests don't count the temporary folder that they work in.
+var wide = utf8.RuneCountInString
+
 // page is a screen under way.
 type page struct{ strings.Builder }
 
@@ -130,7 +133,7 @@ func (p *page) put(first string, text prose) {
 	line, empty := first, true
 	for _, word := range strings.Fields(string(text)) {
 		word = strings.ReplaceAll(word, heldSpace, " ")
-		if !empty && utf8.RuneCountInString(line)+1+utf8.RuneCountInString(word) > widest {
+		if !empty && wide(line)+1+wide(word) > widest {
 			p.WriteString(line + "\n")
 			line, empty = strings.Repeat(" ", utf8.RuneCountInString(first)), true
 		}

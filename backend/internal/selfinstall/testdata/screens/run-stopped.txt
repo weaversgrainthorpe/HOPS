@@ -1,0 +1,6 @@
+Stopped, as you asked. HOPS 3.2.0 isn't installed.
+
+Your HOPS 3.1.0 is back as it was, with all your data, and it is running.
+
+To try again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

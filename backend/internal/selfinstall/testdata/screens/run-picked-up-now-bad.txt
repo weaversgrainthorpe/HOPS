@@ -1,0 +1,15 @@
+HOPS 3.2.0 was installed by the last run of this command and worked then, but it doesn't
+now.
+  HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (connection refused).
+
+To see what HOPS wrote, type:
+  sudo journalctl -u hops -n 50
+
+HOPS made a safety backup of your data before it changed anything. Don't delete it:
+/var/lib/hops/backups/hops-backup-2026-12-27_14-06-00Z_pre-upgrade-to-3.2.0.db.gz
+
+Your HOPS 3.1.0 is kept. To go back to it, type:
+  sudo /opt/hops/hops go-back
+
+To have HOPS put in place once more and checked, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
