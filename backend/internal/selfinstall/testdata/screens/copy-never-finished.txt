@@ -1,0 +1,5 @@
+An earlier run of this command was cut off while it was putting data in /var/lib/hops, so
+what is there now isn't whole.
+
+This first puts that right: it finishes that step, or undoes it. Then it looks again at
+what is on this computer, and says what it will do about it.

@@ -369,6 +369,24 @@ const (
 	lostFound = "lost+found"
 )
 
+// LinkOut refuses a link in a data folder that points outside it, where the new HOPS couldn't write.
+type LinkOut struct{ Link, Target, Folder string }
+
+func (l *LinkOut) Error() string {
+	return "the link " + named(l.Link) + " points to " + named(l.Target) + ", outside the data folder " + named(l.Folder)
+}
+
+func (l *LinkOut) Unwrap() error { return errors.ErrUnsupported }
+
+// NotAFile refuses a pipe, a socket or a device in a data folder: there is nothing in one to copy.
+type NotAFile struct{ Path string }
+
+func (n *NotAFile) Error() string {
+	return named(n.Path) + " isn't a file, a folder or a link, so it can't be copied"
+}
+
+func (n *NotAFile) Unwrap() error { return errors.ErrUnsupported }
+
 // ErrUnfinished: a copy into the folder was interrupted, so what it holds isn't whole.
 var ErrUnfinished = errors.New("a copy into this folder was never finished")
 
@@ -729,7 +747,7 @@ func (f *folder) scan(ctx context.Context, live bool) (*listing, error) {
 				}
 			}
 		default:
-			return &problem{named(f.path(rel)) + " isn't a file, a folder or a link, so it can't be copied", errors.ErrUnsupported}
+			return &NotAFile{f.path(rel)}
 		}
 		return nil
 	}
@@ -808,8 +826,7 @@ func (f *folder) linkText(rel string) (text string, anew bool, err error) {
 		return "", false, couldnt("follow the link", at, err)
 	}
 	if !inside(f.real, to) {
-		return "", false, &problem{"the link " + named(at) + " points to " + named(to) + ", outside the data folder " + named(f.name),
-			errors.ErrUnsupported}
+		return "", false, &LinkOut{at, to, f.name}
 	}
 	// One that names the original folder, in full or by going out of it and back in, would leave the copy using the
 	// original's files.

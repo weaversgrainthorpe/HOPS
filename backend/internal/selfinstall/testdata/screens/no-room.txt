@@ -1,9 +1,9 @@
 Found HOPS 3.1.0 in /home/sam/HOPS/backend
   It runs as the service hops, and its data is in /home/sam/HOPS/data
 
-There isn't enough room on the disk that holds /var/lib. This needs 318 MB there, for the
-new program, a copy of your data, and the safety backup that HOPS makes when it updates
-your data. Only 120 MB is free. Nothing was changed.
+There isn't enough room on the disk that holds /var/lib. This needs 318 MB there, for a
+copy of your data, the safety backup that HOPS makes when it updates your data, and some
+room to work in. Only 120 MB is free. Nothing was changed.
 
 Free at least another 198 MB, and then type:
   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

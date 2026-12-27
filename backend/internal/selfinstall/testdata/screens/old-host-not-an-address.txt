@@ -1,0 +1,14 @@
+Found HOPS 3.1.0 in /home/sam/HOPS/backend
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+That HOPS is started with --host my host, which isn't an address or a name of a computer,
+so the new one can't be started with it. Nothing was changed.
+
+To have HOPS answer on 1 address of this computer only, change <address> to it, such as
+192.168.1.20, and type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --host <address> --from /home/sam/HOPS/data
+To see the addresses of this computer, type:
+  hostname -I
+
+To have it answer on every address of this computer, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --host 0.0.0.0 --from /home/sam/HOPS/data

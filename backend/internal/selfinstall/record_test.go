@@ -106,18 +106,19 @@ func TestRecord_Damaged(t *testing.T) {
 	}
 	whole := string(b)
 	for what, text := range map[string]string{
-		"empty":            "",
-		"cut off":          whole[:len(whole)/2],
-		"not a record":     "{}",
-		"null":             "null",
-		"unknown stage":    strings.Replace(whole, `"copied"`, `"dancing"`, 1),
-		"unknown kind":     strings.Replace(whole, `"move"`, `"dance"`, 1),
-		"unknown field":    strings.Replace(whole, `"FromVersion"`, `"Wherefrom"`, 1),
-		"more after it":    whole + "{}",
-		"far too long":     whole + strings.Repeat(" ", 2<<20),
-		"no time":          strings.Replace(whole, `"2026-12-27T14:05:00Z"`, `"0001-01-01T00:00:00Z"`, 1),
-		"no data folder":   strings.Replace(whole, `"/var/lib/hops"`, `""`, 1),
-		"no version to be": strings.Replace(whole, `"ToVersion": "3.2.0"`, `"ToVersion": ""`, 1),
+		"empty":              "",
+		"cut off":            whole[:len(whole)/2],
+		"not a record":       "{}",
+		"null":               "null",
+		"unknown stage":      strings.Replace(whole, `"copied"`, `"dancing"`, 1),
+		"unknown kind":       strings.Replace(whole, `"move"`, `"dance"`, 1),
+		"unknown field":      strings.Replace(whole, `"FromVersion"`, `"Wherefrom"`, 1),
+		"more after it":      whole + "{}",
+		"far too long":       whole + strings.Repeat(" ", 2<<20),
+		"no time":            strings.Replace(whole, `"2026-12-27T14:05:00Z"`, `"0001-01-01T00:00:00Z"`, 1),
+		"no data folder":     strings.Replace(whole, `"/var/lib/hops"`, `""`, 1),
+		"no old data folder": strings.Replace(whole, `"DataDir": "/home/sam/my data"`, `"DataDir": ""`, 1),
+		"no version to be":   strings.Replace(whole, `"ToVersion": "3.2.0"`, `"ToVersion": ""`, 1),
 	} {
 		if text == whole {
 			t.Fatalf("%s: the text wasn't changed", what)
@@ -138,6 +139,34 @@ func TestRecord_Damaged(t *testing.T) {
 	}
 	if got, err := l.ReadRecord(); got != nil || err == nil {
 		t.Errorf("a folder in its place: %+v, %v; want an error", got, err)
+	}
+}
+
+// One that a newer HOPS wrote, in a way that isn't known here, says which HOPS that was. (Decide's screens go by it.)
+func TestRecord_OfANewerHOPS(t *testing.T) {
+	l := withRecord(t, aRecord())
+	b, err := os.ReadFile(l.RecordFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer := strings.NewReplacer(`"ToVersion": "3.2.0"`, `"ToVersion": "3.3.0"`, `"WasRunning"`, `"Ran"`, `"copied"`, `"packed"`).Replace(string(b))
+	if err := os.WriteFile(l.RecordFile(), []byte(newer), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = l.ReadRecord()
+	if d := (*DamagedRecord)(nil); !errors.As(err, &d) || d.ToVersion != "3.3.0" || d.File != l.RecordFile() {
+		t.Errorf("%#v", err)
+	}
+}
+
+// Without an old HOPS there is no old data folder to know.
+func TestRecord_NoOldHOPS(t *testing.T) {
+	for _, kind := range []Action{FreshInstall, UseDataInPlace} {
+		r := aRecord()
+		r.Kind, r.Old, r.FromVersion = string(kind), hopsfind.Install{}, ""
+		if got, err := withRecord(t, r).ReadRecord(); err != nil || got == nil {
+			t.Errorf("%s: %v", kind, err)
+		}
 	}
 }
 

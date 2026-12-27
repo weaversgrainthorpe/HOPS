@@ -1,12 +1,16 @@
 Found HOPS data in /srv/hops/data, the folder given with --from
   No HOPS that uses it was found here, so its version isn't known
 
-HOPS was also found in /srv/hops. It runs as the service dashboards, and its data folder
-couldn't be told, so it may be using this data. If it is, you would have 2 copies of HOPS.
-Nothing was changed.
+Another HOPS is running (process 455): /srv/hops/hops. It runs as the service dashboards.
+This command couldn't tell where that one keeps its data: part of its start command is
+only filled in when it starts (%h/data). It may be using the same data, which mustn't
+change while it is copied. Nothing was changed.
 
 These steps upgrade HOPS:
   1. Stop the HOPS in /srv/hops, and keep it from starting again:
        sudo systemctl disable --now dashboards.service
   2. Upgrade it:
        curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /srv/hops/data
+
+If that one does have its data in another folder, you can turn it on again afterwards:
+  sudo systemctl enable --now dashboards.service

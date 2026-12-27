@@ -20,8 +20,8 @@ import (
 var update = flag.Bool("update", false, "write the screens in testdata/screens as they are now, to be read")
 
 const (
-	mb   = 1 << 20
-	line = "curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash"
+	mb      = 1 << 20
+	theLine = "curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash"
 )
 
 var lastChanged = time.Date(2026, 12, 27, 14, 5, 0, 0, time.UTC)
@@ -32,7 +32,7 @@ func size(n int64) Tree {
 
 // The service files of the released HOPS versions, as "systemctl cat" shows them.
 const (
-	unitMoved = `# /etc/systemd/system/hops.service
+	unitSams = `# /etc/systemd/system/hops.service
 [Unit]
 Description=HOPS - Home Operations Portal System
 After=network.target
@@ -48,7 +48,7 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 `
-	unitInstalled = `# /etc/systemd/system/hops.service
+	unitOurs = `# /etc/systemd/system/hops.service
 # Written by HOPS install.sh (unit template 2).
 [Unit]
 Description=HOPS - Home Operations Portal System
@@ -117,6 +117,7 @@ func container() hopsfind.Install {
 // if it runs, and listens on 8080.
 func facts(found ...hopsfind.Install) Facts {
 	f := Facts{Found: hopsfind.Result{Installs: found}, Versions: map[string]string{}, Sizes: map[string]Tree{},
+		HasDatabase: map[string]bool{}, Real: map[string]string{},
 		Unfit: map[string]error{}, Units: map[string]string{}, Fixed: map[string]bool{}, Disks: map[string]string{},
 		Free:  map[string]int64{"/var/lib": 9000 * mb, "/var/lib/hops": 9000 * mb, "/opt/hops": 9000 * mb},
 		Ports: map[string]int{}, PortHolder: map[string]string{},
@@ -125,17 +126,18 @@ func facts(found ...hopsfind.Install) Facts {
 		if in.DataDir == "" {
 			continue
 		}
+		f.HasDatabase[in.DataDir] = true
 		f.Sizes[in.DataDir] = size(24)
 		f.Ports[in.DataDir] = 8080
 		if in.PID != 0 {
 			f.Versions[in.DataDir] = "3.1.0"
 		}
 		if in.Service == "hops.service" && in.Program == "/opt/hops/hops" {
-			f.Units[in.Service] = unitInstalled
+			f.Units[in.Service] = unitOurs
 		} else if in.Service == "hops.service" {
-			f.Units[in.Service] = unitMoved
+			f.Units[in.Service] = unitSams
 		} else if in.Service != "" {
-			f.Units[in.Service] = strings.ReplaceAll(unitMoved, "/home/sam/HOPS/backend", "/srv/hops")
+			f.Units[in.Service] = strings.NewReplacer("/home/sam/HOPS/backend", filepath.Dir(in.Program), "hops.service", in.Service).Replace(unitSams)
 		}
 	}
 	return f
@@ -152,6 +154,16 @@ func change(f Facts, changes ...func(*Facts)) Facts {
 func noTerminal(f *Facts) { f.HasTerminal = false }
 
 func version(dir, v string) func(*Facts) { return func(f *Facts) { f.Versions[dir] = v } }
+
+// empty is a data folder with nothing in it: its disk isn't connected, say.
+func empty(dir string) func(*Facts) {
+	return func(f *Facts) { f.HasDatabase[dir], f.Sizes[dir] = false, Tree{} }
+}
+
+// kept is a computer where a HOPS 3.1.0 is kept for going back.
+func kept(f *Facts) {
+	f.Kept = &Record{Kind: string(UpgradeInPlace), FromVersion: "3.1.0", ToVersion: "3.2.0", Old: installed(), Data: "/var/lib/hops", Stage: StageChecked, At: lastChanged}
+}
 
 func blocked(f *Facts) {
 	f.Found.Blocked = []string{"/srv/media/start (service media.service): cannot look inside (permission denied)"}
@@ -203,9 +215,35 @@ func decisions() []decision {
 	otherData := func(f *Facts) {
 		other := size(9)
 		other.Newest = time.Date(2026, 3, 5, 9, 30, 0, 0, time.UTC)
-		f.DataInPlace = &other
+		f.DataInPlace, f.HasDatabase["/var/lib/hops"] = &other, true
 	}
-	dataOnly := func(f *Facts) { f.DataInPlace = &Tree{Files: 40, Newest: lastChanged, Room: 24 * mb} }
+	dataOnly := func(f *Facts) {
+		f.DataInPlace, f.HasDatabase["/var/lib/hops"] = &Tree{Files: 40, Newest: lastChanged, Room: 24 * mb}, true
+	}
+	off := func(in hopsfind.Install) hopsfind.Install {
+		in.PID, in.Enabled = 0, false
+		return in
+	}
+	named := func(in hopsfind.Install, service string) hopsfind.Install {
+		in.Service = service
+		return in
+	}
+	withHost := func(in hopsfind.Install) hopsfind.Install {
+		in.Args, in.Host = append(slices.Clone(in.Args), "--host", "192.0.2.10"), "192.0.2.10"
+		return in
+	}
+	unfit := func(dir string, why error) func(*Facts) { return func(f *Facts) { f.Unfit[dir] = why } }
+	gone := func(program string) func(*Facts) {
+		return func(f *Facts) {
+			f.Found.Looked = []string{"service hops.service: its program isn't there (" + program + ")"}
+		}
+	}
+	otherService := func(on bool) func(*Facts) {
+		return func(f *Facts) { f.OtherService = &OtherService{Starts: "/home/sam/start.sh", On: on} }
+	}
+	self := func(v string) func(*Facts) { return func(f *Facts) { f.Self = v } }
+	const newerLine = "curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.3.0/install.sh | sudo bash -s -- --version 3.3.0"
+	const sams2 = theLine + " -s -- --from /home/sam/HOPS/data"
 	broken := version("/var/lib/hops", "3.2.0")
 	from := func(dir string) Options { return Options{From: dir} }
 
@@ -223,9 +261,14 @@ func decisions() []decision {
 			says: []string{"isn't answering"}},
 		{name: "repair-started-by-hand", facts: change(facts(with(installed(), func(in *hopsfind.Install) { in.Service, in.Kind, in.Enabled = "", hopsfind.ByHand, false })),
 			broken, func(f *Facts) { f.Healthy = true }), want: Repair, asks: true, says: []string{"isn't run by the service hops"}},
-		{name: "newer", facts: change(facts(installed()), version("/var/lib/hops", "3.3.0")), want: Refuse,
-			says: []string{"This computer has HOPS 3.3.0, which is newer", "Nothing was changed", "sudo /opt/hops/hops go-back"}},
-		{name: "newer-elsewhere", facts: change(facts(sams()), version("/home/sam/HOPS/data", "3.3.0")), want: Refuse,
+		{name: "newer", facts: change(facts(installed()), version("/var/lib/hops", "3.3.0"), kept), want: Refuse,
+			says: []string{"This computer has HOPS 3.3.0, which is newer", "Nothing was changed", "HOPS 3.1.0", "sudo /opt/hops/hops go-back"}},
+		{name: "newer-nothing-kept", facts: change(facts(installed()), version("/var/lib/hops", "3.3.0")), want: Refuse,
+			says: []string{"which is newer", "Nothing was changed"}, saysNo: []string{"go-back"}},
+		{name: "newer-kept-not-readable", facts: change(facts(installed()), version("/var/lib/hops", "3.3.0"), func(f *Facts) {
+			f.KeptProblem = couldnt("read", "/opt/hops/previous/record.json", errors.New("input/output error"))
+		}), want: Refuse, says: []string{"which is newer", "input/output error"}, saysNo: []string{"go-back"}},
+		{name: "newer-elsewhere", facts: change(facts(sams()), version("/home/sam/HOPS/data", "3.3.0"), kept), want: Refuse,
 			says: []string{"which is newer", "Nothing was changed"}, saysNo: []string{"go-back"}},
 		{name: "new-install", facts: facts(), want: FreshInstall, asks: true,
 			says: []string{"No HOPS was found on this computer, so this installs a new one."}},
@@ -233,24 +276,49 @@ func decisions() []decision {
 			says: []string{"1. HOPS 3.1.0 in /home/sam/HOPS/backend", "2. HOPS in /srv/hops", "last changed on 27 December 2026 at 14:05",
 				"Type its number, or q to stop."}},
 		{name: "choose-no-such-number", facts: facts(sams(), second()), o: Options{Pick: 5}, want: Choose, asks: true, says: []string{"no number 5"}},
-		{name: "choose-picked-name-taken", facts: facts(sams(), second()), o: Options{Pick: 2}, want: Refuse, says: []string{
-			"another HOPS already uses that name: HOPS 3.1.0 in /home/sam/HOPS/backend", "Nothing was changed", line + " -s -- --from /home/sam/HOPS/data",
-			"sudo mv /etc/systemd/system/hops.service /etc/systemd/system/hops-other.service", "sudo systemctl enable --now hops-other.service",
-			line + " -s -- --from /srv/hops/data"}, saysNo: []string{"hops.service.d"}},
+		{name: "in-the-way-service", facts: facts(sams(), second()), o: Options{Pick: 2}, want: Refuse, says: []string{
+			"Another HOPS is in the way: HOPS 3.1.0 in /home/sam/HOPS/backend", "the service name hops", "Nothing was changed", sams2,
+			"sudo systemctl disable --now hops.service", "sudo mv -i /etc/systemd/system/hops.service /etc/systemd/system/hops.service.old",
+			"sudo systemctl daemon-reload", theLine + " -s -- --from /srv/hops/data"}, saysNo: []string{"hops.service.d", "left alone", " rm "}},
+		{name: "in-the-way-service-off", facts: facts(off(sams()), onlyFolder("/srv/old/data")), o: from("/srv/old/data"), want: Refuse, says: []string{
+			"the service name hops", "sudo mv -i /etc/systemd/system/hops.service", theLine + " -s -- --from /srv/old/data"}, saysNo: []string{"disable --now"}},
+		{name: "in-the-way-program", facts: facts(with(second(), func(in *hopsfind.Install) { in.How = append(in.How, hopsfind.FromFolder) }), with(installed(), func(in *hopsfind.Install) {
+			in.Service, in.DataDir, in.PID = "kids.service", "/opt/hops/data", 641
+		})), o: from("/srv/hops/data"), want: Refuse, says: []string{"the program /opt/hops/hops", "sudo systemctl disable --now kids.service",
+			"sudo mv -i /etc/systemd/system/kids.service", "its program is replaced", "Nothing was changed"}, saysNo: []string{"left alone", " rm "}},
+		{name: "in-the-way-data", facts: change(facts(with(byHand(), func(in *hopsfind.Install) { in.How = append(in.How, hopsfind.FromFolder) }),
+			off(with(second(), func(in *hopsfind.Install) { in.DataDir = "/var/lib/hops" }))), dataOnly), o: from("/home/sam/hops/data"), want: Refuse,
+			says: []string{"the data folder /var/lib/hops", "sudo mv -i /etc/systemd/system/dashboards.service"}, saysNo: []string{"left alone", "disable --now"}},
+		{name: "in-the-way-script", facts: facts(with(second(), func(in *hopsfind.Install) { in.How = append(in.How, hopsfind.FromFolder) }), startedBy("hops.service", true, false)),
+			o: from("/srv/hops/data"), want: Refuse, says: []string{"the service name hops", "sudo systemctl disable --now hops.service"}, saysNo: []string{"left alone"}},
+		{name: "running-folder-unknown", facts: change(facts(with(sams(), func(in *hopsfind.Install) { in.How = append(in.How, hopsfind.FromFolder) }), unknownFolder), unknownWhy),
+			o: from("/home/sam/HOPS/data"), want: Refuse, says: []string{"/srv/hops/hops", "process 455", "only filled in when it starts (%h/data)", "may be using the same data",
+				"sudo systemctl disable --now dashboards.service", sams2, "Nothing was changed"}},
+		{name: "by-hand-and-its-service-off", facts: facts(byHand(), off(with(sams(), func(in *hopsfind.Install) { in.DataDir = "/home/sam/hops/data" }))), want: Move, asks: true,
+			says: []string{"the service hops, which is off", "kept in /opt/hops/previous"}, saysNo: []string{"left alone"}},
+		{name: "service-taken-on", facts: change(facts(), otherService(true)), want: Refuse, says: []string{"already a service called hops", "/home/sam/start.sh",
+			"sudo systemctl disable --now hops.service", "Nothing was changed"}},
+		{name: "service-taken-off", facts: change(facts(onlyFolder("/home/sam/hops/data")), otherService(false)), o: from("/home/sam/hops/data"), want: Move, asks: true,
+			says: []string{"/home/sam/start.sh", "kept in /opt/hops/previous"}},
 		{name: "choose-picked", facts: facts(with(sams(), func(in *hopsfind.Install) { in.Service = "home.service" }), second()), o: Options{Pick: 2}, want: Move, asks: true,
 			says: []string{"Found HOPS in /srv/hops", "left alone: HOPS 3.1.0 in /home/sam/HOPS/backend", "The new service is called hops"}},
 		{name: "data-without-program", facts: change(facts(), dataOnly), want: UseDataInPlace, asks: true,
 			says: []string{"Found your HOPS data in /var/lib/hops, last changed on 27 December 2026, but no HOPS program", "/var/lib/hops.previous"}},
 		{name: "move-other-data-in-place", facts: change(facts(sams()), otherData), want: Move, asks: true,
-			says: []string{"last changed on 5 March 2026 at 09:30", "hops.set-aside-", "until step 6 is done"}},
+			says: []string{"last changed on 5 March 2026 at 09:30", "It is kept, in a new folder beside it.", "until step 6 is done"}},
 		{name: "upgrade-and-another", facts: facts(installed(), with(sams(), func(in *hopsfind.Install) { in.Service = "home.service" })), want: UpgradeInPlace, asks: true,
 			says: []string{"Found HOPS 3.1.0 in /opt/hops", "left alone: HOPS 3.1.0 in /home/sam/HOPS/backend"}},
 		{name: "upgrade-one-of-2-services", facts: facts(installed(), with(installed(), func(in *hopsfind.Install) {
 			in.Service, in.DataDir, in.PID = "kids.service", "/srv/kids", 641
 		})), want: UpgradeInPlace, asks: true, says: []string{"another HOPS that uses the same program, with its data in /srv/kids. It runs as the service kids. It is upgraded too"}},
 		{name: "container", facts: facts(container()), want: Refuse,
-			says: []string{"HOPS runs in a container on this computer.", "docker compose pull", "pct enter <container ID>", "Change <container ID>", "| bash"}},
+			says: []string{"HOPS runs in a container on this computer.", "docker compose ls -a 2. Change <folder>", "docker compose pull", "pct enter <container ID>", "Change <container ID>", "| bash"}},
 		{name: "container-with-its-data-in-place", facts: change(facts(container()), dataOnly), want: Refuse},
+		{name: "container-couldnt-look", facts: change(facts(container()), blocked), want: Refuse, says: []string{"/srv/media/start (service media.service)", "docker compose pull"}, saysNo: []string{"answer n"}},
+		{name: "choose-couldnt-look", facts: change(facts(sams(), second()), blocked), want: Choose, asks: true, says: []string{"/srv/media/start", "type q, start it"}, saysNo: []string{"answer n"}},
+		{name: "container-maybe", facts: change(facts(container()), func(f *Facts) {
+			f.Found.Blocked = []string{"running HOPS, process 77: couldn't tell whether it runs in a container (permission denied)"}
+		}), want: Refuse, says: []string{"may run in a container", "process 77", "docker compose pull", "isn't in a container"}},
 
 		// Part 4, the lines where nothing has been changed yet.
 		{name: "no-room", facts: change(facts(sams()), func(f *Facts) { f.Free["/var/lib"], f.Disks["/var/lib"] = 120*mb, "/" }), want: Refuse,
@@ -268,10 +336,14 @@ func decisions() []decision {
 		}), want: Refuse, says: []string{"Nothing was changed"}, saysNo: []string{"No HOPS was found"}},
 		{name: "program-not-there", facts: change(facts(), func(f *Facts) {
 			f.Found.Looked = []string{"service hops.service: its program isn't there (/mnt/disk/hops/hops)"}
-		}), want: FreshInstall, asks: true, says: []string{"/mnt/disk/hops/hops", "connect the disk", "is replaced", "Go ahead anyway?"}},
+		}), want: FreshInstall, asks: true, says: []string{"/mnt/disk/hops/hops", "connect the disk", "takes the place of the service hops", "Go ahead anyway?"}},
 		{name: "program-not-there-no-terminal", facts: change(facts(), noTerminal, func(f *Facts) {
 			f.Found.Looked = []string{"service hops.service: its program isn't there (/mnt/disk/hops/hops)"}
 		}), o: Options{Yes: true}, want: Refuse, says: []string{"/mnt/disk/hops/hops"}, saysNo: []string{"answer n"}},
+		{name: "program-not-there-data-in-place", facts: change(facts(), dataOnly, gone("/mnt/disk/hops/hops")), o: Options{Yes: true}, want: UseDataInPlace, asks: true,
+			says: []string{"/mnt/disk/hops/hops", "Go ahead anyway?"}},
+		{name: "program-not-there-move", facts: change(facts(second()), gone("/mnt/disk/hops/hops")), want: Move, asks: true,
+			says: []string{"/mnt/disk/hops/hops", "kept in /opt/hops/previous", "Go ahead anyway?"}},
 		{name: "port-taken", facts: change(facts(), func(f *Facts) { f.PortHolder[""] = "nginx (process 700)" }), want: Refuse,
 			says: []string{"nginx (process 700)", "8080", "Nothing was changed"}},
 		{name: "port-taken-upgrade", facts: change(facts(stopped(sams())), func(f *Facts) {
@@ -279,60 +351,94 @@ func decisions() []decision {
 		}), want: Refuse, says: []string{"nginx (process 700)", "9000", "Nothing was changed"}},
 
 		// Nobody at the keyboard.
-		{name: "move-no-terminal", facts: change(facts(sams()), noTerminal), want: Refuse, says: []string{"Nothing was changed", line + " -s -- --yes"}},
+		{name: "move-no-terminal", facts: change(facts(sams()), noTerminal), want: Refuse, says: []string{"Nothing was changed", theLine + " -s -- --yes"}},
 		{name: "move-no-terminal-yes", facts: change(facts(sams()), noTerminal), o: Options{Yes: true}, want: Move},
 		{name: "choose-no-terminal", facts: change(facts(sams(), second()), noTerminal), o: Options{Yes: true}, want: Refuse,
-			says: []string{line + " -s -- --from /home/sam/HOPS/data --yes", line + " -s -- --from /srv/hops/data --yes"}},
+			says: []string{theLine + " -s -- --from /home/sam/HOPS/data --yes", theLine + " -s -- --from /srv/hops/data --yes"}},
 		{name: "choose-no-terminal-folder-unknown", facts: change(facts(sams(), unknownFolder), unknownWhy, noTerminal), want: Refuse,
-			says: []string{line + " -s -- --from /home/sam/HOPS/data --yes", "data folder has to be found first"}},
+			says: []string{theLine + " -s -- --from /home/sam/HOPS/data --yes", "data folder has to be found first"}},
+		{name: "choose-no-terminal-couldnt-look", facts: change(facts(sams(), second()), blocked, noTerminal), o: Options{Yes: true}, want: Refuse,
+			says: []string{"/srv/media/start (service media.service)", "Open a terminal"}, saysNo: []string{"--from"}},
+		{name: "lines-with-url", facts: change(facts(sams()), noTerminal), o: Options{URL: "http://192.168.1.5:8000/hops/"}, want: Refuse, says: []string{
+			"curl -fsSL http://192.168.1.5:8000/hops/install.sh | sudo bash -s -- --url http://192.168.1.5:8000/hops/ --yes"}, saysNo: []string{"github.com"}},
+		{name: "lines-with-version", facts: change(facts(startedBy("start.service", true, false)), self("3.2.0-rc2")), o: Options{Version: "v3.2.0-rc2", Yes: true}, want: Refuse, says: []string{
+			"curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.2.0-rc2/install.sh | sudo bash -s -- --version v3.2.0-rc2 --from /home/sam/hops/data --yes"},
+			saysNo: []string{"latest"}},
 		{name: "new-install-no-terminal", facts: change(facts(), noTerminal), want: FreshInstall, saysNo: []string{"answer n"}},
 		{name: "upgrade-no-terminal", facts: change(facts(installed()), noTerminal), want: UpgradeInPlace},
 
 		// A HOPS that this command can't stop, or whose data it can't know or copy.
 		{name: "account-service", facts: facts(userService), want: Refuse, says: []string{"signed in as the account sam and without sudo",
-			"systemctl --user disable --now hops.service", line + " -s -- --from /home/sam/hops/data", "Nothing was changed"}},
+			"systemctl --user disable --now hops.service", theLine + " -s -- --from /home/sam/hops/data", "Nothing was changed"}},
 		{name: "started-by-a-service", facts: facts(startedBy("start.service", true, false)), want: Refuse, says: []string{
-			"sudo systemctl disable --now start.service", "sudo kill 903", line + " -s -- --from /home/sam/hops/data", "Nothing was changed"}},
+			"sudo systemctl disable --now start.service", "sudo kill 903", theLine + " -s -- --from /home/sam/hops/data", "Nothing was changed"}},
 		{name: "started-by-an-account-service", facts: facts(startedBy("terminal.service", false, true)), want: Refuse, says: []string{
-			"signed in as the account sam", "systemctl --user disable --now terminal.service", "Ctrl+C", line + " -s -- --from /home/sam/hops/data"}},
+			"signed in as the account sam", "systemctl --user disable --now terminal.service", "Ctrl+C", theLine + " -s -- --from /home/sam/hops/data"}},
 		{name: "started-by-cron", facts: facts(startedBy("cron.service", true, false)), want: Refuse, says: []string{
-			"sudo crontab -u sam -e", "sudo kill 903", line + " -s -- --from /home/sam/hops/data"}, saysNo: []string{"systemctl disable"}},
-		{name: "started-from-ssh", facts: facts(startedBy("ssh.service", true, false)), want: Refuse, says: []string{
-			"sudo kill 903", line + " -s -- --from /home/sam/hops/data"}, saysNo: []string{"systemctl disable"}},
+			"sudo crontab -u sam -e", "sudo kill 903", theLine + " -s -- --from /home/sam/hops/data"}, saysNo: []string{"systemctl disable"}},
 		{name: "data-folder-unknown", facts: change(facts(unknownFolder), unknownWhy), want: Refuse, says: []string{
-			"only filled in when it starts (%h/data)", "Change <data_folder>", "--from <data_folder>", "sudo find /", "sudo systemctl disable --now dashboards.service"}},
-		{name: "link-out", facts: change(facts(sams()), func(f *Facts) {
-			f.Unfit["/home/sam/HOPS/data"] = &problem{`the link "/home/sam/HOPS/data/icons" points to "/mnt/pictures", outside the data folder "/home/sam/HOPS/data"`, errors.ErrUnsupported}
-		}), want: Refuse, says: []string{`"/home/sam/HOPS/data/icons"`, "/mnt/pictures", "Nothing was changed"}},
+			"only filled in when it starts (%h/data)", "Change <data_folder>", `--from "<data_folder>"`, "Keep the quotes", "sudo find /", `-not -path "/var/lib/hops.previous/*"`,
+			"If it lists nothing", "more than 1", "sudo systemctl disable --now dashboards.service"}},
+		{name: "link-out", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", &LinkOut{"/home/sam/HOPS/data/my icons", "/mnt/pictures", "/home/sam/HOPS/data"})), want: Refuse,
+			says: []string{`"/home/sam/HOPS/data/my icons"`, "'/home/sam/HOPS/data/my icons'", "sudo cp -a /mnt/pictures ", "Nothing was changed"}, saysNo: []string{"<", "dmesg"}},
+		{name: "data-with-a-pipe", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", &NotAFile{"/home/sam/HOPS/data/feed"})), want: Refuse,
+			says: []string{"sudo rm /home/sam/HOPS/data/feed", "Nothing was changed"}, saysNo: []string{"disk", "dmesg"}},
+		{name: "data-changing", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", changed("/home/sam/HOPS/data/uploads", true))), want: Refuse,
+			says: []string{"so something is still using this folder", "Nothing was changed"}, saysNo: []string{"dmesg"}},
+		{name: "copy-never-finished", facts: change(facts(sams()), unfit("/var/lib/hops", neverFinished("/var/lib/hops"))), want: ContinueUnfinished,
+			says: []string{"/var/lib/hops", "cut off"}, saysNo: []string{"dmesg"}},
+		{name: "data-folder-empty", facts: change(facts(stopped(sams())), empty("/home/sam/HOPS/data"), noTerminal), o: Options{Yes: true}, want: Refuse, says: []string{
+			"HOPS is set to keep its data in /home/sam/HOPS/data", "hops.db isn't", "sudo systemctl restart hops.service", "Nothing was changed"}},
+		{name: "data-folder-empty-in-place", facts: change(facts(installed()), empty("/var/lib/hops"), noTerminal), want: Refuse, says: []string{"HOPS is set to keep its data in /var/lib/hops"}},
+		{name: "data-folder-empty-by-hand", facts: change(facts(byHand()), empty("/home/sam/hops/data")), want: Refuse, says: []string{"Start HOPS again"}, saysNo: []string{"systemctl"}},
+		{name: "data-not-told", facts: change(facts(sams()), func(f *Facts) { delete(f.HasDatabase, "/home/sam/HOPS/data") }), want: Refuse, says: []string{"couldn't look in /home/sam/HOPS/data", "Nothing was changed"}},
+		{name: "files-but-no-data-in-place", facts: change(facts(), dataOnly, func(f *Facts) { f.HasDatabase["/var/lib/hops"] = false }), want: Refuse,
+			says: []string{"/var/lib/hops", "hops.db", "sudo mv -T /var/lib/hops /var/lib/hops-old-data", "Nothing was changed"}, saysNo: []string{"Found your HOPS data"}},
 		{name: "data-not-readable", facts: change(facts(sams()), func(f *Facts) {
 			f.Unfit["/home/sam/HOPS/data"] = couldnt("read", "/home/sam/HOPS/data/hops.db", errors.New("input/output error"))
 		}), want: Refuse, says: []string{"input/output error", "Nothing was changed"}},
 		{name: "data-inside-the-standard-folder", facts: facts(with(sams(), func(in *hopsfind.Install) { in.DataDir = "/var/lib/hops/data" })), want: Refuse,
-			says: []string{"sudo systemctl disable --now hops.service", "sudo mv -T /var/lib/hops/data /var/lib/hops-old-data", line + " -s -- --from /var/lib/hops-old-data"}},
+			says: []string{"sudo systemctl disable --now hops.service", "sudo mv -T /var/lib/hops/data /var/lib/hops-old-data", theLine + " -s -- --from /var/lib/hops-old-data"}},
 
 		// --from and --port.
 		{name: "from-a-folder", facts: facts(onlyFolder("/srv/old/data")), o: from("/srv/old/data"), want: Move, asks: true,
 			says: []string{"/srv/old/data", "its version isn't known"}, saysNo: []string{"Stop HOPS"}},
 		{name: "from-no-data-there", facts: change(facts(sams()), func(f *Facts) {
 			f.Found.Looked = []string{"/srv/old (" + hopsfind.FromFolder + "): no hops.db"}
-		}), o: from("/srv/old"), want: Refuse, says: []string{"There is no HOPS data in /srv/old", "Nothing was changed"}},
+		}), o: from("/srv/old"), want: Refuse, says: []string{"There is no HOPS data in /srv/old", "Nothing was changed", sams2}},
 		{name: "from-couldnt-look", facts: change(facts(), func(f *Facts) {
 			f.Found.Blocked = []string{"/srv/old (" + hopsfind.FromFolder + "): cannot look inside (permission denied)"}
-		}), o: from("/srv/old"), want: Refuse, says: []string{"cannot look inside (permission denied)", "Nothing was changed"}, saysNo: []string{"There is no HOPS data"}},
+		}), o: from("/srv/old"), want: Refuse, says: []string{"cannot look inside (permission denied)", "another computer", "Nothing was changed"}, saysNo: []string{"There is no HOPS data", "dmesg"}},
 		{name: "from-used-by-another", facts: change(facts(unknownFolder, onlyFolder("/srv/hops/data")), unknownWhy), o: from("/srv/hops/data"), want: Refuse,
-			says: []string{"sudo systemctl disable --now dashboards.service", line + " -s -- --from /srv/hops/data", "Nothing was changed"}},
+			says: []string{"sudo systemctl disable --now dashboards.service", theLine + " -s -- --from /srv/hops/data", "Nothing was changed"}},
+		{name: "from-its-old-service-off", facts: change(facts(off(named(unknownFolder, "hops.service")), onlyFolder("/srv/hops/data")), unknownWhy), o: from("/srv/hops/data"),
+			want: Move, asks: true, says: []string{"the service hops, which is off", "kept in /opt/hops/previous"}, saysNo: []string{"left alone"}},
+		{name: "from-the-standard-folder", facts: change(facts(onlyFolder("/var/lib/hops")), dataOnly), o: from("/var/lib/hops"), want: UseDataInPlace, asks: true,
+			says: []string{"but no HOPS program"}, saysNo: []string{"go back"}},
+		{name: "from-the-kept-copy", facts: change(facts(onlyFolder("/var/lib/hops.previous")), kept), o: from("/var/lib/hops.previous"), want: Refuse,
+			says: []string{"sudo /opt/hops/hops go-back", "Nothing was changed"}},
+		{name: "from-the-kept-copy-no-program-kept", facts: facts(onlyFolder("/var/lib/hops.previous")), o: from("/var/lib/hops.previous"), want: Refuse,
+			says: []string{"sudo cp -a /var/lib/hops.previous /var/lib/hops-old-data", theLine + " -s -- --from /var/lib/hops-old-data"}, saysNo: []string{"go-back"}},
 		{name: "from-and-another-turned-off", facts: facts(with(unknownFolder, func(in *hopsfind.Install) { in.PID, in.Enabled = 0, false }), onlyFolder("/srv/hops/data")),
 			o: from("/srv/hops/data"), want: Move, asks: true, says: []string{"left alone: HOPS in /srv/hops"}},
 		{name: "from-and-a-container", facts: facts(onlyFolder("/srv/old/data"), container()), o: from("/srv/old/data"), want: Move, asks: true,
 			says: []string{"If that one uses /srv/old/data, stop it before you go ahead"}},
-		{name: "from-with-one-in-place", facts: facts(installed(), with(byHand(), func(in *hopsfind.Install) { in.How = append(in.How, hopsfind.FromFolder) })),
-			o: from("/home/sam/hops/data"), want: Refuse, says: []string{"Nothing was changed", "sudo systemctl disable --now hops.service"}},
+		{name: "from-with-one-in-place", facts: change(facts(installed(), with(byHand(), func(in *hopsfind.Install) { in.How = append(in.How, hopsfind.FromFolder) })),
+			dataOnly), o: from("/home/sam/hops/data"), want: Refuse, says: []string{"Nothing was changed", "sudo systemctl disable --now hops.service"}, saysNo: []string{" rm "}},
 		{name: "port-not-its-own", facts: facts(sams()), o: Options{Port: 9000}, want: Refuse,
-			says: []string{"--port 9000, but HOPS is configured to listen on 8080", "Nothing was changed"}},
+			says: []string{"You asked for port 9000, but HOPS is set to 8080", "Nothing was changed"}, saysNo: []string{"--port", "configured"}},
 		{name: "port-new-install", facts: facts(), o: Options{Port: 9000}, want: Refuse,
-			says: []string{"--port 9000: a new HOPS install always starts on 8080. Install without --port", "Nothing was changed"}},
+			says: []string{"You asked for port 9000, but a new HOPS always starts on 8080", "Nothing was changed"}, saysNo: []string{"--port"}},
 		{name: "port-not-known", facts: change(facts(sams()), func(f *Facts) { delete(f.Ports, "/home/sam/HOPS/data") }), o: Options{Port: 9000}, want: Refuse,
-			says: []string{"--port 9000"}},
+			says: []string{"You asked for port 9000", "couldn't find out"}, saysNo: []string{"--port", "8080", " 0"}},
+		{name: "host-given", facts: facts(withHost(sams())), o: Options{Host: "192.0.2.20"}, want: Move, asks: true,
+			says: []string{"--host 192.0.2.20", "as you asked", "192.0.2.10"}},
+		{name: "host-not-an-address", facts: facts(sams()), o: Options{Host: "192.0.2.300"}, want: Refuse,
+			says: []string{"192.0.2.300", "change <address>", "--host <address>", "hostname -I", "Nothing was changed"}},
+		{name: "old-host-not-an-address", facts: facts(with(sams(), func(in *hopsfind.Install) { in.Host = "my host" })), want: Refuse,
+			says: []string{"my host", "change <address>", "Nothing was changed"}},
+		{name: "host-in-the-line", facts: facts(withHost(startedBy("start.service", true, false))), want: Refuse,
+			says: []string{theLine + " -s -- --host 192.0.2.10 --from /home/sam/hops/data", "keeps answering only on"}},
 
 		// Other shapes of a move and an upgrade.
 		{name: "move-by-hand", facts: facts(byHand()), want: Move, asks: true, says: []string{"It was started by hand", "as a service", "cron"}},
@@ -342,16 +448,16 @@ func decisions() []decision {
 		{name: "move-with-host-and-extra-lines", facts: change(facts(with(sams(), func(in *hopsfind.Install) {
 			in.Args, in.Host = append(in.Args, "--host", "192.0.2.10", "--frontend", "/home/sam/HOPS/frontend/build", "--verbose"), "192.0.2.10"
 		})), func(f *Facts) {
-			f.Units["hops.service"] = strings.Replace(unitMoved, "RestartSec=5\n", "RestartSec=5\nEnvironment=TZ=Europe/London\nEnvironment=API_KEY=abc123\nMemoryMax=300M\n", 1)
+			f.Units["hops.service"] = strings.Replace(unitSams, "RestartSec=5\n", "RestartSec=5\nEnvironment=TZ=Europe/London\nEnvironment=API_KEY=abc123\nMemoryMax=300M\n", 1)
 			tree := f.Sizes["/home/sam/HOPS/data"]
 			tree.LeftOut = []string{"/home/sam/HOPS/data/lost+found"}
 			f.Sizes["/home/sam/HOPS/data"] = tree
-		}), want: Move, asks: true, says: []string{"192.0.2.10", "Environment=TZ=Europe/London", "MemoryMax=300M", "--verbose", "/home/sam/HOPS/data/lost+found"},
-			saysNo: []string{"--frontend", "abc123", "RestartSec"}},
+		}), want: Move, asks: true, says: []string{"192.0.2.10", "Environment=TZ=(not shown here)", "MemoryMax=300M", "--verbose", "/home/sam/HOPS/data/lost+found"},
+			saysNo: []string{"--frontend", "abc123", "Europe/London", "RestartSec"}},
 		{name: "move-service-not-readable", facts: change(facts(sams()), func(f *Facts) { f.Units = nil }), want: Move, asks: true, says: []string{"systemctl cat hops.service"}},
 		{name: "move-and-a-container", facts: facts(sams(), container()), want: Move, asks: true, says: []string{"container"}},
-		{name: "same-data-twice", facts: facts(with(byHand(), func(in *hopsfind.Install) { in.DataDir = "/srv/hops/data" }), second()), want: Refuse,
-			says: []string{"sudo systemctl disable --now dashboards.service", "Nothing was changed"}},
+		{name: "in-the-way-same-data", facts: facts(with(byHand(), func(in *hopsfind.Install) { in.DataDir = "/srv/hops/data" }), second()), want: Refuse,
+			says: []string{"the same data", "sudo systemctl disable --now dashboards.service", "Nothing was changed"}, saysNo: []string{"mv -i"}},
 
 		// An install that wasn't finished.
 		{name: "unfinished-before-start", facts: change(facts(sams()), unfinishedAt(Move, StageCopied)), want: ContinueUnfinished,
@@ -362,8 +468,16 @@ func decisions() []decision {
 		{name: "unfinished-started", facts: change(facts(sams()), unfinishedAt(Move, StageStarted)), want: ContinueUnfinished, says: []string{"without asking you"}},
 		{name: "unfinished-checked", facts: change(facts(sams()), unfinishedAt(UpgradeInPlace, StageChecked)), want: ContinueUnfinished},
 		{name: "unfinished-record-damaged", facts: change(facts(sams()), func(f *Facts) {
-			f.RecordProblem = &problem{`"/opt/hops/install-record.json" is damaged, so it can't be read`, nil}
+			f.RecordProblem = &DamagedRecord{File: "/opt/hops/install-record.json"}
 		}), want: Refuse, says: []string{"sudo mv /opt/hops/install-record.json /opt/hops/install-record.damaged", "Nothing was changed"}},
+		{name: "unfinished-record-newer", facts: change(facts(sams()), func(f *Facts) {
+			f.RecordProblem = &DamagedRecord{File: "/opt/hops/install-record.json", ToVersion: "3.3.0"}
+		}), want: Refuse, says: []string{"HOPS 3.3.0", newerLine, "Nothing was changed"}, saysNo: []string{"damaged"}},
+		{name: "unfinished-older-program", facts: change(facts(sams()), unfinishedAt(Move, StageCopied), self("3.1.9")), want: Refuse,
+			says: []string{"HOPS 3.2.0", "releases/download/v3.2.0/install.sh | sudo bash -s -- --version 3.2.0", "Nothing was changed"}},
+		{name: "unfinished-newer-program", facts: change(facts(sams()), unfinishedAt(Move, StageCopied), self("3.3.0")), want: ContinueUnfinished, says: []string{"installs HOPS 3.3.0"}},
+		{name: "unfinished-started-newer-program", facts: change(facts(sams()), unfinishedAt(Move, StageStarted), self("3.3.0")), want: ContinueUnfinished, says: []string{"HOPS 3.3.0", "without asking you"}},
+		{name: "unfinished-checked-newer-program", facts: change(facts(sams()), unfinishedAt(Move, StageChecked), self("3.3.0")), want: ContinueUnfinished, says: []string{"HOPS 3.3.0"}},
 	}
 }
 
@@ -510,7 +624,7 @@ func TestDecide_RealLinkOut(t *testing.T) {
 		t.Fatal("not refused")
 	}
 	p := Decide(change(facts(sams()), func(f *Facts) { f.Unfit["/home/sam/HOPS/data"] = err }), Options{})
-	if p.Action != Refuse || !strings.Contains(p.Refusal, "Change <link>") || !strings.Contains(p.Refusal, filepath.Join(data, "icons")) {
+	if p.Action != Refuse || !strings.Contains(p.Refusal, "sudo rm "+filepath.Join(data, "icons")) {
 		t.Errorf("%s\n%s", p.Action, p.Refusal)
 	}
 }
@@ -556,30 +670,205 @@ func TestDecide_StandardPlace(t *testing.T) {
 	}
 }
 
-// The service of a HOPS that is left alone is never written over: the new one is called hops.
-func TestDecide_ServiceNameTaken(t *testing.T) {
+// Whatever another HOPS uses of what this install writes over, it is never called left alone.
+func TestDecide_InTheWay(t *testing.T) {
 	inLondon(t)
-	off := with(stopped(sams()), func(in *hopsfind.Install) { in.Enabled = false })
-	inOpt := with(installed(), func(in *hopsfind.Install) { in.Service = "home.service" })
-	dropIn := func(f *Facts) {
-		f.Units["hops.service"] = strings.Replace(unitMoved, "/etc/", "/usr/lib/", 1) + "\n# /etc/systemd/system/hops.service.d/a.conf\n[Service]\nNice=5\n"
+	from := func(in hopsfind.Install) hopsfind.Install {
+		in.How = append(slices.Clone(in.How), hopsfind.FromFolder)
+		return in
 	}
+	dropIn := func(f *Facts) {
+		f.Units["hops.service"] = strings.Replace(unitSams, "/etc/", "/usr/lib/", 1) + "\n# /etc/systemd/system/hops.service.d/a.conf\n[Service]\nNice=5\n"
+	}
+	sameData := with(second(), func(in *hopsfind.Install) { in.DataDir, in.Enabled = "/home/sam/hops/data", false })
 	for _, c := range []struct {
-		what         string
-		f            Facts
-		o            Options
-		says, saysNo string
+		what string
+		f    Facts
+		o    Options
+		want Action
+		says string
 	}{
-		{"off", facts(off, second()), Options{Pick: 2}, "sudo systemctl daemon-reload", "enable --now"},
-		{"the one to upgrade is in the standard place", facts(sams(), inOpt), Options{}, "hops-other.service", ""},
-		{"changed with systemctl edit", change(facts(sams(), second()), dropIn), Options{Pick: 2},
-			"sudo mv /usr/lib/systemd/system/hops.service /etc/systemd/system/hops-other.service", ""},
-		{"the changes too", change(facts(sams(), second()), dropIn), Options{Pick: 2},
-			"sudo mv /etc/systemd/system/hops.service.d /etc/systemd/system/hops-other.service.d", ""},
+		{"the one to upgrade is in the standard place", facts(sams(), with(installed(), func(in *hopsfind.Install) { in.Service = "home.service" })), Options{}, Refuse, "the service name hops"},
+		{"its file is elsewhere", change(facts(sams(), second()), dropIn), Options{Pick: 2}, Refuse, "sudo mv -i /usr/lib/systemd/system/hops.service /usr/lib/systemd/system/hops.service.old"},
+		{"the changes too", change(facts(sams(), second()), dropIn), Options{Pick: 2}, Refuse, "sudo mv -i /etc/systemd/system/hops.service.d /etc/systemd/system/hops.service.d.old"},
+		{"an account's own service of that name", facts(from(second()), with(byHand(), func(in *hopsfind.Install) { in.Kind, in.Service = hopsfind.UserService, "hops.service" })),
+			Options{From: "/srv/hops/data"}, Move, "left alone"},
+		{"the same data, off, by another service", facts(byHand(), sameData), Options{}, Move, "Leave it off"},
+		{"the same data, off, with the program that is replaced", facts(byHand(), with(sameData, func(in *hopsfind.Install) { in.Program = "/opt/hops/hops" })), Options{}, Refuse, "the program /opt/hops/hops"},
+		{"its own service, off, at the end of a link", change(facts(byHand(), with(stopped(sams()), func(in *hopsfind.Install) { in.DataDir, in.Enabled = "/data", false })),
+			func(f *Facts) { f.Real["/data"], f.Real["/home/sam/hops/data"] = "/mnt/ssd", "/mnt/ssd" }), Options{}, Move, "kept in /opt/hops/previous"},
 	} {
 		p := Decide(c.f, c.o)
-		if p.Action != Refuse || !strings.Contains(p.Refusal, c.says) || c.saysNo != "" && strings.Contains(p.Refusal, c.saysNo) {
+		if text := strings.Join(strings.Fields(shown(p)), " "); p.Action != c.want || !strings.Contains(text, c.says) {
 			t.Errorf("%s: %q\n%s", c.what, p.Action, shown(p))
+		}
+	}
+	// What is kept is said to whoever does it, too.
+	if p := Decide(facts(byHand(), with(stopped(sams()), func(in *hopsfind.Install) { in.DataDir, in.Enabled = "/home/sam/hops/data", false })), Options{}); !p.KeepUnit {
+		t.Error("the old service's file isn't kept")
+	}
+	if p := Decide(facts(sams()), Options{}); p.KeepUnit {
+		t.Error("the file of the HOPS that is moved is its own, not another's")
+	}
+	// The installed HOPS's own service, while its program runs by hand, is nothing to speak of.
+	own := with(installed(), func(in *hopsfind.Install) { in.PID, in.Enabled = 0, false })
+	hand := with(installed(), func(in *hopsfind.Install) { in.Service, in.Kind, in.Enabled = "", hopsfind.ByHand, false })
+	if p := Decide(facts(hand, own), Options{}); p.Action != UpgradeInPlace || p.KeepUnit || strings.Contains(p.Screen, "previous, so") {
+		t.Errorf("%s", shown(p))
+	}
+}
+
+// 2 names of 1 folder are 1 folder.
+func TestDecide_RealFolders(t *testing.T) {
+	inLondon(t)
+	inPlace := func(f *Facts) {
+		d := size(24)
+		f.DataInPlace, f.HasDatabase["/var/lib/hops"] = &d, true
+		f.Real["/var/lib/hops"], f.Real["/mnt/ssd/hops"] = "/mnt/ssd/hops", "/mnt/ssd/hops"
+		f.Fixed["/var/lib/hops"] = true
+	}
+	ssd := with(sams(), func(in *hopsfind.Install) { in.DataDir = "/mnt/ssd/hops" })
+	for _, c := range []struct {
+		what string
+		f    Facts
+		o    Options
+		want Action
+	}{
+		{"--from the folder a link leads to", change(facts(onlyFolder("/mnt/ssd/hops")), inPlace), Options{From: "/mnt/ssd/hops"}, UseDataInPlace},
+		{"a HOPS that uses it by its own name", change(facts(ssd), inPlace), Options{}, UpgradeInPlace},
+		{"2 on 1 folder, both on", change(facts(ssd, with(second(), func(in *hopsfind.Install) { in.DataDir = "/var/lib/hops" })), inPlace), Options{}, Refuse},
+		{"the kept copy by another name", change(facts(onlyFolder("/mnt/old")), func(f *Facts) { f.Real["/mnt/old"] = "/var/lib/hops.previous" }), Options{From: "/mnt/old"}, Refuse},
+		{"a set-aside copy", facts(onlyFolder("/var/lib/hops.set-aside-20261227")), Options{From: "/var/lib/hops.set-aside-20261227"}, Move},
+		{"inside the folder a link leads to", change(facts(with(sams(), func(in *hopsfind.Install) { in.DataDir = "/mnt/ssd/hops/data" })), inPlace), Options{}, Refuse},
+	} {
+		p := Decide(c.f, c.o)
+		if p.Action != c.want {
+			t.Errorf("%s: %q, want %q\n%s", c.what, p.Action, c.want, shown(p))
+		}
+		if c.want == UpgradeInPlace && !strings.Contains(p.Screen, "/var/lib/hops.previous") {
+			t.Errorf("%s: the copy isn't beside the standard folder\n%s", c.what, p.Screen)
+		}
+	}
+}
+
+// No HOPS is upgraded unless its data is known to be there.
+func TestDecide_NoDatabase(t *testing.T) {
+	inLondon(t)
+	dir := "/var/lib/hops"
+	inPlace := func(f *Facts) { d := size(24); f.DataInPlace = &d }
+	for what, f := range map[string]Facts{
+		"move":     change(facts(sams()), empty("/home/sam/HOPS/data")),
+		"upgrade":  change(facts(installed()), empty(dir)),
+		"repair":   change(facts(stopped(installed())), version(dir, "3.2.0"), empty(dir)),
+		"in place": change(facts(), inPlace, empty(dir)),
+	} {
+		for told := range 2 {
+			if told == 1 {
+				f = change(f, func(f *Facts) { clear(f.HasDatabase) })
+			}
+			for _, o := range []Options{{}, {Yes: true}} {
+				if p := Decide(f, o); p.Action != Refuse || !strings.Contains(strings.Join(strings.Fields(p.Refusal), " "), "Nothing was changed") {
+					t.Errorf("%s, told %d, %+v: %q\n%s", what, 1-told, o, p.Action, shown(p))
+				}
+			}
+		}
+	}
+}
+
+// One that somebody who had signed in started by hand is like any other started by hand.
+func TestDecide_SignedIn(t *testing.T) {
+	inLondon(t)
+	for _, service := range []string{"ssh.service", "sshd.service", "sshd@3-192.0.2.1:22-192.0.2.9:5000.service", "getty@tty1.service"} {
+		in := with(byHand(), func(in *hopsfind.Install) { in.StartedBy, in.StartedByEnabled = service, true })
+		p := Decide(facts(in), Options{})
+		if p.Action != Move || p.Old == nil || p.Old.StartedBy != "" || !strings.Contains(p.Screen, "It was started by hand") {
+			t.Errorf("%s: %q, %+v\n%s", service, p.Action, p.Old, shown(p))
+		}
+	}
+}
+
+// A copy that was never finished is made whole first, by the same command.
+func TestDecide_NeverFinished(t *testing.T) {
+	inLondon(t)
+	dir := "/var/lib/hops"
+	never := func(f *Facts) { f.Unfit[dir] = neverFinished(dir) }
+	for what, f := range map[string]Facts{
+		"move":       change(facts(sams()), never),
+		"in place":   change(facts(installed()), never, empty(dir)),
+		"no program": change(facts(), never),
+		"repair":     change(facts(stopped(installed())), version(dir, "3.2.0"), never),
+	} {
+		if p := Decide(f, Options{}); p.Action != ContinueUnfinished || p.Settle != dir || p.Screen == "" {
+			t.Errorf("%s: %q, %q\n%s", what, p.Action, p.Settle, shown(p))
+		}
+	}
+}
+
+// A % in a name is a % on the screen.
+func TestDecide_Percent(t *testing.T) {
+	inLondon(t)
+	in := with(byHand(), func(in *hopsfind.Install) {
+		in.Program, in.User, in.StartedBy = "/srv/100%s/hops", "sam%d", "a%s.service"
+	})
+	other := func(change func(*hopsfind.Install)) Facts {
+		x := with(in, change)
+		x.DataDir = "/var/lib/hops"
+		return facts(with(second(), func(in *hopsfind.Install) { in.How = []string{hopsfind.FromFolder} }), x)
+	}
+	for _, f := range []Facts{
+		facts(in),
+		facts(with(in, func(in *hopsfind.Install) { in.StartedByUserService = true })),
+		facts(with(in, func(in *hopsfind.Install) { in.Kind, in.Service = hopsfind.UserService, "a%s.service" })),
+		other(func(*hopsfind.Install) {}),
+		other(func(in *hopsfind.Install) { in.StartedByUserService = true }),
+		other(func(in *hopsfind.Install) { in.Kind, in.Service = hopsfind.UserService, "a%s.service" }),
+	} {
+		o := Options{}
+		if len(f.Found.Installs) > 1 {
+			o.From = "/srv/hops/data"
+		}
+		if p := Decide(f, o); p.Action != Refuse || strings.Contains(shown(p), "%!") || !strings.Contains(shown(p), "100%s") {
+			t.Errorf("%q\n%s", p.Action, shown(p))
+		}
+	}
+}
+
+// Every line that repeats this command has --yes when that was typed.
+func TestDecide_YesIsRepeated(t *testing.T) {
+	inLondon(t)
+	full := func(f *Facts) { f.Free["/var/lib"] = 0 }
+	for _, f := range []Facts{change(facts(sams()), full), change(facts(), full), change(facts(), func(f *Facts) { f.PortHolder[""] = "nginx" })} {
+		if p := Decide(f, Options{Yes: true}); !strings.Contains(p.Refusal, theLine+" -s -- --yes\n") {
+			t.Errorf("%s", shown(p))
+		}
+		if p := Decide(f, Options{}); strings.Contains(p.Refusal, "--yes") {
+			t.Errorf("%s", shown(p))
+		}
+	}
+}
+
+// An address that was asked for is never passed over, also when there is nothing else to do.
+func TestDecide_Host(t *testing.T) {
+	inLondon(t)
+	fine := func(f *Facts) { f.Versions["/var/lib/hops"], f.Healthy = "3.2.0", true }
+	only := with(installed(), func(in *hopsfind.Install) { in.Host = "::1" })
+	for _, c := range []struct {
+		what string
+		f    Facts
+		o    Options
+		want Action
+		host string
+	}{
+		{"new", facts(), Options{Host: "192.0.2.20"}, FreshInstall, "192.0.2.20"},
+		{"a name", facts(), Options{Host: "home.example"}, FreshInstall, "home.example"},
+		{"IPv6 in brackets", facts(), Options{Host: "[2001:db8::1]"}, FreshInstall, "[2001:db8::1]"},
+		{"an option instead", facts(), Options{Host: "--yes"}, Refuse, ""},
+		{"it runs, on every address", change(facts(installed()), fine), Options{Host: "192.0.2.20"}, Repair, "192.0.2.20"},
+		{"it runs, on that one", change(facts(only), fine), Options{Host: "[::1]"}, Nothing, "::1"},
+		{"it runs, not asked", change(facts(only), fine), Options{}, Nothing, "::1"},
+	} {
+		if p := Decide(c.f, c.o); p.Action != c.want || p.Host != c.host && c.want != Nothing {
+			t.Errorf("%s: %q, %q\n%s", c.what, p.Action, p.Host, shown(p))
 		}
 	}
 }
@@ -636,6 +925,10 @@ func TestDecide_Needs(t *testing.T) {
 			t.Errorf("%s, 1 byte short: %s", c.what, shown(p))
 		}
 	}
+	// Each folder's need has its own reason.
+	if p := Decide(change(facts(sams()), free("/opt/hops", mb)), Options{}); strings.Contains(p.Refusal, "copy of your data") || !strings.Contains(p.Refusal, "/opt/hops") {
+		t.Errorf("%s", shown(p))
+	}
 	// The folder beside such a disk needs room of its own.
 	f := change(facts(installed()), fixed("/var/lib/hops", "/"), free("/var/lib", 48*mb-1))
 	if p := Decide(f, Options{}); p.Action != Refuse || !strings.Contains(p.Refusal, "48 MB") {
@@ -648,7 +941,7 @@ func TestNotCarried(t *testing.T) {
 	unit := func(text string) func(*Facts) { return func(f *Facts) { f.Units["hops.service"] = text } }
 	dropIn := "\n# /etc/systemd/system/hops.service.d/override.conf\n[Service]\nExecStart=\nExecStart=/opt/hops/hops --data /var/lib/hops --host 127.0.0.1\nMemoryMax=300M\n"
 	guide := strings.NewReplacer("User=sam", "User=hops", "/home/sam/HOPS/backend/hops --data /home/sam/HOPS/data",
-		"/opt/hops/hops-linux-amd64 --port 8080 --data /opt/hops/data --frontend /opt/hops/frontend/build", "/home/sam/HOPS/backend", "/opt/hops").Replace(unitMoved)
+		"/opt/hops/hops-linux-amd64 --port 8080 --data /opt/hops/data --frontend /opt/hops/frontend/build", "/home/sam/HOPS/backend", "/opt/hops").Replace(unitSams)
 	for _, c := range []struct {
 		what string
 		f    Facts
@@ -662,18 +955,31 @@ func TestNotCarried(t *testing.T) {
 		})), unit(guide)), nil},
 		{"another port for HOPS 1", facts(with(sams(), func(in *hopsfind.Install) { in.Args = append(in.Args, "--port", "9000") })), []string{"--port 9000"}},
 		{"words of its own", facts(with(sams(), func(in *hopsfind.Install) { in.Args = append(in.Args, "--quiet=yes", "home") })), []string{"--quiet=yes", "home"}},
-		{"our own, changed with systemctl edit", change(facts(installed()), unit(unitInstalled+dropIn)), nil},
+		{"our own, changed with systemctl edit", change(facts(installed()), unit(unitOurs+dropIn)), nil},
 		{"our own, its data put elsewhere", change(facts(with(installed(), func(in *hopsfind.Install) { in.DataDir = "/srv/data" })),
-			unit(unitInstalled+strings.Replace(dropIn, "MemoryMax=300M", "ReadWritePaths=/srv/data", 1))), nil},
-		{"our own, its file changed", change(facts(installed()), unit(strings.Replace(unitInstalled, "UMask=0027", "UMask=0022\nNice=5", 1)+dropIn)), []string{"UMask=0022", "Nice=5"}},
-		{"another's, changed with systemctl edit", change(facts(sams()), unit(unitMoved+dropIn)), []string{"MemoryMax=300M"}},
-		{"waits for a disk", change(facts(sams()), unit(strings.Replace(unitMoved, "After=network.target", "After=network.target mnt-data.mount", 1))),
+			unit(unitOurs+strings.Replace(dropIn, "MemoryMax=300M", "ReadWritePaths=/srv/data", 1))), nil},
+		{"our own, its file changed", change(facts(installed()), unit(strings.Replace(unitOurs, "UMask=0027", "UMask=0022\nNice=5", 1)+dropIn)), []string{"UMask=0022", "Nice=5"}},
+		{"another's, changed with systemctl edit", change(facts(sams()), unit(unitSams+dropIn)), []string{"MemoryMax=300M"}},
+		{"waits for a disk", change(facts(sams()), unit(strings.Replace(unitSams, "After=network.target", "After=network.target mnt-data.mount", 1))),
 			[]string{"After=network.target mnt-data.mount"}},
-		{"carried on over lines", change(facts(sams()), unit(strings.Replace(unitMoved, "Restart=always", "ExecStartPre=/bin/sh \\\n  -c true\nRestart=always", 1))),
+		{"carried on over lines", change(facts(sams()), unit(strings.Replace(unitSams, "Restart=always", "ExecStartPre=/bin/sh \\\n  -c true\nRestart=always", 1))),
 			[]string{"ExecStartPre=/bin/sh -c true"}},
-		{"taken back", change(facts(sams()), unit(unitMoved+"[Service]\nNice=5\nNice=\n")), nil},
-		{"a script", change(facts(sams()), unit(strings.Replace(unitMoved, "ExecStart=/home/sam/HOPS/backend/hops --data /home/sam/HOPS/data", "ExecStart=/home/sam/start.sh", 1))),
+		{"taken back", change(facts(sams()), unit(unitSams+"[Service]\nNice=5\nNice=\n")), nil},
+		{"a script", change(facts(sams()), unit(strings.Replace(unitSams, "ExecStart=/home/sam/HOPS/backend/hops --data /home/sam/HOPS/data", "ExecStart=/home/sam/start.sh", 1))),
 			[]string{"ExecStart=/home/sam/start.sh"}},
+		{"a wrapper", change(facts(sams()), unit(strings.Replace(unitSams, "ExecStart=", `ExecStart=/bin/sh -c "mount /mnt/x; exec `, 1))),
+			[]string{`ExecStart=/bin/sh -c "mount /mnt/x; exec /home/sam/HOPS/backend/hops --data /home/sam/HOPS/data`}},
+		{"in quotes, with a sign before it", change(facts(sams()), unit(strings.Replace(unitSams, "ExecStart=/home/sam/HOPS/backend/hops", `ExecStart=-"/home/sam/HOPS/backend/hops"`, 1))), nil},
+		{"passwords in the environment", change(facts(sams()), unit(strings.Replace(unitSams, "RestartSec=5\n",
+			"RestartSec=5\nEnvironment=DB_PWD=hunter2 \"HTTPS_PROXY=http://sam:pw@192.0.2.1:3128\" 'A=b c' spare word\n", 1))),
+			[]string{"Environment=DB_PWD=(not shown here) HTTPS_PROXY=(not shown here) A=(not shown here) (not shown here) (not shown here)"}},
+		{"a password in an address", change(facts(sams()), unit(strings.Replace(unitSams, "RestartSec=5\n", "RestartSec=5\nExecStartPre=/usr/bin/curl http://sam:pw@192.0.2.1/x\n", 1))),
+			[]string{"ExecStartPre=/usr/bin/curl http://(not shown here)@192.0.2.1/x"}},
+		{"a password before another option", change(facts(sams()), unit(strings.Replace(unitSams, "RestartSec=5\n", "RestartSec=5\nExecStartPre=/bin/x --password hunter2 --x=1\n", 1))),
+			[]string{"ExecStartPre=/bin/x --password (not shown here)"}},
+		{"a password in a word of its own", facts(with(sams(), func(in *hopsfind.Install) { in.Args = append(in.Args, "--proxy", "http://sam:pw@192.0.2.1") })),
+			[]string{"--proxy http://(not shown here)@192.0.2.1"}},
+		{"our own, as this program writes it", change(facts(installed()), unit(strings.Replace(unitOurs, "# Written by HOPS install.sh (unit template 2).", `# Written by "hops install" (service file 3).`, 1)+dropIn)), nil},
 	} {
 		p := Decide(c.f, Options{})
 		if !slices.Equal(p.NotCarried, c.want) {

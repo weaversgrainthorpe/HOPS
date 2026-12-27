@@ -1,0 +1,16 @@
+Found HOPS 3.1.0 in /home/sam/HOPS/backend
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+Another HOPS is running (process 455): /srv/hops/hops. It runs as the service dashboards.
+This command couldn't tell where that one keeps its data: part of its start command is
+only filled in when it starts (%h/data). It may be using the same data, which mustn't
+change while it is copied. Nothing was changed.
+
+These steps upgrade HOPS:
+  1. Stop the HOPS in /srv/hops, and keep it from starting again:
+       sudo systemctl disable --now dashboards.service
+  2. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /home/sam/HOPS/data
+
+If that one does have its data in another folder, you can turn it on again afterwards:
+  sudo systemctl enable --now dashboards.service

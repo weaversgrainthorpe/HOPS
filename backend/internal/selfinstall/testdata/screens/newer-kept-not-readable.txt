@@ -1,0 +1,7 @@
+This computer has HOPS 3.3.0, which is newer than HOPS 3.2.0, the one this command
+installs. Nothing was changed, and there is nothing you need to do.
+  It is in /opt/hops, and its data is in /var/lib/hops
+
+Whether an earlier HOPS is kept, to go back to, couldn't be read:
+  couldn't read "/opt/hops/previous/record.json": this computer's reason is "input/output
+  error"

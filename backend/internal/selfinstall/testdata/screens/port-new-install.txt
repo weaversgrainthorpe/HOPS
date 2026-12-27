@@ -1,6 +1,7 @@
---port 9000: a new HOPS install always starts on 8080. Install without --port, then change
-the port in HOPS under Settings › Global settings › Server › Port HOPS answers on. Nothing
-was changed.
+You asked for port 9000, but a new HOPS always starts on 8080. Nothing was changed.
 
-To install it, type:
+Install it first:
   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+
+Then open HOPS and go to Settings › Global settings › Server › Port HOPS answers on. Type
+the new port there, and click Restart HOPS at the top of that page.

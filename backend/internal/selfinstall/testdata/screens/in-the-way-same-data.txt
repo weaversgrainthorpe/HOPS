@@ -1,11 +1,11 @@
 Found HOPS 3.1.0 in /home/sam/hops
   It was started by hand, and its data is in /srv/hops/data
 
-HOPS is also started another way, on the same data. That one is in /srv/hops. It is the
-service dashboards, which isn't running. If it stayed on, you would have 2 copies of HOPS.
-Nothing was changed.
+Another HOPS is in the way: HOPS 3.1.0 in /srv/hops. It is the service dashboards, which
+isn't running. It uses the same data, so you would have 2 copies of HOPS. Nothing was
+changed.
 
-These steps upgrade HOPS:
+To upgrade the one in /home/sam/hops:
   1. Stop the HOPS in /srv/hops, and keep it from starting again:
        sudo systemctl disable --now dashboards.service
   2. Upgrade it:

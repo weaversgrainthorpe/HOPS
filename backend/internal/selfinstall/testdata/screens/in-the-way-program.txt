@@ -1,0 +1,18 @@
+Found HOPS in /srv/hops. Its version can't be read until it runs.
+  It is the service dashboards, which isn't running, and its data is in /srv/hops/data
+
+Another HOPS is in the way: HOPS 3.1.0 in /opt/hops. It runs as the service kids. The new
+HOPS needs the program /opt/hops/hops, which that one uses. Nothing was changed.
+
+To upgrade that one instead, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /opt/hops/data
+
+To upgrade the one in /srv/hops:
+  1. Stop the HOPS in /opt/hops, and keep it from starting again:
+       sudo systemctl disable --now kids.service
+  2. Put the service of the HOPS in /opt/hops away. That one then no longer starts, and
+     its program is replaced, but its data stays. Type these lines, one at a time:
+       sudo mv -i /etc/systemd/system/kids.service /etc/systemd/system/kids.service.old
+       sudo systemctl daemon-reload
+  3. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /srv/hops/data

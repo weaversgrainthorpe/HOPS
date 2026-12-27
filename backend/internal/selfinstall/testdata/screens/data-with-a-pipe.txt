@@ -1,0 +1,13 @@
+Found HOPS 3.1.0 in /home/sam/HOPS/backend
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+Your data can't be copied, for the reason below. Nothing was changed.
+  "/home/sam/HOPS/data/feed" isn't a file, a folder or a link, so it can't be copied
+
+HOPS doesn't make such a thing: another program did. There is no data in it, so nothing is
+lost when you remove it:
+  sudo rm /home/sam/HOPS/data/feed
+If it comes back, find out which program makes it, and have that keep it somewhere else.
+
+Then type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

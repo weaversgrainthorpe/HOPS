@@ -1,0 +1,6 @@
+The last run of this command, on 27 December 2026 at 14:05, was cut off when HOPS 3.2.0
+was in place and working. Only tidying up was left.
+
+This command now installs HOPS 3.3.0. It puts that in place of HOPS 3.2.0, starts it, and
+checks that it works. If it doesn't, nothing is put back without asking you first, as you
+may have changed things in HOPS since then.

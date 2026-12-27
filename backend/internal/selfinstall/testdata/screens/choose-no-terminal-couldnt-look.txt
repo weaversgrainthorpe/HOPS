@@ -1,0 +1,19 @@
+Found 2 copies of HOPS on this computer:
+
+  1. HOPS 3.1.0 in /home/sam/HOPS/backend
+     It runs as the service hops
+     Its data is in /home/sam/HOPS/data, last changed on 27 December 2026 at 14:05
+
+  2. HOPS in /srv/hops. Its version can't be read until it runs.
+     It is the service dashboards, which isn't running
+     Its data is in /srv/hops/data, last changed on 27 December 2026 at 14:05
+
+Only the one you choose is upgraded. The other is left alone.
+
+Couldn't look everywhere, so a HOPS could have been missed here:
+  /srv/media/start (service media.service): cannot look inside (permission denied)
+
+Nothing was changed. As you may have a HOPS that wasn't found, this command has to ask
+before it goes on, and there is nobody here to answer. Open a terminal on this computer,
+or connect to it with SSH, and type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --yes

@@ -1,18 +1,18 @@
 Found HOPS in /srv/hops. Its version can't be read until it runs.
   It is the service dashboards, which isn't running, and its data is in /srv/hops/data
 
-The new HOPS runs as the service hops, and another HOPS already uses that name: HOPS 3.1.0
-in /home/sam/HOPS/backend. Nothing was changed.
+Another HOPS is in the way: HOPS 3.1.0 in /home/sam/HOPS/backend. It runs as the service
+hops. The new HOPS needs the service name hops, which that one uses. Nothing was changed.
 
 To upgrade that one instead, type:
   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /home/sam/HOPS/data
 
 To upgrade the one in /srv/hops:
-  1. Give the service of the HOPS in /home/sam/HOPS/backend another name, hops-other. That
-     one stays as it is otherwise. Type these lines, one at a time:
+  1. Stop the HOPS in /home/sam/HOPS/backend, and keep it from starting again:
        sudo systemctl disable --now hops.service
-       sudo mv /etc/systemd/system/hops.service /etc/systemd/system/hops-other.service
+  2. Put the service of the HOPS in /home/sam/HOPS/backend away. That one then no longer
+     starts, but its data stays. Type these lines, one at a time:
+       sudo mv -i /etc/systemd/system/hops.service /etc/systemd/system/hops.service.old
        sudo systemctl daemon-reload
-       sudo systemctl enable --now hops-other.service
-  2. Upgrade it:
+  3. Upgrade it:
        curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /srv/hops/data

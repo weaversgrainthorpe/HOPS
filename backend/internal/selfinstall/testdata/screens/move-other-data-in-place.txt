@@ -4,8 +4,7 @@ Found HOPS 3.1.0 in /home/sam/HOPS/backend
 This will:
   1. Stop HOPS. Your dashboards can't be opened until step 6 is done.
   2. Set aside the other HOPS data that is in /var/lib/hops now, last changed on 5 March
-     2026 at 09:30. It is kept, in a folder beside it called hops.set-aside- and then the
-     time
+     2026 at 09:30. It is kept, in a new folder beside it.
   3. Copy your data to /var/lib/hops (24 MB)
   4. Put HOPS 3.2.0 in /opt/hops
   5. Start HOPS, now and whenever this computer starts

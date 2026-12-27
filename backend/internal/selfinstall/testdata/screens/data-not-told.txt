@@ -1,0 +1,12 @@
+Found HOPS 3.1.0 in /home/sam/HOPS/backend
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+This command couldn't look in /home/sam/HOPS/data, where that HOPS keeps its data. Nothing
+was changed.
+
+That is most often a disk that isn't connected, or has a fault. To see what Linux says
+about its disks, type:
+  sudo dmesg | tail -n 30
+
+Once HOPS opens with everything in it, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

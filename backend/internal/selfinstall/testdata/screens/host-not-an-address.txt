@@ -1,0 +1,11 @@
+You asked for --host 192.0.2.300, but that isn't an address or a name of a computer.
+Nothing was changed.
+
+To have HOPS answer on 1 address of this computer only, change <address> to it, such as
+192.168.1.20, and type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --host <address>
+To see the addresses of this computer, type:
+  hostname -I
+
+To have it answer on every address of this computer, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --host 0.0.0.0

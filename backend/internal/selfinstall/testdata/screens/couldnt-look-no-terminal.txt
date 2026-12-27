@@ -16,4 +16,4 @@ Couldn't look everywhere, so a HOPS could have been missed here:
 Nothing was changed. As you may have a HOPS that wasn't found, this command has to ask
 before it goes on, and there is nobody here to answer. Open a terminal on this computer,
 or connect to it with SSH, and type:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --yes

@@ -1,0 +1,17 @@
+Found 2 copies of HOPS on this computer:
+
+  1. HOPS 3.1.0 in /home/sam/HOPS/backend
+     It runs as the service hops
+     Its data is in /home/sam/HOPS/data, last changed on 27 December 2026 at 14:05
+
+  2. HOPS in /srv/hops. Its version can't be read until it runs.
+     It is the service dashboards, which isn't running
+     Its data is in /srv/hops/data, last changed on 27 December 2026 at 14:05
+
+Only the one you choose is upgraded. The other is left alone.
+
+Couldn't look everywhere, so a HOPS could have been missed here:
+  /srv/media/start (service media.service): cannot look inside (permission denied)
+If you have a HOPS there, type q, start it, and run this command again.
+
+Which one do you want to upgrade? Type its number, or q to stop.

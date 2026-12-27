@@ -1,0 +1,39 @@
+HOPS runs on this computer, and it may run in a container: that couldn't be told. This
+command doesn't upgrade one in a container. Nothing was changed.
+
+If you use Docker:
+  1. Find the folder with the docker-compose.yml of HOPS. This shows it, under CONFIG
+     FILES:
+       docker compose ls -a
+  2. Change <folder> to that folder, without the name of the file at the end, and type:
+       cd "<folder>"
+  3. Look in the file, at the line of HOPS that starts with image: If it ends in a
+     version, such as 3.1.0, change that to 3.2.0 and save the file. This opens it:
+       sudo nano docker-compose.yml
+  4. Type these lines, one at a time:
+       docker compose pull
+       docker compose up -d
+
+If this is a Proxmox computer and HOPS is in a Proxmox container, upgrade it in there:
+  1. Go into the container. Change <container ID> to its number, such as 105, which is in
+     front of its name in the Proxmox web page, and type:
+       pct enter <container ID>
+  2. Then type this in there:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | bash
+
+If it isn't in a container, stop it the way you started it, and then:
+  1. Find its data folder. This looks through the whole computer, so it can take a few
+     minutes:
+       sudo find / -name hops.db -not -path "*/backups/*" -not -path "/var/lib/hops.previous/*" -printf "%TY-%Tm-%Td %TH:%TM  %h\n" 2>/dev/null | sort -r
+     Each line it lists is a data folder, with when it last changed before it. If there is
+     more than 1, take the one that changed when you last changed something in that HOPS.
+     If it lists nothing, the data is on a disk or another computer that isn't connected
+     now: connect it, and type that line again.
+  2. Change <data_folder> to that folder, such as /srv/hops/data. Keep the quotes, and
+     type:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from "<data_folder>"
+
+Couldn't look everywhere, so a HOPS could have been missed here:
+  running HOPS, process 77: couldn't tell whether it runs in a container (permission
+  denied)
+If you have a HOPS there, start it, and run this command again.

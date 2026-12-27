@@ -1,0 +1,5 @@
+/var/lib/hops.previous is the copy of your data that is kept for going back, and the next
+upgrade replaces it. So this command doesn't start from it. Nothing was changed.
+
+To have the HOPS that is kept with it back, type:
+  sudo /opt/hops/hops go-back

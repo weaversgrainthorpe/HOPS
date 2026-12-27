@@ -2,7 +2,9 @@ package selfinstall
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,27 +20,74 @@ import (
 // Every word of `hops install` that says what was found, what will happen, or why nothing does. A screen says what was
 // found, how much it matters, what was or wasn't changed, and exactly what to type next.
 
-// installLine is what people type to install or upgrade.
-const installLine = "curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash"
+// releases is where install.sh is fetched from.
+const releases = "https://github.com/weaversgrainthorpe/HOPS/releases/"
 
-// again is that line with options, each word quoted where the shell needs it.
-func again(options ...string) string {
-	line := installLine
-	for i, o := range options {
-		if i == 0 {
-			line += " -s --"
-		}
-		line += " " + hopsfind.ShellQuote(o)
-	}
-	return line
+// aFolder and anAddress stand in a line for what only the admin can fill in.
+const (
+	aFolder   = "<data_folder>"
+	anAddress = "<address>"
+)
+
+// line is a line to type that runs this command, with its options.
+type line struct {
+	url, version, host, from string
+	yes                      bool
 }
 
-// same is that line with what was given this time, and more.
-func (d *decider) same(more ...string) string {
-	if d.o.From != "" {
-		more = append([]string{"--from", d.o.From}, more...)
+func (l line) String() string { return "curl -fsSL " + l.script() + " | sudo bash" + l.options() }
+
+// asRoot is the line without sudo, which a container may not have.
+func (l line) asRoot() string { return "curl -fsSL " + l.script() + " | bash" + l.options() }
+
+func (l line) script() string {
+	switch {
+	case l.url != "":
+		return hopsfind.ShellQuote(strings.TrimRight(l.url, "/") + "/install.sh")
+	case l.version != "":
+		return hopsfind.ShellQuote(releases + "download/v" + strings.TrimPrefix(l.version, "v") + "/install.sh")
 	}
-	return again(more...)
+	return releases + "latest/download/install.sh"
+}
+
+// options are each quoted where the shell needs it.
+func (l line) options() string {
+	all := ""
+	add := func(name, value, toFillIn string) {
+		switch value {
+		case "":
+			return
+		case aFolder: // a folder can have a space in its name
+			value = `"` + value + `"`
+		case toFillIn:
+		default:
+			value = hopsfind.ShellQuote(value)
+		}
+		all += " " + name + " " + value
+	}
+	add("--url", l.url, "")
+	add("--version", l.version, "")
+	add("--host", l.host, anAddress)
+	add("--from", l.from, aFolder)
+	if l.yes {
+		all += " --yes"
+	}
+	if all == "" {
+		return ""
+	}
+	return " -s --" + all
+}
+
+// again is the line with what was typed this time. --port isn't repeated: HOPS has its own.
+func (d *decider) again() line {
+	return line{url: d.o.URL, version: d.o.Version, host: d.o.Host, from: d.o.From, yes: d.o.Yes}
+}
+
+// from is the line for the data in folder, which is in's. That may be all that is found then, so the line has in's --host.
+func (d *decider) from(folder string, in *hopsfind.Install) line {
+	l := d.again()
+	l.from, l.host = folder, cmp.Or(l.host, in.Host)
+	return l
 }
 
 // ---- how a screen is made ----
@@ -101,6 +150,23 @@ func (p *page) under(format string, a ...any) { p.put("  ", words(format, a...))
 // run is a line to type.
 func (p *page) run(command string) { p.WriteString("  " + command + "\n") }
 
+// hostKept says why a line has a --host that the admin didn't type.
+func (d *decider) hostKept(p *page, in *hopsfind.Install) {
+	if in.Host == "" || d.o.Host != "" {
+		return
+	}
+	p.gap()
+	p.say("The line has --host %s because your old HOPS is started with that. So the new one %s.", in.Host, answersOn(in.Host, "keeps answering"))
+}
+
+// answersOn is "answers only on that address", in the words for doing it.
+func answersOn(host, answers string) prose {
+	if slices.Contains([]string{"0.0.0.0", "::", "[::]"}, host) {
+		return prose(answers + " on every address of this computer")
+	}
+	return prose(answers + " only on that address")
+}
+
 // step is one thing for the admin to do: text, and lines to type (typed) between it.
 type step []any
 
@@ -127,6 +193,22 @@ func (p *page) steps(steps ...step) {
 
 // done is the screen, its last line ended.
 func (p *page) done() string { return p.String() }
+
+// list is "a", "a and b", "a, b and c".
+func list(parts []prose) prose {
+	all := prose("")
+	for i, part := range parts {
+		switch {
+		case i == 0:
+		case i == len(parts)-1:
+			all += " and "
+		default:
+			all += ", "
+		}
+		all += part
+	}
+	return all
+}
 
 // ---- the words for a moment, a size, a HOPS ----
 
@@ -181,8 +263,6 @@ func how(in *hopsfind.Install) prose {
 		return words("It runs as the service %s of %s", bareName(in.Service), accountOf(in))
 	case isCron(in.StartedBy):
 		return "It was started by cron"
-	case fromWindow(in):
-		return "It was started by hand"
 	case in.StartedByUserService:
 		return words("It was started from the service %s of %s", bareName(in.StartedBy), accountOf(in))
 	case in.StartedBy != "":
@@ -233,7 +313,7 @@ func (d *decider) nothing(in *hopsfind.Install) string {
 		p.say("It doesn't start with this computer. If you want it to, type:")
 		p.run("sudo systemctl enable " + serviceName)
 	}
-	d.others(&p, in)
+	d.alsoFound(&p, in, Nothing)
 	return p.done()
 }
 
@@ -262,15 +342,18 @@ func (d *decider) onlyData(size Tree) string {
 }
 
 // willDo is the numbered list, and what becomes of what was there. in is nil when there was no HOPS.
-func (d *decider) willDo(a Action, in *hopsfind.Install, data string, size Tree, same bool) string {
+func (d *decider) willDo(a Action, in *hopsfind.Install, data string, size Tree) string {
 	var steps []prose
 	if a == Move && d.DataInPlace != nil {
 		when := prose("")
 		if !d.DataInPlace.Newest.IsZero() {
 			when = words(", last changed on %s", moment(d.DataInPlace.Newest))
 		}
-		steps = append(steps, words("Set aside the other HOPS data that is in %s now%s. It is kept, in a folder beside it called %s and then the time",
-			data, when, filepath.Base(data)+".set-aside-"))
+		what := prose("the other HOPS data that is")
+		if !d.HasDatabase[data] {
+			what = "what is"
+		}
+		steps = append(steps, words("Set aside %s in %s now%s. It is kept, in a new folder beside it.", what, data, when))
 	}
 	kept := Previous(data)
 	switch a {
@@ -332,6 +415,8 @@ func (d *decider) wrong(in *hopsfind.Install) prose {
 		return "it isn't running"
 	case !d.Healthy:
 		return "it isn't answering as it should"
+	case d.otherHost(in):
+		return words("it isn't started with --host %s", d.o.Host)
 	}
 	return words("it isn't run by the service %s", serviceName)
 }
@@ -339,9 +424,11 @@ func (d *decider) wrong(in *hopsfind.Install) prose {
 // notes are what else the admin should know before answering, each with an empty line before it.
 func (d *decider) notes(in *hopsfind.Install, a Action, size Tree, lost []lostLine, unknown []need) string {
 	var p page
+	d.aboutHost(&p, in)
 	if in != nil {
-		p.aboutStart(in, a, lost, d.Units[in.Service] != "")
+		p.aboutStart(in, lost, d.Units[in.Service] != "")
 	}
+	d.aboutKeptUnit(&p, in)
 	for _, left := range size.LeftOut {
 		if a == Repair {
 			break
@@ -354,12 +441,54 @@ func (d *decider) notes(in *hopsfind.Install, a Action, size Tree, lost []lostLi
 		p.say("Couldn't find out how much room is free on the disk that holds %s. This needs %s there. If there is less, "+
 			"it stops partway and puts everything back as it was.", n.folder, sizeWords(n.bytes))
 	}
-	d.others(&p, in)
+	d.alsoFound(&p, in, a)
 	return p.done()
 }
 
+// aboutHost is where the new HOPS answers, when it isn't everywhere by itself.
+func (d *decider) aboutHost(p *page, in *hopsfind.Install) {
+	old := ""
+	if in != nil {
+		old = in.Host
+	}
+	switch {
+	case d.o.Host != "":
+		p.WriteString("\n")
+		until := prose("")
+		if old != "" && d.otherHost(in) {
+			until = words(" Until now it was --host %s.", old)
+		}
+		p.say("The new HOPS is started with --host %s, as you asked, so it %s.%s", d.o.Host, answersOn(d.o.Host, "answers"), until)
+	case old != "":
+		p.WriteString("\n")
+		p.say("Your HOPS is started with --host %s, so it %s. The new one does too.", old, answersOn(old, "answers"))
+	}
+}
+
+// aboutKeptUnit is what becomes of a service hops that isn't that of the HOPS to upgrade, and is off.
+func (d *decider) aboutKeptUnit(p *page, in *hopsfind.Install) {
+	if !d.keepsUnit(in) || len(d.gone) > 0 { // programGone says it of that one
+		return
+	}
+	p.WriteString("\n")
+	if d.OtherService != nil {
+		p.say("There is already a service called %s here, which is off%s. The new HOPS takes that name. The old service's file is kept in %s.",
+			serviceName, d.whatItStarts(), d.Layout.Kept())
+		return
+	}
+	p.say("The new HOPS takes the place of the service %s, which is off. That one's file is kept in %s.", serviceName, d.Layout.Kept())
+}
+
+// whatItStarts is " and starts /home/sam/start.sh", of OtherService.
+func (d *decider) whatItStarts() prose {
+	if d.OtherService.Starts == "" {
+		return ""
+	}
+	return words(" and starts %s", withoutSecret("ExecStart", d.OtherService.Starts))
+}
+
 // aboutStart is what changes in how HOPS is started.
-func (p *page) aboutStart(in *hopsfind.Install, a Action, lost []lostLine, unitKnown bool) {
+func (p *page) aboutStart(in *hopsfind.Install, lost []lostLine, unitKnown bool) {
 	if in.Kind == hopsfind.ByHand && in.Program != "" {
 		p.WriteString("\n")
 		p.say("If something starts that HOPS for you, such as a line in cron, take that out before you go ahead. Otherwise 2 of " +
@@ -368,15 +497,6 @@ func (p *page) aboutStart(in *hopsfind.Install, a Action, lost []lostLine, unitK
 	if in.Kind == hopsfind.SystemService && in.Service != serviceFile {
 		p.WriteString("\n")
 		p.say("The new service is called %s. The old one, %s, is turned off.", serviceName, bareName(in.Service))
-	}
-	switch in.Host {
-	case "":
-	case "0.0.0.0", "::", "[::]":
-		p.WriteString("\n")
-		p.say("Your HOPS is started with --host %s, so it answers on every address of this computer. The new one does too.", in.Host)
-	default:
-		p.WriteString("\n")
-		p.say("Your HOPS is started with --host %s, so it answers only on that address. The new one does too.", in.Host)
 	}
 	var options, lines []lostLine
 	for _, l := range lost {
@@ -395,7 +515,7 @@ func (p *page) aboutStart(in *hopsfind.Install, a Action, lost []lostLine, unitK
 	}
 	if len(lines) > 0 {
 		p.WriteString("\n")
-		p.say("The service %s has lines of its own that aren't carried over. HOPS works without them:", bareName(in.Service))
+		p.say("The service %s has lines of its own that aren't carried over. HOPS itself doesn't need them:", bareName(in.Service))
 		section := ""
 		for _, l := range lines {
 			if l.section != section {
@@ -415,19 +535,25 @@ func (p *page) aboutStart(in *hopsfind.Install, a Action, lost []lostLine, unitK
 	}
 }
 
-// others names every other HOPS that was found.
-func (d *decider) others(p *page, in *hopsfind.Install) {
-	for _, other := range slices.Concat(d.hops, d.twins) {
-		if other == in || other.Program == "" {
+// alsoFound names every other HOPS that was found. What a new one writes over is no other's: inTheWay has seen to that. The
+// one that is kept for going back isn't another HOPS.
+func (d *decider) alsoFound(p *page, in *hopsfind.Install, a Action) {
+	for _, other := range d.others(in) {
+		if other.Program == "" || in != nil && d.itsOldService(in, other, d.o.From != "") ||
+			!active(other) && d.Kept != nil && d.Kept.Old.Program == other.Program && d.sameFolder(d.Kept.Old.DataDir, other.DataDir) {
 			continue
 		}
 		p.WriteString("\n")
-		if in != nil && in.Program == other.Program && other.Program == d.Layout.Program() {
+		switch {
+		case a != Nothing && in != nil && in.Program == other.Program && other.Program == d.Layout.Program():
 			p.say("Also found: another HOPS that uses the same program, with its data in %s. %s. It is upgraded too, the next time it "+
 				"starts.", cmp.Or(other.DataDir, "a folder that couldn't be told"), how(other))
-			continue
+		case in != nil && d.sameFolder(in.DataDir, other.DataDir):
+			p.say("Also found: the service %s, which is off, and is set to use the same data. Leave it off, or you would have 2 copies of HOPS.",
+				bareName(other.Service))
+		default:
+			p.say("Also found, and left alone: %s in %s.", d.called(other), folderOf(other))
 		}
-		p.say("Also found, and left alone: %s in %s.", d.called(other), folderOf(other))
 	}
 	d.inContainers(p, in)
 }
@@ -445,35 +571,38 @@ func (d *decider) inContainers(p *page, in *hopsfind.Install) {
 	p.say("HOPS also runs in a container on this computer. That one is left alone.")
 }
 
-// couldntLook lists the places where a HOPS could be that wasn't found.
-func (d *decider) couldntLook() string {
+// couldntLook lists the places where a HOPS could be that wasn't found. first is how to stop at the question that follows
+// ("answer n, "), "" if there is none.
+func (d *decider) couldntLook(first prose) string {
 	var p page
 	p.say("Couldn't look everywhere, so a HOPS could have been missed here:")
 	for _, place := range d.Found.Blocked {
 		p.under("%s", prose(place))
 	}
 	if d.HasTerminal {
-		p.say("If you have a HOPS there, answer n, start it, and run this command again.")
+		p.say("If you have a HOPS there, %sstart it, and run this command again.", first)
 	}
 	return p.done()
 }
 
 // programGone lists the services called hops whose program isn't there.
-func (d *decider) programGone(services []string) string {
+func (d *decider) programGone() string {
 	var p page
 	p.say("This may be a HOPS on a disk that isn't connected:")
-	for _, s := range services {
-		p.under("%s", prose(s))
+	for _, line := range d.gone {
+		p.under("%s", prose(line))
 	}
 	if d.HasTerminal {
-		p.say("If it is, answer n, connect the disk, and run this command again. If you deleted that HOPS, answer y: its service " +
-			"is replaced.")
+		p.say("If it is, answer n, connect the disk, and run this command again. If you deleted that HOPS, answer y.")
+	}
+	if d.keepsUnit(nil) {
+		p.say("The new HOPS takes the place of the service %s. The old service's file is kept in %s.", serviceName, d.Layout.Kept())
 	}
 	return p.done()
 }
 
-// list is the HOPS there are to choose from.
-func (d *decider) list() string {
+// toChooseFrom is the HOPS there are to choose from.
+func (d *decider) toChooseFrom() string {
 	var p page
 	p.say("Found %s of HOPS on this computer:", prose(counted.Words(len(d.hops), "copy", "copies")))
 	for i, in := range d.hops {
@@ -509,14 +638,26 @@ func (d *decider) whichOne() string {
 
 // ---- picking up an install that wasn't finished ----
 
-func pickingUp(r Record) string {
+func (d *decider) pickingUp(r Record) string {
 	var p page
 	began := words("The last run of this command, on %s,", moment(r.At))
-	old := prose("HOPS")
-	if r.FromVersion != "" {
-		old = words("HOPS %s", r.FromVersion)
+	old := prose("everything")
+	if r.Old.DataDir != "" && r.FromVersion != "" {
+		old = words("your HOPS %s", r.FromVersion)
+	} else if r.Old.DataDir != "" {
+		old = "your HOPS"
 	}
+	other := r.ToVersion != d.Self
 	switch {
+	case r.Stage.started() && other:
+		if r.Stage == StageChecked {
+			p.say("%s was cut off when HOPS %s was in place and working. Only tidying up was left.", began, r.ToVersion)
+		} else {
+			p.say("%s started HOPS %s, but was cut off before it could check that it works.", began, r.ToVersion)
+		}
+		p.gap()
+		p.say("This command now installs HOPS %s. It puts that in place of HOPS %s, starts it, and checks that it works. If it doesn't, "+
+			"nothing is put back without asking you first, as you may have changed things in HOPS since then.", d.Self, r.ToVersion)
 	case r.Stage == StageChecked:
 		p.say("%s was cut off when HOPS %s was in place and working. Only tidying up was left.", began, r.ToVersion)
 		p.gap()
@@ -526,38 +667,61 @@ func pickingUp(r Record) string {
 		p.gap()
 		p.say("This checks it now. If it works, that finishes the job. If it doesn't, nothing is put back without asking you " +
 			"first, as you may have changed things in HOPS since then.")
-	case Action(r.Kind) == FreshInstall:
-		p.say("%s was cut off before HOPS %s was started.", began, r.ToVersion)
-		p.gap()
-		p.say("This first removes what was put in place then, and starts again from the beginning.")
-	case r.Old.DataDir == "":
-		p.say("%s was cut off before HOPS %s was started. Your data hasn't been changed.", began, r.ToVersion)
-		p.gap()
-		p.say("This first puts everything back as it was, and starts again from the beginning.")
 	default:
-		p.say("%s was cut off before HOPS %s was started. Your data hasn't been changed.", began, r.ToVersion)
-		p.gap()
-		p.say("This first puts your %s back as it was, and starts again from the beginning.", old)
+		if Action(r.Kind) == FreshInstall {
+			p.say("%s was cut off before HOPS %s was started.", began, r.ToVersion)
+			p.gap()
+			p.say("This first removes what was put in place then, and starts again from the beginning.")
+		} else {
+			p.say("%s was cut off before HOPS %s was started. Your data hasn't been changed.", began, r.ToVersion)
+			p.gap()
+			p.say("This first puts %s back as it was, and starts again from the beginning.", old)
+		}
+		if other {
+			p.say("This time it installs HOPS %s.", d.Self)
+		}
 	}
 	return p.done()
 }
 
-func recordDamaged(f Facts) string {
+// neverFinishedCopy is for a data folder that an earlier run was writing when it was cut off, without a record of that run.
+func neverFinishedCopy(folder string) string {
 	var p page
-	record := f.Layout.RecordFile()
+	p.say("An earlier run of this command was cut off while it was putting data in %s, so what is there now isn't whole.", folder)
+	p.gap()
+	p.say("This first puts that right: it finishes that step, or undoes it. Then it looks again at what is on this computer, and says what " +
+		"it will do about it.")
+	return p.done()
+}
+
+// newerHasToFinish refuses to pick up what a newer version began.
+func (d *decider) newerHasToFinish(version string) string {
+	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
+	var p page
+	p.say("An earlier run of this command, for HOPS %s, was cut off. This one is for HOPS %s, which is older and can't finish that. "+
+		"Nothing was changed.", version, d.Self)
+	p.gap()
+	p.say("To finish it with HOPS %s, type:", version)
+	p.run(line{version: version, yes: d.o.Yes}.String())
+	return p.done()
+}
+
+func (d *decider) recordDamaged() string {
+	var p page
+	record := d.Layout.RecordFile()
 	p.say("An earlier run of this command was cut off, and what it wrote down about how far it got can't be read:")
-	p.under("%s", f.RecordProblem)
+	p.under("%s", d.RecordProblem)
 	p.gap()
 	p.say("Nothing was changed. Without that, this command can't finish or undo that run by itself. These steps start again from " +
 		"what is here now:")
 	p.steps(
 		step{prose("Move that file out of the way:"),
 			typed("sudo mv " + hopsfind.ShellQuote(record) + " " + hopsfind.ShellQuote(strings.TrimSuffix(record, ".json")+".damaged"))},
-		step{prose("Run this command again. It says what it found, and what it will do about it:"), typed(again())},
+		step{prose("Run this command again. It says what it found, and what it will do about it:"), typed(d.again().String())},
 	)
 	p.gap()
 	p.say("Your data isn't lost: this command never deletes the data it began with. Until HOPS works again, don't delete %s, or "+
-		"any folder beside it whose name starts with %s", f.Layout.Data(), filepath.Base(f.Layout.Data())+".")
+		"any folder beside it whose name starts with %s", d.Layout.Data(), filepath.Base(d.Layout.Data())+".")
 	return p.done()
 }
 
@@ -566,8 +730,8 @@ func recordDamaged(f Facts) string {
 // oldOne is the HOPS to upgrade, in a step.
 const oldOne prose = "your old HOPS"
 
-// turnOff is how the admin stops which HOPS it is, one a HOPS that this command can't, or mustn't, stop by itself, and keeps it from starting
-// again. None if it is off.
+// turnOff is how the admin stops a HOPS that this command can't, or mustn't, stop by itself, and keeps it from starting
+// again. which is what a step calls it. None if it is off.
 func turnOff(in *hopsfind.Install, which prose) []step {
 	stop := "Stop " + which
 	off := stop + ", and keep it from starting again"
@@ -580,7 +744,7 @@ func turnOff(in *hopsfind.Install, which prose) []step {
 	}
 	switch {
 	case in.Kind == hopsfind.UserService:
-		return []step{{words(string(off)+". In a terminal, signed in as %s and without sudo, type:", accountOf(in)), disable(in.Service, true)}}
+		return []step{{words("%s. In a terminal, signed in as %s and without sudo, type:", off, accountOf(in)), disable(in.Service, true)}}
 	case isCron(in.StartedBy):
 		edit := "sudo crontab -e"
 		if in.User != "" {
@@ -592,13 +756,11 @@ func turnOff(in *hopsfind.Install, which prose) []step {
 				prose("If it isn't in there, look in the file /etc/crontab and the folder /etc/cron.d.")},
 			{stop + ":", kill},
 		}
-	case fromWindow(in):
-		return []step{{stop + ":", kill}}
 	case in.StartedByUserService:
-		return []step{{words(string(off)+". If it was started in a terminal window, press Ctrl+C in that window. If not, in a terminal, "+
-			"signed in as %s and without sudo, type:", accountOf(in)), disable(in.StartedBy, true)}}
+		return []step{{words("%s. If it was started in a terminal window, press Ctrl+C in that window. If not, in a terminal, "+
+			"signed in as %s and without sudo, type:", off, accountOf(in)), disable(in.StartedBy, true)}}
 	case in.StartedBy != "":
-		return []step{{words(string(off)+". If the service %s does nothing but start HOPS, type:", bareName(in.StartedBy)), disable(in.StartedBy, false),
+		return []step{{words("%s. If the service %s does nothing but start HOPS, type:", off, bareName(in.StartedBy)), disable(in.StartedBy, false),
 			words("If it does other things too, that would stop them as well. Take HOPS out of what it starts instead, and then type:"), kill}}
 	case in.Kind == hopsfind.SystemService && active(in):
 		return []step{{off + ":", disable(in.Service, false)}}
@@ -608,23 +770,27 @@ func turnOff(in *hopsfind.Install, which prose) []step {
 	return nil
 }
 
-// linkOut begins Measure's refusal of a link that points outside the data folder.
-const linkOut = "the link "
-
 func isCron(service string) bool {
 	return slices.Contains([]string{"cron.service", "crond.service", "cronie.service"}, service)
 }
 
-// fromWindow reports whether a HOPS was started by someone who signed in, over SSH or at the screen, on a system where
-// that makes it part of the service that let them in: turning that off would lock everybody out.
-func fromWindow(in *hopsfind.Install) bool {
-	name, _, _ := strings.Cut(bareName(in.StartedBy), "@")
-	return !in.StartedByUserService && slices.Contains([]string{"ssh", "sshd", "dropbear", "getty", "serial-getty", "console-getty", "container-getty"}, name)
+// upgradeFrom is the last step: this command, for the data in folder, which is in's.
+func (d *decider) upgradeFrom(folder string, in *hopsfind.Install) step {
+	return step{prose("Upgrade it:"), typed(d.from(folder, in).String())}
 }
 
-// upgradeFrom is the last step: this command, for the data in folder.
-func upgradeFrom(folder string) step {
-	return step{prose("Upgrade it:"), typed(again("--from", folder))}
+// goBack is how to have the HOPS that is kept back.
+func (d *decider) goBack(p *page) {
+	p.run("sudo " + hopsfind.ShellQuote(d.Layout.Program()) + " go-back")
+}
+
+// keptNotKnown says that it couldn't be read whether a HOPS is kept for going back.
+func (d *decider) keptNotKnown(p *page) {
+	if d.KeptProblem != nil {
+		p.gap()
+		p.say("Whether an earlier HOPS is kept, to go back to, couldn't be read:")
+		p.under("%s", d.KeptProblem)
+	}
 }
 
 func (d *decider) isNewer(in *hopsfind.Install, version string, inPlace bool) string {
@@ -632,10 +798,18 @@ func (d *decider) isNewer(in *hopsfind.Install, version string, inPlace bool) st
 	p.say("This computer has HOPS %s, which is newer than HOPS %s, the one this command installs. Nothing was changed, and "+
 		"there is nothing you need to do.", version, d.Self)
 	p.under("It is in %s, and its data is in %s", folderOf(in), in.DataDir)
-	if inPlace {
+	switch {
+	case !inPlace:
+	case d.canGoBack():
 		p.gap()
-		p.say("If you upgraded to HOPS %s and want the HOPS you had before it, type:", version)
-		p.run("sudo " + hopsfind.ShellQuote(d.Layout.Program()) + " go-back")
+		kept := prose("The HOPS you had before it")
+		if d.Kept.FromVersion != "" {
+			kept = words("HOPS %s, which you had before it,", d.Kept.FromVersion)
+		}
+		p.say("%s is kept. If you want that one back, type:", kept)
+		d.goBack(&p)
+	default:
+		d.keptNotKnown(&p)
 	}
 	return p.done()
 }
@@ -643,28 +817,58 @@ func (d *decider) isNewer(in *hopsfind.Install, version string, inPlace bool) st
 // portSetting is where HOPS's port is changed.
 const portSetting prose = "Settings › Global settings › Server › Port HOPS answers on"
 
-// otherPort refuses a --port that isn't HOPS's own. data is its data folder, "" for a new HOPS, and port its own, 0 when
-// that isn't known.
-func (d *decider) otherPort(data string, port int) string {
+// otherPort refuses a --port that isn't HOPS's own. data is its data folder, "" for a new HOPS, and port its own, if that is
+// known.
+func (d *decider) otherPort(data string, port int, known bool) string {
 	var p page
+	const change = "open HOPS and go to %s. Type the new port there, and click Restart HOPS at the top of that page."
 	switch {
 	case data == "":
-		p.say("--port %d: a new HOPS install always starts on %d. Install without --port, then change the port in HOPS under %s. "+
-			"Nothing was changed.", d.o.Port, port, portSetting)
+		p.say("You asked for port %d, but a new HOPS always starts on %d. Nothing was changed.", d.o.Port, port)
 		p.gap()
-		p.say("To install it, type:")
-	case port == 0:
-		p.say("--port %d: this command doesn't change HOPS's port, and couldn't find out which one HOPS is set to. Nothing was "+
-			"changed.", d.o.Port)
+		p.say("Install it first:")
+		p.run(d.again().String())
 		p.gap()
-		p.say("HOPS keeps its port when it is upgraded. To upgrade it, type:")
+		p.say("Then "+change, portSetting)
+		return p.done()
+	case !known:
+		p.say("You asked for port %d, but this command doesn't change HOPS's port, and it couldn't find out which one HOPS is set to. Nothing was changed.", d.o.Port)
 	default:
-		p.say("--port %d, but HOPS is configured to listen on %d. Change the port in HOPS under %s, or run this again without "+
-			"--port. Nothing was changed.", d.o.Port, port, portSetting)
-		p.gap()
-		p.say("To upgrade HOPS and keep it on %d, type:", port)
+		p.say("You asked for port %d, but HOPS is set to %d, and this command doesn't change that. Nothing was changed.", d.o.Port, port)
 	}
-	p.run(d.same())
+	p.gap()
+	p.say("To change its port, "+change, portSetting)
+	p.gap()
+	if known {
+		p.say("To upgrade HOPS and keep it on %d, type:", port)
+	} else {
+		p.say("HOPS keeps its port when it is upgraded. To upgrade it, type:")
+	}
+	p.run(d.again().String())
+	return p.done()
+}
+
+// badHost refuses a --host that HOPS couldn't be started with; in is the HOPS that has it, nil when it was typed.
+func (d *decider) badHost(in *hopsfind.Install) string {
+	var p page
+	l := d.again()
+	if in == nil || d.o.Host != "" {
+		p.say("You asked for --host %s, but that isn't an address or a name of a computer. Nothing was changed.", d.o.Host)
+	} else {
+		p.say("That HOPS is started with --host %s, which isn't an address or a name of a computer, so the new one can't be started with it. "+
+			"Nothing was changed.", in.Host)
+		l = d.from(in.DataDir, in)
+	}
+	p.gap()
+	p.say("To have HOPS answer on 1 address of this computer only, change %s to it, such as 192.168.1.20, and type:", prose(anAddress))
+	l.host = anAddress
+	p.run(l.String())
+	p.say("To see the addresses of this computer, type:")
+	p.run("hostname -I")
+	p.gap()
+	p.say("To have it answer on every address of this computer, type:")
+	l.host = "0.0.0.0"
+	p.run(l.String())
 	return p.done()
 }
 
@@ -675,7 +879,7 @@ func (d *decider) portTaken(data, holder string) string {
 		p.say("A new HOPS starts on port %d, but another program is using that port: %s. Nothing was changed.", newHOPSPort, holder)
 		p.gap()
 		p.say("Stop that program, and then type:")
-		p.run(d.same())
+		p.run(d.again().String())
 		p.gap()
 		p.say("To use both: once HOPS is open, give it another port, in %s, and click Restart HOPS on that page. Then start the "+
 			"other program again.", portSetting)
@@ -688,22 +892,18 @@ func (d *decider) portTaken(data, holder string) string {
 	p.say("Another program is using %s: %s. HOPS can't open until that port is free. Nothing was changed.", on, holder)
 	p.gap()
 	p.say("Stop that program, or give it another port, and then type:")
-	p.run(d.same())
+	p.run(d.again().String())
 	return p.done()
 }
 
-func (d *decider) noRoom(n need, copies bool) string {
+func (d *decider) noRoom(n need) string {
 	var p page
-	what := prose("the new program and some room to work in")
-	if copies {
-		what = "the new program, a copy of your data, and the safety backup that HOPS makes when it updates your data"
-	}
 	free := d.Free[n.folder]
 	p.say("There isn't enough room on the disk that holds %s. This needs %s there, for %s. Only %s is free. Nothing was changed.",
-		n.folder, sizeWords(n.bytes), what, freeWords(free))
+		n.folder, sizeWords(n.bytes), n.what, freeWords(free))
 	p.gap()
 	p.say("Free at least another %s, and then type:", sizeWords(n.bytes-free))
-	p.run(d.same())
+	p.run(d.again().String())
 	if disk := d.Disks[n.folder]; disk != "" {
 		p.gap()
 		p.say("To see what takes up the most room on that disk, type:")
@@ -718,38 +918,51 @@ func (d *decider) startedByAnother(in *hopsfind.Install) string {
 	p.say("This command can't turn that one off by itself. Nothing was changed.")
 	p.gap()
 	p.say("These steps upgrade it:")
-	p.steps(append(turnOff(in, oldOne), upgradeFrom(in.DataDir))...)
+	p.steps(append(turnOff(in, oldOne), d.upgradeFrom(in.DataDir, in))...)
+	d.hostKept(&p, in)
 	return p.done()
 }
 
-// findFolder is how to find a data folder. Its last words are for the step after it.
-func findFolder() step {
-	return step{prose("Find its data folder, which is the one with the file hops.db in it. This looks through the whole computer, " +
-		"so it can take a few minutes:"), typed(`sudo find / -name hops.db -not -path "*/backups/*" 2>/dev/null`)}
+// findFolder is how to find a data folder.
+func (d *decider) findFolder() step {
+	kept := Previous(d.Layout.Data())
+	return step{prose("Find its data folder. This looks through the whole computer, so it can take a few minutes:"),
+		typed(`sudo find / -name hops.db -not -path "*/backups/*" -not -path "` + kept + `/*" -printf "%TY-%Tm-%Td %TH:%TM  %h\n" 2>/dev/null | sort -r`),
+		words("Each line it lists is a data folder, with when it last changed before it. If there is more than 1, take the one that changed when you last " +
+			"changed something in that HOPS. If it lists nothing, the data is on a disk or another computer that isn't connected now: connect it, and type that line again.")}
 }
 
-// upgradeFromFound is the step after findFolder.
-func upgradeFromFound() step {
-	return step{prose("Change <data_folder> to that folder, without /hops.db at the end, such as /srv/hops/data, and type:"),
-		typed(installLine + " -s -- --from <data_folder>")}
+// upgradeFromFound is the step after findFolder, for in, nil if that isn't known.
+func (d *decider) upgradeFromFound(in *hopsfind.Install) step {
+	l := d.again()
+	l.from = aFolder
+	if in != nil {
+		l = d.from(aFolder, in)
+	}
+	return step{words("Change %s to that folder, such as /srv/hops/data. Keep the quotes, and type:", prose(aFolder)), typed(l.String())}
 }
 
 func (d *decider) dataFolderUnknown(in *hopsfind.Install) string {
 	var p page
-	why := prose("")
-	for _, line := range d.Found.Looked {
+	p.say("This command couldn't tell where that one keeps its data%s. Nothing was changed.", d.whyUnknown(in))
+	p.gap()
+	p.say("These steps upgrade it:")
+	p.steps(slices.Concat([]step{d.findFolder()}, turnOff(in, oldOne), []step{d.upgradeFromFound(in)})...)
+	d.hostKept(&p, in)
+	return p.done()
+}
+
+// whyUnknown is why a HOPS's data folder couldn't be told, after a colon, "" if there is no more to say.
+func (d *decider) whyUnknown(in *hopsfind.Install) prose {
+	for _, looked := range d.Found.Looked {
 		if len(in.How) == 0 {
 			break
 		}
-		if _, reason, ok := strings.Cut(line, in.How[0]+": couldn't tell its data folder: "); ok {
-			why = prose(": " + reason)
+		if _, reason, ok := strings.Cut(looked, in.How[0]+": couldn't tell its data folder: "); ok {
+			return prose(": " + reason)
 		}
 	}
-	p.say("This command couldn't tell where that one keeps its data%s. Nothing was changed.", why)
-	p.gap()
-	p.say("These steps upgrade it:")
-	p.steps(slices.Concat([]step{findFolder()}, turnOff(in, oldOne), []step{upgradeFromFound()})...)
-	return p.done()
+	return ""
 }
 
 func (d *decider) fromNotFound() string {
@@ -759,111 +972,156 @@ func (d *decider) fromNotFound() string {
 			p.say("The folder given with --from couldn't be looked at. Nothing was changed.")
 			p.under("%s", prose(line))
 			p.gap()
-			p.unreadable("Once it can be read again, type:", d.same())
+			var why error // hopsfind's line has only its words
+			if strings.Contains(line, "permission denied") {
+				why = fs.ErrPermission
+			}
+			p.unreadable(why, "Once it can be read again, type:", d.again())
 			return p.done()
 		}
 	}
 	p.say("There is no HOPS data in %s, the folder given with --from: the file hops.db isn't in it. Nothing was changed.", d.o.From)
 	p.gap()
-	p.say("To upgrade the right one:")
-	p.steps(findFolder(), upgradeFromFound())
-	return p.done()
-}
-
-// mayBeUsing refuses a folder that a HOPS whose data folder isn't known may be using.
-func (d *decider) mayBeUsing(in, other *hopsfind.Install) string {
-	var p page
-	p.say("HOPS was also found in %s. %s, and its data folder couldn't be told, so it may be using this data. If it is, you "+
-		"would have 2 copies of HOPS. Nothing was changed.", folderOf(other), how(other))
-	p.gap()
-	p.say("These steps upgrade HOPS:")
-	p.steps(append(turnOff(other, words("the HOPS in %s", folderOf(other))), upgradeFrom(in.DataDir))...)
-	return p.done()
-}
-
-func (d *decider) sameData(in, other *hopsfind.Install) string {
-	var p page
-	p.say("HOPS is also started another way, on the same data. That one is in %s. %s. If it stayed on, you would have 2 copies of "+
-		"HOPS. Nothing was changed.", folderOf(other), how(other))
-	p.gap()
-	p.say("These steps upgrade HOPS:")
-	p.steps(append(turnOff(other, words("the HOPS in %s", folderOf(other))), upgradeFrom(in.DataDir))...)
-	return p.done()
-}
-
-// placeTaken refuses to put a HOPS where there is another.
-func (d *decider) placeTaken(in, other *hopsfind.Install) string {
-	var p page
-	p.say("There is already another HOPS where this one would go: %s in %s. Nothing was changed.", d.called(other), folderOf(other))
-	p.gap()
-	p.say("To upgrade the one in %s, and leave the other alone, type:", folderOf(other))
-	p.run(again())
-	p.gap()
-	p.say("To have the one from %s there instead:", in.DataDir)
-	steps := turnOff(other, words("the HOPS in %s", folderOf(other)))
-	if other.Program == d.Layout.Program() {
-		steps = append(steps, step{prose("Remove its program and its service. Its data stays where it is:"),
-			typed("sudo rm -rf " + hopsfind.ShellQuote(other.Program) + " " + hopsfind.ShellQuote(d.Layout.Unit()) + " " + hopsfind.ShellQuote(d.Layout.UnitDropIns()))})
-	}
-	p.steps(append(steps, upgradeFrom(in.DataDir))...)
-	return p.done()
-}
-
-// nameTaken refuses to write over the service of a HOPS that is to be left alone.
-func (d *decider) nameTaken(in, other *hopsfind.Install) string {
-	var p page
-	p.say("The new HOPS runs as the service %s, and another HOPS already uses that name: %s in %s. Nothing was changed.", serviceName,
-		d.called(other), folderOf(other))
-	if other.DataDir != "" {
-		p.gap()
-		p.say("To upgrade that one instead, type:")
-		p.run(again("--from", other.DataDir))
-	}
-	const newName = serviceName + "-other.service"
-	file, changes := d.Layout.Unit(), ""
-	for line := range strings.Lines(d.Units[other.Service]) {
-		name, ok := strings.CutPrefix(strings.TrimSpace(line), "# /")
-		switch {
-		case ok && strings.HasSuffix(name, "/"+serviceFile):
-			file = "/" + name
-		case ok && strings.Contains(name, "/"+serviceFile+".d/"):
-			changes = "/" + filepath.Dir(name)
+	for _, in := range d.hops {
+		if d.wouldGoAhead(in) {
+			p.say("To upgrade the HOPS in %s, which has its data in %s, type:", folderOf(in), in.DataDir)
+			p.run(d.from(in.DataDir, in).String())
+			p.gap()
 		}
 	}
-	rename := step{words("Give the service of the HOPS in %s another name, %s. That one stays as it is otherwise. Type these lines, one at a time:",
-		folderOf(other), bareName(newName))}
-	if active(other) {
-		rename = append(rename, typed("sudo systemctl disable --now "+serviceFile))
-	}
-	move := func(from, end string) {
-		to := filepath.Join(filepath.Dir(d.Layout.Unit()), newName) + end
-		rename = append(rename, typed("sudo mv "+hopsfind.ShellQuote(from)+" "+hopsfind.ShellQuote(to)))
-	}
-	move(file, "")
-	if changes != "" {
-		move(changes, ".d")
-	}
-	rename = append(rename, typed("sudo systemctl daemon-reload"))
-	switch {
-	case other.PID != 0 && other.Enabled:
-		rename = append(rename, typed("sudo systemctl enable --now "+newName))
-	case other.Enabled:
-		rename = append(rename, typed("sudo systemctl enable "+newName))
-	case other.PID != 0:
-		rename = append(rename, typed("sudo systemctl start "+newName))
-	}
-	p.gap()
-	p.say("To upgrade the one in %s:", cmp.Or(folderOfProgram(in), in.DataDir))
-	p.steps(rename, upgradeFrom(in.DataDir))
+	p.say("To upgrade HOPS with the data in another folder:")
+	p.steps(d.findFolder(), d.upgradeFromFound(nil))
 	return p.done()
 }
 
-// folderOfProgram is folderOf, or "" for a HOPS of which only the data is known.
-func folderOfProgram(in *hopsfind.Install) string {
-	if in.Program == "" {
-		return ""
+// fromKeptCopy refuses the copy that the next upgrade deletes.
+func (d *decider) fromKeptCopy(in *hopsfind.Install) string {
+	var p page
+	p.say("%s is the copy of your data that is kept for going back, and the next upgrade replaces it. So this command doesn't start from "+
+		"it. Nothing was changed.", in.DataDir)
+	if d.canGoBack() {
+		p.gap()
+		p.say("To have the HOPS that is kept with it back, type:")
+		d.goBack(&p)
+		return p.done()
 	}
-	return folderOf(in)
+	d.keptNotKnown(&p)
+	p.gap()
+	out := d.Layout.Data() + "-old-data"
+	p.say("To have a HOPS with that data:")
+	p.steps(step{prose("Make a copy of it that stays:"), typed("sudo cp -a " + hopsfind.ShellQuote(in.DataDir) + " " + hopsfind.ShellQuote(out))},
+		step{prose("Use that copy:"), typed(d.from(out, in).String())})
+	return p.done()
+}
+
+// runningFolderUnknown refuses to go on while a HOPS runs whose data folder isn't known: the data mustn't change while it is
+// copied.
+func (d *decider) runningFolderUnknown(in, other *hopsfind.Install) string {
+	var p page
+	is := prose("is on")
+	if other.PID != 0 {
+		is = words("is running (process %d)", other.PID)
+	}
+	p.say("Another HOPS %s: %s. %s. This command couldn't tell where that one keeps its data%s. It may be using the same data, which "+
+		"mustn't change while it is copied. Nothing was changed.", is, other.Program, how(other), d.whyUnknown(other))
+	p.gap()
+	p.say("These steps upgrade HOPS:")
+	p.steps(append(turnOff(other, words("the HOPS in %s", folderOf(other))), d.upgradeFrom(in.DataDir, in))...)
+	d.hostKept(&p, in)
+	if other.Kind == hopsfind.SystemService && !isServiceHops(other) {
+		p.gap()
+		p.say("If that one does have its data in another folder, you can turn it on again afterwards:")
+		p.run("sudo systemctl enable --now " + hopsfind.ShellQuote(other.Service))
+	}
+	return p.done()
+}
+
+// anotherInTheWay refuses to write over what others use: a service, a program or a data folder.
+func (d *decider) anotherInTheWay(in *hopsfind.Install, others []*hopsfind.Install) string {
+	var p page
+	var steps []step
+	hostLine := *in
+	for i, other := range others {
+		why := prose("It uses the same data, so you would have 2 copies of HOPS.")
+		if !d.sameFolder(in.DataDir, other.DataDir) || !active(other) {
+			why = words("The new HOPS needs %s, which that one uses.", list(d.inTheWay(in, other, d.o.From != "")))
+		}
+		if i == len(others)-1 {
+			why += " Nothing was changed."
+		}
+		p.gap()
+		p.say("Another HOPS is in the way: %s in %s. %s. %s", d.called(other), folderOf(other), how(other), why)
+		which := words("the HOPS in %s", folderOf(other))
+		steps = append(steps, turnOff(other, which)...)
+		off := *other
+		off.PID, off.Enabled = 0, false
+		if other.Kind == hopsfind.SystemService && len(d.inTheWay(in, &off, true)) > 0 {
+			steps = append(steps, d.putServiceAway(other, which))
+		}
+	}
+	if other := others[0]; len(others) == 1 && !d.sameFolder(in.DataDir, other.DataDir) && d.wouldGoAhead(other) {
+		p.gap()
+		p.say("To upgrade that one instead, type:")
+		p.run(d.from(other.DataDir, other).String())
+		if in.Host == "" {
+			hostLine = *other
+		}
+	}
+	p.gap()
+	it := folderOf(in)
+	if in.Program == "" {
+		it = in.DataDir
+	}
+	p.say("To upgrade the one in %s:", it)
+	p.steps(append(steps, d.upgradeFrom(in.DataDir, in))...)
+	d.hostKept(&p, &hostLine)
+	return p.done()
+}
+
+// putServiceAway takes the files of a HOPS's service out of systemd's sight. Nothing is deleted.
+func (d *decider) putServiceAway(other *hopsfind.Install, which prose) step {
+	dir := filepath.Dir(d.Layout.Unit())
+	files := []string{filepath.Join(dir, other.Service)}
+	var changes []string
+	for l := range strings.Lines(d.Units[other.Service]) {
+		name, ok := strings.CutPrefix(strings.TrimSpace(l), "# /")
+		switch name = "/" + name; {
+		case ok && strings.HasSuffix(name, ".service"):
+			files[0] = name
+		case ok && strings.HasSuffix(filepath.Dir(name), ".service.d") && !slices.Contains(changes, filepath.Dir(name)):
+			changes = append(changes, filepath.Dir(name))
+		}
+	}
+	replaced := prose("")
+	if other.Program == d.Layout.Program() {
+		replaced = ", and its program is replaced"
+	}
+	s := step{words("Put the service of %s away. That one then no longer starts%s, but its data stays. Type these lines, one at a time:", which, replaced)}
+	for _, file := range append(files, changes...) {
+		s = append(s, typed("sudo mv -i "+hopsfind.ShellQuote(file)+" "+hopsfind.ShellQuote(file+".old")))
+	}
+	return append(s, typed("sudo systemctl daemon-reload"))
+}
+
+// otherServiceInTheWay refuses to write over a service hops that is on and isn't known to be a HOPS's; in is the HOPS to
+// upgrade, nil if there is none.
+func (d *decider) otherServiceInTheWay(in *hopsfind.Install) string {
+	var p page
+	starts := d.whatItStarts()
+	p.say("There is already a service called %s on this computer, which is on%s. The new HOPS needs that name. Nothing was changed.", serviceName, starts)
+	p.gap()
+	p.say("If you don't need that service, or it is what starts your old HOPS, turn it off:")
+	p.run("sudo systemctl disable --now " + serviceFile)
+	p.say("Then type this. The file of that service is kept, in %s:", d.Layout.Kept())
+	l := d.again()
+	if in != nil {
+		l = d.from(in.DataDir, in)
+	}
+	p.run(l.String())
+	if in != nil {
+		d.hostKept(&p, in)
+	}
+	return p.done()
 }
 
 func (d *decider) insideStandard(in *hopsfind.Install) string {
@@ -876,80 +1134,165 @@ func (d *decider) insideStandard(in *hopsfind.Install) string {
 	p.say("These steps move it out of the way and upgrade HOPS:")
 	p.steps(slices.Concat(turnOff(in, oldOne), []step{
 		{words("Move your data to %s:", out), typed("sudo mv -T " + hopsfind.ShellQuote(in.DataDir) + " " + hopsfind.ShellQuote(out))},
-		upgradeFrom(out)})...)
+		d.upgradeFrom(out, in)})...)
+	d.hostKept(&p, in)
 	p.gap()
 	p.say("If you want your old HOPS again after that, move the data back first:")
 	p.run("sudo mv -T " + hopsfind.ShellQuote(out) + " " + hopsfind.ShellQuote(in.DataDir))
 	return p.done()
 }
 
-// unfit refuses data that can't be copied; why is Measure's reason, nil when it wasn't measured.
-func (d *decider) unfit(in *hopsfind.Install, why error) string {
+// noDatabase refuses a HOPS whose data folder has no data in it: the new one would start as if it were new.
+func (d *decider) noDatabase(in *hopsfind.Install) string {
 	var p page
-	if why == nil {
-		why = fmt.Errorf("what is in %s isn't known", in.DataDir)
-	}
-	p.say("Your data can't be copied, for the reason below. Nothing was changed.")
-	p.under("%s", why)
+	p.say("HOPS is set to keep its data in %s, but there is none there: the file hops.db isn't in it. Nothing was changed.", in.DataDir)
 	p.gap()
-	if strings.HasPrefix(why.Error(), linkOut) {
-		p.say("The new HOPS can only use what is in its own data folder. These steps put what the link points to in there, and " +
-			"upgrade HOPS:")
-		stop := step{prose("Stop HOPS:"), typed("sudo systemctl stop " + hopsfind.ShellQuote(in.Service))}
-		if in.Kind != hopsfind.SystemService {
-			stop = step{prose("Stop HOPS. Press Ctrl+C in the window it was started in, or type:"), typed(fmt.Sprintf("sudo kill %d", in.PID))}
-		}
-		steps := []step{
-			{prose("Change <link> to the first name above, and <target> to the second, the one it points to, each with its quotes, and type:"),
-				typed("sudo rm <link> && sudo cp -a <target> <link>")},
-			upgradeFrom(in.DataDir)}
-		if in.PID != 0 {
-			steps = slices.Insert(steps, 0, stop)
-		}
-		p.steps(steps...)
-		return p.done()
+	p.say("If your data is on a disk or another computer:")
+	start := step{prose("Start HOPS again, and see that your dashboards are there.")}
+	if in.Kind == hopsfind.SystemService {
+		start = step{prose("Start HOPS again, and see that your dashboards are there:"), typed("sudo systemctl restart " + hopsfind.ShellQuote(in.Service))}
 	}
-	p.unreadable("Once HOPS opens with everything in it, type:", d.same())
+	p.steps(step{prose("Connect it. This then shows the file hops.db:"), typed("sudo ls -l " + hopsfind.ShellQuote(filepath.Join(in.DataDir, "hops.db")))},
+		start, step{prose("Upgrade it:"), typed(d.again().String())})
+	p.say("If you have no old data to keep, skip step 1: HOPS then starts as a new one.")
+	p.gap()
+	p.say("If your data is in another folder now:")
+	p.steps(slices.Concat([]step{d.findFolder()}, turnOff(in, oldOne), []step{d.upgradeFromFound(in)})...)
+	d.hostKept(&p, in)
 	return p.done()
 }
 
-// unreadable is what to do about something that couldn't be read, and then to type.
-func (p *page) unreadable(then prose, line string) {
-	p.say("That is most often a disk that isn't connected, or has a fault. To see what Linux says about its disks, type:")
-	p.run("sudo dmesg | tail -n 30")
+// filesInPlace refuses a standard data folder that has something else in it than HOPS's data, or, not told, may have.
+func (d *decider) filesInPlace(told bool) string {
+	var p page
+	data := d.Layout.Data()
+	out := data + "-old-data"
+	if told {
+		p.say("There are files in %s, where HOPS keeps its data, but the file hops.db, which has your dashboards in it, isn't there. Nothing was changed.", data)
+	} else {
+		p.say("There are files in %s, where HOPS keeps its data, but it couldn't be told whether your dashboards are among them. Nothing was changed.", data)
+	}
 	p.gap()
-	p.put("", then)
-	p.run(line)
+	p.say("If your data is on a disk or another computer, connect it, and type:")
+	p.run(d.again().String())
+	p.gap()
+	p.say("To install a new HOPS without those files:")
+	p.steps(step{prose("Move them out of the way:"), typed("sudo mv -T " + hopsfind.ShellQuote(data) + " " + hopsfind.ShellQuote(out))},
+		step{prose("Install HOPS:"), typed(d.again().String())})
+	return p.done()
 }
 
-// dataInPlaceUnfit refuses to go on when what is in the standard data folder can't be looked at: it could be a HOPS's.
+// unfit refuses data that can't be copied; why is Measure's reason, nil when there is none.
+func (d *decider) unfit(in *hopsfind.Install, why error) string {
+	var p page
+	if why == nil {
+		p.say("This command couldn't look in %s, where that HOPS keeps its data. Nothing was changed.", in.DataDir)
+	} else {
+		p.say("Your data can't be copied, for the reason below. Nothing was changed.")
+		p.under("%s", why)
+	}
+	p.gap()
+	if link := (*LinkOut)(nil); errors.As(why, &link) {
+		p.say("The new HOPS can only use what is in its own data folder. These steps put what the link points to in there, and " +
+			"upgrade HOPS:")
+		at, copied := hopsfind.ShellQuote(link.Link), hopsfind.ShellQuote(link.Link+".copy")
+		var steps []step
+		if in.PID != 0 && in.Kind == hopsfind.SystemService {
+			steps = append(steps, step{prose("Stop HOPS:"), typed("sudo systemctl stop " + hopsfind.ShellQuote(in.Service))})
+		} else if in.PID != 0 {
+			steps = append(steps, step{prose("Stop HOPS. Press Ctrl+C in the window it was started in, or type:"), typed(fmt.Sprintf("sudo kill %d", in.PID))})
+		}
+		p.steps(append(steps,
+			step{prose("Put a copy in the place of the link. If it says there is no such file, the disk that it is on isn't connected: connect that first."),
+				typed("sudo cp -a " + hopsfind.ShellQuote(link.Target) + " " + copied + " && sudo rm " + at + " && sudo mv " + copied + " " + at)},
+			d.upgradeFrom(in.DataDir, in))...)
+		p.gap()
+		p.say("If there is another link like it, the line in the last step names that one, and you do the same again.")
+		d.hostKept(&p, in)
+		return p.done()
+	}
+	p.unreadable(why, "Once HOPS opens with everything in it, type:", d.again())
+	return p.done()
+}
+
+// unreadable is what to do about something that couldn't be read, by the reason why, nil if there is none; and then to type.
+func (p *page) unreadable(why error, then prose, l line) {
+	other := (*NotAFile)(nil)
+	switch {
+	case errors.As(why, &other):
+		p.say("HOPS doesn't make such a thing: another program did. There is no data in it, so nothing is lost when you remove it:")
+		p.run("sudo rm " + hopsfind.ShellQuote(other.Path))
+		p.say("If it comes back, find out which program makes it, and have that keep it somewhere else.")
+		then = "Then type:"
+	case errors.Is(why, errChanged):
+		p.say("Wait until nobody is changing anything in HOPS, and no other program is writing to that folder.")
+		then = "Then type:"
+	case errors.Is(why, fs.ErrPermission):
+		p.say("This command may read everything on this computer's own disks, so that is most likely a folder of another computer, which keeps it " +
+			"out. On that other computer, let root read the folder. For an NFS share, that is the option no_root_squash in its file /etc/exports.")
+	default:
+		p.say("That is most often a disk that isn't connected, or has a fault. To see what Linux says about its disks, type:")
+		p.run("sudo dmesg | tail -n 30")
+	}
+	p.gap()
+	p.put("", then)
+	p.run(l.String())
+}
+
+// dataInPlaceUnfit refuses to go on when what is in the standard data folder can't be copied, or not even looked at: it could
+// be a HOPS's.
 func (d *decider) dataInPlaceUnfit(why error) string {
 	var p page
-	p.say("There is something in %s, where HOPS keeps its data, and it couldn't be looked at. It may be your HOPS data. Nothing "+
-		"was changed.", d.Layout.Data())
+	p.say("There is something in %s, where HOPS keeps its data. It may be your HOPS data, and this command can't make a copy of it, for the "+
+		"reason below. Nothing was changed.", d.Layout.Data())
 	p.under("%s", why)
 	p.gap()
-	p.unreadable("Once it can be read again, type:", d.same())
+	if link := (*LinkOut)(nil); errors.As(why, &link) {
+		out := d.Layout.Data() + "-old-data"
+		p.say("These steps keep it, in another folder, and go on without it:")
+		p.steps(step{prose("Move it out of the way:"), typed("sudo mv -T " + hopsfind.ShellQuote(d.Layout.Data()) + " " + hopsfind.ShellQuote(out))},
+			step{prose("Run this command again:"), typed(d.again().String())})
+		return p.done()
+	}
+	p.unreadable(why, "Once it can be read again, type:", d.again())
 	return p.done()
 }
 
 func (d *decider) inContainer() string {
 	var p page
-	p.say("HOPS runs in a container on this computer. This command doesn't upgrade that one. Nothing was changed.")
+	unsure := slices.ContainsFunc(d.Found.Blocked, func(line string) bool { return strings.Contains(line, "couldn't tell whether it runs in a container") })
+	if unsure {
+		p.say("HOPS runs on this computer, and it may run in a container: that couldn't be told. This command doesn't upgrade one in a container. Nothing was changed.")
+	} else {
+		p.say("HOPS runs in a container on this computer. This command doesn't upgrade that one. Nothing was changed.")
+	}
 	p.gap()
-	p.say("If you use Docker, go to the folder with the docker-compose.yml of HOPS. If its image: line ends in a version, such as "+
-		"3.1.0, change that to %s. Then type:", d.Self)
-	p.run("docker compose pull")
-	p.run("docker compose up -d")
-	p.say("To see which folder that is, type this, and look under CONFIG FILES:")
-	p.run("docker compose ls -a")
+	p.say("If you use Docker:")
+	p.steps(
+		step{prose("Find the folder with the docker-compose.yml of HOPS. This shows it, under CONFIG FILES:"), typed("docker compose ls -a")},
+		step{words("Change <folder> to that folder, without the name of the file at the end, and type:"), typed(`cd "<folder>"`)},
+		step{words("Look in the file, at the line of HOPS that starts with image: If it ends in a version, such as 3.1.0, change that to %s and save the file. This opens it:", d.Self),
+			typed("sudo nano docker-compose.yml")},
+		step{prose("Type these lines, one at a time:"), typed("docker compose pull"), typed("docker compose up -d")},
+	)
 	p.gap()
 	p.say("If this is a Proxmox computer and HOPS is in a Proxmox container, upgrade it in there:")
+	inThere := d.again()
+	inThere.from = ""
 	p.steps(
 		step{prose("Go into the container. Change <container ID> to its number, such as 105, which is in front of its name in the " +
 			"Proxmox web page, and type:"), typed("pct enter <container ID>")},
-		step{prose("Then type this in there:"), typed(strings.Replace(installLine, "| sudo bash", "| bash", 1))},
+		step{prose("Then type this in there:"), typed(inThere.asRoot())},
 	)
+	if unsure {
+		p.gap()
+		p.say("If it isn't in a container, stop it the way you started it, and then:")
+		p.steps(d.findFolder(), d.upgradeFromFound(nil))
+	}
+	if len(d.Found.Blocked) > 0 {
+		p.gap()
+		p.WriteString(d.couldntLook(""))
+	}
 	return p.done()
 }
 
@@ -957,17 +1300,21 @@ func (d *decider) nobodyToAsk() string {
 	var p page
 	p.say("Nothing was changed. As you may have a HOPS that wasn't found, this command has to ask before it goes on, and there is " +
 		"nobody here to answer. Open a terminal on this computer, or connect to it with SSH, and type:")
-	p.run(d.same())
+	p.run(d.again().String())
 	return p.done()
 }
 
 func (d *decider) moveNeedsYes() string {
 	var p page
 	p.say("Nothing was changed. Moving HOPS needs a yes, and there is nobody here to give it. If the list above is what you want, type:")
-	p.run(d.same("--yes"))
+	l := d.again()
+	l.yes = true
+	p.run(l.String())
 	return p.done()
 }
 
+// chooseByLine has the line for each HOPS found. One that can't be upgraded as it is needs something done first, and its line
+// says what.
 func (d *decider) chooseByLine() string {
 	var p page
 	p.say("Nothing was changed. You have to choose which one to upgrade, and there is nobody here to ask. Type the line of the one you want:")
@@ -979,14 +1326,20 @@ func (d *decider) chooseByLine() string {
 			steps = append(steps, step{prose("(Its data folder has to be found first.)")})
 			continue
 		}
-		steps = append(steps, step{typed(again("--from", in.DataDir, "--yes"))})
+		l := d.from(in.DataDir, in)
+		l.yes = true
+		if !d.wouldGoAhead(in) {
+			steps = append(steps, step{prose("(Something has to be done first. This line says what.)"), typed(l.String())})
+			continue
+		}
+		steps = append(steps, step{typed(l.String())})
 	}
 	p.steps(steps...)
 	if unknown {
 		p.gap()
 		p.say("To upgrade one whose data folder couldn't be told, open a terminal on this computer, or connect to it with SSH, and " +
 			"type this. It then says what to do:")
-		p.run(again())
+		p.run(d.again().String())
 	}
 	return p.done()
 }

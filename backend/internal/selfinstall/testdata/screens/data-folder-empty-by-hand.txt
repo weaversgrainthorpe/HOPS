@@ -1,0 +1,27 @@
+Found HOPS 3.1.0 in /home/sam/hops
+  It was started by hand, and its data is in /home/sam/hops/data
+
+HOPS is set to keep its data in /home/sam/hops/data, but there is none there: the file
+hops.db isn't in it. Nothing was changed.
+
+If your data is on a disk or another computer:
+  1. Connect it. This then shows the file hops.db:
+       sudo ls -l /home/sam/hops/data/hops.db
+  2. Start HOPS again, and see that your dashboards are there.
+  3. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+If you have no old data to keep, skip step 1: HOPS then starts as a new one.
+
+If your data is in another folder now:
+  1. Find its data folder. This looks through the whole computer, so it can take a few
+     minutes:
+       sudo find / -name hops.db -not -path "*/backups/*" -not -path "/var/lib/hops.previous/*" -printf "%TY-%Tm-%Td %TH:%TM  %h\n" 2>/dev/null | sort -r
+     Each line it lists is a data folder, with when it last changed before it. If there is
+     more than 1, take the one that changed when you last changed something in that HOPS.
+     If it lists nothing, the data is on a disk or another computer that isn't connected
+     now: connect it, and type that line again.
+  2. Stop your old HOPS. Press Ctrl+C in the window it was started in, or type:
+       sudo kill 903
+  3. Change <data_folder> to that folder, such as /srv/hops/data. Keep the quotes, and
+     type:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from "<data_folder>"

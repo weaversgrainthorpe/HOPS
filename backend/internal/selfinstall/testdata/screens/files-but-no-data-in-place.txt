@@ -1,0 +1,11 @@
+There are files in /var/lib/hops, where HOPS keeps its data, but the file hops.db, which
+has your dashboards in it, isn't there. Nothing was changed.
+
+If your data is on a disk or another computer, connect it, and type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+
+To install a new HOPS without those files:
+  1. Move them out of the way:
+       sudo mv -T /var/lib/hops /var/lib/hops-old-data
+  2. Install HOPS:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

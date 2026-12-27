@@ -1,0 +1,12 @@
+Found HOPS 3.1.0 in /home/sam/HOPS/backend
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+Your data can't be copied, for the reason below. Nothing was changed.
+  "/home/sam/HOPS/data/uploads" changed while it was being measured, so something is still
+  using this folder
+
+Wait until nobody is changing anything in HOPS, and no other program is writing to that
+folder.
+
+Then type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

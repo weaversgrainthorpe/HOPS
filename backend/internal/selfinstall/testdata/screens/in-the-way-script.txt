@@ -1,0 +1,15 @@
+Found HOPS in /srv/hops. Its version can't be read until it runs.
+  It is the service dashboards, which isn't running, and its data is in /srv/hops/data
+
+Another HOPS is in the way: HOPS 3.1.0 in /home/sam/hops. It was started by the service
+hops. The new HOPS needs the service name hops, which that one uses. Nothing was changed.
+
+To upgrade the one in /srv/hops:
+  1. Stop the HOPS in /home/sam/hops, and keep it from starting again. If the service hops
+     does nothing but start HOPS, type:
+       sudo systemctl disable --now hops.service
+     If it does other things too, that would stop them as well. Take HOPS out of what it
+     starts instead, and then type:
+       sudo kill 903
+  2. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /srv/hops/data

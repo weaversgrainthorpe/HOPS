@@ -1,12 +1,18 @@
 HOPS runs in a container on this computer. This command doesn't upgrade that one. Nothing
 was changed.
 
-If you use Docker, go to the folder with the docker-compose.yml of HOPS. If its image:
-line ends in a version, such as 3.1.0, change that to 3.2.0. Then type:
-  docker compose pull
-  docker compose up -d
-To see which folder that is, type this, and look under CONFIG FILES:
-  docker compose ls -a
+If you use Docker:
+  1. Find the folder with the docker-compose.yml of HOPS. This shows it, under CONFIG
+     FILES:
+       docker compose ls -a
+  2. Change <folder> to that folder, without the name of the file at the end, and type:
+       cd "<folder>"
+  3. Look in the file, at the line of HOPS that starts with image: If it ends in a
+     version, such as 3.1.0, change that to 3.2.0 and save the file. This opens it:
+       sudo nano docker-compose.yml
+  4. Type these lines, one at a time:
+       docker compose pull
+       docker compose up -d
 
 If this is a Proxmox computer and HOPS is in a Proxmox container, upgrade it in there:
   1. Go into the container. Change <container ID> to its number, such as 105, which is in

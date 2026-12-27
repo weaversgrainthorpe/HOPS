@@ -7,8 +7,10 @@ This will:
 
 This may be a HOPS on a disk that isn't connected:
   service hops.service: its program isn't there (/mnt/disk/hops/hops)
+The new HOPS takes the place of the service hops. The old service's file is kept in
+/opt/hops/previous.
 
 Nothing was changed. As you may have a HOPS that wasn't found, this command has to ask
 before it goes on, and there is nobody here to answer. Open a terminal on this computer,
 or connect to it with SSH, and type:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --yes

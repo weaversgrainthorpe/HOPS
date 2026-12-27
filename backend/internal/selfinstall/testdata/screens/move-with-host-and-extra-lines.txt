@@ -15,9 +15,10 @@ one does too.
 Your HOPS is started with these words too. The new one isn't, and works without them:
     --verbose
 
-The service hops has lines of its own that aren't carried over. HOPS works without them:
+The service hops has lines of its own that aren't carried over. HOPS itself doesn't need
+them:
     [Service]
-    Environment=TZ=Europe/London
+    Environment=TZ=(not shown here)
     Environment=API_KEY=(not shown here)
     MemoryMax=300M
 If you still want one, type this afterwards, and put the line in, with the line in [ ]

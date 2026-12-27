@@ -1,0 +1,20 @@
+Found HOPS in /srv/hops. Its version can't be read until it runs.
+  It is the service dashboards, which isn't running, and its data is in /srv/hops/data
+
+This will:
+  1. Copy your data to /var/lib/hops (24 MB)
+  2. Put HOPS 3.2.0 in /opt/hops
+  3. Start HOPS, now and whenever this computer starts
+  4. Check that it opens
+Your old HOPS and its data stay where they are, so you can go back.
+
+The new service is called hops. The old one, dashboards, is turned off.
+
+This may be a HOPS on a disk that isn't connected:
+  service hops.service: its program isn't there (/mnt/disk/hops/hops)
+If it is, answer n, connect the disk, and run this command again. If you deleted that
+HOPS, answer y.
+The new HOPS takes the place of the service hops. The old service's file is kept in
+/opt/hops/previous.
+
+Go ahead anyway? [y/N]

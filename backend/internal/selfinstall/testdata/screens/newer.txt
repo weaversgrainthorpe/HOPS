@@ -2,5 +2,5 @@ This computer has HOPS 3.3.0, which is newer than HOPS 3.2.0, the one this comma
 installs. Nothing was changed, and there is nothing you need to do.
   It is in /opt/hops, and its data is in /var/lib/hops
 
-If you upgraded to HOPS 3.3.0 and want the HOPS you had before it, type:
+HOPS 3.1.0, which you had before it, is kept. If you want that one back, type:
   sudo /opt/hops/hops go-back

@@ -80,14 +80,31 @@ func readRecord(file string) (*Record, error) {
 		}
 	}
 	if err != nil || len(b) > mostOfRecord || !r.whole() {
-		return nil, &problem{named(file) + " is damaged, so it can't be read", err}
+		// One of a newer HOPS may have more in it than is known here, so its version is all that is looked for.
+		var version struct{ ToVersion string }
+		if json.Unmarshal(b, &version) != nil {
+			version.ToVersion = ""
+		}
+		return nil, &DamagedRecord{file, version.ToVersion, err}
 	}
 	return &r, nil
 }
 
+// DamagedRecord is a record that can't be used: it is damaged, or was written by a newer HOPS in a way that isn't known
+// here.
+type DamagedRecord struct {
+	File      string
+	ToVersion string // the version it is about, "" if even that can't be read
+	cause     error
+}
+
+func (d *DamagedRecord) Error() string { return named(d.File) + " is damaged, so it can't be read" }
+func (d *DamagedRecord) Unwrap() error { return d.cause }
+
 func (r Record) whole() bool {
+	withOld := slices.Contains([]Action{Move, UpgradeInPlace, Repair}, Action(r.Kind))
 	return slices.Contains(stages, r.Stage) && slices.Contains(installs, Action(r.Kind)) && r.ToVersion != "" && r.Data != "" &&
-		!r.At.IsZero()
+		!r.At.IsZero() && (r.Old.DataDir != "" || !withOld)
 }
 
 // WriteRecord writes the record of the install under way, in the program folder, which has to be there: beside the one

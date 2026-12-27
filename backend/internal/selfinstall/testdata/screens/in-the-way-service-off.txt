@@ -1,0 +1,17 @@
+Found HOPS data in /srv/old/data, the folder given with --from
+  No HOPS that uses it was found here, so its version isn't known
+
+Another HOPS is in the way: HOPS in /home/sam/HOPS/backend. It is the service hops, which
+isn't running. The new HOPS needs the service name hops, which that one uses. Nothing was
+changed.
+
+To upgrade that one instead, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /home/sam/HOPS/data
+
+To upgrade the one in /srv/old/data:
+  1. Put the service of the HOPS in /home/sam/HOPS/backend away. That one then no longer
+     starts, but its data stays. Type these lines, one at a time:
+       sudo mv -i /etc/systemd/system/hops.service /etc/systemd/system/hops.service.old
+       sudo systemctl daemon-reload
+  2. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /srv/old/data
