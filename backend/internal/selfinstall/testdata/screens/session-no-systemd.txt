@@ -1,9 +1,0 @@
-This computer doesn't use systemd, which is what starts HOPS with the computer, so HOPS
-can't be installed here by this command. Nothing was changed.
-
-You can still run HOPS by hand. It then runs until you stop it with Ctrl+C or close the
-window, and keeps its data in the folder data beside the program. Type:
-  /home/sam/hops
-
-The guide has the other ways to run HOPS, in a container for example:
-  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md

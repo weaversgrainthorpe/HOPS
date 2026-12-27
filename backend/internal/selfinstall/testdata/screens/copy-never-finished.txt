@@ -1,5 +1,5 @@
 An earlier run of this command was cut off while it was putting data in /var/lib/hops, so
-what is there now isn't whole.
+what is there now isn't complete.
 
-This first puts that right: it finishes that step, or undoes it. Then it looks again at
-what is on this computer, and says what it will do about it.
+This first makes it complete: it finishes that step, or undoes it. HOPS is off meanwhile.
+Then it looks again at what is on this computer, and says what it will do about it.

@@ -1,0 +1,2 @@
+What was in /var/lib/hops is complete again: an earlier run of this command had been cut
+off while it was putting data in it. Nothing is lost.

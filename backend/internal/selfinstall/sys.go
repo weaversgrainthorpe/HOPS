@@ -27,7 +27,7 @@ type Sys interface {
 	Root() bool
 
 	// Account makes the account hops that HOPS runs as, with a group of its own, unless the account is there. made is what
-	// this call made, after an error too: it goes into the record at once. warning is for the admin: the account that was
+	// this call made, after an error too. warning is for the admin: the account that was
 	// there looks like a person's.
 	Account() (made Made, warning string, err error)
 	// RemoveAccount removes what an Account call of the same run made, and nothing else. What isn't there any more is no
@@ -133,29 +133,31 @@ type StillRunning struct {
 
 func (s *StillRunning) Error() string {
 	who := "process " + strconv.Itoa(s.HOPS.PID) + " (" + named(s.HOPS.Program) + ")"
-	unsure := ""
-	if s.Unsure {
-		unsure = ". Its data folder couldn't be told"
-	}
 	switch {
 	case s.Other && s.Unsure:
-		return "HOPS wasn't stopped, because another HOPS may be using the same data: " + who + unsure + ". " + howToStop(s.HOPS)
+		return "HOPS wasn't stopped, because another HOPS may be using the same data: " + who + ". Its data folder couldn't be told. " + howToStop(s.HOPS)
 	case s.Other:
 		return "HOPS wasn't stopped, because another HOPS is using the same data: " + who + ". " + howToStop(s.HOPS)
+	case s.Again:
+		return s.again() + ". Stop it, and turn off what starts it (a cron job, a script or another service). Then run this command again"
 	}
 	if s.HOPS.StartedBy != "" {
 		who += ", started by the service " + named(s.HOPS.StartedBy)
 	}
-	switch {
-	case s.Again && s.Unsure:
-		return "HOPS was stopped, but then a HOPS was started that may be using the same data: " + who + unsure +
-			". Stop it, and turn off what starts it (a cron job, a script or another service). Then run this command again"
-	case s.Again:
-		return "HOPS was stopped, but something started it again: " + who +
-			". Turn off what starts it (a cron job, a script or another service), then run this command again"
-	}
 	return "HOPS was asked to stop, but it is still running: " + who +
 		". It may be finishing a backup. Wait a few minutes, then run this command again"
+}
+
+// again is what happened, for a text that says how to put it right itself.
+func (s *StillRunning) again() string {
+	who := "process " + strconv.Itoa(s.HOPS.PID) + " (" + named(s.HOPS.Program) + ")"
+	if s.HOPS.StartedBy != "" {
+		who += ", started by the service " + named(s.HOPS.StartedBy)
+	}
+	if s.Unsure {
+		return "HOPS was stopped, but then a HOPS was started that may be using the same data: " + who + ". Its data folder couldn't be told"
+	}
+	return "HOPS was stopped, but something started it again: " + who
 }
 
 // howToStop is what the admin types to stop a HOPS that this command leaves alone.

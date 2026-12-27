@@ -1,4 +1,0 @@
-This command installs HOPS on Linux only. Nothing was changed.
-
-The guide says how to put HOPS on this computer:
-  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md

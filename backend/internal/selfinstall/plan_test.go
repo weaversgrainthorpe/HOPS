@@ -173,11 +173,6 @@ func empty(dir string) func(*Facts) {
 	return func(f *Facts) { f.HasDatabase[dir], f.Sizes[dir] = false, Tree{} }
 }
 
-// kept is a computer where a HOPS 3.1.0 is kept for going back.
-func kept(f *Facts) {
-	f.Kept = &Record{Kind: string(UpgradeInPlace), FromVersion: "3.1.0", ToVersion: "3.2.0", Old: installed(), Data: "/var/lib/hops", Stage: StageChecked, At: lastChanged}
-}
-
 func blocked(f *Facts) {
 	f.Found.Blocked = []string{"/srv/media/start (service media.service): cannot look inside (permission denied)"}
 }
@@ -190,16 +185,6 @@ func with(in hopsfind.Install, change func(*hopsfind.Install)) hopsfind.Install 
 func stopped(in hopsfind.Install) hopsfind.Install {
 	in.PID = 0
 	return in
-}
-
-func unfinishedAt(kind Action, s Stage) func(*Facts) {
-	return func(f *Facts) {
-		r := Record{Kind: string(kind), FromVersion: "3.1.0", ToVersion: "3.2.0", Old: sams(), Data: "/var/lib/hops", Stage: s, At: lastChanged}
-		if kind == FreshInstall || kind == UseDataInPlace {
-			r.Old, r.FromVersion = hopsfind.Install{}, ""
-		}
-		f.Record = &r
-	}
 }
 
 // decision is 1 thing that can be found, and what has to come of it. Its name is that of its screen in
@@ -292,15 +277,8 @@ func decisions() []decision {
 			says: []string{"isn't answering"}},
 		{name: "repair-started-by-hand", facts: change(facts(with(installed(), func(in *hopsfind.Install) { in.Service, in.Kind, in.Enabled = "", hopsfind.ByHand, false })),
 			broken, func(f *Facts) { f.Healthy = true }), want: Repair, asks: true, says: []string{"isn't run by the service hops"}},
-		{name: "newer", facts: change(facts(installed()), version("/var/lib/hops", "3.3.0"), kept), want: Refuse,
-			says: []string{"This computer has HOPS 3.3.0, which is newer", "Nothing was changed", "HOPS 3.1.0", "sudo /opt/hops/hops go-back"}},
-		{name: "newer-nothing-kept", facts: change(facts(installed()), version("/var/lib/hops", "3.3.0")), want: Refuse,
-			says: []string{"which is newer", "Nothing was changed"}, saysNo: []string{"go-back"}},
-		{name: "newer-kept-not-readable", facts: change(facts(installed()), version("/var/lib/hops", "3.3.0"), func(f *Facts) {
-			f.KeptProblem = couldnt("read", "/opt/hops/previous/record.json", errors.New("input/output error"))
-		}), want: Refuse, says: []string{"which is newer", "input/output error"}, saysNo: []string{"go-back"}},
-		{name: "newer-elsewhere", facts: change(facts(sams()), version("/home/sam/HOPS/data", "3.3.0"), kept), want: Refuse,
-			says: []string{"which is newer", "Nothing was changed"}, saysNo: []string{"go-back"}},
+		{name: "newer", facts: change(facts(installed()), version("/var/lib/hops", "3.3.0")), want: Refuse,
+			says: []string{"This computer has HOPS 3.3.0, which is newer", "Nothing was changed"}},
 		{name: "new-install", facts: facts(), want: FreshInstall, asks: true,
 			says: []string{"No HOPS was found on this computer, so this installs a new one."}},
 		{name: "choose", facts: facts(sams(), second()), want: Choose, asks: true,
@@ -439,7 +417,7 @@ func decisions() []decision {
 			says: []string{"sudo rm /home/sam/HOPS/data/feed", "Nothing was changed"}, saysNo: []string{"disk", "dmesg"}},
 		{name: "data-changing", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", changed("/home/sam/HOPS/data/uploads", true))), want: Refuse,
 			says: []string{"so something is still using this folder", "Nothing was changed"}, saysNo: []string{"dmesg"}},
-		{name: "copy-never-finished", facts: change(facts(sams()), unfit("/var/lib/hops", neverFinished("/var/lib/hops"))), want: ContinueUnfinished,
+		{name: "copy-never-finished", facts: change(facts(sams()), unfit("/var/lib/hops", neverFinished("/var/lib/hops"))), want: FinishCopy,
 			says: []string{"/var/lib/hops", "cut off"}, saysNo: []string{"dmesg"}},
 		{name: "data-folder-empty", facts: change(facts(stopped(sams())), empty("/home/sam/HOPS/data"), noTerminal), o: Options{Yes: true}, want: Refuse, says: []string{
 			"HOPS is set to keep its data in /home/sam/HOPS/data", "hops.db isn't", "sudo systemctl restart hops.service", "Nothing was changed"}},
@@ -476,10 +454,8 @@ func decisions() []decision {
 			want: UseDataInPlace, asks: true, says: []string{"the service hops, which is off", "/mnt/disk/hops", "file and the changes made to it are kept in /opt/hops/previous", "but no HOPS that uses it"}, saysNo: []string{"left alone", "no HOPS program"}},
 		{name: "from-a-folder-disk-away", facts: change(facts(diskAway, onlyFolder("/srv/x")), empty("/mnt/disk/hops")), o: from("/srv/x"),
 			want: Move, asks: true, says: []string{"the service hops, which is off", "/mnt/disk/hops", "file and the changes made to it are kept in /opt/hops/previous"}, saysNo: []string{"left alone"}},
-		{name: "from-the-kept-copy", facts: change(facts(onlyFolder("/var/lib/hops.previous")), kept), o: from("/var/lib/hops.previous"), want: Refuse,
-			says: []string{"sudo /opt/hops/hops go-back", "Nothing was changed"}},
-		{name: "from-the-kept-copy-no-program-kept", facts: facts(onlyFolder("/var/lib/hops.previous")), o: from("/var/lib/hops.previous"), want: Refuse,
-			says: []string{"sudo cp -a /var/lib/hops.previous /var/lib/hops-old-data", theLine + " -s -- --from /var/lib/hops-old-data"}, saysNo: []string{"go-back"}},
+		{name: "from-the-kept-copy", facts: facts(onlyFolder("/var/lib/hops.previous")), o: from("/var/lib/hops.previous"), want: Refuse,
+			says: []string{"sudo cp -a /var/lib/hops.previous /var/lib/hops-old-data", theLine + " -s -- --from /var/lib/hops-old-data", "Nothing was changed"}},
 		{name: "from-and-another-turned-off", facts: facts(with(unknownFolder, func(in *hopsfind.Install) { in.PID, in.Enabled = 0, false }), onlyFolder("/srv/hops/data")),
 			o: from("/srv/hops/data"), want: Move, asks: true, says: []string{"left alone: HOPS in /srv/hops"}},
 		{name: "from-and-a-container", facts: facts(onlyFolder("/srv/old/data"), container()), o: from("/srv/old/data"), want: Move, asks: true,
@@ -519,31 +495,6 @@ func decisions() []decision {
 		{name: "move-and-a-container", facts: facts(sams(), container()), want: Move, asks: true, says: []string{"container"}},
 		{name: "in-the-way-same-data", facts: facts(with(byHand(), func(in *hopsfind.Install) { in.DataDir = "/srv/hops/data" }), second()), want: Refuse,
 			says: []string{"the same data", "sudo systemctl disable --now dashboards.service", "Nothing was changed"}, saysNo: []string{"mv -i"}},
-
-		// An install that wasn't finished.
-		{name: "unfinished-before-start", facts: change(facts(sams()), unfinishedAt(Move, StageCopied)), want: ContinueUnfinished,
-			says: []string{"27 December 2026 at 14:05", "HOPS 3.1.0"}},
-		{name: "unfinished-new-install", facts: change(facts(), unfinishedAt(FreshInstall, StagePlaced)), want: ContinueUnfinished},
-		{name: "unfinished-with-data-only", facts: change(facts(), unfinishedAt(UseDataInPlace, StageStopped)), want: ContinueUnfinished,
-			says: []string{"puts everything back"}},
-		{name: "unfinished-started", facts: change(facts(sams()), unfinishedAt(Move, StageStarted)), want: ContinueUnfinished, says: []string{"without asking you"}},
-		{name: "unfinished-checked", facts: change(facts(sams()), unfinishedAt(UpgradeInPlace, StageChecked)), want: ContinueUnfinished},
-		{name: "unfinished-record-damaged", facts: change(facts(sams()), func(f *Facts) {
-			f.RecordProblem = &DamagedRecord{File: "/opt/hops/install-record.json"}
-		}), want: Refuse, says: []string{"sudo mv /opt/hops/install-record.json /opt/hops/install-record.damaged", "Nothing was changed"}},
-		{name: "unfinished-record-newer", facts: change(facts(sams()), func(f *Facts) {
-			f.RecordProblem = &DamagedRecord{File: "/opt/hops/install-record.json", ToVersion: "3.3.0"}
-		}), want: Refuse, says: []string{"HOPS 3.3.0", newerLine, "Nothing was changed"}, saysNo: []string{"damaged"}},
-		{name: "unfinished-older-program", facts: change(facts(sams()), unfinishedAt(Move, StageCopied), self("3.1.9")), want: Refuse,
-			says: []string{"HOPS 3.2.0", "releases/download/v3.2.0/install.sh | sudo bash -s -- --version 3.2.0", "Nothing was changed"}},
-		{name: "unfinished-older-program-with-url", facts: change(facts(sams()), unfinishedAt(Move, StageCopied), func(f *Facts) { f.Record.URL = "http://192.168.1.5:8000/hops/" }, self("3.1.9")),
-			want: Refuse, says: []string{"curl -fsSL http://192.168.1.5:8000/hops/install.sh | sudo bash -s -- --url http://192.168.1.5:8000/hops/ --version 3.2.0"}, saysNo: []string{"github.com"}},
-		{name: "unfinished-record-newer-with-url", facts: change(facts(sams()), func(f *Facts) {
-			f.RecordProblem = &DamagedRecord{File: "/opt/hops/install-record.json", ToVersion: "3.3.0", URL: "http://192.168.1.5:8000/hops/"}
-		}), want: Refuse, says: []string{"curl -fsSL http://192.168.1.5:8000/hops/install.sh | sudo bash -s -- --url http://192.168.1.5:8000/hops/ --version 3.3.0"}, saysNo: []string{"github.com"}},
-		{name: "unfinished-newer-program", facts: change(facts(sams()), unfinishedAt(Move, StageCopied), self("3.3.0")), want: ContinueUnfinished, says: []string{"installs HOPS 3.3.0"}},
-		{name: "unfinished-started-newer-program", facts: change(facts(sams()), unfinishedAt(Move, StageStarted), self("3.3.0")), want: ContinueUnfinished, says: []string{"HOPS 3.3.0", "without asking you"}},
-		{name: "unfinished-checked-newer-program", facts: change(facts(sams()), unfinishedAt(Move, StageChecked), self("3.3.0")), want: ContinueUnfinished, says: []string{"HOPS 3.3.0"}},
 	}
 }
 
@@ -853,7 +804,7 @@ func TestDecide_SignedIn(t *testing.T) {
 	}
 }
 
-// A copy that was never finished is made whole first, by the same command.
+// A copy that was never finished is made complete first, by the same command.
 func TestDecide_NeverFinished(t *testing.T) {
 	inLondon(t)
 	dir := "/var/lib/hops"
@@ -864,7 +815,7 @@ func TestDecide_NeverFinished(t *testing.T) {
 		"no program": change(facts(), never),
 		"repair":     change(facts(stopped(installed())), version(dir, "3.2.0"), never),
 	} {
-		if p := Decide(f, Options{}); p.Action != ContinueUnfinished || p.Settle != dir || p.Screen == "" {
+		if p := Decide(f, Options{}); p.Action != FinishCopy || p.Settle != dir || p.Screen == "" {
 			t.Errorf("%s: %q, %q\n%s", what, p.Action, p.Settle, shown(p))
 		}
 	}

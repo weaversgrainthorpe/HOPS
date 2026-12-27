@@ -6,19 +6,15 @@ as it was before.
 
 Your data isn't lost: as it was before, it is in /srv/hops/data.
 
-Do this first. Put right what is said above, if you can, or restart this computer. Then
-type this, which goes on where it stopped:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
-
-If that doesn't help, this puts it back by hand. Type the lines one by one:
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
   1. Your data needs nothing: it is as it was, in /srv/hops/data.
   2. The service hops from before isn't in place. Put it back:
        sudo mv -T /opt/hops/previous.incoming/hops.service.d /etc/systemd/system/hops.service.d
        sudo mv -T /opt/hops/previous.incoming/hops.service /etc/systemd/system/hops.service
        sudo systemctl daemon-reload
-  3. When HOPS opens again, take away the note about this run. Otherwise the next run of
-     this command would put things back once more:
-       sudo rm /opt/hops/install-record.json
+  3. Take the account hops away, which this command made:
+       sudo userdel hops
 
 Until HOPS opens with everything in it, don't delete anything in /opt/hops, or any folder
 beside /var/lib/hops whose name starts with hops.

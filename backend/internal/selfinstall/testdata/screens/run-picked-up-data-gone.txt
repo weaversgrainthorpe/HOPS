@@ -1,9 +1,0 @@
-HOPS 3.2.0 was put in place by the last run of this command, but its data isn't in
-/var/lib/hops now. Nothing was changed.
-
-If that folder is on a disk of its own, that disk may not be connected. Connect it. This
-shows what is in the folder, and hops.db has to be in it:
-  sudo ls /var/lib/hops
-
-When it is there, type this to go on:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

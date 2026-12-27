@@ -3,8 +3,8 @@
 package selfinstall
 
 import (
+	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 func kindOf(t *testing.T, name string) kind {
@@ -51,312 +52,10 @@ func (r *trial) database(dir string) string {
 	return string(b)
 }
 
-func (r *trial) newData() string {
-	if r.p.Action == Move || r.p.Action == FreshInstall {
-		return r.layout.Data()
-	}
-	return r.p.Old.DataDir
-}
-
-const newTab = "dashboards and a new tab"
-
-// used is a computer that lost its power while the new HOPS was being checked, and on which somebody then changed something.
-func used(t *testing.T, k kind) *trial {
-	t.Helper()
-	r := newTrial(t, k)
-	r.onHit = func(name string) {
-		if name == "Health" {
-			panic(cut{})
-		}
-	}
-	r.run(onMount(k.name))
-	r.onHit = nil
-	if !r.isCut {
-		t.Fatalf("%s: it wasn't cut off", k.name)
-	}
-	r.reboot()
-	if r.runs[ourService] == nil {
-		t.Fatalf("%s: the new HOPS didn't start with the computer: %q", k.name, r.breaches)
-	}
-	db := filepath.Join(r.newData(), database)
-	must(t, os.WriteFile(db, []byte("data of 3.2.0:"+newTab), 0o600))
-	later := time.Date(2026, 12, 28, 9, 6, 0, 0, time.UTC)
-	must(t, os.Chtimes(db, later, later))
-	r.n = 0
-	return r
-}
-
-func TestResume_NewHOPSWasUsed(t *testing.T) {
-	quick(t)
-	inLondon(t)
-	yes, no := true, false
-	for _, name := range []string{"move", "upgrade", "data", "repair", "fresh", "other data in place", "inside /opt/hops", "own drop-in", "another service hops",
-		"upgrade, mounted", "other data in place, mounted"} {
-		t.Run(name, func(t *testing.T) {
-			k := kindOf(t, name)
-
-			r := used(t, k)
-			r.resume(onMount(name), nil)
-			r.fails("it works")
-			if wrong := r.finished(); !r.out.OK || r.out.Again || wrong != "" || r.database(r.newData()) != "data of 3.2.0:"+newTab {
-				t.Errorf("it works: %s, %q\n%s", wrong, r.database(r.newData()), r.out.Text)
-			}
-
-			r = used(t, k)
-			r.bad["3.2.0"] = "silent"
-			was := r.state()
-			for _, nobody := range []bool{false, true} {
-				rec, err := r.layout.ReadRecord()
-				must(t, err)
-				asked := ""
-				r.doing(onMount(name), func(ctx context.Context) Outcome {
-					return Resume(ctx, r, r.layout, *rec, r.with, func(q string) (bool, error) {
-						asked = flat(q)
-						if nobody {
-							return false, errors.New("no terminal")
-						}
-						return no, nil
-					}, r.say)
-				})
-				r.fails("no")
-				if r.out.OK || r.out.Again {
-					t.Errorf("not answered with yes: %+v", r.out)
-				}
-				r.says("no", "Nothing was put back", theLine)
-				dates := []string{"HOPS 3.2.0 is in place, but it doesn't work.", "[y/N]"}
-				switch k.name {
-				case "repair":
-				case "fresh":
-					dates = append(dates, "28 December 2026 at 09:06")
-				default:
-					dates = append(dates, "4 March 2026 at 07:06", "28 December 2026 at 09:06")
-				}
-				for _, d := range dates {
-					if !strings.Contains(asked, d) {
-						t.Errorf("%q isn't in the question: %s", d, asked)
-					}
-				}
-				now := r.state()
-				for _, own := range []string{"/opt/hops/install-record.json", "/opt/hops/failed-start.log"} {
-					delete(now, own)
-					delete(was, own)
-				}
-				if d := difference(now, was, true); d != "" {
-					t.Errorf("something was changed without a yes: %s", d)
-				}
-			}
-
-			r.resume(onMount(name), &yes)
-			r.fails("yes")
-			r.wentBack("yes")
-		})
-	}
-}
-
-// wentBack checks that the old HOPS is back, and that the newer data is kept.
-func (r *trial) wentBack(what string) {
-	r.t.Helper()
-	if r.out.OK || r.out.Again {
-		r.t.Errorf("%s: %+v", what, r.out)
-	}
-	aside, err := filepath.Glob(r.newData() + ".set-aside-*")
-	must(r.t, err)
-	kept := ""
-	for _, dir := range aside {
-		if r.database(dir) == "data of 3.2.0:"+newTab {
-			kept = dir
-		}
-	}
-	if r.p.Action == Repair {
-		if r.database(r.newData()) != "data of 3.2.0:"+newTab {
-			r.t.Errorf("%s: a repair changed the data: %s", what, r.database(r.newData()))
-		}
-		return
-	}
-	if kept == "" {
-		r.t.Errorf("%s: the newer data isn't kept: %q", what, aside)
-		return
-	}
-	info, err := os.Stat(kept)
-	must(r.t, err)
-	if info.Mode().Perm() != 0o700 || r.ids[inodeOf(info)] != [2]int{0, 0} {
-		r.t.Errorf("%s: the newer data is open: %v", what, info.Mode())
-	}
-	r.says(what, kept)
-	must(r.t, os.RemoveAll(kept))
-	r.sameButOff(what, false)
-}
-
-// The power goes at every change while the old HOPS comes back, after a yes. The next run doesn't ask again.
-func TestResume_PowerCutWhileGoingBack(t *testing.T) {
-	quick(t)
-	yes := true
-	for _, name := range []string{"upgrade", "fresh", "other data in place", "other data in place, mounted"} {
-		t.Run(name, func(t *testing.T) {
-			k := kindOf(t, name)
-			broken := func() *trial {
-				r := used(t, k)
-				r.bad["3.2.0"] = "silent"
-				return r
-			}
-			count := broken()
-			count.resume(onMount(name), &yes)
-			first := slices.Index(count.points, "Stop") // before it, the new HOPS is only started and asked
-			if len(count.points)-first < 40 {
-				t.Fatalf("only %d changes: %q", len(count.points)-first, count.points)
-			}
-			asked := 0
-			for at := first + 1; at <= count.n; at++ {
-				what := fmt.Sprintf("%s: cut at %d of %d (%s)", name, at, count.n, count.points[at-1])
-				r := broken()
-				r.at, r.how = at, "cut"
-				r.resume(onMount(name), &yes)
-				if !r.isCut {
-					t.Fatalf("%s: it wasn't cut off", what)
-				}
-				r.look("after the power cut")
-				r.reboot()
-				r.how = ""
-				r.fails(what)
-				rec, err := r.layout.ReadRecord()
-				must(t, err)
-				if rec == nil { // it was the last thing to do
-					r.out = Outcome{Text: strings.Join(slices.Collect(globbed(r.newData()+".set-aside-*")), " ")}
-					r.wentBack(what)
-					continue
-				}
-				if !rec.Undoing {
-					asked++
-				}
-				r.resume(onMount(name), map[bool]*bool{false: &yes, true: nil}[rec.Undoing])
-				r.fails(what)
-				r.wentBack(what)
-				if t.Failed() {
-					t.Fatalf("%s\n%s", what, r.out.Text)
-				}
-			}
-			if asked > 0 {
-				t.Errorf("it asked %d times again", asked)
-			}
-		})
-	}
-}
-
-func globbed(pattern string) func(func(string) bool) {
-	return func(yield func(string) bool) {
-		all, _ := filepath.Glob(pattern)
-		for _, one := range all {
-			if !yield(one) {
-				return
-			}
-		}
-	}
-}
-
-// A newer program finishes what works, and takes the place of what doesn't.
-func TestResume_NewerProgram(t *testing.T) {
-	quick(t)
-	for _, name := range []string{"move", "upgrade", "fresh"} {
-		for _, c := range []struct {
-			what  string
-			bad   []string
-			again bool
-		}{{"works", nil, true}, {"doesn't work", []string{"3.2.0"}, false}} {
-			r := used(t, kindOf(t, name))
-			for _, v := range c.bad {
-				r.bad[v] = "dies"
-				r.reboot()
-			}
-			r.with.Program, r.with.Version = r.program("/home/sam/download/newer", "3.3.0", samID), "3.3.0"
-			r.resume(false, nil)
-			r.fails(name)
-			if !r.out.OK || r.out.Again != c.again {
-				t.Errorf("%s, %s: %+v", name, c.what, r.out)
-			}
-			if c.again {
-				r.with.Version = "3.2.0"
-			}
-			if wrong := r.finished(); wrong != "" {
-				t.Errorf("%s, %s: %s", name, c.what, wrong)
-			}
-		}
-	}
-	r := used(t, kindOf(t, "upgrade"))
-	r.bad["3.2.0"], r.bad["3.3.0"] = "dies", "dies"
-	r.reboot()
-	r.with.Program, r.with.Version = r.program("/home/sam/download/newer", "3.3.0", samID), "3.3.0"
-	no := false
-	r.resume(false, &no)
-	r.says("neither works", "HOPS 3.3.0 is still in place, and doesn't work yet")
-	yes := true
-	r.resume(false, &yes)
-	r.fails("neither works")
-	if db := r.database(r.newData()); db != "data of 3.1.0:dashboards" {
-		t.Errorf("neither works: the data is %q", db)
-	}
-}
-
-func TestResume_Refuses(t *testing.T) {
-	quick(t)
-	r := used(t, kindOf(t, "upgrade"))
-	r.with.Version = "3.1.9"
-	was := r.state()
-	r.resume(false, nil)
-	if d := difference(r.state(), was, true); d != "" || r.out.OK || r.out.Again {
-		t.Errorf("an older program: %+v, changed: %s", r.out, d)
-	}
-
-	r = used(t, kindOf(t, "move"))
-	delete(r.runs, ourService)
-	must(t, os.Rename(r.layout.Data(), r.path("/elsewhere"))) // its disk isn't connected
-	r.resume(false, nil)
-	r.breaches = nil // it starts with a computer that hasn't its data
-	r.says("no data", "isn't in "+r.layout.Data()+" now. Nothing was changed.", "that disk may not be connected")
-	if r.runs[ourService] != nil {
-		t.Error("HOPS was started without its data")
-	}
-	must(t, os.Rename(r.path("/elsewhere"), r.layout.Data()))
-	r.resume(false, nil)
-	if !r.out.OK {
-		t.Errorf("with its data back: %s", r.out.Text)
-	}
-
-	r = used(t, kindOf(t, "upgrade"))
-	r.bad["3.2.0"] = "silent"
-	must(t, os.RemoveAll(Incoming(Previous(r.newData()))))
-	r.resume(false, nil) // nothing is asked that can't be done
-	r.fails("the copy is gone")
-	r.says("the copy is gone", "What was there before can't be put back by this command", "HOPS made a safety backup of your data before it changed anything. Don't delete it: "+r.newData()+"/backups/hops-backup-")
-}
-
-// It worked, and was cut off while tidying up; now it doesn't work. What is kept for going back is still put away.
-func TestResume_CheckedAndNowBad(t *testing.T) {
-	quick(t)
-	r := newTrial(t, kindOf(t, "upgrade"))
-	r.onHit = func(name string) {
-		if rec, _ := r.layout.ReadRecord(); rec != nil && rec.Stage == StageChecked {
-			panic(cut{})
-		}
-	}
-	r.run(false)
-	r.onHit = nil
-	r.reboot()
-	r.bad["3.2.0"] = "silent"
-	r.resume(false, nil)
-	r.fails("checked")
-	r.says("checked", "worked then, but it doesn't now", "go-back")
-	if kept, err := r.layout.ReadKeptRecord(); err != nil || kept == nil || kept.FromVersion != "3.1.0" || r.out.OK {
-		t.Errorf("kept: %+v (%v), %+v", kept, err, r.out)
-	}
-	if db := r.database(Previous(r.newData())); db != "data of 3.1.0:dashboards" {
-		t.Errorf("the kept data is %q", db)
-	}
-}
-
 // ---- when putting back fails too ----
 
-// Every call and every change of the undo fails once, or from there on. Nothing is said to be back that isn't; and both
-// ways out that the last lines name work: to run the command again, and to type the lines.
+// Every call and every change of the undo fails once, or from there on. Nothing is said to be back that isn't; and the lines
+// that put it back by hand work, also when each is typed twice.
 func TestRun_UndoFails(t *testing.T) {
 	quick(t)
 	for _, name := range []string{"move", "upgrade", "data", "repair", "fresh", "other data in place", "another service hops", "upgrade, mounted"} {
@@ -383,7 +82,7 @@ func TestRun_UndoFails(t *testing.T) {
 			if wrong := count.asBefore(); wrong != "" || *first == 0 {
 				t.Fatalf("not as before: %s", wrong)
 			}
-			if count.n-*first < 40 {
+			if count.n-*first < 20 {
 				t.Fatalf("only %d changes: %q", count.n-*first, count.points[*first:])
 			}
 			bad := 0
@@ -414,16 +113,10 @@ func TestRun_UndoFails(t *testing.T) {
 						continue
 					}
 					bad++
-					r.says(what, "Do this first.", theLine, "puts it back by hand")
+					r.says(what, "puts it back by hand")
 					if r.p.Action != FreshInstall {
 						r.says(what, "Your data isn't lost: as it was before, it is in ")
 					}
-					r.resume(onMount(name), nil)
-					r.fails(what + ", then run again")
-					if r.sameButOff(what+", then run again", false); !r.out.Again {
-						t.Errorf("%s, then run again: %s", what, r.out.Text)
-					}
-					r = fail()
 					r.typeLines(what)
 					if t.Failed() {
 						t.Fatalf("%s\n%s", what, r.out.Text)
@@ -459,7 +152,7 @@ func (r *trial) typeLines(what string) {
 			continue
 		}
 		typedLines++
-		if !strings.Contains(l, r.layout.Root) && !strings.HasPrefix(l, "sudo systemctl ") {
+		if !strings.Contains(l, r.layout.Root) && !strings.HasPrefix(l, "sudo systemctl ") && l != "sudo userdel hops" {
 			r.t.Fatalf("%s: this would reach outside the test: %s", what, l)
 		}
 		w := strings.Fields(l)
@@ -469,10 +162,14 @@ func (r *trial) typeLines(what string) {
 		case "chown":
 			uid, _ := strconv.Atoi(strings.Split(w[3], ":")[0])
 			r.owned(strings.Trim(w[4], "'"), uid)
-		case "mv", "cp", "mkdir", "chmod", "find", "rm":
-			out, err := exec.Command("bash", "-c", `sudo() { "$@"; }; `+l).CombinedOutput() // #nosec G204 -- the line under test, in a temporary folder
-			if err != nil {
-				r.t.Fatalf("%s: %s: %v, %s\n%s", what, l, err, out, r.out.Text)
+		case "userdel":
+			r.account = false
+		case "mv", "cp", "mkdir", "chmod", "find", "rm", "test":
+			for i := range 2 { // typed again, it does no harm, whether it works or not
+				out, err := exec.Command("bash", "-c", `sudo() { "$@"; }; `+l).CombinedOutput() // #nosec G204 -- the line under test, in a temporary folder
+				if err != nil && i == 0 {
+					r.t.Fatalf("%s: %s: %v, %s\n%s", what, l, err, out, r.out.Text)
+				}
 			}
 		default:
 			r.t.Fatalf("%s: %s", what, l)
@@ -484,9 +181,6 @@ func (r *trial) typeLines(what string) {
 		r.t.Errorf("%s: nothing to type:\n%s", what, r.out.Text)
 	}
 	old := r.p.Old
-	if rec, err := r.layout.ReadRecord(); rec != nil || err != nil {
-		r.t.Errorf("%s: the record is still there (%v)", what, err)
-	}
 	if r.p.Action == FreshInstall {
 		return
 	}
@@ -549,11 +243,6 @@ func TestRun_KeptVersionReplacedOnlyAfterCheck(t *testing.T) {
 	if b, _ := os.ReadFile(r.path("/opt/hops/previous/hops")); !asked || string(b) != "HOPS 3.1.0" || r.database(Previous(r.layout.Data())) != "data of 3.1.0:dashboards" {
 		t.Errorf("kept now: %q, %q", b, r.database(Previous(r.layout.Data())))
 	}
-	kept, err := r.layout.ReadKeptRecord()
-	must(t, err)
-	if kept == nil || kept.FromVersion != "3.1.0" || kept.Stage != StageChecked || kept.Owners == nil || kept.Owners.UID != hopsID || kept.Unit != unitWasReplaced {
-		t.Errorf("the kept record is %+v", kept)
-	}
 }
 
 func TestRun_V2InsideOptHops(t *testing.T) {
@@ -614,7 +303,7 @@ func TestRun_ByHandNotRestarted(t *testing.T) {
 func TestRun_OtherDataInPlaceSetAside(t *testing.T) {
 	r := newTrial(t, kindOf(t, "other data in place"))
 	r.run(false)
-	aside := SetAside(r.layout.Data(), stampOf(r.clockAt()))
+	aside := SetAside(r.layout.Data(), hopstime.FileStamp(r.clockAt()))
 	if db := r.database(aside); db != "data of 3.0.0:dashboards" {
 		t.Errorf("the other data: %q", db)
 	}
@@ -703,8 +392,8 @@ func TestRun_HostThatWouldDoNothing(t *testing.T) {
 	r.says("host", "Nothing was changed", "--host 192.0.2.10 would have no effect", "sudo systemctl edit hops")
 }
 
-// An earlier run left copies, and its record is gone: they may be the only ones.
-func TestRun_LeftoversOfALostRecord(t *testing.T) {
+// An earlier run was cut off and left copies: they may be the only ones.
+func TestRun_LeftoversOfACut(t *testing.T) {
 	left := []string{"/opt/hops/previous.incoming", "/var/lib/hops.incoming", "/var/lib/hops.previous.incoming"}
 	for _, bad := range []string{"", "dies"} {
 		r := newTrial(t, kindOf(t, "upgrade"))
@@ -722,7 +411,7 @@ func TestRun_LeftoversOfALostRecord(t *testing.T) {
 			continue
 		}
 		for _, dir := range left {
-			aside := SetAside(r.path(dir), stampOf(r.clockAt()))
+			aside := SetAside(r.path(dir), hopstime.FileStamp(r.clockAt()))
 			if b, _ := os.ReadFile(filepath.Join(aside, "x")); string(b) != "only copy" {
 				t.Errorf("%s is gone", dir)
 			}
@@ -731,7 +420,7 @@ func TestRun_LeftoversOfALostRecord(t *testing.T) {
 	}
 }
 
-// clockAt is when the run began: the record's time.
+// clockAt is when the run began.
 func (r *trial) clockAt() time.Time { return time.Date(2026, 12, 27, 14, 5, 0, 0, time.UTC) }
 
 // A second stop, while everything is put back, does nothing: it is put back.
@@ -750,24 +439,35 @@ func TestRun_StoppedTwice(t *testing.T) {
 	r.says("twice", "Stopped, as you asked")
 }
 
-func TestRun_Settle(t *testing.T) {
+// A copy into the folder of a HOPS that runs was never finished. It is made complete, all of it belongs to the folder's owner again,
+// and HOPS is on as before; when it can't be, HOPS stays off, and doesn't start with the computer.
+func TestRun_FinishCopy(t *testing.T) {
 	r := newTrial(t, kindOf(t, "upgrade"))
 	data := r.layout.Data()
-	put(t, filepath.Join(data, workCopying), "new/hops.db", "half", 0o600, longAgo)
-	r.p = Plan{Action: ContinueUnfinished, Old: r.p.Old, Settle: data}
-	r.run(false)
-	r.breaches = r.breaches[1:] // how it was
-	r.fails("settle")
-	if wrong := r.asBefore(); wrong != "" || !r.out.Again {
-		t.Errorf("%s, %+v", wrong, r.out)
+	unfinishedIn := func() {
+		put(t, filepath.Join(data, workFilling, "new"), "later.txt", "new", 0o600, longAgo) // the last of the new data, made by root
 	}
-	put(t, filepath.Join(data, workCopying), "new/hops.db", "half", 0o600, longAgo)
+	unfinishedIn()
+	r.p = Plan{Action: FinishCopy, Old: r.p.Old, Settle: data}
+	r.run(false)
+	r.breaches = slices.DeleteFunc(r.breaches, func(b string) bool { return strings.Contains(b, "starts with the computer, but: the data has") }) // until it is made
+	r.fails("complete")
+	if at, err := unfinished(data); at != "" || err != nil || !r.out.Again || r.runs[ourService] == nil || !r.service(ourService).Boot {
+		t.Errorf("%q, %v, %+v", at, err, r.out)
+	}
+	must(t, filepath.WalkDir(data, func(p string, _ fs.DirEntry, _ error) error {
+		if info, err := os.Lstat(p); err != nil || r.ids[inodeOf(info)] != [2]int{hopsID, hopsID} {
+			t.Errorf("%s belongs to %v (%v)", p, r.ids[inodeOf(info)], err)
+		}
+		return nil
+	}))
+	unfinishedIn()
 	r.at, r.how, r.onward, r.only = 1, "before", true, func(name string) bool { return name == "Settle" }
 	r.run(false)
-	if r.runs[ourService] != nil || r.out.Again {
-		t.Errorf("HOPS runs on data that isn't whole: %+v", r.out)
+	if r.runs[ourService] != nil || r.service(ourService).Boot || r.out.Again {
+		t.Errorf("HOPS is on, with data that isn't complete: %+v", r.out)
 	}
-	r.says("settle", "HOPS is off, so that it doesn't start on data that isn't whole", theLine)
+	r.says("still incomplete", "HOPS is off now, and doesn't start with this computer any more", "sudo systemctl enable --now hops", theLine)
 }
 
 func TestOwners(t *testing.T) {
@@ -837,10 +537,9 @@ func TestRun_DiskFull(t *testing.T) {
 			what := fmt.Sprintf("%s: full at file %d of %d", name, at, written)
 			r.fails(what)
 			if r.out.OK { // it worked, and only the tidying up couldn't be done
-				r.says(what, "1 thing is left to do", "the disk is full")
-				r.resume(false, nil)
-				if wrong := r.finished(); wrong != "" {
-					t.Errorf("%s, then run again: %s", what, wrong)
+				r.says(what, "there is nothing you have to do", "the disk is full")
+				if p := r.runs[ourService]; p == nil || p.version != "3.2.0" {
+					t.Errorf("%s: %+v runs", what, p)
 				}
 				continue
 			}
@@ -849,7 +548,7 @@ func TestRun_DiskFull(t *testing.T) {
 			}
 			r.says(what, "the disk is full", "df -h")
 		}
-		if written < 15 {
+		if least := map[string]int{"data": 7, "fresh": 2}[name]; written < cmp.Or(least, 10) {
 			t.Errorf("%s: only %d files were written", name, written)
 		}
 	}

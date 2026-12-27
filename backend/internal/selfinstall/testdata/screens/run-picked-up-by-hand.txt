@@ -1,8 +1,0 @@
-What the last run of this command did is undone.
-Your HOPS 3.1.0 is as it was, with all your data, but it isn't running. It was started by
-hand, so only you can start it again. To start it, sign in as sam and type:
-  cd /home/sam/hops && /home/sam/hops/hops --host 192.0.2.7
-
-Start it before you go on: this command finds your HOPS by what is running. Once it opens,
-type this to install HOPS 3.2.0:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

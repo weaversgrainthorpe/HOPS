@@ -15,5 +15,5 @@ it, type:
 If you can't tell from that what to do, ask at
 https://github.com/weaversgrainthorpe/HOPS/issues and add what it wrote.
 
-Once that is put right, type this to try again:
+To try again, type:
   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

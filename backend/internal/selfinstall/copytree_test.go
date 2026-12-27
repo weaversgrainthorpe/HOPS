@@ -617,7 +617,7 @@ func TestSwap_MountPoint(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(s.dst, "lost+found")); err != nil {
 		t.Errorf("the disk's own lost+found: %v", err)
 	}
-	// And back again, as go-back does.
+	// And back again.
 	must(t, Swap(s.aside, s.dst, s.newDir))
 	sameTree(t, "what was put back", s.at(t, s.dst), s.old, false)
 	sameTree(t, "what was set aside", s.at(t, s.newDir), s.new, false)

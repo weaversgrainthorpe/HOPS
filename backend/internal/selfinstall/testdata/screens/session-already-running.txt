@@ -1,8 +1,0 @@
-This command is already running on this computer: it was started in another window, or
-before a connection was lost. This is how far it is. To stop it, press Ctrl+C.
-
-Getting HOPS 3.2.0 ready.
-Copying your data.
-Starting HOPS 3.2.0.
-
-HOPS 3.2.0 is installed and running.

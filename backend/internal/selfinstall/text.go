@@ -597,12 +597,10 @@ func (p *page) aboutStart(in *hopsfind.Install, lost []lostLine, unitKnown bool)
 	}
 }
 
-// alsoFound names every other HOPS that was found. What a new one writes over is no other's: inTheWay has seen to that. The
-// one that is kept for going back isn't another HOPS.
+// alsoFound names every other HOPS that was found. What a new one writes over is no other's: inTheWay has seen to that.
 func (d *decider) alsoFound(p *page, in *hopsfind.Install, a Action) {
 	for _, other := range d.others(in) {
-		if other.Program == "" || in != nil && d.itsOldService(in, other, d.o.From != "") ||
-			!active(other) && d.Kept != nil && d.Kept.Old.Program == other.Program && d.sameFolder(d.Kept.Old.DataDir, other.DataDir) {
+		if other.Program == "" || in != nil && d.itsOldService(in, other, d.o.From != "") {
 			continue
 		}
 		p.WriteString("\n")
@@ -704,92 +702,13 @@ func (d *decider) whichOne() string {
 	return "Which one do you want to upgrade? Type its number, or q to stop."
 }
 
-// ---- picking up an install that wasn't finished ----
-
-func (d *decider) pickingUp(r Record) string {
-	var p page
-	began := words("The last run of this command, on %s,", moment(r.At))
-	old := prose("everything")
-	if r.Old.DataDir != "" && r.FromVersion != "" {
-		old = words("your HOPS %s", r.FromVersion)
-	} else if r.Old.DataDir != "" {
-		old = "your HOPS"
-	}
-	other := r.ToVersion != d.Self
-	switch {
-	case r.Stage.started() && other:
-		if r.Stage == StageChecked {
-			p.say("%s was cut off when HOPS %s was in place and working. Only tidying up was left.", began, r.ToVersion)
-		} else {
-			p.say("%s started HOPS %s, but was cut off before it could check that it works.", began, r.ToVersion)
-		}
-		p.gap()
-		p.say("This command now installs HOPS %s. It puts that in place of HOPS %s, starts it, and checks that it works. If it doesn't, "+
-			"nothing is put back without asking you first, as you may have changed things in HOPS since then.", d.Self, r.ToVersion)
-	case r.Stage == StageChecked:
-		p.say("%s was cut off when HOPS %s was in place and working. Only tidying up was left.", began, r.ToVersion)
-		p.gap()
-		p.say("This finishes it. There is nothing you need to do.")
-	case r.Stage.started():
-		p.say("%s started HOPS %s, but was cut off before it could check that it works.", began, r.ToVersion)
-		p.gap()
-		p.say("This checks it now. If it works, that finishes the job. If it doesn't, nothing is put back without asking you " +
-			"first, as you may have changed things in HOPS since then.")
-	default:
-		if Action(r.Kind) == FreshInstall {
-			p.say("%s was cut off before HOPS %s was started.", began, r.ToVersion)
-			p.gap()
-			p.say("This first removes what was put in place then, and starts again from the beginning.")
-		} else {
-			p.say("%s was cut off before HOPS %s was started. Your data hasn't been changed.", began, r.ToVersion)
-			p.gap()
-			p.say("This first puts %s back as it was, and starts again from the beginning.", old)
-		}
-		if other {
-			p.say("This time it installs HOPS %s.", d.Self)
-		}
-	}
-	return p.done()
-}
-
-// neverFinishedCopy is for a data folder that an earlier run was writing when it was cut off, without a record of that run.
+// neverFinishedCopy is for a data folder that an earlier run was writing when it was cut off.
 func neverFinishedCopy(folder string) string {
 	var p page
-	p.say("An earlier run of this command was cut off while it was putting data in %s, so what is there now isn't whole.", folder)
+	p.say("An earlier run of this command was cut off while it was putting data in %s, so what is there now isn't complete.", folder)
 	p.gap()
-	p.say("This first puts that right: it finishes that step, or undoes it. Then it looks again at what is on this computer, and says what " +
+	p.say("This first makes it complete: it finishes that step, or undoes it. HOPS is off meanwhile. Then it looks again at what is on this computer, and says what " +
 		"it will do about it.")
-	return p.done()
-}
-
-// newerHasToFinish refuses to pick up what a newer version began. url is where that was fetched from, "" for GitHub.
-func (d *decider) newerHasToFinish(version, url string) string {
-	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
-	var p page
-	p.say("An earlier run of this command, for HOPS %s, was cut off. This one is for HOPS %s, which is older and can't finish that. "+
-		"Nothing was changed.", version, d.Self)
-	p.gap()
-	p.say("To finish it with HOPS %s, type:", version)
-	p.run(line{url: url, version: version, yes: d.o.Yes}.String())
-	return p.done()
-}
-
-func (d *decider) recordDamaged() string {
-	var p page
-	record := d.Layout.RecordFile()
-	p.say("An earlier run of this command was cut off, and what it wrote down about how far it got can't be read:")
-	p.under("%s", d.RecordProblem)
-	p.gap()
-	p.say("Nothing was changed. Without that, this command can't finish or undo that run by itself. These steps start again from " +
-		"what is here now:")
-	p.steps(
-		step{prose("Move that file out of the way:"),
-			typed("sudo mv " + hopsfind.ShellQuote(record) + " " + hopsfind.ShellQuote(strings.TrimSuffix(record, ".json")+".damaged"))},
-		step{prose("Run this command again. It says what it found, and what it will do about it:"), typed(d.again().String())},
-	)
-	p.gap()
-	p.say("Your data isn't lost: this command never deletes the data it began with. Until HOPS works again, don't delete %s, or "+
-		"any folder beside it whose name starts with %s", d.Layout.Data(), filepath.Base(d.Layout.Data())+".")
 	return p.done()
 }
 
@@ -847,38 +766,11 @@ func (d *decider) upgradeFrom(folder string, in *hopsfind.Install) step {
 	return step{prose("Upgrade it:"), typed(d.from(folder, in).String())}
 }
 
-// goBack is how to have the HOPS that is kept back.
-func (d *decider) goBack(p *page) {
-	p.run("sudo " + hopsfind.ShellQuote(d.Layout.Program()) + " go-back")
-}
-
-// keptNotKnown says that it couldn't be read whether a HOPS is kept for going back.
-func (d *decider) keptNotKnown(p *page) {
-	if d.KeptProblem != nil {
-		p.gap()
-		p.say("Whether an earlier HOPS is kept, to go back to, couldn't be read:")
-		p.under("%s", d.KeptProblem)
-	}
-}
-
-func (d *decider) isNewer(in *hopsfind.Install, version string, inPlace bool) string {
+func (d *decider) isNewer(in *hopsfind.Install, version string) string {
 	var p page
 	p.say("This computer has HOPS %s, which is newer than HOPS %s, the one this command installs. Nothing was changed, and "+
 		"there is nothing you need to do.", version, d.Self)
 	p.under("It is in %s, and its data is in %s", folderOf(in), in.DataDir)
-	switch {
-	case !inPlace:
-	case d.canGoBack():
-		p.gap()
-		kept := prose("The HOPS you had before it")
-		if d.Kept.FromVersion != "" {
-			kept = words("HOPS %s, which you had before it,", d.Kept.FromVersion)
-		}
-		p.say("%s is kept. If you want that one back, type:", kept)
-		d.goBack(&p)
-	default:
-		d.keptNotKnown(&p)
-	}
 	return p.done()
 }
 
@@ -1076,13 +968,6 @@ func (d *decider) fromKeptCopy(in *hopsfind.Install) string {
 	var p page
 	p.say("%s is the copy of your data that is kept for going back, and the next upgrade replaces it. So this command doesn't start from "+
 		"it. Nothing was changed.", in.DataDir)
-	if d.canGoBack() {
-		p.gap()
-		p.say("To have the HOPS that is kept with it back, type:")
-		d.goBack(&p)
-		return p.done()
-	}
-	d.keptNotKnown(&p)
 	p.gap()
 	out := d.Layout.Data() + "-old-data"
 	p.say("To have a HOPS with that data:")

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"io"
@@ -12,35 +11,33 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
-// installer is what `hops install`, and the unit that it has systemd start, need of this computer. The tests make their own.
+// installer is what `hops install` needs of this computer. The tests make their own.
 type installer struct {
-	computer func(note func(string)) (selfinstall.Computer, error)
-	search   hopsfind.Search // Exe is this program, also when its file is gone
+	computer func(note func(string)) (selfinstall.Sys, error)
+	search   hopsfind.Search // Exe is this program
 	layout   selfinstall.Layout
 	program  string   // where this program is, to be typed
 	before   []string // the options that were typed before the command
 	terminal func() (selfinstall.Terminal, error)
-	signals  func(...os.Signal) (c <-chan os.Signal, stop func())
+	signals  func(...os.Signal) <-chan os.Signal
 	address  func() string // this computer's own, on its network
-	exit     func(int)
-	prepare  func() // for what holds in the whole program
-	quiet    func() // no log on the screen
+	prepare  func()        // for what holds in the whole program
+	quiet    func()        // no log on the screen
 }
 
 func thisInstaller() installer {
 	in := installer{
-		computer: func(note func(string)) (selfinstall.Computer, error) {
+		computer: func(note func(string)) (selfinstall.Sys, error) {
 			return selfinstall.OS(selfinstall.Layout{}, note)
 		},
 		search: hopsfind.Default(), program: "hops",
-		terminal: selfinstall.OpenTerminal, signals: catch, address: selfinstall.OwnAddress, exit: os.Exit,
+		terminal: selfinstall.OpenTerminal, signals: catch, address: selfinstall.OwnAddress,
 		prepare: selfinstall.ZoneOfThisComputer, quiet: func() { slog.SetDefault(slog.New(slog.DiscardHandler)) },
 	}
 	if in.search.Exe != "" {
@@ -53,10 +50,10 @@ func thisInstaller() installer {
 	return in
 }
 
-func catch(which ...os.Signal) (<-chan os.Signal, func()) {
+func catch(which ...os.Signal) <-chan os.Signal {
 	c := make(chan os.Signal, 8)
-	signal.Notify(c, which...)
-	return c, func() { signal.Stop(c) }
+	signal.Notify(c, which...) // until this program ends
+	return c
 }
 
 func installUsage() string {
@@ -141,7 +138,7 @@ func (in installer) install(args []string, stdout, stderr io.Writer) int {
 		_, _ = io.WriteString(stderr, installUsage())
 		return 2
 	}
-	in.quiet() // first of all. What goes wrong is on the screen in plain words, and the unit, which looks again, has the rest in its log
+	in.quiet() // first of all. What goes wrong is on the screen in plain words, and the installer's log has the rest
 	in.prepare()
 	terminal, err := in.terminal()
 	if err != nil {
@@ -151,47 +148,16 @@ func (in installer) install(args []string, stdout, stderr io.Writer) int {
 	if terminal != nil {
 		out = terminal
 	}
-	signals, stop := in.signals(selfinstall.Watched()...)
-	defer stop()
-	computer, err := in.computer(func(string) {}) // as with quiet
-	if err != nil {
-		_, _ = io.WriteString(out, selfinstall.NoComputer(err, in.program))
+	c := &selfinstall.Command{Search: in.search, Layout: in.layout, Options: o, Version: version.String(), Address: in.address(), Terminal: terminal, Out: stdout,
+		Signals: in.signals(selfinstall.Watched()...)}
+	if c.Sys, err = in.computer(c.Note); err != nil {
+		_, _ = io.WriteString(out, selfinstall.NoComputer(err))
 		return 1
 	}
 	typed := []string{"sudo", hopsfind.ShellQuote(in.program), selfinstall.InstallCommand}
 	for _, a := range args {
 		typed = append(typed, hopsfind.ShellQuote(a))
 	}
-	return (&selfinstall.Front{Computer: computer, Search: in.search, Layout: in.layout, Options: o, Version: version.String(),
-		Line: strings.Join(typed, " "), Terminal: terminal, Out: stdout, Signals: signals}).Run()
-}
-
-// work is what the unit runs: `hops install-work <the unit's folder>`.
-func (in installer) work(args []string, stderr io.Writer) int {
-	in.prepare()
-	w := &selfinstall.Worker{Search: in.search, Layout: in.layout, Version: version.String(), Address: in.address(), PID: os.Getpid(), Err: stderr}
-	if len(args) == 1 {
-		w.Folder = args[0]
-	}
-	ctx, stopWork := context.WithCancel(context.Background())
-	defer stopWork()
-	signals, _ := in.signals(selfinstall.Watched()...) // until this program ends: a second Ctrl+C mustn't end the putting back
-	go func() {
-		for s := range signals {
-			switch s {
-			case os.Interrupt:
-				stopWork()
-			case syscall.SIGTERM:
-				w.Terminated()
-				in.exit(1)
-			}
-		}
-	}()
-	computer, err := in.computer(w.Note)
-	if err != nil {
-		_, _ = io.WriteString(stderr, selfinstall.NoComputer(err, in.program))
-		return 1
-	}
-	w.Computer = computer
-	return w.Run(ctx)
+	c.Line = strings.Join(typed, " ")
+	return c.Run()
 }

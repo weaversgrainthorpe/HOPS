@@ -4,8 +4,8 @@ To open it, type this in a web browser:
   http://192.0.2.7:8080
 
 Your HOPS 3.1.0 is off now. It is still in /home/sam/hops, and its data in
-/home/sam/hops/data. To go back to it, type:
-  sudo /opt/hops/hops go-back
+/home/sam/hops/data. The guide says how to go back to it, under Rolling back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
 What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
 go back, you can delete the file /home/sam/hops/hops and the folder /home/sam/hops/data.
 

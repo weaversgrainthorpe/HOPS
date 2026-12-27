@@ -1,7 +1,0 @@
-HOPS 3.2.0 is in place, but it doesn't work.
-  HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (connection refused).
-
-The last run of this command put its program and service in place again. You can have the
-ones from before back. Your data stays as it is, whatever you answer.
-
-Put them back? [y/N]

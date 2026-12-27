@@ -41,7 +41,7 @@ type linuxSys struct {
 
 // OS is this computer, with everything in l's places. note gets what a tool of the system's that did its work said besides,
 // for the log: it may be a warning. ErrNoSystemd: this computer has no systemd.
-func OS(l Layout, note func(string)) (Computer, error) {
+func OS(l Layout, note func(string)) (Sys, error) {
 	switch st, err := os.Stat("/run/systemd/system"); { // what sd_booted(3) looks at
 	case errors.Is(err, fs.ErrNotExist), err == nil && !st.IsDir():
 		return nil, ErrNoSystemd

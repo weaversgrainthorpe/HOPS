@@ -214,7 +214,7 @@ func (s Search) unitNames(pattern string) (names []string, states map[string]str
 	states = map[string]string{}
 	seen := map[string]bool{}
 	add := func(n string) {
-		if n != InstallUnit && !seen[n] {
+		if !seen[n] {
 			seen[n] = true
 			names = append(names, n)
 		}

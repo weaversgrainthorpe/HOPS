@@ -18,22 +18,22 @@ type Action string
 
 // The things it can do.
 const (
-	Nothing            Action = "nothing"
-	FreshInstall       Action = "fresh install"
-	UseDataInPlace     Action = "use the data in place" // data in the standard place, but no HOPS
-	UpgradeInPlace     Action = "upgrade in place"
-	Move               Action = "move"   // a HOPS elsewhere: its data is copied to the standard place
-	Repair             Action = "repair" // this version is in the standard place, but isn't working
-	Choose             Action = "choose" // Question asks which HOPS; Decide is called again with Options.Pick
-	Refuse             Action = "refuse"
-	ContinueUnfinished Action = "continue unfinished"
+	Nothing        Action = "nothing"
+	FreshInstall   Action = "fresh install"
+	UseDataInPlace Action = "use the data in place" // data in the standard place, but no HOPS
+	UpgradeInPlace Action = "upgrade in place"
+	Move           Action = "move"   // a HOPS elsewhere: its data is copied to the standard place
+	Repair         Action = "repair" // this version is in the standard place, but isn't working
+	Choose         Action = "choose" // Question asks which HOPS; Decide is called again with Options.Pick
+	Refuse         Action = "refuse"
+	FinishCopy     Action = "finish a copy" // that a power cut stopped, into the data folder Plan.Settle; then look again
 )
 
-// installs are the actions that change this computer, so a Record can be of one.
+// installs are the actions that put a HOPS in place.
 var installs = []Action{FreshInstall, UseDataInPlace, UpgradeInPlace, Move, Repair}
 
-// Facts is all that Decide goes by. What couldn't be found out is absent from its map, or in Unfit or RecordProblem with
-// the reason, never left out. "By data folder" is Install.DataDir as it was found.
+// Facts is all that Decide goes by. What couldn't be found out is absent from its map, or in Unfit with the
+// reason, never left out. "By data folder" is Install.DataDir as it was found.
 type Facts struct {
 	Layout   Layout
 	Found    hopsfind.Result
@@ -66,13 +66,7 @@ type Facts struct {
 	Healthy       bool   // the HOPS in the standard place answers and is this version
 	Self          string // this program's version
 	SelfSize      int64  // the size of its file
-	Record        *Record
-	// RecordProblem is ReadRecord's error.
-	RecordProblem error
-	// Kept is the record of the HOPS kept for going back, nil = none, and KeptProblem ReadKeptRecord's error.
-	Kept        *Record
-	KeptProblem error
-	HasTerminal bool
+	HasTerminal   bool
 	// Unknown is why something couldn't be found out, in full, for the log. The screen has it in 1 plain line, under the one that
 	// says "couldn't": NoVersion and NoPort by data folder, NoRoom by the folders in Free.
 	Unknown                   []string
@@ -114,12 +108,10 @@ type Plan struct {
 	NeedBytes  int64    // free space needed on the disk of the new HOPS's data
 	Host       string   // the --host the new HOPS is started with, "" for none
 	NotCarried []string // what the old HOPS is started with that the new one won't be
-	PickingUp  *Record  // the run that a ContinueUnfinished picks up, nil for one with Settle
 	// KeepUnit: the service hops that is there now, which is off, isn't Old's: its file and drop-ins go to the folder for
 	// going back before the new one is written.
 	KeepUnit bool
-	// Settle is only for a ContinueUnfinished without a Record: the data folder that a copy was never finished in. Settle
-	// makes it whole, and then everything is looked at again.
+	// Settle is only for a FinishCopy: the data folder that a copy was never finished in.
 	Settle string
 }
 
@@ -141,22 +133,6 @@ type decider struct {
 // Decide says what to do about what was found. It only looks at its arguments.
 func Decide(f Facts, o Options) Plan {
 	d := &decider{Facts: f, o: o}
-	if damaged := (*DamagedRecord)(nil); f.RecordProblem != nil {
-		if errors.As(f.RecordProblem, &damaged) && d.newerThanThis(damaged.ToVersion) {
-			return refuse("", d.newerHasToFinish(damaged.ToVersion, damaged.URL))
-		}
-		return refuse("", d.recordDamaged())
-	}
-	if f.Record != nil {
-		if d.newerThanThis(f.Record.ToVersion) {
-			return refuse("", d.newerHasToFinish(f.Record.ToVersion, f.Record.URL))
-		}
-		p := Plan{Action: ContinueUnfinished, Screen: d.pickingUp(*f.Record), PickingUp: f.Record}
-		if f.Record.Old.DataDir != "" {
-			p.Old = &f.Record.Old
-		}
-		return p
-	}
 	if o.Host != "" {
 		if _, err := listenHost(o.Host); err != nil {
 			return refuse("", d.badHost(nil))
@@ -341,7 +317,7 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	inPlace := in == d.std || d.std == nil && d.inPlace(in)
 	version, known := d.Versions[in.DataDir]
 	if known && d.newerThanThis(version) {
-		return refuse("", d.isNewer(in, version, inPlace))
+		return refuse("", d.isNewer(in, version))
 	}
 	if port, ok := d.Ports[in.DataDir]; d.o.Port != 0 && (!ok || port != d.o.Port) {
 		return no(d.otherPort(in.DataDir, port, ok))
@@ -482,13 +458,13 @@ func (d *decider) withoutHOPS(p Plan, in *hopsfind.Install, with string, size Tr
 	return d.ask(p)
 }
 
-// settle is the plan to first make a data folder whole that a copy was never finished in, and then look again; in is the
+// settle is the plan to first make a data folder complete that a copy was never finished in, and then look again; in is the
 // HOPS that uses it, nil if there is none.
 func (d *decider) settle(folder string, in *hopsfind.Install) Plan {
 	if d.std != nil && in == nil {
 		in = d.std
 	}
-	return Plan{Action: ContinueUnfinished, Old: in, Settle: folder, Screen: neverFinishedCopy(folder)}
+	return Plan{Action: FinishCopy, Old: in, Settle: folder, Screen: neverFinishedCopy(folder)}
 }
 
 // ask adds the question to a plan, or refuses it when it needs an answer that nobody is there to give. --yes was said
@@ -677,11 +653,8 @@ func startOf(unit string) (program, data string) {
 
 // isKeptCopy reports whether in is only the copy of the data that is kept for going back, which the next upgrade deletes.
 func (d *decider) isKeptCopy(in *hopsfind.Install) bool {
-	return in.Program == "" && (d.sameFolder(in.DataDir, Previous(d.Layout.Data())) || d.Kept != nil && d.sameFolder(in.DataDir, Previous(d.Kept.Data)))
+	return in.Program == "" && (d.sameFolder(in.DataDir, Previous(d.Layout.Data())) || d.std != nil && d.sameFolder(in.DataDir, Previous(d.std.DataDir)))
 }
-
-// canGoBack reports whether a HOPS is kept that go-back can put back.
-func (d *decider) canGoBack() bool { return d.Kept != nil && d.Kept.Old.Program != "" }
 
 // ---- room on the disks ----
 

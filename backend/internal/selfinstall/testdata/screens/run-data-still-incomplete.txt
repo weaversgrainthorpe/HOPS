@@ -1,0 +1,12 @@
+An earlier run of this command was cut off while it was putting data in /var/lib/hops. So
+what is in that folder isn't complete, and that couldn't be put right. Nothing was
+deleted.
+  The disk didn't answer.
+
+Once that is put right, type this to try again:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+
+HOPS is off now, and doesn't start with this computer any more, as it mustn't start with
+data that isn't complete. Don't start it yet.
+Once the data is complete, this turns it on again:
+  sudo systemctl enable --now hops

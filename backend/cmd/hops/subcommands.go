@@ -17,8 +17,4 @@ var subcommands = map[string]func(dataDir string, args []string, stdout, stderr 
 	selfinstall.InstallCommand: func(_ string, args []string, stdout, stderr io.Writer) int {
 		return thisInstaller().install(args, stdout, stderr)
 	},
-	// Only for the unit that install has systemd start.
-	selfinstall.WorkCommand: func(_ string, args []string, _, stderr io.Writer) int {
-		return thisInstaller().work(args, stderr)
-	},
 }

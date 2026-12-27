@@ -604,7 +604,7 @@ func TestOpenProcess(t *testing.T) {
 func aRunningHOPS(t *testing.T, root, service string) {
 	t.Helper()
 	proc := filepath.Join(root, "proc")
-	for pid, cgroup := range map[string]string{"self": "0::/system.slice/hops-install.service", "42": "0::/system.slice/" + service} {
+	for pid, cgroup := range map[string]string{"self": "0::/user.slice/session-4.scope", "42": "0::/system.slice/" + service} {
 		dir := filepath.Join(proc, pid)
 		must(t, os.MkdirAll(filepath.Join(dir, "ns"), 0o755))
 		link(t, "pid:[1]", filepath.Join(dir, "ns", "pid"))

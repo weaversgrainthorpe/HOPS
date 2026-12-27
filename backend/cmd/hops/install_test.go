@@ -6,27 +6,18 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
-	"syscall"
 	"testing"
-	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 )
 
-// noComputer is a computer that these commands only get as far as asking 2 things of: any other call ends the test.
-type noComputer struct {
-	selfinstall.Computer
-	root bool
-	unit func() (selfinstall.UnderWay, error)
-}
+// noComputer is a computer that these tests only get as far as asking 1 thing of: any other call ends the test.
+type noComputer struct{ selfinstall.Sys }
 
-func (c noComputer) Root() bool                              { return c.root }
-func (c noComputer) Now() time.Time                          { return time.Date(2026, 12, 27, 13, 5, 0, 0, time.UTC) }
-func (c noComputer) UnderWay() (selfinstall.UnderWay, error) { return c.unit() }
+func (noComputer) Root() bool { return false }
 
 // deaf is a terminal that is there, and never read.
 type deaf struct{ strings.Builder }
@@ -37,15 +28,12 @@ func (*deaf) Forget() error             { return nil }
 // aComputer has nothing of the real one's in it.
 func aComputer(t *testing.T) installer {
 	t.Helper()
-	signals := make(chan os.Signal)
 	return installer{
-		computer: func(func(string)) (selfinstall.Computer, error) {
-			return noComputer{unit: func() (selfinstall.UnderWay, error) { return selfinstall.UnderWay{}, nil }}, nil
-		},
-		layout: selfinstall.Layout{Root: t.TempDir()}, program: "/home/sam/my apps/hops",
+		computer: func(func(string)) (selfinstall.Sys, error) { return noComputer{}, nil },
+		layout:   selfinstall.Layout{Root: t.TempDir()}, program: "/home/sam/my apps/hops",
 		terminal: func() (selfinstall.Terminal, error) { return nil, nil },
-		signals:  func(...os.Signal) (<-chan os.Signal, func()) { return signals, func() {} },
-		address:  func() string { return "" }, exit: func(int) { t.Error("it ended the program") }, prepare: func() {}, quiet: func() {},
+		signals:  func(...os.Signal) <-chan os.Signal { return nil },
+		address:  func() string { return "" }, prepare: func() {}, quiet: func() {},
 	}
 }
 
@@ -79,7 +67,7 @@ func TestInstallOptions(t *testing.T) {
 // A mistyped command says which part of it is wrong, shows the usage, and does nothing.
 func TestInstall_Mistyped(t *testing.T) {
 	c := aComputer(t)
-	c.computer = func(func(string)) (selfinstall.Computer, error) {
+	c.computer = func(func(string)) (selfinstall.Sys, error) {
 		t.Error("it looked at the computer")
 		return nil, io.EOF
 	}
@@ -139,7 +127,7 @@ func TestInstall_NoLogOnTheScreen(t *testing.T) {
 
 func TestInstall_Help(t *testing.T) {
 	c := aComputer(t)
-	c.computer = func(func(string)) (selfinstall.Computer, error) {
+	c.computer = func(func(string)) (selfinstall.Sys, error) {
 		t.Error("it looked at the computer")
 		return nil, io.EOF
 	}
@@ -154,9 +142,6 @@ func TestInstall_Help(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "Without a terminal there is nobody to ask: it then goes ahead with a new install, and with an upgrade in the standard place") {
 		t.Errorf("it doesn't say what happens without a terminal:\n%s", out.String())
-	}
-	if strings.Contains(out.String(), selfinstall.WorkCommand) {
-		t.Error("the unit's own command is in the usage")
 	}
 }
 
@@ -180,80 +165,22 @@ func TestInstall_NotRoot(t *testing.T) {
 	}
 }
 
+// install.sh removes the program that it has downloaded, so its place is on no screen for a computer without systemd.
 func TestInstall_NoComputer(t *testing.T) {
 	c := aComputer(t)
-	c.computer = func(func(string)) (selfinstall.Computer, error) { return nil, selfinstall.ErrNoSystemd }
+	c.computer = func(func(string)) (selfinstall.Sys, error) { return nil, selfinstall.ErrNoSystemd }
 	var out strings.Builder
-	if code := c.install(nil, &out, io.Discard); code != 1 || !strings.Contains(out.String(), "\n  '/home/sam/my apps/hops'\n") {
+	if code := c.install(nil, &out, io.Discard); code != 1 || strings.Contains(out.String(), "my apps") || !strings.Contains(out.String(), "under Binary download") {
 		t.Errorf("exit code %d:\n%s", code, out.String())
 	}
 }
 
-// Typed by hand, the unit's own command does nothing.
-func TestInstallWork_ByHand(t *testing.T) {
-	c := aComputer(t)
-	for _, args := range [][]string{nil, {"/opt/.hops-install-0123456789abcdef"}, {"--help"}, {"a", "b"}} {
-		var screen strings.Builder
-		code := c.work(args, &screen)
-		if code != 2 || !strings.Contains(strings.Join(strings.Fields(screen.String()), " "), "which starts it by itself. Nothing was changed.") {
-			t.Errorf("%q: exit code %d:\n%s", args, code, screen.String())
-		}
-	}
-	c.computer = func(func(string)) (selfinstall.Computer, error) { return nil, selfinstall.ErrNotCovered }
-	var screen strings.Builder
-	if code := c.work(nil, &screen); code != 1 || !strings.Contains(screen.String(), "on Linux only") {
-		t.Errorf("exit code %d:\n%s", code, screen.String())
-	}
-}
-
-// SIGTERM is the end of the work at once; Ctrl+C is not.
-func TestInstallWork_Signals(t *testing.T) {
-	c := aComputer(t)
-	signals, ended, asked := make(chan os.Signal), make(chan int, 1), make(chan struct{})
-	var watched []os.Signal
-	c.signals = func(which ...os.Signal) (<-chan os.Signal, func()) { watched = which; return signals, func() {} }
-	c.exit = func(code int) { ended <- code; <-asked }
-	c.computer = func(func(string)) (selfinstall.Computer, error) {
-		return noComputer{unit: func() (selfinstall.UnderWay, error) {
-			signals <- os.Interrupt
-			signals <- os.Interrupt
-			signals <- syscall.SIGHUP
-			select {
-			case code := <-ended:
-				t.Errorf("ended with %d", code)
-			default:
-			}
-			signals <- syscall.SIGTERM
-			if code := <-ended; code != 1 {
-				t.Errorf("ended with %d", code)
-			}
-			close(asked)
-			return selfinstall.UnderWay{}, errors.New("no")
-		}}, nil
-	}
-	c.work([]string{"/opt/.hops-install-0123456789abcdef"}, io.Discard)
-	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
-		if !slices.Contains(watched, s) {
-			t.Errorf("%v isn't watched", s)
-		}
-	}
-}
-
-// The words are where the others are, and the unit's own isn't in the usage. The 2 that are still to come are known to the
-// search already.
+// The command is where the others are, and install.sh knows a HOPS that has it by its line in the usage.
 func TestInstall_Commands(t *testing.T) {
-	for _, name := range []string{"install", "install-work"} {
-		if subcommands[name] == nil {
-			t.Errorf("hops %s isn't there", name)
-		}
+	if subcommands["install"] == nil || hopsfind.Serves([]string{"install", "--yes"}) {
+		t.Error("hops install isn't there, or a running one is taken for a HOPS")
 	}
-	for _, name := range []string{"install", "install-work", "go-back", "uninstall"} {
-		if hopsfind.Serves([]string{name, "--yes"}) {
-			t.Errorf("a running hops %s is taken for a HOPS", name)
-		}
-	}
-	text := usageText()
-	if !strings.Contains(text, "hops install ") || strings.Contains(text, "install-work") {
-		t.Errorf("the usage is:\n%s", text)
+	if !strings.Contains(usageText(), "hops install ") || !strings.Contains(installUsage(), "\n  hops install [options]\n") {
+		t.Errorf("the usage is:\n%s\n%s", usageText(), installUsage())
 	}
 }

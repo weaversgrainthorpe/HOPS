@@ -1,6 +1,0 @@
-The work couldn't be started. Nothing was changed.
-  Couldn't start the work outside this window: this computer has no program "systemd-run"
-  in /usr/sbin, /usr/bin, /sbin, /bin.
-
-Once that is put right, type this to try again:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

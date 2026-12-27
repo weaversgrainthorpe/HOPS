@@ -1,4 +1,0 @@
-The last run of this command, on 27 December 2026 at 14:05, was cut off before HOPS 3.2.0
-was started. Your data hasn't been changed.
-
-This first puts everything back as it was, and starts again from the beginning.

@@ -1,9 +1,15 @@
 HOPS 3.2.0 wasn't installed.
   HOPS was stopped, but something started it again: process 4242 ("/home/sam/hops/hops"),
-  started by the service "cron.service". Turn off what starts it (a cron job, a script or
-  another service), then run this command again.
+  started by the service "cron.service".
 
 Your HOPS 3.1.0 is as it was, with all your data. It is running now, so you can open it.
 
-To try again, type:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+To install HOPS 3.2.0 after all:
+  1. Keep cron from starting it again. This opens the list of what cron starts for the
+     account sam. Take out the line that starts HOPS, and save it.
+       sudo crontab -u sam -e
+     If it isn't in there, look in the file /etc/crontab and the folder /etc/cron.d.
+  2. Stop that HOPS:
+       sudo kill 4242
+  3. Run this command again:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

@@ -1,8 +1,0 @@
-What is in /var/lib/hops couldn't be made whole.
-  The disk didn't answer.
-
-HOPS is off, so that it doesn't start on data that isn't whole. Don't start it yet.
-Nothing was deleted.
-
-Once that is put right, type this to try again:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

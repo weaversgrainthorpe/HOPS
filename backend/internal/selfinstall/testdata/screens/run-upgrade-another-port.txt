@@ -9,7 +9,7 @@ another program has that port. To see which one, type:
 To have HOPS on port 8080 again, stop that program, and then type:
   sudo systemctl restart hops
 
-Your HOPS 3.1.0 is kept, with a copy of your data from just before this. To go back to it,
-type:
-  sudo /opt/hops/hops go-back
+Your HOPS 3.1.0 is kept in /opt/hops/previous, and a copy of your data from just before
+this in /var/lib/hops.previous. The guide says how to go back to it, under Rolling back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
 What you change in HOPS from now on isn't in that copy.

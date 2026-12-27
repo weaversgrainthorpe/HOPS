@@ -13,15 +13,15 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
-// Every word of Run, Undo and Resume. The last lines are read by somebody whose dashboards were off a moment ago: they say
+// Every word of Run. The last lines are read by somebody whose dashboards were off a moment ago: they say
 // first whether HOPS works, then what became of the data, and then exactly what to type, or that there is nothing to do.
 
 // plainText is prose on one line.
@@ -55,31 +55,31 @@ func (w *work) again() line {
 	return line{url: o.URL, version: o.Version, host: o.Host, from: o.From, yes: o.Yes}
 }
 
-func (w *work) newName() prose { return words("HOPS %s", w.r.ToVersion) }
+func (w *work) newName() prose { return words("HOPS %s", w.with.Version) }
 
 // oldHOPS is the HOPS that was there, with its version if that is known.
 func (w *work) oldHOPS() prose {
-	if w.r.FromVersion == "" {
+	if w.with.FromVersion == "" {
 		return "your old HOPS"
 	}
-	return words("HOPS %s", w.r.FromVersion)
+	return words("HOPS %s", w.with.FromVersion)
 }
 
 // oldName is the same for the middle of a sentence about it.
 func (w *work) oldName() prose {
-	if w.r.FromVersion == "" {
+	if w.with.FromVersion == "" {
 		return "your HOPS"
 	}
 	return "your " + w.oldHOPS()
 }
 
-func (w *work) hadOld() bool { return w.r.Old.DataDir != "" }
-
 // tryAgain ends a screen after which the command can simply be run again.
-func (w *work) tryAgain(p *page, format string, a ...any) {
+func (w *work) tryAgain(p *page, format string, a ...any) { p.tryAgain(words(format, a...), w.again()) }
+
+func (p *page) tryAgain(first prose, l line) {
 	p.gap()
-	p.say(format, a...)
-	p.run(w.again().String())
+	p.put("", first)
+	p.run(l.String())
 }
 
 // ---- it works ----
@@ -88,9 +88,9 @@ func (w *work) tryAgain(p *page, format string, a ...any) {
 func (w *work) worked(failed error) string {
 	var p page
 	switch {
-	case w.kind() == Repair:
+	case w.p.Action == Repair:
 		p.say("%s works again, with all your data.", w.newName())
-	case w.kind() == FreshInstall:
+	case w.p.Action == FreshInstall:
 		p.say("%s is installed and running.", w.newName())
 	default:
 		p.say("%s is installed and running, with all your data.", w.newName())
@@ -98,11 +98,11 @@ func (w *work) worked(failed error) string {
 	p.gap()
 	w.howToOpen(&p)
 	w.aboutPort(&p)
-	if w.kind() == FreshInstall {
+	if w.p.Action == FreshInstall {
 		p.gap()
 		p.say("To sign in the first time, click the gear at the top right and type the password admin. HOPS then asks you to choose a password of your own.")
 	}
-	if (w.kind() == FreshInstall || w.kind() == UseDataInPlace) && !w.onlyHere() {
+	if (w.p.Action == FreshInstall || w.p.Action == UseDataInPlace) && !w.onlyHere() {
 		p.gap()
 		p.say("If it opens on this computer but not on another one, the firewall of this computer may be keeping the others out: let port %d through it.", w.portNow())
 	}
@@ -117,20 +117,20 @@ func (w *work) worked(failed error) string {
 }
 
 func (w *work) portNow() int {
-	port, _ := lastPort(w.r.Data) // it answered there a moment ago; the usual one is the best guess otherwise
+	port, _ := lastPort(w.data) // it answered there a moment ago; the usual one is the best guess otherwise
 	return port
 }
 
 // onlyHere: HOPS is told to answer only this computer itself.
 func (w *work) onlyHere() bool {
-	host := withoutBrackets(w.r.Host)
+	host := withoutBrackets(w.p.Host)
 	a, err := netip.ParseAddr(host)
 	return host == "localhost" || err == nil && a.IsLoopback()
 }
 
 // howToOpen is where HOPS is opened.
 func (w *work) howToOpen(p *page) {
-	host := withoutBrackets(w.r.Host)
+	host := withoutBrackets(w.p.Host)
 	a, err := netip.ParseAddr(host)
 	at := func(host string) string {
 		u := url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(w.portNow()))}
@@ -138,7 +138,7 @@ func (w *work) howToOpen(p *page) {
 	}
 	switch {
 	case w.onlyHere():
-		p.say("To open it, type this in a web browser on this computer. It doesn't answer other computers, because it is started with --host %s:", w.r.Host)
+		p.say("To open it, type this in a web browser on this computer. It doesn't answer other computers, because it is started with --host %s:", w.p.Host)
 		p.run(at(host))
 		return
 	case host != "" && (err != nil || !a.IsUnspecified()):
@@ -157,55 +157,53 @@ func (w *work) howToOpen(p *page) {
 
 // aboutPort says that HOPS isn't at the port it is set to.
 func (w *work) aboutPort(p *page) {
-	if len(w.r.Ports) == 0 || w.r.Ports[0] <= 0 || w.r.Ports[0] == w.portNow() {
+	if len(w.with.Ports) == 0 || w.with.Ports[0] <= 0 || w.with.Ports[0] == w.portNow() {
 		return
 	}
 	p.gap()
-	p.say("HOPS came up on port %d, and not on port %d, which it is set to. That happens when another program has that port. To see which one, type:", w.portNow(), w.r.Ports[0])
-	p.run(fmt.Sprintf("sudo ss -ltnp 'sport = :%d'", w.r.Ports[0]))
-	p.say("To have HOPS on port %d again, stop that program, and then type:", w.r.Ports[0])
+	p.say("HOPS came up on port %d, and not on port %d, which it is set to. That happens when another program has that port. To see which one, type:", w.portNow(), w.with.Ports[0])
+	p.run(fmt.Sprintf("sudo ss -ltnp 'sport = :%d'", w.with.Ports[0]))
+	p.say("To have HOPS on port %d again, stop that program, and then type:", w.with.Ports[0])
 	p.run("sudo systemctl restart " + serviceName)
 }
 
-func (w *work) goBackLine(p *page) {
-	p.run("sudo " + hopsfind.ShellQuote(w.l.Program()) + " go-back")
-}
-
-// aboutGoingBack says what is kept of the old HOPS, and how to have it back.
+// aboutGoingBack says what is kept of the old HOPS. How to have it back is in the guide.
 func (w *work) aboutGoingBack(p *page) {
-	switch w.kind() {
+	switch w.p.Action {
 	case Move:
 		p.gap()
-		old := w.r.Old
-		where := words("Its data is still in %s.", old.DataDir)
-		if old.Program != "" && old.Program != w.l.Program() {
-			where = words("It is still in %s, and its data in %s.", filepath.Dir(old.Program), old.DataDir)
+		where := words("It is still in %s, and its data in %s.", filepath.Dir(w.old.Program), w.old.DataDir)
+		switch w.old.Program {
+		case "":
+			where = words("Its data is still in %s.", w.old.DataDir)
+		case w.l.Program():
+			where = words("Its program is kept in %s, and its data is still in %s.", w.l.Kept(), w.old.DataDir)
 		}
 		off := prose("is off now, and doesn't start by itself any more")
-		if old.Kind == hopsfind.ByHand {
+		if w.old.Kind == hopsfind.ByHand {
 			off = "is off now"
 		}
-		p.say("%s %s. %s To go back to it, type:", capital(w.oldName()), off, where)
-		w.goBackLine(p)
+		p.say("%s %s. %s The guide says how to go back to it, under Rolling back:", capital(w.oldName()), off, where)
+		p.run(guide)
 		p.say("What you change in HOPS from now on isn't in the old one. Once you are sure that you won't go back, you can delete %s.", w.deletable())
-		if old.Kind == hopsfind.ByHand {
+		if w.old.Kind == hopsfind.ByHand {
 			p.gap()
 			p.say("You don't have to start HOPS yourself any more: it starts with this computer. If something starts the old one for you, such as a line in cron, take that out. Otherwise 2 of them will run.")
 		}
 	case UpgradeInPlace:
 		p.gap()
-		p.say("%s is kept, with a copy of your data from just before this. To go back to it, type:", capital(w.oldName()))
-		w.goBackLine(p)
+		p.say("%s is kept in %s, and a copy of your data from just before this in %s. The guide says how to go back to it, under Rolling back:", capital(w.oldName()), w.l.Kept(), Previous(w.data))
+		p.run(guide)
 		p.say("What you change in HOPS from now on isn't in that copy.")
 	case UseDataInPlace:
 		p.gap()
-		p.say("A copy of your data from just before this is in %s. Once you have seen that everything is there in HOPS, you can delete that copy.", Previous(w.r.Data))
+		p.say("A copy of your data from just before this is in %s. Once you have seen that everything is there in HOPS, you can delete that copy.", Previous(w.data))
 	}
 }
 
 // deletable is what is left of an old HOPS that was moved.
 func (w *work) deletable() prose {
-	old := w.r.Old
+	old := w.old
 	if old.Program == "" || old.Program == w.l.Program() {
 		return words("%s", old.DataDir)
 	}
@@ -219,7 +217,7 @@ func (w *work) aboutKept(p *page) {
 	place := w.l.Kept()
 	if there, err := exists(w.keeping()); there || err != nil {
 		place = w.keeping() // not tidied yet
-	} else if w.kind() == Repair {
+	} else if w.p.Action == Repair {
 		if to := filepath.Join(place, "set-aside-"+w.stamp()); isThere(to) {
 			place = to
 		}
@@ -228,13 +226,13 @@ func (w *work) aboutKept(p *page) {
 		p.gap()
 		p.say(format, a...)
 	}
-	if w.r.Aside != "" && isThere(w.r.Aside) {
-		say("The other HOPS data that was in %s is now in %s. If you don't need it, you can delete it.", w.r.Data, w.r.Aside)
+	if w.aside != "" && isThere(w.aside) {
+		say("The other HOPS data that was in %s is now in %s. If you don't need it, you can delete it.", w.data, w.aside)
 	}
-	if program := filepath.Join(place, filepath.Base(w.l.Program())); w.r.ProgramWas && w.r.Old.Program != w.l.Program() && isThere(program) {
+	if program := filepath.Join(place, filepath.Base(w.l.Program())); w.programWas && w.old.Program != w.l.Program() && isThere(program) {
 		say("The program that was in %s before is now %s. If you don't need it, you can delete it.", w.l.Program(), program)
 	}
-	if unit := filepath.Join(place, ourService); w.r.Unit == unitWasMoved && w.r.Old.Service != ourService && isThere(unit) {
+	if unit := filepath.Join(place, ourService); w.unitWas == unitWasMoved && w.old.Service != ourService && isThere(unit) {
 		say("The service hops that was on this computer before, and was off, is now in %s.", unit)
 	}
 	if earlier := w.l.KeptSetAside(w.stamp()); isThere(earlier) {
@@ -247,18 +245,25 @@ func isThere(path string) bool {
 	return there && err == nil
 }
 
-// tidyLater says that HOPS works and that the command wants to be run once more.
+// tidyLater says that HOPS works, and that the copies kept for going back still have other names than the guide says.
 func (w *work) tidyLater(p *page, failed error) {
 	p.gap()
-	p.say("1 thing is left to do, and HOPS works without it: some of the copies made on the way aren't put away yet.")
+	p.say("HOPS works, and there is nothing you have to do. But what is kept of before couldn't all be given its own name.")
 	p.under("%s", reason(failed))
-	p.say("Until that is done, you can't go back to an earlier HOPS. To finish it, type:")
-	p.run(w.again().String())
+	for _, one := range []struct {
+		what prose
+		at   string
+	}{{"The copy of your data from just before this is in %s", w.copied()}, {"The program and the service from before are in %s", w.keeping()}} {
+		if isThere(one.at) {
+			p.under(string(one.what), one.at)
+		}
+	}
+	p.say("The next upgrade sets them aside, and says where.")
 }
 
 // notes are the lines that steps left for the end.
 func (w *work) notes(p *page) {
-	for _, n := range w.r.Notes {
+	for _, n := range w.said {
 		p.gap()
 		p.put("", prose(n))
 	}
@@ -286,6 +291,26 @@ func (w *work) notBegun(err error) string {
 	return p.done()
 }
 
+// happened is what went wrong, without what to do about it when somethingStartsIt has the steps.
+func happened(err error) prose {
+	if still := (*StillRunning)(nil); errors.As(err, &still) && still.Again {
+		return reason(errors.New(still.again()))
+	}
+	return reason(err)
+}
+
+// somethingStartsIt has the steps when something started the old HOPS again, a line in cron say.
+func (w *work) somethingStartsIt(p *page, err error) bool {
+	still := (*StillRunning)(nil)
+	if !errors.As(err, &still) || !still.Again {
+		return false
+	}
+	p.gap()
+	p.say("To install HOPS %s after all:", w.with.Version)
+	p.steps(append(turnOff(&still.HOPS, "that HOPS"), step{prose("Run this command again:"), typed(w.again().String())})...)
+	return true
+}
+
 // failed is for an install that is undone. why is what went wrong.
 func (w *work) failed(why error, u *undone) string {
 	var p page
@@ -298,7 +323,7 @@ func (w *work) failed(why error, u *undone) string {
 		p.under("%s", reason(why))
 	default:
 		p.say("HOPS %s wasn't installed.", w.with.Version)
-		p.under("%s", reason(why))
+		p.under("%s", happened(why))
 	}
 	p.gap()
 	w.howItIsNow(&p, u)
@@ -311,9 +336,7 @@ func (w *work) failed(why error, u *undone) string {
 		p.gap()
 		p.say("Stop that program first, or give it another port.")
 	}
-	if bad != nil {
-		w.tryAgain(&p, "Once that is put right, type this to try again:")
-	} else {
+	if !w.somethingStartsIt(&p, why) {
 		w.tryAgain(&p, "To try again, type:")
 	}
 	return p.done()
@@ -321,22 +344,30 @@ func (w *work) failed(why error, u *undone) string {
 
 // howItIsNow says what became of the HOPS that was there: whether it runs, and what to type when it doesn't.
 func (w *work) howItIsNow(p *page, u *undone) {
-	old, log := capital(w.oldName()), "sudo journalctl -u "+hopsfind.ShellQuote(bareName(w.r.Old.Service))+" -n 50"
+	old, service := capital(w.oldName()), hopsfind.ShellQuote(bareName(w.old.Service))
+	log := "sudo journalctl -u " + service + " -n 50"
 	switch {
-	case w.kind() == FreshInstall:
-		p.say("Everything that this command had put on this computer is gone again.")
+	case w.p.Action == FreshInstall:
+		wrote := words("its log, %s", w.l.LogFile())
+		if isThere(w.l.FailedLog()) {
+			wrote = words("its log, %s, and what HOPS wrote, in %s", w.l.LogFile(), w.l.FailedLog())
+		}
+		p.say("Everything that this command had put on this computer is gone again, except %s.", wrote)
 	case !w.hadOld():
-		p.say("Your data in %s is as it was, and everything else is too.", w.r.Data)
+		p.say("Your data in %s is as it was, and everything else is too.", w.data)
 	case w.busy != nil:
 		p.say("%s is as it was, with all your data. It is running now, so you can open it.", old)
-	case !w.r.WasRunning:
+	case !w.wasRunning && w.old.Kind == hopsfind.SystemService:
+		p.say("%s is as it was, with all your data. It wasn't running before, so it isn't running now. To start it, type:", old)
+		p.run("sudo systemctl start " + service)
+	case !w.wasRunning:
 		p.say("%s is as it was, with all your data. It wasn't running before, so it isn't running now.", old)
 	case u.byHand:
 		p.say("%s is as it was, with all your data, but it isn't running. It was started by hand, so only you can start it again. %s", old, w.typeAs())
 		p.run(w.startLine())
 	case u.silent == nil:
 		p.say("%s is back as it was, with all your data, and it is running.", old)
-	case w.r.FromVersion == "":
+	case w.with.FromVersion == "":
 		p.say("%s is back as it was, with all your data. It was started again, but it isn't answering, just as before this command. To see why, type:", old)
 		p.run(log)
 	default:
@@ -349,15 +380,15 @@ func (w *work) howItIsNow(p *page, u *undone) {
 
 // typeAs is who has to type the line that starts a HOPS by hand.
 func (w *work) typeAs() prose {
-	if w.r.Old.User == "" {
+	if w.old.User == "" {
 		return "To start it, type:"
 	}
-	return words("To start it, sign in as %s and type:", w.r.Old.User)
+	return words("To start it, sign in as %s and type:", w.old.User)
 }
 
 // startLine is what a HOPS was started with by hand.
 func (w *work) startLine() string {
-	old := w.r.Old
+	old := w.old
 	all := []string{hopsfind.ShellQuote(old.Program)}
 	for _, a := range old.Args {
 		all = append(all, hopsfind.ShellQuote(a))
@@ -376,10 +407,10 @@ func (w *work) leftBehind(p *page, u *undone) {
 		after prose
 		line  string
 	}{
-		{u.failed[stepAccount], "If you don't want that account, type:", "sudo userdel " + ourAccount},
+		{u.failed[stepAccount], "If you don't want the account hops, which this command made, type:", "sudo userdel " + ourAccount},
 		{u.failed[stepCopy], "You can delete that copy.", ""},
 		{u.failed[stepFolder], "", ""},
-		{u.cleared, "", ""},
+		{u.folders, "", ""},
 	} {
 		if one.err == nil || errors.Is(one.err, errWaits) {
 			continue
@@ -419,26 +450,24 @@ func (w *work) diskFull(p *page, err error) {
 // ---- it didn't work, and not everything is back ----
 
 // notUndone is the one really bad case: the old HOPS couldn't be put back. It says how each part of it is now, and how to
-// put it right by hand. why is what went wrong before, nil when a later run was undoing it.
+// put it right by hand. why is what went wrong before.
 func (w *work) notUndone(why error, u *undone) string {
 	var p page
 	switch {
 	case !w.hadOld():
-		p.say("HOPS %s isn't installed, and what it put on this computer couldn't all be taken away again.", w.r.ToVersion)
+		p.say("HOPS %s isn't installed, and what it put on this computer couldn't all be taken away again.", w.with.Version)
 	case u.failed[stepStart] != nil:
-		p.say("HOPS %s doesn't work, and it couldn't be turned off. So %s couldn't be put back yet.", w.r.ToVersion, w.oldName())
-	case w.r.WasRunning && u.failed[stepStop] == nil && w.r.Old.Kind == hopsfind.SystemService:
-		p.say("HOPS %s didn't get in place. %s was started again, but not everything is as it was before.", w.r.ToVersion, capital(w.oldName()))
+		p.say("HOPS %s doesn't work, and it couldn't be turned off. So %s couldn't be put back yet.", w.with.Version, w.oldName())
+	case w.wasRunning && u.failed[stepStop] == nil && w.old.Kind == hopsfind.SystemService:
+		p.say("HOPS %s didn't get in place. %s was started again, but not everything is as it was before.", w.with.Version, capital(w.oldName()))
 	case w.busy != nil:
-		p.say("HOPS %s didn't get in place. %s is running, but not everything is as it was before.", w.r.ToVersion, capital(w.oldName()))
-	case w.r.WasRunning:
-		p.say("Your dashboards can't be opened now. HOPS %s didn't get in place, and %s couldn't be put back.", w.r.ToVersion, w.oldName())
+		p.say("HOPS %s didn't get in place. %s is running, but not everything is as it was before.", w.with.Version, capital(w.oldName()))
+	case w.wasRunning:
+		p.say("Your dashboards can't be opened now. HOPS %s didn't get in place, and %s couldn't be put back.", w.with.Version, w.oldName())
 	default:
-		p.say("HOPS %s didn't get in place, and %s couldn't be put back.", w.r.ToVersion, w.oldName())
+		p.say("HOPS %s didn't get in place, and %s couldn't be put back.", w.with.Version, w.oldName())
 	}
-	if why != nil {
-		p.under("What went wrong first: %s", reason(why))
-	}
+	p.under("What went wrong first: %s", happened(why))
 	var said []prose
 	for _, s := range slices.Backward(jobs()) {
 		if err := u.failed[s.name]; err != nil && !errors.Is(err, errWaits) && !slices.Contains(said, reason(err)) {
@@ -448,43 +477,40 @@ func (w *work) notUndone(why error, u *undone) string {
 	}
 	p.gap()
 	p.say("%s", w.whereTheDataIs())
+	w.notes(&p)
 	w.diskFull(&p, errors.Join(append(slices.Collect(maps.Values(u.failed)), why)...))
 	p.gap()
-	p.say("Do this first. Put right what is said above, if you can, or restart this computer. Then type this, which goes on where it stopped:")
-	p.run(w.again().String())
-
-	p.gap()
-	p.say("If that doesn't help, this puts it back by hand. Type the lines one by one:")
+	p.say("Put right what is said above first, if you can. Then this puts it back by hand. Type the lines one by one:")
 	p.steps(w.byHandSteps(u)...)
-	if !w.hadOld() && w.kind() == FreshInstall {
+	if w.p.Action == FreshInstall {
 		return p.done()
 	}
 	p.gap()
 	p.say("Until HOPS opens with everything in it, don't delete anything in %s, or any folder beside %s whose name starts with %s",
-		w.l.ProgramDir(), w.r.Data, filepath.Base(w.r.Data)+".")
+		w.l.ProgramDir(), w.data, filepath.Base(w.data)+".")
 	return p.done()
 }
 
 // beforeIn is the folder that has the data as it was before, whole.
 func (w *work) beforeIn() string {
-	from := w.r.Aside
+	from := w.aside
 	switch {
-	case w.kind() == Move:
-		return w.r.Old.DataDir
+	case w.p.Action == Move:
+		return w.old.DataDir
 	case w.keepsCopy():
-		if !w.r.Changed {
-			return w.r.Data
+		if !w.changed {
+			return w.data
 		}
 		from = w.copied()
 	}
-	if !w.r.DataBack && from != "" && isThere(from) {
+	if !w.dataBack && from != "" && isThere(from) {
 		return from
 	}
-	return w.r.Data
+	return w.data
 }
 
 func (w *work) whereTheDataIs() prose {
-	if w.kind() == FreshInstall && !w.r.DataWas {
+	if w.p.Action == FreshInstall && !w.dataWas {
 		return "There was no HOPS data on this computer before, so none is lost."
 	}
 	in := w.beforeIn()
@@ -506,67 +532,68 @@ func (w *work) byHandSteps(u *undone) []step {
 	unit := w.l.Unit()
 
 	if (u.failed[stepStart] != nil || u.failed[stepBootOn] != nil) && isThere(unit) {
-		all = append(all, step{words("Turn HOPS %s off:", w.r.ToVersion), sudo("systemctl", "disable", "--now", serviceName)})
+		all = append(all, step{words("Turn HOPS %s off:", w.with.Version), sudo("systemctl", "disable", "--now", serviceName)})
 	}
 
 	if u.failed[stepData] != nil {
 		all = append(all, w.dataByHand(sudo)...)
-	} else {
+	} else if w.dataWas || w.hadOld() {
 		all = append(all, step{words("Your data needs nothing: it is as it was, in %s.", w.beforeIn())})
 	}
 
 	switch kept := w.keptProgram(); {
 	case u.failed[stepProgram] != nil && isThere(kept):
 		all = append(all, step{words("%s isn't in place. Put it back:", program(w)), sudo("mv", kept, w.l.Program())})
-	case w.hadOld() && w.r.Old.Program == w.l.Program():
+	case u.failed[stepProgram] != nil && !w.programWas && isThere(w.l.Program()):
+		all = append(all, step{words("Take the program of HOPS %s away:", w.with.Version), sudo("rm", "-f", w.l.Program())})
+	case w.hadOld() && w.old.Program == w.l.Program():
 		all = append(all, step{words("The program needs nothing: it is the one from before, %s.", w.l.Program())})
 	}
 
 	put := step{words("The service hops from before isn't in place. Put it back:")}
 	for _, part := range []string{".d", ""} { // the changes first: without them it would start another way
 		if kept := w.keptUnit() + part; u.failed[stepUnit] != nil && isThere(kept) {
-			if isThere(unit+part) && part != "" {
-				put = append(put, sudo("mv", "-T", unit+part, unit+part+".unneeded-"+w.stamp()))
+			back := sudo("mv", "-T", kept, unit+part)
+			if isThere(unit+part) && part != "" { // on 1 line: typed twice, it stops at the first word
+				back = sudo("test", "-e", kept) + " && " + sudo("mv", "-T", unit+part, unit+part+".unneeded-"+w.stamp()) + " && " + back
 			}
-			put = append(put, sudo("mv", "-T", kept, unit+part))
+			put = append(put, back)
 		}
 	}
 	switch {
 	case len(put) > 1:
 		all = append(all, append(put, sudo("systemctl", "daemon-reload")))
-	case w.r.Unit == unitWasNone && isThere(unit) && u.failed[stepUnit] != nil:
-		all = append(all, step{words("Take the service of HOPS %s away:", w.r.ToVersion), sudo("rm", unit), sudo("systemctl", "daemon-reload")})
-	case w.r.Old.Service != "":
-		all = append(all, step{words("The service %s needs nothing: its file is as it was.", bareName(w.r.Old.Service))})
+	case w.unitWas == unitWasNone && isThere(unit) && u.failed[stepUnit] != nil:
+		all = append(all, step{words("Take the service of HOPS %s away:", w.with.Version), sudo("rm", "-f", unit), sudo("systemctl", "daemon-reload")})
+	case w.old.Service != "":
+		all = append(all, step{words("The service %s needs nothing: its file is as it was.", bareName(w.old.Service))})
 	}
-	all = append(all, w.startByHand(u, sudo)...)
-	when := prose("When HOPS opens again, take away the note about this run.")
-	if w.kind() == FreshInstall {
-		when = "Take away the note about this run."
+	if w.made.Account && u.failed[stepAccount] != nil {
+		all = append(all, step{words("Take the account hops away, which this command made:"), sudo("userdel", ourAccount)})
 	}
-	return append(all, step{when + " Otherwise the next run of this command would put things back once more:",
-		sudo("rm", w.l.RecordFile())})
+	return append(all, w.startByHand(u, sudo)...)
 }
 
 // program is what the kept program is.
 func program(w *work) prose {
-	if w.r.Old.Program == w.l.Program() {
+	if w.old.Program == w.l.Program() {
 		return words("The program of %s", w.oldName())
 	}
 	return words("The program that was in %s", w.l.Program())
 }
 
-// dataByHand puts the data back that made way, or was changed. The lines do for a folder that a disk is mounted on too.
+// dataByHand puts the data back that made way, or was changed. The lines do for a folder that a disk is mounted on too, and
+// for a link: hence the slash after it. Typed twice, they do no harm.
 func (w *work) dataByHand(sudo func(...string) typed) []step {
-	data, from := w.r.Data, w.r.Aside
-	away := data + ".unneeded-" + w.stamp()
-	if w.keepsCopy() && w.r.Changed {
+	data, from := w.data, w.aside
+	if w.keepsCopy() && w.changed {
 		from = w.copied()
 	}
+	away := SetAside(data, hopstime.FileStamp(w.sys.Now()))
 	var s step
 	switch {
-	case w.r.DataBack || w.kind() == Repair || w.keepsCopy() && !w.r.Changed || from != "" && !isThere(from):
-		if w.r.Owners == nil {
+	case w.dataBack || w.p.Action == Repair || w.keepsCopy() && !w.changed || from != "" && !isThere(from):
+		if w.owners == nil {
 			return nil
 		}
 		s = step{words("Your data is in its place, in %s, but HOPS may not be able to use it. Give it back to the account it belongs to:", data)}
@@ -574,251 +601,117 @@ func (w *work) dataByHand(sudo func(...string) typed) []step {
 		if !isThere(data) {
 			return nil
 		}
-		return []step{{words("What HOPS %s made in %s isn't needed. Move it out of the way:", w.r.ToVersion, data), sudo("mv", "-T", data, away)}}
+		return []step{{words("Move what HOPS %s made in %s out of the way, to %s. If nobody has used it, you can delete that later:", w.with.Version, data, away),
+			sudo("mv", "-T", data, away)}}
 	case !isThere(data):
 		s = step{words("Your data isn't in its place. Put it back:"), sudo("mv", "-T", from, data)}
 	default:
-		s = step{words("What is in %s now isn't your data as it was before. Move that out of the way, and copy yours back:", data), sudo("mkdir", away),
-			typed("sudo find " + hopsfind.ShellQuote(data) + " -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t " + hopsfind.ShellQuote(away) + " {} +"),
-			sudo("cp", "-a", from+"/.", data+"/")}
+		s = step{words("What is in %s now isn't your data as it was before. This moves it to %s, with what was changed since then, and copies yours back. It is 1 line:", data, away),
+			sudo("mkdir", away) + " && " + typed("sudo find "+hopsfind.ShellQuote(data+"/")+" -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t "+
+				hopsfind.ShellQuote(away)+" {} +") + " && " + sudo("cp", "-a", from+"/.", data+"/")}
 	}
-	if o := w.r.Owners; o != nil {
-		s = append(s, sudo("chown", "-R", fmt.Sprintf("%d:%d", o.UID, o.GID), data), sudo("chmod", fmt.Sprintf("%o", o.Mode.Perm()), data))
+	if o := w.owners; o != nil {
+		s = append(s, sudo("chown", "-R", fmt.Sprintf("%d:%d", o.UID, o.GID), data+"/"), sudo("chmod", fmt.Sprintf("%o", o.Mode.Perm()), data))
 	}
 	return []step{s}
 }
 
 func (w *work) startByHand(u *undone, sudo func(...string) typed) []step {
-	old := w.r.Old
+	old := w.old
 	if !w.hadOld() {
 		return nil
 	}
 	if old.Kind == hopsfind.ByHand {
-		if !w.r.WasRunning || w.busy != nil {
+		if !w.wasRunning || w.busy != nil {
 			return nil
 		}
 		return []step{{"Start HOPS again. " + w.typeAs(), typed(w.startLine())}}
 	}
 	switch {
-	case w.r.WasEnabled && w.r.WasRunning && u.failed[stepStop] == nil:
+	case w.wasEnabled && w.wasRunning && u.failed[stepStop] == nil:
 		if u.failed[stepBootOff] == nil {
 			return nil
 		}
 		return []step{{words("%s doesn't start by itself when this computer starts. Have it do that again:", capital(w.oldName())), sudo("systemctl", "enable", bareName(old.Service))}}
-	case w.r.WasRunning && u.failed[stepStop] == nil:
+	case w.wasRunning && u.failed[stepStop] == nil:
 		return nil
-	case w.r.WasEnabled && w.r.WasRunning:
+	case w.wasEnabled && w.wasRunning:
 		return []step{{words("%s is off. Start it, now and whenever this computer starts:", capital(w.oldName())), sudo("systemctl", "enable", "--now", bareName(old.Service))}}
-	case w.r.WasRunning:
+	case w.wasRunning:
 		return []step{{words("%s is off. Start it:", capital(w.oldName())), sudo("systemctl", "start", bareName(old.Service))}}
-	case w.r.WasEnabled:
+	case w.wasEnabled:
 		return []step{{words("%s wasn't running before. Have it start whenever this computer starts, as it did:", capital(w.oldName())), sudo("systemctl", "enable", bareName(old.Service))}}
 	}
 	return []step{{words("%s wasn't running before, and didn't start with this computer. So there is nothing to start.", capital(w.oldName()))}}
 }
 
-// ---- picking up an earlier run ----
+// ---- a data folder that a copy was never finished in ----
 
-// undoneFirst comes before the screen that says what will happen now.
-func (w *work) undoneFirst(u *undone) string {
+const (
+	wasCutOff = "An earlier run of this command was cut off while it was putting data in %s. So what is in that folder isn't complete"
+	complete  = "What was in %s is complete again: an earlier run of this command had been cut off while it was putting data in it. Nothing is lost."
+)
+
+// notSettled: HOPS couldn't be stopped for it, so nothing was done.
+func (w *work) notSettled(err error) string {
 	var p page
-	p.say("What the last run of this command did is undone.")
-	w.howItIsNow(&p, u)
-	w.leftBehind(&p, u)
+	p.say(wasCutOff+", and this command couldn't begin to put that right. Nothing was changed.", w.p.Settle)
+	p.under("%s", happened(err))
+	if !w.somethingStartsIt(&p, err) {
+		w.tryAgain(&p, "Once that is put right, type this to try again:")
+	}
 	return p.done()
 }
 
-// startYourself: only the admin can start the old HOPS, and until it runs it can't be found.
-func (w *work) startYourself(u *undone) string {
+// stillIncomplete: HOPS is off, and stays off. boot is why its start with the computer couldn't be turned off.
+func (w *work) stillIncomplete(err, boot error) string {
 	var p page
-	p.say("What the last run of this command did is undone.")
-	w.howItIsNow(&p, u)
-	w.leftBehind(&p, u)
-	w.tryAgain(&p, "Start it before you go on: this command finds your HOPS by what is running. Once it opens, type this to install HOPS %s:", w.with.Version)
-	return p.done()
-}
-
-// leftAsItIs is for a run that stopped after the new HOPS had been started: nothing is put back.
-func (w *work) leftAsItIs(err error) string {
-	var p page
-	if errors.Is(err, context.Canceled) {
-		p.say("Stopped, as you asked. HOPS %s is in place, but whether it works isn't checked yet.", w.r.ToVersion)
-	} else {
-		p.say("HOPS %s is in place, but whether it works couldn't be checked.", w.r.ToVersion)
-		p.under("%s", reason(err))
-	}
-	p.say("Nothing was put back.")
-	w.diskFull(&p, err)
-	w.tryAgain(&p, "To go on with it, type:")
-	return p.done()
-}
-
-// dataGone: the folder isn't there that the new HOPS keeps its data in.
-func (w *work) dataGone(err error) string {
-	var p page
-	p.say("HOPS %s was put in place by the last run of this command, but its data isn't in %s now. Nothing was changed.", w.r.ToVersion, w.r.Data)
-	if err != nil {
-		p.under("%s", reason(err))
-	}
-	p.gap()
-	p.say("If that folder is on a disk of its own, that disk may not be connected. Connect it. This shows what is in the folder, and %s has to be in it:", database)
-	p.run("sudo ls " + hopsfind.ShellQuote(w.r.Data))
-	w.tryAgain(&p, "When it is there, type this to go on:")
-	return p.done()
-}
-
-// doesntWork begins each screen about a HOPS that the last run started and that doesn't work now.
-func (w *work) doesntWork(p *page, bad error) {
-	p.say("HOPS %s is in place, but it doesn't work.", w.r.ToVersion)
-	p.under("%s", reason(bad))
-}
-
-func lastChange(t time.Time) prose {
-	if t.IsZero() {
-		return "never"
-	}
-	return moment(t)
-}
-
-func (w *work) askBack(bad error, from string, before, now time.Time) string {
-	var p page
-	w.doesntWork(&p, bad)
-	p.gap()
-	if w.hadOld() {
-		p.say("You can go back to %s, with your data as it was before.", w.oldHOPS())
-	} else {
-		p.say("You can take it out again, and have your data back as it was before.")
-	}
-	p.under("Your data from before was last changed on: %s", lastChange(before))
-	p.under("The data HOPS %s uses was last changed on: %s", w.r.ToVersion, lastChange(now))
-	p.gap()
-	p.say("If you do, what was changed since then isn't in it. It isn't deleted: it is kept in a new folder beside %s. If you don't, everything stays as it is now.", w.r.Data)
-	p.gap()
-	if !w.hadOld() {
-		return p.done() + "Take it out? [y/N]"
-	}
-	return p.done() + "Go back? [y/N]"
-}
-
-func (w *work) askRemove(bad error, now time.Time) string {
-	var p page
-	w.doesntWork(&p, bad)
-	p.gap()
-	p.say("You can take it out again. There was no HOPS on this computer before.")
-	p.under("Its data was last changed on: %s", lastChange(now))
-	p.gap()
-	p.say("That data isn't deleted: it is kept in a new folder beside %s. If you answer n, everything stays as it is now.", w.r.Data)
-	p.gap()
-	return p.done() + "Take it out? [y/N]"
-}
-
-func (w *work) askRepair(bad error) string {
-	var p page
-	w.doesntWork(&p, bad)
-	p.gap()
-	p.say("The last run of this command put its program and service in place again. You can have the ones from before back. Your data stays as it is, whatever you answer.")
-	p.gap()
-	return p.done() + "Put them back? [y/N]"
-}
-
-// helpWith is what to look at when HOPS doesn't work and stays in place.
-func (w *work) helpWith(p *page) {
-	p.gap()
-	p.say("To see what HOPS wrote, type:")
-	p.run("sudo journalctl -u " + serviceName + " -n 50")
-	if backup := w.safetyBackup(); backup != "" {
-		p.gap()
-		p.say("HOPS made a safety backup of your data before it changed anything. Don't delete it: %s", backup)
-	}
-}
-
-func (w *work) keptAnyway(bad error) string {
-	var p page
-	p.say("Nothing was put back, as you answered. HOPS %s is still in place, and doesn't work yet.", w.r.ToVersion)
-	p.under("%s", reason(bad))
-	w.helpWith(&p)
-	w.tryAgain(&p, "This checks it once more, and asks you again if it still doesn't work:")
-	return p.done()
-}
-
-func (w *work) notAnswered(bad error) string {
-	var p page
-	w.doesntWork(&p, bad)
-	p.gap()
-	p.say("Whether to put back what was there before is for you to say, and nobody answered. Nothing was put back.")
-	w.helpWith(&p)
-	w.tryAgain(&p, "To be asked, open a terminal window on this computer and type:")
-	return p.done()
-}
-
-func (w *work) cantGoBack(bad, err error) string {
-	var p page
-	w.doesntWork(&p, bad)
-	p.gap()
-	p.say("What was there before can't be put back by this command, so nothing was changed.")
+	p.say(wasCutOff+", and that couldn't be put right. Nothing was deleted.", w.p.Settle)
 	p.under("%s", reason(err))
-	w.helpWith(&p)
-	w.tryAgain(&p, "This checks HOPS once more:")
-	return p.done()
-}
-
-// wentBack is for the admin who chose to go back.
-func (w *work) wentBack(u *undone) string {
-	var p page
+	w.diskFull(&p, err)
+	w.tryAgain(&p, "Once that is put right, type this to try again:")
+	if !w.hadOld() {
+		return p.done()
+	}
+	p.gap()
+	on := "sudo systemctl start "
 	switch {
-	case w.kind() == Repair:
-		p.say("The program and the service from before are back. Your data wasn't changed.")
-	case w.kind() == FreshInstall:
-		p.say("HOPS %s is taken out.", w.r.ToVersion)
+	case boot != nil:
+		p.say("HOPS is off now, as it mustn't start with data that isn't complete. But it still starts with this computer, because that couldn't be turned off. Don't restart this computer yet.")
+		p.under("%s", reason(boot))
+	case w.old.Enabled:
+		p.say("HOPS is off now, and doesn't start with this computer any more, as it mustn't start with data that isn't complete. Don't start it yet.")
+		on = "sudo systemctl enable --now "
 	default:
-		p.say("HOPS %s is taken out, and what was there before is back.", w.r.ToVersion)
+		p.say("HOPS is off now, as it mustn't start with data that isn't complete. Don't start it yet.")
 	}
-	if w.kind() != FreshInstall {
-		w.howItIsNow(&p, u)
+	if w.old.Kind == hopsfind.SystemService {
+		p.say("Once the data is complete, this turns it on again:")
+		p.run(on + hopsfind.ShellQuote(bareName(w.old.Service)))
 	}
-	if w.r.Newer != "" && isThere(w.r.Newer) {
-		p.gap()
-		p.say("The data that HOPS %s used is kept in %s. If you don't need what was changed in it, you can delete it.", w.r.ToVersion, w.r.Newer)
-	}
-	w.leftBehind(&p, u)
-	w.itsLog(&p)
-	w.tryAgain(&p, "To install HOPS %s after all, type:", w.with.Version)
 	return p.done()
 }
 
-// workedBefore: the last run saw HOPS work, and only tidied up. Now it doesn't.
-func (w *work) workedBefore(bad error) string {
+func (w *work) settled() string {
 	var p page
-	p.say("HOPS %s was installed by the last run of this command and worked then, but it doesn't now.", w.r.ToVersion)
-	p.under("%s", reason(bad))
-	w.helpWith(&p)
-	if w.kind() == Move || w.kind() == UpgradeInPlace {
-		p.gap()
-		p.say("%s is kept. To go back to it, type:", capital(w.oldName()))
-		w.goBackLine(&p)
-	}
-	w.tryAgain(&p, "To have HOPS put in place once more and checked, type:")
+	p.say(complete, w.p.Settle)
 	return p.done()
 }
 
-// ---- a data folder that was never finished ----
-
-func (w *work) notSettled(p Plan, err error, stopped bool) string {
-	var g page
-	g.say("What is in %s couldn't be made whole.", p.Settle)
-	g.under("%s", reason(err))
-	g.gap()
-	if stopped {
-		g.say("HOPS is off, so that it doesn't start on data that isn't whole. Don't start it yet.")
-	}
-	g.say("Nothing was deleted.")
-	w.diskFull(&g, err)
-	w.tryAgain(&g, "Once that is put right, type this to try again:")
-	return g.done()
-}
-
-func (w *work) settled(folder string) string {
+// settledButOff: the data is complete, and HOPS, which ran before, isn't on again. err is nil for one that only the admin can start.
+func (w *work) settledButOff(err error) string {
 	var p page
-	p.say("What is in %s is whole again.", folder)
+	p.say(complete, w.p.Settle)
+	p.gap()
+	if err == nil {
+		p.say("HOPS was stopped for that. It was started by hand, so only you can start it again. %s", w.typeAs())
+		p.run(w.startLine())
+	} else {
+		p.say("But HOPS was stopped for that, and couldn't be started again.")
+		p.under("%s", reason(err))
+		p.say("To start it, type:")
+		p.run("sudo systemctl start " + hopsfind.ShellQuote(bareName(w.old.Service)))
+	}
+	w.tryAgain(&p, "Once HOPS opens, type this to install HOPS %s:", w.with.Version)
 	return p.done()
 }

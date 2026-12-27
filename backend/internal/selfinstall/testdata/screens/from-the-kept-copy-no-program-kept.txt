@@ -1,8 +1,0 @@
-/var/lib/hops.previous is the copy of your data that is kept for going back, and the next
-upgrade replaces it. So this command doesn't start from it. Nothing was changed.
-
-To have a HOPS with that data:
-  1. Make a copy of it that stays:
-       sudo cp -a /var/lib/hops.previous /var/lib/hops-old-data
-  2. Use that copy:
-       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /var/lib/hops-old-data

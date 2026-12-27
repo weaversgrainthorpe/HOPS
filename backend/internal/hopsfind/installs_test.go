@@ -121,10 +121,9 @@ func TestInstalls_ServiceOfAnyName(t *testing.T) {
 		How: []string{"service dashboard.service"}})
 }
 
-// The installer's own service, and the HOPS helper's, are no HOPS, not even one whose program is gone.
-func TestInstalls_HOPSsOwnOtherServices(t *testing.T) {
+// The HOPS helper is no HOPS, not even one whose program is gone.
+func TestInstalls_Helper(t *testing.T) {
 	c := newComputer(t)
-	c.unit("hops-install.service", "[Service]\nExecStart=\nExecStart=\"/opt/.hops-install-0123456789abcdef/hops\" \"install-work\" \"/opt/.hops-install-0123456789abcdef\"\n")
 	c.unit("hops-helper.service", "[Service]\nExecStart=/opt/hops-helper/hops-helper --data /var/lib/hops-helper\n")
 	c.unit("hops-kids.service", "[Service]\nExecStart=/mnt/kids/hops\n")
 	r := c.s.Installs("")
@@ -137,9 +136,6 @@ func TestInstalls_HOPSsOwnOtherServices(t *testing.T) {
 	}
 	if len(gone) != 1 || !strings.HasPrefix(gone[0], "service hops-kids.service:") {
 		t.Errorf("gone: %q", gone)
-	}
-	if folders := c.s.DataFolders(); strings.Contains(strings.Join(folders.Looked, "\n"), "hops-install") {
-		t.Errorf("looked at %q", folders.Looked)
 	}
 }
 
@@ -487,7 +483,7 @@ func TestInstalls_Container(t *testing.T) {
 		shared := newComputer(t, "/app/hops")
 		shared.run(7, process{exe: "/app/hops", argv: []string{"./hops", "--data", "/app/data"}, cwd: "/app", cgroup: group})
 		expect(t, shared.s.Installs(""), inside)
-		shared.file(filepath.Join(shared.proc, "self", "cgroup"), "0::"+group+"/hops-install.service\n")
+		shared.file(filepath.Join(shared.proc, "self", "cgroup"), "0::"+group+"/this.service\n")
 		if r := shared.s.Installs(""); len(r.Installs) != 1 || r.Installs[0].Kind != ByHand {
 			t.Errorf("this program is in %s too: found %+v", group, r.Installs)
 		}

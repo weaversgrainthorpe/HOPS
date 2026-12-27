@@ -4,7 +4,6 @@ package selfinstall
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -20,16 +19,6 @@ type screen struct {
 	do         func(r *trial)
 }
 
-// asking resumes and gives back the question, then what the answer leads to.
-func (r *trial) asking(answer bool, err error) (question string) {
-	rec, readErr := r.layout.ReadRecord()
-	must(r.t, readErr)
-	r.doing(false, func(ctx context.Context) Outcome {
-		return Resume(ctx, r, r.layout, *rec, r.with, func(q string) (bool, error) { question = q; return answer, err }, r.say)
-	})
-	return question
-}
-
 // failing makes the calls of one name fail once everything is being put back, and runs.
 func (r *trial) failing(name string) {
 	r.bad["3.2.0"] = "dies"
@@ -40,29 +29,6 @@ func (r *trial) failing(name string) {
 	r.run(false)
 }
 
-func (r *trial) cutAtCheck(bad string) {
-	r.onHit = func(name string) {
-		if name == "Health" {
-			panic(cut{})
-		}
-	}
-	r.run(false)
-	r.onHit = nil
-	r.bad["3.2.0"] = bad
-	r.reboot()
-}
-
-func (r *trial) cutAt(call string) {
-	r.onHit = func(name string) {
-		if name == call {
-			panic(cut{})
-		}
-	}
-	r.run(false)
-	r.onHit = nil
-	r.reboot()
-}
-
 func works(r *trial) { r.run(false) }
 
 func dies(r *trial) {
@@ -71,18 +37,6 @@ func dies(r *trial) {
 }
 
 func screens() []screen {
-	question := func() func(*trial) {
-		return func(r *trial) {
-			r.cutAtCheck("silent")
-			r.out.Text = r.asking(false, nil) + "\n"
-		}
-	}
-	answer := func(yes bool, err error) func(*trial) {
-		return func(r *trial) {
-			r.cutAtCheck("unsafe")
-			r.asking(yes, err)
-		}
-	}
 	return []screen{
 		{"new-install", "fresh", works},
 		{"new-install-address-not-known", "fresh", func(r *trial) { r.with.Address = ""; r.run(false) }},
@@ -177,60 +131,15 @@ func screens() []screen {
 		{"not-back-not-started", "upgrade", func(r *trial) { r.failing("Start") }},
 		{"not-back-new-install", "fresh", func(r *trial) { r.failing("SetBoot false") }},
 
-		{"picked-up", "move", func(r *trial) { r.cutAt("CopyTree"); r.resume(false, nil) }},
-		{"picked-up-by-hand", "by hand", func(r *trial) { r.cutAt("CopyTree"); r.resume(false, nil) }},
-		{"picked-up-worked", "upgrade", func(r *trial) { r.cutAtCheck(""); r.resume(false, nil) }},
-		{"picked-up-now-bad", "upgrade", func(r *trial) {
-			r.onHit = func(string) {
-				if rec, _ := r.layout.ReadRecord(); rec != nil && rec.Stage == StageChecked {
-					panic(cut{})
-				}
-			}
-			r.run(false)
-			r.onHit = nil
-			r.reboot()
-			r.bad["3.2.0"] = "silent"
-			r.resume(false, nil)
-		}},
-		{"picked-up-data-gone", "move", func(r *trial) {
-			r.cutAtCheck("")
-			must(r.t, os.Rename(r.layout.Data(), r.path("/elsewhere")))
-			r.resume(false, nil)
-		}},
-		{"picked-up-stopped", "upgrade", func(r *trial) {
-			r.cutAtCheck("silent")
-			r.onHit = func(name string) {
-				if name == "Health" {
-					r.cancel()
-				}
-			}
-			r.asking(false, nil)
-		}},
-		{"picked-up-copy-gone", "upgrade", func(r *trial) {
-			r.cutAtCheck("silent")
-			must(r.t, os.RemoveAll(Incoming(Previous(r.layout.Data()))))
-			r.asking(false, nil)
-		}},
-		{"question", "upgrade", question()},
-		{"question-data-in-place", "data", question()},
-		{"question-new-install", "fresh", question()},
-		{"question-repair", "repair", question()},
-		{"answered-no", "upgrade", answer(false, nil)},
-		{"answered-by-nobody", "upgrade", answer(false, errors.New("no terminal"))},
-		{"went-back", "upgrade", answer(true, nil)},
-		{"went-back-by-hand", "by hand", answer(true, nil)},
-		{"went-back-new-install", "fresh", answer(true, nil)},
-		{"went-back-repair", "repair", answer(true, nil)},
-
-		{"data-made-whole", "upgrade", func(r *trial) { r.settling("") }},
-		{"data-not-made-whole", "upgrade", func(r *trial) { r.settling("Settle") }},
+		{"data-made-complete", "upgrade", func(r *trial) { r.settling("") }},
+		{"data-still-incomplete", "upgrade", func(r *trial) { r.settling("Settle") }},
 	}
 }
 
 func (r *trial) settling(fails string) {
 	data := r.layout.Data()
 	put(r.t, filepath.Join(data, workCopying), "new/hops.db", "half", 0o600, longAgo)
-	r.p = Plan{Action: ContinueUnfinished, Old: r.p.Old, Settle: data}
+	r.p = Plan{Action: FinishCopy, Old: r.p.Old, Settle: data}
 	if fails != "" {
 		r.at, r.how, r.onward, r.only = 1, "before", true, func(name string) bool { return name == fails }
 	}

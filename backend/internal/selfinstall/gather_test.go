@@ -40,8 +40,6 @@ func newPlace(t *testing.T) *place {
 	put(t, proc, "self/mountinfo", "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n30 22 8:2 / "+p.path("/srv/my\\040disk")+" rw - ext4 /dev/sdb1 rw\n", 0o600, longAgo)
 	must(t, os.MkdirAll(filepath.Join(proc, "self", "ns"), 0o750))
 	must(t, os.Symlink("pid:[1]", filepath.Join(proc, "self", "ns", "pid")))
-	must(t, os.Mkdir(p.path("/tmp"), 0o700))
-	must(t, os.Chmod(p.path("/tmp"), 0o777|fs.ModeSticky)) // #nosec G302 -- as every computer has it
 	put(t, p.layout.Root, "here/hops", thisProgram, 0o700, longAgo)
 	p.search = hopsfind.Search{ProcDir: proc, SelfPID: 99, Exe: p.path("/here/hops"), UnitDirs: []string{filepath.Dir(p.layout.Unit())},
 		IsHOPS: func(program string) (bool, error) {
@@ -422,17 +420,6 @@ func TestGather_Mounted(t *testing.T) {
 	}
 }
 
-// The copy for going back is only looked at for what Decide has to know of it.
-func TestGather_KeptCopy(t *testing.T) {
-	p := newPlace(t)
-	kept := Previous(p.layout.Data())
-	p.database("/var/lib/hops.previous", 8080, false)
-	f := p.gather(Options{})
-	if !f.HasDatabase[kept] || f.Real[kept] != kept {
-		t.Errorf("%+v", f)
-	}
-}
-
 func TestGather_ServiceHops(t *testing.T) {
 	const showScript = "LoadState=loaded\nActiveState=active\nUnitFileState=disabled\nFragmentPath=%s\n"
 	script := func(p *place) {
@@ -555,34 +542,11 @@ func TestGather_Unknown(t *testing.T) {
 	})
 	t.Run("the settings, without a temporary folder", func(t *testing.T) {
 		p := there(t)
-		must(t, os.Remove(p.layout.Temporary()))
+		t.Setenv("TMPDIR", p.path("/gone"))
 		if f := p.gather(Options{}); len(f.Ports) != 0 || len(f.Unknown) == 0 {
 			t.Errorf("%v, %q", f.Ports, f.Unknown)
 		}
 	})
-}
-
-// With an unfinished run, only that matters, and a HOPS that is half in place can't be in the way of picking it up.
-func TestGather_Record(t *testing.T) {
-	p := newPlace(t)
-	p.noShow = true
-	must(t, os.MkdirAll(p.layout.ProgramDir(), 0o750))
-	r := Record{Kind: string(FreshInstall), ToVersion: "3.2.0", Data: p.layout.Data(), Stage: StageAsked, At: longAgo}
-	must(t, p.layout.WriteRecord(r))
-	if f := p.gather(Options{}); f.Record == nil || f.Record.ToVersion != "3.2.0" || f.SelfSize == 0 {
-		t.Errorf("%+v", f)
-	}
-	must(t, os.WriteFile(p.layout.RecordFile(), []byte("{"), 0o600))
-	if f := p.gather(Options{}); f.Record != nil || f.RecordProblem == nil {
-		t.Errorf("%+v", f)
-	}
-	must(t, os.Remove(p.layout.RecordFile()))
-	p.noShow = false
-	must(t, os.MkdirAll(p.layout.Kept(), 0o750))
-	must(t, os.WriteFile(p.layout.KeptRecordFile(), []byte("{"), 0o600))
-	if f := p.gather(Options{}); f.KeptProblem == nil || f.RecordProblem != nil {
-		t.Errorf("%+v", f)
-	}
 }
 
 // Every field of Facts is one that Gather fills in, so a new one isn't forgotten here.

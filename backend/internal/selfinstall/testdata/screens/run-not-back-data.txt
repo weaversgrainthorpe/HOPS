@@ -6,25 +6,18 @@ couldn't be put back.
 
 Your data isn't lost: as it was before, it is in /var/lib/hops.previous.incoming.
 
-Do this first. Put right what is said above, if you can, or restart this computer. Then
-type this, which goes on where it stopped:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
-
-If that doesn't help, this puts it back by hand. Type the lines one by one:
-  1. What is in /var/lib/hops now isn't your data as it was before. Move that out of the
-     way, and copy yours back:
-       sudo mkdir /var/lib/hops.unneeded-2026-12-27_14-05-00Z
-       sudo find /var/lib/hops -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t /var/lib/hops.unneeded-2026-12-27_14-05-00Z {} +
-       sudo cp -a /var/lib/hops.previous.incoming/. /var/lib/hops/
-       sudo chown -R 990:990 /var/lib/hops
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
+  1. What is in /var/lib/hops now isn't your data as it was before. This moves it to
+     /var/lib/hops.set-aside-2026-12-27_14-06-30Z, with what was changed since then, and
+     copies yours back. It is 1 line:
+       sudo mkdir /var/lib/hops.set-aside-2026-12-27_14-06-30Z && sudo find /var/lib/hops/ -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t /var/lib/hops.set-aside-2026-12-27_14-06-30Z {} + && sudo cp -a /var/lib/hops.previous.incoming/. /var/lib/hops/
+       sudo chown -R 990:990 /var/lib/hops/
        sudo chmod 750 /var/lib/hops
   2. The program needs nothing: it is the one from before, /opt/hops/hops.
   3. The service hops needs nothing: its file is as it was.
   4. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
        sudo systemctl enable --now hops
-  5. When HOPS opens again, take away the note about this run. Otherwise the next run of
-     this command would put things back once more:
-       sudo rm /opt/hops/install-record.json
 
 Until HOPS opens with everything in it, don't delete anything in /opt/hops, or any folder
 beside /var/lib/hops whose name starts with hops.

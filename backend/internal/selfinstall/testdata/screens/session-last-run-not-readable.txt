@@ -1,7 +1,0 @@
-How the last run of this command ended couldn't be read. This run goes by how the computer
-is now, so you don't need that.
-  Couldn't read "/var/log/hops-install.log": this computer's reason is "is a directory".
-If you want to look yourself, type:
-  sudo ls -l /var/log/hops-install.log
-
-HOPS 3.2.0 is already installed and running. Nothing to do.

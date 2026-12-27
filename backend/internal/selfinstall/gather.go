@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
@@ -24,11 +23,6 @@ import (
 // can't be found out is absent from the facts, with the reason in Unknown; it is an error only when nothing could be decided
 // without it, or when a HOPS is busy with something that mustn't be stopped halfway. HasTerminal is the caller's to say.
 func Gather(sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts, error) {
-	return gather(context.Background(), sys, s, l, o, self)
-}
-
-// gather is Gather. Once ctx has ended, it makes no copy of anybody's settings any more.
-func gather(ctx context.Context, sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts, error) {
 	f := Facts{Layout: l, Self: self, Versions: map[string]string{}, HasDatabase: map[string]bool{}, Real: map[string]string{}, Sizes: map[string]Tree{},
 		Unfit: map[string]error{}, Units: map[string]string{}, Free: map[string]int64{}, Disks: map[string]string{}, Fixed: map[string]bool{},
 		Ports: map[string]int{}, PortHolder: map[string]string{}, NoVersion: map[string]string{}, NoPort: map[string]string{}, NoRoom: map[string]string{}}
@@ -37,12 +31,7 @@ func gather(ctx context.Context, sys Sys, s hopsfind.Search, l Layout, o Options
 		return f, couldnt("look at this program", s.Exe, err)
 	}
 	f.SelfSize = info.Size()
-	f.Record, f.RecordProblem = l.ReadRecord()
-	f.Kept, f.KeptProblem = l.ReadKeptRecord()
-	if f.Record != nil || f.RecordProblem != nil {
-		return f, nil // Decide goes by nothing else then: what is in place may be half of one HOPS and half of another
-	}
-	g := &gatherer{Facts: &f, ctx: ctx, sys: sys, search: s, upToDate: map[string]bool{}}
+	g := &gatherer{Facts: &f, sys: sys, search: s, upToDate: map[string]bool{}}
 	f.Found = s.Installs(o.From)
 	g.folders(o.From)
 	if err := g.services(); err != nil {
@@ -58,7 +47,6 @@ func gather(ctx context.Context, sys Sys, s hopsfind.Search, l Layout, o Options
 // gatherer is one Gather under way.
 type gatherer struct {
 	*Facts
-	ctx      context.Context
 	sys      Sys
 	search   hopsfind.Search
 	data     []string        // every data folder there is something to say of
@@ -87,12 +75,6 @@ func (g *gatherer) folders(from string) {
 	g.data = slices.DeleteFunc(slices.Compact(g.data), func(dir string) bool { return dir == "" })
 	for _, dir := range g.data {
 		g.folder(dir)
-	}
-	// Of the copy for going back, only this: it is never upgraded.
-	if kept := Previous(standard); !slices.Contains(g.data, kept) {
-		if g.real(kept) {
-			g.hasDatabase(kept)
-		}
 	}
 	if size, ok := g.Sizes[standard]; ok {
 		if in, err := contents(standard); err != nil {
@@ -237,10 +219,7 @@ func (g *gatherer) ports() error {
 		if !g.HasDatabase[dir] {
 			continue
 		}
-		port, now, left, err := savedPort(g.ctx, g.Layout, dir)
-		if left != nil {
-			g.unknown(left)
-		}
+		port, now, err := savedPort(dir)
 		if err != nil {
 			g.NoPort[dir] = "Its settings couldn't be read: " + why(err) + "."
 			g.unknown(&problem{"couldn't find out which port the HOPS with its data in " + named(dir) + " is set to: " + why(err), err})
@@ -404,39 +383,24 @@ func sameFile(a, b string) (bool, error) {
 	}
 }
 
-// privately is held while there is a copy of somebody's settings in a temporary folder, so that a program that is stopped can
-// first let it be removed.
-var privately sync.Mutex
-
 // savedPort is the port in the settings of the HOPS with its data in dir. They are read from a private copy, as reading a
-// database can make files beside it. now: the data is in the form that this version has. left: why that copy is still there.
-func savedPort(ctx context.Context, l Layout, dir string) (port int, now bool, left, err error) {
-	privately.Lock()
-	defer privately.Unlock()
-	// The copy has a password in it, if not as it is typed: when this program is ended before it can remove it, the next run does.
-	private, err := newFolder(l.Temporary(), newID())
-	if err != nil {
-		return 0, false, nil, err
-	}
-	defer func() { left = removeFolder(private) }() // and when it can't be, the next run says so
+// database can make files beside it. now: the data is in the form that this version has.
+func savedPort(dir string) (port int, now bool, err error) {
 	read := func() error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		return safemode.WithPrivateCopyIn(private, filepath.Join(dir, database), func(db *sql.DB) error {
-			form, err := store.FindForm(ctx, db)
+		return safemode.WithPrivateCopy(filepath.Join(dir, database), func(db *sql.DB) error {
+			form, err := store.FindForm(context.Background(), db)
 			if err != nil {
 				return err
 			}
 			now = form == store.FormNew
-			port, _, err = store.SavedListen(ctx, db)
+			port, _, err = store.SavedListen(context.Background(), db)
 			return err
 		})
 	}
 	if err = read(); err != nil {
 		err = read() // a HOPS that runs may have written to it just then
 	}
-	return port, now, nil, err
+	return port, now, err
 }
 
 // ---- disks ----

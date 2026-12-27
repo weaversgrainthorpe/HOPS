@@ -331,9 +331,6 @@ func (f *finder) hopsStarts(name string, unit []byte) (found []*candidate, block
 	return found, blocked, looked
 }
 
-// InstallUnit is the service that "hops install" does its work as. It is there only meanwhile, and it is never a HOPS.
-const InstallUnit = "hops-install.service"
-
 // helperUnit is the service of the HOPS helper, as its installer calls it (helper/internal/install).
 const helperUnit = "hops-helper.service"
 
@@ -719,7 +716,7 @@ func (f *finder) folder(from string) {
 
 // commands are HOPS's own words that do one thing and end, rather than serve dashboards. A new one is added here too, or
 // its running program is taken for another HOPS.
-var commands = []string{ResetPasswordCommand, UnpackBackupCommand, "install", "install-work", "go-back", "uninstall"}
+var commands = []string{ResetPasswordCommand, UnpackBackupCommand, "install"}
 
 // Serves reports whether HOPS started with args serves dashboards. (HOPS 2 ignores a word it doesn't know.)
 func Serves(args []string) bool {

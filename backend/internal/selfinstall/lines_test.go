@@ -42,7 +42,7 @@ func TestDecide_LinesLeadOn(t *testing.T) {
 		}
 	}
 	t.Logf("%d lines followed", followed)
-	if followed < 90 {
+	if followed < 85 {
 		t.Errorf("only %d lines were followed", followed)
 	}
 }
@@ -89,7 +89,7 @@ func followAll(t *testing.T, name string, facts Facts, was Options, refusal, fou
 func notMeant(f Facts, o Options, p Plan) string {
 	real := func(folder string) string { return cmp.Or(f.Real[folder], folder) }
 	switch {
-	case p.Action == Choose, p.Action == ContinueUnfinished:
+	case p.Action == Choose, p.Action == FinishCopy:
 	case o.From == "":
 		if p.Action == FreshInstall && len(f.Found.Installs) > 0 {
 			return "this installs a new HOPS beside the old one"
@@ -232,8 +232,6 @@ func follow(t *testing.T, f *Facts, was Options, text string) {
 		if from == f.Layout.Data() && w[1] == "mv" {
 			f.DataInPlace = nil
 		}
-	case strings.HasPrefix(text, "sudo mv /opt/hops/install-record.json "):
-		f.Record, f.RecordProblem = nil, nil
 	case strings.HasPrefix(text, "sudo dmesg"), strings.Contains(text, "no_root_squash"), strings.HasPrefix(text, "sudo rm "), strings.Contains(text, " && sudo rm "),
 		strings.Contains(text, "changed while it was"), strings.Contains(text, "ls -l "), strings.Contains(text, "Couldn't look everywhere"):
 		clear(f.Unfit)
@@ -270,9 +268,6 @@ func typedOptions(t *testing.T, f *Facts, text, found string) Options {
 	text = strings.NewReplacer("<data_folder>", found, "<address>", "192.0.2.20", "'", "", `"`, "").Replace(text)
 	if _, version, ok := strings.Cut(text, "--version "); ok {
 		f.Self = strings.TrimPrefix(strings.Fields(version)[0], "v")
-		if damaged, ok := f.RecordProblem.(*DamagedRecord); ok && damaged.ToVersion == f.Self {
-			f.RecordProblem = nil // that version can read it
-		}
 	}
 	var o Options
 	_, options, _ := strings.Cut(text, "bash -s -- ")

@@ -177,16 +177,6 @@ func (c *computer) plug() (unplug func()) {
 		}
 		return wasMany.Settle(dst)
 	}
-	many.WriteRecord = func(l Layout, r Record) error {
-		before, _, after := c.hit("WriteRecord")
-		if before != nil {
-			return before
-		}
-		if err := wasMany.WriteRecord(l, r); err != nil {
-			return err
-		}
-		return after
-	}
 	return func() { do, many, ownerOf = wasDo, wasMany, wasOwner }
 }
 
@@ -910,25 +900,6 @@ func (r *trial) run(mount bool) {
 	r.doing(mount, func(ctx context.Context) Outcome { return Run(ctx, r, r.layout, r.p, r.with, r.say) })
 }
 
-// resume picks up what is in the record. answer is the admin's, nil when there may be no question.
-func (r *trial) resume(mount bool, answer *bool) {
-	r.t.Helper()
-	rec, err := r.layout.ReadRecord()
-	must(r.t, err)
-	if rec == nil {
-		r.t.Fatal("there is no record")
-	}
-	r.doing(mount, func(ctx context.Context) Outcome {
-		return Resume(ctx, r, r.layout, *rec, r.with, func(q string) (bool, error) {
-			if answer == nil {
-				r.breach("it asked: %s", q)
-				return false, errStep
-			}
-			return *answer, nil
-		}, r.say)
-	})
-}
-
 // asBefore says what isn't as it was.
 func (r *trial) asBefore() string {
 	now := r.state()
@@ -971,7 +942,7 @@ func (r *trial) finished() string {
 	for _, dir := range []string{"/opt", "/opt/hops", "/var/lib", "/srv", "/etc/systemd/system"} {
 		all, _ := os.ReadDir(r.path(dir))
 		for _, e := range all {
-			if n := e.Name(); strings.HasSuffix(n, ".new") || strings.HasSuffix(n, ".incoming") || strings.HasSuffix(n, unneeded) || n == "install-record.json" {
+			if n := e.Name(); strings.HasSuffix(n, ".new") || strings.HasSuffix(n, ".incoming") || strings.HasSuffix(n, unneeded) {
 				left = append(left, n)
 			}
 		}
@@ -1022,17 +993,17 @@ func enough(t *testing.T, points []string, least int) {
 			calls++
 		}
 	}
-	if len(points) < least || calls < 25 {
+	if len(points) < least || calls < 14 {
 		t.Fatalf("only %d changes, %d of them calls: %q", len(points), calls, points)
 	}
-	for _, name := range []string{"WriteRecord", "Account", "UnitHere", "PortHolder", "Own", "GiveBack", "Label", "WriteUnit", "SetBoot true", "Start", "Health"} {
+	for _, name := range []string{"Account", "UnitHere", "PortHolder", "Own", "GiveBack", "Label", "WriteUnit", "SetBoot true", "Start", "Health"} {
 		if !slices.Contains(points, name) {
 			t.Fatalf("no call of %s: %q", name, points)
 		}
 	}
 }
 
-const leastChanges = 45
+const leastChanges = 40
 
 // Every call and every change to the disk fails once, on every kind of install; or the admin stops it there. Either HOPS is
 // installed all the same, or everything is as it was, and the last lines say so.
@@ -1061,7 +1032,7 @@ func TestRun_EveryStageCanFail(t *testing.T) {
 						t.Errorf("%s: it happened %d times", what, r.hits)
 						bad = true
 					case r.out.OK:
-						if wrong := r.finished(); wrong != "" && !strings.Contains(r.out.Text, "1 thing is left to do") && !strings.Contains(r.out.Text, "you can delete") && !strings.Contains(r.out.Text, "You can delete") {
+						if wrong := r.finished(); wrong != "" && !strings.Contains(flat(r.out.Text), "couldn't all be given its own name") && !strings.Contains(r.out.Text, "you can delete") && !strings.Contains(r.out.Text, "You can delete") {
 							t.Errorf("%s: it says it worked, but %s\n%s", what, wrong, r.out.Text)
 							bad = true
 						}
@@ -1111,104 +1082,4 @@ func (r *trial) saysWhy(how string) string {
 		}
 	}
 	return ""
-}
-
-// The power goes at every call and every change to the disk. What starts by itself then can run, and running the command
-// again finishes the install, or undoes it.
-func TestRun_PowerCut(t *testing.T) {
-	quick(t)
-	for _, k := range slices.Concat(kinds(), mounted()) {
-		t.Run(k.name, func(t *testing.T) {
-			count := newTrial(t, k)
-			count.run(onMount(k.name))
-			enough(t, count.points, leastChanges)
-			undone, done := 0, 0
-			for at := 1; at <= count.n; at++ {
-				// Each is just before a call; just after it is just before the next one. killed: only this program stops, and the
-				// computer goes on.
-				for _, how := range []string{"cut", "killed"} {
-					if how == "killed" && onMount(k.name) {
-						continue
-					}
-					what := fmt.Sprintf("%s: %s at %d of %d (%s)", k.name, how, at, count.n, count.points[at-1])
-					r := newTrial(t, k)
-					r.at, r.how = at, "cut"
-					r.run(onMount(k.name))
-					if !r.isCut {
-						t.Fatalf("%s: it wasn't cut off", what)
-					}
-					r.look("after the power cut")
-					if how != "killed" {
-						r.reboot()
-					}
-					r.look("when the computer is on again")
-					r.how = ""
-					rec, err := r.layout.ReadRecord()
-					must(t, err)
-					if r.account && rec != nil && rec.Step == stepAccount && rec.Made == (Made{}) { // nothing says who made it: the next run uses it
-						r.before["account"] = "true"
-					}
-					if rec == nil {
-						r.fails(what)
-						if r.finished() != "" {
-							r.sameButOff(what, true)
-						}
-						continue
-					}
-					r.resume(onMount(k.name), nil)
-					r.fails(what)
-					switch {
-					case r.out.OK:
-						done++
-						if wrong := r.finished(); wrong != "" {
-							t.Errorf("%s: it says it worked, but %s\n%s", what, wrong, r.out.Text)
-						}
-					case rec.Stage.started():
-						t.Errorf("%s: undone at stage %s\n%s", what, rec.Stage, r.out.Text)
-					default:
-						undone++
-						if ended := r.p.Action == Move && r.p.Old.Kind == hopsfind.ByHand && len(r.runs) == 0; r.out.Again == ended {
-							t.Errorf("%s: look again is %v\n%s", what, r.out.Again, r.out.Text)
-						}
-						r.sameButOff(what, false)
-					}
-					if t.Failed() {
-						t.Fatalf("%s\n%q", r.out.Text, r.said)
-					}
-				}
-			}
-			if undone < 25 || done < 5 {
-				t.Errorf("%d undone, %d finished", undone, done)
-			}
-		})
-	}
-}
-
-// sameButOff: everything is as before, but for a HOPS that nobody started again. first: nothing had been done yet, so only
-// the folder for the program can be there.
-func (r *trial) sameButOff(what string, first bool) {
-	r.t.Helper()
-	now := r.state()
-	was := maps.Clone(r.before)
-	delete(now, "/opt/hops/failed-start.log")
-	if first {
-		delete(now, "/opt/hops/install-record.json.new")
-	}
-	for _, gone := range []string{"/opt", "/opt/hops"} {
-		if was[gone] == "" {
-			delete(now, gone)
-		}
-	}
-	if r.p.Old != nil && r.p.Old.Kind == hopsfind.ByHand && len(r.runs) == 0 {
-		delete(was, "running "+strconv.Itoa(r.p.Old.PID))
-	}
-	if r.p.Old != nil && r.p.Old.Kind == hopsfind.SystemService && r.p.Old.PID == 0 { // it starts with the computer
-		for _, m := range []map[string]string{was, now} {
-			delete(m, "running "+ourService)
-			delete(m, "service "+ourService)
-		}
-	}
-	if d := difference(now, was, true); d != "" {
-		r.t.Errorf("%s: not as before: %s\n%s", what, d, r.out.Text)
-	}
 }

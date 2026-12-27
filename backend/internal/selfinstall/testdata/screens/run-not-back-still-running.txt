@@ -6,24 +6,24 @@ back yet.
 
 Your data isn't lost: as it was before, it is in /home/sam/HOPS/data.
 
-Do this first. Put right what is said above, if you can, or restart this computer. Then
-type this, which goes on where it stopped:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
-
-If that doesn't help, this puts it back by hand. Type the lines one by one:
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
   1. Turn HOPS 3.2.0 off:
        sudo systemctl disable --now hops
-  2. What HOPS 3.2.0 made in /var/lib/hops isn't needed. Move it out of the way:
-       sudo mv -T /var/lib/hops /var/lib/hops.unneeded-2026-12-27_14-05-00Z
-  3. The service hops from before isn't in place. Put it back:
+  2. Move what HOPS 3.2.0 made in /var/lib/hops out of the way, to
+     /var/lib/hops.set-aside-2026-12-27_14-06-20Z. If nobody has used it, you can delete
+     that later:
+       sudo mv -T /var/lib/hops /var/lib/hops.set-aside-2026-12-27_14-06-20Z
+  3. Take the program of HOPS 3.2.0 away:
+       sudo rm -f /opt/hops/hops
+  4. The service hops from before isn't in place. Put it back:
        sudo mv -T /opt/hops/previous.incoming/hops.service.d /etc/systemd/system/hops.service.d
        sudo mv -T /opt/hops/previous.incoming/hops.service /etc/systemd/system/hops.service
        sudo systemctl daemon-reload
-  4. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
+  5. Take the account hops away, which this command made:
+       sudo userdel hops
+  6. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
        sudo systemctl enable --now hops
-  5. When HOPS opens again, take away the note about this run. Otherwise the next run of
-     this command would put things back once more:
-       sudo rm /opt/hops/install-record.json
 
 Until HOPS opens with everything in it, don't delete anything in /opt/hops, or any folder
 beside /var/lib/hops whose name starts with hops.

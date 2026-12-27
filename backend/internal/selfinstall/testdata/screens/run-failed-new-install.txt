@@ -2,7 +2,8 @@ HOPS 3.2.0 was put in place, but it didn't work, so it was taken out again.
   HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (connection refused). Its
   service isn't running.
 
-Everything that this command had put on this computer is gone again.
+Everything that this command had put on this computer is gone again, except its log,
+/var/log/hops-install.log, and what HOPS wrote, in /opt/hops/failed-start.log.
 
 What HOPS 3.2.0 wrote while it started is kept, and may say why it didn't work. To read
 it, type:
@@ -10,5 +11,5 @@ it, type:
 If you can't tell from that what to do, ask at
 https://github.com/weaversgrainthorpe/HOPS/issues and add what it wrote.
 
-Once that is put right, type this to try again:
+To try again, type:
   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
