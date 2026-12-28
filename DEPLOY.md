@@ -54,8 +54,9 @@ after that in the section, such as its options, is for when you need it.
 | [Build from source](#build-from-source) | You want to change HOPS, or build it yourself. |
 
 HOPS is tested on Linux, on a Raspberry Pi Zero 2 W (the smallest computer it is built
-for), in a Proxmox container, on Windows 11, and on an Intel Mac with macOS 14. A Mac with an Apple chip, and Windows on a computer with an
-ARM processor, haven't been tried yet: if you have one, please
+for), in a Proxmox container, on Windows 11, and on an Intel Mac with macOS 14. A Mac
+with an Apple chip, and Windows on a computer with an ARM processor, haven't been tried
+yet: if you have one, please
 [say how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
 ### Linux install script (install.sh)
@@ -182,12 +183,15 @@ its own, `hops`. If yours has lines that aren't carried over, it lists them befo
 
 #### What the script checks
 
-- It needs root, systemd, `sha256sum`, and `curl` or `wget`. It refuses a 32-bit
-  system.
+On Linux, it needs root, systemd, `sha256sum`, and `curl` or `wget`. It refuses a 32-bit
+system.
+
+On Linux, on Windows and on a Mac:
+
 - It checks the download against the release's `SHA256SUMS`, and refuses one that
   doesn't match. That proves the file arrived whole; HTTPS is what proves it came
-  from GitHub. With `--url` and a plain `http://` address you don't have that proof,
-  and the script says so.
+  from GitHub. With `--url` (`-Url` on Windows) and a plain `http://` address you don't
+  have that proof, and the script says so.
 - It installs HOPS 3.2.0 and newer, and never puts an older version over a newer one.
 
 ### Windows install script (install.ps1)
@@ -320,11 +324,7 @@ own, **HOPS server**. It says what isn't carried over before it asks.
 
 - It needs PowerShell opened as administrator, and a 64-bit Windows. It doesn't work in
   Windows PowerShell ISE.
-- It checks the download against the release's `SHA256SUMS`, and refuses one that
-  doesn't match. That proves the file arrived whole; HTTPS is what proves it came
-  from GitHub. With `-Url` and a plain `http://` address you don't have that proof,
-  and the script says so.
-- It installs HOPS 3.2.0 and newer, and never puts an older version over a newer one.
+- It checks the download and the version as [on Linux](#what-the-script-checks).
 - On a computer with an ARM processor, it installs the same program as on any other. Windows 11
   can run it there, but nobody has tried that yet.
 
@@ -459,11 +459,7 @@ can't turn it off: it changes nothing, and shows you the 2 lines to type.
 - It needs macOS 13 or newer, and `sudo`.
 - It sees which chip the Mac has, and gets the program for it. The one for an Apple chip hasn't
   been tried yet.
-- It checks the download against the release's `SHA256SUMS`, and refuses one that
-  doesn't match. That proves the file arrived whole; HTTPS is what proves it came
-  from GitHub. With `--url` and a plain `http://` address you don't have that proof,
-  and the script says so.
-- It installs HOPS 3.2.0 and newer, and never puts an older version over a newer one.
+- It checks the download and the version as [on Linux](#what-the-script-checks).
 
 ### Proxmox container (hops-proxmox.sh)
 
@@ -736,8 +732,8 @@ in](#open-it-and-sign-in).
    | Windows | `ipconfig` | On the line **IPv4 Address** |
    | A Mac | `ipconfig getifaddr en0` | The one shown |
 
-   `8080` is the port that a new HOPS answers on. With Docker, it is the one that you put in
-   `docker-compose.yml`.
+   `8080` is the port that a new HOPS answers on. If you chose another one with Docker, use
+   that.
 2. HOPS opens on its Sample dashboard. Click the **gear** at the top right and type the
    password `admin`.
 3. HOPS asks you to choose a password of your own, and then it is ready. [Password and
@@ -827,11 +823,7 @@ Check the service:
 sudo systemctl status hops
 ```
 
-View logs (they are also in HOPS under **Settings › Logs**):
-
-```bash
-sudo journalctl -u hops -f
-```
+To see HOPS's log, see [Logs](#logs).
 
 ### Windows
 
@@ -863,12 +855,7 @@ Start-Service HOPSServer
 Restart-Service HOPSServer
 ```
 
-View logs (they are also in HOPS under **Settings › Logs**). To stop following them, press
-**Ctrl+C**:
-
-```powershell
-Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50 -Wait
-```
+To see HOPS's log, see [Logs](#logs).
 
 ### Mac
 
@@ -908,12 +895,7 @@ Stop and start it in one go, while it is on:
 sudo launchctl kickstart -k system/lan.hops.server
 ```
 
-View logs (they are also in HOPS under **Settings › Logs**). To stop following them, press
-**Control+C**:
-
-```bash
-sudo tail -n 50 -f /Library/Logs/HOPS/hops.log
-```
+To see HOPS's log, see [Logs](#logs).
 
 **A sleeping Mac can't show HOPS.** On an iMac, Mac mini or Mac Studio, open
 **System Settings › Energy Saver** and turn on **Prevent automatic sleeping
@@ -2015,7 +1997,8 @@ systemd](#steps-for-linux-without-systemd).
 - **Keep the same data folder.** HOPS 2 used `../data` (relative to the
   folder it was started from) when `--data` was not given; HOPS 3 uses a
   `data` folder next to the program. If your 2.x start command or service
-  had no `--data`, add one that points at your existing data folder. (If you
+  had no `--data`, add one that points at your existing data folder; for a
+  service, that is on the command line in its service file. (If you
   forget and HOPS 3 finds your HOPS 2 database at `../data`, it won't start
   empty and creates nothing: a browser shows only *HOPS isn't available right
   now*, and HOPS's log names the `--data` to use. See [Logs](#logs) for where
@@ -2809,11 +2792,9 @@ you don't want them.
 
 ### Can't reach the web interface
 
-- Check HOPS is running. Linux: `sudo systemctl status hops`. Docker, in its folder:
-  `docker compose ps`. Windows, in PowerShell opened as administrator: `Get-Service HOPSServer`
-  ([how to open it](#windows)). A Mac, in Terminal: `sudo launchctl print system/lan.hops.server`
-  ([what it shows](#mac)). Started by hand: its window is open. If it isn't running, see [HOPS
-  won't start](#hops-wont-start).
+- Check HOPS is running. [Linux](#linux-systemd), [Windows](#windows) and [Mac](#mac) each have
+  the line to type, and what it shows. Docker: type `docker compose ps` in its folder. Started by
+  hand: its window is open. If it isn't running, see [HOPS won't start](#hops-wont-start).
 - **Try `http://localhost:8080`** in a browser on the computer HOPS runs on. If that works,
   only other computers are being kept out, usually by that computer's firewall: see below.
 - Check the port: HOPS logs it on startup (`addr=[::]:8080`: the number at the
@@ -2875,8 +2856,8 @@ you don't want them.
   ```
 - On a Mac, check that **hops** is on in **System Settings › General › Login Items**.
 - `flag provided but not defined`: the start command has an option HOPS
-  doesn't know, often an old `--frontend`. See
-  [Command-line options](#command-line-options).
+  doesn't know. [Command-line options](#command-line-options) lists those it knows. If it is
+  `--frontend`, see [Upgrading from 2.x](#upgrading-from-2x).
 - If its log says it can't use the database, [put a backup back by
   hand](#put-a-backup-back-by-hand).
 
@@ -2888,9 +2869,8 @@ type to bring your old dashboards in.
 
 **Do you start HOPS yourself?** It is probably looking at a different data folder. The startup log
 line `server starting ... data_dir=...` shows which one. Start it with `--data`
-pointing at your real data folder. If you upgraded from HOPS 2 without
-`--data` and HOPS finds your old database at `../data`, it doesn't start
-empty: see the next section.
+pointing at your real data folder. Coming from HOPS 2? See [Upgrading from
+2.x](#upgrading-from-2x).
 
 ### HOPS isn't available right now
 
@@ -2922,10 +2902,9 @@ What it usually is:
   [report the problem](https://github.com/weaversgrainthorpe/HOPS/issues) with
   the lines from HOPS's log.
 - **This data was last used by a newer HOPS.** Start the newer HOPS again.
-- **HOPS 2 was started without `--data`.** HOPS 3 looks in a `data` folder next
-  to its program and found none, but found HOPS 2's at `../data`. The log line
-  names the `--data` to start HOPS with; for a service, add it to the command
-  line in the service file.
+- **HOPS 2 was started without `--data`.** HOPS 3 looks for the data folder in another
+  place, and the log line names the `--data` to start HOPS with. See [Upgrading from
+  2.x](#upgrading-from-2x).
 - **A restore was cut off partway.** Follow the steps under **To recover**.
 
 ### Forgotten password
@@ -2990,7 +2969,12 @@ with a *Z* (`time=2026-11-25T04:20:57.123Z`):
   on the computer that runs HOPS, open a terminal and run
   `journalctl -u hops --since today` (with `sudo` in front if you aren't
   root). For a Proxmox container, first run `pct enter <container_number>` on the
-  host: **change `<container_number>`** to its number, such as `105`.
+  host: **change `<container_number>`** to its number, such as `105`. To follow the log as
+  HOPS writes it, type this. To stop following it, press **Ctrl+C**:
+
+  ```bash
+  sudo journalctl -u hops -f
+  ```
 - **Docker:** in the folder with your `docker-compose.yml`, run
   `docker compose logs hops`. In any other folder, `docker logs hops` shows the same.
 - **Windows install script:** the file `C:\ProgramData\HOPS logs\hops.log`. When it is over 5 MB,
@@ -3001,12 +2985,24 @@ with a *Z* (`time=2026-11-25T04:20:57.123Z`):
   ```powershell
   Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50
   ```
+
+  To follow it as HOPS writes it, type this. To stop following it, press **Ctrl+C**:
+
+  ```powershell
+  Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50 -Wait
+  ```
 - **Mac install script:** the file `/Library/Logs/HOPS/hops.log`. When it is over 5 MB, HOPS empties
   it the next time it starts. To see its last 50 lines, open **Terminal** (press **Cmd+Space**, type
   `terminal` and press **Return**), and type:
 
   ```bash
   sudo tail -n 50 /Library/Logs/HOPS/hops.log
+  ```
+
+  To follow it as HOPS writes it, type this. To stop following it, press **Control+C**:
+
+  ```bash
+  sudo tail -n 50 -f /Library/Logs/HOPS/hops.log
   ```
 - **Run by hand:** the terminal window HOPS runs in.
 
@@ -3034,8 +3030,8 @@ HOPS (see [Runtime configuration](#runtime-configuration)).
 | `--version` | Show the version of this HOPS program, and don't start it. |
 | `--help` | List them. |
 
-HOPS doesn't start with an option it doesn't know. A common one is `--frontend`, from
-HOPS 2.1 and older: remove it from your start command or service file.
+HOPS doesn't start with an option it doesn't know, such as one from HOPS 2: see [Upgrading
+from 2.x](#upgrading-from-2x).
 
 ---
 
