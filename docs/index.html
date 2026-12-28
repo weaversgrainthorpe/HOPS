@@ -267,7 +267,7 @@
           </div>
           <div class="why-card">
             <h3>Single binary</h3>
-            <p>One executable plus a SQLite database, with the web interface built in. No runtime dependencies. Download, run, done. There's a one-line Linux installer, a Proxmox container script and Docker too.</p>
+            <p>One executable plus a SQLite database, with the web interface built in. No runtime dependencies. One command installs it on Linux, Windows or a Mac, and it starts with the computer. There's a Proxmox container script and Docker too.</p>
           </div>
           <div class="why-card">
             <h3>Multiple dashboards</h3>
@@ -454,21 +454,14 @@ bash hops-proxmox.sh</code></pre>
           </div>
           <div class="install-card">
             <h3>Windows</h3>
-            <p class="hint">Click Start, type <code>powershell</code>, press Enter, and paste these lines. HOPS runs until you close that window; the guide shows how to <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#windows-nssm">start it with Windows</a>.</p>
-<pre><code>mkdir hops
-cd hops
-curl.exe -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
-.\hops-windows-amd64.exe --data .\data</code></pre>
+            <p class="hint">Click Start, type <code>powershell</code>, click <b>Run as administrator</b> on the right, then click Yes. Paste this line and press Enter. It shows what it will do and asks: type <code>y</code> and press Enter, and keep the window open until it finishes. HOPS then starts whenever the computer does.</p>
+<pre><code>irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex</code></pre>
             <p class="hint next"><b>Next:</b> <a href="#open-it">Open it and sign in</a> →</p>
           </div>
           <div class="install-card">
             <h3>Mac</h3>
-            <p class="hint">Press Cmd+Space, type <code>terminal</code>, press Return, and paste these lines. <b>Change <code>&lt;chip&gt;</code></b> to <code>arm64</code> for an Apple chip, or <code>amd64</code> for Intel, all 3 times. HOPS runs until you close that window; the guide shows how to <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#macos-launchd">start it with the Mac</a>.</p>
-<pre><code>mkdir hops
-cd hops
-curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-&lt;chip&gt;
-chmod +x hops-darwin-&lt;chip&gt;
-./hops-darwin-&lt;chip&gt; --data ./data</code></pre>
+            <p class="hint">For macOS 13 or newer. Press Cmd+Space, type <code>terminal</code> and press Return. Paste this line and press Return. It asks for your Mac's password, and nothing shows as you type it. It shows what it will do and asks: type <code>y</code> and press Return. HOPS then starts whenever the Mac does.</p>
+<pre><code>curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash</code></pre>
             <p class="hint next"><b>Next:</b> <a href="#open-it">Open it and sign in</a> →</p>
           </div>
           <div class="install-card">
@@ -493,7 +486,7 @@ docker compose up -d</code></pre>
         </div>
         <p class="section-lede step-next"><b>Next:</b> <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#4-keep-it-running">Keep it running</a>, in the README →</p>
         <ul class="notes">
-          <li><b>Tested on real machines:</b> Linux, a Raspberry Pi Zero 2 W, Proxmox, Windows and an Intel Mac. <b>Not yet tried:</b> a Mac with an Apple chip. If you try it, please <a href="https://github.com/weaversgrainthorpe/HOPS/issues">tell us how it went</a>.</li>
+          <li><b>Tested on real machines:</b> Linux, a Raspberry Pi Zero 2 W, Proxmox, Windows and an Intel Mac. <b>Not yet tried:</b> a Mac with an Apple chip, and Windows on a computer with an ARM processor. If you try one, please <a href="https://github.com/weaversgrainthorpe/HOPS/issues">tell us how it went</a>.</li>
           <li><b>Upgrading?</b> Your dashboards, settings and pictures come with you. HOPS takes a backup, then moves everything over by itself; you don't need to export and import. If you open HOPS by a name (a reverse proxy's, say), it asks for your password once, to add that name. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#upgrading">How to upgrade</a>.</li>
           <li><b>Want more control?</b> For services, reverse proxies, HTTPS, backups and rolling back, see the <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md">Installation &amp; Deployment Guide</a>.</li>
         </ul>
