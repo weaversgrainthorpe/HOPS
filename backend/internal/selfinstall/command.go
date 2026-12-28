@@ -322,7 +322,7 @@ func (c *Command) startLog(facts Facts, p Plan) error {
 		return couldnt("write", file, err)
 	}
 	c.log = log
-	c.screen(c.begins())
+	c.screen(c.begins(p))
 	return nil
 }
 
@@ -476,10 +476,22 @@ func (c *Command) noLog(err error) string {
 	return p.done()
 }
 
-func (c *Command) begins() string {
-	var p page
-	p.put("", c.Layout.On.words().begins(c.Layout.LogFile()))
-	return p.done() + "\n"
+// begins has the line for a computer that goes off in the middle. An old HOPS that was started by hand isn't found after that, so there the line leads
+// to its data; see work.again. Windows's words have that case in them.
+func (c *Command) begins(p Plan) string {
+	var on page
+	const ifOff prose = "If this computer goes off or restarts before the end, type "
+	if old := p.Old; c.Layout.On != Windows && p.Action != FinishCopy && old != nil && old.Kind == hopsfind.ByHand && old.PID != 0 {
+		d := &decider{Facts: Facts{Layout: c.Layout}, o: c.Options}
+		on.put("", c.Layout.On.words().begins(c.Layout.LogFile(), ""))
+		on.gap()
+		on.say("%sthis, as a HOPS that you start yourself is only found while it runs:", ifOff)
+		on.run(d.from(old.DataDir, old).String())
+		d.hostKept(&on, old)
+	} else {
+		on.put("", c.Layout.On.words().begins(c.Layout.LogFile(), ifOff+"the same command again. "))
+	}
+	return on.done() + "\n"
 }
 
 // worksAlready answers a Ctrl+C that comes after the new HOPS has passed its check.

@@ -106,8 +106,8 @@ type systemWords interface {
 	// toStart is who types the line that starts a HOPS by hand, and where; user is "" when that isn't known. startLine is that line.
 	toStart(user string) prose
 	startLine(old *hopsfind.Install) string
-	// begins says, when the work begins, what ends it and what doesn't. still says that an earlier run hasn't ended.
-	begins(log string) prose
+	// begins says, when the work begins, what ends it and what doesn't; ifOff is what to do after the computer went off, which only Windows has words of its own for. still says that an earlier run hasn't ended.
+	begins(log string, ifOff prose) prose
 	still() prose
 }
 

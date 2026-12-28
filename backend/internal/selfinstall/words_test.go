@@ -108,7 +108,7 @@ func TestBegins_EachSystem(t *testing.T) {
 			continue // the place of the log is written with \ there
 		}
 		c := &Command{Layout: Layout{On: on}}
-		text, still := oneLine(c.begins()), oneLine(c.stillRunning())
+		text, still := oneLine(c.begins(Plan{})), oneLine(c.stillRunning())
 		for _, s := range says {
 			if !strings.Contains(text, s) {
 				t.Errorf("system %d: %q isn't in:\n%s", on, s, text)

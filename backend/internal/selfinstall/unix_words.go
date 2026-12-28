@@ -106,9 +106,9 @@ func (unixWords) startLine(old *hopsfind.Install) string {
 	return start
 }
 
-func (unixWords) begins(log string) prose {
+func (unixWords) begins(log string, ifOff prose) prose {
 	return words("The work begins. If this window is closed or the connection is lost, it goes on to its end. To stop it and have everything put back, press Ctrl+C. "+
-		"If this computer goes off or restarts before the end, type the same command again. All that is shown here is also written in %s", log)
+		"%sAll that is shown here is also written in %s", ifOff, log)
 }
 func (unixWords) still() prose {
 	return "This command is still running from before: it goes on when its window is closed or the connection is lost."

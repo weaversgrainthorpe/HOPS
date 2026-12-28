@@ -440,6 +440,55 @@ func TestCommand_TriesAgain(t *testing.T) {
 	}
 }
 
+// The computer goes off in the middle, and the old HOPS was started by hand: nothing on the computer points at that one any more. The line for this,
+// given as the work begins, leads to its data all the same, and never to a new HOPS without it.
+func TestCommand_OffInTheMiddle(t *testing.T) {
+	for _, c := range []struct{ kind, line, data, log string }{
+		{"by hand", theLine + " -s -- --host 192.0.2.7 --from /home/sam/hops/data The line has --host 192.0.2.7 because your old HOPS is started with that. So the new one keeps answering only on that address.",
+			"/home/sam/hops/data", "/var/log/hops-install.log"},
+		{"mac: by hand", theLine + " -s -- --from /Users/sam/hops/data Getting", "/Users/sam/hops/data", "/Library/Logs/HOPS/install.log"},
+	} {
+		w := newWindow(t, c.kind, "y")
+		w.ends(c.kind, exitOK, true, "press Ctrl+C. All that is shown here is also written in "+c.log+" If this computer goes off or restarts before the end, type this, as a HOPS that you start yourself "+
+			"is only found while it runs: "+c.line)
+		ends := map[string]int{}
+		for at := 1; ; at += 5 {
+			w := newWindow(t, c.kind, "y")
+			w.at, w.how = at, "cut"
+			w.run(false)
+			if !w.isCut {
+				break
+			}
+			w.at, w.how = 0, ""
+			w.reboot()
+			w.screen.WriteString((&Command{Layout: w.layout}).begins(w.p))
+			w.retyped()
+			before := w.state()
+			w.screen.Reset()
+			again := &Command{Sys: w.sys(), Search: w.search(w.with.Program), Layout: w.layout, Options: w.with.Options, Version: "3.2.0", Address: "192.0.2.10", Terminal: w, Out: &w.screen, Signals: w.signals}
+			code := -1
+			w.doing(false, func(context.Context) Outcome { code = again.Run(); return Outcome{} })
+			if again.log != nil {
+				must(t, again.log.Close())
+			}
+			w.fails(c.kind)
+			text := flat(w.clean(w.screen.String()))
+			switch {
+			case code == exitOK && strings.HasSuffix(w.database(w.layout.Data()), ":dashboards"):
+				ends["installed with its data"]++
+			case code == exitNot && strings.Contains(text, "Another HOPS is in the way") && strings.Contains(text, "--from "+c.data) && difference(w.state(), before, true) == "":
+				ends["says what to do first"]++
+			default:
+				t.Fatalf("%s, off at %d: exit code %d\n%s", c.kind, at, code, w.clean(w.screen.String()))
+			}
+		}
+		t.Logf("%s: %v", c.kind, ends)
+	}
+	for kind, log := range map[string]string{"move": "/var/log/hops-install.log", "fresh": "/var/log/hops-install.log", "mac: job": "/Library/Logs/HOPS/install.log"} {
+		newWindow(t, kind, "y").ends(kind+", as ever", exitOK, true, "press Ctrl+C. If this computer goes off or restarts before the end, type the same command again. All that is shown here is also written in "+log+" Getting")
+	}
+}
+
 // Whoever went back to the old HOPS, as the guide says, and types the command again is asked which one to upgrade: the new one is still in its place, off,
 // and the old one, which runs, has the port that both are set to. Each line that is given leads to its own HOPS.
 func TestCommand_AfterGoingBack(t *testing.T) {
@@ -527,8 +576,8 @@ func TestCommand_TriesAgainAsTyped(t *testing.T) {
 		w := newWindow(t, c.kind, "y")
 		c.do(w)
 		w.ends(c.kind, exitNot, c.kind != "by hand", "To try again, type: curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash")
-		if text := flat(w.screen.String()); strings.Contains(text, "--from") {
-			t.Errorf("%s: a --from in:\n%s", c.kind, text)
+		if _, end, _ := strings.Cut(flat(w.screen.String()), "To try again, type: "); strings.Contains(end, "--from") {
+			t.Errorf("%s: a --from in:\n%s", c.kind, end)
 		}
 	}
 }

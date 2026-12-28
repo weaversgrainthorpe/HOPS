@@ -73,7 +73,7 @@ func TestRun_OtherSystemsWords(t *testing.T) {
 		w.sys = &startsAgain{}
 		again := w.lookAgain(t.Context()) // something started it while its data was copied
 		c := &Command{Layout: l}
-		screens = append(screens, w.failed(broken, undone), w.worked(nil), again.Error(), w.failed(again, undone), c.begins(), c.stillRunning(), c.noLog(broken))
+		screens = append(screens, w.failed(broken, undone), w.worked(nil), again.Error(), w.failed(again, undone), c.begins(Plan{}), c.stillRunning(), c.noLog(broken))
 		for _, text := range screens {
 			if found := bad.FindString(text); found != "" {
 				t.Errorf("system %d: %q in\n%s", on, found, text)

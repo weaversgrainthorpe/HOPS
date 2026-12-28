@@ -367,7 +367,7 @@ func (w winWords) startLine(old *hopsfind.Install) string {
 	return string(ps("cd %s; %s", psText(folder), w.program(old.Program, old.Args...)))
 }
 
-func (winWords) begins(log string) prose {
+func (winWords) begins(log string, _ prose) prose {
 	return words("The work begins. Keep this window open until the end. If it is closed, or this computer goes off or restarts before the end, HOPS may be left "+
 		"stopped: type the same command again then, and it carries on from what it finds. If you start HOPS yourself, start it first, so that it is found. To stop it and have everything put back, press Ctrl+C. "+
 		"All that is shown here is also written in %s", log)

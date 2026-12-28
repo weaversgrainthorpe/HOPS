@@ -17,9 +17,12 @@ will run.
 Go ahead? [y/N] y
 
 The work begins. If this window is closed or the connection is lost, it goes on to its
-end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
-restarts before the end, type the same command again. All that is shown here is also
+end. To stop it and have everything put back, press Ctrl+C. All that is shown here is also
 written in /Library/Logs/HOPS/install.log
+
+If this computer goes off or restarts before the end, type this, as a HOPS that you start
+yourself is only found while it runs:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /Users/sam/hops/data
 
 Getting HOPS 3.2.0 ready.
 Stopping your HOPS 3.1.0.
