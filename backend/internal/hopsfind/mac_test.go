@@ -427,7 +427,7 @@ func TestMac_CouldntLook(t *testing.T) {
 // A folder that macOS keeps even from root is said in words that tell where to allow it.
 func TestMac_PrivateFolder(t *testing.T) {
 	err := macReason(&fs.PathError{Op: "open", Path: "/Users/sam/Documents/hops", Err: syscall.EPERM})
-	if want := "macOS keeps it private until Terminal is turned on in System Settings › Privacy & Security › Full Disk Access; over SSH, "+
+	if want := "macOS keeps it private until Terminal is turned on in System Settings › Privacy & Security › Full Disk Access; over SSH, " +
 		`until "Allow full disk access for remote users" is on, in System Settings › General › Sharing, with the i beside Remote Login`; err == nil || ErrReason(err) != want {
 		t.Errorf("got %v", err)
 	}

@@ -24,7 +24,7 @@ import (
 
 func kindOf(t *testing.T, name string) kind {
 	t.Helper()
-	for _, k := range slices.Concat(kinds(), mounted()) {
+	for _, k := range slices.Concat(kinds(), mounted(), macKinds()) {
 		if k.name == name {
 			return k
 		}
@@ -70,7 +70,7 @@ func TestRun_UndoFails(t *testing.T) {
 			}
 			undoing := func(r *trial, first *int) {
 				r.doing(onMount(name), func(ctx context.Context) Outcome {
-					return Run(ctx, r, r.layout, r.p, r.with, func(s string) {
+					return Run(ctx, r.sys(), r.layout, r.p, r.with, func(s string) {
 						if strings.HasPrefix(s, "Putting everything back") {
 							*first = r.n
 						}

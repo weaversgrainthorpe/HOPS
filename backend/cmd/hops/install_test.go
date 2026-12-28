@@ -181,6 +181,16 @@ func TestInstall_NoComputer(t *testing.T) {
 	}
 }
 
+// Where the command can't do its work, it says where it can.
+func TestInstall_NotCovered(t *testing.T) {
+	c := aComputer(t)
+	c.computer = func(func(string)) (selfinstall.Sys, error) { return nil, selfinstall.ErrNotCovered }
+	var out strings.Builder
+	if code := c.install(nil, &out, io.Discard); code != 1 || !strings.Contains(out.String(), "This command installs HOPS on Linux and on a Mac. Nothing was changed.") {
+		t.Errorf("exit code %d:\n%s", code, out.String())
+	}
+}
+
 // The command is where the others are, and install.sh knows a HOPS that has it by its line in the usage.
 func TestInstall_Commands(t *testing.T) {
 	if subcommands["install"] == nil || hopsfind.Serves([]string{"install", "--yes"}) {

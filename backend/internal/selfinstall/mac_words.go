@@ -21,6 +21,9 @@ func (macWords) service(do serviceVerb, s aService) typed {
 		at := typed(` "gui/$(id -u)/"` + hopsfind.ShellQuote(s.name))
 		return "launchctl disable" + at + " && launchctl bootout" + at
 	}
+	if do == restartNow && s.still { // launchd may not have read its file
+		do = startNow
+	}
 	switch do {
 	case stopNow:
 		return launchctl("bootout", it)
@@ -35,8 +38,11 @@ func (macWords) service(do serviceVerb, s aService) typed {
 	if s.file != "" {
 		line = launchctl("bootstrap", "system", s.file) + "; " + line
 	}
-	if do == bootOnNow {
+	if do == bootOnNow || s.off { // or bootstrap is refused
 		line = launchctl("enable", it) + " && " + line
+	}
+	if do == startNow && s.off {
+		line += "; " + launchctl("disable", it)
 	}
 	return line
 }
@@ -89,7 +95,7 @@ func (macWords) serviceBack(w *work) []typed {
 }
 func (macWords) serviceGone(l Layout) []typed { return []typed{sudo("rm", "-f", l.Unit())} }
 func (macWords) accountGone(l Layout) typed {
-	return sudo("dscl", ".", "-delete", "/Users/"+l.Account()) + " && " + sudo("dseditgroup", "-o", "delete", l.Account())
+	return sudo("dscl", ".", "-delete", "/Users/"+l.Account()) + "; " + sudo("dseditgroup", "-o", "delete", l.Account())
 }
 
 // findData leaves out /System/Volumes, where the Mac has the same folders a second time.
@@ -118,8 +124,9 @@ func (macWords) aboutRoom(p *page, disk string) {
 }
 func (macWords) refused() prose {
 	return "That is most likely the Mac itself, which keeps programs out of the folders Desktop, Documents and Downloads, and of other disks. Open System Settings, " +
-		"click Privacy & Security, then Full Disk Access, and turn on Terminal. Then close Terminal and open it again. If it is a folder of another computer, " +
-		"let this Mac read it there."
+		"click Privacy & Security, then Full Disk Access, and turn on Terminal. Then close Terminal and open it again. If you are connected with SSH, open System Settings, " +
+		"click General, then Sharing, then the i beside Remote Login, and turn on Allow full disk access for remote users. Then connect again. If it is a folder of " +
+		"another computer, let this Mac read it there."
 }
 func (macWords) disks() (prose, typed) {
 	return "That is most often a disk that isn't connected, or has a fault. To see which disks this Mac has now, type:", "diskutil list"

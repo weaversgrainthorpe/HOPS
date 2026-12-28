@@ -157,8 +157,14 @@ func TestLinesToType(t *testing.T) {
 	}{
 		{mac.service(startNow, hops), "sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(startNow, aService{name: "com.example.hops"}), "sudo launchctl kickstart system/com.example.hops"},
+		{mac.service(startNow, aService{name: "com.example.hops", file: "/Library/LaunchDaemons/com.example.hops.plist", off: true}), "sudo launchctl enable system/com.example.hops && " +
+			"sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.hops.plist; sudo launchctl kickstart system/com.example.hops; sudo launchctl disable system/com.example.hops"},
+		{mac.service(startNow, serviceIn(&hopsfind.Install{Service: "com.example.hops", Kind: hopsfind.SystemService, Enabled: true})), "sudo launchctl kickstart system/com.example.hops"},
 		{mac.service(stopNow, hops), "sudo launchctl bootout system/lan.hops.server"},
 		{mac.service(restartNow, hops), "sudo launchctl kickstart -k system/lan.hops.server"},
+		// launchd may not have the file of one that isn't running, and kickstart has nothing to start then.
+		{mac.service(restartNow, serviceIn(&hopsfind.Install{Service: "lan.hops.server", File: "/Library/LaunchDaemons/lan.hops.server.plist", Kind: hopsfind.SystemService, Enabled: true})),
+			"sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(bootOn, hops), "sudo launchctl enable system/lan.hops.server"},
 		{mac.service(bootOnNow, hops), "sudo launchctl enable system/lan.hops.server && sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(bootOffNow, hops), "sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server"},
@@ -167,7 +173,7 @@ func TestLinesToType(t *testing.T) {
 		{mac.serviceLog(macs, macs.Service(), true), "sudo tail -n 50 -f /Library/Logs/HOPS/hops.log"},
 		{mac.serviceLog(macs, "com.example.hops", false), "sudo launchctl print system/com.example.hops"},
 		{mac.holder(8080), "sudo lsof -nP -iTCP:8080 -sTCP:LISTEN"},
-		{mac.accountGone(macs), "sudo dscl . -delete /Users/_hops && sudo dseditgroup -o delete _hops"},
+		{mac.accountGone(macs), "sudo dscl . -delete /Users/_hops; sudo dseditgroup -o delete _hops"},
 		{mac.move("/Users/sam/data", macs.OldData()), `if [ -e '/Library/Application Support/HOPS-old-data' ]; then echo "Not moved: there is already something at "'/Library/Application Support/HOPS-old-data'; else sudo mv /Users/sam/data '/Library/Application Support/HOPS-old-data'; fi`},
 		{mac.swap("/a b", "/a b.away", "/a b.previous"), `sudo mkdir '/a b.away' && sudo find '/a b/' -mindepth 1 -maxdepth 1 -exec mv {} '/a b.away/' \; && sudo cp -a '/a b.previous/.' '/a b/'`},
 		{mac.findData(Previous(macs.Data())), `sudo find / -path /System/Volumes -prune -o -name hops.db -not -path "*/backups/*" -not -path "/Library/Application Support/HOPS/data.previous/*" ` +
@@ -299,8 +305,11 @@ func TestStartLog_MakesItsFolder(t *testing.T) {
 		}
 		info, err := os.Stat(folder)
 		must(t, err)
-		if info.Mode().Perm() != 0o700 || !strings.Contains(screen.String(), "The work begins.") {
+		if info.Mode().Perm() != 0o755 || !strings.Contains(screen.String(), "The work begins.") { // the Mac's; Windows makes its own there
 			t.Errorf("system %d: the folder is %v, and the screen says:\n%s", on, info.Mode(), screen.String())
+		}
+		if info, err = os.Stat(l.LogFile()); err != nil || on == Mac && info.Mode().Perm() != 0o644 {
+			t.Errorf("system %d: the log is %v, %v", on, info.Mode(), err)
 		}
 		must(t, c.log.Close())
 	}
