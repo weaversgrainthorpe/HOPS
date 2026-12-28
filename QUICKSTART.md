@@ -4,12 +4,10 @@ Build your first working HOPS dashboard in about 15 minutes. By the end you
 will have a start page with your own tiles, live green "it's up" dots, a
 folder, one big tile, and the same page open on your phone.
 
-**HOPS not installed yet?** Install it first with the
-[README's Install section](README.md#install) or the
-[Installation & Deployment Guide](DEPLOY.md), then come back. This guide
-starts with HOPS running and open in your browser, at
-**http://\<your-server-address\>:8080** (or **http://localhost:8080** on the
-same machine).
+**HOPS not installed yet?** Install it first: [Installing: the
+details](DEPLOY.md#installing-the-details) has the steps for your computer. Then
+come back. This guide starts with HOPS running and open in your browser; [Open it
+and sign in](DEPLOY.md#open-it-and-sign-in) says which address to type.
 
 | Step | What you get | Minutes |
 |---|---|---|
@@ -21,11 +19,9 @@ same machine).
 | [6](#step-6-make-a-folder) | 2 tiles tidied into a folder | 2 |
 | [7](#step-7-save-and-open-it-on-your-phone) | Saved, green dots showing, and the page on your phone | 3–4 |
 
-Your first visit lands on the **Sample 3.2** dashboard. Its **Home** tab links
-to well-known public sites, and its other tabs show off what HOPS can do
-(its *My homelab* folder and the other tabs' homelab addresses are made
-up, so those tiles don't go anywhere).
-You'll build a real one beside it.
+Your first visit lands on the **Sample 3.2** dashboard, which shows off what HOPS
+can do ([The Sample](USER_GUIDE.md#the-sample) says what is in it). You'll build a
+real one beside it.
 
 ## Step 1: Sign in and make a dashboard
 
@@ -35,19 +31,19 @@ those marked **Admin only**; you sign in to change things.
 1. Click the **gear** (Settings) at the top right. HOPS asks you to **Sign
    in**: type the password `admin`.
 2. The first time, HOPS asks you to **Set a new password** straight away.
-   Type `admin` as the current password, then your new one twice (8 to 72
-   characters, fewer if it has accents or emoji), and click **Set password**. You land on **Settings ›
-   Dashboards**.
+   Type `admin` as the current password, then your new one twice ([how long it
+   can be](USER_GUIDE.md#password-and-sessions)), and click **Set password**. You
+   land on **Settings › Dashboards**.
 3. Click **New dashboard**. Type the **Name** `My start page`. The
    **Address** under it fills itself in (`/my-start-page`). Click
    **Create**.
 4. Click *My start page* in the list to open it. It has one empty tab,
    called *Home*.
 5. Click the **pencil** at the top right (*Enter edit mode*). A toolbar
-   appears at the bottom of the screen: **Add tile**, **Add folder**,
-   **Add tab** and **Dashboard** on the left; **Undo**, **Redo**,
-   **Discard** and **Save** on the right. (Editing needs a window at least
-   720 pixels wide.)
+   appears at the bottom of the screen, with **Add tile** on the left, and
+   **Undo** and **Save** on the right. (Is the pencil greyed out? The window is
+   too narrow for editing: [Layouts](USER_GUIDE.md#layouts) says how wide it must
+   be.)
 
 ## Step 2: Add tiles by typing an address
 
@@ -104,8 +100,8 @@ shows the rest of it.
 
 ## Step 5: Make one tile bigger
 
-*About 1 minute.* Tiles come in 5 sizes. There are no corners to drag:
-you choose a size.
+*About 1 minute.* There are no corners to drag: you choose one of the
+[sizes](USER_GUIDE.md#sizes-and-the-grid).
 
 1. Point at your *Router* tile (or whatever HOPS named it) and click its
    small **pencil** (*Edit Router*). Right-clicking it and choosing **Edit…** does the same.
@@ -165,12 +161,8 @@ That's it: a live dashboard in about 15 minutes.
 [Keep it running](README.md#4-keep-it-running) →
 
 The **[Guided tour](USER_GUIDE.md#guided-tour)** in the User Guide picks up
-from *My start page* and takes about an hour and a quarter (75 to 90
-minutes), in short parts you can do in
-any order: the Sample, tabs, ticking many tiles at once, all 5 sizes,
-themes and backgrounds, Network Discovery, importing from another
-dashboard, SSH script tiles, dead links, backups, your phone, and dates,
-lists and your own sites.
+from *My start page* and shows you the rest of HOPS, in short parts you can do in
+any order.
 
 Or jump straight to:
 

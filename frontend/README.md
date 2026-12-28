@@ -8,8 +8,9 @@ HOPS program. Its version is the one in the `VERSION` file at the top of the rep
 
 - **Framework**: SvelteKit 2 with `@sveltejs/adapter-static`, and Svelte 5 with runes
 - **Language**: TypeScript
-- **Build**: Vite; Node.js 24 or newer, with npm
+- **Build**: Vite, with Node.js and npm
 - **Tests**: Vitest and Testing Library in jsdom; the browser tests are in `tests/prerelease`
+- **Drag and drop**: HOPS's own, with no library
 - **Icons**: `@iconify/svelte`, with every icon inside HOPS. Nothing the pages show (icon, picture, font, script or
   style) comes from the internet
 
@@ -30,38 +31,17 @@ HOPS program. Its version is the one in the `VERSION` file at the top of the rep
 
 ## Getting started
 
-From the top of the repository, `./scripts/dev.sh` starts a developer build of HOPS on port 8080 and the Vite dev server
-on http://localhost:5173, which passes the API and the pictures on to it. To run only the frontend, with HOPS already
-running on port 8080:
-
-```bash
-npm install
-npm run dev
-```
+[CONTRIBUTING.md](../CONTRIBUTING.md#development-setup) says what to install, and how to run HOPS, or only the
+frontend, while you work.
 
 ### Building
 
-```bash
-npm run build
-```
-
-The pages go to `build/`. `scripts/build.sh` (from the top of the repository) does this too, then puts them inside the
-HOPS program. A developer build of HOPS (`go build -tags dev`) can serve the folder instead:
-`--frontend ../frontend/build`.
+[Building a release binary](../CONTRIBUTING.md#building-a-release-binary) puts the pages inside the HOPS program.
 
 ## Checks
 
-```bash
-npm run check          # types, in the Svelte files too
-npm test               # the unit tests, once
-npm run test:watch     # the unit tests, again after each change
-npm run twins:check    # the generated files match the server's
-npm run icons:check    # the icon bundle is up to date
-npm run zonemap:check  # the time zone map is up to date
-```
-
-Some of the unit tests are guards: they read the source and fail when a screen strays from HOPS's rules (one kind of
-button, dialog, list and message for each job). `CONTRIBUTING.md` says how the guards run before each commit.
+[Running Tests](../CONTRIBUTING.md#running-tests) has the commands: the type check, the unit tests and the checks of the
+generated files below.
 
 ## Generated files
 
@@ -76,11 +56,13 @@ button, dialog, list and message for each job). `CONTRIBUTING.md` says how the g
 
 ## Talking to the server
 
-Every call goes through `src/lib/utils/api.ts`. It adds the `X-CSRF-Token` header, with the value of the `hops_csrf`
-cookie, to every change, and turns a refusal into the server's own words. An answer's shape is a type from
-`src/lib/generated/wire.ts`. The routes are in `backend/README.md`.
+Every call goes through `src/lib/utils/api.ts`. It adds the token that every change needs, and turns a refusal into the
+server's own words. An answer's shape is a type from `src/lib/generated/wire.ts`. The routes, and what each one needs, are
+in [backend/README.md](../backend/README.md#api).
 
 ## Contributing
+
+The [pull request guidelines](../CONTRIBUTING.md#pull-request-guidelines) apply. For the frontend, also:
 
 1. Copy the screen that already does the same thing: shared components (`Button`, `ActionButton`, `Modal`, `SettingRow`
    and the rest of `shared`) are used, not made again.

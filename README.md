@@ -8,8 +8,8 @@ everything else you run. You build it by clicking and dragging in the
 browser. There are no config files to write.
 
 It's one program with its own database (SQLite) and web interface built in.
-One command installs it, and you open it in a browser. It runs on Linux, Windows, Docker,
-a Mac or a Proxmox container, and even 64-bit Raspberry Pi, Zero 2 W. You get
+One command installs it, and you open it in a browser. It runs on Linux, Windows or a Mac,
+in Docker or a Proxmox container, and even on a Raspberry Pi as small as the Zero 2 W. You get
 the same HOPS with the same features on all of them, so choose whichever suits
 the way you like to do things.
 
@@ -29,9 +29,6 @@ where you are:
 | Thinking of running scripts from tiles | [Running scripts from a tile](#running-scripts-from-a-tile) |
 | Using an older version | [Already using HOPS?](#already-using-hops) |
 | Stuck | [If something goes wrong](#if-something-goes-wrong) |
-
-Where there is a choice, click the line that is yours (it starts with ▸) and
-it opens there. The rest stay folded, so you only read what you need.
 
 ## 1. Is HOPS for you?
 
@@ -112,8 +109,7 @@ import your existing setup, so trying it doesn't mean starting over.
 
 **Next:** like what you see? [Install it](#2-install-it) →
 
-Want every detail first? It's all under
-[Everything HOPS can do](#everything-hops-can-do).
+Want every detail first? It's all in the [User Guide](USER_GUIDE.md).
 
 <a name="install"></a>
 
@@ -123,208 +119,46 @@ HOPS runs on one computer, best one that stays on. Everything else in your
 home (computers, phones, tablets) opens it in a web browser, with nothing to
 install on them.
 
-That computer needs a **64-bit** operating system, as almost every one now
-has. On a Raspberry Pi, that means a Pi 3, 4, 5 or Zero 2 W with the 64-bit
-Raspberry Pi OS; the original Pi Zero and Zero W can't run it.
+That computer needs a 64-bit operating system, as almost every one has. An
+early Raspberry Pi may be too old: [Installing: the
+details](DEPLOY.md#installing-the-details) says which ones HOPS runs on, and
+which computers it has been tested on.
 
 ### Which computer will HOPS run on?
 
 They all give you the same HOPS, so go with what you have, or what you like
-best. Click yours and follow it to the end. (Done this before? The commands are
-in the grey boxes.)
+best. Each link takes you to the steps for that computer in the Installation &
+Deployment Guide:
 
-<details>
-<summary><b>A Linux computer or virtual machine, a Raspberry Pi, or a Proxmox container you already have</b></summary>
+- [**Linux or a Raspberry Pi**](DEPLOY.md#linux-install-script-installsh): a
+  computer, a virtual machine, or a Proxmox container you already have
+- [**Proxmox**](DEPLOY.md#proxmox-container-hops-proxmoxsh), in a new container
+  made for you
+- [**Windows**](DEPLOY.md#windows-install-script-installps1)
+- [**A Mac**](DEPLOY.md#mac-install-script-installsh)
+- [**Docker**](DEPLOY.md#docker), if you already use it
 
-For Debian, Ubuntu, Raspberry Pi OS and other Linux systems that use systemd.
-
-1. Open a terminal on that computer, or connect to it from another one with
-   SSH.
-2. Paste this line and press **Enter**. If it asks for a password, type your
-   Linux one; nothing shows as you type it.
-
-   ```bash
-   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
-   ```
-
-3. It shows what it will do, and asks. Type `y` and press **Enter**.
-4. When it finishes, it shows the address to open. Keep it for *Open it and sign in*, below.
-
-HOPS is now a service: it runs in the background and starts whenever the
-computer does. If you see `sudo: command not found`, sign in as `root` and
-use the line without the word `sudo`.
-
-**Next:** [Open it and sign in](#open-it-and-sign-in) →
-
-</details>
-
-<details>
-<summary><b>A Proxmox server, in a new container made for you</b></summary>
-
-This makes a small Debian 12 container (1 core, 256 MB of memory and a 2 GB
-disk, unless you change them) and installs HOPS in it.
-
-1. In the Proxmox web page, click your server's name on the left, then
-   **Shell**.
-2. Paste these lines and press **Enter**. It shows its settings and asks
-   before it makes anything.
-
-   ```bash
-   curl -fsSLO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-proxmox.sh
-   bash hops-proxmox.sh
-   ```
-
-3. When it finishes, it shows the address to open. Keep it for *Open it and sign in*, below.
-
-**Next:** [Open it and sign in](#open-it-and-sign-in) →
-
-</details>
-
-<details>
-<summary><b>A Windows PC</b></summary>
-
-1. Open PowerShell as administrator: click **Start**, type `powershell`, click **Run as
-   administrator** on the right, then click **Yes**. A window opens for typing commands.
-2. Paste this line and press **Enter**.
-
-   ```powershell
-   irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex
-   ```
-
-3. It shows what it will do, and asks. Type `y` and press **Enter**. Keep the window open
-   until it finishes.
-4. When it finishes, it shows the address to open. Keep it for *Open it and sign in*, below.
-
-HOPS is now a service of Windows: it runs in the background and starts whenever the
-computer does. You can close the window.
-
-HOPS is tested on Windows 11. Nobody has tried it yet on a computer with an ARM processor;
-if you do, please [say how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
-
-**Next:** [Open it and sign in](#open-it-and-sign-in) →
-
-</details>
-
-<details>
-<summary><b>A Mac</b></summary>
-
-For macOS 13 or newer.
-
-1. Press **Cmd+Space**, type `terminal` and press **Return**. A window opens
-   for typing commands.
-2. Paste this line and press **Return**. It asks for your Mac's password; nothing shows as
-   you type it.
-
-   ```bash
-   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
-   ```
-
-3. It shows what it will do, and asks. Type `y` and press **Return**.
-4. When it finishes, it shows the address to open. Keep it for *Open it and sign in*, below.
-
-HOPS is now a service: it runs in the background and starts whenever the Mac does. A
-sleeping Mac can't show HOPS: [Mac](DEPLOY.md#mac) in the Deployment Guide says how to keep
-it awake.
-
-HOPS is tested on an Intel Mac. Nobody has told us yet how it runs on an Apple
-chip; if you try it, please
-[say how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
-
-**Next:** [Open it and sign in](#open-it-and-sign-in) →
-
-</details>
-
-<details>
-<summary><b>Docker, if you already use it</b></summary>
-
-For x86-64 and 64-bit ARM.
-
-1. Open a terminal on the computer Docker runs on.
-2. Paste these lines and press **Enter**. They make a folder called `hops`,
-   download HOPS's [`docker-compose.yml`](docker-compose.yml) into it and
-   start HOPS. (In Windows PowerShell, type `curl.exe` in place of `curl`.)
-
-   ```bash
-   mkdir hops
-   cd hops
-   curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/docker-compose.yml
-   docker compose up -d
-   ```
-
-HOPS starts again by itself whenever Docker does. A network scan
-sees less from inside Docker; the [Deployment Guide](DEPLOY.md#network-discovery-on-docker--important)
-says why and what to do.
-
-**Next:** [Open it and sign in](#open-it-and-sign-in) →
-
-</details>
-
-### Open it and sign in
-
-1. In a web browser, open the address the installer showed you. If it didn't
-   show one, open **http://localhost:8080** on the computer HOPS runs on. From
-   any other computer or phone, put that computer's address in place of
-   `localhost`, for example `http://192.168.1.10:8080`. To find that
-   address, type `hostname -I` (Linux), `ipconfig` (Windows, the line
-   **IPv4 Address**) or `ipconfig getifaddr en0` (Mac) in the window you used
-   above.
-2. HOPS opens on its Sample dashboard. Click the **gear** at the top right and
-   type the password `admin`.
-3. HOPS asks you to choose a password of your own, and then it is ready.
-
-It doesn't open? See [If something goes wrong](#if-something-goes-wrong).
+Then [open it and sign in](DEPLOY.md#open-it-and-sign-in), which the same guide
+takes you through.
 
 **Next:** you have HOPS, showing its Sample dashboard. Now make one of your
 own: [Fill your first dashboard](#3-fill-your-first-dashboard) →
 
 ## 3. Fill your first dashboard
 
-There are 3 ways to begin. Pick the one that suits you; you can use the others
-later.
+Pick the way to begin that suits you; you can use the others later.
 
-<details>
-<summary><b>Show me how, step by step (best if you are new to HOPS)</b></summary>
-
-**[Zero to Dashboard Hero](QUICKSTART.md)** is a guide of its own. In about 15
-minutes you make a dashboard with your own tiles, a folder and live green
-"it's up" dots, and open it on your phone.
-
-**Next:** [Keep it running](#4-keep-it-running) →
-
-</details>
-
-<details>
-<summary><b>Find what is already on my network</b></summary>
-
-HOPS looks round your home network and offers a tile for each service it
-finds.
-
-1. Click the **gear**, then **Discovery** on the left, then **New scan**.
-2. Read **Before you scan** at the top: some security software blocks a
-   computer that scans, and it says how to avoid that.
-3. HOPS has filled in your network. Click **Start scan**.
-4. Tick what you want, and add it. Nothing goes on a dashboard until you do.
-
-It's a head start, not magic: expect a few misses.
-
-**Next:** [Keep it running](#4-keep-it-running) →
-
-</details>
-
-<details>
-<summary><b>Bring in what I already have (Homer, Dashy, Heimdall, or my bookmarks)</b></summary>
-
-- **From Homer, Dashy or Heimdall:** click the **gear**, then **Import** at
-  the top right of the list of dashboards, and choose your file. HOPS shows
-  what is in it before it changes anything, and lists whatever it couldn't
-  bring across.
-- **From your bookmarks or reverse proxy:** click the **gear**, then
-  **Discovery** and **Sites from a file** on the left, and choose your file.
-  HOPS checks each site and offers the ones that answer.
-
-**Next:** [Keep it running](#4-keep-it-running) →
-
-</details>
+- **Show me how, step by step** (best if you are new to HOPS). [Zero to
+  Dashboard Hero](QUICKSTART.md) makes a dashboard with you: your own tiles, a
+  folder and live green "it's up" dots, and the same page open on your phone.
+- **Find what is already on my network.** HOPS looks round your home network
+  and offers a tile for each service it finds. It's a head start, not magic, and
+  nothing goes on a dashboard until you choose it. [Starting a
+  scan](USER_GUIDE.md#starting-a-scan) in the User Guide takes you through it,
+  and says what to do first about security software.
+- **Bring in what I already have.** HOPS reads your setup from Homer, Dashy or
+  Heimdall ([Import](USER_GUIDE.md#import)), and your bookmarks or your reverse
+  proxy's settings ([Sites from a file](USER_GUIDE.md#sites-from-a-file)).
 
 **When you want more,** the [Guided tour](USER_GUIDE.md#guided-tour) in
 the User Guide shows you the rest in short parts, in any order: folders,
@@ -334,14 +168,13 @@ backgrounds, themes, scripts and more.
 
 ## 4. Keep it running
 
-**Backups.** HOPS backs itself up, and **Settings › Backups** has the copies.
-Now and then, click **Download** on one and keep it on another computer. Don't
-change HOPS's database with other tools, such as DB Browser for SQLite or the
-sqlite3 command: that can break your setup in ways HOPS can't always repair.
+**Backups.** HOPS backs itself up. The one thing it can't do for you is keep a
+copy on another computer, in case this one breaks:
+[Backups](USER_GUIDE.md#backups) in the User Guide says how.
 
-**Starting by itself.** HOPS already starts whenever the computer does: the install
-script, the Proxmox container and Docker all see to that. To stop it, start it or check it
-yourself, see [Running as a system service](DEPLOY.md#running-as-a-system-service) in the
+**Starting by itself.** HOPS starts whenever its computer does, however you
+installed it above. To stop it, start it or check it yourself, see [Running as a
+system service](DEPLOY.md#running-as-a-system-service) in the Installation &
 Deployment Guide.
 
 **Next:** [Going further](#going-further) →
@@ -354,153 +187,56 @@ From here, go where you like:
 - **Do more with your dashboards:** the [Guided tour](USER_GUIDE.md#guided-tour),
   in short parts.
 - **Run scripts on your computers from a tile:**
-  [how it works, and why](#running-scripts-from-a-tile).
+  [what it is, and why it's safe to try](#running-scripts-from-a-tile).
 - **Open HOPS from outside your home, or by a name:** HTTPS and
-  [reverse proxies](DEPLOY.md#reverse-proxy) in the Deployment Guide.
-- **See the full list:** [Everything HOPS can do](#everything-hops-can-do).
+  [reverse proxies](DEPLOY.md#reverse-proxy) in the Installation & Deployment
+  Guide.
+- **See what else there is:** [Everything HOPS can do](#everything-hops-can-do).
 
 ## Running scripts from a tile
 
 A tile can run a script on another of your computers: restart Plex, update
-containers, check a disk. Here is how that works, and why it was built this
-way.
+containers, check a disk. You click it, and HOPS shows you what the script
+prints. A small program on that computer, the **HOPS helper**, does the running.
 
-**How it works**
+HOPS never logs in to your computers, and holds no keys or passwords for them.
+It can only ask the helper to run a script from one folder on that computer, and
+HOPS can't add a script to that folder or change one. So someone who got into
+your HOPS could run the scripts you put there, but not log in to your computers.
+Only people signed in to HOPS can run them, unless you choose to let everyone.
 
-1. You install a small program, the **HOPS helper**, on each computer that
-   should run scripts. HOPS gives you the one command to paste.
-2. That computer gets a folder called **HOPS actions**. You put your scripts in
-   it.
-3. You make a tile that names one of those scripts. Click it, and HOPS asks the
-   helper to run it and shows you what it prints.
-
-**Why not just let HOPS log in with SSH?** Then HOPS would have to keep the
-keys or passwords to all your computers, and one break-in to HOPS would open
-every one of them. So instead:
-
-- **HOPS holds no SSH keys or passwords,** and can't log in anywhere.
-- **It can only run scripts you put in the HOPS actions folder** on each
-  computer. HOPS can't add a script to that folder, change one, or use a
-  different folder: all of that is done on the computer itself.
-- **Nothing on the computer listens on your network.** The helper connects out
-  to HOPS, never the other way round.
-- **Scripts run as your account, not as administrator.** The one exception:
-  if you install the helper signed in as `root` on Linux or macOS, scripts run as
-  `root`, and only if you say so when you install it.
-- **Only people signed in to HOPS can run a script tile,** unless you choose to
-  let everyone.
-
-> **HOPS doesn't check your scripts.** It doesn't read them, test them or judge
-> whether they are safe: it runs them and shows what they print. What a script
-> does is down to whoever wrote it. Read any script you didn't write, and try
-> each one by hand before you give it a tile.
-
-**What to keep in mind**
-
-- Anyone who can sign in to your HOPS can run any script in a computer's HOPS
-  actions folder, so only put scripts there that you are happy for a tile to
-  run.
-- Over plain `http://`, what the helper and HOPS send each other isn't
-  encrypted. Keep them on a network you trust, or
-  [use HTTPS](DEPLOY.md#https).
+What a script does is down to whoever wrote it: HOPS doesn't check that it is
+safe. Read any script you didn't write, and try it by hand before you give it a
+tile.
 
 **Next:** [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) in the User Guide
-takes you through your first one. The full reasoning is in
+takes you through your first one. The full reasoning, and its limits, are in
 [SECURITY.md](SECURITY.md#the-hops-helpers-security-model).
 
 <a name="upgrading"></a>
 
 ## Already using HOPS?
 
+- **How do I upgrade?** [Upgrading](DEPLOY.md#upgrading) in the Installation &
+  Deployment Guide has the steps for your computer, and the way back if you need
+  it. Your dashboards, settings, pictures and password come with you.
 - **What's new?** The [Changelog](CHANGELOG.md) lists what is new, better and gone in
   each version, and what to check after you upgrade.
-- **How do I upgrade?** [Upgrading](DEPLOY.md#upgrading) in the Installation &
-  Deployment Guide has the steps for Linux, Proxmox, Windows, a Mac and Docker, and the way
-  back if you need it. Your data is copied first.
-  Your dashboards, settings, pictures and password come with you.
 
 ## If something goes wrong
 
-<details>
-<summary><b>HOPS doesn't open in the browser</b></summary>
-
-- **Is HOPS running?** On Windows, click **Start**, type `services`, press **Enter**, and
-  look for **HOPS server**: it says **Running**. On a Mac or Linux, [Running as a system
-  service](DEPLOY.md#running-as-a-system-service) has the line that tells you.
-- **Try `http://localhost:8080`** in a browser on the computer HOPS runs on. If
-  that works, only other computers are being kept out, usually by that
-  computer's firewall: [Can't reach the web
-  interface](DEPLOY.md#cant-reach-the-web-interface) says how to let them in.
-- **Still nothing?** [Can't reach the web interface](DEPLOY.md#cant-reach-the-web-interface)
-  in the Deployment Guide has the rest.
-
-**It opens now?** Carry on at [Open it and sign in](#open-it-and-sign-in) →
-
-</details>
-
-<details>
-<summary><b>It says "HOPS didn't open"</b></summary>
-
-You opened HOPS by a name it doesn't know yet. Type your HOPS password on that
-page and click **Add *name* and open HOPS**. It only asks once.
-
-**It opens now?** Carry on at [Open it and sign in](#open-it-and-sign-in) →
-
-</details>
-
-<details>
-<summary><b>I've forgotten the password</b></summary>
-
-On the computer HOPS runs on, run the line for how you installed it. It prints
-a temporary password; sign in with that and choose a new one.
-
-| Installed with | Run |
-|----------------|-----|
-| Linux install script | `sudo /opt/hops/hops reset-password` |
-| Docker | `docker exec hops ./hops reset-password` |
-| Windows, in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**) | `& 'C:\Program Files\HOPS\hops.exe' reset-password` |
-| Mac, in Terminal (press **Cmd+Space**, type `terminal` and press **Return**) | `sudo "/Library/Application Support/HOPS/hops" reset-password` |
-
-Installed another way? See [Forgotten password](DEPLOY.md#forgotten-password).
-
-**You're in?** Carry on at [Fill your first dashboard](#3-fill-your-first-dashboard) →
-
-</details>
+- **HOPS doesn't open, or a page says why it can't:**
+  [Troubleshooting](DEPLOY.md#troubleshooting) in the Installation & Deployment
+  Guide goes by what you see.
+- **I've forgotten the password:** [Forgotten
+  password](DEPLOY.md#forgotten-password) has the line to type for each system.
 
 ### Network Discovery and security software
 
-A Light or Thorough scan checks many ports on each device in the range, so
-firewalls and security software may treat it as a port scan. Some then block
-the HOPS server's IP address.
-
-**Symptom:** after a scan, one computer can't reach the HOPS server by ping,
-SSH or web browser, but other devices still can.
-
-**Before you scan**, do one of these:
-
-- Allow the HOPS server's IP address in the firewall on any computer in the
-  scan range. **Settings › Discovery › New scan** shows the address to allow.
-- Leave those computers out of the scan: under **Addresses to scan**, add each
-  one with `!` in front, such as `!192.168.1.50`.
-
-**If a computer has already blocked HOPS**
-
-1. On that computer, look in the security software's notifications for a "port
-   scan blocked" message naming the HOPS server's IP address.
-2. Add a firewall rule that allows that address for all applications, any
-   protocol and both directions.
-3. If it is still blocked, turn the firewall off and straight back on, or
-   restart the computer. An existing block can remain after the rule is added.
-
-These steps were tested with Bitdefender on Windows 11. Other products will
-differ.
-
-Allow only the HOPS server's address. Don't turn off port scan protection
-altogether.
-
-Only scan networks you own or have permission to scan.
-
-**Sorted?** Carry on at [Fill your first dashboard](#3-fill-your-first-dashboard) →
+**A computer can't reach HOPS any more after a network scan?** Its security
+software may have taken the scan for an attack. [Network
+Discovery](USER_GUIDE.md#network-discovery) in the User Guide says how to put
+that right, and how to avoid it.
 
 ### Anything else
 
@@ -509,251 +245,30 @@ Found a bug? [Tell me on GitHub](https://github.com/weaversgrainthorpe/HOPS/issu
 
 ## Everything HOPS can do
 
-The full list, by subject. Click one to open it. The
-[User Guide](USER_GUIDE.md) explains each in full.
+In short:
 
-<details>
-<summary><b>Layout and editing</b></summary>
+- **Build by clicking and dragging.** Several dashboards, each with its own tabs,
+  tiles, notes, and folders inside folders. Undo and redo as you go; nothing is
+  kept until you save.
+- **Make it yours.** Themes, colours, backgrounds and slideshows, and thousands of
+  built-in icons that work with no internet, or pictures of your own.
+- **Fill it quickly.** Scan your network, check the sites in your bookmarks, bring in
+  what you had in Homer, Dashy or Heimdall, or add the page you are looking at.
+- **Find things fast.** Search every dashboard, and open your tiles from the
+  keyboard.
+- **See what is up.** Quiet status checks on the tiles you choose, and a list of
+  the links that have died.
+- **Run scripts** on your other computers [from a tile](#running-scripts-from-a-tile).
+- **Use it anywhere.** Open it on your phone from a QR code, and give a tile a
+  second address for when you're away from home.
+- **Share it, or keep it to yourself.** Anyone who can reach HOPS can look without
+  signing in, but changing anything needs your password, and you can hide a
+  dashboard from everyone else.
+  [SECURITY.md](SECURITY.md) says how HOPS protects itself.
+- **Leave it running.** It backs itself up, and sends nothing about you to anyone.
 
-- Multiple dashboards, each at its own address (`/home`, `/network`,
-  `/media`); a new dashboard's path follows its name
-- Tabs on each dashboard; tiles and folders on each tab's grid, in 5
-  sizes: Small, Small+, Medium, Medium+ and Large
-- Folders inside folders (up to 12 levels), paging when full, minimisable,
-  in 7 looks with their own colours, text colour, description and
-  **Contents size**
-- A minimised folder shows a preview of the icons inside, or its own icon
-  (**When minimised, show** in its dialog)
-- A folder inside a folder opens where it sits, among the other tiles.
-  Folders keep the size you gave them, and what doesn't fit goes on the next
-  page. **Fit to contents** makes a folder on a tab just big enough
-- Drag and drop for tabs, folders and tiles; hold a tile over another to make
-  a folder; resize folders by their edges
-- Tick several tiles and folders (their tick boxes, or Ctrl-click) and use
-  the row that appears in the editing bar at the bottom: **Delete**, **Make a folder**, **Move or copy to…**,
-  **Size ▾**, **Status checks ▾**; or drag them as one. Tick several tabs to
-  move, duplicate or delete them together
-- Copy, cut and paste, and **Move or copy to…** any dashboard, tab or folder
-- Only one browser edits a dashboard at a time; **Take over editing** ends
-  an edit left open somewhere else
-- Right-click menus on tiles, folders, tabs and the empty space inside them
-- **Duplicate** in the tile, folder and tab dialogs, as well as on
-  right-click
-- Undo / redo; edits are a draft until you click **Save** (a move or copy
-  to another dashboard is saved straight away)
-- Edit mode switches itself off after a while with no activity, and never
-  throws away unsaved changes
-- Search (`/`) finds tabs, folders and tiles at any depth, on this
-  dashboard or on all of them. Click a result to see where it lives, or
-  press **Enter** to open it. **Esc** closes it
-- Arrow-key navigation between tiles
-- Hover over a tile or folder (or move to it with the keyboard) to see its
-  name, then its description
-
-</details>
-
-<details>
-<summary><b>Tiles</b></summary>
-
-- **Link** (opens a URL), **SSH** (opens your SSH app), **SSH script**
-  (runs a script on another computer through the HOPS helper) and **Note**
-  (text only) tile types
-- **When clicked, open**: In a new tab, In this tab, Inside HOPS (in a
-  window over the dashboard), or Ask each time
-- **Address** and optional **Away address**, with a per-browser Home / Away
-  switch
-- Status badge (hover over it for the response time); each tile's check On
-  or Off, and Off for everything inside a dashboard, tab or folder, or
-  everywhere. A tile can have its own wait time, answers that count as up,
-  and text the page must contain
-- Descriptions, custom colours, and separate background, text and icon
-  opacity
-- **Text colour** on tiles, folders and tabs: *Auto* picks whichever of
-  black or white is easier to read on the colour, or choose *Light* or
-  *Dark*. HOPS warns you if your choice would be hard to read
-
-</details>
-
-<details>
-<summary><b>Look: themes, icons and backgrounds</b></summary>
-
-- 8 theme presets with Dark, Light and Auto modes, and 4 text sizes, chosen
-  per browser
-- Backgrounds on the dashboard and each tab: a colour, an image, or a
-  slideshow with 18 transition effects. A folder has its own colour, and
-  can have an image or a slideshow behind it too
-- 96 built-in backgrounds that work offline; upload your own,
-  or add one by its web address (**From address**)
-- About 16,940 built-in icons, all kept inside HOPS, so they always show, with or without the internet: 2,296
-  app and service icons (Dashboard Icons, some in light and dark versions),
-  about 7,450 Material Design icons, about 3,470 Simple Icons, 2,060 Font
-  Awesome Free icons and 1,671 Iconoir icons; your own uploads, or a picture copied in from a web
-  address (**From address**). **Settings › Icons** lists them all, with where
-  each is used and your own categories
-- **Animations** (tiles flying into folders, spinners, pages gliding): On,
-  Always or Off for everyone, in **Settings › Global settings › Look &
-  motion**
-- **Date and time style**: one of 4, for everyone, all in one HOPS time
-  zone (taken from the computer HOPS runs on; change it in Settings ›
-  Global settings › Time zone)
-- An optional **Recently used** row, and tabs that stay at the top while you
-  scroll
-- Header with your own text and title
-- Tabs with their own icon, colour, **Text colour** and background; a
-  coloured tab shows hover with its border, so its text stays readable
-
-</details>
-
-<details>
-<summary><b>Network Discovery</b></summary>
-
-- **Scan your network**: an IP range (`192.168.1.0/24`, `192.168.1.1-50`,
-  single addresses, or a mix). Skip anything with a `!` prefix. HOPS scans
-  only your home network, never the internet
-- **Recognises 90+ common homelab services** with no setup: Pi-hole, Plex,
-  Proxmox, Home Assistant, the *arr apps, UniFi, OPNsense/pfSense, TrueNAS,
-  Synology, Vaultwarden, Immich, Grafana, Traefik, AI tools such as Open
-  WebUI and ComfyUI, and many more
-- **3 intensities**: *Listen only* finds devices that announce
-  themselves on the network, and asks each address one simple question
-  (SNMP, which many printers and switches answer). It tries no web ports.
-  *Light* (the default) also knocks on about 65 common ports. *Thorough*
-  knocks on about 115
-- **Sites from a file**: give it your browser's bookmarks, your reverse
-  proxy's settings or an nmap results file, and it checks the web
-  addresses in it (up to 1,000), on your home network or on the internet,
-  so it can find services behind a reverse proxy and the sites you have
-  bookmarked too
-- **Review before adding**: every scan is a draft. Tick what you want, edit
-  names, addresses and icons, and HOPS files them into sensible folders
-- **Your latest scan, kept**: **Settings › Discovery** shows your latest
-  scan or file check until you start another or click **Clear**.
-  **Re-scan** runs the same scan again
-- **Add or tweak the recognisers yourself**, in the GUI. **Diagnostics**
-  lists what HOPS saw but couldn't name, and turns one into a new detector
-
-> **A reality check.** Discovery is a head start, not magic. What it finds
-> depends on your network (Wi-Fi vs wired, guest networks that isolate
-> devices), what's blocking it (firewalls, antivirus, services that only
-> answer on localhost), and whether each service answers polite "are you
-> there?" questions at all. Expect a few false matches and a few misses.
-> That's why every scan is a **draft**, and nothing lands on your dashboard
-> until you accept it. It also sees less from inside Docker; see
-> [Network Discovery on Docker](DEPLOY.md#network-discovery-on-docker--important).
-
-</details>
-
-<details>
-<summary><b>Settings, backups and import</b></summary>
-
-- Create, duplicate, reorder, rename, export and delete dashboards; put each
-  dashboard's tabs in order (**Tab order**); a **QR code** for each; mark a
-  dashboard **Admin only** so only you, signed in, see it
-- **Add to HOPS** bookmark, **Dead links**, **Duplicates** and **Blocked status
-  checks**
-- Export one dashboard, or every dashboard in one file with **Export all**.
-  Exports hold dashboards only, with their uploaded icons and backgrounds.
-  Your settings are in backups; the theme is in neither, as each browser
-  keeps its own
-- Import from Homer, Dashy, Heimdall and HOPS exports. Import lists the
-  file's dashboards before it changes anything: one with a name you already
-  have offers **Replace**, **Keep both** or **Skip**, and any other can be
-  added or skipped, so you can take only part of a file. Settings HOPS doesn't
-  know are listed, before and after. From Homer, Dashy and Heimdall,
-  the result lists everything that wasn't brought in
-- **Backups**: create, download, add from a file, restore and clean up.
-  HOPS keeps every backup you pin, plus your newest **Number of backups
-  kept** others. A failed backup shows a warning until one succeeds
-- **Database**: **Check database** checks HOPS's database, your saved
-  dashboards and pictures, and every backup, and says what to do about
-  anything it finds; it never changes your dashboards, settings or
-  pictures. **Removed pictures** lists
-  the pictures from other sites HOPS couldn't copy in
-- **Global settings**: every server setting, grouped, each with its default.
-  Turn off **Show the edit and Settings buttons to visitors** for a
-  tidier bar for people who only view; go to `/settings` on your HOPS
-  address to sign in. An installed HOPS app keeps the gear on a computer
-  or tablet, since it has no address bar
-- **Restart HOPS** on Global settings, which says whether everything you
-  saved is in use; **Listen on** and **Port HOPS answers on** are checked
-  before saving
-- **HOPS helpers**: the computers your SSH script tiles run on
-- **Logs**, **Password** and **Factory reset** (which backs up first)
-
-</details>
-
-<details>
-<summary><b>Phones and tablets</b></summary>
-
-- Responsive layout for phones and tablets
-- Add HOPS to your home screen. On Android, open HOPS in Chrome, tap **⋮**,
-  then **Add to Home screen** (or **Install app**). On an iPhone or iPad,
-  open it in Safari (it must be Safari), tap **Share**, then **Add to Home
-  Screen**
-- Over `https://` (or behind a reverse proxy with a certificate), HOPS
-  installs as a full-screen app and keeps an offline copy. Over plain
-  `http://`, it's a home-screen shortcut that opens in a normal browser
-  window, with no offline copy. See [HTTPS](DEPLOY.md#https)
-- A phone (480 pixels wide or narrower) shows your dashboards only, with a
-  **☰** menu for text size and theme. Signing in needs a wider window than
-  that, and Settings and editing need one at least 720 pixels wide. Tablets
-  and foldables can edit when the screen is at least 720 pixels wide (turn a
-  smaller one sideways), though a mouse is easier
-
-</details>
-
-<details>
-<summary><b>Speed and offline</b></summary>
-
-- Opening a dashboard loads that dashboard first. The others arrive in the
-  background, and HOPS says if they can't be loaded, with **Retry**
-- When HOPS can't be reached, a browser that has the offline copy still
-  shows your dashboards as last seen, with a banner saying so. The page
-  updates by itself when HOPS is back. Browsers only keep it on `https://`
-  addresses and `localhost`
-- To keep your admin settings off the device, a browser keeps no offline
-  copy while you're signed in to it. Signed-out viewers keep theirs
-
-</details>
-
-<details>
-<summary><b>Security</b></summary>
-
-- Anyone who can reach HOPS can view your dashboards, except those marked
-  **Admin only**. Changing anything,
-  and running an SSH script tile (unless its admin allows visitors), needs
-  the admin password
-- Bcrypt password hashing, forced change of the default password on first
-  sign-in
-- HttpOnly session cookies and CSRF protection
-- Sign-in limits: 20 failed sign-ins a minute from one address, by default
-- Browser security headers, checked uploads, and hardened outbound requests
-  for status checks and discovery
-
-See [SECURITY.md](SECURITY.md) to report a vulnerability.
-
-</details>
-
-<details>
-<summary><b>Keyboard shortcuts</b></summary>
-
-**Help** in the top bar lists them too.
-
-| Shortcut | Action | Mode |
-|----------|--------|------|
-| `/` | Search (this dashboard or all of them) | Anywhere |
-| `↑ ↓ ← →` | Move between tiles | Viewing |
-| `Enter` | Open the highlighted tile | Viewing |
-| `Escape` | Close a dialog, or search (wherever the focus is) | Anywhere |
-| `Ctrl+S` | Save the draft | Edit |
-| `Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y` | Undo / redo | Edit |
-| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste | Edit |
-| `Delete` | Delete what's selected (asks first) | Edit |
-| `Shift+Arrow` | Resize the selected open folder | Edit |
-| `Alt+←` / `Alt+→` | Move the focused tab | Edit |
-| `Ctrl+Enter` | Save and close the dashboard's edit dialog or a background dialog | Edit |
-
-</details>
+The [User Guide](USER_GUIDE.md) explains each one in full, with every
+[keyboard shortcut](USER_GUIDE.md#keyboard-shortcuts).
 
 **Next:** ready to try it? [Install it](#2-install-it) →
 
@@ -763,18 +278,15 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 |-------|---------------|
 | [Zero to Dashboard Hero](QUICKSTART.md) | Your first dashboard, in about 15 minutes |
 | [User Guide](USER_GUIDE.md) | Every feature explained, with a Guided tour at the end |
-| [Installation & Deployment Guide](DEPLOY.md) | Services, HTTPS, reverse proxies, backups, going back, security |
+| [Installation & Deployment Guide](DEPLOY.md) | Installing, upgrading and going back, services, HTTPS, reverse proxies, a forgotten password |
 | [Changelog](CHANGELOG.md) | What changed in each version |
 | [Roadmap](ROADMAP.md) | Ideas under consideration. Nothing on it is promised; HOPS is maintained in spare time |
 
 ## For developers
 
-- **Frontend**: SvelteKit 2 + Svelte 5 + TypeScript, built into the binary
-- **Backend**: Go (pure Go, no CGO)
-- **Database**: SQLite (modernc.org/sqlite)
-- **Icons**: Dashboard Icons (homarr-labs) and Iconify; the icons the UI uses
-  are bundled for offline use
-- **Drag and drop**: HOPS's own
+HOPS is a Go program with a Svelte web interface built into it.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build it, run the tests and find
+your way round the code.
 
 ## Contributing
 
