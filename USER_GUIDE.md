@@ -3963,8 +3963,8 @@ checks](#blocked-status-checks).
 
 ### Global settings
 
-Every server setting, on one page, in groups. The settings sidebar (or the
-chips in a narrow window) jumps to each group. A setting saved in another
+Every server setting, on one page, in groups. The settings sidebar
+jumps to each group. A setting saved in another
 browser shows here when you come back to this browser tab. Each setting shows its default and
 its allowed range, with units. Most apply as soon as you save; the few
 marked **Applies after restart** apply the next time HOPS starts. A few
@@ -4042,7 +4042,8 @@ HOPS listens on port 8080. To use another port:
 1. **Settings › Global settings › Server › Port HOPS answers on**: type
    the new port and click **Save**. HOPS first checks the port is free and
    allowed on this computer; if not, it says why and saves nothing (1024
-   to 65535 always works; lower numbers need special permission). The row
+   to 65535 normally works, though Windows keeps some of those for itself;
+   lower numbers need special permission). The row
    is marked **Applies after restart**.
 2. Click **Restart HOPS** near the top of the page (or see **Other ways to
    restart HOPS** there). The page gives you the new address. If HOPS
@@ -4101,7 +4102,8 @@ browser to reach HOPS.
 3. Click **Save**. It works at once.
 
 **If you see a page titled *HOPS didn't open*,** you opened HOPS by a name it doesn't know. The
-page gives HOPS's own address to open instead. Or add the name there: check that the name
+page gives HOPS's own address to open instead (in Docker or Podman, it says to use the address
+of the computer the container runs on). Or add the name there: check that the name
 shown large is your own name for HOPS, type your HOPS password, and click **Add *name* and open
 HOPS**. If you didn't type that name, or don't know it, close the page.
 
@@ -4186,7 +4188,7 @@ while a server is saved, and the **Server** row says which.
    line to the saved server and says what happened: *Sent a test line to
    192.168.1.5:514 (TCP)*, or exactly why not, for example *Couldn't connect
    to 192.168.1.5:514: nothing is listening at that address.* (in the same
-   words a tile's status badge uses for the same cause). Look for "HOPS
+   words a tile's status badge uses for the same cause), and what to check. Look for "HOPS
    test line" on
    your syslog server.
 6. Changes apply at once; there is no need to restart HOPS. To stop
@@ -4201,8 +4203,8 @@ usual octet-counted framing. Secrets are never sent.
 
 **Settings › Logs** says how sending is going, for example *Sending to
 192.168.1.5:514 (TLS). Last sent 05:52:24.* When HOPS can't send, it says
-since when and why (*Can't reach 192.168.1.5:514 since 05:40 (nothing is
-listening at that address). 120 lines waiting, 35 dropped.*), and a warning shows at the top
+since when and why (*Can't reach 192.168.1.5:514 since 05:40:12 (nothing is
+listening at that address). 120 lines waiting, 35 dropped. HOPS keeps trying.*), and a warning shows at the top
 of Settings once it has lasted 15 seconds, until it works again. HOPS
 keeps trying by itself. With UDP, a server that is down refuses only every
 other line, so HOPS keeps saying it can't reach it until no line has been
@@ -4236,8 +4238,8 @@ address.* After a check it says what was found and when:
   running a version GitHub's latest full release hasn't reached (a test or
   pre-release build). There is no dot for this.
 - **Couldn't check GitHub for a newer HOPS:** and the reason (for example
-  *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub
-  answered 403 (rate limit)*), and when HOPS tried. Press **Check now**
+  *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub is
+  limiting how often it can be asked. Try again in an hour*), and when HOPS tried. Press **Check now**
   to try again. If HOPS had an answer before, it is shown below as **Last known**, with its date,
   marked *(old)*.
 
@@ -4259,7 +4261,9 @@ and puts the [Sample 3.2](#the-sample) and **Admin tools 3.2** dashboards back. 
 all dashboards**; its *Also affected* line says who else is signed in, what
 is being edited and which scripts are running). A pinned safety backup, *Before a factory reset* on
 **Settings › Backups**, is taken first; if that fails, nothing is reset. To
-get your dashboards back, restore it. Your password, settings, icons and
+get your dashboards back, restore it. (A damaged database can't be backed up:
+HOPS keeps a copy of it instead, resets, and says so in a notice. See [If the
+database is damaged](#if-the-database-is-damaged).) Your password, settings, icons and
 backgrounds (with their categories), detectors, scans and backups are not
 touched. While any dashboard is being edited, here or in another browser,
 the reset refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
@@ -4281,7 +4285,8 @@ The new one must be 8 to 72 characters (fewer if it has accents or emoji) and di
 Changing it signs out every other browser that was signed in.
 
 Wherever you type a password, an eye button shows or hides what you typed, in
-every browser. It goes back to dots when you submit.
+every browser. It goes back to dots when you submit. (The plain pages HOPS shows
+when it can't open don't have one.)
 
 **Forgotten password.** On the computer that runs HOPS, run the HOPS
 program with `reset-password`:
@@ -4304,12 +4309,14 @@ database. Sign in with the temporary password and HOPS asks you to **Set a
 new password**, as on first sign-in. HOPS can keep running while you do
 this.
 
-If it finds HOPS data in more than one folder, or in none, or can't look
+If it finds HOPS data in more than one folder on Linux, it resets the password in the
+installed HOPS's (the service `hops`), says so, and lists the others, which it doesn't
+change. If none is the installed HOPS's, or it finds no HOPS data, or can't look
 inside a folder (then run it with `sudo`), it changes nothing and lists
 what it found and where it looked; run it again with
 `--data <folder>` to say which folder. **About HOPS** (the ⓘ in the top bar, or in its ☰ menu; signed
 in) shows the data folder of the HOPS you are using. The sign-in dialog's
-**Forgot password?** link shows the same steps.
+**Forgot password?** link shows a short version of these steps.
 
 **Sessions.**
 
@@ -4329,7 +4336,8 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
   signs everyone out.
 
 HOPS has one admin account. There are no other user accounts or roles:
-anyone who can reach HOPS can view every dashboard. Changing anything, and
+anyone who can reach HOPS can view your dashboards, except those marked
+**Admin only**. Changing anything, and
 running an SSH script tile (unless its admin chose **Anyone who can see
 this dashboard**), needs the admin password.
 
@@ -4384,8 +4392,9 @@ agrees with the banner.
   copy, and HOPS simply won't open during an outage. See
   [HTTPS](DEPLOY.md#https) in the deployment guide.
 - **Is it there?** **About HOPS** has an **Offline copy** line under the
-  version. As you are signed in to open it, it says *off while
-  you're signed in*, or why the copy can't work in this browser at all (for
+  version. Signed out, it says *ready* once this browser has a copy. Signed
+  in, it says *off while you're signed in*. If the copy can't work in this
+  browser at all, it says why, signed in or not (for
   example *Browsers only keep an offline copy of a site opened with
   https://*, with a link to how to set that up). A copy that couldn't be
   saved or updated is shown in red, and HOPS also says so on screen when it
@@ -4410,7 +4419,8 @@ change them, use a tablet or computer.
 
 ### Layouts
 
-- Narrower than 768 pixels, a tab keeps your tiles' sizes and fits them
+- In a window narrower than about 830 pixels (a little more or less with the
+  text size), a tab keeps your tiles' sizes and fits them
   into fewer, narrower columns. On a phone a Medium tile is a third of the
   screen's width and a Large one two thirds. Tiles and folders keep their order, reading
   across and then down. A closed folder is a tile of its size.
@@ -4479,7 +4489,7 @@ it has no address bar for typing `/settings`.
 
 ### Touch editing
 
-On tablets and other touch screens wider than a phone, editing works, but
+On tablets and other touch screens at least 720 px wide, editing works, but
 dragging and the bigger dialogs are fiddly, so a computer with a mouse is
 recommended.
 
@@ -4495,7 +4505,7 @@ recommended.
   then let go without moving, to open its menu (**Edit…**, **Tick**, **Select everything on …**,
   **Move or copy to…**, **Duplicate**, **Delete** …); hold and move to drag
   it to a new place in the row.
-- Narrower than 768 pixels, resizing isn't available (*Resizing needs a
+- In a window narrower than about 830 pixels, resizing isn't available (*Resizing needs a
   wider screen*).
 
 ---
