@@ -103,9 +103,8 @@ You then have:
 
 **Upgrading?** Follow [Steps for Linux](#steps-for-linux).
 
-**To use another port,** change it in HOPS: in **Settings › Global settings › Server ›
-Port HOPS answers on**, type the new port and click **Save**. Then click **Restart HOPS** near
-the top of the page.
+**To use another port,** change it in HOPS once it is open: see [Changing the
+port](USER_GUIDE.md#changing-the-port) in the User Guide.
 
 #### What you'll see: a new install
 
@@ -174,15 +173,9 @@ changes in a file of their own, which stays as it is. This opens it:
 sudo systemctl edit hops
 ```
 
-To let only programs on this computer reach HOPS, such as a reverse proxy, you
-don't need to change the service:
-
-1. Set up the [reverse proxy](#reverse-proxy), and open HOPS through it. If you open HOPS
-   straight from another device, HOPS refuses step 2, since that device couldn't reach HOPS
-   after the restart.
-2. Choose **This computer only** in **Settings › Global settings › Server › Listen on**, and
-   click **Save** beside it.
-3. Click **Restart HOPS** near the top of the page. The choice applies after the restart.
+To let only programs on this computer reach HOPS, such as a reverse proxy, you don't need
+to change the service. Set up the [reverse proxy](#reverse-proxy) first, then follow [Listen
+on](USER_GUIDE.md#listen-on) in the User Guide.
 
 **Did you write the service of your old HOPS yourself?** The command turns it off and makes
 its own, `hops`. If yours has lines that aren't carried over, it lists them before it asks.
@@ -236,9 +229,8 @@ folder in it, type its path in the address bar of any folder window.
 
 **Upgrading?** Follow [Steps for Windows](#steps-for-windows).
 
-**To use another port,** change it in HOPS: in **Settings › Global settings › Server ›
-Port HOPS answers on**, type the new port and click **Save**. Then click **Restart HOPS** near
-the top of the page.
+**To use another port,** change it in HOPS once it is open: see [Changing the
+port](USER_GUIDE.md#changing-the-port) in the User Guide.
 
 #### What you'll see: a new install on Windows
 
@@ -318,14 +310,8 @@ needs `-Yes`.
 
 There is nothing in the service that you need to change, and each install sets it up again.
 
-To let only programs on this computer reach HOPS, such as a reverse proxy:
-
-1. Set up the [reverse proxy](#reverse-proxy), and open HOPS through it. If you open HOPS
-   straight from another device, HOPS refuses step 2, since that device couldn't reach HOPS
-   after the restart.
-2. Choose **This computer only** in **Settings › Global settings › Server › Listen on**, and
-   click **Save** beside it.
-3. Click **Restart HOPS** near the top of the page. The choice applies after the restart.
+To let only programs on this computer reach HOPS, such as a reverse proxy, set up the [reverse
+proxy](#reverse-proxy) first, then follow [Listen on](USER_GUIDE.md#listen-on) in the User Guide.
 
 **Did you make the service of your old HOPS yourself?** The command turns it off and makes its
 own, **HOPS server**. It says what isn't carried over before it asks.
@@ -382,9 +368,8 @@ A sleeping Mac can't show HOPS: [Mac](#mac), further down, says how to keep it a
 
 **Upgrading?** Follow [Steps for a Mac](#steps-for-a-mac).
 
-**To use another port,** change it in HOPS: in **Settings › Global settings › Server ›
-Port HOPS answers on**, type the new port and click **Save**. Then click **Restart HOPS** near
-the top of the page.
+**To use another port,** change it in HOPS once it is open: see [Changing the
+port](USER_GUIDE.md#changing-the-port) in the User Guide.
 
 #### What you'll see: a new install on a Mac
 
@@ -461,14 +446,8 @@ it needs `--yes`.
 Don't edit `/Library/LaunchDaemons/lan.hops.server.plist`: each install writes that file again,
 and there is nothing in it that you need to change.
 
-To let only programs on this Mac reach HOPS, such as a reverse proxy:
-
-1. Set up the [reverse proxy](#reverse-proxy), and open HOPS through it. If you open HOPS
-   straight from another device, HOPS refuses step 2, since that device couldn't reach HOPS
-   after the restart.
-2. Choose **This computer only** in **Settings › Global settings › Server › Listen on**, and
-   click **Save** beside it.
-3. Click **Restart HOPS** near the top of the page. The choice applies after the restart.
+To let only programs on this Mac reach HOPS, such as a reverse proxy, set up the [reverse
+proxy](#reverse-proxy) first, then follow [Listen on](USER_GUIDE.md#listen-on) in the User Guide.
 
 **Did you write the service of your old HOPS yourself?** The command turns it off and makes its
 own, `lan.hops.server`. It says what isn't carried over before it asks. If yours runs only while
@@ -541,9 +520,8 @@ These are the settings, and the option that changes each one:
 - Inside the container HOPS is an ordinary install.sh install: the program
   is `/opt/hops/hops`, the data `/var/lib/hops`.
 - **Upgrading:** see [Steps for Linux](#steps-for-linux).
-- HOPS starts on port 8080. To use another, type it in **Settings › Global settings ›
-  Server › Port HOPS answers on** and click **Save**. Then click **Restart HOPS** near the top
-  of the page.
+- HOPS starts on port 8080. To use another, see [Changing the
+  port](USER_GUIDE.md#changing-the-port) in the User Guide.
 
 ### Binary download
 
@@ -693,22 +671,12 @@ folder](#copy-the-whole-data-folder). **To upgrade,** see
 
 #### Network Discovery on Docker — important
 
-If you plan to use **Network Discovery** from inside a container, be aware
-of a Docker networking limit that's beyond HOPS's control.
+From inside a container, a scan finds most home-lab services, but not the devices that
+announce themselves on your network, such as smart TVs and speakers. [Running HOPS in
+Docker?](USER_GUIDE.md#running-hops-in-docker) in the User Guide says what a scan sees and
+misses there, and why.
 
-By default, Docker puts containers on a **bridge network** behind NAT.
-Bridge networks **don't pass multicast traffic** to or from the host LAN.
-So:
-
-- **mDNS / Bonjour and UPnP / SSDP return nothing** when
-  HOPS runs in a default-bridge container. Smart TVs, AirPlay receivers,
-  Sonos speakers, HomeKit devices and routers that announce themselves
-  won't appear from those sources.
-- **Active TCP/HTTP scanning, forward DNS and SNMP still work.** They are
-  unicast and pass through NAT normally.
-
-For full discovery from Docker, switch the container to **host networking**
-(Linux):
+To find those too, switch the container to **host networking** (Linux):
 
 ```yaml
 services:
@@ -726,50 +694,31 @@ volumes:
 ```
 
 With host networking there is no port mapping: HOPS answers on port 8080 of
-the computer Docker runs on. To use another port, change it in **Settings ›
-Global settings › Server**, as on a computer without Docker. Port 8080 must
-be free the first time HOPS starts; if another program has it, HOPS stops,
-and `docker compose logs hops` says so.
+the computer Docker runs on, whatever port you had mapped before. Port 8080 must
+be free the first time HOPS starts this way; if another program has it, HOPS stops,
+and `docker compose logs hops` says so. To use another port, change it in HOPS, as on
+a computer without Docker: type it, **Save** it, then restart HOPS. [Changing the
+port](USER_GUIDE.md#changing-the-port) has the steps.
 
-Host mode shares the host's network stack: multicast works and IPs
-match. On Docker Desktop (macOS / Windows) `network_mode: host` works
-differently: Docker Desktop runs Docker in a VM, so "host" is the VM, not
-your machine. The native binary is the cleaner option there.
-
-On a default-bridge container Discovery isn't broken, just thinner. Most
-homelab services (Pi-hole, Plex, the *arr apps, NAS pages) answer HTTP on a
-known port and are still found. See the
-[Network Discovery chapter in the User Guide](USER_GUIDE.md#network-discovery).
+On Docker Desktop (macOS / Windows) `network_mode: host` works differently: Docker Desktop
+runs Docker in a VM, so "host" is the VM, not your machine, and results vary. There, install
+HOPS with the [Windows](#windows-install-script-installps1) or the
+[Mac](#mac-install-script-installsh) install script instead.
 
 ### Build from source
 
-Most people should use the [binary download](#binary-download): it needs
-nothing installed and is the same program built here. Build from source if
-you want to:
+Most people should use an install script: it needs nothing else, and installs the same
+program. Build HOPS yourself if you want to:
 
 - **run unreleased changes**, such as a fix that hasn't shipped in a release yet;
-- **target a platform not in [Releases](https://github.com/weaversgrainthorpe/HOPS/releases)**
+- **use it on a system that isn't in [Releases](https://github.com/weaversgrainthorpe/HOPS/releases)**
   (for example Windows on ARM64);
 - **apply your own changes**; or
 - **compile it yourself** rather than trust a prebuilt binary.
 
-You need Go 1.27.5 or later (the `go` line in `backend/go.mod`) and Node.js
-24+ with npm.
-
-```bash
-git clone https://github.com/weaversgrainthorpe/HOPS.git
-cd HOPS
-./scripts/build.sh
-```
-
-This builds the web interface, embeds it in the program and compiles
-`backend/hops`. Run it with:
-
-```bash
-./backend/hops --data ./data
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and tests.
+[Building a release binary](CONTRIBUTING.md#building-a-release-binary) in CONTRIBUTING.md has
+what you need and the commands. When it runs, go on to [Open it and sign
+in](#open-it-and-sign-in).
 
 ### Open it and sign in
 
@@ -1013,8 +962,11 @@ HOPS's address and port. In each:
 
 Open HOPS by the new name. You see a page titled **HOPS didn't open**, because HOPS
 only opens by names it knows. Check that the name it shows large is yours, type your
-HOPS password and click **Add *name* and open HOPS**. You do this once. More in [The
-name you open HOPS by](#the-name-you-open-hops-by).
+HOPS password and click **Add *name* and open HOPS**. You do this once. More in [Other
+names for HOPS](USER_GUIDE.md#other-names-for-hops).
+
+**Is this HOPS new?** [Open it and sign in](#open-it-and-sign-in) by its address first, and
+choose your own password. Until then, that page can't add a name.
 
 ### Step 3: Tell HOPS to trust the proxy
 
@@ -1029,33 +981,16 @@ HOPS then knows who is really connecting, and that you use HTTPS. Until you do t
 it treats everyone who comes through the proxy as one person, so one of them typing
 a wrong password too often blocks the others for a minute.
 
-**Want HOPS to answer only through the proxy?** If both are on the same computer,
-open HOPS through the proxy, choose **This computer only** in **Settings › Global
-settings › Server › Listen on**, and click **Save** beside it. Then click **Restart HOPS** near
-the top of the page. Don't do this if the proxy runs in a Docker container: it usually can't
-reach HOPS that way.
+**Want HOPS to answer only through the proxy?** You can, if both are on the same computer and
+the proxy doesn't run in a Docker container. [Listen on](USER_GUIDE.md#listen-on) in the User
+Guide says how.
 
 ### The name you open HOPS by
 
-HOPS opens only by names it knows. This stops a website you visit from using your
-browser to reach HOPS.
-
-**It always knows:**
-
-- any IP address, such as `http://192.168.1.10:8080`;
-- `localhost`;
-- the name of the computer it runs on, with or without `.local` (in Docker, not the
-  name of the computer Docker runs on);
-- the name in **Address computers use for HOPS** on **Settings › HOPS helpers**.
-
-**To add any other name,** open HOPS by it and use the page titled **HOPS didn't
-open**, as in [step 2](#step-2-tell-hops-the-name). Or add it in **Settings › Global
-settings › Sign-in & security › Other names for HOPS**: type the name alone (no
-`https://`, no port), click **Add**, then **Save**. It works at once. To add every
-name in a domain, type `*.example.lan`.
-
-A new HOPS that still has its first password can't add a name on that page. Open it
-by its address first, sign in, and choose your own password.
+HOPS opens only by names it knows. This stops a website you visit from using your browser to
+reach HOPS. [Other names for HOPS](USER_GUIDE.md#other-names-for-hops) in the User Guide says
+which names it always knows, how to add another one, and what to do when you see the page
+titled **HOPS didn't open**.
 
 ### SSH script tiles behind a proxy
 
@@ -1137,10 +1072,9 @@ services:
 Use HTTPS for anything people can reach from outside your home. The proxy provides
 it: Caddy does by itself, and nginx and Traefik need a certificate set up.
 
-**It also gives you the offline copy.** Browsers then keep a copy of your dashboards
-and show it, with a warning, when HOPS can't be reached. They only do this on
-`https://` addresses and `localhost`. A browser that is signed in keeps no copy, so
-nothing private is stored. **About HOPS** says whether this browser has one.
+**It also gives you the offline copy:** a browser can then show your dashboards when HOPS
+can't be reached. See [When HOPS can't be
+reached](USER_GUIDE.md#when-hops-cant-be-reached) in the User Guide.
 
 ---
 
@@ -1600,17 +1534,16 @@ or with a lot of dashboards. If the page says it is taking longer than usual,
 HOPS's log shows what it is doing (see [Logs](#logs)).
 
 **3. HOPS opens with your dashboards.** Sign in and open **Settings**: if the
-upgrade changed anything of yours, a notice at the top says so, and **Show the
-report** lists each thing and what to do about it, if anything.
+upgrade changed anything of yours, a notice at the top says so. [Upgrading from 3.0.0,
+3.0.1 or 3.1.0](USER_GUIDE.md#upgrading-from-300-301-or-310) in the User Guide says how
+to read its report.
 
 **If you see *HOPS didn't open*,** you opened it by a name it doesn't know yet,
 such as a reverse proxy's (`hops.example.lan`) or one from your router
-(`myserver.lan`). Check that the
-name it shows large is yours, type your HOPS password and click **Add *name* and
-open HOPS**. You do this once, and it then works for everyone. Its IP address,
-`localhost` and the name of the computer it runs on always work (in Docker, not
-the name of the computer Docker runs on). More in [The name you open HOPS
-by](#the-name-you-open-hops-by).
+(`myserver.lan`). Check that the name it shows large is yours, type your HOPS
+password and click **Add *name* and open HOPS**. You do this once, and it then works
+for everyone. [Other names for HOPS](USER_GUIDE.md#other-names-for-hops) in the User
+Guide says which names always work.
 
 **If HOPS opens on its own computer but not on another one,** a firewall is keeping the others
 out: see [Can't reach the web interface](#cant-reach-the-web-interface).
@@ -2129,81 +2062,61 @@ Changes made since the upgrade are not carried back.
 ## Backup & restore
 
 HOPS backs itself up, so there is nothing to set up. The one thing it can't do for
-you is keep a copy somewhere else, in case the computer breaks. That takes a minute:
-see [Keep a copy somewhere safe](#keep-a-copy-somewhere-safe).
+you is keep a copy somewhere else, in case the computer breaks.
+
+What you do in HOPS's own pages (make, download and restore a backup, export and
+import) is in the User Guide's [Backups](USER_GUIDE.md#backups) and [Import and
+export](USER_GUIDE.md#import-and-export). What you do on the computer that runs HOPS is
+here: moving HOPS, copying its whole data folder, and putting a backup back when HOPS
+won't start.
 
 | I want to... | Go to |
 |--------------|-------|
-| Be ready if the computer breaks | [Keep a copy somewhere safe](#keep-a-copy-somewhere-safe) |
-| Undo a mistake, or go back to last week | [Put a backup back](#put-a-backup-back) |
+| Be ready if the computer breaks | [The Backups page](USER_GUIDE.md#the-backups-page) in the User Guide |
+| Undo a mistake, or go back to last week | [Restoring a backup](USER_GUIDE.md#restoring-a-backup) in the User Guide |
 | Move HOPS to another computer | [Move HOPS to another computer](#move-hops-to-another-computer) |
-| Copy a dashboard to another HOPS, or share it | [Export and import](#export-and-import) |
+| Copy a dashboard to another HOPS, or share it | [Import and export](USER_GUIDE.md#import-and-export) in the User Guide |
 | Keep absolutely everything before a big change | [Copy the whole data folder](#copy-the-whole-data-folder) |
 | Get my data back when HOPS won't start | [Put a backup back by hand](#put-a-backup-back-by-hand) |
 
 ### What HOPS does by itself
 
-It makes a backup when it starts (not after **Restart HOPS**, which changes no data), before
-each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global
-setting doesn't make one), and before an upgrade, a restore or a factory reset. It keeps your
-newest ones and deletes older ones. To see how many it keeps, or to change that, use **Settings
-› Global settings › Backups › Number of backups kept**. A backup you **pin** is never deleted.
-
-A backup holds your dashboards, settings, icons and backgrounds, the computers paired with the
-HOPS helper, and Discovery's detectors, categories and latest scan or file check. It never holds
-your HOPS password. If one can't be made, Settings shows a warning until one can. The User
-Guide's [Backups](USER_GUIDE.md#backups) has the rest.
+HOPS makes backups as you use it, and deletes the oldest ones it no longer needs. [When HOPS
+makes one](USER_GUIDE.md#when-hops-makes-one) in the User Guide says when, and what is in a
+backup. [How many are kept](USER_GUIDE.md#how-many-are-kept) says how long you have it.
 
 ### Keep a copy somewhere safe
 
-1. Sign in, click the **gear** in the top bar, and go to **Backups**.
-2. Click **Create backup**. It appears at the top of the list.
-3. Click the down arrow (**Download**) on its row.
-4. Move the `.zip` it gives you to another computer or a USB stick.
-
-Do it again now and then, and after you have changed a lot. The file holds any
-password or key you typed into a tile's address, so keep it private.
+Download a backup now and then, and keep it on another computer or a USB stick. [The Backups
+page](USER_GUIDE.md#the-backups-page) in the User Guide says how, and why to keep that file
+private.
 
 ### Put a backup back
 
-1. Go to **Settings › Backups** and find the backup you want by its date and time.
-   Is it a `.zip` you kept somewhere else? Click **Add a backup from a file** first,
-   and it joins the list.
-2. Click the circular arrow (**Restore**) on its row.
-3. Type a new password for HOPS, twice, and click **Restore**. A backup doesn't hold
-   your old one.
+**Does HOPS open?** [Restoring a backup](USER_GUIDE.md#restoring-a-backup) in the User Guide has
+the steps, what comes back and what doesn't. A backup that you kept somewhere else goes in
+first: see [Add a backup from a file](USER_GUIDE.md#add-a-backup-from-a-file).
 
-HOPS makes a safety backup of what you have now, restarts, and comes back with the
-backup's dashboards and settings. Sign in with the new password. A notice at the top
-of Settings says how it went, with anything you should look at.
-
-**Changed your mind?** Restore the safety backup: it is in the list, as *Before a
-restore*.
+**Does HOPS not open?** Follow [Put a backup back by hand](#put-a-backup-back-by-hand).
 
 ### Move HOPS to another computer
 
-1. On the old computer, [download a backup](#keep-a-copy-somewhere-safe).
+1. On the old computer, [download a backup](USER_GUIDE.md#the-backups-page).
 2. [Install HOPS](#installing-the-details) on the new one, sign in, and choose a
    password.
-3. On the new one, [put that backup back](#put-a-backup-back).
+3. On the new one, [add that backup from its file](USER_GUIDE.md#add-a-backup-from-a-file),
+   and [restore it](USER_GUIDE.md#restoring-a-backup).
 4. Check your dashboards, then [take HOPS off](#uninstalling) the old computer.
 
 Bookmarks, and anything else that points at the old computer's address, need the new
-one. **If you use SSH script tiles,** change **Address computers use for HOPS** on **Settings
-› HOPS helpers**, then choose **Manage › HOPS has a new address** on each computer there.
+one. **If you use SSH script tiles,** your other computers need it too: see *HOPS has a new
+address* in [Your computers](USER_GUIDE.md#your-computers).
 
 ### Export and import
 
-An export is one file with one or all of your dashboards, and the icons and
-backgrounds they use. Use it to copy a dashboard to another HOPS or to share it. It
-isn't a backup: it doesn't hold your settings.
-
-- **To export,** go to **Settings › Dashboards** and click **Export** beside a
-  dashboard.
-- **To import,** click **Import** on the same page. It also reads files from Homer,
-  Dashy and Heimdall.
-
-More in the User Guide's [Import and export](USER_GUIDE.md#import-and-export).
+An export is a file with your dashboards, to copy one to another HOPS or to share it. It isn't
+a backup. [Import and export](USER_GUIDE.md#import-and-export) in the User Guide says how to
+make one, what is in it, and which other dashboard apps HOPS can read.
 
 ### Copy the whole data folder
 
@@ -2354,8 +2267,8 @@ To put it back, stop HOPS, rename `data`, give the copy the name `data`, and sta
 
 ### Put a backup back by hand
 
-Use this only when HOPS can't start, or to go back to an older version. If HOPS opens, [put
-a backup back](#put-a-backup-back) in HOPS instead.
+Use this only when HOPS can't start, or to go back to an older version. If HOPS opens,
+[restore the backup](USER_GUIDE.md#restoring-a-backup) in HOPS instead.
 
 It takes 5 steps: stop HOPS, unpack the backup, put it in place of the data HOPS can't use,
 get a temporary password, and start HOPS. Follow the set for your computer:
@@ -2697,7 +2610,8 @@ backgrounds you added: you add those again.
 3. Start HOPS the way you always do, sign in with the password `admin`, and choose a password.
 4. Go to **Settings › Backups** and click **Add a backup from a file**. Choose the backup you want
    from the `backups` folder in `data-before`.
-5. [Put that backup back](#put-a-backup-back): click the circular arrow (**Restore**) on its row.
+5. [Put that backup back](USER_GUIDE.md#restoring-a-backup): click the circular arrow
+   (**Restore**) on its row.
 
 ### Afterwards
 
@@ -2706,14 +2620,8 @@ Once your dashboards are back, you can delete the folder with `before` in its na
 The temporary password may come with a user name. HOPS 3.2.0 doesn't ask for it; older
 versions do.
 
-**Backups listed only by their file name.** Settings › Backups may show some at the
-bottom of the page. HOPS made them after the backup you put back. They still work: to
-use one, download it, then click **Add a backup from a file**. Delete the ones you don't
-want.
-
-> HOPS's database is HOPS's own. Don't change it with other tools (such as DB Browser
-> for SQLite or the sqlite3 command): it can break your setup in ways HOPS can't
-> always repair.
+**Backups listed only by their file name?** HOPS made them after the backup you put back,
+and they still work: see [Other files on the page](USER_GUIDE.md#other-files-on-the-page).
 
 ---
 
@@ -2891,7 +2799,7 @@ you don't want them.
 | What you see | Go to |
 |--------------|-------|
 | The browser can't connect | [Can't reach the web interface](#cant-reach-the-web-interface) |
-| **HOPS didn't open** | [The name you open HOPS by](#the-name-you-open-hops-by) |
+| **HOPS didn't open** | [Other names for HOPS](USER_GUIDE.md#other-names-for-hops) in the User Guide |
 | **HOPS isn't available right now** | [HOPS isn't available right now](#hops-isnt-available-right-now) |
 | **HOPS is updating** | Wait: HOPS opens by itself (see [What you'll see](#what-youll-see)) |
 | HOPS stops as soon as it starts | [HOPS won't start](#hops-wont-start) |
@@ -2934,12 +2842,11 @@ you don't want them.
   sudo firewall-cmd --permanent --add-port=<port>/tcp && sudo firewall-cmd --reload
   ```
 - With Docker, check the port mapping in `docker-compose.yml`.
-- If **Settings › Global settings › Server › Listen on** is **This computer
-  only**, or HOPS was started with `--host 127.0.0.1`, it only answers on
-  that machine.
-- If the saved port couldn't be used when HOPS started, HOPS went back to
-  the last port that worked. It says so at the top of Global settings and in a
-  notice on every Settings page; its log says `could not listen on the saved address`.
+- If [Listen on](USER_GUIDE.md#listen-on) is **This computer only**, or HOPS was started
+  with `--host 127.0.0.1`, it only answers on that machine.
+- If the saved port couldn't be used when HOPS started, HOPS went back to the last port that
+  worked: see [Changing the port](USER_GUIDE.md#changing-the-port). Its log says
+  `could not listen on the saved address`.
 
 ### HOPS won't start
 
@@ -3072,13 +2979,12 @@ or where it is?* in [Go back: Windows](#go-back-windows) or [Go back: Mac](#go-b
 
 ### Logs
 
-**Settings › Logs** shows what HOPS has been doing since it last started,
-with **Copy**, **Download text** and **Download JSON** for when you ask for
-help. It keeps the lines only until HOPS next restarts, and it can't be
-opened when HOPS can't start. It shows each line's time in the HOPS time zone.
+The User Guide's [Logs](USER_GUIDE.md#logs) is the easiest place to read HOPS's log: a page in
+HOPS. It has only the lines since HOPS last started, and it can't be opened when HOPS can't
+start.
 
-HOPS's log is also kept outside HOPS, where you started it. The same lines there carry UTC,
-marked with a *Z* (`time=2026-11-25T04:20:57.123Z`):
+The log is also kept outside HOPS, where you started it. The times there are in UTC, marked
+with a *Z* (`time=2026-11-25T04:20:57.123Z`):
 
 - **Linux install script, Proxmox container, or your own systemd unit:**
   on the computer that runs HOPS, open a terminal and run
@@ -3135,19 +3041,7 @@ HOPS 2.1 and older: remove it from your start command or service file.
 
 ## Security
 
-HOPS has one admin password. Anyone who can reach HOPS can view your dashboards,
-except those marked **Admin only**. Changing anything, and running an SSH script
-tile (unless its admin chose **Anyone who can see this dashboard**), needs the
-password. So:
-
-- **Use HTTPS** through a reverse proxy if HOPS is reachable from outside
-  your home network, and set **Trusted proxy addresses**.
-- **Limit who can reach it** with firewall rules, a VPN, or an
-  authenticating reverse proxy if your dashboards show anything you
-  consider private.
-- **Keep off-site copies** of your backups.
-- **Keep HOPS updated.** Fixes ship through
-  [GitHub Releases](https://github.com/weaversgrainthorpe/HOPS/releases).
-
-See [SECURITY.md](SECURITY.md) for the security model, supported versions
-and how to report a vulnerability.
+Anyone who can reach HOPS can view your dashboards, except those you mark as only for the
+admin. [Good practice for users](SECURITY.md#good-practice-for-users) in SECURITY.md says how
+to keep other people out. The rest of that document says how HOPS protects itself, and how to
+report a vulnerability.
