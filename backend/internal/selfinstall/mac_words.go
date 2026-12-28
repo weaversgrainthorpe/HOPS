@@ -41,14 +41,14 @@ func (macWords) service(do serviceVerb, s aService) typed {
 		return launchctl("disable", it) + " && " + launchctl("bootout", it)
 	}
 	line := launchctl("kickstart", it) // which starts it if launchd has read its file already
-	if s.file != "" {
-		line = launchctl("bootstrap", "system", s.file) + "; " + line
+	if s.file != "" {                  // and then bootstrap says "5: Input/output error", as it does when something is wrong, so it is only for one that launchd hasn't got
+		line = "{ " + launchctl("print", it) + " >/dev/null 2>&1 || " + launchctl("bootstrap", "system", s.file) + "; } && " + line
 	}
 	if do == bootOnNow || s.off { // or bootstrap is refused
 		line = launchctl("enable", it) + " && " + line
 	}
-	if do == startNow && s.off {
-		line += "; " + launchctl("disable", it)
+	if off := launchctl("disable", it); do == startNow && s.off { // also when it didn't start, and the line fails all the same
+		line += " && " + off + " || { " + off + "; false; }"
 	}
 	return line
 }

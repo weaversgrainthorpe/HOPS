@@ -262,7 +262,7 @@ func TestCommand_MacNotBack(t *testing.T) {
 	w.mac.says["launchctl bootstrap system "+w.path("/Library/LaunchDaemons/com.example.dash.plist")] = said{"Bootstrap failed: 5: Input/output error", 5}
 	w.ends("not-back-not-started", exitNot, true)
 	clear(w.mac.says)
-	w.types("sudo launchctl enable system/com.example.dash && sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist; sudo launchctl kickstart system/com.example.dash")
+	w.types("sudo launchctl enable system/com.example.dash && { sudo launchctl print system/com.example.dash >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist; } && sudo launchctl kickstart system/com.example.dash")
 	if w.runs[samsJob] == nil || w.mac.off[samsJob] {
 		t.Error("the lines don't bring the old one back")
 	}
@@ -275,6 +275,63 @@ func TestCommand_MacNotBack(t *testing.T) {
 		}
 	}
 	w.ends("not-back-new-one-stays", exitNot, true)
+}
+
+// The line that starts a service says nothing when it worked, however launchd had the service before. When launchd refuses, its words are
+// shown and the line fails.
+func TestMac_StartLine(t *testing.T) {
+	const refused = "Bootstrap failed: 5: Input/output error\n"
+	for _, c := range []struct {
+		name  string
+		do    serviceVerb
+		state func(m *aMac, in *hopsfind.Install) // it runs, and is on
+		shows string
+		runs  bool
+	}{
+		{"launchd has it, and it ended by itself", startNow, func(m *aMac, in *hopsfind.Install) { delete(m.c.runs, samsJob) }, "", true},
+		{"launchd has it, and it is to start with the computer again", bootOnNow, func(m *aMac, in *hopsfind.Install) { delete(m.c.runs, samsJob); m.off[samsJob] = true }, "", true},
+		{"it runs", startNow, func(*aMac, *hopsfind.Install) {}, "", true},
+		{"launchd hasn't got it", startNow, func(m *aMac, in *hopsfind.Install) { delete(m.c.runs, samsJob); delete(m.loaded, samsJob) }, "", true},
+		{"it is off", bootOnNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			m.off[samsJob] = true
+		}, "", true},
+		{"it is off, and stays so", startNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			m.off[samsJob], in.Enabled = true, false
+		}, "", true},
+		{"its file is everyone's to change", startNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			must(m.c.t, os.Chmod(in.File, 0o666)) // #nosec G302 -- what launchd refuses
+		}, refused, false},
+		{"the same, and it stays off", startNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			m.off[samsJob], in.Enabled = true, false
+			must(m.c.t, os.Chmod(in.File, 0o666)) // #nosec G302 -- what launchd refuses
+		}, refused, false},
+		{"the same, and it is to start with the computer again", bootOnNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			m.off[samsJob] = true
+			must(m.c.t, os.Chmod(in.File, 0o666)) // #nosec G302 -- what launchd refuses
+		}, refused, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := newMac(t).mac
+			in := m.sams()
+			c.state(m, &in)
+			off := c.do == startNow && m.off[samsJob]
+			line := string(macWords{}.service(c.do, serviceIn(&in)))
+			shows, code := m.shell(line)
+			if shows != c.shows || (code == 0) != c.runs || (m.c.runs[samsJob] != nil) != c.runs || m.off[samsJob] != off {
+				t.Errorf("%s\nshows %q and ends with %d; it runs: %v, and is off: %v", line, shows, code, m.c.runs[samsJob] != nil, m.off[samsJob])
+			}
+		})
+	}
 }
 
 // changedBy: the data in the standard place is of this version.

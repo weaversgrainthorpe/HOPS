@@ -155,18 +155,19 @@ func TestLinesToType(t *testing.T) {
 		got  typed
 		want string
 	}{
-		{mac.service(startNow, hops), "sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server"},
+		{mac.service(startNow, hops), "{ sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(startNow, aService{name: "com.example.hops"}), "sudo launchctl kickstart system/com.example.hops"},
 		{mac.service(startNow, aService{name: "com.example.hops", file: "/Library/LaunchDaemons/com.example.hops.plist", off: true}), "sudo launchctl enable system/com.example.hops && " +
-			"sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.hops.plist; sudo launchctl kickstart system/com.example.hops; sudo launchctl disable system/com.example.hops"},
+			"{ sudo launchctl print system/com.example.hops >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.hops.plist; } && sudo launchctl kickstart system/com.example.hops && " +
+			"sudo launchctl disable system/com.example.hops || { sudo launchctl disable system/com.example.hops; false; }"},
 		{mac.service(startNow, serviceIn(&hopsfind.Install{Service: "com.example.hops", Kind: hopsfind.SystemService, Enabled: true})), "sudo launchctl kickstart system/com.example.hops"},
 		{mac.service(stopNow, hops), "sudo launchctl bootout system/lan.hops.server"},
 		{mac.service(restartNow, hops), "sudo launchctl kickstart -k system/lan.hops.server"},
 		// launchd may not have the file of one that isn't running, and kickstart has nothing to start then.
 		{mac.service(restartNow, serviceIn(&hopsfind.Install{Service: "lan.hops.server", File: "/Library/LaunchDaemons/lan.hops.server.plist", Kind: hopsfind.SystemService, Enabled: true})),
-			"sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server"},
+			"{ sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(bootOn, hops), "sudo launchctl enable system/lan.hops.server"},
-		{mac.service(bootOnNow, hops), "sudo launchctl enable system/lan.hops.server && sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server"},
+		{mac.service(bootOnNow, hops), "sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(bootOffNow, hops), "sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server"},
 		{mac.service(bootOffNow, aService{name: "com.example.hops", own: true}), `launchctl disable "gui/$(id -u)/"com.example.hops && launchctl bootout "gui/$(id -u)/"com.example.hops`},
 		{mac.serviceLog(macs, macs.Service(), false), "sudo tail -n 50 /Library/Logs/HOPS/hops.log"},

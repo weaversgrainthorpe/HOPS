@@ -55,7 +55,7 @@ lines one by one:
   4. The service lan.hops.server from before isn't in place. Put it back:
        sudo mv '/Library/Application Support/HOPS/previous.incoming/lan.hops.server.plist' /Library/LaunchDaemons/lan.hops.server.plist
   5. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
-       sudo launchctl enable system/lan.hops.server && sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server
+       sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server
 
 Until HOPS opens with everything in it, don't delete anything in
 /Library/Application Support/HOPS, or any folder beside

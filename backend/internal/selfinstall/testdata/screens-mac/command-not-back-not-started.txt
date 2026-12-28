@@ -47,7 +47,7 @@ lines one by one:
   3. Take the account _hops away, which this command made:
        sudo dscl . -delete /Users/_hops; sudo dseditgroup -o delete _hops
   4. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
-       sudo launchctl enable system/com.example.dash && sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist; sudo launchctl kickstart system/com.example.dash
+       sudo launchctl enable system/com.example.dash && { sudo launchctl print system/com.example.dash >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist; } && sudo launchctl kickstart system/com.example.dash
 
 Until HOPS opens with everything in it, don't delete anything in
 /Library/Application Support/HOPS, or any folder beside

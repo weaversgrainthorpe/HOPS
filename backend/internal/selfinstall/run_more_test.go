@@ -153,7 +153,7 @@ func (r *trial) typeLines(what string) {
 	typedLines := 0
 	for _, l := range strings.Split(steps, "\n") {
 		l = strings.TrimSpace(l)
-		if !strings.HasPrefix(l, "sudo ") {
+		if !strings.HasPrefix(strings.TrimPrefix(l, "{ "), "sudo ") {
 			continue
 		}
 		typedLines++

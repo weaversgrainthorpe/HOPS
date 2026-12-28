@@ -3,11 +3,13 @@
 package selfinstall
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -194,10 +196,10 @@ func (m *aMac) launchctl(verb string, args []string) (string, int) {
 			return "Bootstrap failed: 5: Input/output error", 5
 		}
 		if m.off[in.Service] {
-			return "Bootstrap failed: 119: Service is disabled", 119
+			return "Bootstrap failed: 5: Input/output error", 5 // a real one says no more
 		}
 		if _, has := m.loaded[in.Service]; has {
-			return "Bootstrap failed: 37: Operation already in progress", 37
+			return "Bootstrap failed: 5: Input/output error", 5 // the same
 		}
 		m.load(in)
 		return "", 0
@@ -488,41 +490,71 @@ func (m *aMac) finder(program string) hopsfind.Search {
 // search is how `hops install` looks at this Mac.
 func (m *aMac) search(program string) hopsfind.Search { return m.finder(program) }
 
-// types does a line as a shell would, when all of it is for launchctl, dscl and dseditgroup. false: it is for something else.
+// types does a line that all of is for launchctl, dscl and dseditgroup. false: it is for something else.
 func (m *aMac) types(line string) bool {
-	tools := regexp.MustCompile(`^(sudo )?(launchctl|dscl|dseditgroup) `)
-	code := 0
-	for _, all := range strings.Split(line, "; ") {
-		for _, one := range strings.Split(all, " && ") {
-			if !tools.MatchString(one) {
-				return false
-			}
-			w := strings.Fields(strings.NewReplacer("'", "", `"`, "", "$(id -u)", "1000", "sudo ", "").Replace(one))
-			for i, word := range w {
-				if strings.HasPrefix(word, "/Library/") {
-					w[i] = m.c.path(word)
-				}
-			}
-			switch code = 0; w[0] {
-			case "launchctl":
-				if own, is := strings.CutPrefix(w[2], "gui/1000/"); is {
-					m.ofPerson(w[1], own)
-				} else {
-					_, code = m.launchctl(w[1], w[2:])
-				}
-			case "dscl":
-				_, code = m.dscl(w[2], w[3:])
-			case "dseditgroup":
-				_, code = m.dseditgroup(w[2], w[3:])
-			}
-			if code != 0 {
-				break
+	if !regexp.MustCompile(`\b(launchctl|dscl|dseditgroup) `).MatchString(line) || regexp.MustCompile(`\bsudo (mv|cp|mkdir|find|rm|chown|chmod|test) `).MatchString(line) {
+		return false
+	}
+	m.shell(line)
+	return true
+}
+
+// shell does such a line in a real shell, in which sudo and those tools are this Mac's: what it shows, and the code it ends with.
+func (m *aMac) shell(line string) (shows string, code int) {
+	m.c.t.Helper()
+	const its = `sudo() { "$@"; }; id() { echo 1000; }
+asks() {
+	printf '%s\n' "$#" "$@" >&3
+	read -r code <&4; read -r out <&4
+	if [ "$code" != 0 ]; then echo "$out" >&2; elif [ -n "$out" ]; then echo "$out"; fi
+	return "$code"
+}
+launchctl() { asks launchctl "$@"; }; dscl() { asks dscl "$@"; }; dseditgroup() { asks dseditgroup "$@"; }
+`
+	asked, asks, err := os.Pipe()
+	must(m.c.t, err)
+	told, tells, err := os.Pipe()
+	must(m.c.t, err)
+	bash := exec.Command("bash", "-c", its+line) // #nosec G204 -- the line under test, which reaches nothing but these tools
+	var out strings.Builder
+	bash.Stdout, bash.Stderr, bash.ExtraFiles = &out, &out, []*os.File{asks, told}
+	must(m.c.t, bash.Start())
+	must(m.c.t, errors.Join(asks.Close(), told.Close())) // the shell has its own
+	for in := bufio.NewScanner(asked); in.Scan(); {
+		n, err := strconv.Atoi(in.Text())
+		must(m.c.t, err)
+		w := make([]string, n)
+		for i := range w {
+			in.Scan()
+			if w[i] = in.Text(); strings.HasPrefix(w[i], "/Library/") {
+				w[i] = m.c.path(w[i])
 			}
 		}
+		says, code := m.does(w)
+		_, err = fmt.Fprintf(tells, "%d\n%s\n", code, strings.Join(strings.Fields(says), " "))
+		must(m.c.t, err)
+	}
+	must(m.c.t, errors.Join(asked.Close(), tells.Close()))
+	if err := bash.Wait(); err != nil && bash.ProcessState.ExitCode() < 1 {
+		m.c.t.Fatal(err)
 	}
 	m.c.clock = m.c.clock.Add(m.lasts)
 	m.pass()
-	return true
+	return out.String(), bash.ProcessState.ExitCode()
+}
+
+func (m *aMac) does(w []string) (string, int) {
+	switch w[0] {
+	case "launchctl":
+		if own, is := strings.CutPrefix(w[2], "gui/1000/"); is {
+			m.ofPerson(w[1], own)
+			return "", 0
+		}
+		return m.launchctl(w[1], w[2:])
+	case "dscl":
+		return m.dscl(w[2], w[3:])
+	}
+	return m.dseditgroup(w[2], w[3:])
 }
 
 // ---- what is on it ----
