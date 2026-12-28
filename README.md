@@ -8,10 +8,10 @@ everything else you run. You build it by clicking and dragging in the
 browser. There are no config files to write.
 
 It's one program with its own database (SQLite) and web interface built in.
-One command installs it, and you open it in a browser. It runs on Linux, Windows or a Mac,
-in Docker or a Proxmox container, and even on a Raspberry Pi as small as the Zero 2 W. You get
-the same HOPS with the same features on all of them, so choose whichever suits
-the way you like to do things.
+One command installs it on Linux, Windows or a Mac, and you open it in a browser.
+It also runs in Docker or a Proxmox container, and even on a Raspberry Pi as small as
+the Zero 2 W. You get the same HOPS on all of them, so choose whichever suits the way
+you like to do things.
 
 ![HOPS demo](docs/screenshots/demo.gif)
 
@@ -40,8 +40,8 @@ I created HOPS because none of them matched what I wanted:
 
 - **100% GUI editing.** Click, drag, and configure everything in the
   browser. No YAML. No JSON. No HTML. No "simple" config files that
-  inevitably become not-so-simple. Even the server settings (port, log
-  level, backups, rate limits) are set on the Settings page. If you enjoy
+  inevitably become not-so-simple. Even the server settings (backups, log
+  level, rate limits) are set on the Settings page. If you enjoy
   hand-crafting config files, HOPS isn't for you.
 - **One file.** A single binary plus a SQLite database. No runtime, no
   dependencies. Docker works too if that's your thing.
@@ -119,10 +119,10 @@ HOPS runs on one computer, best one that stays on. Everything else in your
 home (computers, phones, tablets) opens it in a web browser, with nothing to
 install on them.
 
-That computer needs a 64-bit operating system, as almost every one has. An
-early Raspberry Pi may be too old: [Installing: the
-details](DEPLOY.md#installing-the-details) says which ones HOPS runs on, and
-which computers it has been tested on.
+Any computer with a 64-bit system will do, as almost every one has. An early
+Raspberry Pi may be too old: [Which computer will HOPS run
+on?](DEPLOY.md#which-computer-will-hops-run-on) in the Installation & Deployment
+Guide says which ones will do.
 
 ### Which computer will HOPS run on?
 
@@ -130,12 +130,12 @@ They all give you the same HOPS, so go with what you have, or what you like
 best. Each link takes you to the steps for that computer in the Installation &
 Deployment Guide:
 
-- [**Linux or a Raspberry Pi**](DEPLOY.md#linux-install-script-installsh): a
-  computer, a virtual machine, or a Proxmox container you already have
-- [**Proxmox**](DEPLOY.md#proxmox-container-hops-proxmoxsh), in a new container
-  made for you
-- [**Windows**](DEPLOY.md#windows-install-script-installps1)
-- [**A Mac**](DEPLOY.md#mac-install-script-installsh)
+- [**A Linux computer or Raspberry Pi**](DEPLOY.md#linux-computer-or-raspberry-pi),
+  or a Linux virtual machine
+- [**A Proxmox server**](DEPLOY.md#proxmox): in a new container made for you, or in
+  one you already have
+- [**A Windows computer**](DEPLOY.md#windows)
+- [**A Mac**](DEPLOY.md#mac)
 - [**Docker**](DEPLOY.md#docker), if you already use it
 
 Then [open it and sign in](DEPLOY.md#open-it-and-sign-in), which the same guide
@@ -172,8 +172,8 @@ backgrounds, themes, scripts and more.
 copy on another computer, in case this one breaks:
 [Backups](USER_GUIDE.md#backups) in the User Guide says how.
 
-**Starting by itself.** HOPS starts whenever its computer does, however you
-installed it above. To stop it, start it or check it yourself, see [Running as a
+**Starting by itself.** HOPS starts whenever its computer does (with Docker,
+whenever Docker does). To stop it, start it or check it yourself, see [Running as a
 system service](DEPLOY.md#running-as-a-system-service) in the Installation &
 Deployment Guide.
 
@@ -199,19 +199,14 @@ A tile can run a script on another of your computers: restart Plex, update
 containers, check a disk. You click it, and HOPS shows you what the script
 prints. A small program on that computer, the **HOPS helper**, does the running.
 
-HOPS never logs in to your computers, and holds no keys or passwords for them.
-It can only ask the helper to run a script from one folder on that computer, and
-HOPS can't add a script to that folder or change one. So someone who got into
-your HOPS could run the scripts you put there, but not log in to your computers.
-Only people signed in to HOPS can run them, unless you choose to let everyone.
-
-What a script does is down to whoever wrote it: HOPS doesn't check that it is
-safe. Read any script you didn't write, and try it by hand before you give it a
-tile.
+HOPS holds no keys or passwords for your computers, and can't log in to them. [Why
+it works this way](USER_GUIDE.md#why-it-works-this-way) says what it can do, and what
+to check before you give a script a tile. [The HOPS helper's security
+model](SECURITY.md#the-hops-helpers-security-model) says what protects your computers,
+and the limits.
 
 **Next:** [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) in the User Guide
-takes you through your first one. The full reasoning, and its limits, are in
-[SECURITY.md](SECURITY.md#the-hops-helpers-security-model).
+takes you through your first one.
 
 <a name="upgrading"></a>
 
@@ -219,7 +214,8 @@ takes you through your first one. The full reasoning, and its limits, are in
 
 - **How do I upgrade?** [Upgrading](DEPLOY.md#upgrading) in the Installation &
   Deployment Guide has the steps for your computer, and the way back if you need
-  it. Your dashboards, settings, pictures and password come with you.
+  it. Your dashboards, settings, pictures and password come with you. HOPS lists any
+  picture from another website that it couldn't copy.
 - **What's new?** The [Changelog](CHANGELOG.md) lists what is new, better and gone in
   each version, and what to check after you upgrade.
 
@@ -234,9 +230,9 @@ takes you through your first one. The full reasoning, and its limits, are in
 ### Network Discovery and security software
 
 **A computer can't reach HOPS any more after a network scan?** Its security
-software may have taken the scan for an attack. [Network
-Discovery](USER_GUIDE.md#network-discovery) in the User Guide says how to put
-that right, and how to avoid it.
+software may have taken the scan for an attack. [Network Discovery and security
+software](USER_GUIDE.md#network-discovery-and-security-software) in the User Guide
+says how to put that right, and how to avoid it.
 
 ### Anything else
 
@@ -247,25 +243,30 @@ Found a bug? [Tell me on GitHub](https://github.com/weaversgrainthorpe/HOPS/issu
 
 In short:
 
-- **Build by clicking and dragging.** Several dashboards, each with its own tabs,
-  tiles, notes, and folders inside folders. Undo and redo as you go; nothing is
-  kept until you save.
-- **Make it yours.** Themes, colours, backgrounds and slideshows, and thousands of
-  built-in icons that work with no internet, or pictures of your own.
-- **Fill it quickly.** Scan your network, check the sites in your bookmarks, bring in
-  what you had in Homer, Dashy or Heimdall, or add the page you are looking at.
-- **Find things fast.** Search every dashboard, and open your tiles from the
-  keyboard.
-- **See what is up.** Quiet status checks on the tiles you choose, and a list of
-  the links that have died.
-- **Run scripts** on your other computers [from a tile](#running-scripts-from-a-tile).
-- **Use it anywhere.** Open it on your phone from a QR code, and give a tile a
-  second address for when you're away from home.
+- **Build by clicking and dragging** in [the editor](USER_GUIDE.md#the-editor).
+  Several dashboards, each with its own tabs, tiles, notes, and folders inside
+  folders. Undo and redo as you go; nothing is kept until you save.
+- **Make it yours.** Themes, colours, [backgrounds](USER_GUIDE.md#backgrounds) and
+  slideshows, and thousands of built-in [icons](USER_GUIDE.md#icons) that work with no
+  internet, or pictures of your own.
+- **Fill it quickly.** [Scan your network](USER_GUIDE.md#network-discovery), check [the
+  sites in your bookmarks](USER_GUIDE.md#sites-from-a-file), [bring in what you
+  had](USER_GUIDE.md#import) in Homer, Dashy or Heimdall, or [add the page you are
+  looking at](USER_GUIDE.md#add-to-hops-bookmark).
+- **Find things fast.** [Search](USER_GUIDE.md#search) every dashboard, and open your
+  tiles from the keyboard.
+- **See what is up.** Quiet [status checks](USER_GUIDE.md#status-checks) on the tiles you
+  choose, and a list of [the links that have died](USER_GUIDE.md#dead-links).
+- **Run scripts** on your other computers [from a tile](USER_GUIDE.md#ssh-script-tiles).
+- **Use it anywhere.** Open it [on your phone](USER_GUIDE.md#phones-tablets-and-touch)
+  from a [QR code](USER_GUIDE.md#qr-codes), and give a tile [a second
+  address](USER_GUIDE.md#home-and-away) for when you're away from home.
 - **Share it, or keep it to yourself.** Anyone who can reach HOPS can look without
-  signing in, but changing anything needs your password, and you can hide a
-  dashboard from everyone else.
+  signing in, but changing anything needs your password, and you can [hide a
+  dashboard](USER_GUIDE.md#a-dashboards-own-settings) from everyone else.
   [SECURITY.md](SECURITY.md) says how HOPS protects itself.
-- **Leave it running.** It backs itself up, and sends nothing about you to anyone.
+- **Leave it running.** It [backs itself up](USER_GUIDE.md#backups), and sends nothing
+  about you to anyone.
 
 The [User Guide](USER_GUIDE.md) explains each one in full, with every
 [keyboard shortcut](USER_GUIDE.md#keyboard-shortcuts).
@@ -278,7 +279,8 @@ The [User Guide](USER_GUIDE.md) explains each one in full, with every
 |-------|---------------|
 | [Zero to Dashboard Hero](QUICKSTART.md) | Your first dashboard, in about 15 minutes |
 | [User Guide](USER_GUIDE.md) | Every feature explained, with a Guided tour at the end |
-| [Installation & Deployment Guide](DEPLOY.md) | Installing, upgrading and going back, services, HTTPS, reverse proxies, a forgotten password |
+| [Installation & Deployment Guide](DEPLOY.md) | Installing and upgrading on your computer, stopping and starting, a forgotten password |
+| [Installation & Deployment: the details](DEPLOY-DETAILS.md) | The cases most people never need: going back, HTTPS and reverse proxies, moving HOPS, uninstalling |
 | [Changelog](CHANGELOG.md) | What changed in each version |
 | [Roadmap](ROADMAP.md) | Ideas under consideration. Nothing on it is promised; HOPS is maintained in spare time |
 
@@ -304,4 +306,4 @@ disclosure. Please don't open public issues for vulnerabilities.
 
 ## License
 
-MIT
+[MIT](LICENSE)
