@@ -71,6 +71,17 @@ func TestEveryWarningKindTheEngineWritesIsWorded(t *testing.T) {
 	}
 }
 
+// Task 7.30: a warning is only for what can change a scan's results. The computer's own list of the devices it talked to
+// (its ARP table) added nothing to any scan, so there is no warning about it, to write or to show.
+func TestNoWarningAboutTheListOfDevicesThisComputerTalkedTo(t *testing.T) {
+	for k, words := range warningKinds {
+		if said := words(Warning{Kind: k, Subject: "x", Count: 1, Total: 2}, warningContext{noun: "scan"}); strings.HasPrefix(k, "arp-") ||
+			strings.Contains(said, "talked to") {
+			t.Errorf("warning kind %q: %s", k, said)
+		}
+	}
+}
+
 // Every gateway record and slow machine the engine writes (discovery's planGateway and noteSlowHost) is one the
 // tables take and read back, a problem with its own words naming the address where it needs one.
 func TestTheTablesTakeEveryGatewayAndSlowMachineTheEngineWrites(t *testing.T) {

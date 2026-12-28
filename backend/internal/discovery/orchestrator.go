@@ -544,10 +544,10 @@ func (o *Orchestrator) runJob(job scanJob) {
 		return hit
 	}
 
-	// Build the in-scope host set for the passive prelude. mDNS / ARP
+	// Build the in-scope host set for the passive prelude. mDNS and SSDP
 	// filtering use this as the "is this IP one we care about?" check.
 	// A gateway outside the range is tried on the router's web ports only:
-	// it is never in the passive prelude's list (no SNMP, no name or ARP
+	// it is never in the passive prelude's list (no SNMP, no name
 	// questions about it, no hints from it).
 	allow := newHostAllowlist(passiveHosts(gw, hosts))
 
@@ -566,7 +566,7 @@ func (o *Orchestrator) runJob(job scanJob) {
 	for _, w := range detWarnings {
 		o.addWarning(scanID, w)
 	}
-	// Passive prelude — ARP + mDNS + DNS (PTR + AXFR), runs once per
+	// Passive prelude — mDNS + DNS (PTR + AXFR) + SSDP + SNMP, runs once per
 	// scan regardless of intensity. Cheap and produces hostname hints
 	// + (for hosts not in the active port list) standalone Results for
 	// broadcast-only services. Errors are logged and ignored — passive
@@ -1020,8 +1020,8 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	probe := newHostProbe(host, timeout)
 
 	// Hostname enrichment: prefer mDNS-derived names (already
-	// human-friendly), fall back to ARP-derived, then reverse DNS as
-	// last resort because LookupAddr can be slow.
+	// human-friendly), then reverse DNS as last resort
+	// because LookupAddr can be slow.
 	if hints != nil {
 		probe.Hostname = hints.Hostname(host)
 	}
@@ -1343,9 +1343,6 @@ var snmpSweep = snmpProbeHosts
 func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, allow hostAllowlist) *PassiveHints {
 	hints := newPassiveHints()
 
-	// ARP — cheap, no network I/O, no goroutine needed.
-	o.collectARP(scanID, allow, hints)
-
 	// mDNS — UDP multicast, ~3 sec listen window. Runs in its own
 	// short-context to bound the prelude even if the parent context is
 	// huge.
@@ -1443,27 +1440,6 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 		"target_hosts", len(allow),
 		"discovered_hosts", len(hints.AllIPs()))
 	return hints
-}
-
-// collectARP reads the ARP table into hints. A system without one, or a
-// table that can't be read, becomes a scan notice: the scan still runs, but
-// the admin is told devices that answer only to ARP may be missed.
-func (o *Orchestrator) collectARP(scanID string, allow hostAllowlist, hints *PassiveHints) {
-	entries, err := readARPTableForHosts(allow)
-	switch {
-	case errors.Is(err, errARPUnavailable):
-		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnARPUnavailable})
-		return
-	case err != nil:
-		slog.Warn("discovery: ARP table read failed", "component", "discovery", "error", err)
-		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnARPFailed, Detail: plainerr.Reason(err)})
-		return
-	}
-	for _, e := range entries {
-		if e.MAC != "" {
-			hints.putHostname(e.IP, "")
-		}
-	}
 }
 
 // hostAllowlist is the set of IPs (dotted-quad strings) that belong to
