@@ -367,7 +367,7 @@ export function whereToRun(platform: Platform, uninstall = false): string {
 const SCRIPTS_ACCOUNT = 'the account the scripts should run as';
 
 /** How to open PowerShell as administrator (Windows 10 and 11). */
-const OPEN_AS_ADMIN = 'click Start, type powershell, click Run as administrator on the right, then click Yes';
+export const OPEN_AS_ADMIN = 'click Start, type powershell, click Run as administrator on the right, then click Yes';
 
 /** The rest of "open PowerShell as administrator…" for the Windows uninstall line. */
 const WINDOWS_UNINSTALL_HOW = `(${OPEN_AS_ADMIN}, or enter an administrator's name and password if it asks), paste this command and press Enter. It fetches the uninstall from HOPS, runs it and says what happened.`;

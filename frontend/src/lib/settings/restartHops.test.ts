@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, requestRestart, currentBootId, NOT_ANSWERED_TEXT, updatingText, UPDATING_LONG_SECONDS, UPDATING_LONG_TEXT, UPDATING_PROBE_WIDTH, CANT_START_PROBE_WIDTH } from './restartHops';
 import updatingWords from '../../../../backend/internal/safemode/testdata/updating_words.json';
@@ -168,6 +170,10 @@ describe('restartAndWait (the shared Restart HOPS flow)', () => {
 	});
 });
 
+/** What DEPLOY.md, Running as a system service, says for one system. */
+const guideSection = (heading: string) =>
+	readFileSync(resolve(process.cwd(), '../DEPLOY.md'), 'utf8').split('\n## Running as a system service\n')[1].split('\n## ')[0].split(`\n${heading}\n`)[1].split('\n### ')[0];
+
 describe('otherRestartWays', () => {
 	const text = (ws: { how: string; command: string; note?: string }[]) => ws.map((w) => `${w.how}: ${w.command} ${w.note ?? ''}`).join('\n');
 	it('names the systemd service the server reports, and only that', () => {
@@ -190,17 +196,48 @@ describe('otherRestartWays', () => {
 		const linux = text(otherRestartWays({ os: 'linux' }));
 		expect(linux).not.toMatch(/nssm|launchctl|docker/i);
 		const win = text(otherRestartWays({ os: 'windows' }));
-		expect(win).toContain('nssm.exe restart <service name>');
-		expect(win).toContain('the name you gave at nssm install');
 		expect(win).not.toMatch(/systemctl|launchctl|docker/);
 		const mac = text(otherRestartWays({ os: 'darwin' }));
-		expect(mac).toContain('launchctl kickstart -k');
-		expect(mac).not.toMatch(/systemctl|nssm|docker/);
+		expect(mac).not.toMatch(/systemctl|nssm|Restart-Service|docker/i);
 		// Not said: every kind, still without a guessed name.
 		const any = text(otherRestartWays({}));
 		expect(any).toMatch(/systemctl/);
 		expect(any).toMatch(/nssm/);
 		expect(any).not.toMatch(/restart hops\b|restart HOPS\b/);
+		for (const os of ['windows', 'darwin']) {
+			for (const w of otherRestartWays({ os }).slice(0, 2)) expect(otherRestartWays({})).toContainEqual(w);
+		}
+	});
+	// The lines are DEPLOY.md's, under Running as a system service. HOPS can't tell on Windows or a Mac how it was started, so
+	// each way says whose it is.
+	it('Windows: the service the install command makes, then the older one with NSSM, then a window', () => {
+		const admin = 'click Start, type powershell, click Run as administrator on the right, then click Yes';
+		expect(otherRestartWays({ os: 'windows' })).toEqual([
+			{ how: `Windows, installed with the install command (PowerShell opened as administrator on the HOPS computer: ${admin})`, command: 'Restart-Service HOPSServer' },
+			{
+				how: `Windows, a service you set up with NSSM, as in the HOPS 3.1.0 guide (PowerShell opened as administrator on the HOPS computer: ${admin})`,
+				command: 'C:\\hops\\nssm.exe restart <service name>',
+				note: "Use your nssm.exe's folder and the name you gave at nssm install (HOPS, if you followed that guide)."
+			},
+			{ how: 'Started by hand in PowerShell or Command Prompt', command: 'press Ctrl+C there, then start HOPS again the same way' }
+		]);
+		expect(guideSection('### Windows')).toContain('\nRestart-Service HOPSServer\n');
+	});
+	it('a Mac: the service the install command makes, then a launchd job of your own, then a window', () => {
+		expect(otherRestartWays({ os: 'darwin' })).toEqual([
+			{
+				how: 'Mac, installed with the install command (Terminal on the Mac: press Cmd+Space, type terminal and press Return)',
+				command: 'sudo launchctl kickstart -k system/lan.hops.server',
+				note: "If it asks for a password, type your Mac's: nothing shows as you type it."
+			},
+			{
+				how: 'Mac, a launchd job you set up yourself (Terminal on the Mac: press Cmd+Space, type terminal and press Return)',
+				command: 'sudo launchctl kickstart -k system/<job label>',
+				note: "For a job in ~/Library/LaunchAgents, type launchctl kickstart -k gui/$(id -u)/<job label> instead (no sudo). <job label> is the Label in the job's .plist file."
+			},
+			{ how: 'Started by hand in a terminal', command: 'press Ctrl+C there, then start HOPS again the same way' }
+		]);
+		expect(guideSection('### Mac')).toContain('\nsudo launchctl kickstart -k system/lan.hops.server\n');
 	});
 });
 

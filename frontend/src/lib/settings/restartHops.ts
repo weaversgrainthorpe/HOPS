@@ -8,6 +8,7 @@
 export type RestartOutcome = { ok: true } | { ok: false; reason: 'timeout' | 'unsafe' };
 import { errorReasonInline } from '$lib/utils/errors';
 import { formatDuration } from '$lib/utils/dateTime';
+import { OPEN_AS_ADMIN } from '$lib/helper/computers';
 
 export interface WaitOptions {
 	/** How long to wait in all (default 60 s). */
@@ -285,6 +286,8 @@ export interface RestartWay {
  * Other ways to restart HOPS, for the server's own operating system and install: what to type, and
  * where. A systemd service is named as the server reports it, never guessed; otherwise the name is a
  * placeholder with how to find it. A user manager is never offered (restarting it ends a session).
+ * On Windows and a Mac the server can't tell how it was started, so the service that the install command makes comes
+ * first (its line is DEPLOY.md's, Running as a system service), then one set up by hand, each said as what it is.
  */
 export function otherRestartWays(rt: RestartRuntime = {}): RestartWay[] {
 	const byHand: RestartWay = { how: 'Started by hand in a terminal', command: 'press Ctrl+C there, then start HOPS again the same way' };
@@ -312,19 +315,27 @@ export function otherRestartWays(rt: RestartRuntime = {}): RestartWay[] {
 		{ how: 'Docker Compose (a terminal, in the folder with docker-compose.yml)', command: 'docker compose restart' }
 	];
 	if (rt.container) return docker;
+	const powerShell = `(PowerShell opened as administrator on the HOPS computer: ${OPEN_AS_ADMIN})`;
 	const windows: RestartWay[] = [
+		{ how: `Windows, installed with the install command ${powerShell}`, command: 'Restart-Service HOPSServer' },
 		{
-			how: 'Windows service with NSSM (PowerShell as Administrator: right-click Start › Terminal (Admin))',
+			how: `Windows, a service you set up with NSSM, as in the HOPS 3.1.0 guide ${powerShell}`,
 			command: 'C:\\hops\\nssm.exe restart <service name>',
-			note: 'Use your nssm.exe\'s folder and the name you gave at nssm install (HOPS, if you followed DEPLOY.md).'
+			note: "Use your nssm.exe's folder and the name you gave at nssm install (HOPS, if you followed that guide)."
 		},
 		{ how: 'Started by hand in PowerShell or Command Prompt', command: 'press Ctrl+C there, then start HOPS again the same way' }
 	];
+	const terminal = '(Terminal on the Mac: press Cmd+Space, type terminal and press Return)';
 	const mac: RestartWay[] = [
 		{
-			how: 'A launchd job you set up (Terminal on the Mac)',
+			how: `Mac, installed with the install command ${terminal}`,
+			command: 'sudo launchctl kickstart -k system/lan.hops.server',
+			note: "If it asks for a password, type your Mac's: nothing shows as you type it."
+		},
+		{
+			how: `Mac, a launchd job you set up yourself ${terminal}`,
 			command: 'sudo launchctl kickstart -k system/<job label>',
-			note: 'For a job in ~/Library/LaunchAgents, type launchctl kickstart -k gui/$(id -u)/<job label> instead (no sudo). <job label> is the Label in the job\'s .plist file.'
+			note: "For a job in ~/Library/LaunchAgents, type launchctl kickstart -k gui/$(id -u)/<job label> instead (no sudo). <job label> is the Label in the job's .plist file."
 		},
 		byHand
 	];
@@ -338,7 +349,7 @@ export function otherRestartWays(rt: RestartRuntime = {}): RestartWay[] {
 	if (rt.os === 'darwin') return mac;
 	if (rt.os === 'linux') return linux;
 	// The server didn't say: every kind of install.
-	return [...linux.slice(0, 2), ...docker, windows[0], mac[0], byHand];
+	return [...linux.slice(0, 2), ...docker, ...windows.slice(0, 2), ...mac.slice(0, 2), byHand];
 }
 
 /**
