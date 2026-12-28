@@ -79,6 +79,11 @@ func TestPortIsCheckedBeforeSaving(t *testing.T) {
 		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), want) || !strings.Contains(w.Body.String(), "Nothing was changed") {
 			t.Errorf("PUT %s: %d %s, want 409 saying %q", port, w.Code, w.Body.String(), want)
 		}
+		// Task 7.30: what to do next, and never that a number like the one just refused "always works".
+		const next = ". Choose another number from 1024 to 65535 that nothing else on this computer uses. Nothing was changed."
+		if !strings.Contains(w.Body.String(), next) || strings.Contains(w.Body.String(), "always works") {
+			t.Errorf("PUT %s: %s, want it to say %q", port, w.Body.String(), next)
+		}
 	}
 	list, _ := settingsRuntime(t, c)
 	if v := findSetting(t, list, settings.KeyServerPort).Value; v != "8080" {

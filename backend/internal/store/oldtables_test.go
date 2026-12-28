@@ -246,6 +246,37 @@ func TestOldTablesOfEachReleaseConvert(t *testing.T) {
 	}
 }
 
+// Task 7.30: a scan kept by a released HOPS (its warnings were never in the database, only in that HOPS's memory) leaves no
+// warning about the devices the computer talked to: after the upgrade Discovery opens with no scan, without an error, and
+// the report says to scan again.
+func TestAScanOfAReleasedHOPSLeavesNoOldWarning(t *testing.T) {
+	for _, r := range releases {
+		t.Run(r.file, func(t *testing.T) {
+			db := oldDB(t, r.file, adminRow,
+				`INSERT INTO scans (id, cidr, intensity, state, progress_total, progress_done, started_at, finished_at, error_message)
+  VALUES ('scan1', '192.168.1.0/24', 'passive', 'complete', 254, 254, '2026-01-01 10:00:00', '2026-01-01 10:00:09',
+  'ARP isn''t available on this system, so devices that answer only to ARP may be missed.')`,
+				`INSERT INTO scan_results (id, scan_id, host, port, detector_id, confidence, suggested_name, suggested_url)
+  VALUES ('r1', 'scan1', '192.168.1.20', 80, 'passive/mdns', 'low', 'Speaker', 'http://192.168.1.20/')`)
+			out := mustUpgradeOld(t, db, r.form)
+			if c := changesOf(out, ChangeScansCleared); len(c) != 1 || c[0].Count != 1 {
+				t.Errorf("scans cleared = %+v, want 1 said", c)
+			}
+			for _, c := range out.Changes {
+				if strings.Contains(c.Words(), "ARP") {
+					t.Errorf("the report says %q", c.Words())
+				}
+			}
+			if s, err := ReadScan(context.Background(), db); err != nil || s != nil {
+				t.Errorf("the latest scan after the upgrade = %+v, %v; want none and no error", s, err)
+			}
+			if n := count(t, db, `SELECT count(*) FROM scan_warnings`); n != 0 {
+				t.Errorf("%d warnings after the upgrade, want none", n)
+			}
+		})
+	}
+}
+
 // Decision 6, per release: HOPS 2 seeded an 8 MB icon limit, so 8 MB in HOPS 2 data is "not chosen" (listed
 // with the old and the new value); 3.0 had already moved that default to 2 MB, so 8 MB in 3.x data is the
 // admin's own and kept. A value at no release's default is chosen everywhere.

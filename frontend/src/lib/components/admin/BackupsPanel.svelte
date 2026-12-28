@@ -942,7 +942,7 @@
     A backup holds your dashboards, tabs, folders and tiles, your icons and backgrounds and their categories, Discovery and its
     categories, and every Global setting. It never holds the admin password, who is signed in, or the theme (each browser keeps its own).
   </p>
-  <p>HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset.</p>
+  <p>HOPS takes a backup when it starts, before each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global setting doesn't make one), and before an upgrade, a restore or a factory reset.</p>
   <p>
     Clicking {DOWNLOAD_BUTTON} on a backup's row gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you
     typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer.
@@ -1152,7 +1152,7 @@
     {:else if backups.length === 0 && startupPending}
       <EmptyState icon="mdi:database-clock-outline" text={startupBackupText()} />
     {:else if backups.length === 0}
-      <EmptyState icon="mdi:database-off-outline" text="No backups yet. HOPS takes one when it starts and before every save; use the buttons above to create one, or to add one from a file, now." />
+      <EmptyState icon="mdi:database-off-outline" text="No backups yet. HOPS takes one when it starts and before each change to your dashboards; use the buttons above to create one, or to add one from a file, now." />
     {:else}
       <div class="backup-list">
         {#each paginate(backups, listPage, listSize).items as backup (backup.name)}

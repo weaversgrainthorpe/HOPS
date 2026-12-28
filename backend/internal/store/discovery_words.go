@@ -509,12 +509,6 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	scanfacts.WarnSNMPPartial: func(w Warning, _ warningContext) string {
 		return "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them" + reasonIn(w.Detail) + "."
 	},
-	scanfacts.WarnARPUnavailable: func(Warning, warningContext) string {
-		return "Some devices may be missing: this system doesn't let HOPS see which devices this computer has talked to recently."
-	},
-	scanfacts.WarnARPFailed: func(w Warning, _ warningContext) string {
-		return "Some devices may be missing: HOPS couldn't read which devices this computer has talked to recently" + reasonIn(w.Detail) + "."
-	},
 	scanfacts.WarnDetectorsUnreadable: func(w Warning, _ warningContext) string {
 		// Shown for a scan and for the tile dialog's Look up alike, so it names neither (R29).
 		return "HOPS couldn't read your detectors" + reasonIn(w.Detail) + ", so it used all its built-in detectors, including any you switched off. " + plainerr.TryAgain

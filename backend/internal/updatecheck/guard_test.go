@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
@@ -19,5 +20,30 @@ func TestDefaultClientDialsThroughTheGuard(t *testing.T) {
 		if _, err := c.Do(req); !errors.Is(err, netguard.ErrBlocked) {
 			t.Errorf("%s: %v, want refused by the guard", u, err)
 		}
+	}
+}
+
+// Task 7.30: a redirect of the version check passes no Referer header on, as every request HOPS makes by itself.
+func TestDefaultClientPassesNoRefererOn(t *testing.T) {
+	var asked int
+	var referers []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/latest" {
+			http.Redirect(w, r, "/moved", http.StatusFound)
+			return
+		}
+		asked++
+		referers = append(referers, r.Header["Referer"]...)
+	}))
+	defer srv.Close()
+	c := DefaultClient()
+	c.Transport.(*http.Transport).TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig
+	resp, err := c.Get(srv.URL + "/latest?key=made-up")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if asked != 1 || len(referers) != 0 {
+		t.Errorf("after the redirect: asked %d times, Referer %q, want once and none", asked, referers)
 	}
 }

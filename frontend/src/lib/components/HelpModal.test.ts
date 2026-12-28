@@ -102,7 +102,8 @@ describe('HelpModal', () => {
     expect(text).toContain('You have nothing to set up. HOPS takes a backup:');
     expect(bullets(e)).toEqual([
       'when it starts',
-      'before each change is saved',
+      // Task 7.30: exactly what the server backs up first (backend tables_writes.go, tablesChange), in the user guide's sense.
+      "before each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global setting doesn't make one)",
       'before you install a new version, restore a backup or use Factory reset.',
       "A backup's Restore button (the circular arrow) puts your dashboards and settings back as they were then, with the icons and backgrounds they used; the list of backups and their pins stay as they are. It asks you for a new admin password, since backups never hold one.",
       // Round 29: the one report after a restore (or an upgrade), with Download.
