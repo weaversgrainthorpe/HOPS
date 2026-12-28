@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Serve a built release candidate (dist/<label>) over HTTP on the LAN so
-# install.sh and the Proxmox script can download it.
+# install.sh, install.ps1 and the Proxmox script can download it.
 #
 #   scripts/serve-rc.sh <label> [port]      (port defaults to 8099)
 #
@@ -34,7 +34,10 @@ version=$(awk -F': ' '$1=="version"{print $2}' "$dir/BUILD-INFO")
 echo "Serving $dir"
 if [[ -r $dir/BUILD-INFO ]]; then sed 's/^/  /' "$dir/BUILD-INFO"; fi
 echo "  Base URL: http://$ip:$port"
-echo "  Install:  curl -fsSL http://$ip:$port/install.sh | sudo bash -s -- --url http://$ip:$port --version $version"
+echo "  Install on Linux or a Mac:"
+echo "    curl -fsSL http://$ip:$port/install.sh | sudo bash -s -- --url http://$ip:$port --version $version"
+echo "  Install on Windows, in PowerShell opened as administrator:"
+echo "    & ([scriptblock]::Create((irm http://$ip:$port/install.ps1))) -Url http://$ip:$port -Version $version"
 echo "  Note: plain http proves nothing about who served the files (LAN trials only)."
 echo "Ctrl+C to stop."
 exec python3 -m http.server "$port" --bind 0.0.0.0 --directory "$dir"
