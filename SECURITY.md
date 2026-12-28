@@ -96,15 +96,14 @@ What protects the admin side:
   downloaded one somewhere private. [When HOPS makes
   one](USER_GUIDE.md#when-hops-makes-one) lists the rest of what is in it.
 - **An import drops the passwords and keys it recognises** in the addresses it
-  brings in, and its result names the tiles and pictures this happened to. It
-  doesn't recognise a key in the middle of an address, and doesn't look in the
-  text of notes, so check those yourself. See [Import](USER_GUIDE.md#import).
+  brings in. [Import](USER_GUIDE.md#import) says which ones it can't, so that you can
+  check those yourself.
 - **CSRF protection.** Every change made while signed in (POST, PUT, PATCH,
   DELETE) must carry a token tied to the session, sent back in a header and
   compared in constant time (the double-submit cookie pattern). Another
   website can't make your browser change HOPS.
-- **Sign-in limit.** Failed sign-ins are limited per address. The limit is one of
-  the [Global settings](USER_GUIDE.md#global-settings).
+- **Sign-in limit.** Wrong passwords are limited for each network address. The
+  limit is one of the [Global settings](USER_GUIDE.md#global-settings).
 - **When HOPS can't start safely,** visitors see only that it isn't
   available. The reason is shown only after you sign in.
 - **Logs.** In HOPS, only the admin can read the log. HOPS blanks the
@@ -122,9 +121,9 @@ What protects the browser:
 - **Uploaded files are sandboxed.** Uploaded icons and backgrounds,
   including SVG files, are served with a policy that stops them running
   scripts.
-- **No offline copy for a signed-in browser.** A browser signed in to HOPS keeps
-  no copy of your dashboards for when HOPS can't be reached; visitors' browsers
-  can. See [When HOPS can't be
+- **No offline copy of a dashboard that only you can see.** A browser can keep a
+  copy of your dashboards for when HOPS can't be reached, but only as a visitor
+  sees them, even if you were signed in there. See [When HOPS can't be
   reached](USER_GUIDE.md#when-hops-cant-be-reached).
 - **A tile opened inside HOPS shows the other site in a frame.** That site
   runs its own scripts there, but can't read or change the HOPS page around
@@ -146,15 +145,15 @@ What protects the computer HOPS runs on:
 - **The download check finds damage, not tampering.** `install.sh`, and
   `install.ps1` on Windows, compare the program they download with the list
   of checksums from the same release. That proves the program arrived
-  undamaged, not that nobody changed the release itself.
+  undamaged. HTTPS is what proves it came from GitHub. Neither proves that
+  nobody changed the release itself.
 - **HOPS's data folder.** It holds the database, with the scrambled admin
-  password, HOPS's own secret keys and your tiles' addresses. The
-  install command, on Linux, Windows and a Mac, closes the folder to the
-  computer's other accounts; if it moved an older HOPS, that one's data
-  folder stays where it was, as open as it was. When you set HOPS up by hand on
-  Linux or a Mac, HOPS normally makes the folder and the database so that the
-  other accounts on that computer can read them. If other people have accounts there, close the
-  folder: [The data folder](DEPLOY.md#the-data-folder) has the command.
+  password, HOPS's own secret keys and your tiles' addresses, so a copy of the
+  whole folder needs more care than a backup. The install command closes the
+  folder to the computer's other accounts. The folder of a HOPS you set up by
+  hand can be open to them, and so can the old folder that the install command
+  leaves behind when it moves an older HOPS: [The data
+  folder](DEPLOY.md#the-data-folder) says how to close it.
 - **Whoever runs the computer runs HOPS.** Anyone with administrator rights
   on HOPS's computer can [reset the admin
   password](DEPLOY.md#forgotten-password).
@@ -223,20 +222,15 @@ What protects the network HOPS sits on:
 - **No telemetry.** HOPS never contacts its author on its own. By itself it
   contacts only what you set up: the tiles whose status check is on, and a
   syslog server if you added one. There is one exception: when old data
-  arrives (the first start after an upgrade or a restore, or an import), it
-  tries once to copy in each icon or background held at a web address on
-  another site (and once more at the next start only if that try's result
-  couldn't be saved), and removes and lists any it can't. It never tries
-  again by itself. See
+  arrives (an upgrade, a restore or an import), it tries to copy in each icon
+  or background held at a web address on another site. [Pictures HOPS
+  removed](USER_GUIDE.md#pictures-hops-removed) says when, and what happens to any
+  it can't copy. See also
   [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).
-- **HOPS asks GitHub for its latest version only when an admin asks it to.**
-  HOPS never does this by itself: no timer, no check at start-up, nothing for a
-  visitor. The request says only that it comes from HOPS, and which version;
-  nothing about you, your dashboards or your network. GitHub sees the server's
-  IP address. It goes through the same outbound guard as other connections. The
-  last answer, or why the last try failed, is readable without signing in, but
-  a read never makes HOPS ask GitHub. See [Newer
-  versions](USER_GUIDE.md#newer-versions).
+- **HOPS asks GitHub for its latest version only when an admin clicks Check
+  now.** [Newer versions](USER_GUIDE.md#newer-versions) says what is sent. Anyone
+  who can reach HOPS can read what the last check found, or why it failed, but
+  reading it never makes HOPS ask GitHub.
 
 Other protections: backup names from requests are checked strictly (no path
 separators, no links), uploads have [size
@@ -249,15 +243,18 @@ An [SSH script tile](USER_GUIDE.md#ssh-script-tiles) runs a script on another
 computer. The helper, a small program on that computer, is built so that HOPS can
 only run the scripts in its HOPS actions folder:
 
-- **HOPS stores no SSH keys or passwords** and can't log in anywhere, so a break-in
-  to HOPS gives nobody a way to log in to your other computers.
+- **HOPS stores no SSH keys or passwords,** can't log in anywhere, and has no web
+  terminal, so a break-in to HOPS gives nobody a way to log in to your other
+  computers.
 - **Only the computer's owner puts scripts in the folder.** The folder is chosen
-  on that computer, never from HOPS, and HOPS can't add a script or change one.
-  The install puts a few harmless examples in a new one; the rest is up to you.
+  on that computer, never from HOPS, and HOPS can't add a script or change one. So
+  it can't make a tile run one of that computer's ordinary programs. The install
+  puts a few harmless examples in a new folder; the rest is up to you.
 - **Nothing on the computer listens on the network.** The helper connects out to
   HOPS, never the other way round.
-- **Scripts run as the account that installed the helper,** not elevated. They run
-  as root only if you install it from a root sign-in on Linux or macOS and say so.
+- **Scripts run as the account that installed the helper,** with its ordinary
+  rights. [Who the scripts run as](USER_GUIDE.md#who-the-scripts-run-as) has the one
+  exception.
 
 These are the limits, and the trade-offs that were looked at and kept on
 purpose, so you know what you are trusting:
@@ -271,30 +268,30 @@ purpose, so you know what you are trusting:
   and read the key that lets the computer connect. The helper's link to HOPS
   isn't encrypted then either. HOPS warns you about it, and [Plain
   http](USER_GUIDE.md#plain-http) says what to do instead. The checksum guards
-  against a broken download, not against your HOPS.
+  against a broken download, not against your HOPS. On Windows, the Yes/No
+  question when you open PowerShell as administrator stops someone else
+  installing as you, not a harmful program that already runs as you.
 - **Scripts can read the helper's pairing.** They run as the helper's
   account. With the pairing a script could pose as this one computer to
   HOPS, but not as any other computer, and it can't move the computer
-  without a pairing code. Removing the computer in HOPS ends its pairing;
-  uninstalling the helper alone doesn't, so do both.
+  without a pairing code. Removing the computer in HOPS ends its pairing (HOPS
+  first has you change or delete the tiles that use it). Uninstalling the helper
+  alone doesn't, so do both. Restoring a backup from before you removed it brings
+  the pairing back.
 - **Only people signed in can start or stop a script tile's run**, unless its
   admin opened it to everyone. A tile that doesn't say counts as signed-in only.
   A tile can also keep what its script prints from visitors: see [Making a
   tile](USER_GUIDE.md#making-a-tile).
-- **Stop and the time limit end the script and what it started,** with 2
-  exceptions on Linux and macOS. Something the script started as another
-  user (with `sudo`, say) may keep running; HOPS then says so. So may
-  something made to break away from the script, and HOPS can't tell. On
-  Linux, stopping the helper's service still ends both.
+- **Stop and the time limit can leave something running.** They end the script and
+  what it started, with 2 exceptions on Linux and macOS: see [Running a
+  script](USER_GUIDE.md#running-a-script).
 - **The helper's service has no extra sandboxing, on purpose.** Scripts may
   legitimately use `sudo`, and the service runs as your account, so sandboxing
   would protect nothing that account can't already reach.
 - **On Linux and macOS, the helper won't run scripts that other users can
-  change.** If the actions folder, or a script file in it, can be changed
-  by other users, it is refused. Windows checks the folder only at the
-  install, which warns you if other accounts can change it but doesn't
-  refuse. On every system, there is a limit to how many scripts run at once: see
-  [Who the scripts run as](USER_GUIDE.md#who-the-scripts-run-as).
+  change.** On Windows it doesn't check this before a run: at most, the install
+  warns you. [Who the scripts run as](USER_GUIDE.md#who-the-scripts-run-as) says
+  what is checked and what to do, and how many scripts can run at once.
 - **Moving a computer to a new HOPS address needs two things:** a pairing
   code, and a proof that only that computer can make. A copy of HOPS's
   database doesn't contain the key for it.
@@ -354,5 +351,6 @@ Reports of anything it missed are very welcome; see
 - **Keep HOPS updated** to the latest release: [Upgrading](DEPLOY.md#upgrading).
   Fixes ship through [GitHub
   Releases](https://github.com/weaversgrainthorpe/HOPS/releases).
-- **Keep off-site copies of your [backups](USER_GUIDE.md#the-backups-page).** HOPS
-  backs up automatically, but only on the same machine.
+- **[Keep a copy of your backups somewhere
+  safe](USER_GUIDE.md#keep-a-copy-somewhere-safe).** HOPS backs up automatically, but
+  only on the same machine.

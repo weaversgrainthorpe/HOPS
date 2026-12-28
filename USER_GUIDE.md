@@ -80,8 +80,8 @@ it easy to pin a dashboard on a wall tablet or share a link with the household.
 
 **Signing in.** Click the **pencil** in the top bar (*Sign in to edit this
 dashboard*) or the **gear** (**Settings**). HOPS has one admin, so the
-sign-in asks only for the password. For the first time you sign in, see [Password and
-sessions](#password-and-sessions). Once signed in, a **Sign out** button
+sign-in asks only for the password. For the first time you sign in, see [Open it and
+sign in](DEPLOY.md#open-it-and-sign-in). Once signed in, a **Sign out** button
 sits at the right of the top bar, and the gear has a small green dot to show
 you're signed in; point at the gear and it says *Settings (you're signed
 in)*.
@@ -351,8 +351,7 @@ dialog. It has 4 parts:
 - **What you see, signed in:** a small *Admin only* mark on it in the dashboard menu and in
   **Settings › Dashboards**. If you sign out while looking at one, HOPS opens the first
   dashboard visitors can see.
-- **On a phone** these dashboards never show, even to you: you see what visitors see (see
-  [Phones, tablets and touch](#phones-tablets-and-touch)).
+- **On a phone** these dashboards never show, even to you: you see what visitors see.
 - **If every dashboard is Admin only,** visitors are told so, and how to sign in.
 - **A page a visitor already has open** loses the dashboard the next time it reads from HOPS.
 - Exports, duplicates and backups keep the mark.
@@ -857,7 +856,8 @@ either:
   with the same **Search**, **Source**, **Category** and **Sort by**. Click **Choose** on
   the one you want, or the **×** at the top right to close without choosing.
 
-Click **Save** to use it, then **Save** in the tile's dialog, then **Save** in the toolbar.
+Click **Save** to use it, then **Save** in the tile's dialog (**Create** for a new tile), then
+**Save** in the toolbar.
 **Cancel**, the **×** or Escape keeps the icon the tile had.
 
 - **Icon background** puts a colour behind the icon: a swatch, any colour, or none. It helps
@@ -892,8 +892,9 @@ You can upload in the icon editor, in **Browse** or on **Settings › Icons**. *
 is in **Browse** and on **Settings › Icons**. Add only pictures you have the right to use.
 
 - **Upload** (**Upload icons** in **Browse** and on **Settings › Icons**, one or several at
-  a time) adds a file from your computer: PNG, JPG, GIF, WebP or SVG. The largest it can be
-  is **Largest icon** in [Global settings](#global-settings).
+  a time) adds a file from your computer: PNG, JPG, GIF, WebP or SVG. The file can be as big
+  as **Largest icon** in [Global settings](#global-settings) says, and a PNG, JPG, GIF or WebP
+  at most 2,048 pixels wide and high.
 - **From address** adds one from the web. In your browser, right-click the icon and choose
   **Copy image address**. Paste it, click **Preview**, then **Add and use** (**Add** on
   **Settings › Icons**). HOPS fetches it once and keeps its own copy, so your tile never
@@ -933,11 +934,14 @@ When nothing matches, the list says so, with **Clear search** or **Clear filters
 **Each icon's top line** has its name, what it is (*Built-in · Material Design*, or your
 category) and how much it is used. On the right:
 
-- **Edit…** renames it or moves it to another category, built-in icons included.
+- **Edit…** renames it or moves it to another category, built-in icons included. On one of
+  yours, **Replace picture** there puts a new picture in its place, everywhere it is used, once
+  you click **Save**.
 - **Copy name**, on a built-in icon, copies the name to type in the icon editor.
 - **Delete**, on one of yours, lists every place that uses it first, and says what each will
   show instead. Choose **Delete anyway** or **Cancel**. If HOPS couldn't check where it is
-  used, it says so, checks again as it deletes, and stops if the icon is in use.
+  used, it says so, checks again as it deletes, and stops if the icon is in use. If a backup
+  uses the icon, restoring that backup brings it back.
 
 **Under it is every place that uses it.** A tile has **Locate** (go to it on its dashboard)
 and **Edit…** (its own dialog, where you can change its icon). A folder, tab, dashboard,
@@ -1098,9 +1102,10 @@ that entry if the same computer is listed twice.
   the computer itself, with the command: HOPS can show it but never change
   it.
 - **Computers reach HOPS at …** is the address the helper uses to reach
-  HOPS. It starts as the address you're browsing HOPS on; click **Change**
-  if the other computer reaches HOPS by another name. Use HOPS's own
-  address, not one through a sign-in proxy (see [SSH script tiles behind a
+  HOPS. It starts as the address you're browsing HOPS on. If the other
+  computer reaches HOPS by another one, click **Change** and type that in
+  **Address computers use for HOPS**. Use HOPS's own address, not one
+  through a sign-in proxy (see [SSH script tiles behind a
   proxy](DEPLOY.md#ssh-script-tiles-behind-a-proxy)).
 
 With no computers yet, **Your computers** says so, with one **Add a
@@ -1149,8 +1154,7 @@ Once a computer is added:
 - It starts with the computer and runs with nobody signed in, so headless
   servers work. After a reboot it shows as *Online* again on its own
   (about 20 to 25 seconds after the restart in our tests).
-- Nothing on that computer listens on the network: the helper connects out
-  to HOPS. If the computer gets a new address from DHCP, it keeps working.
+- If that computer gets a new network address, it keeps working.
 
 **Manage ▾** on each computer holds the jobs you do now and then. Each one
 says when you'd use it, and opens its command only when you choose it:
@@ -1159,10 +1163,12 @@ says when you'd use it, and opens its command only when you choose it:
   pairing and its folder. If the helper is already this HOPS's version, it says
   so, and there is nothing to do. The update command works for 1 hour.
 - **HOPS has a new address**: for when HOPS moves (a new server, a new
-  name). Change the address computers use for HOPS first, then run this
-  command on each computer. It keeps the computer and its tiles. When you
-  change the address, the page reminds you that the computers still use
-  the old one.
+  name). It says which address its command uses. If that isn't HOPS's new
+  one, click **Change** there, type the new one in **Address computers use
+  for HOPS**, and click **Save the address**. Then copy the command and run
+  it on that computer. It keeps the computer and its tiles. Do the same for
+  each of your computers: you change the address only once, but each one has
+  a command of its own.
 - **Uninstall the helper from** *its name*: takes the HOPS helper off that computer. See
   [Uninstall the helper](#uninstall-the-helper).
 - **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
@@ -1270,8 +1276,8 @@ account's files, SSH keys and settings, and with nobody signed in.
   the folder again each time. The
   folders above it count too: if the message stays, do the same for the
   folder the HOPS actions folder is in, such as your home folder. On
-  Windows, only the install checks this: it warns you if other accounts can
-  change the folder.
+  Windows, only the install checks this, and only for a folder outside your
+  own user folder: it warns you if other accounts can change it.
 - **At most 16 scripts at once** on each computer. A 17th ends as
   *Couldn't start*: run it again when one has finished.
 - **macOS: some folders are off limits.** macOS keeps background
@@ -1365,6 +1371,7 @@ and ends with how it ended (below).
   macOS. One that the script started as another user, for example with `sudo`,
   may keep running: HOPS then says so. One that has detached itself from the
   script, for example with `setsid`, may keep running too, and HOPS can't tell.
+  On Linux, stopping the helper's service (`hops-helper`) ends both.
 - The **×** at the top right closes the window; while the script runs, the window
   says *Closing this leaves the script running*, and the script carries on.
   Click the tile again to open its window: one run per tile at a time, so a
@@ -1508,36 +1515,18 @@ a certificate), or keep HOPS and its helpers on a network you trust.
 
 ### Why it works this way
 
-Scripts are their author's responsibility: HOPS doesn't read, test or judge
-them. It only runs them and shows what they print. What a script does, and
-that it is safe, correct and robust, is up to whoever wrote it. Read any
-script you didn't write, and try it by hand, before you give it a tile.
+HOPS doesn't read, test or judge your scripts: it only runs them and shows what they print.
+What a script does, and that it is safe, is up to whoever wrote it. Read any script you
+didn't write, and try it by hand, before you give it a tile.
 
-- HOPS stores no SSH keys or passwords and can't log in anywhere. It can
-  only ask a paired helper to run a script that the computer's owner put
-  in its HOPS actions folder, and that a tile names.
-- The folder is chosen on the computer, never from HOPS, so HOPS can't
-  turn an ordinary system program into a script a tile can run. HOPS can't
-  add a script to the folder, or change one, either.
-- Nothing on the computer listens on the network: the helper connects out
-  to HOPS.
-- The install and update commands check the helper they download before
-  they run it.
-- HOPS doesn't log in to your machines over SSH itself, and has no web
-  terminal: that would mean keeping keys on the HOPS server, where one
-  break-in would reach every machine.
+**Put only scripts in a HOPS actions folder that you're happy for others to run.** Anyone who
+can sign in to your HOPS can run any script there, by making a tile for it. A tile set to
+**Anyone who can see this dashboard** can be run by anyone who can open HOPS, so keep
+**Only people signed in to HOPS** for anything risky.
 
-The honest limits:
-
-- Anyone who can sign in to your HOPS can run any script in a computer's HOPS
-  actions folder, by making a tile for it. Put only scripts in the folder that
-  you're happy for them to run.
-- A tile set to **Anyone who can see this dashboard** can be run by
-  anyone who can open HOPS, without signing in. New SSH script tiles start
-  on **Only people signed in to HOPS**; keep that for anything risky.
-- On Windows, the Yes/No question when you open PowerShell as
-  administrator protects against someone else installing as you, not
-  against malware already running as you.
+HOPS holds no key or password to your other computers. [The HOPS helper's security
+model](SECURITY.md#the-hops-helpers-security-model) says how that works, what it protects you
+from, and what it doesn't.
 
 ---
 
@@ -2212,8 +2201,9 @@ For backgrounds:
   **Category** and **Sort by**. Click **Choose** on a background (for a slideshow, **Add to slideshow**
   or **Remove from slideshow**). Point at a background, or tap it, for a
   bigger view.
-- **Upload backgrounds**: your own JPEG, PNG, GIF or WebP. The largest it can be is
-  **Largest background** in [Global settings](#global-settings). An upload, and **From address**, always go into
+- **Upload backgrounds**: your own JPEG, PNG, GIF or WebP. The file can be as big as
+  **Largest background** in [Global settings](#global-settings) says, and the picture at most
+  40 megapixels. An upload, and **From address**, always go into
   **Uploads in Settings › Backgrounds**, as the line under **Upload** says. Another line asks you to add only pictures you have the right to use; HOPS keeps its own copy. Each file's
   result is listed. To move a background to another category, click its
   **Edit…**.
@@ -2312,7 +2302,9 @@ Icons**.
   are off, the picker's **Open dashboard settings** opens that dashboard's
   settings.
 - **Edit…** on one of your backgrounds renames it or moves it to another
-  category, and shows the background large at the top.
+  category, and shows the background large at the top. **Replace background**
+  there puts a new one in its place, everywhere it is used, once you click
+  **Save**.
 - **Delete** asks first. If the background is in use, the question names every
   place and says what they show afterwards: a dashboard its theme's
   plain background, a tab its dashboard's background, a folder what is behind
@@ -2665,8 +2657,9 @@ do.
 
 **Check all links now** tests every link tile's address once, whatever its
 status-check settings (on or off for the tile, its folder, tab, dashboard or
-**Settings › Global settings › Status checks**), so you can find dead tiles without that wait. A bar
-shows how far it has got (*Checked 40 of 120 tiles…*); **Cancel** stops it,
+**Settings › Global settings › Status checks**), so you can find dead tiles
+without waiting for **Treat a link as dead after**. A bar shows how far it
+has got (*Checked 40 of 120 tiles…*); **Cancel** stops it,
 and so does leaving the page.
 
 - It uses the same rules as status checks: each dashboard's timeout and a
@@ -2975,7 +2968,7 @@ address of the computer HOPS runs on.
 
 - Allow the address of HOPS's computer in the firewall of each computer in the
   range. **Before you scan**, at the top of **Settings › Discovery › New
-  scan**, shows the address to allow.
+  scan**, shows the address to allow, or says how to find it.
 - Leave those computers out: under **Addresses to scan**, add each one with `!`
   in front, such as `!192.168.1.50`.
 
@@ -3207,22 +3200,21 @@ Anything that went wrong is in the warnings above the results, as on a scan.
 
 #### What HOPS does with it
 
-- **It never keeps the file.** To check again later, give it the file again. A user name,
-  password or anything after `?` in an address is dropped.
+- **It doesn't keep the file.** To check again later, give it the file again. The addresses it
+  lists have no user name or password, and nothing that came after a `?`.
 - **It opens each site's page** to read its name and fetch its icon, at home or on
-  the internet. HOPS saves the icon only when you add the site as a tile. It never connects to kinds of address that are never a site.
-- **It checks an internet site's certificate,** as your browser does. If it isn't valid, the
-  site is listed by its address, with no name or icon from its page, and says *Its security
-  certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding
-  it.* Sites on your home network aren't checked for this, as they often use certificates they
-  made themselves.
-- **It doesn't follow an internet site into your home network.** If one sends visitors to a
-  private address, or to a network HOPS's computer is on, HOPS stops there and lists it under
-  **Answered, but not with a page you can open**. HOPS can't recognise your home's own public
-  address, so a site that sends visitors there reaches whatever your router lets in.
+  the internet. HOPS saves the icon only when you add the site as a tile.
+- **An internet site whose certificate isn't valid** is listed by its address, with no name or
+  icon from its page, and says *Its security certificate isn't valid, so HOPS didn't use its
+  name or icon. Check the site before adding it.*
+- **An internet site that sends visitors into your home network** is listed under **Answered,
+  but not with a page you can open**: HOPS doesn't follow it there.
 - **A long list takes a while.** HOPS looks up about 7 names a second, so as not to trip
   Pi-hole's limit: about 2 minutes for 1,000 addresses. It stops at **Longest scan** (in
   [Global settings](#global-settings)), and lists what it didn't reach.
+
+[What protects the network HOPS sits on](SECURITY.md#the-security-model-in-brief), in
+SECURITY.md, says why HOPS treats internet sites this way, and what it can't recognise.
 
 ### Diagnostics
 
@@ -3414,7 +3406,7 @@ dashboards](#switching-dashboards)).
 
 A very large setup (more than about 12,000 tiles in all, or bigger than
 **Largest import file**) can't be imported back as one file, so that a small
-machine such as a Pi Zero isn't run out of memory. The export still
+machine such as a Raspberry Pi Zero 2 W isn't run out of memory. The export still
 downloads, and HOPS says so. To move a setup that big to another HOPS, use
 [Backups](#backups): they take a much bigger setup, up to **Largest backup
 you can upload** in [Global settings](#global-settings).
@@ -3673,7 +3665,8 @@ somewhere else:
 Do it again now and then, and after you have changed a lot.
 
 **Keep the file private.** It isn't encrypted, and it holds any password or key you typed
-into a tile's address. Its name has the time the backup was made, as its row shows it:
+into a tile's address ([SECURITY.md](SECURITY.md#the-security-model-in-brief) says more).
+Its name has the time the backup was made, as its row shows it:
 `hops-backup-2026-12-05-062311.zip` is the one from *5 Dec 2026, 06:23:11*.
 
 ### How many are kept
@@ -3737,8 +3730,9 @@ was made, the row says so, and the clean-up counts it as the oldest.
    file you kept somewhere else? [Add it](#add-a-backup-from-a-file) first, and it joins the
    list.
 2. Click **Restore** (the circular arrow) on its row.
-3. Type a new password for HOPS, twice, because a backup never holds one. It follows the same
-   rules as [any other](#password-and-sessions). **Restore** stays dimmed until both match.
+3. Type a password for HOPS, twice, because a backup never holds one. It can be the one you
+   use now, and the [length](#password-and-sessions) is as for any other. **Restore** stays
+   dimmed until both match.
    The *Also affected* line says who else is signed in and what is being edited.
 4. Click **Restore**.
 
@@ -3756,7 +3750,7 @@ edited](#while-a-dashboard-is-being-edited)).
 2. HOPS restarts. The page says **Restoring…** and waits for it. Any browser that opens
    HOPS meanwhile sees **HOPS is updating**, which reloads by itself. A backup from an
    older HOPS can take a few minutes, and the page says how long so far.
-3. Everyone is signed out. Sign in with the new password, and **Settings › Backups**
+3. Everyone is signed out. Sign in with the password you typed, and **Settings › Backups**
    opens again.
 4. A notice at the top of every Settings page says how it went (see [The restore's
    report](#the-restores-report)).
@@ -3769,6 +3763,7 @@ edited](#while-a-dashboard-is-being-edited)).
 | **Port HOPS answers on** and **Listen on** | As they are now, so HOPS stays at the same address |
 | Icons and backgrounds in the backup | Back, with their categories, even ones you deleted since |
 | Icons and backgrounds you added since | Still in **Settings › Icons** and **Settings › Backgrounds**, in their categories. The restored dashboards don't use them. |
+| Computers paired with the HOPS helper | As they were in the backup. One you added since isn't there: [add it](#adding-a-computer) again. One you removed since is back: [remove it](#your-computers) again. |
 | The list of backups, and their pins | As they are now |
 
 A category you added since that has the same name as one in the backup (capitals aside)
@@ -3832,9 +3827,9 @@ HOPS shows every file in its `backups` folder whose name starts `hops-backup-` a
 page by itself.
 
 **A backup file that isn't in the list,** such as one you copied into the folder by hand,
-is shown below the backups by its file name. So is one HOPS made after the backup you put
-back by hand. (After a restore over data HOPS couldn't read, all your older backups may be
-shown this way.) It still works: click **Download** (the down arrow) on its row, then **Add a
+is shown below the backups by its file name. The backups you already had can all be shown this
+way too, after you put one back by hand, or after a restore over data HOPS couldn't read. Such
+a file still works: click **Download** (the down arrow) on its row, then **Add a
 backup from a file**. Delete the old file when you no longer want it.
 
 **A backup in the list whose file is gone** says so, with its **Restore**, **Download**
@@ -4125,7 +4120,7 @@ on, with the name of its service.
 | | **How much HOPS writes to its log** | Normal | Everything, Normal, Warnings and errors, Errors only. Choose **Everything** for a while when tracking down a problem (it writes much more). |
 | **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
-| | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, per device. Behind a reverse proxy, add it under **Trusted proxy addresses**, or every device shares one allowance. |
+| | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, counted for each network address. Behind a reverse proxy, fill in **Trusted proxy addresses** too. |
 | | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS, e.g. `192.168.1.5/32`. **Applies after restart.** See [Reverse Proxy](DEPLOY.md#reverse-proxy). |
 | | **Other names for HOPS** | none | Names you open HOPS by besides its addresses, `localhost` and its computer's name, e.g. `hops.example.lan`. Applies at once. See [Other names for HOPS](#other-names-for-hops). |
 | **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
@@ -4157,10 +4152,8 @@ every** `5` minutes). A setting that can be turned off (**Sign out when
 unused for**, **Leave edit mode after**) is a tick box: tick it to turn it on, and the amount appears;
 untick it to turn it off. The amount has to be more than 0.
 
-If the data folder is on a network share that can't keep HOPS's database
-in its normal (WAL journal) mode, Settings shows a notice and the log
-warns. HOPS still works, but it is slower and can pause while it saves.
-Keep the data folder on a local disk if you can.
+**Is HOPS's data folder on a network share?** On some shares, a notice says that HOPS is
+running slower than it should: [Troubleshooting](#troubleshooting) says what to do.
 
 ### Changing the port
 
@@ -4205,14 +4198,21 @@ HOPS directly:
   it either, since to the container 127.0.0.1 is the container itself: keep
   **Every network connection** for that.
 
-It applies after a restart. If HOPS was started with `--host` (an older
+To change it:
+
+1. If you want **This computer only**, first open HOPS through the proxy.
+2. On the **Listen on** row, choose it and click **Save** beside it.
+3. Click **Restart HOPS** near the top of the page, then **Restart HOPS** in the
+   question. It applies once HOPS is back.
+
+If HOPS was started with `--host` (an older
 service file, see [DEPLOY.md](DEPLOY.md#command-line-options)), that decides
 instead: the row says so and can't be changed until you remove `--host`.
 
 ### Other names for HOPS
 
 HOPS opens only when you reach it by a name it knows, so a website you visit can't use your
-browser to reach HOPS.
+browser to reach HOPS ([how that works](SECURITY.md#reverse-proxies)).
 
 **Names it always knows:**
 
@@ -4240,7 +4240,6 @@ name, or don't know it, close the page.
   with **Add**.
 - A HOPS that still has its first password can't add a name on that page. Open it by its
   address first, sign in, and choose a password of your own.
-- A wrong password there counts toward **Failed sign-ins allowed per minute**.
 
 ### Logs
 
@@ -4259,14 +4258,14 @@ lines), the same as the text file's `#` lines. Its `lines` hold one entry
 per line, with `time` (the full date and time), `level`, `message` and
 each detail of the line as its own field. The file is named like
 `hops-log-2026-11-22-054400.json` (the date and time in its name are in the
-HOPS time zone, as the screen shows them). Passwords, sign-in
-cookies, tokens and other secrets are hidden in both files, as on the page,
-including a password or token written inside a web address.
+HOPS time zone, as the screen shows them).
 
-The page shows each line's time in the HOPS time zone. The same lines in
-HOPS's own service log carry UTC, marked with a *Z*
-(`time=2026-11-25T04:20:57.123Z`), as do the lines in the HOPS helper's
-`helper.log` on each computer. [Logs](DEPLOY.md#logs) in the Installation & Deployment Guide
+**Read a log before you share it.** HOPS blanks the passwords and keys it recognises, on the
+page and in both files, but one in an unusual place can slip through.
+
+The page shows each line's time in the HOPS time zone. In HOPS's own service log, and in the
+HOPS helper's `helper.log` on each computer, times are in UTC. [Logs](DEPLOY.md#logs)
+in the Installation & Deployment Guide
 says where HOPS's service log is on each system, and how to open it.
 
 #### Send logs to a syslog server
@@ -4329,7 +4328,9 @@ while a server is saved, and the **Server** row says which.
 Each line is standard syslog (RFC 5424) from the app `hops` with this
 computer's name, its level as the syslog severity, and the line's details
 as `key=value`, the same as Settings › Logs shows. TCP and TLS use the
-usual octet-counted framing. Secrets are never sent.
+usual octet-counted framing. HOPS blanks the passwords and keys it
+recognises before it sends a line, but one in an unusual place can slip
+through.
 
 **Settings › Logs** says how sending is going, for example *Sending to
 192.168.1.5:514 (TLS). Last sent 05:52:24.* When HOPS can't send, it says
@@ -4374,11 +4375,12 @@ address.* After a check it says what was found and when:
 
 **Check now** asks GitHub at most once a minute. Nothing else in HOPS asks it: not start-up,
 not a timer, and not a page someone opens. The dot
-shows only while your last check found a newer version. People who aren't signed in see
-only which version this is: nothing about newer versions.
+shows only while your last check found a newer version. HOPS's pages show people who aren't
+signed in only which version this is. (What the check found isn't a secret, though: see
+[SECURITY.md](SECURITY.md#the-security-model-in-brief).)
 
-**What is sent.** The number of HOPS's latest full release is requested
-(never a test version). The request names only the HOPS version
+**What is sent.** HOPS asks `api.github.com` for the number of its latest full
+release (never a test version). The request names only the HOPS version
 (`HOPS/3.2.0`); nothing about you, your dashboards or your network is sent.
 GitHub sees this server's IP address, as with any website it visits.
 
@@ -4400,16 +4402,15 @@ the reset refuses and says so (see [While a dashboard is being edited](#while-a-
 
 ## Password and sessions
 
-**First sign-in.** The sign-in asks only for the password: HOPS has one
-admin, so there is no user name to type. The first password is `admin`, as the sign-in
-itself says.
-HOPS asks you to **Set a new password** straight away, and you
-can't do anything else until you do: type `admin` as the **Current
-password**, then your new one twice, and click **Set password**.
+**First sign-in.** [Open it and sign in](DEPLOY.md#open-it-and-sign-in) in the Installation &
+Deployment Guide takes you through it. When HOPS asks you to **Set a new password**, the
+**Current password** is the one you have just signed in with. You can't do anything else until
+you have set your own.
 
 **Changing the password.** **Settings › Password**: **Current password**,
 **New password** and **Confirm new password**, then **Change password**.
-The new one must be 8 to 72 characters (fewer if it has accents or emoji) and different from the current one.
+A new password, the first one too, must be 8 to 72 characters (fewer if it has accents or emoji)
+and different from the current one.
 Changing it signs out every other browser that was signed in.
 
 Wherever you type a password, an eye button (*Show password* / *Hide password*) shows or
@@ -4434,19 +4435,15 @@ password?** link shows a short version of these steps.
   passwords count.
 - Signing out while editing keeps your unsaved changes while the page stays
   open (see [Saving and drafts](#saving-and-drafts)).
-- HOPS stores each sign-in only in a scrambled form, and backups leave
-  sign-ins and the admin password out, so a copy of HOPS's data can't be
-  used to sign in. Restoring a backup asks for a new admin password and
-  signs everyone out.
+- Restoring a backup asks for a password and signs everyone out, because
+  backups leave the sign-ins and the admin password out.
 
-HOPS has one admin account. There are no other user accounts or roles:
-anyone who can reach HOPS can view your dashboards, except those marked
-**Admin only**. Changing anything, and
-running an SSH script tile (unless its admin chose **Anyone who can see
-this dashboard**), needs the admin password.
+HOPS has one admin account, and no other user accounts or roles. [Addresses and signing
+in](#addresses-and-signing-in) says what people can see and do without signing in.
 
-For what keeps HOPS safe, and good practice such as using HTTPS, see the [security
-policy](SECURITY.md#good-practice-for-users).
+SECURITY.md says [how HOPS keeps your password and sign-ins
+safe](SECURITY.md#the-security-model-in-brief), and what [good
+practice](SECURITY.md#good-practice-for-users) is, such as using HTTPS.
 
 ---
 
@@ -4762,6 +4759,10 @@ See [What to expect first](#what-to-expect-first) and [Running HOPS in
 Docker?](#running-hops-in-docker). Try **Thorough**, raise **Time per
 port** on Wi-Fi, and use **Diagnostics** to create detectors for
 what it missed.
+
+**After a scan, one computer can't reach HOPS any more.**
+Its security software may have taken the scan for an attack. [Network Discovery and security
+software](#network-discovery-and-security-software) says how to put that right.
 
 **A setting didn't take effect.**
 Settings marked **Applies after restart** apply the next time HOPS starts:
