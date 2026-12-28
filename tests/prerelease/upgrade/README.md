@@ -3,7 +3,7 @@
 Proves that data made by HOPS 2.2.1, 3.0.1 and 3.1.0, upgraded by this tree (the store's own tables,
 48-column tabs) in place, by import and by a restore, draws **pixel-identically** to what HOPS 3.1.0
 draws for the same data, except for the listed, accepted differences (see "Accepted differences"
-below). 3.1.0 is the baseline because it is what production runs. It also proves what the upgrade
+below). 3.1.0 is the baseline: it is the last release before 3.2.0. It also proves what the upgrade
 stores and says: the database is exactly a fresh install's schema, Check database finds nothing in it,
 the old release's files are gone and each picture is kept once, the upgrade's list is exactly what the
 data causes, in place equals by import, and a backup each release made restores through the dialog.
@@ -48,7 +48,7 @@ local cache stops the build). The 2.2.1 container runs with `--pull never`: the 
 already be on this computer.
 
 The candidate it tests is therefore a `-tags dev` build, not the release binary: the tag is
-needed only for `--no-lan-multicast`. The upgrade code itself (`configdoc`'s layout upgrade, the
+needed only for `--no-lan-multicast` and `--status-loopback-only`. The upgrade code itself (`configdoc`'s layout upgrade, the
 start-up conversion and the import upgrade) has no `dev` tag, so it is the same code the release
 binary runs.
 

@@ -22,6 +22,7 @@ HOPS program. Its version is the one in the `VERSION` file at the top of the rep
 | `src/lib/components` | The components: `shared` (buttons, dialogs, lists, fields), `admin` (the dialogs and lists of Settings and editing), `editor` (editing a dashboard), `layout` (tabs, folders and tiles), `background`, `settings` |
 | `src/lib/stores` | The state several components share: the dashboards, the sign-in, the edit session, the theme, notices on screen |
 | `src/lib/editor`, `src/lib/layout` | What an edit does to a dashboard, and where everything on it goes |
+| `src/lib/icons` | Icon names and sets, the icon categories, and the light and dark versions |
 | `src/lib/utils` | The API client (`api.ts`) and small helpers |
 | `src/lib/generated` | Lists, limits and types written from the server's Go code; never edited by hand |
 | `src/test` | The test set-up and shared test data |
@@ -62,12 +63,9 @@ in [backend/README.md](../backend/README.md#api).
 
 ## Contributing
 
-The [pull request guidelines](../CONTRIBUTING.md#pull-request-guidelines) apply. For the frontend, also:
+The [pull request guidelines](../CONTRIBUTING.md#pull-request-guidelines) and the [code
+style](../CONTRIBUTING.md#code-style) apply. For the frontend, also:
 
-1. Copy the screen that already does the same thing: shared components (`Button`, `ActionButton`, `Modal`, `SettingRow`
-   and the rest of `shared`) are used, not made again.
-2. Take colours, sizes and spacing from the variables in `src/app.css`, and look at light and dark themes, and at a
-   phone's width.
-3. A failure is always shown: that HOPS can't be reached, that it refused and that there is nothing to show are three
+1. A failure is always shown: that HOPS can't be reached, that it refused and that there is nothing to show are three
    different messages. Each says, in plain words, what happened and what to do.
-4. Put a test beside the code (`*.test.ts`).
+2. Put a test beside the code (`*.test.ts`).

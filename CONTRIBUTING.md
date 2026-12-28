@@ -16,7 +16,8 @@ Thanks for your interest in contributing to HOPS! This document covers the guide
 - Node.js 24+ with npm
 
 SQLite is built into HOPS (pure Go, `CGO_ENABLED=0`); there is nothing else
-to install. Then get the code:
+to install to build and run it. The Playwright suite, the guards and
+`serve-rc.sh` also need Python 3. Then get the code:
 
 ```bash
 git clone https://github.com/weaversgrainthorpe/HOPS.git
@@ -27,6 +28,14 @@ The commands below are given from that folder.
 
 ### Running HOPS while you work
 
+The first time, install the frontend's packages:
+
+```bash
+cd frontend && npm install && cd ..
+```
+
+Then, each time:
+
 ```bash
 ./scripts/dev.sh
 ```
@@ -34,7 +43,13 @@ The commands below are given from that folder.
 This builds a `dev` backend, starts it on port 8080 with its data in `./data`
 (not checked in), and starts the Vite dev server on port 5173, which proxies
 the API to the backend. Open http://localhost:5173 and sign in with
-the password `admin` (you'll be asked to set a new password). Ctrl+C stops both.
+the password `admin` (you'll be asked to set a new password). Both ports can be
+opened from other computers on your network, so set that password straight away.
+Ctrl+C stops both.
+
+The script says *HOPS Development Servers Running* even when the Vite server
+couldn't start. If http://localhost:5173 doesn't open, look for npm's error in that
+terminal.
 
 To run the two halves yourself:
 
@@ -81,13 +96,13 @@ counterpart, the way `backend/cmd/hops/dev_flags.go` and
 
 ### Building a release binary
 
-Most people don't need to: [the install scripts and the
+Most people don't need to: [the install command and the
 downloads](DEPLOY.md#installing-the-details) give you the same program, already
 built. Build it yourself if you want to:
 
 - **run unreleased changes**, such as a fix that hasn't shipped in a release yet;
-- **target a platform not in [Releases](https://github.com/weaversgrainthorpe/HOPS/releases)**
-  (for example Windows on ARM64);
+- **use a system that isn't in [Releases](https://github.com/weaversgrainthorpe/HOPS/releases)**:
+  run the script below on that computer, as it builds for the computer it runs on;
 - **apply your own changes**; or
 - **compile it yourself** rather than trust a prebuilt binary.
 
@@ -102,6 +117,13 @@ all HOPS needs; run it with:
 
 ```bash
 ./backend/hops --data ./data
+```
+
+The build also removes `backend/internal/web/build/.gitkeep`, a file git tracks. Put it
+back before you commit:
+
+```bash
+git restore backend/internal/web/build/.gitkeep
 ```
 
 `go build ./cmd/hops` on its own builds neither the web pages nor the helper
@@ -147,36 +169,54 @@ hops/
 
 1. **One concern per PR.** Keep changes focused. A bug fix and a new feature should be separate PRs.
 2. **Test your changes.** Run the tests below, and try the change in a running HOPS.
-3. **Check the [tenets](TENETS.md) and their Rulings.** `./scripts/check-tenets.sh` runs the mechanical checks (the git hooks below run them before every commit); the rest is judgement. Agents also follow [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md).
+3. **Check the [tenets](TENETS.md) and their Rulings.** `./scripts/check-tenets.sh --public --build` runs the mechanical checks, and rebuilds the web pages first if they are older than the source (after `npm install` in `frontend/`); the rest is judgement. Maintainers leave out `--public`: see [Git hooks](#git-hooks). Agents also follow [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md).
 4. **Follow existing patterns.** Match the code style and conventions already in the project.
 5. **Update documentation.** If your change affects user-facing behaviour, update the relevant docs (README, QUICKSTART, USER_GUIDE, DEPLOY, etc.).
 6. **Write clear commit messages.** Describe *what* changed and *why*.
 
 ### Running Tests
 
+Start each part from the top folder. The backend (Go):
+
 ```bash
-# Backend (Go)
 cd backend
 CGO_ENABLED=0 go test ./...
 CGO_ENABLED=0 go test -tags dev ./...
 go vet ./...
+```
 
-# Frontend type check (svelte-check)
+The frontend (after `npm install` there):
+
+```bash
 cd frontend
+
+# Type check (svelte-check)
 npm run check
 
-# Frontend unit tests (vitest), once; npm run test:watch runs them again after each change
+# Unit tests (vitest), once; npm run test:watch runs them again after each change
 npm test
 
 # Generated files: up to date with what they are made from
 npm run twins:check    # the lists made from the server's Go code
 npm run icons:check    # the icon bundle
 npm run zonemap:check  # the time zone map
+```
 
-# The HOPS helper
+The HOPS helper:
+
+```bash
 cd helper
 CGO_ENABLED=0 go test ./...
 CGO_ENABLED=0 go test -tags dev ./...
+(cd tools && go test ./...)
+```
+
+The install scripts (both need `shellcheck`, and the first also needs Docker). HOPS isn't
+installed on your computer:
+
+```bash
+packaging/test/run-tests.sh           # install.sh and install.ps1
+packaging/proxmox/test/run-tests.sh   # the Proxmox script
 ```
 
 The Go tests need both runs: some code, and its tests, are only in builds with
@@ -195,8 +235,22 @@ install-script and tenet checks.
 
 `tests/prerelease` holds the end-to-end and API tests. They start a fresh
 HOPS (a throwaway data folder, port 18080, listening on 127.0.0.1 only) and
-drive it in Chromium. To run everything, from version checks through Go,
-svelte-check and vitest to Playwright:
+drive it in Chromium. The first time, install what they need:
+
+```bash
+(cd frontend && npm install)
+(cd tests/prerelease && npm install && npx playwright install chromium)
+```
+
+After a change to the web pages, build them: the suite tests the pages in
+`frontend/build` as they are, and doesn't say when they are older than the source.
+
+```bash
+(cd frontend && npm run build)
+```
+
+To run everything, from version checks through Go, svelte-check and vitest to
+Playwright:
 
 ```bash
 ./scripts/test-prerelease.sh
@@ -206,15 +260,19 @@ Or just the Playwright suite:
 
 ```bash
 cd tests/prerelease
-npm install
-npx playwright install chromium   # first time only
 npx playwright test               # add e.g. e2e/tiles.spec.ts to run one file
 ```
 
-By default the suite uses a `dev` build (`backend/hops-testdev`) serving
-`frontend/build`. `HOPS_TEST_BUILD=release npx playwright test` runs it
-against the real release binary from `scripts/build.sh` instead. See
-[tests/prerelease/README.md](tests/prerelease/README.md) for more.
+By default the suite uses a `dev` build (`backend/hops-testdev`), which it builds
+again when the Go code has changed. To run it against the real release binary, which it
+builds again with `scripts/build.sh` when the Go code or the web pages have changed:
+
+```bash
+HOPS_TEST_BUILD=release npx playwright test
+```
+
+[tests/prerelease/README.md](tests/prerelease/README.md) says what the suite covers,
+how it works and how to add a test.
 
 #### Screen census
 
@@ -244,7 +302,7 @@ which the automated tests can only fake. Before a release, try it on a
 throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
 (test machines, never one you rely on), using the release build:
 
-- Install with the line from **Settings › HOPS helpers › Add a computer**:
+- Install with the command from **Settings › HOPS helpers › Add a computer**:
   on Linux with curl and again with only wget; on Windows in PowerShell
   opened as administrator (Windows asks one Yes/No question when you open it), and check a standard account is
   refused before anything downloads; on the Mac in Terminal (it asks for
@@ -258,12 +316,12 @@ throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
   **Stop**; **Stop it if it's still running after** (*Stopped after its time limit*); a `.ps1`;
   an `.exe`; a folder path with spaces; a `.bat` with `%` in its name; on
   the Mac a `.command`. Stop and the time limit leave no processes behind,
-  and so does the update line run while a script is still going. On the
+  and so does the update command run while a script is still going. On the
   Mac, `sudo launchctl kill SIGKILL system/lan.hops.helper` while a script
   runs: the script is gone within about 10 seconds, and helper.log says so.
 - A tile set to **Only people signed in to HOPS**, opened while signed out, is refused
   with *Sign in to run it*.
-- The update line keeps the pairing and folder; the uninstall line removes
+- The update command keeps the pairing and folder; the uninstall command removes
   the helper and keeps the HOPS actions folder.
 
 ### Git hooks
@@ -311,8 +369,8 @@ print **NOT RUN** there. `--public` is refused in a clone that has them. Run
 ## Code Style
 
 - **Go** — Standard `gofmt` formatting. Keep dependencies minimal.
-- **Svelte/TypeScript** — Follow existing component patterns. Use TypeScript types for all data structures.
-- **CSS** — Scoped component styles per Svelte convention. Design tokens (colors, spacing, radii, shadows, transitions, z-index layers) are CSS custom properties defined at `:root` in `frontend/src/app.css` — reference them as `var(--accent)`, `var(--radius-md)`, etc. instead of hardcoded values. Shared button classes (`.btn-primary`, `.btn-secondary`, `.btn-danger`, `.btn-sm`) live in `app.css` too — don't redefine them per-component.
+- **Svelte/TypeScript** — Copy the screen that already does the same thing: the shared components in `frontend/src/lib/components/shared` (`Button`, `ActionButton`, `Modal`, `SettingRow` and the rest) are used, not made again. Use TypeScript types for all data structures.
+- **CSS** — Scoped component styles per Svelte convention. Design tokens (colors, spacing, radii, shadows, transitions, z-index layers) are CSS custom properties defined at `:root` in `frontend/src/app.css` — reference them as `var(--accent)`, `var(--radius-md)`, etc. instead of hardcoded values. Shared button classes (`.btn-primary`, `.btn-secondary`, `.btn-danger`, `.btn-sm`) live in `app.css` too — don't redefine them per-component. Look at light and dark themes, and at a phone's width.
 
 ## Reporting Security Issues
 
