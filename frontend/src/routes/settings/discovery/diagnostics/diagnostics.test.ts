@@ -254,6 +254,21 @@ describe('Diagnostics › Unrecognised services', () => {
     expect(dialog).toBeInTheDocument();
   });
 
+  // Task 7.26: a file's sites no detector knows are listed here too, with Create detector, never "every web page matched".
+  it("a file check's site no detector knows is listed, and nothing says every web page matched", async () => {
+    m.getDiagnostics.mockResolvedValue(answer({
+      scan: latest({ source: 'file', ranges: undefined, intensity: undefined }),
+      summary: [{ detector: 'file/site', name: "No detector: sites from your file that HOPS didn't recognise", count: 1, hosts: 1, noDetector: true }],
+      unidentified: [row(1, 'Wiki', { host: 'wiki.example.lan', detector: 'file/site', fileAddress: 'https://wiki.example.lan' })],
+    }));
+    render(Page);
+    const tr = (await screen.findByText('Wiki')).closest('tr')!;
+    expect(within(tr).getByRole('button', { name: /Create detector/ })).toBeInTheDocument();
+    expect(screen.getByText('1 unrecognised service in your latest check.')).toBeInTheDocument();
+    expect(screen.queryByText(/Every web page/)).toBeNull();
+    expect(screen.queryByTestId('none-unrecognised')).toBeNull();
+  });
+
   it("a row whose site has no icon says so; one whose icon HOPS no longer holds says why; an icon HOPS found is drawn", async () => {
     m.getDiagnostics.mockResolvedValue(answer({
       scan: latest({ icons: [{ ref: 'mdi:printer', name: 'Printer' }] }),

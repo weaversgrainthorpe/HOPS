@@ -132,6 +132,33 @@ func TestTheDiagnosticsSayWhatARowWithNoDetectorIs(t *testing.T) {
 	}
 }
 
+// Unrecognised services after a check of a file (Task 7.26): the sites no detector knows are listed, whatever the scan's
+// state, so the page never says every web page matched a detector when some didn't.
+func TestTheDiagnosticsListAFilesSitesNoDetectorKnows(t *testing.T) {
+	ctx := context.Background()
+	for _, state := range []string{"", discovery.StateComplete, discovery.StateCancelled} {
+		db := created(t)
+		run, err := StartScan(ctx, db, NewScan{Source: "file", File: fileFactsForTest(), At: 100})
+		must(t, err)
+		for _, r := range []NewResult{
+			{Host: "wiki.example.lan", Port: 443, URL: "https://wiki.example.lan/", Detector: discovery.FileSiteDetectorID, Confidence: "medium", Name: "Wiki"},
+			{Host: "plex.example.lan", Port: 32400, URL: "http://plex.example.lan:32400/", Detector: "core/plex", Confidence: "high", Name: "Plex"},
+		} {
+			_, err := AddResult(ctx, db, run, r)
+			must(t, err)
+		}
+		if state != "" {
+			_, err = FinishScan(ctx, db, run, ScanEnd{State: state, At: 200})
+			must(t, err)
+		}
+		d, err := ReadDiagnostics(ctx, db)
+		must(t, err)
+		if len(d.Unidentified) != 1 || d.Unidentified[0].Name != "Wiki" {
+			t.Errorf("state %q: unrecognised = %+v, want the Wiki site only", state, d.Unidentified)
+		}
+	}
+}
+
 // The gateway's lines and the slow machines' lines, from the facts the scan holds, in today's words.
 func TestTheDiagnosticsWordTheGatewayAndTheSlowMachines(t *testing.T) {
 	ctx := context.Background()
