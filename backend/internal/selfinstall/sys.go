@@ -151,7 +151,7 @@ func (s *StillRunning) Error() string {
 		return s.again() + ". Stop it, and turn off what starts it (" + s.On.words().starters() + "). Then run this command again"
 	}
 	if s.HOPS.StartedBy != "" {
-		who += ", started by the service " + named(s.HOPS.StartedBy)
+		who += ", started by " + starter(s.HOPS.StartedBy)
 	}
 	return "HOPS was asked to stop, but it is still running: " + who +
 		s.On.words().stillThere(&s.HOPS)
@@ -161,7 +161,7 @@ func (s *StillRunning) Error() string {
 func (s *StillRunning) again() string {
 	who := "process " + strconv.Itoa(s.HOPS.PID) + " (" + named(s.HOPS.Program) + ")"
 	if s.HOPS.StartedBy != "" {
-		who += ", started by the service " + named(s.HOPS.StartedBy)
+		who += ", started by " + starter(s.HOPS.StartedBy)
 	}
 	if s.Unsure {
 		return "HOPS was stopped, but then a HOPS was started that may be using the same data: " + who + ". Its data folder couldn't be told"
@@ -174,6 +174,9 @@ func howToStop(on System, in *hopsfind.Install) string {
 	const first = "Stop that one, then run this command again. To stop it, "
 	w := on.words()
 	service, own := serviceOf(*in)
+	if isTask(service) {
+		return first + taskOffWords + string(w.kill(in.PID))
+	}
 	if service == "" {
 		return first + w.howToStop(in.PID)
 	}
@@ -189,6 +192,14 @@ func howToStop(on System, in *hopsfind.Install) string {
 	}
 	return first + "if the service " + named(service) + " does nothing but start HOPS, " + off +
 		". If that service does other things too, take HOPS out of what it starts, and then type: " + string(w.kill(in.PID))
+}
+
+// starter is what started a HOPS that isn't a service itself.
+func starter(service string) string {
+	if isTask(service) {
+		return taskScheduler
+	}
+	return "the service " + named(service)
 }
 
 // serviceOf is the service a running HOPS is of, or was started by, "" if none. own: it is an account's own.
@@ -231,7 +242,7 @@ func stoppable(old hopsfind.Install) error {
 	case old.Kind == hopsfind.ByHand && old.StartedBy == "":
 		return nil
 	case old.StartedBy != "":
-		return &problem{"this HOPS was started by the service " + named(old.StartedBy) + ", which may start it again, so it can't be stopped from here", errors.ErrUnsupported}
+		return &problem{"this HOPS was started by " + starter(old.StartedBy) + ", which may start it again, so it can't be stopped from here", errors.ErrUnsupported}
 	}
 	return &problem{"this HOPS can't be stopped or started from here: the way it runs is " + named(string(old.Kind)), errors.ErrUnsupported}
 }

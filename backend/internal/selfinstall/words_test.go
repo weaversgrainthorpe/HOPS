@@ -101,7 +101,7 @@ func TestBegins_EachSystem(t *testing.T) {
 	for on, says := range map[System][]string{
 		Linux: {"If this window is closed or the connection is lost, it goes on to its end.", "press Ctrl+C", "/var/log/hops-install.log"},
 		Mac:   {"If this window is closed or the connection is lost, it goes on to its end.", "press Ctrl+C", "/Library/Logs/HOPS/install.log"},
-		Windows: {"Keep this window open until the end.", "HOPS may be left stopped: type the same command again then, and it carries on from what it finds.",
+		Windows: {"Keep this window open until the end.", "HOPS may be left stopped: type the same command again then, and it carries on from what it finds. If you start HOPS yourself, start it first, so that it is found.",
 			"To stop it and have everything put back, press Ctrl+C.", `C:\ProgramData\HOPS logs\install.log`},
 	} {
 		if on != Windows && runtime.GOOS == "windows" {
@@ -187,16 +187,19 @@ func TestLinesToType(t *testing.T) {
 		{see(win.disks()), "Get-Volume"},
 		{win.holder(8080), "Get-Process -Id (Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess"},
 		{win.move(`C:\hops\it's`, `C:\ProgramData\HOPS-old-data`), `[IO.Directory]::Move('C:\hops\it''s', 'C:\ProgramData\HOPS-old-data')`},
-		{win.copyOf(`C:\ProgramData\HOPS.previous`, `C:\ProgramData\HOPS-old-data`), `robocopy 'C:\ProgramData\HOPS.previous' 'C:\ProgramData\HOPS-old-data' /E /COPYALL`},
+		{win.copyOf(`C:\ProgramData\HOPS.previous`, `C:\ProgramData\HOPS-old-data`), `if (New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS-old-data') { ` +
+			`icacls 'C:\ProgramData\HOPS-old-data' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; robocopy 'C:\ProgramData\HOPS.previous' 'C:\ProgramData\HOPS-old-data' /E /COPYALL }`},
 		{win.remove(`C:\ProgramData\HOPS\icons`), `(Get-Item -LiteralPath 'C:\ProgramData\HOPS\icons' -Force).Delete()`},
 		{win.inPlaceOf(`C:\hops\data\icons`, `D:\icons`), `Copy-Item -LiteralPath 'D:\icons' -Destination 'C:\hops\data\icons.copy' -Recurse -Force -ErrorAction Stop; ` +
 			`(Get-Item -LiteralPath 'C:\hops\data\icons' -Force).Delete(); Rename-Item -LiteralPath 'C:\hops\data\icons.copy' -NewName 'icons'`},
 		{win.intoNew(`C:\new`, []string{`C:\a\hops.db`, `C:\a\icons`}), `if (New-Item -ItemType Directory -Path 'C:\new') { icacls 'C:\new' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; ` +
 			`Move-Item -LiteralPath 'C:\a\hops.db','C:\a\icons' -Destination 'C:\new' }`},
-		{win.swap(`C:\d`, `C:\d.away`, `C:\d.previous`), `New-Item -ItemType Directory -Path 'C:\d.away' -ErrorAction Stop; Get-ChildItem -LiteralPath 'C:\d' -Force | Move-Item -Destination 'C:\d.away' -ErrorAction Stop; ` +
+		{win.swap(`C:\d`, `C:\d.away`, `C:\d.previous`), `New-Item -ItemType Directory -Path 'C:\d.away' -ErrorAction Stop; ` +
+			`icacls 'C:\d.away' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Get-ChildItem -LiteralPath 'C:\d' -Force | Move-Item -Destination 'C:\d.away' -ErrorAction Stop; ` +
 			`robocopy 'C:\d.previous' 'C:\d' /E /COPYALL`},
 		{win.giveBack(`C:\d`, saved)[0], `$rights = Get-Acl -LiteralPath 'C:\d'; $rights.SetSecurityDescriptorSddlForm('O:BAG:SYD:PAI(A;OICI;FA;;;SY)', 'Access'); Set-Acl -LiteralPath 'C:\d' -AclObject $rights`},
-		{win.giveBack(`C:\d`, &Owners{})[0], `icacls 'C:\d' /reset /T /C /Q`},
+		{win.giveBack(`C:\d`, &Owners{})[0], `$rights = Get-Acl -LiteralPath 'C:\d'; $rights.SetSecurityDescriptorSddlForm('` + sharedWith(serviceSID("HOPSServer")).top + `', 'Access'); Set-Acl -LiteralPath 'C:\d' -AclObject $rights`},
+		{win.accountGone(windows), "Remove-NetFirewallRule -DisplayName 'HOPS server'"},
 		{win.programBack(`C:\Program Files\HOPS\previous\hops.exe`, windows.Program()), `Move-Item -LiteralPath 'C:\Program Files\HOPS\previous\hops.exe' -Destination 'C:\Program Files\HOPS\hops.exe' -Force`},
 		{win.list(`C:\hops\data\hops.db`), `Get-Item -LiteralPath 'C:\hops\data\hops.db' -Force`},
 		{win.read(windows.FailedLog()), `Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\failed-start.log' -Encoding UTF8`},

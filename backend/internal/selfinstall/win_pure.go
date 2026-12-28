@@ -179,6 +179,25 @@ func rightsIn(code string) (uint32, error) {
 	return may, nil
 }
 
+// accountShown is an account in words. Windows has only its number in a text of rights.
+func accountShown(who string) string {
+	switch who {
+	case theUsers, "AU", "WD", "IU":
+		return "every account of this computer"
+	case "everybody":
+		return who
+	}
+	return "an ordinary account (its number is " + who + ")"
+}
+
+func accountsShown(all []string) []string {
+	shown := make([]string, len(all))
+	for i, who := range all {
+		shown[i] = accountShown(who)
+	}
+	return shown
+}
+
 // letIn are the accounts, besides those in known, that may do any of what is in may. An owner always can: he may give himself any right.
 func (r rights) letIn(may uint32, known ...string) []string {
 	var others []string
@@ -218,6 +237,12 @@ type winUnit struct{ Name, Shown, Account, Line string }
 
 // aboutService is shown beside the service in Windows's list of services.
 const aboutService = "Shows your dashboards. HOPS's own settings are in HOPS, on its Settings pages."
+
+// Windows starts HOPS again so long after it failed, and forgets a failure after a day without another.
+const (
+	againAfter     = 5 * time.Second
+	forgetFailures = 24 * time.Hour
+)
 
 // winUnitText is service.txt: what the service of the installed HOPS is, in the words of Windows's own list. Windows keeps no file of a
 // service.
@@ -368,7 +393,15 @@ func renamedProgram(to string, err error) error {
 	if err == nil || !strings.HasSuffix(strings.ToLower(to), ".exe") || !maybeSecurity(err) {
 		return err
 	}
-	return &inWords{why(err) + ". " + securityMay, err}
+	return &inWords{whyVirus(err) + ". " + securityMay, err}
+}
+
+// whyVirus is why, with words for the 2 answers that Windows has for a file that is taken for a virus.
+func whyVirus(err error) string {
+	if errors.Is(err, winVirus) || errors.Is(err, winVirusGone) {
+		return "Windows says that a security program takes it for something harmful"
+	}
+	return why(err)
 }
 
 // maybeSecurity: this answer of Windows's can come from a program that looks for viruses.

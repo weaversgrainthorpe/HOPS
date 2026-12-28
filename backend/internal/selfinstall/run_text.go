@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,9 +29,12 @@ func plainText(p prose) string {
 	return strings.ReplaceAll(strings.Join(strings.Fields(string(p)), " "), heldSpace, " ")
 }
 
+// aPath is the place of a file or folder in quotes, which can have spaces in it. It isn't broken over 2 lines.
+var aPath = regexp.MustCompile(`"(?:/|[A-Za-z]:\\)[^"]*"`)
+
 // reason is an error as a sentence of its own.
 func reason(err error) prose {
-	text := hopsfind.Shown(err.Error())
+	text := aPath.ReplaceAllStringFunc(hopsfind.Shown(err.Error()), func(path string) string { return strings.ReplaceAll(path, " ", heldSpace) })
 	first, n := utf8.DecodeRuneInString(text)
 	text = string(unicode.ToUpper(first)) + text[n:]
 	if !strings.HasSuffix(text, ".") {
@@ -407,7 +411,7 @@ func (w *work) leftBehind(p *page, u *undone) {
 		after prose
 		line  typed
 	}{
-		{u.failed[stepAccount], words("If you don't want the account %s, which this command made, type:", w.l.Account()), w.system().accountGone(w.l)},
+		{u.failed[stepAccount], words("If you don't want %s, which this command made, type:", w.system().accountMade(w.l)), w.system().accountGone(w.l)},
 		{u.failed[stepCopy], "You can delete that copy.", ""},
 		{u.failed[stepFolder], "", ""},
 		{u.folders, "", ""},
@@ -429,12 +433,20 @@ const questions = "https://github.com/weaversgrainthorpe/HOPS/issues"
 
 // itsLog is where to read what a HOPS wrote that didn't work.
 func (w *work) itsLog(p *page) {
+	more := w.system().systemLog()
 	if !isThere(w.l.FailedLog()) {
+		if more != "" {
+			p.gap()
+			p.put("", more)
+		}
 		return
 	}
 	p.gap()
 	p.say("What HOPS %s wrote while it started is kept, and may say why it didn't work. To read it, type:", w.with.Version)
 	p.runLines(w.system().read(w.l.FailedLog()))
+	if more != "" {
+		p.put("", more)
+	}
 	p.say("If you can't tell from that what to do, ask at %s and add what it wrote.", prose(questions))
 }
 
@@ -565,7 +577,7 @@ func (w *work) byHandSteps(u *undone) []step {
 		all = append(all, step{words("The service %s needs nothing: its file is as it was.", w.l.On.bareName(w.old.Service))})
 	}
 	if w.made.Account && u.failed[stepAccount] != nil {
-		all = append(all, step{words("Take the account %s away, which this command made:", w.l.Account()), sys.accountGone(w.l)})
+		all = append(all, step{words("Take %s away, which this command made:", w.system().accountMade(w.l)), sys.accountGone(w.l)})
 	}
 	return append(all, w.startByHand(u)...)
 }

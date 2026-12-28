@@ -3,7 +3,6 @@ package selfinstall
 import (
 	"errors"
 	"io/fs"
-	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -120,8 +119,7 @@ func (windowsCalls) StartAgain(name string, on bool) error {
 	return withService(name, windows.SERVICE_CHANGE_CONFIG|windows.SERVICE_START, func(s *mgr.Service) error {
 		err := s.ResetRecoveryActions()
 		if on {
-			const aDay = 24 * 60 * 60
-			err = s.SetRecoveryActions([]mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: 5 * time.Second}}, aDay)
+			err = s.SetRecoveryActions([]mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: againAfter}}, uint32(forgetFailures.Seconds()))
 		}
 		if err != nil {
 			return err

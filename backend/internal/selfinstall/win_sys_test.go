@@ -47,6 +47,9 @@ type pretendWindows struct {
 	restarts int  // how often Windows started a service again by itself
 	notes    []string
 	onSleep  func()
+	after    func(call string) // what happens right after a call
+	unread   error             // why Windows doesn't give the list of running programs
+	started  int               // how often HOPSServer was started
 }
 
 type pretendService struct {
@@ -86,7 +89,6 @@ func (w *pretendWindows) sys() *winSys {
 	s := newWinSys(w.layout, w, func(n string) { w.notes = append(w.notes, n) })
 	s.now, s.sleep = func() time.Time { return w.clock }, w.sleep
 	s.health = w.health
-	s.takeOver()
 	for _, one := range []struct {
 		change *func(string) error
 		name   string
@@ -128,10 +130,14 @@ func (w *pretendWindows) sys() *winSys {
 		w.text(file)
 		return create(file)
 	}
+	s.takeOver()
 	return s
 }
 
 func (w *pretendWindows) call(name string) error {
+	if w.after != nil && len(w.calls) > 0 {
+		w.after(w.calls[len(w.calls)-1])
+	}
 	w.calls = append(w.calls, name)
 	if w.fail != nil {
 		return w.fail(name)
@@ -232,6 +238,11 @@ func (w *pretendWindows) health(string, int) (Health, error) {
 		s = w.services["HOPS"]
 	}
 	if s == nil || s.state != svcRunning {
+		for _, p := range w.programs {
+			if p.in.Kind == hopsfind.ByHand && p.in.DataDir != "" && len(w.ports) > 0 {
+				return Health{Status: "ok", Version: strings.TrimPrefix(w.versionOf(`"`+p.in.Program+`"`), "HOPS ")}, nil
+			}
+		}
 		return Health{}, errors.New("nothing answers")
 	}
 	program := s.unit.Line
@@ -321,6 +332,9 @@ func (w *pretendWindows) StartService(name string) error {
 		return winServiceDisabled
 	case s.state == svcRunning:
 		return syscall.Errno(1056)
+	}
+	if name == "HOPSServer" {
+		w.started++
 	}
 	return w.begin(s)
 }
@@ -497,14 +511,25 @@ type winRun struct {
 	out     Outcome
 	said    []string
 	program string // where the old one is
+	held    string // the call that failed, which fails so many times more
+	tries   int
+	cutOff  bool // it ended in the middle of a call (errCut)
 }
 
 func (r *winRun) run() {
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	disk := do
-	defer func() { do = disk }() // the next computer has another
 	before := r.fail
+	defer func() {
+		do, r.fail = disk, before // the next computer has another
+		if at := recover(); at != nil {
+			if err, ok := at.(error); !ok || !errors.Is(err, errCut) {
+				panic(at)
+			}
+			r.cutOff = true
+		}
+	}()
 	r.fail = func(call string) error {
 		r.n++
 		if r.n == r.cancel {
@@ -519,7 +544,14 @@ func (r *winRun) run() {
 		if s := r.services["HOPSServer"]; s != nil && (s.state == svcRunning || !s.due.IsZero()) && strings.HasPrefix(call, "re") && (strings.HasSuffix(call, " "+r.layout.Data()) || strings.Contains(call, " "+r.layout.Data()+" to ")) {
 			r.t.Errorf("%s: Windows may start HOPS again while its data changes", call)
 		}
-		if r.n == r.at {
+		if r.n == r.at && errors.Is(r.err, errCut) {
+			panic(errCut)
+		}
+		if r.n == r.at { // what is held stays so, however often it is tried now
+			r.held, r.tries = call, holdTries-1
+			return r.err
+		}
+		if r.tries--; r.tries >= 0 && call == r.held && strings.HasPrefix(call, "re") {
 			return r.err
 		}
 		if before != nil {

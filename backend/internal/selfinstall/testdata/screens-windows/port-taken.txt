@@ -1,0 +1,9 @@
+Found HOPS in C:\hops. Its version couldn't be read.
+  It isn't listening on port 8080, which it is set to.
+  It runs as the service HOPS, and its data is in C:\hops\data
+
+Another program is using port 8080, the one HOPS is set to: "nginx.exe" (process 990).
+HOPS can't open until that port is free. Nothing was changed.
+
+Stop that program, or give it another port, and then type:
+  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

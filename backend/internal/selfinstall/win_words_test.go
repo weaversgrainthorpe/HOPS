@@ -1,0 +1,114 @@
+//go:build !windows
+
+package selfinstall
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+)
+
+// saysAll sees that a screen has each of these, whichever line it is on, and none of those after "NOT ".
+func saysAll(t *testing.T, name, text string, all ...string) {
+	t.Helper()
+	line := oneLine(text)
+	for _, want := range all {
+		not, unwanted := strings.CutPrefix(want, "NOT ")
+		if strings.Contains(line, not) == unwanted {
+			t.Errorf("%s: %q in\n%s", name, want, text)
+		}
+	}
+}
+
+// A HOPS that a task of Task Scheduler starts: Windows has it as started by its service Schedule, which nobody may turn off.
+func TestTaskScheduler(t *testing.T) {
+	c := facts()
+	c.Layout.On = Windows
+	old := hopsfind.Install{Program: `C:\hops\hops.exe`, DataDir: c.Layout.at("/hops/data"), Kind: hopsfind.ByHand, PID: 4242, StartedBy: "Schedule", StartedByEnabled: true}
+	d := &decider{Facts: c}
+	where := []string{"Task Scheduler", "NOT the service", "NOT Set-Service", "NOT Stop-Service"}
+	steps := []string{"Click Start, type Task Scheduler and press Enter", "Task Scheduler Library", "Disable", "Stop-Process -Id 4242"}
+	saysAll(t, "found", d.found(&old), append(where, "It was started by Task Scheduler")...)
+	saysAll(t, "refused", d.startedByAnother(&old), append(append(where, steps...), "This command can't turn that one off by itself. Nothing was changed.", "Upgrade it: & ([scriptblock]::Create((irm ", "--from ")...)
+	if d.upgrade(&old).Action != Refuse {
+		t.Error("it is upgraded all the same")
+	}
+	saysAll(t, "stopped", refuseStop(Windows, old, nil).Error(), append(where, "it can't be stopped from here")...)
+	for _, still := range []StillRunning{{On: Windows, HOPS: old}, {On: Windows, HOPS: old, Again: true}} {
+		saysAll(t, "still running", still.Error(), where...)
+	}
+	saysAll(t, "another", (&StillRunning{On: Windows, HOPS: old, Other: true}).Error(), append(where, steps...)...)
+}
+
+// Whoever has HOPS in a window is asked to close that, and knows it before the y.
+func TestWindow_AskedToBeClosed(t *testing.T) {
+	d := &decider{Facts: facts()}
+	d.Layout.On = Windows
+	in := hopsfind.Install{Program: `C:\hops\hops.exe`, DataDir: `C:\hops\data`, Kind: hopsfind.ByHand, PID: 4242}
+	service := in
+	service.Kind, service.Service = hopsfind.SystemService, "HOPS"
+	saysAll(t, "a window", d.willDo(Move, &in, `C:\ProgramData\HOPS`, Tree{}), "1. Ask you to close the window that HOPS runs in. Your dashboards can't be opened until step 5 is done.", "NOT Stop HOPS.")
+	saysAll(t, "a service", d.willDo(Move, &service, `C:\ProgramData\HOPS`, Tree{}), "1. Stop HOPS. Your dashboards can't be opened until step 5 is done.", "NOT window")
+	w := Windows.words()
+	saysAll(t, "then", plainText(w.stopping("your HOPS 3.1.0", &in)), "Now close the window that your HOPS 3.1.0 runs in, or click in that window and press Ctrl+C.", "waits 2 minutes", "goes on by itself", "Stop-Process -Id 4242")
+	saysAll(t, "then, a service", string(w.stopping("your HOPS 3.1.0", &service)), "Stopping your HOPS 3.1.0.", "NOT window")
+	saysAll(t, "too late", (&StillRunning{On: Windows, HOPS: in}).Error(), "close it", "If it has no window", "Stop-Process -Id 4242")
+}
+
+// The lines that put HOPS's service back make it as service.txt says, and never let another account at the data.
+func TestServiceBack(t *testing.T) {
+	l := Layout{Root: t.TempDir(), On: Windows}
+	w := &work{l: l}
+	if lines := w.system().serviceBack(w); lines != nil {
+		t.Errorf("there is nothing to put back: %q", lines)
+	}
+	text, err := winUnitText(l, UnitOptions{Data: l.at("/my data")})
+	must(t, err)
+	must(t, os.MkdirAll(w.keeping(), 0o700))
+	must(t, os.WriteFile(w.keptUnit(), []byte(text), 0o600))
+	u, err := readWinUnit(text)
+	must(t, err)
+	want := []string{
+		"Move-Item -LiteralPath " + psText(w.keptUnit()) + " -Destination " + psText(l.Unit()) + " -Force",
+		"if (Get-Service HOPSServer -ErrorAction SilentlyContinue) { sc.exe delete HOPSServer }",
+		"New-Service -Name HOPSServer -DisplayName 'HOPS server' -StartupType Manual -BinaryPathName " + psText(u.Line),
+		`sc.exe config HOPSServer obj= 'NT SERVICE\HOPSServer'`,
+		"sc.exe failure HOPSServer reset= 86400 actions= restart/5000; sc.exe failureflag HOPSServer 1",
+	}
+	got := w.system().serviceBack(w)
+	if len(got) != len(want) {
+		t.Fatalf("%q", got)
+	}
+	for i := range want {
+		if string(got[i]) != want[i] {
+			t.Errorf("got\n%s\nwant\n%s", got[i], want[i])
+		}
+	}
+}
+
+// What couldn't be cleaned up on Windows is the firewall's rule, never an account.
+func TestLeftBehind_Windows(t *testing.T) {
+	w := &work{l: Layout{Root: t.TempDir(), On: Windows}, made: Made{Account: true}, sys: &trialClock{}, p: Plan{Action: FreshInstall}}
+	u := &undone{failed: map[string]error{stepAccount: errors.New("netsh ended with the number 1"), stepStart: errors.New("no")}}
+	var p page
+	w.leftBehind(&p, u)
+	saysAll(t, "left", p.done(), "If you don't want the rule HOPS server of the firewall of Windows, which this command made, type: Remove-NetFirewallRule -DisplayName 'HOPS server'", "NOT account")
+	p = page{}
+	p.steps(w.byHandSteps(u)...)
+	saysAll(t, "by hand", p.done(), "Take the rule HOPS server of the firewall of Windows away, which this command made: Remove-NetFirewallRule -DisplayName 'HOPS server'", "NOT account")
+}
+
+// When there is nothing that HOPS wrote, the screen still says where Windows wrote why.
+func TestItsLog_Windows(t *testing.T) {
+	w := &work{l: Layout{Root: t.TempDir(), On: Windows}, with: With{Version: "3.2.0"}}
+	var p page
+	w.itsLog(&p)
+	saysAll(t, "nothing", p.done(), "click Start, type eventvwr and press Enter", "Service Control Manager", "NOT Get-Content")
+	put(t, w.l.Root, "ProgramData/HOPS logs/failed-start.log", "it is broken", 0o600, longAgo)
+	p = page{}
+	w.itsLog(&p)
+	saysAll(t, "something", p.done(), "click Start, type eventvwr and press Enter", "Get-Content")
+}

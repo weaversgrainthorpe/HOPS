@@ -34,6 +34,10 @@ type systemWords interface {
 	howToStop(pid int) string
 	// stillThere is what to do about a HOPS that was asked to stop and still runs, after its name.
 	stillThere(in *hopsfind.Install) string
+	// stopping says that the old HOPS is stopped now, or what the admin has to do for that. old is what it is called.
+	stopping(old prose, in *hopsfind.Install) prose
+	// willStop is that step in the list of what will be done. HOPS is off until the step with the number back.
+	willStop(in *hopsfind.Install, back int) prose
 	// starts is an example of what starts a HOPS that isn't a service, and starters are all of them, for a sentence in ( ).
 	starts() prose
 	starters() string
@@ -41,6 +45,8 @@ type systemWords interface {
 	manager() string
 	// serviceLog shows what a service wrote last, or, with follow, what it writes from now on.
 	serviceLog(l Layout, service string, follow bool) typed
+	// systemLog says where the system itself wrote why a service didn't start, "" where serviceLog has that too.
+	systemLog() prose
 	// addresses shows the addresses of this computer, and which of what it shows is the one to use.
 	addresses() (typed, prose)
 	// holder shows which program has a port.
@@ -58,7 +64,8 @@ type systemWords interface {
 	serviceBack(w *work) []typed
 	// serviceGone are the lines that take HOPS's own service away.
 	serviceGone(l Layout) []typed
-	// accountGone is the line that takes away the account that this command made.
+	// accountMade is what Sys.Account made, in the middle of a sentence, and accountGone is the line that takes that away.
+	accountMade(l Layout) prose
 	accountGone(l Layout) typed
 
 	// findData lists every data folder on this computer, except the copy in kept, each with when it last changed before it, the

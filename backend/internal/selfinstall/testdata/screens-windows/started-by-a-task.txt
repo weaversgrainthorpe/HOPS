@@ -1,0 +1,15 @@
+Found HOPS 3.1.0 in C:\hops
+  It was started by Task Scheduler, and its data is in C:\hops\data
+
+This command can't turn that one off by itself. Nothing was changed.
+
+These steps upgrade it:
+  1. Keep Task Scheduler from starting it again. Click Start, type Task Scheduler and
+     press Enter. Click Task Scheduler Library on the left. Find the task that starts
+     HOPS: what a task starts is on its Actions tab. Right-click that task and click
+     Disable.
+  2. Stop your old HOPS. Close the window it runs in, or click in that window and press
+     Ctrl+C. If it has no window, type:
+       Stop-Process -Id 4242
+  3. Upgrade it:
+       & ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) --from C:\hops\data

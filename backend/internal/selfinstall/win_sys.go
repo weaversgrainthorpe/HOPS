@@ -103,7 +103,7 @@ func (s *winSys) Homes() ([]string, error) {
 
 // winFailed is a failure in words, with what to do about those that a person can do something about.
 func winFailed(what string, err error) error {
-	reason := why(err)
+	reason := whyVirus(err)
 	switch {
 	case errors.Is(err, winGoesAway):
 		reason = "Windows still has the old one in its list, until every window that shows it is closed. Close the Services window, Task Manager and Event Viewer"
@@ -146,7 +146,7 @@ func (s *winSys) has(path, text string) error {
 	for _, l := range meant.lets {
 		known = append(known, l.who)
 	}
-	others := is.letIn(^uint32(0), known...)
+	others := accountsShown(is.letIn(^uint32(0), known...))
 	if len(others) > 0 || is.protected != meant.protected {
 		return &problem{"couldn't close " + named(path) + " to other accounts: Windows did as it was asked, but says that these can still open it: " + cmpOr(others, "those of the folder that it is in"), fs.ErrPermission}
 	}
@@ -173,8 +173,8 @@ func (s *winSys) trusted(name, real string) error {
 			return err
 		}
 		if !slices.Contains([]string{theAdmins, theSystem, trustedInstaller}, r.owner) {
-			return &inWords{named(path) + " belongs to the account " + r.owner + ", which could always let itself in, whatever rights are set here. If you trust what is in that folder, " +
-				"give it to the administrators and run this command again. To do that, type: " + string(ps("icacls %s /setowner '*S-1-5-32-544' /T /C /Q", psText(path))), fs.ErrPermission}
+			return &inWords{named(path) + " belongs to " + accountShown(r.owner) + ", which could always let itself in, whatever rights are set here. If you trust what is in that folder, " +
+				"give it to the administrators: type " + string(ps("icacls %s /setowner '*S-1-5-32-544' /T /C /Q", psText(path))) + " as 1 line. Then run this command again", fs.ErrPermission}
 		}
 	}
 	return nil
@@ -321,7 +321,7 @@ func (s *winSys) ofPrograms(path, text string) error {
 		return winFailed("set who may change "+named(path), err)
 	}
 	if others, err = s.changedBy(path); err == nil && len(others) > 0 {
-		err = &problem{"couldn't keep other accounts from changing " + named(path) + ": Windows did as it was asked, but says that these still can: " + strings.Join(others, ", "), fs.ErrPermission}
+		err = &problem{"couldn't keep other accounts from changing " + named(path) + ": Windows did as it was asked, but says that these still can: " + strings.Join(accountsShown(others), ", "), fs.ErrPermission}
 	}
 	return err
 }
@@ -376,7 +376,7 @@ func (s *winSys) Account() (made Made, warning string, err error) {
 	}
 	if err := s.win.Netsh(letIntoFirewall(s.layout)...); err != nil {
 		return Made{}, "Other computers may not be able to open HOPS: the firewall of Windows couldn't be told to let them in (" + err.Error() + "). On this computer HOPS works all the same. To let " +
-			"the others in, wait until HOPS is installed. Then click Start, type Windows Security and press Enter, click Firewall & network protection, and then Allow an app through firewall. Click " +
+			"the others in, once HOPS is installed, click Start, type Windows Security and press Enter, click Firewall & network protection, and then Allow an app through firewall. Click " +
 			"Change settings, then Allow another app, then Browse, choose " + s.layout.Program() + " and click Add. Tick Private beside it, and click OK. If another security program has the " +
 			"firewall, such as Bitdefender, allow that file there.", nil
 	}
@@ -422,6 +422,9 @@ func (s *winSys) SetBoot(service string, on bool) error {
 		what, to = "make the service "+s.shown(service)+" start with the computer", bootStart
 	}
 	is, err := s.win.Service(service)
+	if err == nil && on && s.own(service) { // from here on the computer may start it
+		err = s.win.StartAgain(service, true)
+	}
 	if err != nil {
 		return winFailed(what, err)
 	}

@@ -55,8 +55,14 @@ func (w unixWords) howToStop(pid int) string { return "type: " + string(w.kill(p
 func (unixWords) stillThere(*hopsfind.Install) string {
 	return ". It may be finishing a backup. Wait a few minutes, then run this command again"
 }
-func (unixWords) starts() prose    { return "a line in cron" }
-func (unixWords) starters() string { return "a cron job, a script or another service" }
+func (unixWords) stopping(old prose, _ *hopsfind.Install) prose { return words("Stopping %s.", old) }
+func (unixWords) willStop(_ *hopsfind.Install, back int) prose {
+	return words("Stop HOPS. Your dashboards can't be opened until step %d is done.", back)
+}
+func (unixWords) systemLog() prose           { return "" }
+func (unixWords) accountMade(l Layout) prose { return words("the account %s", l.Account()) }
+func (unixWords) starts() prose              { return "a line in cron" }
+func (unixWords) starters() string           { return "a cron job, a script or another service" }
 
 func (unixWords) copyOf(from, to string) typed           { return sudo("cp", "-a", from, to) }
 func (unixWords) remove(path string) typed               { return sudo("rm", path) }

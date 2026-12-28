@@ -558,7 +558,7 @@ func (w *work) oldBootOn() error {
 
 func (w *work) stopOld(context.Context) error {
 	if w.wasRunning {
-		w.tell(words("Stopping %s.", w.oldName()))
+		w.tell(w.system().stopping(w.oldName(), &w.old))
 	}
 	return w.sys.Stop(w.old)
 }

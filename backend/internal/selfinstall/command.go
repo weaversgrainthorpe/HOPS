@@ -395,7 +395,7 @@ func NoComputer(err error) string {
 	var p page
 	switch {
 	case errors.Is(err, ErrNotCovered):
-		p.say("This command installs HOPS on Linux only. Nothing was changed.")
+		p.say("This command can't install HOPS on this kind of computer. Nothing was changed.")
 		p.gap()
 		p.say("The guide says how to put HOPS on this computer:")
 		p.run(guide)
