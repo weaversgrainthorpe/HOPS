@@ -1,0 +1,14 @@
+system/lan.example.hops = {
+	active count = 0
+	path = /Library/LaunchDaemons/lan.example.hops.plist
+	type = LaunchDaemon
+	state = not running
+
+	program = /usr/local/hops/hops
+	arguments = {
+		state = nested
+	}
+
+	runs = 3
+	last exit code = 1
+}

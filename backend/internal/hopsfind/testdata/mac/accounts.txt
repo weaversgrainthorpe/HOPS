@@ -1,0 +1,40 @@
+name: _www
+password: *
+uid: 70
+gid: 70
+dir: /Library/WebServer
+shell: /usr/bin/false
+gecos: World Wide Web Server
+
+name: kim
+password: ********
+uid: 502
+gid: 20
+dir: /Users/kim
+shell: /bin/zsh
+gecos: Kim
+
+name: nobody
+password: *
+uid: -2
+gid: -2
+dir: /var/empty
+shell: /usr/bin/false
+gecos: Unprivileged User
+
+name: root
+password: *
+uid: 0
+gid: 0
+dir: /var/root
+shell: /bin/sh
+gecos: System Administrator
+
+name: sam
+password: ********
+uid: 501
+gid: 20
+dir: /Users/sam
+shell: /bin/zsh
+gecos: Sam
+

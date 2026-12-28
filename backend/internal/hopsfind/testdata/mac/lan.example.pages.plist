@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Disabled</key>
+	<true/>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>Label</key>
+		<string>not this one</string>
+	</dict>
+	<key>Label</key>
+	<string>lan.example.pages</string>
+	<key>Program</key>
+	<string>/Users/sam/Pages &amp; more/hops</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>pages</string>
+		<string>--data</string>
+		<string>data</string>
+	</array>
+	<key>ThrottleInterval</key>
+	<integer>5</integer>
+	<key>WorkingDirectory</key>
+	<string>/Users/sam/Pages &amp; more</string>
+</dict>
+</plist>

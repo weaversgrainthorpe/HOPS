@@ -1,0 +1,24 @@
+p1
+fcwd
+n/
+p88
+fcwd
+n/
+p99
+fcwd
+n/Users/sam
+p101
+fcwd
+n/
+p412
+fcwd
+n/
+p500
+fcwd
+n/
+p610
+fcwd
+n/Users/sam/My caf\xc3\xa9
+p611
+fcwd
+n/Users/sam/My caf\xc3\xa9

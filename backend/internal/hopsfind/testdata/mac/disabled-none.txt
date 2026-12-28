@@ -1,0 +1,7 @@
+
+	disabled services = {
+		"com.apple.ftpd" => disabled
+		"com.openssh.sshd" => enabled
+	}
+	login item associations = {
+	}

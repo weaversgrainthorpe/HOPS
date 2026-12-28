@@ -1,0 +1,11 @@
+    1     0 Ss   root             /sbin/launchd
+   88     1 Ss   root             /usr/libexec/logd
+   99   610 S+   root             hops
+  101     1 Ss   root             sshd: sam [priv]
+  412     1 Ss   sam              /usr/local/hops/hops
+  500     1 S    sam              /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder
+  610   501 Ss   sam              -zsh
+  611   610 S+   sam              ./hops-darwin-amd64
+  700   500 Z    sam              (helper)
+  701   500 S    sam              /usr/bin/true
+  702    99 R+   root             /bin/ps
