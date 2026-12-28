@@ -1506,7 +1506,7 @@ Pinned to the bottom of the screen while you edit, from left to right:
 
 | Button | What it does |
 |--------|--------------|
-| **Add tile**, **Add folder**, **Add tab** | Adds to the tab (or the open folder) you're looking at, at the dashboard's **Size for new tiles and folders** (see [A dashboard's own settings](#a-dashboards-own-settings)). If it doesn't fit on a folder's page, it goes on the next page, and that page is shown. |
+| **Add tile**, **Add folder**, **Add tab** | Adds to the tab you're looking at, at the dashboard's **Size for new tiles and folders** (see [A dashboard's own settings](#a-dashboards-own-settings)). To add into an open folder, right-click empty space in it and choose **Add tile here** or **Add folder here**: if it doesn't fit on the folder's page, it goes on the next page, and that page is shown. |
 | **Dashboard** | **Edit dashboard**: the dashboard's **Name** (and address), **Header**, **Background** and **Settings**. |
 | *Unsaved changes* | Shows while your draft differs from what is saved. |
 | **Undo** (Ctrl+Z) / **Redo** (Ctrl+Shift+Z or Ctrl+Y) | One step at a time: a drag, a resize, a delete, or everything changed in one dialog. |
@@ -1514,11 +1514,9 @@ Pinned to the bottom of the screen while you edit, from left to right:
 | **Save** (Ctrl+S) | Stores your draft. A *Saved "…"* message, with the dashboard's name, confirms it. |
 
 Save is always at the right-hand end, as in every dialog (Cancel, then the
-main action). In a narrow window (640 px and narrower) the toolbar's buttons
-show only their icons (point at one, or hold it, for its name), except
-Save, which keeps its word. The toolbar wraps onto a second row rather
-than scrolling, so every button, Save above all, stays in view. Notices
-sit above the toolbar, so they never cover Save.
+main action). When its buttons don't fit on one row, the toolbar wraps onto a
+second row rather than scrolling, so every button, Save above all, stays in
+view. Notices sit above the toolbar, so they never cover Save.
 
 On a Mac, use Cmd where this guide says Ctrl.
 
@@ -1534,9 +1532,10 @@ size or status checks, or drag them together.
 - Click a tile or folder to select it. A plain click selects just that
   one tile or folder.
 - **Tick boxes.** Point at a tile, note or folder and a round tick box appears
-  in the same place on every one: just inside its top-left corner, never
-  over the tile next to it. Nothing moves to make room for it (it may sit over the first letter
-  of a long name). Click it to add the tile or folder to the selection, or take
+  at its top left, never over the tile next to it: over the corner of the icon on a tile with an
+  icon or a minimised folder, just inside its own corner on anything else. Where it would cover
+  a tile's text, it is smaller or at the bottom left. Nothing moves to make room for it (on a
+  note it may sit over the start of the heading). Click it to add the tile or folder to the selection, or take
   it out, without losing the others. Once something is ticked, every
   tile's and folder's tick box shows, so you can go on ticking. On a touch screen the
   tick boxes are always shown: tap one to tick it.
@@ -1568,8 +1567,8 @@ order: tab by tab, then row by row, left to right.
 
 The ticked row of the editing bar and the right-click menu on a ticked tile or folder offer the same
 actions, in the same order, with the same names (see below). **Ctrl+C**,
-**Ctrl+X**, **Delete** and **Shift**+arrow resizing work on the selection
-too.
+**Ctrl+X** and **Delete** work on the selection too. **Shift**+arrow keys resize
+it when it is just one open folder or one note.
 
 ### The ticked row
 
@@ -1589,12 +1588,13 @@ the same order, so what you can do never depends on where you ask.
 | **Move or copy to…** | Opens the **Move or copy** dialog: any tab or folder, on this dashboard or another. See [Move or copy to…](#move-or-copy-to). |
 | **Make a folder** | Puts the ticked tiles and folders in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **Size for new tiles and folders**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
 | **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the 5 sizes. The folders keep their own size, and tiles in a folder whose tiles are all the same size stay as they are; the message says how many were left and why. Tiles and folders next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
+| **Fit to contents** | Shown when a folder is ticked. Makes each ticked open folder on a tab the smallest size that shows everything in it (see [Size and pages](#size-and-pages)). Greyed out, saying why, when it would change none of them. |
 | **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Notes, SSH script tiles, tiles without a link and empty folders are skipped, and the message counts them; with nothing else ticked, it isn't offered. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
 | **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first 5, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it says what goes, for example **Delete 2 tiles** or **Delete 1 tile and 1 folder**. |
 | **Untick all (Esc)** | Unticks everything. Your changes stay: it is not **Discard**, which throws away unsaved changes. |
 
-Every action is one step for **Undo**, and every tile or folder it skips is named in
-its message, so nothing is left out quietly. If nothing can be changed (for
+Every action is one step for **Undo**, and its message says how many tiles and folders it
+skipped (**Fit to contents** names them), so nothing is left out quietly. If nothing can be changed (for
 example **Size** on empty folders only), nothing happens and HOPS says why.
 
 Nothing on the dashboard moves when the ticked row appears: the bar grows
@@ -1627,8 +1627,9 @@ went), so the bar is always about one kind.
   tab you are looking at keeps them ticked.
 - The ticked row says *2 ticked: 2 tabs* and offers only what applies to
   tabs: **Select all tabs** (until every tab is ticked), **Move or copy to…**, **Duplicate** and **Delete 2 tabs**, then
-  **Untick all (Esc)**. The right-click menu on a ticked tab shows exactly the
-  same. **Cut**, **Copy**, **Paste**, **Make a folder**, **Size** and
+  **Untick all (Esc)**. The right-click menu on a ticked tab shows the
+  same. With just 1 tab ticked, both start with **Edit…** and **Select everything on …**, and
+  the menu also has **Tab order…**. **Cut**, **Copy**, **Paste**, **Make a folder**, **Size** and
   **Status checks** are for tiles and folders, so they aren't offered for
   tabs (**Ctrl+C** and **Ctrl+X** say so).
 - **Duplicate** puts a copy of each ticked tab at the end of the tab row,
@@ -1638,7 +1639,7 @@ went), so the bar is always about one kind.
   dialog is the same action (an unticked tab's copy isn't ticked).
 - **Delete** (or the **Delete** key) asks once, naming the tabs and counting
   what is on them, for example *"Media", "Tools": 2 tabs, with 24 tiles and
-  5 folders.* (one tab: *"Media" holds 12 tiles.*). One **Undo** brings
+  5 folders.* (one tab: *Delete "Media"?*, then *It holds 12 tiles.*). One **Undo** brings
   them back, ticked again if they were ticked. A dashboard needs at
   least one tab, so with every tab ticked **Delete** is greyed out and says
   why.
@@ -1675,9 +1676,10 @@ folder's edge. Widen the folder, or the window, to see them all.
 - Hold a dragged tile over the middle of another tile to make a new folder
   of the two (see [Making folders](#making-folders)).
 - **Drag several at once.** Drag any ticked tile or folder and all the ticked tiles and folders
-  go with it (the ghost is stacked and shows how many). They land together,
-  in reading order, wherever one tile or folder could: in a gap, into a folder, or on
-  another tab's name. Held over a tile, they make a new folder with that
+  go with it (the ghost is stacked and shows how many). They land together
+  wherever one tile or folder could: in a gap, into a folder, or on
+  another tab's name. On a tab, tiles and folders that came from the same tab keep their
+  arrangement; otherwise, and in a folder, they go in reading order. Held over a tile, they make a new folder with that
   tile first, then the ticked tiles and folders. Hold **Ctrl** (Cmd on a Mac) at the
   drop to copy them instead. A copy can't make a folder on a tile: with
   Ctrl held over a tile, the drop is refused and the cue says *Release
@@ -1701,19 +1703,19 @@ editing](#touch-editing)):
 | On | Menu |
 |----|------|
 | A tile | **Edit…**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-ticked-row): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks** (only on a tile with a link), **Delete** |
-| A folder | **Edit…**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
-| Any of several selected tiles and folders | The selection's actions, the same as the ticked row's: they act on the whole selection |
-| Any other tile or folder while something is ticked (one inside a ticked folder too) | 2 headed parts, and nothing is unticked. Under its name (*"Kilo"*): **Edit Kilo…**, **Open**/**Minimise** for a folder, **Copy Kilo**, **Size of Kilo**, **Status checks for Kilo**, **Tick Kilo** (not for one inside a ticked folder: it goes with its folder) and **Delete Kilo**; these act on it alone and leave the ticks as they are. Under *The 2 ticked: …*: **Cut the 2 ticked**, **Copy the 2 ticked**, **Move or copy the 2 ticked…**, **Make a folder of the 2 ticked**, **Size of the 2 ticked**, **Status checks for the 2 ticked**, **Delete the 2 ticked** and **Untick all** |
+| A folder | **Edit…**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Make this folder big enough** (if it is open on a tab and too small for what's in it), **Minimise** (if open on a tab), then the selection's actions, with **Fit to contents** after **Size** (**Paste** goes into it) |
+| Any of several selected tiles and folders | **Untick Kilo** (just that one, by its name), then the selection's actions, the same as the ticked row's: they act on the whole selection |
+| Any other tile or folder while something is ticked (one inside a ticked folder too) | 2 headed parts, and nothing is unticked. Under its name (*"Kilo"*): **Edit Kilo…**, **Open**/**Minimise** for a folder, **Copy Kilo**, **Size of Kilo**, **Fit Kilo to its contents** (a folder), **Status checks for Kilo**, **Tick Kilo** (not for one inside a ticked folder: it goes with its folder) and **Delete Kilo**; these act on it alone and leave the ticks as they are. Under *The 2 ticked: …*: **Cut the 2 ticked**, **Copy the 2 ticked**, **Move or copy the 2 ticked…**, **Make a folder of the 2 ticked**, **Size of the 2 ticked**, **Fit the 2 ticked to their contents** (if a folder is among them), **Status checks for the 2 ticked**, **Delete the 2 ticked** and **Untick all** |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select everything on …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own actions and the selection's actions, without a second **Paste** |
-| A tab's name | **Edit…**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
-| Any of several ticked tabs | The tabs' actions, the same as the ticked row's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
+| A tab's name | **Edit…**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Tab order…** (see [Tab order](#tab-order)), **Delete** |
+| Any of several ticked tabs | The tabs' actions, the same as the ticked row's: **Select all tabs** (until every tab is ticked), **Move or copy to…**, **Duplicate**, **Delete N tabs** |
 | Another tab's name while tabs are ticked | 2 headed parts, and nothing is unticked. Under its name (*"Home"*): **Edit Home…**, **Tick Home**, **Delete Home** (a dashboard always keeps at least one tab). Under *The 2 ticked: 2 tabs*: **Move or copy the 2 ticked tabs…**, **Duplicate the 2 ticked tabs**, **Delete the 2 ticked tabs** and **Untick all** |
 
 **Take everything out, then delete folder** moves everything in the folder out to where the
 folder sits (its tab, or the folder around it), then deletes the empty
-folder. It's one step for **Undo**, so there's no question first. If there
-isn't room for the tiles and folders, nothing changes and HOPS says so.
+folder. It's one step for **Undo**, so there's no question first. There is
+always room: on a tab, each one takes the nearest free space.
 
 Every tile and folder, at any depth, also has a small **pencil** that opens its
 dialog, or you can double-click it.
@@ -1723,7 +1725,7 @@ dialog, or you can double-click it.
 - **Ctrl+C** / **Copy** copies the selected tiles and folders. **Ctrl+X** / **Cut**
   cuts them. A copy is a snapshot: changing the originals later doesn't
   change what you paste.
-- **Ctrl+V** pastes into the open folder (or the tab). **Paste** in the
+- **Ctrl+V** pastes onto the tab you're looking at. **Paste** in the
   ticked row or on a tile's or folder's menu pastes beside that tile or folder, in the nearest
   free space (into it, for a folder); **Paste here** on empty space pastes exactly where you
   right-clicked.
@@ -1817,7 +1819,7 @@ tabs go to the end of the chosen dashboard's tab row.
 - A dashboard needs at least one tab, so moving every one of its tabs away
   is refused, saying why; copying them is fine.
 - The message says where the tabs went, for example *Moved the 2 tabs to
-  ‘Lab’ (at the end of its tabs) and saved both dashboards.*, with **Undo**,
+  "Lab" (at the end of its tabs) and saved both dashboards.*, with **Undo**,
   which puts both dashboards back and ticks the tabs again.
 
 #### Moving to another dashboard, and its Undo
@@ -1829,7 +1831,7 @@ places, or in neither. If they don't fit the other dashboard's limits,
 nothing moves and HOPS says why.
 
 While the move (or a copy) is on its way, the toolbar says, for example,
-*Moving to ‘Lab › Main’…* and editing waits for it. If HOPS gets no answer
+*Moving to "Lab › Main"…* and editing waits for it. If HOPS gets no answer
 within 20 seconds, or the answer is an error that didn't come from HOPS
 itself (for example from a proxy in front of it), HOPS says it can't tell
 whether the tiles and folders moved and reloads the dashboards to show where they are
@@ -1850,7 +1852,7 @@ one write. On the dashboard they came from, the tiles and folders come back tick
 There is no **Redo** of a move: move them again instead.
 
 If undoing isn't safe any more, HOPS refuses and says why, naming the
-dashboard, for example *Can't undo the move: ‘Lab’ was changed after it.
+dashboard, for example *Can't undo the move: "Lab" was changed after it.
 The 2 tiles are still on Lab › Main.* Nothing is changed; move them back by
 hand if you want them here.
 
@@ -1870,7 +1872,9 @@ bottom edge or the corner, or select the folder and press **Shift**+arrow
 keys to grow or shrink it one step at a time. Inside a folder, the handles
 set the open folder's maximum (see [Size and pages](#size-and-pages)).
 Tiles take the space of their **Size**; a closed folder is opened first.
-Resizing needs a wider screen: it isn't available narrower than 768 pixels.
+Resizing needs a window about 830 px wide or more. In a narrower one the
+toolbar says *Resizing needs a wider screen*, and holding a tile or folder
+over a closed folder doesn't open it.
 
 ### Deleting
 
@@ -1918,10 +1922,10 @@ sees it, and nothing is stored until you click **Save**.
   was deleted somewhere else, so these changes have nowhere to go.*; or as
   soon as HOPS notices). It stays until you choose: **Save as a new
   dashboard** keeps your changes as a new dashboard and opens it;
-  **Leave edit mode** drops them.
-- **Being edited elsewhere.** Clicking **Edit** on a dashboard that is open
-  in edit mode in another browser or on another device doesn't start edit
-  mode, and says where and since when. If that happens while you are
+  **Leave edit mode (lose my changes)** drops them.
+- **Being edited elsewhere.** Clicking the **pencil** on a dashboard that is open
+  in edit mode in another browser, on another device, or in another tab or
+  window of this browser doesn't start edit mode, and says where and since when. If that happens while you are
   already editing (after HOPS restarted, for example), a banner says so and
   keeps your changes. See
   [While a dashboard is being edited](#while-a-dashboard-is-being-edited).
@@ -1933,9 +1937,10 @@ sees it, and nothing is stored until you click **Save**.
   it was saved but can't be opened, a message that stays says what it was
   saved as, and edit mode ends.
 - **Signed out while editing.** Unsaved changes are kept while the page
-  stays open. A banner says so; sign in, open that dashboard and click Edit
-  to get them back, or click **Discard** in the banner.
-- HOPS takes a backup before every save (see [Backups](#backups)).
+  stays open. A banner says so; sign in, open that dashboard and click the
+  **pencil** in the top bar to get them back, or click **Discard** in the banner.
+- HOPS takes a backup before every save (see [Backups](#backups)). If it
+  can't, your save still goes ahead and a notice says there was no backup.
 - **Settings another choice hides.** A save keeps only what shows. A
   setting that another of your choices hides is left out when you save:
   for example a note's pin once the note isn't a pinned note, a header's own
@@ -1964,17 +1969,17 @@ is changed:
   actions](#row-actions)), and **Add** tiles into it from Network Discovery;
 - **Import** with **Replace** for it;
 - moving or copying tiles into it from another dashboard's edit mode;
-- clicking **Edit** on it: edit mode doesn't start;
+- clicking the **pencil** on it: edit mode doesn't start;
 - **Restore** a backup and **Factory reset** (any dashboard being edited
   stops them).
 
 The message says where and since when, in the HOPS time zone:
 
-> *'Lab' is being edited in another browser (Chrome on Windows, since
+> *"Lab" is being edited in another browser (Chrome on Windows, since
 > 10:42). Save or discard there first.*
 
 Restore and Factory reset name the first dashboard and count the rest:
-*Nothing was restored: 'Lab' is being edited in another browser (Chrome on
+*Nothing was restored: "Lab" is being edited in another browser (Chrome on
 Windows, since 10:42), and so is 1 other dashboard. Save or discard there
 first.*
 
@@ -1990,12 +1995,12 @@ no unsaved changes counts too. It stops counting by itself:
 
 **Take over editing.** The message offers **Take over editing**, for a
 browser you can't get to (left open at work, for example). It asks first:
-*'Lab' is being edited in another browser (Chrome on Windows, since 10:42).
+*"Lab" is being edited in another browser (Chrome on Windows, since 10:42).
 Take over? Changes not saved there stay there: when that browser saves, it
 is told the dashboard changed and can keep its changes as a new
-dashboard.* Taken over from **Edit**, edit mode starts here; taken over
+dashboard.* Taken over from the **pencil**, edit mode starts here; taken over
 from anything else, the dashboard is free and you try again. The other
-browser is told *Editing 'Lab' was taken over in another browser (…). Your
+browser is told *Editing "Lab" was taken over in another browser (…). Your
 changes here were not saved there.*, keeps its changes, and offers **Save
 my version as a new dashboard**.
 
@@ -2004,9 +2009,10 @@ sign-out, in this tab or another tab, is refused even before anything is
 sent, with *… "Lab" has unsaved changes in this browser. Open it, click Save
 or Discard in the bottom toolbar, then …*.
 
-**Add to HOPS** in the same browser never refuses: with unsaved changes it
-adds the tile to them; with none, it saves the tile and that tab moves to
-the new version by itself.
+**Add to HOPS** in the same browser isn't stopped by this: with unsaved
+changes it adds the tile to them; with none, it saves the tile and that tab
+moves to the new version by itself. If the tab with the unsaved changes
+can't take the tile, or doesn't answer, HOPS says so.
 
 If HOPS restarts while you edit (an update, for example), it notes your
 edit again within a minute. If another browser started editing the same
@@ -2023,7 +2029,7 @@ HOPS keeps trying every minute.
 
 | Keys | Where | Does |
 |------|-------|------|
-| `/` | anywhere | Opens [Search](#search). |
+| `/` | anywhere, except while you type in a field | Opens [Search](#search). |
 | Arrow keys | viewing | Move between tiles; the focused tile has an outline in your accent colour. |
 | Enter | viewing | Opens the focused tile. |
 | Ctrl+S | editing | Save. |
@@ -2031,10 +2037,11 @@ HOPS keeps trying every minute.
 | Ctrl+Shift+Z or Ctrl+Y | editing | Redo. |
 | Ctrl+C / Ctrl+X / Ctrl+V | editing | Copy / cut / paste. |
 | Delete or Backspace | editing | Delete the selection (asks first). |
-| Shift+arrow keys | editing | Resize the selected open folder by one step. |
+| Shift+arrow keys | editing | Resize the selected open folder by one step, or make a selected note wider or narrower (left and right). |
 | Alt+← / Alt+→ | editing | Move the focused tab left or right. |
 | Escape | editing | Untick everything (the same as **Untick all**); cancel a drag; close a dialog. |
-| Ctrl+Enter | in a dialog | Save and close the dialog. |
+| Ctrl+Enter | in a dashboard's edit dialog or a background dialog | Save and close the dialog. |
+| Enter | in a one-line field of a tile, folder or tab dialog | Save and close the dialog (in an **Address** you just typed, the first press looks it up instead). |
 
 ### Animations
 
