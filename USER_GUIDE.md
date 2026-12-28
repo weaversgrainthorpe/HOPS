@@ -3286,8 +3286,8 @@ either place.
 An export is a HOPS JSON file holding the dashboards with their tabs,
 folders and tiles, and the icons and backgrounds of yours they use, with
 their categories, so it can be imported into another HOPS. If a picture of
-yours can't go in the file, the export still downloads and HOPS names each
-one and says what to do. Settings, the theme and the
+yours can't go in the file, the export still downloads, and HOPS says how
+many are missing, names up to 5 of them and says what to do. Settings, the theme and the
 icons library are not included: they are in a backup (**Settings ›
 Backups**). The theme is in neither: each browser keeps its own. An export is
 not a backup.
@@ -3302,7 +3302,8 @@ A very large setup (more than about 12,000 tiles in all, or bigger than
 **Largest import file**) can't be imported back as one file, so that a small
 machine such as a Pi Zero isn't run out of memory. The export still
 downloads, and HOPS says so. To move a setup that big to another HOPS, use
-[Backups](#backups): they move a setup of any size.
+[Backups](#backups): they take a much bigger setup, up to **Largest backup
+you can upload** (500 MB by default, 1,024 MB at most).
 
 ### Import
 
@@ -3315,7 +3316,7 @@ dialog reads:
 | **HOPS export** (HOPS 2) | An export from HOPS 2 | Converted: each group becomes a folder (see [What changes](#what-changes)). |
 | **Homer** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. Homer's message (with the subtitle as its first line) becomes a note at the top of the tab, in a *Message* folder, and the header links become tiles in a *Links* folder. |
 | **Dashy** | Dashy's `conf.yml` | One dashboard; each section becomes a folder, and a tile that groups links (sub-items) becomes a folder of those links, after its section. The page description becomes a note in a *Subtitle* folder at the top of the tab, then the header links become tiles in a *Links* folder. |
-| **Heimdall** | Heimdall's list of apps (Heimdall 2.5.4 or later: signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file), or Heimdall's database, `app.sqlite` (any version: stop Heimdall and copy the file from its `www` folder, for example `/config/www/app.sqlite` in the Docker image) | A dashboard called *Heimdall*, laid out as Heimdall shows it: pinned apps with no tag in a *Home* folder, a folder for each tag (an app in several tags is in each), and apps that aren't pinned in a *Not pinned in Heimdall* folder, in Heimdall's order. Each app gets its built-in icon where HOPS has one. |
+| **Heimdall** | Heimdall's list of apps (Heimdall 2.5.4 or later: signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file), or Heimdall's database, `app.sqlite` (any version: stop Heimdall and copy the file from its `www` folder, for example `/config/www/app.sqlite` in the Docker image) | A dashboard called *Heimdall*, laid out as Heimdall shows it: pinned apps with no tag in a *Home* folder (from the database, also those with tags that Heimdall shows on its home dashboard), a folder for each tag (an app in several tags is in each), and apps that aren't pinned in a *Not pinned in Heimdall* folder, in Heimdall's order. Each app gets its built-in icon where HOPS has one. |
 
 HOPS works out the format by itself.
 
@@ -3326,9 +3327,9 @@ HOPS works out the format by itself.
 2. HOPS reads the file at once and shows what it makes of it. **Nothing is
    imported yet.**
    - **What kind of file it is**: *A Homer file*, *A Dashy file*, *A
-     Heimdall export*, *A Heimdall database (app.sqlite)* or *A HOPS
-     export*. If HOPS can't import it, it says why instead, and **Import**
-     stays off.
+     Heimdall export*, *A Heimdall database (app.sqlite)*, or a HOPS export
+     with its version, such as *A HOPS 3.2.0 export* or *A HOPS 2 export*.
+     If HOPS can't import it, it says why instead, and **Import** stays off.
    - **What it will bring in**: the dashboards by name, how many tabs,
      folders and tiles (and notes), the header links that become a *Links*
      folder, and the icons: how many came across as Font Awesome, how many
@@ -3389,7 +3390,8 @@ Good to know:
   - **A dashboard from HOPS 2** comes in at the address it opened at there: `/` and its id.
 - **What couldn't come across** is listed when the import finishes, so
   nothing is lost silently. Most lines start *Not brought in:* and name
-  the tiles, folders or apps it is about. For example:
+  the tiles, folders or apps they are about (the first 8, then how many
+  more). For example:
   - Font Awesome icons come across as the same icons: Font Awesome Free is
     built into HOPS, so they show with no internet. Old Font Awesome names
     are read as their new ones. A regular-style icon that Font Awesome Free
@@ -3429,8 +3431,8 @@ Good to know:
   - a password or key in a tile's or picture's address. HOPS takes out the
     login part (`name:password@`) and any setting after "?" that holds a
     key, token or password (such as `?apikey=` or `?X-Plex-Token=`), and
-    keeps the rest of the address. The result names each tile, so you can
-    put the key back by hand if an app needs it. HOPS can't spot a key
+    keeps the rest of the address. The result names the tiles (the first 8,
+    then how many more), so you can put the key back by hand if an app needs it. HOPS can't spot a key
     written into the address's path itself (such as
     `/api/webhook/<key>`): check those addresses yourself;
   - HOPS 2 settings with no HOPS 3 equivalent (see [What
@@ -3457,8 +3459,9 @@ Good to know:
 - **Size.** Files up to 50 MB are accepted by default (**Settings › Global
   settings › Uploads › Largest import file**). Very deeply nested files, or
   files with an enormous number of entries, are refused with a reason.
-  Tile and folder descriptions longer than 2,000 characters are refused,
-  and the message names the tile or folder.
+  In a HOPS file, a tile or folder description longer than 2,000 characters
+  is refused, and the message names the tile or folder. In a Homer, Dashy or
+  Heimdall file it is cut to 2,000 characters, and the result says so.
 
 Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 2](#upgrading-from-hops-2).
@@ -3494,7 +3497,8 @@ HOPS takes a backup:
 - the first time a new version starts on your data, before it changes anything. This
   one is named *Before the upgrade to* and the new version's number, and takes the
   place of that start's usual backup;
-- before each change is saved (a save, an import, a delete);
+- before each change to your dashboards, icons, backgrounds, detectors or categories (a
+  save, an import, a delete). Saving a Global setting doesn't make one;
 - before a restore;
 - before a factory reset;
 - and when you click **Create backup**.
@@ -3522,9 +3526,10 @@ warning says so.
 
 ### The Backups page
 
-Each backup has its own row: when it was made, what made it (*When HOPS started*,
-*Before a change*, *You made it*, *Added from a file*, *Before a restore*, *Before a
-factory reset*, or *Before the upgrade to* and a version), and its size. Hold the
+Each backup has its own row: when it was made, what made it (*When HOPS started*, the
+change it came before, such as *Before saving "My Lab"*, *You made it*, *Added from a
+file*, *Before a restore*, *Before a factory reset*, or *Before the upgrade to* and a
+version), and its size. One from an older HOPS may say only *Before a change*. Hold the
 pointer over a button to see its name.
 
 | Button | What it does |
@@ -3564,7 +3569,9 @@ Backups** (the Backups page links to it):
   before an upgrade, a restore or a factory reset. The automatic ones don't. Click the
   pin to change any of them.
 - **The rest take turns.** After each backup, once a day, and when you click **Clean up
-  now**, HOPS deletes the oldest ones over your number, whatever made them.
+  now**, HOPS deletes the oldest ones over your number, whatever made them. After an
+  upgrade from 3.0.0, 3.0.1 or 3.1.0, HOPS waits a day before it first does this by
+  itself, and the page says until when.
 - **A new backup is always made.** The number never stops one.
 - **Damaged backups** don't count, and HOPS never deletes one.
 - **While HOPS's database is damaged,** no backup is deleted at all, as an older one may
@@ -3660,10 +3667,10 @@ couldn't save it there. Backups don't hold these files.
 
 #### If a restore doesn't finish
 
-- **The page can't reach HOPS.** It waits up to 5 minutes with no answer, then says so.
-  Wait a minute, then reload the page.
+- **The page can't reach HOPS.** It waits 1 minute with no answer (5 minutes for a backup
+  from an older HOPS), then says so. Wait a minute, then reload the page.
 - **"HOPS didn't restart, so the restore is still waiting."** The page says this after a
-  minute, and shows the waiting restore under **Restart HOPS**, near the top. Click
+  minute (5 minutes for a backup from an older HOPS), and shows the waiting restore under **Restart HOPS**, near the top. Click
   **Restart HOPS** there to finish it (not while a dashboard is being edited), or
   **Cancel the restore**. Changes made since you clicked Restore aren't included.
   **Other ways to restart HOPS** lists the commands for your computer.
@@ -3694,8 +3701,10 @@ same way as its own. What is different about them:
 
 ### Other files on the page
 
-Nothing in HOPS's `backups` folder is hidden from you, and HOPS never deletes any of these
-by itself.
+HOPS shows every file in its `backups` folder whose name starts `hops-backup-` and ends
+`.db.gz` or `.db`. It doesn't show any other file there, such as a `.zip` you copied in: use
+**Add a backup from a file** for that. HOPS never deletes a file shown in this part of the
+page by itself.
 
 **A backup file that isn't in the list,** such as one you copied into the folder by hand,
 is shown below the backups by its file name. (After a restore over data HOPS couldn't
@@ -3714,8 +3723,8 @@ brings them back. They go when no backup uses them. **Clean up now** says how ma
 with the backups it deletes.
 
 **Delete leftover pictures** counts the pictures in HOPS's folder that no dashboard or
-backup uses. It says how many and how big before it deletes them, and names any it
-couldn't delete. If the folder has a backup file that isn't in the list, deal with that
+backup uses. It says how many and how big before it deletes them and, if it couldn't delete
+some, how many and why. If the folder has a backup file that isn't in the list, deal with that
 first, as it may need them: the line says so.
 
 **Old files HOPS no longer uses**, at the end of the page, lists what an older HOPS left
@@ -3727,7 +3736,8 @@ space. Read the mark on a row before you delete it:
   it, click **Download** on its row, then add the file with **Upload icons** on
   **Settings › Icons**, or **Upload backgrounds** on **Settings › Backgrounds**. The
   download has the picture's name where HOPS knows it. Where it doesn't, the row says so:
-  rename it with **Edit…** after you add it.
+  rename it with **Edit…** after you add it. If HOPS couldn't read the file to check,
+  the row says so and has no **Download**.
 - ***only an older backup used this***: deleting it changes nothing, as a restore never
   uses that file.
 - **A link in an old folder:** **Delete** removes only the link. A folder that is a link
@@ -3832,13 +3842,14 @@ and how long it took, then one line for each part: the database file, HOPS's tab
 links between records, your saved data, and, after **Check database**, your backups. A part
 that couldn't run, or wasn't run because the file is damaged, says so.
 
-The line for your saved data also mentions 2 things that need nothing from you:
+The line for your saved data also mentions 3 things that need nothing from you:
 
 - files in HOPS's pictures folder that HOPS didn't make. It doesn't use them, and leaves
   them where they are;
 - detectors you changed whose built-in one isn't in this release of HOPS. Your copy still
   works. If you no longer want it, click **Delete** on its row on **Settings › Discovery ›
-  Detectors**.
+  Detectors**;
+- built-in detectors you switched off that aren't in this release of HOPS. They do nothing.
 
 While a check runs, a bar shows which part it is on, for example *Checking your saved data
 (part 4 of 5)…*.
@@ -3856,33 +3867,38 @@ under **Database**).
   couldn't keep and each place that used it, and says that the picture's
   old address is on **Removed pictures**. A picture it copied in has its
   own line saying HOPS now keeps its own copy.
-- **After an import**, its result says so straight away. The next time you
-  sign in, wherever you are, a short message says so, with **Open the
-  list**. In Settings, a notice says how many were copied in (and where
-  they went) and how many were removed, with a link straight to that page;
-  dismiss it once read. When the import only copied pictures in and removed
-  none, the notice says so (with links to **Settings › Icons** or
-  **Settings › Backgrounds**, where the copies are) and nothing is added to
+- **After an import**, its result says so straight away. In Settings, a
+  notice says that some pictures couldn't be kept and that **Removed
+  pictures** lists them; dismiss it once read. When the import only copied
+  pictures in and removed none, there is no notice and nothing is added to
   the list.
+- **Whenever pictures were removed**, the next dashboard you open while
+  signed in shows a short message, with **Open the list**. It comes back
+  each time you sign in, until you dismiss the notice in Settings.
 
 If HOPS can't finish (for example, the disk is full), it changes nothing and
-a notice says so, and what, if anything, it couldn't undo. It tries once
-more at the next start, and after that never fetches them again by itself:
-the ones it still couldn't copy are removed and listed here. A list HOPS can't read is shown as damaged, with **Delete**; the others
+says so, and what, if anything, it couldn't undo. After an update, it tries
+once more at the next start, and after that never fetches them again by
+itself: the ones it still couldn't copy are removed and listed here. It
+doesn't try an import or a restore again by itself: once the cause is put
+right, do it again.
+
+A list HOPS can't read is shown as damaged, with **Delete**; the others
 are shown as usual.
 
-The page has one list for each time it happened, newest first: when, and
-what brought it (*When HOPS was updated*, *When a backup was restored*, *When
-"home.json" was imported*). Each
+The page has one list for each time it happened, newest first: when, what
+brought it (*When HOPS was updated*, *When a backup was restored*, *When
+"home.json" was imported*), how many pictures were copied in and where they
+went, and how many were removed. Each
 picture shows its old address (any password or key in it is left out), why
 it was removed, and where it was used (dashboard › tab › folder › tile, a
 background, an icon category or a detector). A place that is still there is
 named as it is now, with **Locate** (and **Edit…** for a tile or a
 background); a place deleted since is named as it was then, with nothing to
 locate. The reasons are
-plain: *The site said this picture isn't there*, *Couldn't reach the site*,
-*That address isn't a picture*, *It is bigger than the largest … allowed*,
-or *Ran out of time*.
+plain, such as *the website said it isn't there*, *HOPS couldn't reach the
+website*, *what the website sent isn't a picture HOPS can use*, *it is bigger
+than HOPS takes* or *HOPS ran out of time copying pictures in*.
 
 - **Download text** and **Download CSV** save every list as a file
   (`hops-removed-pictures-<date>.txt` or `.csv`), with each time in UTC.
