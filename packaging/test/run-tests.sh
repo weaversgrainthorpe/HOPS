@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Tests for packaging/install.sh. They need Docker.
+# Tests for packaging/install.sh and packaging/install.ps1. They need Docker.
 #
 #   packaging/test/run-tests.sh
 #
 # install.sh is never run on this computer itself. Each group runs in a container of its own that is thrown away, as root,
 # without a network, and with nothing of this computer but the folder packaging/, read-only (in-container.sh). What the
 # HOPS program does with the options is tested in backend/internal/selfinstall and backend/cmd/hops.
+# install.ps1 is only read (check-install-ps1.py): running it takes a Windows computer.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -36,6 +37,13 @@ if [[ -n $word ]] && grep -qxF "  $word" "$PACKAGING/../backend/cmd/hops/install
 else
   bad "install.sh looks for \"$word\" in the program, and that isn't a line of installUsage in backend/cmd/hops/install.go"
 fi
+
+echo "== install.ps1, by its text"
+ps1=$(python3 "$HERE/check-install-ps1.py" 2>&1); rc=$?
+printf '%s\n' "$ps1"
+p=$(grep -c '^PASS: ' <<< "$ps1"); f=$(grep -c '^FAIL: ' <<< "$ps1")
+pass=$((pass + p)); failn=$((failn + f))
+if (( rc != 0 && f == 0 || p + f == 0 )); then bad "check-install-ps1.py didn't come to its end (exit code $rc)"; fi
 
 if ! docker version >/dev/null 2>&1; then
   echo "FAIL: Docker can't be used here, so install.sh itself wasn't tested."

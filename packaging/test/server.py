@@ -41,7 +41,8 @@ def files(kind, version):
     if kind == "no-entry":
         lines = [line for line in lines if "linux-amd64" not in line]
     if kind == "damaged":
-        made["hops-linux-amd64"] += b"# changed\n"
+        for name in ("hops-linux-amd64", "hops-darwin-arm64"):
+            made[name] += b"# changed\n"
     made["SHA256SUMS"] = "".join(lines).encode()
     if kind == "sign-in-page":
         made = {name: b"<html>Sign in to this network</html>\n" for name in made}

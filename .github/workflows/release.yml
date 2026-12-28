@@ -360,15 +360,17 @@ jobs:
           # Docker users still get the compose file.
           cp docker-compose.yml packages/
 
-          # The Linux installer (packaging/install.sh) downloads
-          # hops-linux-<arch> + SHA256SUMS from releases/latest/download.
+          # The installers download the program for the computer they run on, and
+          # SHA256SUMS, from releases/latest/download: install.sh on Linux and a
+          # Mac, install.ps1 on Windows.
           cp packaging/install.sh packages/install.sh
+          cp packaging/install.ps1 packages/install.ps1
           # The Proxmox VE helper (creates a CT and runs install.sh in it).
           cp packaging/proxmox/hops-proxmox.sh packages/hops-proxmox.sh
 
-          # Checksums for integrity verification. install.sh reads this
+          # Checksums for integrity verification. install.sh and install.ps1 read this
           # exact name (SHA256SUMS, sha256sum format, bare filenames).
-          (cd packages && sha256sum hops-* install.sh > SHA256SUMS)  # hops-* includes hops-proxmox.sh
+          (cd packages && sha256sum hops-* install.sh install.ps1 > SHA256SUMS)  # hops-* includes hops-proxmox.sh
 
           ls -la packages/
 
@@ -377,7 +379,7 @@ jobs:
         with:
           generate_release_notes: true
           # vX.Y.Z-<label> is a GitHub pre-release and never "latest", so
-          # install.sh's releases/latest/download keeps serving the last
+          # the installers' releases/latest/download keeps serving the last
           # normal release.
           prerelease: ${{ needs.meta.outputs.prerelease == 'true' }}
           make_latest: ${{ needs.meta.outputs.prerelease == 'true' && 'false' || 'true' }}

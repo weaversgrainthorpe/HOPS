@@ -6,7 +6,7 @@
 # Builds the frontend once, embeds it, then cross-builds the release binary
 # (no `dev` build tag) for each target with the version stamped
 # <VERSION>-<label>. Output: dist/<label>/hops-<os>-<arch>[.exe], install.sh,
-# hops-proxmox.sh and SHA256SUMS.
+# install.ps1, hops-proxmox.sh and SHA256SUMS.
 # Any failure stops the script with a non-zero exit; a partial dist/<label>
 # is removed before the build starts so stale binaries can never pass as new.
 set -euo pipefail
@@ -78,8 +78,9 @@ for t in "${targets[@]}"; do
   [[ -s $bin ]] || die "build for $name produced no binary"
 done
 
-echo "==> Adding install.sh and hops-proxmox.sh"
+echo "==> Adding install.sh, install.ps1 and hops-proxmox.sh"
 cp packaging/install.sh "$out/install.sh" || die "could not copy packaging/install.sh"
+cp packaging/install.ps1 "$out/install.ps1" || die "could not copy packaging/install.ps1"
 cp packaging/proxmox/hops-proxmox.sh "$out/hops-proxmox.sh" || die "could not copy packaging/proxmox/hops-proxmox.sh"
 
 echo "==> Adding QUICKSTART and the import samples the guide uses"
@@ -102,7 +103,7 @@ if [[ -n $(git status --porcelain --untracked-files=no) ]]; then dirty=yes; fi
 } > "$out/BUILD-INFO"
 
 echo "==> Writing SHA256SUMS"
-(cd "$out" && sha256sum hops-* install.sh BUILD-INFO > SHA256SUMS) || die "sha256sum failed"
+(cd "$out" && sha256sum hops-* install.sh install.ps1 BUILD-INFO > SHA256SUMS) || die "sha256sum failed"
 (cd "$out" && sha256sum -c --quiet SHA256SUMS) || die "SHA256SUMS does not verify"
 
 echo

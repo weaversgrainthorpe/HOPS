@@ -177,6 +177,28 @@ group_computer() {
     clean; computer Darwin "$c" darwin-arm64 64; fake sysctl "echo $rosetta"; name="a Mac: $c, Rosetta $rosetta"
     try 0 --url $LAN/good && asked "http /good/hops-darwin-$file" && grep -q '^folder: /Library/Application Support/.hops-download' "$T/called" && ok "$name"
   done
+
+  a_mac() { # its programs stand in for the tools of macOS, which have no options that start with --
+    local p
+    clean; computer Darwin arm64 - -; fake sysctl "echo 1"
+    without sha256sum dpkg getconf wget
+    for p in awk chmod df grep mktemp rm sed tr; do
+      fake $p 'for a; do case $a in --*) echo "illegal option $a" >&2; exit 64 ;; esac; done; exec /usr/bin/'$p' "$@"'
+    done
+    fake shasum '[[ "$1 $2" == "-a 256" ]] && exec /usr/bin/sha256sum "$3"'
+  }
+  a_mac; name="a Mac with its own tools"
+  try_with_few 0 --url $LAN/good --from "/Users/sam/my data" --yes && asked "http /good/hops-darwin-arm64" && called "argument: /Users/sam/my data" "rights: 700 0" &&
+    saysnt "illegal option" && [[ -z $(ls -A "/Library/Application Support") ]] && ok "$name"
+  a_mac; name="a Mac: not root"
+  as_user 1 "cat $SCRIPT | PATH=$T/bin:$few bash -s -- --yes" && line "$LATEST | sudo bash -s -- --yes" && no_download && ok "$name"
+  a_mac; name="a Mac: nothing can be written"; fake mktemp 'exit 1'
+  try_with_few 1 --url $LAN/good && says "Nothing can be written to the disk that /Library/Application Support is on, so HOPS can't be installed. Nothing was changed." "Disk Utility" "First Aid" &&
+    line "df -h '/Library/Application Support'" && saysnt "SD card" && no_download && not_called && ok "$name"
+  a_mac; name="a Mac: the program can't be started, as on a macOS that is too old"
+  try_with_few 1 --url $LAN/wrong-processor && says "can't be started on this computer. Nothing was changed." "HOPS needs macOS 13 or newer." "About This Mac" && not_called && ok "$name"
+  a_mac; name="a Mac: the file arrived damaged"
+  try_with_few 1 --url $LAN/damaged && says "The file hops-darwin-arm64 arrived damaged" && line "shasum -a 256 hops-* install.sh > SHA256SUMS" && not_called && ok "$name"
   clean; name="shasum, where there is no sha256sum"; without sha256sum; fake shasum '[[ "$1 $2" == "-a 256" ]] && exec /usr/bin/sha256sum "$3"'
   try_with_few 0 --url $LAN/good && called "argument: install" && try_with_few 1 --url $LAN/damaged && says "arrived damaged" && ok "$name"
   clean; name="nothing to check the download with"; without sha256sum shasum
@@ -262,7 +284,7 @@ group_download() { # what is the same with both
   extra=(--version 3.2.0)
   want "an older HOPS is never run (under a newer number)" github:old "What came from GitHub is a HOPS older than 3.2.0, or it isn't HOPS."
   extra=()
-  want "a program that can't be started here" wrong-processor "can't be started on this computer. Nothing was changed."
+  want "a program that can't be started here" wrong-processor "can't be started on this computer. Nothing was changed." && saysnt macOS
   clean; name="another version than was asked for"
   refused 1 --url $LAN/good --version 3.2.1 && says "The HOPS from \"$LAN/good\" is version 3.2.0, not 3.2.1. It wasn't installed, and nothing was changed." && ok "$name"
   clean; name="the version that was asked for, from --url"

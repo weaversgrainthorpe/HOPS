@@ -30,9 +30,10 @@ chmod 755 /tmp/bin/*
 PATH=/tmp/bin:$PATH
 
 if bash -n /packaging/install.sh 2> /tmp/out; then ok "the script can be read"; else bad "the script can be read"; fi
+as=()
 try() { # try <exit code> <what this is> <text> <option>...
   local want=$1 what=$2 text=$3 rc=0; shift 3
-  bash -s -- "$@" < /packaging/install.sh > /tmp/out 2>&1 || rc=$?
+  bash ${as[@]+"${as[@]}"} -s -- "$@" < /packaging/install.sh > /tmp/out 2>&1 || rc=$?
   if [[ $rc == "$want" ]] && tr -s '\n ' '  ' < /tmp/out | grep -qF -- "$text"; then ok "$what"; else bad "$what: exit code $rc, wanted $want, with: $text"; fi
 }
 try 7 "without options" "argument: install input: 0 bytes"
@@ -41,6 +42,26 @@ try 1 "an older version" "not HOPS 3.1.0" --version 3.1.0
 try 1 "another version than was asked for" "is version 3.2.0, not 3.2.0-rc1" --version 3.2.0-rc1
 try 2 "mistyped" 'There is no option "--data".' --data /x
 try 0 "--help" "Usage:" --help
+
+# as a Mac, whose bash this is
+mkdir -p "/Library/Application Support"
+cp /tmp/files/hops-linux-amd64 /tmp/files/hops-darwin-arm64
+(cd /tmp/files && sha256sum hops-* > SHA256SUMS)
+cp /tmp/bin/uname /tmp/uname
+# shellcheck disable=SC2016
+printf '#!/bin/sh\nif [ "$1" = -s ]; then echo Darwin; else echo arm64; fi\n' > /tmp/bin/uname
+try 7 "a Mac" "argument: install argument: --from argument: /Users/sam/my data input: 0 bytes" --from "/Users/sam/my data"
+as=(--posix) # bash is what sh is on a Mac
+try 7 "a Mac, typed with sh" "argument: install input: 0 bytes"
+as=()
+printf '#!/bin/sh\necho 501\n' > /tmp/bin/id
+chmod 755 /tmp/bin/id
+printf '#!/bin/sh\n' > /tmp/bin/sudo
+chmod 755 /tmp/bin/sudo
+try 1 "a Mac, not root" "install.sh | sudo bash -s -- --from '/Users/sam/my data'" --from "/Users/sam/my data"
+rm /tmp/bin/id /tmp/bin/sudo
+cp /tmp/uname /tmp/bin/uname
+
 echo changed >> /tmp/files/hops-linux-amd64
 try 1 "damaged" "arrived damaged"
 rm /tmp/files/SHA256SUMS

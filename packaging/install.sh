@@ -251,9 +251,10 @@ make_folder() {
 }
 
 cant_write() {
+  local not_full="it is probably read-only: that is done to a disk with faults, such as an SD card that is worn out. Start this computer again and run the same command. If it says this once more, copy what you need from that disk, and replace it."
+  case $file in hops-darwin-*) not_full="it may have a fault. Hold down Command, press the space bar, type Disk Utility and press Return. Choose that disk on the left, and click First Aid. Then run the same command again." ;; esac
   stop "Nothing can be written to the disk that $place is on, so HOPS can't be installed. Nothing was changed. To see how full that disk is, type:" "  df -h $(quoted "$place")" \
-    "If it is full, make room on it, and run the same command again." \
-    "If it isn't full, it is probably read-only: that is done to a disk with faults, such as an SD card that is worn out. Start this computer again and run the same command. If it says this once more, copy what you need from that disk, and replace it."
+    "If it is full, make room on it, and run the same command again." "If it isn't full, $not_full"
 }
 
 # ---- the download ----
@@ -325,7 +326,7 @@ download() {
         "Something on your network may have answered in its place. Run the same command again, or try another network. If it still says this, please tell us:" "  $ISSUES"
     fi
     stop "The file SHA256SUMS at $from doesn't have $file in it, so that can't be checked. It wasn't downloaded, and nothing was changed." \
-      "Make that list again. In the folder with the programs, type:" "  sha256sum hops-* install.sh > SHA256SUMS" "Then run the same command again."
+      "Make that list again. In the folder with the programs, type:" "  $hasher hops-* install.sh > SHA256SUMS" "Then run the same command again."
   fi
   fetch "$file"
   # shellcheck disable=SC2086  # it can be a program and its options
@@ -336,7 +337,7 @@ download() {
       stop "$1" "Run the same command again. If it says this once more, somebody may have changed that file. Please tell us:" "  $ISSUES"
     fi
     stop "$1" "Run the same command again. If it says this once more, the list may be older than the file, or somebody may have changed the file. If you put it there yourself, make the list again. In the folder with the programs, type:" \
-      "  sha256sum hops-* install.sh > SHA256SUMS"
+      "  $hasher hops-* install.sh > SHA256SUMS"
   fi
 }
 
@@ -349,6 +350,13 @@ look_at_it() {
       "Then type this line, with that version in both places of <version>, such as 3.2.0:" "  curl -fsSL $RELEASES/download/v<version>/install.sh | ${sudo}bash -s -- --version <version>"
   fi
   if ! chmod 700 "$folder/$file" || ! has=$("$folder/$file" --version 2>/dev/null </dev/null); then
+    # Go, which HOPS is made with, sets the oldest macOS (its cmd/link/internal/ld/macho.go).
+    case $file in
+      hops-darwin-*)
+        stop "The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed." \
+          "HOPS needs macOS 13 or newer. To see which one this Mac has, click the Apple menu at the top left of the screen, then About This Mac. If it is older, click Software Update there to see what this Mac can have, or install HOPS on another computer." \
+          "If it is macOS 13 or newer, please tell us, with what that shows:" "  $ISSUES" ;;
+    esac
     stop "The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed." \
       "To see what this computer is, type:" "  uname -a" "Please tell us, with what that shows:" "  $ISSUES"
   fi
