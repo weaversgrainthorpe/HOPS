@@ -8,20 +8,21 @@ import (
 	"os/exec"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/svc"
 )
 
-// errServiceRestart: not running in an interactive console (a Windows service, NSSM, or
-// output redirected with no console), so whatever started HOPS restarts it when it exits;
-// starting a second copy here would fight it for the port and leave an orphan it can't manage.
+// errServiceRestart: not running in an interactive console (NSSM, or output redirected with no
+// console), so whatever started HOPS restarts it when it exits; starting a second copy here would
+// fight it for the port and leave an orphan it can't manage.
 var errServiceRestart = errors.New("not running in an interactive console: the service manager restarts HOPS")
 
 // restartSelf starts HOPS again after an API-requested restart (a backup restore). Windows has
 // no exec, so a new copy is started in this console and this one exits (exitAfter). That is
-// only done when HOPS was started by hand in a console window: NSSM is not seen as a service
-// by svc.IsWindowsService (its parent is nssm.exe), so the console check is what keeps it safe.
+// only done when HOPS was started by hand in a console window. As a Windows service HOPS never
+// gets here (runAsService ends it with 75 for the service manager), but under NSSM it does: that
+// is not seen as a service by svc.IsWindowsService (its parent is nssm.exe), so the console check
+// is what keeps it safe.
 func restartSelf() (exitAfter bool, err error) {
-	if isSvc, _ := svc.IsWindowsService(); isSvc || !interactiveConsole() {
+	if !interactiveConsole() {
 		return false, errServiceRestart
 	}
 	exe, err := os.Executable()
