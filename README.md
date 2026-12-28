@@ -458,8 +458,8 @@ a temporary password; sign in with that and choose a new one.
 |----------------|-----|
 | Linux install script | `sudo /opt/hops/hops reset-password` |
 | Docker | `docker exec hops ./hops reset-password` |
-| Windows, in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**) | `& 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS` |
-| Mac, in Terminal (press **Cmd+Space**, type `terminal` and press **Return**) | `sudo "/Library/Application Support/HOPS/hops" reset-password --data "/Library/Application Support/HOPS/data"` |
+| Windows, in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**) | `& 'C:\Program Files\HOPS\hops.exe' reset-password` |
+| Mac, in Terminal (press **Cmd+Space**, type `terminal` and press **Return**) | `sudo "/Library/Application Support/HOPS/hops" reset-password` |
 
 Installed another way? See [Forgotten password](DEPLOY.md#forgotten-password).
 
