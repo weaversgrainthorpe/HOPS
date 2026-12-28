@@ -2739,8 +2739,8 @@ backup HOPS takes of all your dashboards just before every save:
 3. Restoring puts back **every** dashboard as it was then, so any other
    changes made since are lost too.
 
-HOPS keeps your newest 100 backups that aren't pinned unless you change it
-(**Settings › Global settings › Backups**; the Delete question has a link to
+HOPS keeps only your newest backups that aren't pinned, as many as **Number of backups
+kept** says (**Settings › Global settings › Backups**; the Delete question has a link to
 it, **Which backups HOPS keeps**), so older ones are deleted as more changes are saved. Restore
 soon if you need to, or pin that backup (its pin, on the right of its row, on
 **Settings › Backups**) so it is kept until you delete it.
@@ -4369,8 +4369,8 @@ program with `reset-password`:
 | Linux install script, Raspberry Pi | `sudo /opt/hops/hops reset-password` |
 | Proxmox container | inside the container: `/opt/hops/hops reset-password`; or from the Proxmox host shell: `pct exec <container_number> -- /opt/hops/hops reset-password`. **Change `<container_number>`** to the container's number, such as `105` |
 | Docker | `docker exec <container_name> ./hops reset-password`. **Change `<container_name>`** to your container's name, normally `hops` |
-| Windows install script | in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**): `& 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS` |
-| Mac install script | in Terminal (press **Cmd+Space**, type `terminal` and press **Return**): `sudo "/Library/Application Support/HOPS/hops" reset-password --data "/Library/Application Support/HOPS/data"` |
+| Windows install script | in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**): `& 'C:\Program Files\HOPS\hops.exe' reset-password` |
+| Mac install script | in Terminal (press **Cmd+Space**, type `terminal` and press **Return**): `sudo "/Library/Application Support/HOPS/hops" reset-password` |
 | A program you start yourself, on Linux or a Mac | `./<program_name> reset-password`, in the folder HOPS is in. **Change `<program_name>`** to your program's name, such as `hops-linux-amd64` |
 | A program you start yourself, on Windows | `.\hops-windows-amd64.exe reset-password`, in PowerShell, in the folder HOPS is in |
 
@@ -4383,12 +4383,14 @@ database. Sign in with the temporary password and HOPS asks you to **Set a
 new password**, as on first sign-in. HOPS can keep running while you do
 this.
 
-If it finds HOPS data in more than one folder on Linux, it resets the password in the
-installed HOPS's (the service `hops`), says so, and lists the others, which it doesn't
-change. If none is the installed HOPS's, or it finds no HOPS data, or can't look
-inside a folder (then run it with `sudo`), it changes nothing and lists
-what it found and where it looked; run it again with
-`--data <folder>` to say which folder. **About HOPS** (the ⓘ in the top bar, or in its ☰ menu; signed
+If it finds HOPS data in more than one folder on Linux or Windows, it resets the password in
+the installed HOPS's (the service `hops`, or **HOPS server** on Windows), says so, and lists
+the others, which it doesn't change. On a Mac, or if that service doesn't start with the
+computer, it changes nothing and lists them all. If it finds no HOPS data, it changes nothing
+and says where it looked. If it says that it isn't allowed to look inside a folder, run it
+with `sudo`, or on Windows in PowerShell opened as administrator. To say which folder
+yourself, type the same line with ` --data '<data_folder>'` at its end. **Change
+`<data_folder>`** to that folder, such as `/home/sam/hops/data`. **About HOPS** (the ⓘ in the top bar, or in its ☰ menu; signed
 in) shows the data folder of the HOPS you are using. The sign-in dialog's
 **Forgot password?** link shows a short version of these steps.
 
