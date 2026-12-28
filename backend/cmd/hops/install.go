@@ -57,12 +57,18 @@ func catch(which ...os.Signal) <-chan os.Signal {
 }
 
 func installUsage(on selfinstall.System) string {
+	unseen := ""
+	if on == selfinstall.Windows {
+		unseen = `
+From Task Scheduler, or another program that starts it without a window you can see, add --yes (with install.ps1: -Yes):
+otherwise it waits for an answer that nobody can give.`
+	}
 	return `Usage:
   hops install [options]
 
 This installs HOPS on ` + on.Computer() + `, or upgrades the HOPS that is here. It shows what it found and what it will do,
 and changes nothing until you answer yes. Without a terminal there is nobody to ask: it then goes ahead with a new install, and
-with an upgrade in the standard place, but it moves a HOPS from another place only with --yes.
+with an upgrade in the standard place, but it moves a HOPS from another place only with --yes.` + unseen + `
 
 Options:
   --yes              don't ask, go ahead. What it isn't sure about is still not done

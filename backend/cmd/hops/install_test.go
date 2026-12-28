@@ -214,6 +214,18 @@ func TestInstall_UsageEachSystem(t *testing.T) {
 			}
 		}
 	}
+	// A program that Task Scheduler starts has a window that nobody sees: the command can't tell, and asks there.
+	for _, on := range []selfinstall.System{selfinstall.Linux, selfinstall.Mac, selfinstall.Windows} {
+		help := strings.Join(strings.Fields(installUsage(on)), " ")
+		const last = "it moves a HOPS from another place only with --yes. "
+		const says = "From Task Scheduler, or another program that starts it without a window you can see, add --yes (with install.ps1: -Yes): otherwise it waits for an answer that nobody can give. "
+		if on == selfinstall.Windows && !strings.Contains(help, last+says+"Options:") {
+			t.Errorf("Windows: %q isn't in:\n%s", says, help)
+		}
+		if on != selfinstall.Windows && !strings.Contains(help, last+"Options:") {
+			t.Errorf("%s: the help has changed:\n%s", on.Computer(), help)
+		}
+	}
 	for _, s := range []string{"\n  hops install [options]          install HOPS on this ", ": hops install --help says more\n", "\n  hops reset-password [--data", "\n  hops unpack-backup <file"} {
 		if !strings.Contains(usageText(), s) {
 			t.Errorf("%q isn't in:\n%s", s, usageText())
