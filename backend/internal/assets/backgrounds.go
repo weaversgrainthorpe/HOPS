@@ -66,7 +66,7 @@ var BuiltInBackgrounds = []BuiltInBackground{
 	{ID: "smarthome-1", Name: "Modern smart home", Category: "smarthome", File: "modern-smart-home.jpg"},
 	{ID: "smarthome-2", Name: "Bright kitchen", Category: "smarthome", File: "home-automation.jpg"},
 	{ID: "smarthome-3", Name: "Connected living", Category: "smarthome", File: "connected-living.jpg"},
-	{ID: "smarthome-4", Name: "Smart lock and phone", Category: "smarthome", File: "smart-lighting.jpg"},
+	{ID: "smarthome-4", Name: "Light bulbs", Category: "smarthome", File: "smart-lighting.jpg"},
 	{ID: "smarthome-5", Name: "Modern interior", Category: "smarthome", File: "modern-interior.jpg"},
 	{ID: "smarthome-6", Name: "Open-plan living room", Category: "smarthome", File: "cozy-home.jpg"},
 	{ID: "smarthome-7", Name: "Smart device", Category: "smarthome", File: "smart-device.jpg"},
@@ -100,7 +100,7 @@ var BuiltInBackgrounds = []BuiltInBackground{
 	{ID: "minimal-8", Name: "Amber to red", Category: "minimal", File: "smooth-blue.jpg"},
 	// Applications / Services themed
 	{ID: "apps-1", Name: "Cloud services", Category: "apps", File: "apps-cloud-services.jpg"},
-	{ID: "apps-2", Name: "Mobile apps", Category: "apps", File: "apps-mobile.jpg"},
+	{ID: "apps-2", Name: "Smartphone", Category: "apps", File: "apps-mobile.jpg"},
 	{ID: "apps-3", Name: "Dashboard", Category: "apps", File: "apps-dashboard.jpg"},
 	{ID: "apps-4", Name: "Coding", Category: "apps", File: "apps-coding.jpg"},
 	{ID: "apps-5", Name: "API services", Category: "apps", File: "apps-api.jpg"},
@@ -127,7 +127,7 @@ var BuiltInBackgrounds = []BuiltInBackground{
 	{ID: "weather-8", Name: "Aurora", Category: "weather", File: "weather-aurora.jpg"},
 	// Storage themed
 	{ID: "storage-1", Name: "Hard drives", Category: "storage", File: "storage-hard-drives.jpg"},
-	{ID: "storage-2", Name: "RGB water-cooled PC", Category: "homelab", File: "storage-ssd.jpg"},
+	{ID: "storage-2", Name: "RGB PC fans", Category: "homelab", File: "storage-ssd.jpg"},
 	{ID: "storage-3", Name: "Server rack", Category: "storage", File: "storage-server-rack.jpg"},
 	{ID: "storage-4", Name: "Blue-lit motherboard", Category: "tech", File: "storage-data-center.jpg"},
 	{ID: "storage-5", Name: "NAS", Category: "storage", File: "storage-nas.jpg"},
