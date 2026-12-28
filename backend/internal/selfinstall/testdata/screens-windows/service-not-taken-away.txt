@@ -1,0 +1,45 @@
+No HOPS was found on this computer, so this installs a new one. If you do have one here,
+answer n, start it, and run this command again.
+
+This will:
+  1. Put HOPS 3.2.0 in C:\Program Files\HOPS, and its data in C:\ProgramData\HOPS
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+Go ahead? [y/N] y
+
+The work begins. Keep this window open until the end. If it is closed, or this computer
+goes off or restarts before the end, HOPS may be left stopped: type the same command again
+then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
+that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
+here is also written in C:\ProgramData\HOPS logs\install.log
+
+Getting HOPS 3.2.0 ready.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+Putting everything back as it was.
+This couldn't be put back: couldn't remove the service "HOPS server": this computer
+doesn't allow it
+
+HOPS 3.2.0 isn't installed, and what it put on this computer couldn't all be taken away
+again.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (nothing
+  answers). Its service isn't running.
+  What couldn't be put back: Couldn't remove the service "HOPS server": this computer
+  doesn't allow it.
+
+There was no HOPS data on this computer before, so none is lost.
+
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
+  1. Take the service of HOPS 3.2.0 away. First close the Services window, Task Manager
+     and Event Viewer: Windows keeps a service for as long as a window shows it:
+       sc.exe delete HOPSServer
+       Remove-Item -LiteralPath 'C:\Program Files\HOPS\service.txt' -Force
+  2. Take the rule HOPS server of the firewall of Windows away, which this command made:
+       Remove-NetFirewallRule -DisplayName 'HOPS server'
+
+These folders are left over. Once the service of HOPS is gone, you can delete them:
+  C:\Program Files\HOPS
+  C:\ProgramData\HOPS.incoming

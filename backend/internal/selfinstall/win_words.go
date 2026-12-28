@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
@@ -187,8 +188,31 @@ func (winWords) putAway(_ Layout, in *hopsfind.Install, _ string) []typed {
 	return []typed{ps("sc.exe delete %s", psWord(in.Service))}
 }
 func (w winWords) freeName(l Layout) (prose, []typed, prose) {
-	return "turn it off, take it away and move its file. Type these lines, one at a time:", []typed{w.service(bootOffNow, l.itsService()), ps("sc.exe delete %s", psWord(l.Service())),
+	return "turn it off, take it away and move its file." + closeFirst(w, ".") + " Type these lines, one at a time:", []typed{w.service(bootOffNow, l.itsService()), ps("sc.exe delete %s", psWord(l.Service())),
 		ps("Move-Item -LiteralPath %s -Destination %s", psText(l.Unit()), psText(l.Unit()+".old"))}, "Then type this:"
+}
+
+// closeFirst is what has to be done before a line with sc.exe delete, "" where a service has no such windows. Until then the service stays in
+// Windows's list, and no new one can have its name. end is what the sentence ends with.
+func closeFirst(sys systemWords, end prose) prose {
+	if _, ok := sys.(winWords); !ok {
+		return ""
+	}
+	return " First close the Services window, Task Manager and Event Viewer: Windows keeps a service for as long as a window shows it" + end
+}
+
+// leftFolders are the folders of a new HOPS whose service couldn't be taken away. On Linux and the Mac nothing holds a service.
+func (w *work) leftFolders() []string {
+	if _, ok := w.system().(winWords); !ok || w.p.Action != FreshInstall {
+		return nil
+	}
+	var left []string
+	for _, dir := range append([]string{w.l.ProgramDir()}, Incoming(w.data), Incoming(w.data)+".new") {
+		if (dir != w.l.ProgramDir() || slices.Contains(w.folders, dir)) && isThere(dir) {
+			left = append(left, dir)
+		}
+	}
+	return left
 }
 
 // serviceBack makes the service anew, whatever is left of it, as service.txt says. startByHand has it start.

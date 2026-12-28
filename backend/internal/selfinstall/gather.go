@@ -214,6 +214,16 @@ func (g *gatherer) ownService() error {
 	if g.isHOPSs(service) {
 		return nil
 	}
+	if windows, ok := g.sys.(interface {
+		hasService(service string) (bool, error)
+	}); ok { // there, the file is only HOPS's own note
+		if there, err := windows.hasService(service); err != nil {
+			return err
+		} else if !there {
+			g.OtherService = &OtherService{FileOnly: true}
+			return nil
+		}
+	}
 	runs, err := g.sys.Running(service)
 	if err != nil {
 		return err

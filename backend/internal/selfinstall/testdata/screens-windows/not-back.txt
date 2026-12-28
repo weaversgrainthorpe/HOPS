@@ -43,7 +43,9 @@ Put right what is said above first, if you can. Then this puts it back by hand. 
 lines one by one:
   1. Your data needs nothing: it is as it was, in C:\ProgramData\HOPS.
   2. The program needs nothing: it is the one from before, C:\Program Files\HOPS\hops.exe.
-  3. The service HOPS server from before isn't in place. Put it back:
+  3. The service HOPS server from before isn't in place. First close the Services window,
+     Task Manager and Event Viewer: Windows keeps a service for as long as a window shows
+     it. Put it back:
        Move-Item -LiteralPath 'C:\Program Files\HOPS\previous.incoming\service.txt' -Destination 'C:\Program Files\HOPS\service.txt' -Force
        if (Get-Service HOPSServer -ErrorAction SilentlyContinue) { sc.exe delete HOPSServer }
        New-Service -Name HOPSServer -DisplayName 'HOPS server' -StartupType Manual -BinaryPathName '"C:\Program Files\HOPS\hops.exe" --data C:\ProgramData\HOPS'

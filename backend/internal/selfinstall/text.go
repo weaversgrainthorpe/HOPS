@@ -515,6 +515,10 @@ func (d *decider) aboutHost(p *page, in *hopsfind.Install) {
 func (d *decider) aboutKeptUnit(p *page, in *hopsfind.Install) {
 	p.WriteString("\n")
 	old := d.oldService(in)
+	if d.OtherService != nil && d.OtherService.FileOnly {
+		p.say("%s is left from a HOPS that was here before. There is no service of it any more. The file is kept in %s.", d.Layout.Unit(), d.Layout.Kept())
+		return
+	}
 	if d.OtherService != nil || old == nil {
 		p.say("There is already a service called %s here, which is off%s. The new HOPS takes that name. The old service's %s in %s.",
 			d.Layout.ServiceShown(), d.whatItStarts(), d.fileIsKept(), d.Layout.Kept())
@@ -652,7 +656,9 @@ func (d *decider) programGone() string {
 	if d.HasTerminal {
 		p.say("If it is, answer n, connect the disk, and run this command again. If you deleted that HOPS, answer y.")
 	}
-	if d.unitGone() {
+	if d.unitGone() && d.Layout.On == Windows && d.Units[d.Layout.Service()] == "" { // a service there needs no file
+		p.say("The new HOPS takes the place of the service %s.", d.Layout.ServiceShown())
+	} else if d.unitGone() {
 		p.say("The new HOPS takes the place of the service %s. The old service's %s in %s.", d.Layout.ServiceShown(), d.fileIsKept(), d.Layout.Kept())
 	}
 	return p.done()
@@ -1016,7 +1022,7 @@ func (d *decider) putServiceAway(other *hopsfind.Install, which prose) step {
 	if other.Program == d.Layout.Program() {
 		replaced = ", and its program is replaced"
 	}
-	s := step{words("Put the service of %s away. That one then no longer starts%s, but its data stays. Type these lines, one at a time:", which, replaced)}
+	s := step{words("Put the service of %s away. That one then no longer starts%s, but its data stays.%s Type these lines, one at a time:", which, replaced, closeFirst(d.sys(), "."))}
 	for _, line := range d.sys().putAway(d.Layout, other, d.Units[other.Service]) {
 		s = append(s, line)
 	}

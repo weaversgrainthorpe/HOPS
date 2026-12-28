@@ -1,0 +1,17 @@
+No HOPS was found on this computer, so this installs a new one.
+
+This will:
+  1. Put HOPS 3.2.0 in C:\Program Files\HOPS, and its data in C:\ProgramData\HOPS
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+This may be a HOPS on a disk that isn't connected:
+  service HOPSServer: its program isn't there (C:\Program Files\HOPS\hops.exe)
+If it is, answer n, connect the disk, and run this command again. If you deleted that
+HOPS, answer y.
+The new HOPS takes the place of the service HOPS server.
+
+Go ahead anyway? [y/N] n
+
+Nothing was changed. To run this command again, type:
+  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

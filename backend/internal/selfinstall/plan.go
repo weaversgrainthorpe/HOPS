@@ -77,8 +77,9 @@ type Facts struct {
 
 // OtherService is a service that isn't a HOPS that was found.
 type OtherService struct {
-	Starts string // its ExecStart, "" if that couldn't be read
-	On     bool   // it runs, or starts with the computer
+	Starts   string // its ExecStart, "" if that couldn't be read
+	On       bool   // it runs, or starts with the computer
+	FileOnly bool   // on Windows: there is no such service, only its service.txt
 }
 
 // UnitElsewhere is a service file outside /etc/systemd/system.

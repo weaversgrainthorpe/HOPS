@@ -504,6 +504,7 @@ func closedWhenMade(l Layout, dir string) bool {
 
 // windowsState is what Windows says of a service.
 type windowsState struct {
+	Going   bool   // it was deleted, and goes once no window shows it any more
 	State   uint32 // 1 to 7, as Windows has them
 	PID     int
 	Start   uint32 // 2: with the computer. 3: when it is asked to. 4: never

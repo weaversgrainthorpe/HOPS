@@ -62,6 +62,7 @@ type pretendService struct {
 	pid   int // of the service, which for NSSM's is nssm.exe
 	nssm  *hopsfind.Install
 	due   time.Time // when Windows starts it again by itself; zero: it won't
+	going bool      // it was deleted, but a window still shows it
 }
 
 type pretendProgram struct {
@@ -282,14 +283,16 @@ func (w *pretendWindows) Service(name string) (windowsState, error) {
 	if s == nil {
 		return windowsState{}, fs.ErrNotExist
 	}
-	return windowsState{State: s.state, PID: s.pid, Start: s.start, Line: s.unit.Line, Account: s.unit.Account, Shown: s.unit.Shown, Exit: s.exit}, nil
+	return windowsState{State: s.state, PID: s.pid, Start: s.start, Line: s.unit.Line, Account: s.unit.Account, Shown: s.unit.Shown, Exit: s.exit, Going: s.going}, nil
 }
 
 func (w *pretendWindows) MakeService(u winUnit) error {
 	if err := w.call("MakeService " + u.Name); err != nil {
 		return err
 	}
-	if w.services[u.Name] != nil {
+	if s := w.services[u.Name]; s != nil && s.going {
+		return winGoesAway
+	} else if s != nil {
 		return syscall.Errno(1073)
 	}
 	w.services[u.Name] = &pretendService{unit: u, start: askedStart, state: svcStopped}
@@ -300,7 +303,9 @@ func (w *pretendWindows) of(call, name string) (*pretendService, error) {
 	if err := w.call(call + " " + name); err != nil {
 		return nil, err
 	}
-	if s := w.services[name]; s != nil {
+	if s := w.services[name]; s != nil && s.going {
+		return nil, winGoesAway
+	} else if s != nil {
 		return s, nil
 	}
 	return nil, fs.ErrNotExist
@@ -319,7 +324,9 @@ func (w *pretendWindows) DeleteService(name string) error {
 	if err == nil && s.state != svcStopped {
 		w.t.Errorf("the service %s was deleted while it ran", name)
 	}
-	delete(w.services, name)
+	if err == nil {
+		delete(w.services, name)
+	}
 	return err
 }
 

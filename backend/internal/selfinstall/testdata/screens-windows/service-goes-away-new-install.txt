@@ -1,0 +1,29 @@
+No HOPS was found on this computer, so this installs a new one. If you do have one here,
+answer n, start it, and run this command again.
+
+This will:
+  1. Put HOPS 3.2.0 in C:\Program Files\HOPS, and its data in C:\ProgramData\HOPS
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+Go ahead? [y/N] y
+
+The work begins. Keep this window open until the end. If it is closed, or this computer
+goes off or restarts before the end, HOPS may be left stopped: type the same command again
+then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
+that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
+here is also written in C:\ProgramData\HOPS logs\install.log
+
+Getting HOPS 3.2.0 ready.
+Putting everything back as it was.
+
+HOPS 3.2.0 wasn't installed.
+  Couldn't make the service "HOPS server": Windows still has the old one in its list,
+  until every window that shows it is closed. Close the Services window, Task Manager and
+  Event Viewer.
+
+Everything that this command had put on this computer is gone again, except its log,
+C:\ProgramData\HOPS logs\install.log.
+
+To try again, type:
+  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

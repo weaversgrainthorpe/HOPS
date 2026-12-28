@@ -54,16 +54,18 @@ type heldProgram interface {
 
 // winSys is a Windows computer.
 type winSys struct {
-	layout  Layout
-	win     winCalls
-	note    func(string)
-	health  func(host string, port int) (Health, error)
-	now     func() time.Time
-	sleep   func(time.Duration)
-	unfiled *winUnit // HOPS's service as it was, when there was no service.txt that says it
-	logAt   int64    // how long HOPS's log was when it was started
-	placed  bool     // this run put the program in its place
-	tell    func(prose)
+	layout   Layout
+	win      winCalls
+	note     func(string)
+	health   func(host string, port int) (Health, error)
+	now      func() time.Time
+	sleep    func(time.Duration)
+	unfiled  *winUnit // HOPS's service as it was, when there was no service.txt that says it
+	logAt    int64    // how long HOPS's log was when it was started
+	moved    bool     // MoveUnit has looked whether there is a service
+	fileOnly bool     // service.txt was there without one
+	placed   bool     // this run put the program in its place
+	tell     func(prose)
 }
 
 func newWinSys(l Layout, win winCalls, note func(string)) *winSys {
@@ -511,7 +513,7 @@ func (s *winSys) makeService(text string) error {
 	}
 	is, err := s.win.Service(u.Name)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist), err == nil && is.Going:
 		for until := s.now().Add(holdTries * holdWait); ; s.sleep(holdWait) { // one that was just deleted can take a moment to go
 			if err = s.win.MakeService(u); !errors.Is(err, winGoesAway) || !s.now().Before(until) {
 				break
@@ -546,6 +548,18 @@ func (s *winSys) ours(is windowsState) error {
 	return &problem{"there is already a service called " + named(s.layout.Service()) + " on this computer that isn't HOPS's: it starts " + named(is.Line), fs.ErrExist}
 }
 
+// hasService: Windows has the service, and not only until no window shows it any more.
+func (s *winSys) hasService(service string) (bool, error) {
+	is, err := s.win.Service(service)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, winFailed("find out whether this computer has the service "+s.shown(service), err)
+	}
+	return !is.Going, nil
+}
+
 func (s *winSys) removeService() error {
 	name := s.layout.Service()
 	is, err := s.win.Service(name)
@@ -567,14 +581,14 @@ func (s *winSys) WriteUnit(text string) error {
 	if err != nil {
 		return err
 	}
-	if is, err := s.win.Service(s.layout.Service()); err == nil {
+	if is, err := s.win.Service(s.layout.Service()); err == nil && !is.Going {
 		if err := s.ours(is); err != nil {
 			return err
 		}
 		if !there && s.unfiled == nil {
 			s.unfiled = &winUnit{s.layout.Service(), is.Shown, is.Account, is.Line}
 		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return winFailed("find out whether this computer has the service "+named(s.layout.ServiceShown()), err)
 	}
 	if err := writeUnitFile(s.layout.Unit(), text); err != nil {
@@ -586,6 +600,12 @@ func (s *winSys) WriteUnit(text string) error {
 // MoveUnit away from its place takes the service with it, and MoveUnit to its place makes it anew from the file.
 func (s *winSys) MoveUnit(from, to string) error {
 	if from != s.layout.Unit() {
+		if to == s.layout.Unit() && s.fileOnly { // there was no service, so there is none again
+			if err := s.removeService(); err != nil {
+				return err
+			}
+			return moveUnitFiles(from, to)
+		}
 		if err := moveUnitFiles(from, to); err != nil || to != s.layout.Unit() {
 			return err
 		}
@@ -594,6 +614,14 @@ func (s *winSys) MoveUnit(from, to string) error {
 			return err
 		}
 		return s.makeService(text)
+	}
+	if !s.moved {
+		s.moved = true
+		there, err := s.hasService(s.layout.Service())
+		if err != nil {
+			return err
+		}
+		s.fileOnly = !there
 	}
 	if s.unfiled != nil { // it was there without a file, so that is how it is again
 		if err := s.makeService(s.unfiled.text()); err != nil {

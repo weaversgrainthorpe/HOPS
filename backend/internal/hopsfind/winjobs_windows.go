@@ -62,7 +62,19 @@ func serviceOf(m *mgr.Mgr, name string) (winService, error) {
 	if err != nil {
 		return winService{}, err
 	}
-	return winService{name: name, line: line, account: set.Account, start: set.Start, pid: int(now.ProcessId)}, nil
+	return winService{name: name, line: line, account: set.Account, start: set.Start, pid: int(now.ProcessId), going: GoingAway(name)}, nil
+}
+
+// GoingAway reports whether a service was deleted and is only still in Windows's list because some window shows it. Windows notes that beside
+// the service's settings, and has no other way to ask. When it can't be read, the service is taken for one that stays.
+func GoingAway(service string) bool {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services\`+service, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	flag, _, err := k.GetIntegerValue("DeleteFlag")
+	return err == nil && flag != 0
 }
 
 // ServiceSettings is what HOPS needs of what Windows has of a service.

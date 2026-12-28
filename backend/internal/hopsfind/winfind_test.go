@@ -164,13 +164,17 @@ func TestServices_WithoutTheirDescription(t *testing.T) {
 // A service whose start line can't be read is said: it may be HOPS's. One that was removed meanwhile isn't there.
 func TestJobsOf(t *testing.T) {
 	closed := errors.New("Access is denied.")
-	jobs, unread := jobsOf([]string{"HOPSServer", "Closed", "Gone", "HOPS"}, `C:\Windows\system32`, func(string) bool { return true },
+	jobs, unread := jobsOf([]string{"HOPSServer", "Closed", "Gone", "Going", "GoingButRuns", "HOPS"}, `C:\Windows\system32`, func(string) bool { return true },
 		func(name string) (winService, error) {
 			switch name {
 			case "Closed":
 				return winService{}, closed
 			case "Gone":
 				return winService{}, errServiceGone
+			case "Going": // it was deleted, and some window still shows it
+				return winService{name: name, line: `C:\hops\hops.exe`, going: true}, nil
+			case "GoingButRuns":
+				return winService{name: name, line: `C:\hops\hops.exe`, going: true, pid: 8}, nil
 			}
 			return winService{name: name, line: `"C:\hops\` + name + `.exe" --data x`, pid: 7}, nil
 		},
@@ -180,7 +184,10 @@ func TestJobsOf(t *testing.T) {
 			}
 			return nil, nil
 		})
-	if len(jobs) != 2 || jobs[0].Name != "HOPSServer" || jobs[0].Program != `C:\hops\HOPSServer.exe` || jobs[1].Name != "HOPS" || jobs[1].PID != 7 {
+	if len(jobs) != 3 || jobs[1].Name != "GoingButRuns" {
+		t.Fatalf("got %+v", jobs)
+	}
+	if jobs = slices.Delete(jobs, 1, 2); jobs[0].Name != "HOPSServer" || jobs[0].Program != `C:\hops\HOPSServer.exe` || jobs[1].Name != "HOPS" || jobs[1].PID != 7 {
 		t.Errorf("got %+v", jobs)
 	}
 	if want := []string{"service Closed: couldn't read its settings (Access is denied.)", "service HOPS: couldn't read its settings (Access is denied.)"}; !slices.Equal(unread, want) {

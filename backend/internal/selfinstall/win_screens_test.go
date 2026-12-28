@@ -112,6 +112,19 @@ func (w *winWindow) junction(name, to string) {
 	isJunction = func(info fs.FileInfo) bool { return info.Name() == name && info.Mode()&fs.ModeSymlink != 0 }
 }
 
+// ownService is what can be left of HOPS's own when it was taken away: the service, which goes once no window shows it any more, or its file.
+func (w *winWindow) ownService(service bool) {
+	text, err := winUnitText(w.layout, UnitOptions{Data: w.layout.Data()})
+	must(w.t, err)
+	if !service {
+		put(w.t, w.layout.ProgramDir(), "service.txt", text, 0o644, longAgo)
+		return
+	}
+	u, err := readWinUnit(text)
+	must(w.t, err)
+	w.services["HOPSServer"] = &pretendService{unit: u, start: askedStart, state: svcStopped, going: true}
+}
+
 // failing has each call with this in it fail.
 func failing(what string, err error) func(string) error {
 	return func(call string) error {
@@ -149,6 +162,22 @@ func winScreens() []winScreen {
 		{"service-not-made", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("MakeService", denied) },
 			and("HOPS 3.2.0 wasn't installed.", `Couldn't make the service "HOPS server": this computer doesn't allow it.`)},
 		{"service-goes-away", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("MakeService", winGoesAway) }, and("Close the Services window, Task Manager and Event Viewer")},
+		{"service-goes-away-new-install", "nothing", exitNot, false, func(w *winWindow) { w.ownService(true) }, []string{"HOPS 3.2.0 wasn't installed.",
+			"Close the Services window, Task Manager and Event Viewer", "Everything that this command had put on this computer is gone again", "To try again, type: irm https://", "NOT couldn't be put back",
+			"NOT disk that isn't connected", "NOT There is already a service"}},
+		{"service-not-taken-away", "nothing", exitNot, true, func(w *winWindow) { w.works, w.fail = false, failing("DeleteService", denied) }, []string{
+			"Take the service of HOPS 3.2.0 away. First close the Services window, Task Manager and Event Viewer: Windows keeps a service for as long as a window shows it: sc.exe delete HOPSServer",
+			`These folders are left over. Once the service of HOPS is gone, you can delete them: C:\Program Files\HOPS`}},
+		{"only-an-old-service-file", "nothing", exitNot, false, func(w *winWindow) {
+			w.ownService(false)
+			w.works = false
+		}, []string{`C:\Program Files\HOPS\service.txt is left from a HOPS that was here before. There is no service of it any more. The file is kept in C:\Program Files\HOPS\previous.`,
+			"NOT There is already a service", "NOT disk that isn't connected", "Everything that this command had put on this computer is gone again"}},
+		{"service-without-its-program", "nothing", exitNot, false, func(w *winWindow) {
+			w.ownService(true)
+			w.services["HOPSServer"].going = false
+			w.answer = "n"
+		}, []string{"service HOPSServer: its program isn't there", "The new HOPS takes the place of the service HOPS server.", "NOT file is kept"}},
 		{"account-not-let-in", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("SetRights "+Incoming(w.layout.Data()), denied) },
 			and("HOPS 3.2.0 wasn't installed.", "Couldn't set who may open")},
 		{"rights-not-taken", nssm, exitNot, false, func(w *winWindow) {

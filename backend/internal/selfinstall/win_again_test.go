@@ -67,6 +67,9 @@ func (w *pretendWindows) lists() hopsfind.Search {
 		},
 		Jobs: func() (all []hopsfind.Job, _ []string, _ error) {
 			for name, s := range w.services {
+				if s.going && s.pid == 0 { // as the real list
+					continue
+				}
 				j := hopsfind.Job{Name: name, Kind: hopsfind.SystemService, User: s.unit.Account, Enabled: s.start == bootStart, TurnedOff: s.start == neverStart, PID: s.pid}
 				if s.nssm != nil {
 					j.Program, j.Args, j.Dir = s.nssm.Program, s.nssm.Args, s.nssm.Dir

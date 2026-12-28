@@ -23,6 +23,7 @@ type winService struct {
 	start   uint32        // its start type
 	pid     int           // 0 when it isn't running
 	nssm    *nssmSettings // nil when it isn't NSSM's
+	going   bool          // it was deleted, and goes once no window shows it any more
 }
 
 // nssmSettings is what NSSM starts for a service: it is a program that runs another as a service, as the guides up to 3.1.0
@@ -41,6 +42,9 @@ func jobsOf(names []string, systemDir string, isFile func(string) bool, read fun
 		s, err := read(name)
 		if errors.Is(err, errServiceGone) {
 			continue // it was removed just now
+		}
+		if err == nil && s.going && s.pid == 0 {
+			continue // it was deleted: nothing can start it any more
 		}
 		known := err == nil
 		if known { // with NSSM's settings unread, it is still the service that started what runs under it

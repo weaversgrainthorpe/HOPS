@@ -44,7 +44,7 @@ func (windowsCalls) Service(name string) (is windowsState, err error) {
 		if err != nil {
 			return err
 		}
-		is = windowsState{State: uint32(now.State), PID: int(now.ProcessId), Start: set.Start, Line: set.Line, Account: set.Account, Shown: set.Shown,
+		is = windowsState{Going: hopsfind.GoingAway(name), State: uint32(now.State), PID: int(now.ProcessId), Start: set.Start, Line: set.Line, Account: set.Account, Shown: set.Shown,
 			Exit: now.Win32ExitCode, Own: now.ServiceSpecificExitCode}
 		return nil
 	})

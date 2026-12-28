@@ -490,6 +490,9 @@ func (w *work) notUndone(why error, u *undone) string {
 	}
 	p.under("What went wrong first: %s", happened(why))
 	var said []prose
+	if errors.Is(why, winGoesAway) { // the undo stumbles over the same service
+		said = append(said, reason(why))
+	}
 	for _, s := range slices.Backward(jobs()) {
 		if err := u.failed[s.name]; err != nil && !errors.Is(err, errWaits) && !slices.Contains(said, reason(err)) {
 			said = append(said, reason(err))
@@ -503,6 +506,13 @@ func (w *work) notUndone(why error, u *undone) string {
 	p.gap()
 	p.say("Put right what is said above first, if you can. Then this puts it back by hand. Type the lines one by one:")
 	p.steps(w.byHandSteps(u)...)
+	if left := w.leftFolders(); len(left) > 0 {
+		p.gap()
+		p.say("These folders are left over. Once the service of HOPS is gone, you can delete them:")
+		for _, dir := range left {
+			p.under("%s", dir)
+		}
+	}
 	if w.p.Action == FreshInstall {
 		return p.done()
 	}
@@ -573,15 +583,19 @@ func (w *work) byHandSteps(u *undone) []step {
 		}
 		return s
 	}
+	after := prose(":")
+	if first := closeFirst(sys, ":"); first != "" {
+		after = "." + first
+	}
 	var back []typed
 	if u.failed[stepUnit] != nil {
 		back = sys.serviceBack(w)
 	}
 	switch {
 	case len(back) > 0:
-		all = append(all, lines(words("The service %s from before isn't in place. Put it back:", w.l.ServiceShown()), back))
+		all = append(all, lines(words("The service %s from before isn't in place.%s Put it back:", w.l.ServiceShown(), closeFirst(sys, ".")), back))
 	case w.unitWas == unitWasNone && isThere(unit) && u.failed[stepUnit] != nil:
-		all = append(all, lines(words("Take the service of HOPS %s away:", w.with.Version), sys.serviceGone(w.l)))
+		all = append(all, lines(words("Take the service of HOPS %s away%s", w.with.Version, after), sys.serviceGone(w.l)))
 	case w.old.Service != "":
 		all = append(all, step{words("The service %s needs nothing: its file is as it was.", w.l.On.bareName(w.old.Service))})
 	}
