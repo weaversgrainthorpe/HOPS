@@ -33,7 +33,8 @@ with an install or an upgrade, but moves a HOPS to another place only with --yes
 Options:
   --yes                don't ask, go ahead. What HOPS isn't sure about is still not done
   --from <folder>      the data folder of the HOPS to upgrade: the one with the file hops.db in it
-  --host <address>     have HOPS answer on this address only. Without it, it is as Settings in HOPS says
+  --host <address>     have HOPS answer on this address only. Without it, the new HOPS keeps the --host that yours
+                       is started with. If there is none, it is as Settings in HOPS says
   --port <number>      go ahead only if this is the port that HOPS answers on
   --version <version>  install this version, such as 3.2.0, and not the newest one. It can't be older than 3.2.0
   --url <address>      download from this folder on a web server, and not from GitHub. It must hold SHA256SUMS and the

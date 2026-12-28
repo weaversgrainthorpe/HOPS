@@ -764,3 +764,24 @@ func TestRun_HowItWasStarted(t *testing.T) {
 		})
 	}
 }
+
+// After an upgrade where HOPS stays where it was, what is kept needn't be deleted: the next upgrade replaces it
+// (TestRun_KeptVersionReplacedOnlyAfterCheck). An old program outside the standard place isn't touched, then or now.
+func TestRun_WhatIsKeptNeedNotBeDeleted(t *testing.T) {
+	const both = "You don't have to delete the old program or that copy: the next upgrade replaces both."
+	const copyOnly = "You don't have to delete the old program or that copy: the next upgrade replaces the copy, and leaves the old program where it is."
+	for name, want := range map[string]string{"upgrade": both, "own drop-in": both, "program elsewhere": copyOnly, "move": "", "data": "", "repair": ""} {
+		t.Run(name, func(t *testing.T) {
+			r := newTrial(t, kindOf(t, name))
+			old := r.p.Old
+			r.run(false)
+			text := flat(r.out.Text)
+			if !r.out.OK || !strings.Contains(text, "What you change in HOPS from now on isn't in that copy. "+want) && want != "" || want == "" && strings.Contains(text, "You don't have to delete") {
+				t.Errorf("%q isn't right in:\n%s", want, r.out.Text)
+			}
+			if want == copyOnly && !isThere(old.Program) {
+				t.Errorf("%s is gone", old.Program)
+			}
+		})
+	}
+}

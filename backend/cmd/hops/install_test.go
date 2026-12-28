@@ -232,3 +232,28 @@ func TestInstall_UsageEachSystem(t *testing.T) {
 		}
 	}
 }
+
+// What happens without --host is said alike by the 3 helps, and as the screen before the question does (selfinstall's
+// aboutHost): an upgrade keeps the --host of the HOPS that is there (Plan.Host).
+func TestInstall_HelpSaysWhatHostIsWithoutIt(t *testing.T) {
+	const want = "have HOPS answer on this address only. Without it, the new HOPS keeps the --host that yours is started " +
+		"with. If there is none, it is as Settings in HOPS says"
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "packaging", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	for _, c := range []struct{ what, help, option, next string }{
+		{"hops install", installUsage(selfinstall.Linux), "\n  --host <address> ", "\n  --port "},
+		{"install.sh", read("install.sh"), "\n  --host <address> ", "\n  --port "},
+		{"install.ps1", read("install.ps1"), "\n  -Host <address> ", "\n  -Port "},
+	} {
+		_, rest, found := strings.Cut(c.help, c.option)
+		said, _, ends := strings.Cut(rest, c.next)
+		if said = strings.Join(strings.Fields(said), " "); !found || !ends || said != want {
+			t.Errorf("%s:\n got %s\nwant %s", c.what, said, want)
+		}
+	}
+}

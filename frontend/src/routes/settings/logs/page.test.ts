@@ -52,6 +52,16 @@ describe('/settings/logs', () => {
 		expect(getLogs).toHaveBeenCalledWith({ limit: 500, level: 'debug' });
 	});
 
+	// It hides only what it recognises (backend/internal/logbuf), so the page never promises more. SECURITY.md says the same.
+	it('says that a password can still be in the log, and to read it before sharing it', async () => {
+		render(Page);
+		await screen.findByRole('log');
+		const lede = document.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ').trim();
+		expect(lede).toBe(
+			'What HOPS has noted since it last started (up to the last 2000 lines). HOPS hides the passwords and keys it recognises, but one in an unusual place can slip through, so read the log before you share it. The full log is kept on the computer running HOPS: the Installation & Deployment Guide, Logs, says where it is.'
+		);
+	});
+
 	it('warn and error lines get their class and an aria-hidden icon; info and debug get an empty place, no icon', async () => {
 		const recs = ['debug', 'info', 'warn', 'error'].map((level, i) => ({ time: `2026-10-25T09:00:0${i}Z`, level, message: `m-${level}`, attrs: [] }));
 		getLogs.mockResolvedValue({ ...structuredClone(base), records: recs });

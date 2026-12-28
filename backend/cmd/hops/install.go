@@ -73,7 +73,8 @@ with an upgrade in the standard place, but it moves a HOPS from another place on
 Options:
   --yes              don't ask, go ahead. What it isn't sure about is still not done
   --from <folder>    the data folder of the HOPS to upgrade: the one with the file hops.db in it
-  --host <address>   have HOPS answer on this address only. Without it, it is as Settings in HOPS says
+  --host <address>   have HOPS answer on this address only. Without it, the new HOPS keeps the --host that yours
+                     is started with. If there is none, it is as Settings in HOPS says
   --port <number>    go ahead only if this is the port that HOPS answers on
   --version <version>, --url <address>
                      where this program came from, for the lines to type that it shows. ` + on.Script() + ` fills them in

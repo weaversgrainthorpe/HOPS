@@ -6,4 +6,6 @@ To open it, type this in a web browser:
 Your HOPS 3.1.0 is still in /home/sam/hops, and a copy of your data from just before this
 in /var/lib/hops.previous. The guide says how to go back to it, under Rolling back:
   https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
-What you change in HOPS from now on isn't in that copy.
+What you change in HOPS from now on isn't in that copy. You don't have to delete the old
+program or that copy: the next upgrade replaces the copy, and leaves the old program where
+it is.

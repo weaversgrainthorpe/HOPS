@@ -118,7 +118,8 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 			t.Fatalf("%s: exit %d: %s", what, code, errOut.String())
 		}
 		want := "Unpacked it to " + filepath.Join(filepath.Dir(p), "unpacked-hops-backup-2026-01-01_00-00-00Z_startup.db") + ".\n" +
-			"To use it, stop HOPS and move it into the data folder as hops.db. It holds no admin password. When it is in place, type this to get a temporary one:\n  " + c.line + "\n"
+			"To use it, stop HOPS. In its data folder, move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into that folder and rename it hops.db. " +
+			"It holds no admin password. When it is in place, type this to get a temporary one:\n  " + c.line + "\n"
 		if out.String() != want {
 			t.Errorf("%s:\n got %s\nwant %s", what, out.String(), want)
 		}

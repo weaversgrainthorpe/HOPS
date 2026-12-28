@@ -786,7 +786,7 @@
   const SYSLOG_ABOUT =
     'Sending is On while a server is saved. When you save a server, HOPS starts sending at once, to port 514 over UDP until you change them. ' +
     'To turn sending off, clear Server and click Save: the port, protocol, lowest level and certificates then go back to their defaults. ' +
-    'Passwords and other secrets are never sent. ' +
+    'HOPS hides the passwords and keys it recognises before it sends a line, but one in an unusual place can slip through. ' +
     "Each line's time is sent in UTC, as syslog servers expect, not in the HOPS time zone. " +
     'Settings › Logs shows whether sending works.';
   const SYSLOG_OFF_WHY = 'only used while sending is On';

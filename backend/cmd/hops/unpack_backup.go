@@ -43,7 +43,8 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 		fmt.Fprintf(stderr, "Couldn't unpack %s: %v\n", args[0], err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "Unpacked it to %s.\nTo use it, stop HOPS and move it into the data folder as hops.db. It holds no admin password. When it is in place, type this to get a temporary one:\n  %s\n", out, acct.again(program))
+	fmt.Fprintf(stdout, "Unpacked it to %s.\nTo use it, stop HOPS. In its data folder, move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. "+
+		"Then move the unpacked file into that folder and rename it hops.db. It holds no admin password. When it is in place, type this to get a temporary one:\n  %s\n", out, acct.again(program))
 	return 0
 }
 

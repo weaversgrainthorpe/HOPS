@@ -124,8 +124,9 @@
   <h2 class="section-title">Logs</h2>
 </header>
 <p class="lede">
-  What HOPS has noted since it last started (up to the last {data?.capacity ?? 2000} lines). Passwords and other secrets
-  are hidden. The full log is kept on the computer running HOPS: {LOG_FILE_WHERE}.
+  What HOPS has noted since it last started (up to the last {data?.capacity ?? 2000} lines). HOPS hides the passwords and
+  keys it recognises, but one in an unusual place can slip through, so read the log before you share it. The full log is
+  kept on the computer running HOPS: {LOG_FILE_WHERE}.
 </p>
 
 <div class="controls">

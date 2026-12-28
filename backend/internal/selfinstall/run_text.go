@@ -228,13 +228,13 @@ func (w *work) aboutGoingBack(p *page) {
 		}
 	case UpgradeInPlace:
 		p.gap()
-		is, in := prose("is kept"), w.l.Kept()
+		is, in, next := prose("is kept"), w.l.Kept(), "replaces both"
 		if w.old.Program != w.l.Program() {
-			is, in = "is still", filepath.Dir(w.old.Program)
+			is, in, next = "is still", filepath.Dir(w.old.Program), "replaces the copy, and leaves the old program where it is"
 		}
 		p.say("%s %s in %s, and a copy of your data from just before this in %s. The guide says how to go back to it, under Rolling back:", capital(w.oldName()), is, in, Previous(w.data))
 		p.run(guide)
-		p.say("What you change in HOPS from now on isn't in that copy.")
+		p.say("What you change in HOPS from now on isn't in that copy. You don't have to delete the old program or that copy: the next upgrade %s.", prose(next))
 	case UseDataInPlace:
 		p.gap()
 		p.say("A copy of your data from just before this is in %s. Once you have seen that everything is there in HOPS, you can delete that copy.", Previous(w.data))
