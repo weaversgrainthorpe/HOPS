@@ -3,7 +3,9 @@
 package selfinstall
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -291,7 +293,7 @@ func (m *aMac) inFolder() (all []hopsfind.Install) {
 
 func (m *aMac) atBoot() (on []hopsfind.Install) {
 	for _, in := range m.inFolder() {
-		if !m.off[in.Service] && filepath.Base(in.Program) == "hops" {
+		if !m.off[in.Service] && filepath.Base(in.Program) == "hops" && !strings.HasPrefix(in.Program, "/Volumes/") { // a disk that isn't there
 			on = append(on, in)
 		}
 	}
@@ -441,7 +443,13 @@ func (m *aMac) running() (hopsfind.Result, error) {
 func (m *aMac) finder(program string) hopsfind.Search {
 	return hopsfind.Search{SelfPID: 99, Exe: program,
 		IsHOPS: func(program string) (bool, error) {
+			if strings.HasPrefix(program, "/sbin/") || strings.HasPrefix(program, "/usr/") { // a Mac's own, which this computer may not have
+				return false, nil
+			}
 			b, err := os.ReadFile(program)
+			if errors.Is(err, fs.ErrNotExist) {
+				return false, nil
+			}
 			return strings.HasPrefix(string(b), "HOPS "), err
 		},
 		Running: func() ([]hopsfind.Proc, []string, error) {
@@ -479,6 +487,43 @@ func (m *aMac) finder(program string) hopsfind.Search {
 
 // search is how `hops install` looks at this Mac.
 func (m *aMac) search(program string) hopsfind.Search { return m.finder(program) }
+
+// types does a line as a shell would, when all of it is for launchctl, dscl and dseditgroup. false: it is for something else.
+func (m *aMac) types(line string) bool {
+	tools := regexp.MustCompile(`^(sudo )?(launchctl|dscl|dseditgroup) `)
+	code := 0
+	for _, all := range strings.Split(line, "; ") {
+		for _, one := range strings.Split(all, " && ") {
+			if !tools.MatchString(one) {
+				return false
+			}
+			w := strings.Fields(strings.NewReplacer("'", "", `"`, "", "$(id -u)", "1000", "sudo ", "").Replace(one))
+			for i, word := range w {
+				if strings.HasPrefix(word, "/Library/") {
+					w[i] = m.c.path(word)
+				}
+			}
+			switch code = 0; w[0] {
+			case "launchctl":
+				if own, is := strings.CutPrefix(w[2], "gui/1000/"); is {
+					m.ofPerson(w[1], own)
+				} else {
+					_, code = m.launchctl(w[1], w[2:])
+				}
+			case "dscl":
+				_, code = m.dscl(w[2], w[3:])
+			case "dseditgroup":
+				_, code = m.dseditgroup(w[2], w[3:])
+			}
+			if code != 0 {
+				break
+			}
+		}
+	}
+	m.c.clock = m.c.clock.Add(m.lasts)
+	m.pass()
+	return true
+}
 
 // ---- what is on it ----
 
@@ -675,3 +720,7 @@ func TestRun_MacEveryStageCanFail(t *testing.T) {
 }
 
 func TestRun_MacCutThenAgain(t *testing.T) { cutThenAgain(t, macKinds()) }
+
+func TestRun_MacUndoFails(t *testing.T) {
+	undoFails(t, "mac: fresh", "mac: by hand", "mac: job", "mac: job, other data in place", "mac: upgrade", "mac: repair", "mac: data")
+}

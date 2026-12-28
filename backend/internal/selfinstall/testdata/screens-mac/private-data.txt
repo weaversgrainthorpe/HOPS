@@ -1,0 +1,16 @@
+Found HOPS 3.1.0 in /Users/sam/Documents/hops
+  It was started by hand, and its data is in /Users/sam/Documents/hops/data
+
+Your data can't be copied, for the reason below. Nothing was changed.
+  couldn't read the folder "/Users/sam/Documents/hops/data": this computer doesn't allow
+  it
+
+That is most likely the Mac itself, which keeps programs out of the folders Desktop,
+Documents and Downloads, and of other disks. Open System Settings, click Privacy &
+Security, then Full Disk Access, and turn on Terminal. Then close Terminal and open it
+again. If you are connected with SSH, open System Settings, click General, then Sharing,
+then the i beside Remote Login, and turn on Allow full disk access for remote users. Then
+connect again. If it is a folder of another computer, let this Mac read it there.
+
+Once HOPS opens with everything in it, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

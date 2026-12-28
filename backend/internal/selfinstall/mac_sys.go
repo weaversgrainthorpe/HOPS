@@ -172,10 +172,11 @@ func (s *macSys) Start(service string) error {
 		return err
 	}
 	err = s.load(service, file)
-	if again := s.SetBoot(service, false); again != nil {
+	again := s.SetBoot(service, false)
+	if err != nil && again != nil {
 		return also(err, again)
 	}
-	return err
+	return cmp.Or(err, again)
 }
 
 // load has launchd take a job, and start it.
@@ -715,8 +716,8 @@ func (s *macSys) Account() (made Made, warning string, err error) {
 	// A cut can have left the group, with a number of this command's and nobody in it. Whoever is in another could read HOPS's data.
 	if a == nil && g != nil && (g.members != "" || g.id < firstOwnNumber || g.id >= firstMacPerson) {
 		return Made{}, "", &problem{"couldn't " + what + ": this computer has no such account, but it does have the group " + name +
-			", and HOPS needs that name for a group of its own. If nothing uses that group, remove it, then run this command again. To remove it, type: " +
-			string(sudo("dseditgroup", "-o", "delete", s.layout.Account())), fs.ErrExist}
+			", and HOPS needs that name for a group of its own. If nothing uses that group, type " +
+			string(sudo("dseditgroup", "-o", "delete", s.layout.Account())) + " to remove it, then run this command again", fs.ErrExist}
 	}
 	made, err = s.makeAccount(what, a, g)
 	if err != nil {

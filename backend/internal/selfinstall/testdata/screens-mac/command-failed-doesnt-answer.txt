@@ -1,0 +1,43 @@
+Found HOPS 3.1.0 in /Library/Application Support/HOPS
+  It runs as the service lan.hops.server, and its data is in
+  /Library/Application Support/HOPS/data
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to /Library/Application Support/HOPS/data.previous (1 MB)
+  3. Put HOPS 3.2.0 in /Library/Application Support/HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+Putting everything back as it was.
+Waiting until your HOPS 3.1.0 opens again.
+
+HOPS 3.2.0 was put in place, but it didn't work, so it was taken out again.
+  HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (connection refused).
+
+Your HOPS 3.1.0 is back as it was, with all your data, and it is running.
+
+What HOPS 3.2.0 wrote while it started is kept, and may say why it didn't work. To read
+it, type:
+  sudo cat '/Library/Application Support/HOPS/failed-start.log'
+If you can't tell from that what to do, ask at
+https://github.com/weaversgrainthorpe/HOPS/issues and add what it wrote.
+
+To try again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

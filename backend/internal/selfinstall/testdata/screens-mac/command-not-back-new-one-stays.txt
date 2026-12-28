@@ -1,0 +1,62 @@
+Found HOPS 3.1.0 in /Library/Application Support/HOPS
+  It runs as the service lan.hops.server, and its data is in
+  /Library/Application Support/HOPS/data
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to /Library/Application Support/HOPS/data.previous (1 MB)
+  3. Put HOPS 3.2.0 in /Library/Application Support/HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+Putting everything back as it was.
+This couldn't be put back: couldn't stop the service "lan.hops.server": this computer's
+reason is "Boot-out failed: 150: Operation not permitted"
+
+HOPS 3.2.0 doesn't work, and it couldn't be turned off. So your HOPS 3.1.0 couldn't be put
+back yet.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
+  (connection refused).
+  What couldn't be put back: Couldn't stop the service "lan.hops.server": this computer's
+  reason is "Boot-out failed: 150: Operation not permitted".
+
+Your data isn't lost: as it was before, it is in
+/Library/Application Support/HOPS/data.previous.incoming.
+
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
+  1. Turn HOPS 3.2.0 off:
+       sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server
+  2. What is in /Library/Application Support/HOPS/data now isn't your data as it was
+     before. This moves it to
+     /Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-23Z, with what was
+     changed since then, and copies yours back. It is 1 line:
+       sudo mkdir '/Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-23Z' && sudo find '/Library/Application Support/HOPS/data/' -mindepth 1 -maxdepth 1 -exec mv {} '/Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-23Z/' \; && sudo cp -a '/Library/Application Support/HOPS/data.previous.incoming/.' '/Library/Application Support/HOPS/data/'
+       sudo chown -R 302:302 '/Library/Application Support/HOPS/data/'
+       sudo chmod 750 '/Library/Application Support/HOPS/data'
+  3. The program of your HOPS 3.1.0 isn't in place. Put it back:
+       sudo mv '/Library/Application Support/HOPS/previous.incoming/hops' '/Library/Application Support/HOPS/hops'
+  4. The service lan.hops.server from before isn't in place. Put it back:
+       sudo mv '/Library/Application Support/HOPS/previous.incoming/lan.hops.server.plist' /Library/LaunchDaemons/lan.hops.server.plist
+  5. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
+       sudo launchctl enable system/lan.hops.server && sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server
+
+Until HOPS opens with everything in it, don't delete anything in
+/Library/Application Support/HOPS, or any folder beside
+/Library/Application Support/HOPS/data whose name starts with data.

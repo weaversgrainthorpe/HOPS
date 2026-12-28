@@ -1,0 +1,3 @@
+This command changes the whole computer, so it needs the rights of an administrator.
+Nothing was changed. Type:
+  sudo /Users/sam/Downloads/hops install

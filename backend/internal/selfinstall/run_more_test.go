@@ -58,8 +58,12 @@ func (r *trial) database(dir string) string {
 // Every call and every change of the undo fails once, or from there on. Nothing is said to be back that isn't; and the lines
 // that put it back by hand work, also when each is typed twice.
 func TestRun_UndoFails(t *testing.T) {
+	undoFails(t, "move", "upgrade", "data", "repair", "fresh", "other data in place", "another service hops", "upgrade, mounted")
+}
+
+func undoFails(t *testing.T, kinds ...string) {
 	quick(t)
-	for _, name := range []string{"move", "upgrade", "data", "repair", "fresh", "other data in place", "another service hops", "upgrade, mounted"} {
+	for _, name := range kinds {
 		t.Run(name, func(t *testing.T) {
 			k := kindOf(t, name)
 			broken := func() (*trial, *int) {
@@ -153,6 +157,9 @@ func (r *trial) typeLines(what string) {
 			continue
 		}
 		typedLines++
+		if r.mac != nil && r.mac.types(l) {
+			continue
+		}
 		if !strings.Contains(l, r.layout.Root) && !strings.HasPrefix(l, "sudo systemctl ") && l != "sudo userdel hops" {
 			r.t.Fatalf("%s: this would reach outside the test: %s", what, l)
 		}
@@ -162,7 +169,7 @@ func (r *trial) typeLines(what string) {
 			r.systemctl(what, w[2:])
 		case "chown":
 			uid, _ := strconv.Atoi(strings.Split(w[3], ":")[0])
-			r.owned(strings.Trim(w[4], "'"), uid)
+			r.owned(strings.Trim(strings.Join(w[4:], " "), "'"), uid)
 		case "userdel":
 			r.account = false
 		case "mv", "cp", "mkdir", "chmod", "find", "rm", "test":
@@ -178,7 +185,7 @@ func (r *trial) typeLines(what string) {
 	}
 	r.look("after the lines")
 	r.fails(what + ", typed by hand")
-	if typedLines == 0 {
+	if typedLines == 0 && !(r.mac != nil && strings.Count(steps, "needs nothing") == 2) { // what follows checks that this is so
 		r.t.Errorf("%s: nothing to type:\n%s", what, r.out.Text)
 	}
 	old := r.p.Old
@@ -195,7 +202,7 @@ func (r *trial) typeLines(what string) {
 	if old.Kind != hopsfind.SystemService {
 		return
 	}
-	if p := r.runs[old.Service]; old.PID != 0 && (p == nil || p.version != version || p.DataDir != old.DataDir) || r.service(old.Service).Boot != old.Enabled {
+	if p := r.runs[old.Service]; old.PID != 0 && (p == nil || p.version != version || p.DataDir != old.DataDir) || slices.ContainsFunc(r.atBoot(), func(in hopsfind.Install) bool { return in.Service == old.Service }) != old.Enabled {
 		r.t.Errorf("%s: typed by hand, %+v runs\n%s", what, p, r.out.Text)
 	}
 }

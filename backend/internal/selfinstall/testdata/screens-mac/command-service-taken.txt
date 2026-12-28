@@ -1,0 +1,9 @@
+There is already a service called lan.hops.server on this computer, which is on. The new
+HOPS needs that name. Nothing was changed.
+
+If you don't need that service, or it is what starts your old HOPS, turn it off and move
+its file. Type these lines, one at a time:
+  sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server
+  sudo mv -i /Library/LaunchDaemons/lan.hops.server.plist /Library/LaunchDaemons/lan.hops.server.plist.old
+Then type this:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

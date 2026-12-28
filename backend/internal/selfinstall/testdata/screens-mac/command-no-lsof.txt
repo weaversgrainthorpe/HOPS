@@ -1,0 +1,6 @@
+This command couldn't find out enough about this computer to go on. Nothing was changed.
+  Couldn't find out what uses port 8080: this computer has no program "lsof" in /usr/sbin,
+  /usr/bin, /sbin, /bin.
+
+Once that is put right, type this to try again:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

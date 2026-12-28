@@ -330,6 +330,14 @@ func TestMac_Start(t *testing.T) {
 	must(t, m.Start(oursJob))
 	m.did("it is off, and stays so", "launchctl enable system/lan.hops.server", "launchctl bootstrap system "+file, "launchctl disable system/lan.hops.server")
 
+	m = installed()
+	m.off[oursJob] = true
+	m.says["launchctl disable"] = said{"Could not disable service: 1: Operation not permitted", 1}
+	refused(t, "it runs, but can't be turned off again", m.Start(oursJob), "couldn't stop the service", "Operation not permitted")
+	m.says["launchctl bootstrap"] = said{"Bootstrap failed: 5: Input/output error", 5}
+	m.c.runs, m.loaded, m.off[oursJob] = map[string]*proc{}, map[string]string{}, true
+	refused(t, "neither", m.Start(oursJob), "Input/output error", "Then this failed too", "Operation not permitted")
+
 	// launchd refuses for a moment.
 	m, tries := installed(), 0
 	m.says["launchctl bootstrap"] = said{"Bootstrap failed: 5: Input/output error", 5}

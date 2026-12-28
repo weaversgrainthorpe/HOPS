@@ -1,0 +1,12 @@
+Found HOPS 3.1.0 in /Users/sam/hops
+  It runs as the service com.example.hops of the account sam, and its data is in
+  /Users/sam/hops/data
+
+This command can't turn that one off by itself. Nothing was changed.
+
+These steps upgrade it:
+  1. Stop your old HOPS, and keep it from starting again. In a terminal, signed in as the
+     account sam and without sudo, type:
+       launchctl disable "gui/$(id -u)/"com.example.hops && launchctl bootout "gui/$(id -u)/"com.example.hops
+  2. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /Users/sam/hops/data

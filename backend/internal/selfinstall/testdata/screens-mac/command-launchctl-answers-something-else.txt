@@ -1,0 +1,49 @@
+Found HOPS 3.1.0 in /Users/sam/hops
+  It runs as the service com.example.dash, and its data is in /Users/sam/hops/data
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to /Library/Application Support/HOPS/data (1 MB)
+  3. Put HOPS 3.2.0 in /Library/Application Support/HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+Your old HOPS and its data stay where they are, so you can go back.
+
+The new service is called lan.hops.server. The old one, com.example.dash, stays where it
+is, turned off. Anything else that it set, such as a log file or another account, isn't
+carried over. HOPS works without it.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Putting everything back as it was.
+This couldn't be put back: couldn't find out whether the service "com.example.dash" is
+turned off: this computer's reason is "Not privileged to print service list."
+
+HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 was started again, but not everything is
+as it was before.
+  What went wrong first: Couldn't find out whether the service "com.example.dash" is
+  turned off: this computer's reason is "Not privileged to print service list.".
+  What couldn't be put back: Couldn't find out whether the service "com.example.dash" is
+  turned off: this computer's reason is "Not privileged to print service list.".
+
+Your data isn't lost: as it was before, it is in /Users/sam/hops/data.
+
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
+  1. Your data needs nothing: it is as it was, in /Users/sam/hops/data.
+  2. The service com.example.dash needs nothing: its file is as it was.
+  3. Take the account _hops away, which this command made:
+       sudo dscl . -delete /Users/_hops; sudo dseditgroup -o delete _hops
+  4. Your HOPS 3.1.0 doesn't start by itself when this computer starts. Have it do that
+     again:
+       sudo launchctl enable system/com.example.dash
+
+Until HOPS opens with everything in it, don't delete anything in
+/Library/Application Support/HOPS, or any folder beside
+/Library/Application Support/HOPS/data whose name starts with data.

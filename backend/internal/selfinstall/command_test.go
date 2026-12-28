@@ -72,6 +72,9 @@ func (w *window) ends(name string, want int, changed bool, says ...string) {
 	w.screen.Reset()
 	c := &Command{Sys: w.sys(), Search: w.search(w.with.Program), Layout: w.layout, Options: w.with.Options, Version: "3.2.0", Address: "192.0.2.10",
 		Line: "sudo /home/sam/hops install", Terminal: w, Out: &w.screen, Signals: w.signals}
+	if w.mac != nil {
+		c.Line = "sudo /Users/sam/Downloads/hops install"
+	}
 	if w.none {
 		c.Terminal = nil
 	}

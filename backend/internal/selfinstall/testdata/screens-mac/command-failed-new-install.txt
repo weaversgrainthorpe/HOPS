@@ -1,0 +1,38 @@
+No HOPS was found on this computer, so this installs a new one. If you do have one here,
+answer n, start it, and run this command again.
+
+This will:
+  1. Put HOPS 3.2.0 in /Library/Application Support/HOPS, and its data in
+     /Library/Application Support/HOPS/data
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+Putting everything back as it was.
+
+HOPS 3.2.0 was put in place, but it didn't work, so it was taken out again.
+  HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (connection refused). Its
+  service isn't running.
+
+Everything that this command had put on this computer is gone again, except its log,
+/Library/Logs/HOPS/install.log, and what HOPS wrote, in
+/Library/Application Support/HOPS/failed-start.log.
+
+What HOPS 3.2.0 wrote while it started is kept, and may say why it didn't work. To read
+it, type:
+  sudo cat '/Library/Application Support/HOPS/failed-start.log'
+If you can't tell from that what to do, ask at
+https://github.com/weaversgrainthorpe/HOPS/issues and add what it wrote.
+
+To try again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
