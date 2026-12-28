@@ -29,8 +29,8 @@ You'll build a real one beside it.
 
 ## Step 1: Sign in and make a dashboard
 
-*About 2 minutes.* Anyone who can reach HOPS can view your dashboards; you
-sign in to change things.
+*About 2 minutes.* Anyone who can reach HOPS can view your dashboards, except
+those marked **Admin only**; you sign in to change things.
 
 1. Click the **gear** (Settings) at the top right. HOPS asks you to **Sign
    in**: type the password `admin`.
@@ -46,8 +46,8 @@ sign in to change things.
 5. Click the **pencil** at the top right (*Enter edit mode*). A toolbar
    appears at the bottom of the screen: **Add tile**, **Add folder**,
    **Add tab** and **Dashboard** on the left; **Undo**, **Redo**,
-   **Discard** and **Save** on the right. (On a narrow window the buttons
-   show only their icons; point at one for its name.)
+   **Discard** and **Save** on the right. (Editing needs a window at least
+   720 pixels wide.)
 
 ## Step 2: Add tiles by typing an address
 
@@ -110,8 +110,8 @@ you choose a size.
 1. Point at your *Router* tile (or whatever HOPS named it) and click its
    small **pencil** (*Edit Router*). Right-clicking it and choosing **Edit…** does the same.
 2. Under **Icon**, move the **Size** slider all the way to **Large**.
-3. Click **Save** in the dialog. The tile grows, and the tiles beside it
-   move out of its way.
+3. Click **Save** in the dialog. The tile grows. Any tile it would
+   cover moves down, below it.
 
 ## Step 6: Make a folder
 
@@ -138,12 +138,12 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
 1. Click **Save** in the toolbar. Then click the orange pencil at the top
    right (*Exit edit mode*; on a wide screen it says **Editing**) to leave
    edit mode. Your dashboard is now live for anyone who can reach HOPS.
-2. Wait a few moments. Within about a minute, a green dot with a tick
+2. Wait a little. Within a minute or two, a green dot with a tick
    appears on each tile that answers. Point at a dot to see more, for
    example *Online (84 ms)*. If your router's dot isn't green, point at it:
    it says why and what to check, for example *Offline: no answer in 10 s; check that the service is
-   running, or give it longer (edit the tile › Status check › Wait for an answer for)*. Tiles in a
-   closed folder show their dots when you open it.
+   running, or give it longer (edit the tile › Status check › Wait for an answer for)*. A closed
+   folder shows its tiles' dots very small: open it to see them full size.
 3. Click the **gear**. On **Settings › Dashboards**, find *My start page*
    and click its **QR code** button (it says *Show QR code (scan with
    phone)* when you point at it).

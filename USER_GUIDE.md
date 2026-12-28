@@ -3348,8 +3348,8 @@ either place.
 An export is a HOPS JSON file holding the dashboards with their tabs,
 folders and tiles, and the icons and backgrounds of yours they use, with
 their categories, so it can be imported into another HOPS. If a picture of
-yours can't go in the file, the export still downloads and HOPS names each
-one and says what to do. Settings, the theme and the
+yours can't go in the file, the export still downloads, and HOPS says how
+many are missing, names up to 5 of them and says what to do. Settings, the theme and the
 icons library are not included: they are in a backup (**Settings ›
 Backups**). The theme is in neither: each browser keeps its own. An export is
 not a backup.
@@ -3364,7 +3364,8 @@ A very large setup (more than about 12,000 tiles in all, or bigger than
 **Largest import file**) can't be imported back as one file, so that a small
 machine such as a Pi Zero isn't run out of memory. The export still
 downloads, and HOPS says so. To move a setup that big to another HOPS, use
-[Backups](#backups): they move a setup of any size.
+[Backups](#backups): they take a much bigger setup, up to **Largest backup
+you can upload** (500 MB by default, 1,024 MB at most).
 
 ### Import
 
@@ -3377,20 +3378,19 @@ dialog reads:
 | **HOPS export** (HOPS 2) | An export from HOPS 2 | Converted: each group becomes a folder (see [What changes](#what-changes)). |
 | **Homer** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. Homer's message (with the subtitle as its first line) becomes a note at the top of the tab, in a *Message* folder, and the header links become tiles in a *Links* folder. |
 | **Dashy** | Dashy's `conf.yml` | One dashboard; each section becomes a folder, and a tile that groups links (sub-items) becomes a folder of those links, after its section. The page description becomes a note in a *Subtitle* folder at the top of the tab, then the header links become tiles in a *Links* folder. |
-| **Heimdall** | Heimdall's list of apps (Heimdall 2.5.4 or later: signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file), or Heimdall's database, `app.sqlite` (any version: stop Heimdall and copy the file from its `www` folder, for example `/config/www/app.sqlite` in the Docker image) | A dashboard called *Heimdall*, laid out as Heimdall shows it: pinned apps with no tag in a *Home* folder, a folder for each tag (an app in several tags is in each), and apps that aren't pinned in a *Not pinned in Heimdall* folder, in Heimdall's order. Each app gets its built-in icon where HOPS has one. |
+| **Heimdall** | Heimdall's list of apps (Heimdall 2.5.4 or later: signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file), or Heimdall's database, `app.sqlite` (any version: stop Heimdall and copy the file from its `www` folder, for example `/config/www/app.sqlite` in the Docker image) | A dashboard called *Heimdall*, laid out as Heimdall shows it: pinned apps with no tag in a *Home* folder (from the database, also those with tags that Heimdall shows on its home dashboard), a folder for each tag (an app in several tags is in each), and apps that aren't pinned in a *Not pinned in Heimdall* folder, in Heimdall's order. Each app gets its built-in icon where HOPS has one. |
 
 HOPS works out the format by itself.
 
-1. Click **Select file** and choose one file. (Choosing more than one at
-   once is refused, rather than quietly importing only the first.) The
-   file shows by its name and size; **×** removes it, and **Choose another
-   file** picks a different one.
+1. Click **Select file** and choose one file. The file shows by its name
+   and size; **×** removes it, and **Choose another file** picks a different
+   one.
 2. HOPS reads the file at once and shows what it makes of it. **Nothing is
    imported yet.**
    - **What kind of file it is**: *A Homer file*, *A Dashy file*, *A
-     Heimdall export*, *A Heimdall database (app.sqlite)* or *A HOPS
-     export*. If HOPS can't import it, it says why instead, and **Import**
-     stays off.
+     Heimdall export*, *A Heimdall database (app.sqlite)*, or a HOPS export
+     with its version, such as *A HOPS 3.2.0 export* or *A HOPS 2 export*.
+     If HOPS can't import it, it says why instead, and **Import** stays off.
    - **What it will bring in**: the dashboards by name, how many tabs,
      folders and tiles (and notes), the header links that become a *Links*
      folder, and the icons: how many came across as Font Awesome, how many
@@ -3451,7 +3451,8 @@ Good to know:
   - **A dashboard from HOPS 2** comes in at the address it opened at there: `/` and its id.
 - **What couldn't come across** is listed when the import finishes, so
   nothing is lost silently. Most lines start *Not brought in:* and name
-  the tiles, folders or apps it is about. For example:
+  the tiles, folders or apps they are about (the first 8, then how many
+  more). For example:
   - Font Awesome icons come across as the same icons: Font Awesome Free is
     built into HOPS, so they show with no internet. Old Font Awesome names
     are read as their new ones. A regular-style icon that Font Awesome Free
@@ -3491,8 +3492,8 @@ Good to know:
   - a password or key in a tile's or picture's address. HOPS takes out the
     login part (`name:password@`) and any setting after "?" that holds a
     key, token or password (such as `?apikey=` or `?X-Plex-Token=`), and
-    keeps the rest of the address. The result names each tile, so you can
-    put the key back by hand if an app needs it. HOPS can't spot a key
+    keeps the rest of the address. The result names the tiles (the first 8,
+    then how many more), so you can put the key back by hand if an app needs it. HOPS can't spot a key
     written into the address's path itself (such as
     `/api/webhook/<key>`): check those addresses yourself;
   - HOPS 2 settings with no HOPS 3 equivalent (see [What
@@ -3519,8 +3520,9 @@ Good to know:
 - **Size.** Files up to 50 MB are accepted by default (**Settings › Global
   settings › Uploads › Largest import file**). Very deeply nested files, or
   files with an enormous number of entries, are refused with a reason.
-  Tile and folder descriptions longer than 2,000 characters are refused,
-  and the message names the tile or folder.
+  In a HOPS file, a tile or folder description longer than 2,000 characters
+  is refused, and the message names the tile or folder. In a Homer, Dashy or
+  Heimdall file it is cut to 2,000 characters, and the result says so.
 
 Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 2](#upgrading-from-hops-2).
@@ -3556,7 +3558,8 @@ HOPS takes a backup:
 - the first time a new version starts on your data, before it changes anything. This
   one is named *Before the upgrade to* and the new version's number, and takes the
   place of that start's usual backup;
-- before each change is saved (a save, an import, a delete);
+- before each change to your dashboards, icons, backgrounds, detectors or categories (a
+  save, an import, a delete). Saving a Global setting doesn't make one;
 - before a restore;
 - before a factory reset;
 - and when you click **Create backup**.
@@ -3584,9 +3587,10 @@ warning says so.
 
 ### The Backups page
 
-Each backup has its own row: when it was made, what made it (*When HOPS started*,
-*Before a change*, *You made it*, *Added from a file*, *Before a restore*, *Before a
-factory reset*, or *Before the upgrade to* and a version), and its size. Hold the
+Each backup has its own row: when it was made, what made it (*When HOPS started*, the
+change it came before, such as *Before saving "My Lab"*, *You made it*, *Added from a
+file*, *Before a restore*, *Before a factory reset*, or *Before the upgrade to* and a
+version), and its size. One from an older HOPS may say only *Before a change*. Hold the
 pointer over a button to see its name.
 
 | Button | What it does |
@@ -3626,7 +3630,9 @@ Backups** (the Backups page links to it):
   before an upgrade, a restore or a factory reset. The automatic ones don't. Click the
   pin to change any of them.
 - **The rest take turns.** After each backup, once a day, and when you click **Clean up
-  now**, HOPS deletes the oldest ones over your number, whatever made them.
+  now**, HOPS deletes the oldest ones over your number, whatever made them. After an
+  upgrade from 3.0.0, 3.0.1 or 3.1.0, HOPS waits a day before it first does this by
+  itself, and the page says until when.
 - **A new backup is always made.** The number never stops one.
 - **Damaged backups** don't count, and HOPS never deletes one.
 - **While HOPS's database is damaged,** no backup is deleted at all, as an older one may
@@ -3722,10 +3728,10 @@ couldn't save it there. Backups don't hold these files.
 
 #### If a restore doesn't finish
 
-- **The page can't reach HOPS.** It waits up to 5 minutes with no answer, then says so.
-  Wait a minute, then reload the page.
+- **The page can't reach HOPS.** It waits 1 minute with no answer (5 minutes for a backup
+  from an older HOPS), then says so. Wait a minute, then reload the page.
 - **"HOPS didn't restart, so the restore is still waiting."** The page says this after a
-  minute, and shows the waiting restore under **Restart HOPS**, near the top. Click
+  minute (5 minutes for a backup from an older HOPS), and shows the waiting restore under **Restart HOPS**, near the top. Click
   **Restart HOPS** there to finish it (not while a dashboard is being edited), or
   **Cancel the restore**. Changes made since you clicked Restore aren't included.
   **Other ways to restart HOPS** lists the commands for your computer.
@@ -3756,8 +3762,10 @@ same way as its own. What is different about them:
 
 ### Other files on the page
 
-Nothing in HOPS's `backups` folder is hidden from you, and HOPS never deletes any of these
-by itself.
+HOPS shows every file in its `backups` folder whose name starts `hops-backup-` and ends
+`.db.gz` or `.db`. It doesn't show any other file there, such as a `.zip` you copied in: use
+**Add a backup from a file** for that. HOPS never deletes a file shown in this part of the
+page by itself.
 
 **A backup file that isn't in the list,** such as one you copied into the folder by hand,
 is shown below the backups by its file name. (After a restore over data HOPS couldn't
@@ -3776,8 +3784,8 @@ brings them back. They go when no backup uses them. **Clean up now** says how ma
 with the backups it deletes.
 
 **Delete leftover pictures** counts the pictures in HOPS's folder that no dashboard or
-backup uses. It says how many and how big before it deletes them, and names any it
-couldn't delete. If the folder has a backup file that isn't in the list, deal with that
+backup uses. It says how many and how big before it deletes them and, if it couldn't delete
+some, how many and why. If the folder has a backup file that isn't in the list, deal with that
 first, as it may need them: the line says so.
 
 **Old files HOPS no longer uses**, at the end of the page, lists what an older HOPS left
@@ -3789,7 +3797,8 @@ space. Read the mark on a row before you delete it:
   it, click **Download** on its row, then add the file with **Upload icons** on
   **Settings › Icons**, or **Upload backgrounds** on **Settings › Backgrounds**. The
   download has the picture's name where HOPS knows it. Where it doesn't, the row says so:
-  rename it with **Edit…** after you add it.
+  rename it with **Edit…** after you add it. If HOPS couldn't read the file to check,
+  the row says so and has no **Download**.
 - ***only an older backup used this***: deleting it changes nothing, as a restore never
   uses that file.
 - **A link in an old folder:** **Delete** removes only the link. A folder that is a link
@@ -3894,13 +3903,14 @@ and how long it took, then one line for each part: the database file, HOPS's tab
 links between records, your saved data, and, after **Check database**, your backups. A part
 that couldn't run, or wasn't run because the file is damaged, says so.
 
-The line for your saved data also mentions 2 things that need nothing from you:
+The line for your saved data also mentions 3 things that need nothing from you:
 
 - files in HOPS's pictures folder that HOPS didn't make. It doesn't use them, and leaves
   them where they are;
 - detectors you changed whose built-in one isn't in this release of HOPS. Your copy still
   works. If you no longer want it, click **Delete** on its row on **Settings › Discovery ›
-  Detectors**.
+  Detectors**;
+- built-in detectors you switched off that aren't in this release of HOPS. They do nothing.
 
 While a check runs, a bar shows which part it is on, for example *Checking your saved data
 (part 4 of 5)…*.
@@ -3918,33 +3928,38 @@ under **Database**).
   couldn't keep and each place that used it, and says that the picture's
   old address is on **Removed pictures**. A picture it copied in has its
   own line saying HOPS now keeps its own copy.
-- **After an import**, its result says so straight away. The next time you
-  sign in, wherever you are, a short message says so, with **Open the
-  list**. In Settings, a notice says how many were copied in (and where
-  they went) and how many were removed, with a link straight to that page;
-  dismiss it once read. When the import only copied pictures in and removed
-  none, the notice says so (with links to **Settings › Icons** or
-  **Settings › Backgrounds**, where the copies are) and nothing is added to
+- **After an import**, its result says so straight away. In Settings, a
+  notice says that some pictures couldn't be kept and that **Removed
+  pictures** lists them; dismiss it once read. When the import only copied
+  pictures in and removed none, there is no notice and nothing is added to
   the list.
+- **Whenever pictures were removed**, the next dashboard you open while
+  signed in shows a short message, with **Open the list**. It comes back
+  each time you sign in, until you dismiss the notice in Settings.
 
 If HOPS can't finish (for example, the disk is full), it changes nothing and
-a notice says so, and what, if anything, it couldn't undo. It tries once
-more at the next start, and after that never fetches them again by itself:
-the ones it still couldn't copy are removed and listed here. A list HOPS can't read is shown as damaged, with **Delete**; the others
+says so, and what, if anything, it couldn't undo. After an update, it tries
+once more at the next start, and after that never fetches them again by
+itself: the ones it still couldn't copy are removed and listed here. It
+doesn't try an import or a restore again by itself: once the cause is put
+right, do it again.
+
+A list HOPS can't read is shown as damaged, with **Delete**; the others
 are shown as usual.
 
-The page has one list for each time it happened, newest first: when, and
-what brought it (*When HOPS was updated*, *When a backup was restored*, *When
-"home.json" was imported*). Each
+The page has one list for each time it happened, newest first: when, what
+brought it (*When HOPS was updated*, *When a backup was restored*, *When
+"home.json" was imported*), how many pictures were copied in and where they
+went, and how many were removed. Each
 picture shows its old address (any password or key in it is left out), why
 it was removed, and where it was used (dashboard › tab › folder › tile, a
 background, an icon category or a detector). A place that is still there is
 named as it is now, with **Locate** (and **Edit…** for a tile or a
 background); a place deleted since is named as it was then, with nothing to
 locate. The reasons are
-plain: *The site said this picture isn't there*, *Couldn't reach the site*,
-*That address isn't a picture*, *It is bigger than the largest … allowed*,
-or *Ran out of time*.
+plain, such as *the website said it isn't there*, *HOPS couldn't reach the
+website*, *what the website sent isn't a picture HOPS can use*, *it is bigger
+than HOPS takes* or *HOPS ran out of time copying pictures in*.
 
 - **Download text** and **Download CSV** save every list as a file
   (`hops-removed-pictures-<date>.txt` or `.csv`), with each time in UTC.
@@ -4009,8 +4024,8 @@ checks](#blocked-status-checks).
 
 ### Global settings
 
-Every server setting, on one page, in groups. The settings sidebar (or the
-chips in a narrow window) jumps to each group. A setting saved in another
+Every server setting, on one page, in groups. The settings sidebar
+jumps to each group. A setting saved in another
 browser shows here when you come back to this browser tab. Each setting shows its default and
 its allowed range, with units. Most apply as soon as you save; the few
 marked **Applies after restart** apply the next time HOPS starts. A few
@@ -4088,7 +4103,8 @@ HOPS listens on port 8080. To use another port:
 1. **Settings › Global settings › Server › Port HOPS answers on**: type
    the new port and click **Save**. HOPS first checks the port is free and
    allowed on this computer; if not, it says why and saves nothing (1024
-   to 65535 always works; lower numbers need special permission). The row
+   to 65535 normally works, though Windows keeps some of those for itself;
+   lower numbers need special permission). The row
    is marked **Applies after restart**.
 2. Click **Restart HOPS** near the top of the page (or see **Other ways to
    restart HOPS** there). The page gives you the new address. If HOPS
@@ -4147,7 +4163,8 @@ browser to reach HOPS.
 3. Click **Save**. It works at once.
 
 **If you see a page titled *HOPS didn't open*,** you opened HOPS by a name it doesn't know. The
-page gives HOPS's own address to open instead. Or add the name there: check that the name
+page gives HOPS's own address to open instead (in Docker or Podman, it says to use the address
+of the computer the container runs on). Or add the name there: check that the name
 shown large is your own name for HOPS, type your HOPS password, and click **Add *name* and open
 HOPS**. If you didn't type that name, or don't know it, close the page.
 
@@ -4232,7 +4249,7 @@ while a server is saved, and the **Server** row says which.
    line to the saved server and says what happened: *Sent a test line to
    192.168.1.5:514 (TCP)*, or exactly why not, for example *Couldn't connect
    to 192.168.1.5:514: nothing is listening at that address.* (in the same
-   words a tile's status badge uses for the same cause). Look for "HOPS
+   words a tile's status badge uses for the same cause), and what to check. Look for "HOPS
    test line" on
    your syslog server.
 6. Changes apply at once; there is no need to restart HOPS. To stop
@@ -4247,8 +4264,8 @@ usual octet-counted framing. Secrets are never sent.
 
 **Settings › Logs** says how sending is going, for example *Sending to
 192.168.1.5:514 (TLS). Last sent 05:52:24.* When HOPS can't send, it says
-since when and why (*Can't reach 192.168.1.5:514 since 05:40 (nothing is
-listening at that address). 120 lines waiting, 35 dropped.*), and a warning shows at the top
+since when and why (*Can't reach 192.168.1.5:514 since 05:40:12 (nothing is
+listening at that address). 120 lines waiting, 35 dropped. HOPS keeps trying.*), and a warning shows at the top
 of Settings once it has lasted 15 seconds, until it works again. HOPS
 keeps trying by itself. With UDP, a server that is down refuses only every
 other line, so HOPS keeps saying it can't reach it until no line has been
@@ -4282,8 +4299,8 @@ address.* After a check it says what was found and when:
   running a version GitHub's latest full release hasn't reached (a test or
   pre-release build). There is no dot for this.
 - **Couldn't check GitHub for a newer HOPS:** and the reason (for example
-  *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub
-  answered 403 (rate limit)*), and when HOPS tried. Press **Check now**
+  *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub is
+  limiting how often it can be asked. Try again in an hour*), and when HOPS tried. Press **Check now**
   to try again. If HOPS had an answer before, it is shown below as **Last known**, with its date,
   marked *(old)*.
 
@@ -4305,7 +4322,9 @@ and puts the [Sample 3.2](#the-sample) and **Admin tools 3.2** dashboards back. 
 all dashboards**; its *Also affected* line says who else is signed in, what
 is being edited and which scripts are running). A pinned safety backup, *Before a factory reset* on
 **Settings › Backups**, is taken first; if that fails, nothing is reset. To
-get your dashboards back, restore it. Your password, settings, icons and
+get your dashboards back, restore it. (A damaged database can't be backed up:
+HOPS keeps a copy of it instead, resets, and says so in a notice. See [If the
+database is damaged](#if-the-database-is-damaged).) Your password, settings, icons and
 backgrounds (with their categories), detectors, scans and backups are not
 touched. While any dashboard is being edited, here or in another browser,
 the reset refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
@@ -4327,7 +4346,8 @@ The new one must be 8 to 72 characters (fewer if it has accents or emoji) and di
 Changing it signs out every other browser that was signed in.
 
 Wherever you type a password, an eye button shows or hides what you typed, in
-every browser. It goes back to dots when you submit.
+every browser. It goes back to dots when you submit. (The plain pages HOPS shows
+when it can't open don't have one.)
 
 **Forgotten password.** On the computer that runs HOPS, run the HOPS
 program with `reset-password`:
@@ -4350,12 +4370,14 @@ database. Sign in with the temporary password and HOPS asks you to **Set a
 new password**, as on first sign-in. HOPS can keep running while you do
 this.
 
-If it finds HOPS data in more than one folder, or in none, or can't look
+If it finds HOPS data in more than one folder on Linux, it resets the password in the
+installed HOPS's (the service `hops`), says so, and lists the others, which it doesn't
+change. If none is the installed HOPS's, or it finds no HOPS data, or can't look
 inside a folder (then run it with `sudo`), it changes nothing and lists
 what it found and where it looked; run it again with
 `--data <folder>` to say which folder. **About HOPS** (the ⓘ in the top bar, or in its ☰ menu; signed
 in) shows the data folder of the HOPS you are using. The sign-in dialog's
-**Forgot password?** link shows the same steps.
+**Forgot password?** link shows a short version of these steps.
 
 **Sessions.**
 
@@ -4375,7 +4397,8 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
   signs everyone out.
 
 HOPS has one admin account. There are no other user accounts or roles:
-anyone who can reach HOPS can view every dashboard. Changing anything, and
+anyone who can reach HOPS can view your dashboards, except those marked
+**Admin only**. Changing anything, and
 running an SSH script tile (unless its admin chose **Anyone who can see
 this dashboard**), needs the admin password.
 
@@ -4430,8 +4453,9 @@ agrees with the banner.
   copy, and HOPS simply won't open during an outage. See
   [HTTPS](DEPLOY.md#https) in the deployment guide.
 - **Is it there?** **About HOPS** has an **Offline copy** line under the
-  version. As you are signed in to open it, it says *off while
-  you're signed in*, or why the copy can't work in this browser at all (for
+  version. Signed out, it says *ready* once this browser has a copy. Signed
+  in, it says *off while you're signed in*. If the copy can't work in this
+  browser at all, it says why, signed in or not (for
   example *Browsers only keep an offline copy of a site opened with
   https://*, with a link to how to set that up). A copy that couldn't be
   saved or updated is shown in red, and HOPS also says so on screen when it
@@ -4456,7 +4480,8 @@ change them, use a tablet or computer.
 
 ### Layouts
 
-- Narrower than 768 pixels, a tab keeps your tiles' sizes and fits them
+- In a window narrower than about 830 pixels (a little more or less with the
+  text size), a tab keeps your tiles' sizes and fits them
   into fewer, narrower columns. On a phone a Medium tile is a third of the
   screen's width and a Large one two thirds. Tiles and folders keep their order, reading
   across and then down. A closed folder is a tile of its size.
@@ -4525,7 +4550,7 @@ it has no address bar for typing `/settings`.
 
 ### Touch editing
 
-On tablets and other touch screens wider than a phone, editing works, but
+On tablets and other touch screens at least 720 px wide, editing works, but
 dragging and the bigger dialogs are fiddly, so a computer with a mouse is
 recommended.
 
@@ -4541,7 +4566,7 @@ recommended.
   then let go without moving, to open its menu (**Edit…**, **Tick**, **Select everything on …**,
   **Move or copy to…**, **Duplicate**, **Delete** …); hold and move to drag
   it to a new place in the row.
-- Narrower than 768 pixels, resizing isn't available (*Resizing needs a
+- In a window narrower than about 830 pixels, resizing isn't available (*Resizing needs a
   wider screen*).
 
 ---
@@ -4576,7 +4601,7 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
 
 - **HOPS makes a safety backup first,** pinned on **Settings › Backups** as
   *Before the upgrade to 3.2.0* (with the number of the version you upgraded
-  to). HOPS never deletes it, and it is [your way back to
+  to). HOPS keeps it as long as it stays pinned, and it is [your way back to
   2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - **If the backup or the upgrade fails, nothing is changed,** and HOPS 2.2.1
   still opens your data. HOPS shows *HOPS isn't available right now*: sign in
@@ -4591,14 +4616,19 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
   others become *Rounded*.
 - **Row widths** (Full, Half, Third) are gone: a folder's size on the grid
   sets it.
-- **Tiles** keep their name, address, icon, colour, size and open mode. A
-  tile size HOPS doesn't recognise becomes *Medium*, and you are told which.
+- **Tiles** keep their name, address, colour, size and open mode, and nearly
+  always their icon: one that was a picture on a website is copied into HOPS,
+  and one HOPS can't copy or doesn't have is replaced. A tile that opened in
+  a pop-up opens in a new tab. A tile size HOPS doesn't recognise becomes
+  *Medium*. The upgrade's report says which tiles.
 - **Status checks**: ticked tiles are set to **On** and unticked tiles to
   **Off**, so exactly what 2.2.1 checked is still checked. The global
   setting carries over.
 - **Settings** (port, log level, uploads and so on) carry over. Upload
   limits still at the old HOPS 2 defaults move to the new ones (25 MB for
-  backgrounds, 2 MB for icons); limits you had changed are kept. The
+  backgrounds, 2 MB for icons); limits you had changed are kept, or brought
+  to the nearest HOPS 3 allows (1 to 100 MB for backgrounds, 1 to 10 MB for
+  icons, 1 to 200 MB for imports). The
   upgrade's report, the one notice at the top of every Settings page (the gear)
   once you sign in, lists each limit it moved, from what to what, and one line
   says there were no other changes to your settings: click **Show the report**
@@ -4617,9 +4647,10 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
 ## Troubleshooting
 
 **I can't see the edit button.**
-Sign in first (the pencil asks you to). On a phone (480 pixels wide or
-less) there's no editing: use a tablet or computer. If there's no pencil at
-all, the buttons are hidden from visitors (**Settings › Global settings ›
+Sign in first (the pencil asks you to). Editing needs a window at least 720
+pixels wide: make a narrower one wider, or on a phone use a tablet or computer
+instead. If the window is wide enough and there's still no pencil, the
+buttons are hidden from visitors (**Settings › Global settings ›
 Look & motion › Show the edit and Settings buttons to visitors**): type
 `/settings` after your HOPS address to sign in.
 
@@ -4638,7 +4669,9 @@ first. To avoid it, edit a dashboard in one place at a time.
 **"'Lab' is being edited in another browser (…)".**
 Edit mode is open on that dashboard somewhere else: the message names the
 browser and since when. Save or discard there and leave edit mode, then
-try again. A closed tab or a sleeping computer stops counting within 2
+try again. Can't get to it? Click **Take over editing** in the message (it
+asks first). If the edit is in another tab or window of this browser, the
+message says so. A closed tab or a sleeping computer stops counting within 2
 minutes. See [While a dashboard is being edited](#while-a-dashboard-is-being-edited).
 
 **A change is refused with "Too deep" or "at most".**
@@ -4650,11 +4683,13 @@ Check the **Address**. If **When clicked, open** is **Inside HOPS**, the site ma
 refuse to be shown inside another page; use **In a new tab**. If you're away
 from home, check the **Home** / **Away** button.
 
-**A status badge says Offline or Error, but the service works.**
-*Answering with an error: page not found (404)* means the address answers with 404: check the path.
-*Offline* means the HOPS server couldn't reach it: HOPS checks from the
+**A status badge says "Offline" or "Answering with an error", but the service works.**
+The words after it say why, and what to check.
+*Answering with an error: page not found (404); edit the tile and check its address* means the address answers with 404: check the path.
+*Offline* usually means the HOPS server couldn't reach it: HOPS checks from the
 server, using the home address, so the server must be able to reach that
-address. For a slow service, raise **Wait for an answer for** in the
+address. It also shows when the service answers that it has a problem (500 or
+503, for example), or when the page lacks the text in **Page must contain**. For a slow service, raise **Wait for an answer for** in the
 tile's dialog (under **Status check**), or for the whole dashboard.
 
 **Status checks stopped.**
@@ -4682,8 +4717,7 @@ upload your own.
 Check the file is one of the [formats HOPS reads](#import). The message
 says what is wrong: a cut-off or damaged file, an empty file, an export
 from a newer HOPS, a backup file (restore it in **Settings › Backups**),
-more than one file chosen, or a broken dashboard (then nothing is
-imported). A file larger than **Largest import file** (50 MB by default) is
+or a broken dashboard (then nothing is imported). A file larger than **Largest import file** (50 MB by default) is
 refused. If part of a file was imported, HOPS lists what was left out.
 
 **HOPS can't be reached, and the page won't open at all.**
@@ -4790,7 +4824,7 @@ menu of your dashboards).
    the bar at the bottom, then **Settings**. Set **Status checks for tiles
    in this dashboard** to **On**, click **Save** in the dialog, then
    **Save** in the bar at the bottom.
-4. **Folders** tab: every folder **Look**. *Starts closed* is a single
+4. **Folders** tab: every folder **Look**. *Starts minimised* is a single
    folder tile: click it and it opens in place. In *Projects*, open *Lab*
    and then *Old kit*: folders inside folders. *Bookmarks* has more tiles
    than fit: use its page arrows.
@@ -4830,8 +4864,8 @@ folders; many mix both. More: [Tabs](#tabs).
 Add 2 or 3 more tiles first (any sites you like, as in the quick
 start), so there is something to tick.
 
-1. In edit mode, point at a tile: a round **tick box** appears on its
-   top-left corner. Click it. Tick 2 more tiles.
+1. In edit mode, point at a tile: a round **tick box** appears at
+   the top left of its icon. Click it. Tick 2 more tiles.
 2. A row appears in the editing bar at the bottom, above its usual buttons,
    saying how many are ticked. Click **Size ▾** and choose
    **Small**: every ticked tile shrinks in one step.
@@ -4982,8 +5016,8 @@ click.*
 1. Go to **Settings › Dashboards › Dead links** (in the Settings sidebar).
 2. Click **Check all links now**. A bar shows how far it has got.
 3. The summary says what was and wasn't tested. Each tile that didn't
-   answer shows where it lives, its address and why, for example *Offline: no
-   answer in 10 s*.
+   answer shows where it lives, its address, and why and what to check, for
+   example *Offline: no answer in 10 s; check that the service is running, …*.
 4. Click **Locate** on one: HOPS takes you to the tile.
 
 The **Duplicates** page next to it finds tiles that point at the same
