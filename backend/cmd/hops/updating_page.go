@@ -118,6 +118,7 @@ func showUpdatingPage(cfg *config.Config, step string) {
 		return
 	}
 	updatingPage = u
+	serviceListens()
 	if why != "" {
 		pageFellBack = &fellBack{where: where, why: why + " (the page listened on " + addr + ")"}
 	}

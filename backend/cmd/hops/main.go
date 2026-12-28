@@ -12,10 +12,8 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
@@ -51,6 +49,9 @@ func setLogLevel(name string) {
 }
 
 func main() {
+	if code, was := runAsService(run); was { // a Windows service: the service manager starts and stops it
+		os.Exit(code)
+	}
 	if !run() {
 		return
 	}
@@ -61,9 +62,8 @@ func main() {
 		os.Exit(0)
 	}
 	// Exit non-zero so a service manager (systemd Restart=on-failure, Docker, NSSM) restarts us.
-	// 75 = EX_TEMPFAIL, "transient failure, please retry".
 	slog.Warn("could not restart HOPS in place; exiting for the service manager to restart it", "error", err)
-	os.Exit(75)
+	os.Exit(restartExitCode)
 }
 
 // run is HOPS from start to a clean shutdown; true means a restart was requested.
@@ -327,6 +327,7 @@ func run() bool {
 		slog.Error("server failed to start", "error", err)
 		os.Exit(1)
 	}
+	serviceListens()
 	addr := ln.Addr().String()
 	srv := &http.Server{
 		Handler:           router,
@@ -359,8 +360,7 @@ func run() bool {
 	// Wait for interrupt signal, server error, or API-initiated
 	// shutdown request (issued by handlers like backup-restore that
 	// need the process to recycle so the new on-disk DB takes effect).
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	stop := stopRequests()
 
 	restartRequested := false
 	select {
@@ -390,7 +390,7 @@ func run() bool {
 // HOPS used until SIGINT/SIGTERM. The database is never opened. If the port
 // can't be bound, it logs that and still waits (no restart loop).
 func runSafeMode(cfg *config.Config, unsafe *safemode.UnsafeStartError) {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, cancel := stopContext()
 	defer cancel()
 	serveSafeMode(ctx, cfg, unsafe)
 }
@@ -405,6 +405,7 @@ func serveSafeMode(ctx context.Context, cfg *config.Config, unsafe *safemode.Uns
 		unsafe.DB = db
 	}
 	ln, err := listenTakingOver("tcp", addr)
+	serviceListens() // with no address too: from here HOPS only waits to be stopped
 	if err == nil {
 		opts := safeModeSignIn(unsafe.DB)
 		opts.Front = safeModeNames(unsafe.DB, addr)
