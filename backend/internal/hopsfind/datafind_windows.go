@@ -14,10 +14,10 @@ import (
 const dontWait = 0
 
 // Default looks next to this program, then at Windows services
-// installed with NSSM that run a HOPS program. Running programs are not
-// looked at on Windows.
+// installed with NSSM that run a HOPS program. Only Installs looks at
+// running programs, and at every service (Running and Jobs).
 func Default() Search {
-	s := Search{SelfPID: os.Getpid(), Services: nssmServices}
+	s := Search{SelfPID: os.Getpid(), Services: nssmServices, Running: runningPrograms, Jobs: startedByWindows}
 	if exe, err := os.Executable(); err == nil {
 		s.Exe = exe
 	}
