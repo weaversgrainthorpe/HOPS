@@ -126,3 +126,25 @@ func TestItsLog_Windows(t *testing.T) {
 	w.itsLog(&p)
 	saysAll(t, "something", p.done(), "click Start, type eventvwr and press Enter", `C:\ProgramData\HOPS logs\hops.log`, "NOT under Application", "Get-Content")
 }
+
+// The line that deletes a service is only ever for the old one: never for HOPS's own, which has the old one's place when they had the same name.
+func TestWinDeletableService(t *testing.T) {
+	for _, c := range []struct {
+		on   System
+		old  hopsfind.Install
+		says string
+	}{
+		{Windows, hopsfind.Install{Kind: hopsfind.SystemService, Service: "My dashboards"}, "sc.exe delete 'My dashboards'"},
+		{Windows, hopsfind.Install{Kind: hopsfind.SystemService, Service: "hopsserver", RunBy: `C:\hops\nssm.exe`}, ""},
+		{Windows, hopsfind.Install{Kind: hopsfind.ByHand}, ""},
+		{Linux, hopsfind.Install{Kind: hopsfind.SystemService, Service: "dashboards.service"}, ""},
+		{Mac, hopsfind.Install{Kind: hopsfind.SystemService, Service: "com.example.dash"}, ""},
+	} {
+		var p page
+		w := &work{l: Layout{On: c.on}, old: c.old}
+		w.deletableService(&p)
+		if said := p.done(); (said == "") != (c.says == "") || !strings.Contains(said, c.says) {
+			t.Errorf("%v, %+v: %q", c.on, c.old, said)
+		}
+	}
+}

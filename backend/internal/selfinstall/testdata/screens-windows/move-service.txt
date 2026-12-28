@@ -47,3 +47,10 @@ go back to it, under Rolling back:
 What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
 go back, you can delete the file C:\hops\hops-windows-amd64.exe and the folder
 C:\hops\data.
+
+Once you are sure of that, you can also delete its service, HOPS. First close the Services
+window, Task Manager and Event Viewer: Windows keeps a service for as long as a window
+shows it. In PowerShell, opened as administrator, type:
+  sc.exe delete HOPS
+If no other service uses C:\hops\nssm.exe, which ran that one, you can delete that file
+after that.

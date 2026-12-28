@@ -671,6 +671,7 @@ var winBefore = map[string]func(r *winRun){
 }
 
 func (r *winRun) nssm(in hopsfind.Install) {
+	put(r.t, r.layout.at("/hops"), "nssm.exe", "NSSM", 0o755, longAgo)
 	r.programs[4241] = &pretendProgram{name: "nssm.exe"}
 	r.programs[in.PID] = &pretendProgram{name: "hops-windows-amd64.exe", in: in}
 	r.services["HOPS"] = &pretendService{unit: winUnit{"HOPS", "HOPS", "LocalSystem", `"` + r.layout.at("/hops/nssm.exe") + `"`}, start: bootStart, state: svcRunning, pid: 4241, nssm: &in}

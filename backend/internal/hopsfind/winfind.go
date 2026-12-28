@@ -68,6 +68,7 @@ func (s winService) job(systemDir string, isFile func(string) bool) Job {
 		return j
 	}
 	j.Program, j.Args, j.Dir = withExe(s.nssm.application, isFile), commandWords(s.nssm.parameters), s.nssm.directory
+	j.RunBy, _ = startLine(s.line, isFile)
 	if j.Dir == "" { // NSSM then starts it in the program's own folder
 		j.Dir = winFolder(j.Program)
 	}

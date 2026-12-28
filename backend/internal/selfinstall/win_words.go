@@ -201,6 +201,20 @@ func closeFirst(sys systemWords, end prose) prose {
 	return " First close the Services window, Task Manager and Event Viewer: Windows keeps a service for as long as a window shows it" + end
 }
 
+// deletableService is what deletable can't have in its sentence: Windows's old service, which is no file, and what ran HOPS as one.
+func (w *work) deletableService(p *page) {
+	sys, ok := w.system().(winWords)
+	if !ok || w.old.Kind != hopsfind.SystemService || strings.EqualFold(w.old.Service, w.l.Service()) {
+		return
+	}
+	p.gap()
+	p.say("Once you are sure of that, you can also delete its service, %s.%s In PowerShell, opened as administrator, type:", w.old.Service, closeFirst(sys, "."))
+	p.runLines(sys.putAway(w.l, &w.old, "")...)
+	if by := w.old.RunBy; by != "" && isThere(by) {
+		p.say("If no other service uses %s, which ran that one, you can delete that file after that.", by)
+	}
+}
+
 // leftFolders are the folders of a new HOPS whose service couldn't be taken away. On Linux and the Mac nothing holds a service.
 func (w *work) leftFolders() []string {
 	if _, ok := w.system().(winWords); !ok || w.p.Action != FreshInstall {

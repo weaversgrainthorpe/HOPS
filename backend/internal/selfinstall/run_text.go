@@ -212,7 +212,11 @@ func (w *work) aboutGoingBack(p *page) {
 		}
 		p.say("%s %s. %s%s The guide says how to go back to it, under Rolling back:", capital(w.oldName()), off, w.wasStarted(), where)
 		p.run(guide)
-		p.say("What you change in HOPS from now on isn't in the old one.%s", w.deletable())
+		old := w.deletable()
+		p.say("What you change in HOPS from now on isn't in the old one.%s", old)
+		if old != "" {
+			w.deletableService(p)
+		}
 		if w.old.Kind == hopsfind.ByHand && w.old.File == "" { // with one, it was a service of an account's own, which is turned off
 			p.gap()
 			p.say("You don't have to start HOPS yourself any more: it starts with this computer. If something starts the old one for you, such as %s, take that out. Otherwise 2 of them will run.", w.system().starts())
@@ -263,7 +267,7 @@ func (w *work) deletable() prose {
 }
 
 // oldServiceFile is the file of the old service, which is off and stays where it was. "" when there is none any more, or when the new service
-// took its place. Windows has none.
+// took its place. Windows has none: see deletableService.
 func (w *work) oldServiceFile() string {
 	file := w.old.File // only a Mac's is known
 	if w.l.On == Linux && w.old.Kind == hopsfind.SystemService {
@@ -300,16 +304,18 @@ func (w *work) aboutKept(p *page) {
 	if unit := filepath.Join(place, w.l.unitName()); w.unitWas == unitWasMoved && w.old.Service != w.l.Service() && isThere(unit) {
 		say("The service %s that was on this computer before, and was off, is now in %s.", w.l.ServiceShown(), unit)
 	}
-	if w.l.On != Windows { // where a line of the "in the way" screens put it: see aside
-		var old []prose
-		for _, file := range []string{w.l.Unit(), w.l.UnitDropIns()} {
-			if file != "" && isThere(file+".old") {
-				old = append(old, words("%s", file+".old"))
-			}
+	var old []prose // where a line of the "in the way" screens put it: see aside
+	for _, file := range []string{w.l.Unit(), w.l.UnitDropIns()} {
+		if file != "" && isThere(file+".old") {
+			old = append(old, words("%s", file+".old"))
 		}
-		if len(old) > 0 {
-			say("The service that was moved out of the way by hand is still in %s. Nothing uses it now. If you don't need it, you can delete it.", list(old))
-		}
+	}
+	switch {
+	case len(old) == 0:
+	case w.l.On == Windows: // the service itself was deleted
+		say("The file of the service that was taken away by hand is now %s. Nothing uses it now. If you don't need it, you can delete it.", list(old))
+	default:
+		say("The service that was moved out of the way by hand is still in %s. Nothing uses it now. If you don't need it, you can delete it.", list(old))
 	}
 	if earlier := w.l.KeptSetAside(w.stamp()); isThere(earlier) {
 		say("What was kept from an earlier upgrade is now in %s. If you don't need it, you can delete it.", earlier)

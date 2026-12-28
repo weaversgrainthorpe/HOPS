@@ -1,0 +1,58 @@
+Found HOPS 3.1.0 in C:\hops
+  It runs as the service HOPS, and its data is in C:\hops\data
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to C:\ProgramData\HOPS (1 MB)
+  3. Put HOPS 3.2.0 in C:\Program Files\HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+Your old HOPS and its data stay where they are, so you can go back.
+
+The new service is called HOPS server. The old one, HOPS, stays where it is, turned off.
+Anything else that it set, such as a log file or another account, isn't carried over. HOPS
+works without it.
+
+Go ahead? [y/N] y
+
+The work begins. Keep this window open until the end. If it is closed, or this computer
+goes off or restarts before the end, HOPS may be left stopped: type the same command again
+then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
+that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
+here is also written in C:\ProgramData\HOPS logs\install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+If it opens on this computer but not on another one, see that Windows has your network as
+a private one, as it lets nobody else in on a public one: open Settings, click Network &
+internet, click the network that you use, and choose Private. If you have a firewall
+besides that of Windows, as in Bitdefender, let C:\Program Files\HOPS\hops.exe through it
+too.
+
+Your HOPS 3.1.0 is off now, and doesn't start by itself any more. It was started by the
+service HOPS. It is still in C:\hops, and its data in C:\hops\data. The guide says how to
+go back to it, under Rolling back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
+go back, you can delete the file C:\hops\hops-windows-amd64.exe and the folder
+C:\hops\data.
+
+Once you are sure of that, you can also delete its service, HOPS. First close the Services
+window, Task Manager and Event Viewer: Windows keeps a service for as long as a window
+shows it. In PowerShell, opened as administrator, type:
+  sc.exe delete HOPS
+
+The file of the service that was taken away by hand is now
+C:\Program Files\HOPS\service.txt.old. Nothing uses it now. If you don't need it, you can
+delete it.

@@ -75,16 +75,16 @@ func TestWinService_Job(t *testing.T) {
 	}{
 		"the guide's, running": {
 			winService{name: "HOPS", line: `C:\hops\nssm.exe`, start: startAutomatic, account: "LocalSystem", pid: 40, nssm: guide},
-			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Args: []string{"--data", `C:\hops\data`}, Dir: `C:\hops`, User: "LocalSystem", Enabled: true, PID: 40}},
+			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Args: []string{"--data", `C:\hops\data`}, Dir: `C:\hops`, User: "LocalSystem", Enabled: true, PID: 40, RunBy: `C:\hops\nssm.exe`}},
 		"the guide's, turned off and stopped": {
 			winService{name: "HOPS", line: `C:\hops\nssm.exe`, start: 4, account: "LocalSystem", nssm: guide},
-			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Args: []string{"--data", `C:\hops\data`}, Dir: `C:\hops`, User: "LocalSystem", TurnedOff: true}},
+			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Args: []string{"--data", `C:\hops\data`}, Dir: `C:\hops`, User: "LocalSystem", TurnedOff: true, RunBy: `C:\hops\nssm.exe`}},
 		"NSSM with no folder or words given": {
 			winService{name: "HOPS", line: `C:\hops\nssm.exe`, start: 3, nssm: &nssmSettings{application: `C:\hops\hops-windows-amd64.exe`}},
-			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Dir: `C:\hops`}},
+			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Dir: `C:\hops`, RunBy: `C:\hops\nssm.exe`}},
 		"NSSM, a program at the top of a disk": {
 			winService{name: "HOPS", line: `C:\hops\nssm.exe`, start: 3, nssm: &nssmSettings{application: `D:\hops.exe`}},
-			Job{Name: "HOPS", Kind: SystemService, Program: `D:\hops.exe`, Dir: `D:\`}},
+			Job{Name: "HOPS", Kind: SystemService, Program: `D:\hops.exe`, Dir: `D:\`, RunBy: `C:\hops\nssm.exe`}},
 		"the one hops install makes": {
 			winService{name: "HOPSServer", line: `"C:\Program Files\HOPS\hops.exe" --data C:\ProgramData\HOPS`, start: startAutomatic, account: `NT SERVICE\HOPSServer`, pid: 50},
 			Job{Name: "HOPSServer", Kind: SystemService, Program: `C:\Program Files\HOPS\hops.exe`, Args: []string{"--data", `C:\ProgramData\HOPS`}, Dir: system, User: `NT SERVICE\HOPSServer`, Enabled: true, PID: 50}},
@@ -109,7 +109,7 @@ func TestWinService_TurnedOffIsFound(t *testing.T) {
 		nssm: &nssmSettings{application: program, parameters: `--data "` + data + `"`, directory: dir}}
 	l.jobs = []Job{s.job(l.home, isThere)}
 	l.finds("", Install{Program: program, Args: []string{"--data", data}, Dir: dir, DataDir: data, Service: "HOPS", Kind: SystemService,
-		User: "LocalSystem", TurnedOff: true, How: []string{"service HOPS"}})
+		User: "LocalSystem", TurnedOff: true, RunBy: filepath.Join(dir, "nssm.exe"), How: []string{"service HOPS"}})
 
 	s.nssm.application = filepath.Join(dir, "gone", "hops-windows-amd64.exe")
 	l.jobs = []Job{s.job(l.home, isThere)}

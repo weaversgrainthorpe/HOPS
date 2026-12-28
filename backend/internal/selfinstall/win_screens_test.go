@@ -149,7 +149,14 @@ func winScreens() []winScreen {
 	nssm := "NSSM's service"
 	return []winScreen{
 		{"new-install", "nothing", exitOK, true, nil, []string{"HOPS 3.2.0 is installed and running."}},
-		{"move-service", nssm, exitOK, true, nil, []string{"Go ahead? [y/N] y", "The old one, HOPS, stays where it is, turned off.", "It was started by the service HOPS."}},
+		{"move-service", nssm, exitOK, true, nil, []string{"Go ahead? [y/N] y", "The old one, HOPS, stays where it is, turned off.", "It was started by the service HOPS.",
+			`you can delete the file C:\hops\hops-windows-amd64.exe and the folder C:\hops\data. Once you are sure of that, you can also delete its service, HOPS.`,
+			"First close the Services window, Task Manager and Event Viewer: Windows keeps a service for as long as a window shows it. In PowerShell, opened as administrator, type: sc.exe delete HOPS ",
+			`If no other service uses C:\hops\nssm.exe, which ran that one, you can delete that file after that.`, "NOT service.txt.old"}},
+		{"move-service-and-one-taken-away", nssm, exitOK, true, func(w *winWindow) { // as the screen of a service in the way has it done, after its NSSM went
+			must(w.t, os.Remove(w.layout.at("/hops/nssm.exe")))
+			put(w.t, w.layout.ProgramDir(), "service.txt.old", "of before", 0o644, longAgo)
+		}, []string{"type: sc.exe delete HOPS ", `The file of the service that was taken away by hand is now C:\Program Files\HOPS\service.txt.old. Nothing uses it now. If you don't need it, you can delete it.`, "NOT nssm.exe"}},
 		{"move-window", "in a window, and other data in place", exitOK, true, nil, []string{"1. Ask you to close the window that HOPS runs in.", "Now close the window that your HOPS 3.1.0 runs in"}},
 		{"upgrade", "installed", exitOK, true, nil, []string{"HOPS 3.2.0 is installed and running, with all your data."}},
 		{"data-in-place", "data without a HOPS", exitOK, true, nil, []string{"Found your HOPS data in C:\\ProgramData\\HOPS"}},

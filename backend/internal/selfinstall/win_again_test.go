@@ -72,7 +72,7 @@ func (w *pretendWindows) lists() hopsfind.Search {
 				}
 				j := hopsfind.Job{Name: name, Kind: hopsfind.SystemService, User: s.unit.Account, Enabled: s.start == bootStart, TurnedOff: s.start == neverStart, PID: s.pid}
 				if s.nssm != nil {
-					j.Program, j.Args, j.Dir = s.nssm.Program, s.nssm.Args, s.nssm.Dir
+					j.Program, j.Args, j.Dir, j.RunBy = s.nssm.Program, s.nssm.Args, s.nssm.Dir, strings.Trim(s.unit.Line, `"`)
 				} else {
 					words := strings.Split(s.unit.Line, `"`)
 					j.Program, j.Args = words[1], []string{"--data", strings.TrimPrefix(at(words, 3)+at(words, 2), " --data ")}
