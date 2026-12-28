@@ -390,6 +390,31 @@ describe('Diagnostics › Not listed (Task 114)', () => {
     expect(within(details).getByRole('heading', { name: 'Not listed (0)' })).toBeInTheDocument();
     expect(within(details).getByText(/Nothing was left out of this scan/)).toBeInTheDocument();
   });
+
+  // Task 7.26: only a network scan fills this list. A file check's left-out addresses are with its results, so this
+  // list says that, whatever the check's state, and never that nothing was left out.
+  it('a file check: says the list is for network scans and where its own addresses are, never "nothing left out"', async () => {
+    for (const state of ['complete', 'running', 'cancelled', 'failed'] as const) {
+      m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ source: 'file', ranges: undefined, intensity: undefined, state,
+        fileGroupCounts: { 'not-page': 2, 'not-checked': 1 } }) }));
+      const { unmount } = render(Page);
+      const details = await screen.findByTestId('not-listed');
+      const said = (details.textContent ?? '').replace(/\s+/g, ' ').trim();
+      expect(said, state).toBe('Not listed This list is only for network scans. A check of your file lists the addresses that ' +
+        "didn't become results on Settings › Discovery, in groups that say why.");
+      expect(within(details).getByRole('link', { name: 'Settings › Discovery' }).getAttribute('href')).toBe('/settings/discovery');
+      expect(screen.queryByTestId('nothing-left-out'), state).toBeNull();
+      unmount();
+    }
+  });
+
+  it('the lede says Not listed is for a network scan', async () => {
+    m.getDiagnostics.mockResolvedValue(answer());
+    render(Page);
+    await screen.findByTestId('not-listed');
+    expect(document.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ')).toContain(
+      "Not listed shows the addresses that answered a network scan but aren't web pages you can open, and why");
+  });
 });
 
 describe("Diagnostics › This computer's gateway (Task 116)", () => {
@@ -480,7 +505,6 @@ describe('Diagnostics › Addresses from your file (Task 142)', () => {
     expect((sec.textContent ?? '').replace(/\s+/g, ' ')).toContain("The check's results on Settings › Discovery list every address of your file: " +
       'the ones that became results, and the rest in groups that say why.');
     expect(within(sec).getByRole('link', { name: 'Settings › Discovery' }).getAttribute('href')).toBe('/settings/discovery');
-    expect(within(screen.getByTestId('not-listed')).getByText(/^From the check of your file of .+\.$/)).toBeInTheDocument();
     unmount();
     m.getDiagnostics.mockResolvedValue(answer());
     render(Page);
