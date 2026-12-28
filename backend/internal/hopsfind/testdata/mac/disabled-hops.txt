@@ -1,0 +1,8 @@
+
+	disabled services = {
+		"com.apple.ftpd" => disabled
+		"lan.example.hops" => disabled
+		"lan.example.pages" => enabled
+	}
+	login item associations = {
+	}

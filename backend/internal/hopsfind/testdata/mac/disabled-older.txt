@@ -1,0 +1,5 @@
+disabled services = {
+	"com.apple.ftpd" => true
+	"lan.example.hops" => true
+	"lan.example.pages" => false
+}

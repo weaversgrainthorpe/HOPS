@@ -139,3 +139,23 @@ func TestAskSystemctl(t *testing.T) {
 		t.Errorf("limits %v and %v", list, other)
 	}
 }
+
+// A Mac's tool that fails is told by what it printed, one that can't be run by its name, and one that doesn't end isn't
+// waited for.
+func TestRunMacTool(t *testing.T) {
+	if out, err := runMacTool("/bin/sh", "-c", "echo yes; echo careful >&2"); err != nil || string(out) != "yes\n" {
+		t.Errorf("an answer: %q, %v", out, err)
+	}
+	if out, err := runMacTool("/bin/sh", "-c", "echo Bad request. >&2; exit 113"); err == nil || err.Error() != "/bin/sh: exit status 113" || string(out) != "Bad request.\n" {
+		t.Errorf("a refusal: %q, %v", out, err)
+	}
+	if out, err := runMacTool("/no/such/tool"); err == nil || err.Error() != "/no/such/tool: no such file or directory" || len(out) != 0 {
+		t.Errorf("no such tool: %q, %v", out, err)
+	}
+	if out, err := runMacTool("/bin/sh", "-c", "head -c 5000000 /dev/zero"); err == nil || err.Error() != "/bin/sh: its answer is too long" {
+		t.Errorf("too much: %d bytes, %v", len(out), err)
+	}
+	if _, err := macToolWithin(0, "/bin/sh", "-c", "true"); err == nil || err.Error() != "/bin/sh: it took too long to answer" {
+		t.Errorf("no time left: %v", err)
+	}
+}

@@ -63,6 +63,51 @@ func askSystemctl(path string, limit time.Duration, args ...string) ([]byte, err
 	return nil, err
 }
 
+// macToolLimit is how long a Mac's tool gets to answer: lsof looks at every program.
+const macToolLimit = 30 * time.Second
+
+// runMacTool is what one of macOS's own tools prints (mac.run).
+func runMacTool(tool string, args ...string) ([]byte, error) {
+	return macToolWithin(macToolLimit, tool, args...)
+}
+
+func macToolWithin(limit time.Duration, tool string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, tool, args...) // #nosec G204 -- the tools and options written in mac.go and launchd.go, with files and names found on disk
+	cmd.WaitDelay = time.Second
+	var out, said shortAnswer
+	cmd.Stdout, cmd.Stderr = &out, &said
+	err := cmd.Run()
+	var refused *exec.ExitError
+	switch {
+	case err == nil:
+		return out.text, nil
+	case out.tooLong || said.tooLong:
+		return nil, errors.New(tool + ": its answer is too long")
+	case ctx.Err() != nil:
+		return nil, errors.New(tool + ": it took too long to answer")
+	case errors.As(err, &refused):
+		return append(said.text, out.text...), errors.New(tool + ": " + err.Error())
+	}
+	return nil, errors.New(tool + ": " + ErrReason(err))
+}
+
+// shortAnswer keeps what a tool prints, up to mostOfAnswer.
+type shortAnswer struct {
+	text    []byte
+	tooLong bool
+}
+
+func (a *shortAnswer) Write(b []byte) (int, error) {
+	if len(a.text)+len(b) > mostOfAnswer {
+		a.tooLong = true
+		return 0, errors.New("too long")
+	}
+	a.text = append(a.text, b...)
+	return len(b), nil
+}
+
 // Default looks next to this program, at running HOPS programs
 // (/proc on Linux, ps on macOS), at systemd services, then where the install
 // script and the Docker image keep the data.
@@ -85,9 +130,11 @@ func Default() Search {
 		s.PS = func() ([]byte, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			return exec.CommandContext(ctx, "ps", "-axo", "pid=,command=").Output()
+			return exec.CommandContext(ctx, "ps", "-axww", "-o", "pid=", "-o", "command=").Output()
 		}
 		s.Process = askMacProcess
+		here := mac{library: "/Library", run: runMacTool, args: askMacArguments}
+		s.Running, s.Jobs, s.IsHOPS, s.programDirs = here.running, here.jobs, macIsHOPS, macProgramDirs
 	}
 	return s
 }
