@@ -161,7 +161,7 @@ func TestCommand_AnswersWithHOPSOff(t *testing.T) {
 	}
 	const says = "Nothing was changed. Your HOPS was off already, and it won't start with this computer either. To start it, now and whenever this computer starts, type: "
 	off("upgrade").ends("off", exitNot, false, says+"sudo systemctl enable --now hops To run this command again, type: "+theLine)
-	off("mac: upgrade").ends("off on a Mac", exitNot, false, says+"sudo launchctl enable system/lan.hops.server && sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist")
+	off("mac: upgrade").ends("off on a Mac", exitNot, false, says+"sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server To run this command again, type: ")
 
 	const asEver = "[y/N] n Nothing was changed. To run this command again, type: "
 	newWindow(t, "upgrade", "n").ends("it runs", exitNot, false, asEver+theLine)
