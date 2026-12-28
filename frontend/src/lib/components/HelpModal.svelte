@@ -606,7 +606,7 @@
                 <p>You have nothing to set up. HOPS takes a backup:</p>
                 <ul>
                   <li>when it starts</li>
-                  <li>before each change is saved</li>
+                  <li>before each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global setting doesn't make one)</li>
                   <li>before you install a new version, restore a backup or use Factory reset.</li>
                 </ul>
                 <p>On Settings › Backups:</p>
