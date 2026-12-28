@@ -29,7 +29,7 @@ Before capturing:
 | `icon-picker.png` | **Choose an icon** (from a tile's **Edit icon** › **Browse**): the Settings › Icons list, with a search typed (e.g. "prox"), *Found n of m* and the matches. | About 3:2 | 900–1200px |
 | `mobile.png` | The Sample on a phone (≤ 480px wide): use browser DevTools device emulation (iPhone 12 Pro or Pixel 5). | 9:19 portrait | 390–600px |
 | `settings.png` | The Settings page, **Dashboards** open, showing the dashboard list with its buttons and the settings menu (Dashboards with Add to HOPS bookmark, Dead links, Duplicates and Blocked status checks; Icons, Backgrounds, Global settings, Discovery, HOPS helpers, Backups, Database, Logs, Password, Factory reset, Sign out), and each dashboard row's buttons, including Tab order and Duplicate. | 16:9 landscape | 1400–1600px |
-| `qr.png` | The QR code dialog for the Sample (**Settings › Dashboards**, the dashboard's QR button), with the dashboard name above the code and **Copy URL**. | About 4:3 | 900–1200px |
+| `qr.png` | The QR code dialog for the Sample (**Settings › Dashboards**, the dashboard's QR button), with the dashboard name above the code and **Copy address**. | About 4:3 | 900–1200px |
 | `discovery.png` | **New discovery scan**: the addresses to scan (only the example `192.168.1.0/24`) and **Before you scan**, naming the example address `192.168.1.10`. The page normally shows this computer's own network and address: never publish those (the script gives the page the example ones). No scan is started, so nothing on any network is probed. | 16:9 landscape | 1400–1600px |
 
 ## How to capture
