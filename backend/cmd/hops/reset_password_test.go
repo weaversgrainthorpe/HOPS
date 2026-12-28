@@ -14,6 +14,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -227,5 +229,36 @@ func TestResetPasswordRejectsExtraArgs(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := runResetPassword("", []string{"bogus"}, &out, &errb); code != 2 {
 		t.Errorf("code = %d", code)
+	}
+}
+
+// After a mistake in the line (a folder with a space that wasn't in quotes, an option there isn't), and with --help, it gives
+// the 2 lines that work as typed. They are DEPLOY.md's, Forgotten password, and `hops` alone is a command nowhere.
+func TestResetPassword_SaysTheLinesAfterAMistake(t *testing.T) {
+	theGuideHas(t, "### Forgotten password", "sudo /opt/hops/hops reset-password", `& 'C:\Program Files\HOPS\hops.exe' reset-password`,
+		`sudo "/Library/Application Support/HOPS/hops" reset-password`, " --data '<data_folder>'")
+	for on, line := range map[selfinstall.System]string{
+		selfinstall.Linux:   "sudo /opt/hops/hops reset-password",
+		selfinstall.Windows: `& 'C:\Program Files\HOPS\hops.exe' reset-password`,
+		selfinstall.Mac:     "sudo '/Library/Application Support/HOPS/hops' reset-password",
+	} {
+		acct := accountOps{on: on, euid: func() int { return 0 }, sudo: func() bool { return true }}
+		search := hopsfind.Search{Exe: selfinstall.Layout{On: on}.Program()}
+		lines := "To get a temporary password, type:\n  " + line + "\n" +
+			"To choose the data folder yourself, type this with that folder in place of <folder>, and keep the quotes:\n  " + line + " --data '<folder>'\n"
+		for _, c := range []struct {
+			args []string
+			code int
+			want string
+		}{
+			{[]string{"--data", "/Users/sam/my", "hops"}, 2, "\"hops\" isn't an option. Nothing was changed.\n" + lines},
+			{[]string{"--folder", "/srv"}, 2, "flag provided but not defined: -folder. Nothing was changed.\n" + lines},
+			{[]string{"--help"}, 0, lines},
+		} {
+			var out, errOut bytes.Buffer
+			if code := resetPassword("", c.args, &out, &errOut, search, acct); code != c.code || out.Len() != 0 || errOut.String() != c.want {
+				t.Errorf("%v, %q: exit %d\n got %s\nwant %s", on, c.args, code, errOut.String(), c.want)
+			}
+		}
 	}
 }
