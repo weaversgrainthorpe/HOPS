@@ -37,9 +37,9 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Check database** says what is wrong with your saved data, where, and
   what to do. [More](USER_GUIDE.md#checking-the-database)
 - **A new Sample** to explore. [More](USER_GUIDE.md#the-sample)
-- **One command installs and upgrades HOPS on Linux:** it finds your HOPS
-  wherever it is, keeps the old one, moves it to the standard place, and
-  puts the old one back if anything fails. [More](DEPLOY.md#steps-for-linux)
+- **One command installs and upgrades HOPS on Linux, Windows and a Mac:** it
+  finds your HOPS wherever it is, moves it to the standard place, keeps the
+  old one, and puts it back if anything fails. [More](DEPLOY.md#1-find-your-hops)
 
 ### What's better
 
@@ -64,8 +64,13 @@ The [User Guide](USER_GUIDE.md) explains each one.
   no user name to type, whatever your admin was called before.
 - **The saved copy says when it was taken,** for example *This is a saved
   copy from 14:05, and may be out of date*, when HOPS can't be reached.
-- **HOPS as a service on Windows and Mac:** the steps are tried word for word
-  on real machines. [More](DEPLOY.md#windows-nssm)
+- **On Windows, HOPS is a service of Windows itself,** with nothing else to
+  install. [More](DEPLOY.md#windows-install-script-installps1)
+- **On a Mac, HOPS starts with the Mac,** under an account of its own.
+  [More](DEPLOY.md#mac-install-script-installsh)
+- **28 of the built-in background photos are new,** and 3 backgrounds have new
+  names: *Smartphone*, *Light bulbs* and *RGB PC fans*.
+  [Where each photo comes from](THIRD_PARTY_NOTICES.md#background-photos)
 - **Security fixes** from a full security review: a size limit on every
   request, less shown to people not signed in, a HOPS helper that is harder
   to tamper with, and Go 1.27.5. Upgrading is recommended.
@@ -103,6 +108,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **`scripts/install-service.sh`:** the install command makes the service, so
   HOPS starts with the computer without a second step.
   [More](DEPLOY.md#linux-install-script-installsh)
+- **Setting up the service by hand on Windows and a Mac,** with NSSM or a
+  launchd file: the install command does it.
 - **For scripts that call HOPS's server addresses:** a dashboard is saved
   in a new form (3.1.0's form is refused and changes nothing), and 3
   addresses are gone: `PUT /api/dashboards/{id}/settings` (send `settings`
