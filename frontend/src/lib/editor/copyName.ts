@@ -1,3 +1,5 @@
+import { MAX_DASHBOARD_NAME } from '$lib/generated/limits';
+
 /**
  * The one naming rule for copies (Task 31), for tiles, folders and tabs alike. The server's
  * transfer follows the same rule for copies to another dashboard. Twin of the server's copyName
@@ -31,6 +33,27 @@ export function copyName(name: string, taken: Iterable<string>, always: boolean)
     const candidate = n === 1 ? `${base} (Copy)` : `${base} (Copy ${n})`;
     if (!used.has(candidate)) return candidate;
   }
+}
+
+/**
+ * copyName for a copied tab, kept within the longest name a save takes (MAX_DASHBOARD_NAME, a tab's limit too): a long
+ * original loses letters from the end of its own part, never the "(Copy N)" ending, and the result is still a name not
+ * in `taken`. A name the rule doesn't change stays as it is. Tiles and folders have no such limit. Twin of the server's
+ * copyNameFitting (backend/internal/api/dashboard_duplicate.go); shared cases:
+ * backend/internal/api/testdata/copy_name_cases.json.
+ */
+export function copyNameFitting(name: string, taken: Iterable<string>, always: boolean): string {
+  const used = [...taken];
+  let out = copyName(name, used, always);
+  if (out === name) return out;
+  let own = [...copyBase(name.trim())];
+  for (let over = [...out].length - MAX_DASHBOARD_NAME; over > 0; over = [...out].length - MAX_DASHBOARD_NAME) {
+    const keep = Math.max(own.length - over, 1);
+    if (keep >= own.length) break; // nothing of the original's part left to take
+    own = [...own.slice(0, keep).join('').trimEnd()];
+    out = copyName(own.join(''), used, true);
+  }
+  return out;
 }
 
 /**

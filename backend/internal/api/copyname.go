@@ -74,7 +74,11 @@ func (cn *copyNamer) nameFor(kind, name string) string {
 	if !cn.byKind {
 		k = ""
 	}
-	nn := copyName(name, cn.taken[k], false)
+	rule := copyName
+	if !cn.byKind {
+		rule = copyNameFitting // a tab's name has a limit; a tile's or folder's has none
+	}
+	nn := rule(name, cn.taken[k], false)
 	cn.addName(kind, nn)
 	return nn
 }
