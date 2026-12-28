@@ -186,7 +186,7 @@ func TestInstall_NotCovered(t *testing.T) {
 	c := aComputer(t)
 	c.computer = func(func(string)) (selfinstall.Sys, error) { return nil, selfinstall.ErrNotCovered }
 	var out strings.Builder
-	if code := c.install(nil, &out, io.Discard); code != 1 || !strings.Contains(out.String(), "This command installs HOPS on Linux and on a Mac. Nothing was changed.") {
+	if code := c.install(nil, &out, io.Discard); code != 1 || !strings.Contains(out.String(), "This command can't install HOPS on this kind of computer. Nothing was changed.") {
 		t.Errorf("exit code %d:\n%s", code, out.String())
 	}
 }
