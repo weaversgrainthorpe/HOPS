@@ -534,6 +534,15 @@ func TestCommand_AfterGoingBack(t *testing.T) {
 			}
 			w.answers = []string{"y"}
 			w.ends("the new one, again", exitOK, true, "Found "+c.new, "HOPS 3.2.0 works again, with all your data.")
+
+			if w.mac != nil {
+				return
+			}
+			w = back() // on Linux, the guide has the new service taken away too: then only the old HOPS is left to find
+			must(t, os.Remove(w.layout.Unit()))
+			clear(w.ports)
+			w.answers = []string{"y"}
+			w.ends("without the new service", exitOK, true, "Found "+c.old, "HOPS 3.2.0 is installed and running, with all your data.")
 		})
 	}
 }

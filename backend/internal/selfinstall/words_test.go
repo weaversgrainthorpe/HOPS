@@ -399,8 +399,8 @@ func TestPage_OneStep(t *testing.T) {
 		lines int
 		says  string
 	}{{Linux, 2, "Type these lines, one at a time:"}, {Mac, 1, "Type this line:"}, {Windows, 1, "Type this line:"}} {
-		in := installed()
-		s := (&decider{Facts: Facts{Layout: Layout{On: c.on}}}).putServiceAway(&in, "the HOPS")
+		l := Layout{On: c.on}
+		s := (&decider{Facts: Facts{Layout: l}}).putServiceAway(&hopsfind.Install{Service: l.Service(), Kind: hopsfind.SystemService}, "the HOPS")
 		if text := string(s[0].(prose)); len(s)-1 != c.lines || !strings.HasSuffix(text, c.says) {
 			t.Errorf("system %d has %d lines after %q", c.on, len(s)-1, text)
 		}
