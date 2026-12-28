@@ -76,7 +76,7 @@ func screens() []screen {
 				}
 				return nil
 			}
-			r.doingWithSync(func(ctx context.Context) Outcome { return Run(ctx, r, r.layout, r.p, r.with, r.say) })
+			r.doingWithSync(func(ctx context.Context) Outcome { return Run(ctx, r.sys(), r.layout, r.p, r.with, r.say) })
 		}},
 		{"upgrade-program-elsewhere", "program elsewhere", works},
 		{"upgrade-container", "upgrade", func(r *trial) { r.here.Container = "lxc"; r.run(false) }},
@@ -223,10 +223,12 @@ func TestRun_SaysWhenItCompares(t *testing.T) {
 }
 
 // Each end of a run is in testdata/screens, to be read as the admin does; and what the terminal shows meanwhile.
-func TestRun_Screens(t *testing.T) {
+func TestRun_Screens(t *testing.T) { runScreens(t, screens(), "screens") }
+
+func runScreens(t *testing.T, all []screen, folder string) {
 	inLondon(t)
 	want := map[string]bool{}
-	for _, s := range screens() {
+	for _, s := range all {
 		t.Run(s.name, func(t *testing.T) {
 			seams(t)
 			r := newTrial(t, kindOf(t, s.kind))
@@ -252,7 +254,7 @@ func TestRun_Screens(t *testing.T) {
 			}
 		})
 	}
-	files, err := filepath.Glob(filepath.Join("testdata", "screens", "run-*"))
+	files, err := filepath.Glob(filepath.Join("testdata", folder, "run-*"))
 	must(t, err)
 	for _, f := range files {
 		if !want[filepath.Base(f)] {
@@ -263,7 +265,11 @@ func TestRun_Screens(t *testing.T) {
 
 func (r *trial) shownAs(name, text string) {
 	r.t.Helper()
-	file := filepath.Join("testdata", "screens", name)
+	folder := "screens"
+	if r.mac != nil {
+		folder = "screens-mac"
+	}
+	file := filepath.Join("testdata", folder, name)
 	if *update {
 		must(r.t, os.WriteFile(file, []byte(text), 0o600))
 		return

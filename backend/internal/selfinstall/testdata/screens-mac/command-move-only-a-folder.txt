@@ -1,0 +1,45 @@
+Found HOPS data in /Users/sam/hops/data, the folder given with --from
+  No HOPS that uses it was found here, so its version isn't known
+
+This will:
+  1. Copy your data to /Library/Application Support/HOPS/data (1 MB)
+  2. Put HOPS 3.2.0 in /Library/Application Support/HOPS
+  3. Start HOPS, now and whenever this computer starts
+  4. Check that it opens
+Your old data stays where it is. If a HOPS that uses it still starts by itself somewhere,
+turn that one off, or you'll have 2.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+If it opens on this Mac but not on another computer, the firewall of this Mac may be
+keeping the others out. Open System Settings, click Network, then Firewall, then Options,
+and then +. Press Command, Shift and G together, type
+/Library/Application Support/HOPS/hops, press Return and click Open. It then has to say
+Allow incoming connections beside it.
+
+Your HOPS is off now. Its data is still in /Users/sam/hops/data. The guide says how to go
+back to it, under Rolling back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
+go back, you can delete /Users/sam/hops/data.
+
+You don't have to start HOPS yourself any more: it starts with this computer. If something
+starts the old one for you, such as a line in cron, take that out. Otherwise 2 of them
+will run.

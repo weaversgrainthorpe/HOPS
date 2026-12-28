@@ -1,15 +1,12 @@
 package selfinstall
 
 import (
-	"bytes"
 	"cmp"
-	"context"
 	"debug/elf"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -19,22 +16,18 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // linuxSys is a Linux computer with systemd. Whatever could change something outside the folders it is given goes
 // through a field, which the tests replace.
 type linuxSys struct {
+	tools
 	layout  Layout
-	proc    string                            // /proc
-	units   []string                          // the folders systemd reads service files from
-	tool    func(name string) (string, error) // the full path of one of the system's tools
-	run     func(limit time.Duration, program string, args ...string) (out, said string, err error)
-	note    func(string)                    // for the installer's log
-	noted   map[string]bool                 // what it was told
+	proc    string                          // /proc
+	units   []string                        // the folders systemd reads service files from
 	look    func() (hopsfind.Result, error) // every HOPS that is running
 	process func(pid int) (process, error)
-	chown   func(in *os.Root, name string, uid, gid int) error
+	chown   owning
 	now     func() time.Time
 	sleep   func(time.Duration)
 }
@@ -53,9 +46,9 @@ func OS(l Layout, note func(string)) (Sys, error) {
 	}
 	all := hopsfind.Default()
 	running := hopsfind.Search{ProcDir: all.ProcDir, SelfPID: all.SelfPID}
-	return &linuxSys{layout: l, proc: all.ProcDir, units: all.UnitDirs, tool: systemTool, run: runTool,
+	return &linuxSys{tools: theTools(note), layout: l, proc: all.ProcDir, units: all.UnitDirs,
 		look:    func() (hopsfind.Result, error) { return lookForRunning(running) },
-		process: openProcess, chown: (*os.Root).Lchown, note: note, noted: map[string]bool{}, now: time.Now, sleep: time.Sleep}, nil
+		process: openProcess, chown: (*os.Root).Lchown, now: time.Now, sleep: time.Sleep}, nil
 }
 
 func (s *linuxSys) Root() bool            { return os.Geteuid() == 0 }
@@ -69,122 +62,6 @@ func (s *linuxSys) Sudo() bool {
 }
 
 func (s *linuxSys) Health(host string, port int) (Health, error) { return askHealth(host, port) }
-
-// ---- the system's tools ----
-
-// toolDirs are the only folders a tool that root runs is taken from: never PATH, which sudo may keep from the account
-// that typed the command.
-var toolDirs = []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"}
-
-// systemTool is the full path of name in toolDirs, or a *noToolError.
-func systemTool(name string) (string, error) {
-	for _, d := range toolDirs {
-		p := filepath.Join(d, name)
-		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o111 != 0 {
-			return p, nil
-		}
-	}
-	return "", &noToolError{name}
-}
-
-type noToolError struct{ name string }
-
-func (e *noToolError) Error() string {
-	return "this computer has no program " + named(e.name) + " in " + strings.Join(toolDirs, ", ")
-}
-
-func isMissing(err error) bool {
-	var none *noToolError
-	return errors.As(err, &none)
-}
-
-// toolError is a tool that failed.
-type toolError struct {
-	line  string // the command
-	said  string // on its error output, on one line; "" when it said nothing
-	code  int    // its exit code, -1 when it didn't get as far
-	cause error
-}
-
-func (e *toolError) Error() string {
-	if e.said != "" {
-		return e.line + ": " + e.cause.Error() + " (" + e.said + ")"
-	}
-	return e.line + ": " + e.cause.Error()
-}
-func (e *toolError) Unwrap() error { return e.cause }
-
-// failed is couldnt for what a tool did: its reason is in the tool's own words.
-func failed(what string, err error) error {
-	reason := ""
-	var tool *toolError
-	var words *problem
-	switch {
-	case errors.As(err, &words), isMissing(err):
-		reason = err.Error()
-	case errors.As(err, &tool) && tool.said != "":
-		reason = "this computer's reason is " + named(tool.said)
-	default:
-		reason = why(err)
-	}
-	return &problem{"couldn't " + what + ": " + reason, err}
-}
-
-const (
-	askLimit    = 30 * time.Second // for a tool that only looks, or makes a small change
-	changeLimit = 5 * time.Minute  // to start or stop a service: systemd's own limit is 90 seconds, unless its file says more
-)
-
-// runTool runs a tool and gives what it printed, and apart from that what it said on its error output, on one line: that is
-// in the error too. It gets no environment of the person's, and speaks English.
-func runTool(limit time.Duration, program string, args ...string) (out, said string, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, program, args...) // #nosec G204 -- a tool of the system's by its full path, never through a shell
-	cmd.Env = []string{"PATH=" + strings.Join(toolDirs, ":"), "LC_ALL=C.UTF-8"}
-	cmd.Dir = "/"
-	cmd.WaitDelay = time.Second
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // Ctrl+C in the terminal is for this program, which says what it means
-	var printed, aside bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &printed, &aside
-	err = cmd.Run()
-	out, said = printed.String(), strings.Join(strings.Fields(aside.String()), " ")
-	if err == nil {
-		return out, said, nil
-	}
-	e := &toolError{line: strings.Join(append([]string{program}, args...), " "), said: said, code: -1, cause: err}
-	if ctx.Err() != nil {
-		e.cause, e.said = errors.Join(ctx.Err(), err), "it took longer than "+hopstime.DurationWords(limit)
-	} else if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
-		e.code = exit.ExitCode()
-	}
-	return out, said, e
-}
-
-// use runs a tool by its name. What it says besides its answer goes to note, once: many are asked again and again.
-func (s *linuxSys) use(limit time.Duration, name string, args ...string) (string, error) {
-	path, err := s.tool(name)
-	if err != nil {
-		return "", err
-	}
-	out, said, err := s.run(limit, path, args...)
-	if err == nil && said != "" {
-		line := strings.Join(append([]string{name}, args...), " ") + " said: " + named(said)
-		if !s.noted[line] {
-			s.noted[line] = true
-			s.note(line)
-		}
-	}
-	return out, err
-}
-
-func exitCode(err error) int {
-	var tool *toolError
-	if errors.As(err, &tool) {
-		return tool.code
-	}
-	return -1
-}
 
 // ---- services ----
 
@@ -529,11 +406,7 @@ func sameProcessor(program string) bool {
 	return f.Class == elf.ELFCLASS64 && f.Machine == map[string]elf.Machine{"amd64": elf.EM_X86_64, "arm64": elf.EM_AARCH64}[runtime.GOARCH]
 }
 
-const (
-	statusLines = 12 // the rest is what it says in the log, or the programs it runs
-	logLines    = 200
-	mostOfLog   = 64 << 10
-)
+const statusLines = 12 // the rest is what it says in the log, or the programs it runs
 
 func (s *linuxSys) Log(service string, since time.Time) string {
 	unit, err := unitName(service)
@@ -573,11 +446,6 @@ func (s *linuxSys) logSince(unit string, since time.Time) string {
 }
 
 // ---- stopping and starting the old one ----
-
-const (
-	watchFor = 10 * time.Second // that nothing starts it again
-	endLimit = time.Minute      // to end after it was asked to: it may be finishing a backup
-)
 
 // lookForRunning finds the running HOPSes only: looking through the services too takes a small computer long, and this is
 // done every second.
@@ -647,15 +515,6 @@ func (s *linuxSys) staysStopped(old hopsfind.Install, before hopsfind.Result) er
 	}
 }
 
-// process is a running program that is held on to, so that a signal can't reach another one that gets its number.
-type process interface {
-	Signal(os.Signal) error // os.ErrProcessDone when it has ended
-	Release() error
-}
-
-// openProcess holds on to a process: by a pidfd, or on a Linux without them (before 5.3) by its number alone.
-func openProcess(pid int) (process, error) { return os.FindProcess(pid) }
-
 // end asks a HOPS that was started by hand to end, and waits until it has. What has its number now is first held on to and
 // then looked at: only the same HOPS gets the signal.
 func (s *linuxSys) end(old hopsfind.Install) error {
@@ -697,10 +556,6 @@ func (s *linuxSys) end(old hopsfind.Install) error {
 			return &StillRunning{HOPS: old}
 		}
 	}
-}
-
-func couldntDo(what string, err error) error {
-	return &problem{"couldn't " + what + ": " + why(err), err}
 }
 
 func (s *linuxSys) StartOld(old hopsfind.Install) (bool, error) {
@@ -916,107 +771,16 @@ func (s *linuxSys) Own(dir string) error {
 	if a == nil {
 		return noAccount()
 	}
-	f, err := openFolder(dir)
-	if err != nil {
-		return err
-	}
-	defer f.close()
-	closed, err := s.give(f, a.uid, a.gid)
-	if err == nil {
-		err = s.relabel(f.real)
-	}
-	if err == nil { // its owner last: until then the error below is true
-		err = chmodIn(f, ".", 0o750)
-	}
-	if err == nil {
-		err = s.chownIn(f, ".", a.uid, a.gid)
-	}
-	if err != nil && closed {
-		return &problem{err.Error() + ". Until this is put right, HOPS can't use the folder " + named(f.name) + ": only root can", err}
-	}
-	return err
+	return s.chown.toAccount(dir, a.uid, a.gid, s.relabelled)
 }
 
-func (s *linuxSys) Private(dir string) error {
-	f, err := openFolder(dir)
-	if err != nil {
-		return err
-	}
-	defer f.close()
-	_, err = s.give(f, 0, 0) // closed to HOPS is what it is meant to be
-	return err
+func (s *linuxSys) Private(dir string) error                      { return s.chown.toRoot(dir) }
+func (s *linuxSys) Owners(dir string, alone bool) (Owners, error) { return ownersOf(dir, alone) }
+func (s *linuxSys) GiveBack(dir string, was Owners) error {
+	return s.chown.giveBack(dir, was, s.relabelled)
 }
 
-// give closes a folder to all but root, and gives everything in it to an account, which can then change it: a file or folder
-// that its owner couldn't change was only open to root. The disk's own lost+found stays root's. A program that has the
-// folder open could still swap something in it for a link, so all of it goes by the open folder, which no link leads out of.
-// closed: the folder itself is root's now, also after an error.
-func (s *linuxSys) give(f *folder, uid, gid int) (closed bool, err error) {
-	if err := s.chownIn(f, ".", 0, 0); err != nil {
-		return false, err
-	}
-	if err := chmodIn(f, ".", 0o700); err != nil {
-		return true, err
-	}
-	return true, s.giveAll(f, ".", uid, gid)
-}
-
-// giveAll gives what is in the folder in.
-func (s *linuxSys) giveAll(f *folder, in string, uid, gid int) error {
-	was, err := f.root.Lstat(in)
-	if err != nil {
-		return couldnt("look at", f.path(in), err)
-	}
-	names, err := f.names(in, was)
-	if err != nil {
-		return couldnt("read the folder", f.path(in), err)
-	}
-	for _, name := range names {
-		rel := filepath.Join(in, name)
-		info, err := f.root.Lstat(rel)
-		if err != nil {
-			return couldnt("look at", f.path(rel), err)
-		}
-		mode := info.Mode().Perm() | 0o600
-		switch {
-		case rel == lostFound && info.IsDir():
-			continue
-		case info.Mode()&fs.ModeSymlink != 0: // which has no permissions of its own
-			if err := s.chownIn(f, rel, uid, gid); err != nil {
-				return err
-			}
-			continue
-		case info.IsDir():
-			mode |= 0o700
-		}
-		if err := s.chownIn(f, rel, uid, gid); err != nil {
-			return err
-		}
-		if err := chmodIn(f, rel, mode); err != nil {
-			return err
-		}
-		if info.IsDir() {
-			if err := s.giveAll(f, rel, uid, gid); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func (s *linuxSys) chownIn(f *folder, rel string, uid, gid int) error {
-	if err := s.chown(f.root, rel, uid, gid); err != nil {
-		return couldnt("set the owner of", f.path(rel), err)
-	}
-	return nil
-}
-
-func chmodIn(f *folder, rel string, mode fs.FileMode) error {
-	if err := f.root.Chmod(rel, mode); err != nil {
-		return couldnt("set the permissions of", f.path(rel), err)
-	}
-	return nil
-}
+func (s *linuxSys) relabelled(dir string) error { return s.relabel(dir) }
 
 // ---- the port ----
 

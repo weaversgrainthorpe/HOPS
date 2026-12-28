@@ -216,7 +216,7 @@ func (d *decider) sort() {
 
 	// With a HOPS to upgrade, only the service hops matters: the new one takes its name. The installed HOPS's own service,
 	// without its program, is what this command puts right.
-	about := d.Layout.maybeHOPS
+	about := d.maybeHOPS
 	if len(d.hops) > 0 {
 		about = d.Layout.aboutService
 	}
@@ -239,14 +239,13 @@ func (l Layout) lineOfService() string { return "service " + l.Service() + ":" }
 // aboutService reports whether a line of hopsfind's is about HOPS's own service.
 func (l Layout) aboutService(line string) bool { return strings.HasPrefix(line, l.lineOfService()) }
 
-// maybeHOPS reports whether a line of hopsfind's is about a service that may be a HOPS, by its name: hops, or hops-kids. On a Mac
-// and on Windows people name them in other ways too: com.example.HOPS.
-func (l Layout) maybeHOPS(line string) bool {
-	if l.On == Linux {
+// maybeHOPS reports whether a line of hopsfind's is about a service that may be a HOPS: on Linux by its name, hops, or hops-kids. On a Mac
+// and on Windows people name them as they like, and hopsfind says which may be one.
+func (d *decider) maybeHOPS(line string) bool {
+	if d.Layout.On == Linux {
 		return strings.HasPrefix(line, "service hops")
 	}
-	service, _, _ := strings.Cut(line, ": ")
-	return strings.HasPrefix(service, "service ") && strings.Contains(strings.ToLower(service), "hops")
+	return slices.ContainsFunc(d.Found.Gone, func(j hopsfind.Job) bool { return strings.HasPrefix(line, "service "+j.Name+programNotThere) })
 }
 
 // signedIn reports whether a HOPS was started by hand by someone who had signed in, over SSH or at the screen, on a system
@@ -371,7 +370,7 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	if others := d.allInTheWay(in); len(others) > 0 {
 		return no(d.anotherInTheWay(in, others))
 	}
-	if in.Kind == hopsfind.UserService || in.StartedBy != "" {
+	if in.StartedBy != "" || in.Kind == hopsfind.UserService && !d.offForGood(in) {
 		return no(d.startedByAnother(in))
 	}
 	if d.serviceTaken() {
@@ -389,7 +388,7 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 		data = in.DataDir
 	}
 
-	p := Plan{Action: Move, Old: in, Host: host, KeepUnit: d.keepsUnit(in, data), OnlyHOPS: d.Homes != nil}
+	p := Plan{Action: Move, Old: withoutService(in), Host: host, KeepUnit: d.keepsUnit(in, data), OnlyHOPS: d.Homes != nil}
 	switch {
 	case same:
 		p.Action = Repair
@@ -420,6 +419,22 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	}
 	p.Screen = found + "\n" + d.willDo(p.Action, in, data, size) + d.notes(p, in, in.DataDir, size, lost, unknown)
 	return d.ask(p)
+}
+
+// offForGood reports whether an account's own service doesn't run, and won't by itself: whoever it is of has turned it off. Linux doesn't tell.
+func (d *decider) offForGood(in *hopsfind.Install) bool {
+	return d.Layout.On != Linux && in.PID == 0 && !in.Enabled
+}
+
+// withoutService is a HOPS for Plan.Old. Of one that an account's own service ran, which is off, only the program and the data are left to
+// do something with.
+func withoutService(in *hopsfind.Install) *hopsfind.Install {
+	if in.Kind != hopsfind.UserService {
+		return in
+	}
+	itself := *in
+	itself.Kind, itself.Service, itself.File = hopsfind.ByHand, "", ""
+	return &itself
 }
 
 // holdsMore reports whether a data folder is known to hold other things than HOPS's: a person's home folder, the program

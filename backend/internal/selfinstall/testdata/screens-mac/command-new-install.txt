@@ -1,0 +1,34 @@
+No HOPS was found on this computer, so this installs a new one. If you do have one here,
+answer n, start it, and run this command again.
+
+This will:
+  1. Put HOPS 3.2.0 in /Library/Application Support/HOPS, and its data in
+     /Library/Application Support/HOPS/data
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+
+HOPS 3.2.0 is installed and running.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+To sign in the first time, click the gear at the top right and type the password admin.
+HOPS then asks you to choose a password of your own.
+
+If it opens on this Mac but not on another computer, the firewall of this Mac may be
+keeping the others out. Open System Settings, click Network, then Firewall, then Options,
+and then +. Press Command, Shift and G together, type
+/Library/Application Support/HOPS/hops, press Return and click Open. It then has to say
+Allow incoming connections beside it.

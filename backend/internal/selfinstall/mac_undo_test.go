@@ -249,3 +249,46 @@ func TestRun_MacUndone(t *testing.T) {
 		})
 	}
 }
+
+// A HOPS that an account's own service runs is refused with the lines that turn that off. When those were typed, it goes on: with --from, as
+// they say, and without. On Linux nothing tells that such a service is off, and hopsfind then only finds its folder.
+func TestDecide_AccountsOwnService(t *testing.T) {
+	inLondon(t)
+	agent := func(on bool, pid int) hopsfind.Install {
+		return hopsfind.Install{Program: "/Users/sam/hops/hops", Dir: "/Users/sam/hops", DataDir: "/Users/sam/hops/data", PID: pid, Service: "com.example.hops",
+			File: "/Users/sam/Library/LaunchAgents/com.example.hops.plist", Kind: hopsfind.UserService, User: "sam", Enabled: on, How: []string{"service com.example.hops of the account sam"}}
+	}
+	for _, from := range []string{"", "/Users/sam/hops/data"} {
+		for _, c := range []struct {
+			on   bool
+			pid  int
+			want Action
+		}{{true, 903, Refuse}, {true, 0, Refuse}, {false, 903, Refuse}, {false, 0, Move}} {
+			in := agent(c.on, c.pid)
+			if from != "" {
+				in.How = append(in.How, hopsfind.FromFolder)
+			}
+			p := Decide(macFacts(in), Options{From: from})
+			if p.Action != c.want {
+				t.Fatalf("%+v, --from %q: %s\n%s", c, from, p.Action, shown(p))
+			}
+			if c.want == Refuse {
+				if !strings.Contains(p.Refusal, `launchctl disable "gui/$(id -u)/"com.example.hops && launchctl bootout "gui/$(id -u)/"com.example.hops`) ||
+					!strings.Contains(p.Refusal, "--from /Users/sam/hops/data") {
+					t.Errorf("%+v: %s", c, p.Refusal)
+				}
+				continue
+			}
+			if !strings.Contains(oneLine(p.Screen), "It is the service com.example.hops of the account sam, which is turned off") || strings.Contains(p.Screen, "Also found") {
+				t.Error(p.Screen)
+			}
+			if err := stoppable(*p.Old); err != nil || p.Old.Service != "" {
+				t.Errorf("the work can't be done on it: %+v, %v", p.Old, err)
+			}
+		}
+	}
+	linux := with(agent(false, 0), func(in *hopsfind.Install) { in.Service = "hops.service" })
+	if p := Decide(facts(linux), Options{}); p.Action != Refuse {
+		t.Errorf("Linux: %s", p.Action)
+	}
+}

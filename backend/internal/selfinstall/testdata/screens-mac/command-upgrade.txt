@@ -1,0 +1,44 @@
+Found HOPS 3.1.0 in /Library/Application Support/HOPS
+  It runs as the service lan.hops.server, and its data is in
+  /Library/Application Support/HOPS/data
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to /Library/Application Support/HOPS/data.previous (1 MB)
+  3. Put HOPS 3.2.0 in /Library/Application Support/HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+If it opens on this Mac but not on another computer, the firewall of this Mac may be
+keeping the others out. Open System Settings, click Network, then Firewall, then Options,
+and then +. Press Command, Shift and G together, type
+/Library/Application Support/HOPS/hops, press Return and click Open. It then has to say
+Allow incoming connections beside it.
+
+Your HOPS 3.1.0 is kept in /Library/Application Support/HOPS/previous, and a copy of your
+data from just before this in /Library/Application Support/HOPS/data.previous. The guide
+says how to go back to it, under Rolling back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+What you change in HOPS from now on isn't in that copy.

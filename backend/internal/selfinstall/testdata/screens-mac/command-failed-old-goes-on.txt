@@ -1,0 +1,35 @@
+Found HOPS 3.1.0 in /Users/sam/hops
+  It runs as the service com.example.dash, and its data is in /Users/sam/hops/data
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to /Library/Application Support/HOPS/data (1 MB)
+  3. Put HOPS 3.2.0 in /Library/Application Support/HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+Your old HOPS and its data stay where they are, so you can go back.
+
+The new service is called lan.hops.server. The old one, com.example.dash, stays where it
+is, turned off. Anything else that it set, such as a log file or another account, isn't
+carried over. HOPS works without it.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Putting everything back as it was.
+Waiting until your HOPS 3.1.0 opens again.
+
+HOPS 3.2.0 wasn't installed.
+  HOPS was asked to stop, but it is still running: process 7001 ("/Users/sam/hops/hops").
+  It may be finishing a backup. Wait a few minutes, then run this command again.
+
+Your HOPS 3.1.0 is back as it was, with all your data, and it is running.
+
+To try again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash

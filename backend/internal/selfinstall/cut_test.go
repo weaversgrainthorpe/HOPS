@@ -31,6 +31,9 @@ func (c *computer) search(program string) hopsfind.Search {
 		db, err := os.ReadFile(filepath.Join(dir, database))
 		return 8080, versionOf(string(db)) == "3.2.0", err
 	}
+	if c.mac != nil {
+		return c.mac.search(program)
+	}
 	units := filepath.Dir(c.layout.Unit())
 	put(c.t, c.path("/proc"), "self/mountinfo", "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n", 0o600, longAgo)
 	put(c.t, c.path("/proc"), "self/cgroup", "0::/user.slice/user-1000.slice/session-3.scope\n", 0o600, longAgo)
@@ -120,7 +123,7 @@ func stepsOf(t *testing.T, k kind) (steps []string) {
 	r.doing(onMount(k.name), func(ctx context.Context) Outcome {
 		name := "begin"
 		r.onHit = func(string) { steps = append(steps, name) }
-		w := &work{sys: r, l: r.layout, p: r.p, with: r.with, say: r.say, at: r.Now(), data: r.layout.Data()}
+		w := &work{sys: r.sys(), l: r.layout, p: r.p, with: r.with, say: r.say, at: r.Now(), data: r.layout.Data()}
 		must(t, w.begin())
 		for _, s := range jobs() {
 			if name = s.name; s.when == nil || s.when(w) {
@@ -135,9 +138,11 @@ func stepsOf(t *testing.T, k kind) (steps []string) {
 
 // The power goes at each step: at its first change, in its middle, and at its last change. Either the computer restarts, or only the command
 // is gone (kill -9). Then the command is typed again, and answered with yes.
-func TestRun_CutThenAgain(t *testing.T) {
+func TestRun_CutThenAgain(t *testing.T) { cutThenAgain(t, slices.Concat(kinds(), mounted())) }
+
+func cutThenAgain(t *testing.T, all []kind) {
 	quick(t)
-	for _, k := range slices.Concat(kinds(), mounted()) {
+	for _, k := range all {
 		t.Run(k.name, func(t *testing.T) {
 			steps := stepsOf(t, k)
 			ends := map[string][]string{}
@@ -192,7 +197,7 @@ func (r *trial) typedAgain(what string, mount bool) string {
 	}
 	for range 3 {
 		before := r.state()
-		facts, err := Gather(r, search, r.layout, r.with.Options, "3.2.0")
+		facts, err := Gather(r.sys(), search, r.layout, r.with.Options, "3.2.0")
 		if err != nil {
 			r.t.Errorf("%s: %v", what, err)
 			return how

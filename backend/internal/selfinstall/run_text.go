@@ -212,7 +212,7 @@ func (w *work) aboutGoingBack(p *page) {
 // wasStarted is how the old HOPS was started, "" when only its data is known. The guide's steps for going back have these words.
 func (w *work) wasStarted() prose {
 	switch {
-	case w.old.Program == "":
+	case w.old.Program == "", w.old.Kind == hopsfind.ByHand && w.old.PID == 0: // its service was turned off before
 		return ""
 	case w.old.Kind == hopsfind.ByHand:
 		return "You started it yourself. "

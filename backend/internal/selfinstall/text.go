@@ -252,6 +252,8 @@ func (d *decider) called(in *hopsfind.Install) prose {
 // how says how a HOPS is started: "It runs as the service hops".
 func (d *decider) how(in *hopsfind.Install) prose {
 	switch {
+	case in.Kind == hopsfind.UserService && d.offForGood(in):
+		return words("It is the service %s of %s, which is turned off", d.Layout.On.bareName(in.Service), accountOf(in))
 	case in.Kind == hopsfind.UserService:
 		return words("It runs as the service %s of %s", d.Layout.On.bareName(in.Service), accountOf(in))
 	case isCron(in.StartedBy):

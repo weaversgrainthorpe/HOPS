@@ -1,0 +1,20 @@
+Found HOPS data in /Users/sam/hops/data, the folder given with --from
+  No HOPS that uses it was found here, so its version isn't known
+
+Another HOPS is in the way: HOPS 3.1.0 in /Library/Application Support/HOPS. It runs as
+the service lan.hops.server. The new HOPS needs the service name lan.hops.server, the
+program /Library/Application Support/HOPS/hops and the data folder
+/Library/Application Support/HOPS/data, which that one uses. Nothing was changed.
+
+To upgrade that one instead, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from '/Library/Application Support/HOPS/data'
+
+To upgrade the one in /Users/sam/hops/data:
+  1. Stop the HOPS in /Library/Application Support/HOPS, and keep it from starting again:
+       sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server
+  2. Put the service of the HOPS in /Library/Application Support/HOPS away. That one then
+     no longer starts, and its program is replaced, but its data stays. Type these lines,
+     one at a time:
+       sudo mv -i /Library/LaunchDaemons/lan.hops.server.plist /Library/LaunchDaemons/lan.hops.server.plist.old
+  3. Upgrade it:
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /Users/sam/hops/data

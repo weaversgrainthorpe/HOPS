@@ -1,0 +1,329 @@
+//go:build linux
+
+package selfinstall
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+)
+
+// `hops install` as it is typed in Terminal on a Mac, from its first line to its last. Each of these screens is in testdata/screens-mac, to
+// be read as the person does.
+
+// types has the Mac do a line that the last screen gives to type.
+func (w *window) types(line string) {
+	w.t.Helper()
+	if text := flat(w.clean(w.screen.String())); !strings.Contains(text, line) {
+		w.t.Fatalf("%q isn't in:\n%s", line, text)
+	}
+	from, to, moves := strings.Cut(strings.TrimPrefix(line, "sudo mv -i "), " ")
+	if strings.HasPrefix(line, "sudo mv -i ") && moves {
+		must(w.t, os.Rename(w.path(from), w.path(to)))
+	} else if !w.mac.types(line) {
+		w.t.Fatalf("nothing here does %q", line)
+	}
+}
+
+// ofPerson is launchctl for a job of a person's own.
+func (m *aMac) ofPerson(verb, label string) {
+	i := slices.IndexFunc(m.jobs, func(j hopsfind.Job) bool { return j.Name == label })
+	switch verb {
+	case "disable":
+		m.jobs[i].Enabled = false
+	case "bootout":
+		delete(m.c.runs, label)
+		m.jobs[i].PID = 0
+	}
+}
+
+// agent has sam's HOPS run by a job of sam's own.
+func (m *aMac) agent() {
+	in := m.byHand()
+	delete(m.c.runs, "903")
+	in.Kind, in.Service, in.PID, in.Args = hopsfind.UserService, "com.example.hops", 903, []string{"--data", in.DataDir}
+	m.c.runs[in.Service] = &proc{in, "3.1.0", 8080}
+	m.jobs = []hopsfind.Job{{Name: in.Service, File: m.c.path("/Users/sam/Library/LaunchAgents/com.example.hops.plist"), Kind: hopsfind.UserService, Program: in.Program,
+		Args: in.Args, Dir: in.Dir, User: "sam", Enabled: true, PID: 903}}
+}
+
+func TestCommand_MacWorks(t *testing.T) {
+	w := newWindow(t, "mac: fresh", "y")
+	w.ends("new-install", exitOK, true)
+	info, err := os.Stat(w.layout.LogFile())
+	if must(t, err); info.Mode().Perm() != 0o644 {
+		t.Errorf("its log is %v", info.Mode())
+	}
+	w.ends("nothing-to-do", exitOK, false)
+	newWindow(t, "mac: job", "y").ends("move-job", exitOK, true)
+	newWindow(t, "mac: by hand", "y").ends("move-by-hand", exitOK, true)
+	newWindow(t, "mac: job that is off", "y").ends("move-job-that-is-off", exitOK, true)
+	newWindow(t, "mac: job, other data in place", "y").ends("move-other-data-in-place", exitOK, true)
+	newWindow(t, "mac: upgrade", "y").ends("upgrade", exitOK, true)
+	newWindow(t, "mac: repair", "y").ends("repair", exitOK, true)
+	newWindow(t, "mac: data", "y").ends("data-in-place", exitOK, true)
+	w = newWindow(t, "mac: fresh", "y") // not running: only its folder can be given
+	w.with.Options.From = w.data("/Users/sam/hops/data", "3.1.0", samID)
+	w.ends("move-only-a-folder", exitOK, true)
+	w = newWindow(t, "mac: job", "1", "y")
+	other := w.mac.up(w.mac.plist("com.example.kids", w.program("/Users/kim/hops/hops", "3.1.0", samID), w.data("/Users/kim/hops/data", "3.1.0", samID), "sam"))
+	w.runs[other.Service].port, w.mac.off[other.Service] = 8081, true
+	w.ends("choose", exitOK, true)
+}
+
+// A HOPS of sam's own job isn't touched; when sam has turned that off as the screen says, the line it gives goes on.
+func TestCommand_MacAgent(t *testing.T) {
+	w := newWindow(t, "mac: fresh", "y")
+	w.mac.agent()
+	w.ends("agent", exitNot, false)
+	w.types(`launchctl disable "gui/$(id -u)/"com.example.hops && launchctl bootout "gui/$(id -u)/"com.example.hops`)
+	if text := flat(w.clean(w.screen.String())); !strings.Contains(text, "install.sh | sudo bash -s -- --from /Users/sam/hops/data") {
+		t.Errorf("no line that goes on:\n%s", text)
+	}
+	w.with.Options.From = w.path("/Users/sam/hops/data")
+	w.ends("agent-turned-off", exitOK, true)
+}
+
+// What is in the way is refused, with lines that lead on.
+func TestCommand_MacRefused(t *testing.T) {
+	w := newWindow(t, "mac: job")
+	w.notRoot = true
+	w.ends("not-root", exitNot, false)
+
+	w = newWindow(t, "mac: fresh", "y")
+	w.mac.groups["_hops"] = map[string]string{"PrimaryGroupID": "302", "GroupMembership": "sam"}
+	w.ends("group-taken", exitNot, false)
+	w.types("sudo dseditgroup -o delete _hops")
+	w.answers = []string{"y"}
+	w.ends("group removed", exitOK, true, "HOPS 3.2.0 is installed and running.")
+
+	w = newWindow(t, "mac: upgrade") // another HOPS is given, and this one is in its way
+	w.with.Options.From = w.data("/Users/sam/hops/data", "3.1.0", samID)
+	w.ends("in-the-way", exitNot, false)
+	w.types("sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server")
+	w.types("sudo mv -i /Library/LaunchDaemons/lan.hops.server.plist /Library/LaunchDaemons/lan.hops.server.plist.old")
+	w.answers = []string{"y"}
+	w.ends("out of the way", exitOK, true, "HOPS 3.2.0 is installed and running, with all your data.")
+
+	w = newWindow(t, "mac: fresh") // a job of another program has the name
+	put(t, w.path("/usr/local/bin"), "backup", "another program", 0o755, longAgo)
+	w.mac.loaded[oursJob] = w.mac.plist(oursJob, w.path("/usr/local/bin/backup"), "/srv/backup", "root")
+	w.ends("service-taken", exitNot, false)
+	w.types("sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server")
+	w.types("sudo mv -i /Library/LaunchDaemons/lan.hops.server.plist /Library/LaunchDaemons/lan.hops.server.plist.old")
+	w.answers = []string{"y"}
+	w.ends("the name is free", exitOK, true, "HOPS 3.2.0 is installed and running.")
+
+	w = newWindow(t, "mac: fresh", "n") // a job whose program is on a disk that isn't there, say
+	w.mac.plist("com.example.hops", "/Volumes/big/hops/hops", "/Volumes/big/hops/data", "sam")
+	w.ends("program-gone", exitNot, false)
+}
+
+// A tool that is missing, that fails, or that says something else: it is never taken for "there is none".
+func TestCommand_MacCantTell(t *testing.T) {
+	w := newWindow(t, "mac: job")
+	w.mac.missing["lsof"] = true
+	w.ends("no-lsof", exitNot, false)
+	w = newWindow(t, "mac: job", "y")
+	w.mac.says["launchctl print-disabled"] = said{"Not privileged to print service list.", 1}
+	w.ends("launchctl-answers-something-else", exitNot, true) // even whether it is back can't be told
+	w = newWindow(t, "mac: job", "y")
+	w.mac.says["dscl . -read"] = said{"Operation failed with error: eServerNotRunning", 1}
+	w.ends("accounts-not-readable", exitNot, false)
+	w = newWindow(t, "mac: job")
+	w.mac.lists = func() ([]hopsfind.Proc, []string, error) { return nil, nil, errors.New("ps: Operation not permitted") }
+	w.ends("programs-not-listed", exitNot, false)
+}
+
+func TestCommand_MacUndone(t *testing.T) {
+	const unit = "launchctl bootstrap system "
+	for _, c := range []struct {
+		name, kind string
+		do         func(w *window)
+	}{
+		{"failed-account", "mac: job", func(w *window) {
+			w.mac.says["dscl . -create /Users/_hops UniqueID"] = said{"attribute status: eDSPermissionError", 40}
+		}},
+		{"failed-new-account", "mac: fresh", func(w *window) {
+			w.mac.says["dscl . -create /Users/_hops UniqueID"] = said{"attribute status: eDSPermissionError", 40}
+		}},
+		{"failed-bootstrap", "mac: job", func(w *window) { w.mac.says[unit+w.layout.Unit()] = said{"Bootstrap failed: 5: Input/output error", 5} }},
+		{"failed-enable", "mac: by hand", func(w *window) {
+			w.mac.says["launchctl enable system/lan.hops.server"] = said{"Could not enable service: 150: Operation not permitted", 150}
+		}},
+		{"failed-doesnt-start", "mac: job", func(w *window) { w.bad["3.2.0"] = "dies" }},
+		{"failed-doesnt-answer", "mac: upgrade", func(w *window) { w.bad["3.2.0"] = "silent" }},
+		{"failed-new-install", "mac: fresh", func(w *window) { w.bad["3.2.0"] = "dies" }},
+		{"failed-by-hand", "mac: by hand", func(w *window) { w.bad["3.2.0"] = "dies" }},
+		{"failed-old-doesnt-stop", "mac: job", func(w *window) {
+			w.mac.says["launchctl bootout system/com.example.dash"] = said{"Boot-out failed: 150: Operation not permitted", 150}
+		}},
+		{"failed-old-goes-on", "mac: job", func(w *window) { w.wontStop[samsJob] = true }},
+		{"failed-disk-full", "mac: job", func(w *window) {
+			create := do.Create
+			do.Create = func(file string) (*os.File, error) {
+				if strings.Contains(file, "data.incoming") {
+					return nil, &fs.PathError{Op: "open", Path: file, Err: syscall.ENOSPC}
+				}
+				return create(file)
+			}
+		}},
+		{"failed-copy-not-readable", "mac: job", func(w *window) {
+			icon := w.path("/Users/sam/hops/data/icons/one.png")
+			w.onHit = func(name string) {
+				if name == "CopyTree" {
+					must(w.t, os.Chmod(icon, 0))
+				} else if name != "disk" && name != "chown" {
+					must(w.t, os.Chmod(icon, 0o644))
+				}
+			}
+		}},
+		{"failed-port-taken", "mac: job", func(w *window) {
+			w.onHit = func(string) {
+				if w.runs[samsJob] == nil {
+					w.mac.others[8080] = "nginx"
+				} else {
+					delete(w.mac.others, 8080)
+				}
+			}
+		}},
+		{"ctrl-c-during", "mac: job", func(w *window) {
+			w.onHit = func(name string) {
+				if name == "CopyTree" {
+					w.signals <- os.Interrupt
+					w.signals <- syscall.SIGHUP // has arrived when what the one before does is done
+				}
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWindow(t, c.kind, "y")
+			c.do(w)
+			before := w.state()
+			changed := c.name == "failed-doesnt-start" || c.name == "failed-doesnt-answer" || c.name == "failed-new-install" || c.kind == "mac: by hand"
+			w.ends(c.name, exitNot, changed) // changed: what the new HOPS wrote is kept
+			now := w.state()
+			for _, dir := range []string{"/Library/Application Support/HOPS", "/Library/Application Support/HOPS/failed-start.log"} {
+				if before[dir] == "" {
+					delete(now, dir)
+				}
+			}
+			if c.name == "failed-doesnt-answer" { // what it wrote, and how launchd had it
+				if log := w.log(w.layout.FailedLog()); !strings.Contains(log, "lan.hops.server\n  state = running\n") || !strings.Contains(log, "\n\nHOPS wrote this\n") {
+					t.Errorf("the log that is kept is:\n%s", log)
+				}
+			}
+			if c.kind == "mac: by hand" && strings.Contains(flat(w.screen.String()), "but it isn't running") { // only sam can start it
+				now["running 903"] = before["running 903"]
+			}
+			if d := difference(now, before, true); d != "" {
+				t.Errorf("not as before: %s", d)
+			}
+		})
+	}
+}
+
+// The old job comes back by itself: something else on the Mac starts it. Nothing is copied from data that is in use.
+func TestCommand_MacComesBack(t *testing.T) {
+	w := newWindow(t, "mac: job", "y")
+	old := *w.p.Old
+	w.tick = func() {
+		if w.mac.loaded[samsJob] == "" && w.runs[samsJob] == nil {
+			w.mac.load(old)
+		}
+	}
+	w.ends("failed-old-comes-back", exitNot, false)
+}
+
+// Not everything can be put back: the lines that do it are given, and they do.
+func TestCommand_MacNotBack(t *testing.T) {
+	w := newWindow(t, "mac: job", "y")
+	w.bad["3.2.0"] = "dies"
+	w.mac.says["launchctl bootstrap system "+w.path("/Library/LaunchDaemons/com.example.dash.plist")] = said{"Bootstrap failed: 5: Input/output error", 5}
+	w.ends("not-back-not-started", exitNot, true)
+	clear(w.mac.says)
+	w.types("sudo launchctl enable system/com.example.dash && sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist; sudo launchctl kickstart system/com.example.dash")
+	if w.runs[samsJob] == nil || w.mac.off[samsJob] {
+		t.Error("the lines don't bring the old one back")
+	}
+
+	w = newWindow(t, "mac: upgrade", "y")
+	w.bad["3.2.0"] = "silent"
+	w.mac.told = func(command string) {
+		if w.changedBy("3.2.0") {
+			w.mac.says["launchctl bootout"] = said{"Boot-out failed: 150: Operation not permitted", 150}
+		}
+	}
+	w.ends("not-back-new-one-stays", exitNot, true)
+}
+
+// changedBy: the data in the standard place is of this version.
+func (w *window) changedBy(version string) bool {
+	return strings.HasPrefix(w.database(w.layout.Data()), "data of "+version)
+}
+
+// Terminal is closed, or the connection lost: the work goes on to its end, and its log says how that was.
+func TestCommand_MacWindowGone(t *testing.T) {
+	w := newWindow(t, "mac: job", "y")
+	w.onHit = func(name string) {
+		if name == "launchctl bootout" && !w.closed {
+			w.closed = true
+			w.signals <- syscall.SIGHUP
+			w.signals <- syscall.SIGPIPE
+		}
+	}
+	w.ends("window gone", exitOK, true, "If this window is closed or the connection is lost, it goes on to its end.")
+	if log := w.log(w.layout.LogFile()); !strings.Contains(log, "HOPS 3.2.0 is installed and running") || w.finished() != "" {
+		t.Errorf("%s; the log is:\n%s", w.finished(), log)
+	}
+}
+
+// Every file there is the screen of a test, and no line of it is for another system.
+func TestMacScreens(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "screens-mac", "*.txt"))
+	must(t, err)
+	if len(files) < 35 {
+		t.Errorf("only %d screens", len(files))
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		must(t, err)
+		if found := foreign[Mac].FindString(string(b)); found != "" {
+			t.Errorf("%s: %q in\n%s", f, found, b)
+		}
+	}
+}
+
+// A folder that macOS keeps private, even from root: where that is allowed is said, for Terminal and for SSH.
+func TestDecide_MacPrivateFolder(t *testing.T) {
+	inLondon(t)
+	in := with(byHand(), func(in *hopsfind.Install) {
+		in.Program, in.Dir, in.DataDir = "/Users/sam/Documents/hops/hops", "/Users/sam/Documents/hops", "/Users/sam/Documents/hops/data"
+	})
+	for name, f := range map[string]Facts{
+		"private-data": change(macFacts(in), func(f *Facts) {
+			f.Unfit[in.DataDir] = couldnt("read the folder", in.DataDir, &fs.PathError{Op: "open", Path: in.DataDir, Err: syscall.EPERM})
+			delete(f.Sizes, in.DataDir)
+			delete(f.HasDatabase, in.DataDir)
+		}),
+		"private-program": change(macFacts(), func(f *Facts) {
+			f.Found.Blocked = []string{"/Users/sam/Documents/hops/hops (service com.example.dash): cannot look inside (macOS keeps it private until Terminal is turned on in System Settings › Privacy & Security › " +
+				`Full Disk Access; over SSH, until "Allow full disk access for remote users" is on, in System Settings › General › Sharing, with the i beside Remote Login)`}
+		}),
+	} {
+		text := shown(Decide(f, Options{}))
+		for _, says := range []string{"Full Disk Access", "Terminal", "SSH", "remote users"} {
+			if !strings.Contains(flat(text), says) {
+				t.Errorf("%s: %q isn't in:\n%s", name, says, text)
+			}
+		}
+		(&trial{computer: &computer{t: t, mac: &aMac{}}}).shownAs(name+".txt", text)
+	}
+}

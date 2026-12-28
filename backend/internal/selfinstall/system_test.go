@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"syscall"
 	"testing"
 
@@ -104,10 +103,8 @@ func TestUnitTextFor(t *testing.T) {
 			t.Errorf("Linux: %v, %q", err, got)
 		}
 	}
-	for _, on := range []System{Mac, Windows} {
-		if text, err := unitTextFor(Layout{On: on}, o); !errors.Is(err, errors.ErrUnsupported) || text != "" {
-			t.Errorf("system %d: %q, %v", on, text, err)
-		}
+	if text, err := unitTextFor(Layout{On: Windows}, o); !errors.Is(err, errors.ErrUnsupported) || text != "" {
+		t.Errorf("Windows: %q, %v", text, err)
 	}
 }
 
@@ -237,25 +234,35 @@ func TestNotCarried_WithoutSystemd(t *testing.T) {
 	}
 }
 
-// A service whose program is gone is asked about when it may be a HOPS by its name.
+// A service whose program is gone is asked about when it may be a HOPS: on Linux by its name, elsewhere by what hopsfind says, whatever it is
+// called.
 func TestSort_ProgramGone(t *testing.T) {
 	line := func(service string) string { return "service " + service + ": its program isn't there (/x)" }
 	for _, c := range []struct {
-		on   System
-		line string
-		want bool
+		on      System
+		service string
+		gone    bool // hopsfind says that it may be a HOPS
+		want    bool
 	}{
-		{Linux, line("hops.service"), true}, {Linux, line("hops-kids.service"), true}, {Linux, line("sam-hops.service"), false},
-		{Mac, line("lan.hops.server"), true}, {Mac, line("com.example.HOPS"), true}, {Mac, line("com.example.printer"), false},
-		{Windows, line("HOPS"), true}, {Windows, line("HOPSServer"), true}, {Windows, line("Printer"), false},
-		{Windows, "service HOPS: something else", false},
+		{Linux, "hops.service", false, true}, {Linux, "hops-kids.service", false, true}, {Linux, "sam-hops.service", false, false},
+		{Mac, "lan.hops.server", true, true}, {Mac, "com.example.dashboards", true, true}, {Mac, "com.example.printer", false, false},
+		{Windows, "HOPS", true, true}, {Windows, "HOPSServer", true, true}, {Windows, "Dashboards", true, true}, {Windows, "Printer", false, false},
 	} {
-		d := &decider{Facts: Facts{Layout: Layout{On: c.on}, Found: hopsfind.Result{Looked: []string{c.line}}}}
-		if d.sort(); (len(d.gone) == 1) != c.want {
-			t.Errorf("system %d, %s: %q", c.on, c.line, d.gone)
+		d := &decider{Facts: Facts{Layout: Layout{On: c.on}, Found: hopsfind.Result{Looked: []string{line(c.service), "service x: something else"}}}}
+		if c.gone {
+			d.Found.Gone = []hopsfind.Job{{Name: c.service, Program: "/x"}}
 		}
-		if ours := strings.Contains(c.line, "service "+d.Layout.Service()+": its"); d.unitGone() != ours {
-			t.Errorf("system %d, %s: the program of HOPS's own service is gone: %v", c.on, c.line, d.unitGone())
+		if d.sort(); (len(d.gone) == 1) != c.want || c.want && d.gone[0] != line(c.service) {
+			t.Errorf("system %d, %s: %q", c.on, c.service, d.gone)
+		}
+		if ours := c.service == d.Layout.Service(); d.unitGone() != ours {
+			t.Errorf("system %d, %s: the program of HOPS's own service is gone: %v", c.on, c.service, d.unitGone())
+		}
+		// With a HOPS to upgrade, only the service whose name the new one takes matters.
+		d = &decider{Facts: Facts{Layout: Layout{On: c.on}, Found: d.Found}}
+		d.Found.Installs = []hopsfind.Install{{Program: "/y", DataDir: "/z", PID: 5}}
+		if d.sort(); (len(d.gone) == 1) != (c.service == d.Layout.Service()) {
+			t.Errorf("system %d, %s, beside a HOPS: %q", c.on, c.service, d.gone)
 		}
 	}
 }

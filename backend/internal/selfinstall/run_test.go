@@ -56,6 +56,7 @@ type computer struct {
 	lands    int               // the port a HOPS gets, when it isn't the one it wants
 	onHit    func(name string)
 	breaches []string
+	mac      *aMac // nil: this is a Linux computer
 
 	// Every call and every change to the disk has a number. At number at (and after it, when onward), how happens.
 	n      int
@@ -72,8 +73,7 @@ func newComputer(t *testing.T) *computer {
 	t.Helper()
 	c := &computer{fakeSys: newFakeSys(t), t: t, ids: map[inode][2]int{}, runs: map[string]*proc{}, bad: map[string]string{}}
 	c.real = &linuxSys{
-		tool: func(name string) (string, error) { return "", &noToolError{name} },
-		note: func(string) {}, noted: map[string]bool{},
+		tools: tools{tool: func(name string) (string, error) { return "", &noToolError{name} }, note: func(string) {}, noted: map[string]bool{}},
 		chown: func(in *os.Root, name string, uid, gid int) error {
 			info, err := in.Lstat(name)
 			if err != nil {
@@ -239,7 +239,7 @@ func (c *computer) effective(service string) (in hopsfind.Install, isHOPS bool) 
 }
 
 func (c *computer) uid(user string) int {
-	return map[string]int{"hops": hopsID, "sam": samID, "root": rootID}[user]
+	return map[string]int{"hops": hopsID, "_hops": macHopsID, "sam": samID, "root": rootID}[user]
 }
 
 // fits says why a HOPS couldn't run as it is installed, and its version.
@@ -252,7 +252,7 @@ func (c *computer) fits(in hopsfind.Install) (version string, err error) {
 	if !ok {
 		return "", fmt.Errorf("%s isn't a whole program: %q", in.Program, b)
 	}
-	if in.User == "hops" && !c.account {
+	if in.User == c.layout.Account() && !c.account {
 		return version, errors.New("there is no account hops")
 	}
 	if at, err := unfinished(in.DataDir); err != nil || at != "" && at != workDone {
@@ -301,11 +301,11 @@ func versionOf(db string) string {
 	return of
 }
 
-// look notes what may never be: 2 HOPSes that start with the computer or use one folder, or one that starts with the
-// computer and couldn't run.
-func (c *computer) look(when string) {
-	c.t.Helper()
-	var on []hopsfind.Install
+// atBoot is every HOPS that starts with the computer.
+func (c *computer) atBoot() (on []hopsfind.Install) {
+	if c.mac != nil {
+		return c.mac.atBoot()
+	}
 	for name, s := range c.services {
 		if !s.Boot {
 			continue
@@ -314,6 +314,22 @@ func (c *computer) look(when string) {
 			on = append(on, in)
 		}
 	}
+	return on
+}
+
+// sys is what the steps ask: the real one of a Mac, whose tools are made up, or this computer itself.
+func (c *computer) sys() Sys {
+	if c.mac != nil {
+		return c.mac
+	}
+	return c
+}
+
+// look notes what may never be: 2 HOPSes that start with the computer or use one folder, or one that starts with the
+// computer and couldn't run.
+func (c *computer) look(when string) {
+	c.t.Helper()
+	on := c.atBoot()
 	if len(on) > 1 {
 		c.breach("%s: %d HOPSes start with the computer", when, len(on))
 	}
@@ -434,19 +450,19 @@ func (c *computer) Own(dir string) error {
 		return noAccount()
 	}
 	return c.owning("Own", dir, func(f *folder) error {
-		if _, err := c.real.give(f, hopsID, hopsID); err != nil {
+		if _, err := c.real.chown.give(f, hopsID, hopsID); err != nil {
 			return err
 		}
 		if err := chmodIn(f, ".", 0o750); err != nil {
 			return err
 		}
-		return c.real.chownIn(f, ".", hopsID, hopsID)
+		return c.real.chown.chownIn(f, ".", hopsID, hopsID)
 	})
 }
 
 func (c *computer) Private(dir string) error {
 	return c.owning("Private", dir, func(f *folder) error {
-		_, err := c.real.give(f, rootID, rootID)
+		_, err := c.real.chown.give(f, rootID, rootID)
 		return err
 	})
 }
@@ -603,6 +619,10 @@ func (c *computer) Log(string, time.Time) string { return "HOPS wrote this" }
 
 // reboot is what a power cut does, and what starts by itself after it.
 func (c *computer) reboot() {
+	if c.mac != nil {
+		c.mac.reboot()
+		return
+	}
 	c.runs = map[string]*proc{}
 	for name, s := range c.services {
 		if in, isHOPS := c.effective(name); isHOPS && s.Boot {
@@ -693,6 +713,9 @@ func (c *computer) drop(service, text string) {
 
 // state is everything of the computer that has to be as it was after a failure.
 func (c *computer) state() map[string]string {
+	if c.mac != nil {
+		return c.mac.state()
+	}
 	all := map[string]string{"account": strconv.FormatBool(c.account)}
 	for _, dir := range []string{"/opt", "/var/lib", "/etc/systemd/system", "/home/sam", "/srv"} {
 		if !isThere(c.path(dir)) {
@@ -871,6 +894,9 @@ type trial struct {
 func newTrial(t *testing.T, k kind) *trial {
 	t.Helper()
 	c := newComputer(t)
+	if onMac(k.name) {
+		c = newMac(t)
+	}
 	r := &trial{computer: c}
 	r.p, r.with = k.make(c)
 	r.before = c.state()
@@ -909,7 +935,7 @@ func (r *trial) doing(mount bool, f func(ctx context.Context) Outcome) {
 func (r *trial) say(s string) { r.said = append(r.said, s) }
 
 func (r *trial) run(mount bool) {
-	r.doing(mount, func(ctx context.Context) Outcome { return Run(ctx, r, r.layout, r.p, r.with, r.say) })
+	r.doing(mount, func(ctx context.Context) Outcome { return Run(ctx, r.sys(), r.layout, r.p, r.with, r.say) })
 }
 
 // asBefore says what isn't as it was.
@@ -922,10 +948,11 @@ func (r *trial) asBefore() string {
 		}
 		now[by] = r.before[by]
 	}
-	delete(now, "/opt/hops/failed-start.log")
-	if r.before["/opt/hops"] == "" { // it is made for the log, which stays
+	folder := strings.TrimPrefix(r.layout.ProgramDir(), r.layout.Root)
+	delete(now, folder+"/failed-start.log")
+	if r.before[folder] == "" { // it is made for the log, which stays
 		delete(now, "/opt")
-		delete(now, "/opt/hops")
+		delete(now, folder)
 	}
 	return difference(now, r.before, true)
 }
@@ -936,13 +963,13 @@ func (r *trial) finished() string {
 	if r.p.Action != Move && r.p.Action != FreshInstall && r.p.Old != nil {
 		data = r.p.Old.DataDir
 	}
-	p := r.runs[ourService]
+	p, atBoot := r.runs[r.layout.Service()], r.atBoot()
 	switch {
 	case p == nil:
-		return "the service hops doesn't run"
+		return "HOPS's service doesn't run"
 	case p.version != r.with.Version || p.DataDir != data:
 		return fmt.Sprintf("it is HOPS %s on %s", p.version, p.DataDir)
-	case !r.service(ourService).Boot:
+	case len(atBoot) != 1 || atBoot[0].Service != r.layout.Service():
 		return "it doesn't start with the computer"
 	case len(r.runs) != 1:
 		return "another HOPS runs too"
@@ -951,7 +978,7 @@ func (r *trial) finished() string {
 		return fmt.Sprintf("the database is %q", b)
 	}
 	var left []string
-	for _, dir := range []string{"/opt", "/opt/hops", "/var/lib", "/srv", "/etc/systemd/system"} {
+	for _, dir := range []string{"/opt", "/opt/hops", "/var/lib", "/srv", "/etc/systemd/system", "/Library/Application Support", "/Library/Application Support/HOPS", "/Library/LaunchDaemons"} {
 		all, _ := os.ReadDir(r.path(dir))
 		for _, e := range all {
 			if n := e.Name(); strings.HasSuffix(n, ".new") || strings.HasSuffix(n, ".incoming") || strings.HasSuffix(n, unneeded) {
@@ -1020,18 +1047,25 @@ const leastChanges = 40
 // Every call and every change to the disk fails once, on every kind of install; or the admin stops it there. Either HOPS is
 // installed all the same, or everything is as it was, and the last lines say so.
 func TestRun_EveryStageCanFail(t *testing.T) {
+	everyStageCanFail(t, slices.Concat(kinds(), mounted()), func(t *testing.T, points []string) { enough(t, points, leastChanges) }, func(name, how string) bool {
+		return how == "after" && (name == "disk" || name == "CopyTree" || name == "Swap" || name == "Settle" ||
+			name == "Owners" || name == "UnitHere" || name == "PortHolder" || name == "Running" || name == "Listens" || name == "Health") ||
+			how == "cancel" && name == "disk" || how == "half" && !slices.Contains([]string{"Own", "GiveBack", "Private", "Account"}, name)
+	})
+}
+
+// everyStageCanFail makes each point of each install fail in each way that isn't without meaning for it.
+func everyStageCanFail(t *testing.T, all []kind, enough func(t *testing.T, points []string), without func(name, how string) bool) {
 	quick(t)
-	for _, k := range slices.Concat(kinds(), mounted()) {
+	for _, k := range all {
 		t.Run(k.name, func(t *testing.T) {
 			count := newTrial(t, k)
 			count.run(onMount(k.name))
-			enough(t, count.points, leastChanges)
+			enough(t, count.points)
 			undone := 0
 			for at := 1; at <= count.n; at++ {
 				for _, how := range []string{"before", "after", "half", "cancel"} {
-					if name := count.points[at-1]; how == "after" && (name == "disk" || name == "CopyTree" || name == "Swap" || name == "Settle" ||
-						name == "Owners" || name == "UnitHere" || name == "PortHolder" || name == "Running" || name == "Listens" || name == "Health") ||
-						how == "cancel" && name == "disk" || how == "half" && !slices.Contains([]string{"Own", "GiveBack", "Private", "Account"}, name) {
+					if without(count.points[at-1], how) {
 						continue
 					}
 					what := fmt.Sprintf("%s: %d of %d (%s), %s", k.name, at, count.n, count.points[at-1], how)

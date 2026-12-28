@@ -304,6 +304,12 @@ func (c *Command) startLog(facts Facts, p Plan) error {
 	if err != nil {
 		return couldnt("make the file", file, err)
 	}
+	if c.Layout.On == Mac { // where people read logs in Console, without being root
+		if err := chmod(file, 0o644); err != nil {
+			_ = log.Close() // it has nothing in it
+			return err
+		}
+	}
 	begins := string(moment(c.Sys.Now())) + ": HOPS " + c.Version + ", " + string(p.Action) + "\n"
 	for _, n := range append(c.notes, facts.Unknown...) {
 		begins += "(" + n + ")\n"
@@ -395,7 +401,7 @@ func NoComputer(err error) string {
 	var p page
 	switch {
 	case errors.Is(err, ErrNotCovered):
-		p.say("This command installs HOPS on Linux only. Nothing was changed.")
+		p.say("This command installs HOPS on Linux and on a Mac. Nothing was changed.")
 		p.gap()
 		p.say("The guide says how to put HOPS on this computer:")
 		p.run(guide)

@@ -28,8 +28,14 @@ func lockFile(f *os.File) error {
 	return did
 }
 
-// makeLogFolder makes the folder of the logs on a Mac, unless it is there. Only the administrator can open it.
-func makeLogFolder(dir string) error { return os.MkdirAll(dir, 0o700) }
+// makeLogFolder makes the folder of the logs on a Mac, unless it is there. Only the administrator can change what is in it, and HOPS, which
+// runs as an account of its own, has to get to its log in there.
+func makeLogFolder(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- HOPS's own account has to get in
+		return err
+	}
+	return os.Chmod(dir, 0o755) // #nosec G302 -- the same, whatever the umask is
+}
 
 // ownAs gives path the owner that like has.
 func ownAs(path string, like fs.FileInfo) error {
