@@ -1017,8 +1017,9 @@ Click **Add a computer**. It goes step by step:
 
 - **Linux.** Paste the command in a terminal, signed in as the account the
   scripts should run as. It asks for your sudo password. It downloads with
-  `curl`, or `wget` if there's no `curl`, and says so if the computer has
-  neither. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
+  `curl`, or `wget` if there's no `curl`. If the terminal says that `wget`
+  isn't found, the computer has neither: install one, then paste the
+  command again. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
   which most distributions have. On a computer without `sudo`, the command
   says how to run it as root instead (the scripts then run as root, and
   you add `--as-root` to say that's what you want). The helper's log is
@@ -1071,8 +1072,8 @@ that entry if the same computer is listed twice.
   if the other computer reaches HOPS by another name. Use HOPS's own
   address, not one through a sign-in proxy.
 
-With no computers yet, the page shows one **Add a computer** button and
-nothing else.
+With no computers yet, **Your computers** says so, with one **Add a
+computer** button.
 
 ### Your computers
 
@@ -1097,9 +1098,9 @@ itself up to date (there's nothing to refresh):
   computers can share a name.
 - Its scripts, asked from the computer itself when the page opens (and
   again when it connects or disconnects), with the folder they're in and
-  when it answered: *3 scripts in ~/HOPS actions, as of 13 Nov 2026,
-  06:12* (in the [Date and time style](#dates-and-times)), or *No scripts
-  in ~/HOPS actions yet, as of …*. Files it doesn't use are listed with the
+  when it answered: *3 scripts in /home/sam/HOPS actions, as of 13 Nov
+  2026, 06:12* (in the [Date and time style](#dates-and-times)), or *No
+  scripts in /home/sam/HOPS actions yet, as of …*. Files it doesn't use are listed with the
   reason. When HOPS can't reach the computer, it says so instead, with what
   to do (*Couldn't reach "…" — it isn't connected to HOPS. Check it is
   switched on and the HOPS helper is running.*), and shows no list;
@@ -1160,11 +1161,12 @@ actions folder and scripts are kept.
 3. The command says what it did, and whether HOPS still lists the computer. If it does, click
    **Manage ▾ › Remove from HOPS**. Until you do, a copy of its old pairing still works.
 
-- **"The HOPS helper isn't installed here":** nothing was changed.
+- **"The HOPS helper isn't installed here"** (Windows), or **"command not found"** (Linux and
+  macOS): there is no HOPS helper on that computer, and nothing was changed.
 - **"Couldn't get the uninstall from HOPS, so nothing was changed"** (Windows): that computer
   can't reach HOPS. Uninstall it directly, in PowerShell opened as administrator:
   `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`
-- **On a network you don't trust, with HOPS on plain http,** use that direct command too: the
+- **Windows, on a network you don't trust, with HOPS on plain http:** use that direct command too: the
   other one fetches the uninstall over the network and runs it as administrator, so someone
   there could change it.
 
@@ -1232,8 +1234,10 @@ account's files, SSH keys and settings, and with nobody signed in.
   it*, and such a script is listed as ignored with *other users can change
   it, so the helper won't run it*. Make it yours alone (for example
   `chmod go-w` on the folder or the script), then press **Refresh**. The
-  helper also runs at most 16 scripts at once; a 17th ends as *Couldn't
-  start* until one finishes.
+  folders above it count too: if the message stays, do the same for the
+  folder the HOPS actions folder is in, such as your home folder.
+- **At most 16 scripts at once** on each computer. A 17th ends as
+  *Couldn't start*: run it again when one has finished.
 - **macOS: some folders are off limits.** macOS keeps background
   programs such as the helper out of Desktop, Documents, Downloads, iCloud
   Drive and other disks, even though the account itself can open them. So
@@ -1260,7 +1264,7 @@ The settings come in labelled groups:
 
 | Group | Setting | Notes |
 |-------|---------|-------|
-| **What it runs** | **Computer** | Required. The computers in Settings › HOPS helpers, offline ones marked. If none has the helper yet, the dialog links there. |
+| **What it runs** | **Computer** | Required. The computers in Settings › HOPS helpers, offline ones marked. If none has the helper yet, the dialog says to add one there. |
 | | **Script** | Required. The scripts in that computer's HOPS actions folder. Choosing one fills an empty **Name**. The list is asked from the computer as you choose it, and says when it answered (*as of …*). If HOPS can't reach the computer, it says so, with what to do, and you type the script's name instead. |
 | **Name** | **Name**, **Description** | As for other tiles. |
 | **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run "name" on computer?* before it runs. |
@@ -1272,9 +1276,11 @@ Under the groups, **In short** says in one sentence what a click on the
 tile will do (which script, on which computer, as which account, and how),
 and changes as you edit.
 
-SSH script tiles have no status check. A tile names its computer, so a
-dashboard exported to another HOPS needs that computer added there; until
-then the tile says its computer isn't set up on this HOPS.
+SSH script tiles have no status check. A tile belongs to a computer added
+to this HOPS. If you import a dashboard into a HOPS that doesn't have that
+computer, its SSH script tiles aren't brought in, and the import lists each
+one: add the computer there (Settings › HOPS helpers › **Add a computer**),
+then make the tile again.
 
 ### Is its computer connected?
 
@@ -1287,7 +1293,6 @@ check, in edit mode too. Point at the dot to see what it means:
 | Green | *"…" is connected.* A click runs the script now. |
 | Red | *"…" is offline: this tile can't run until it connects.* Check the computer is on and its helper is running. |
 | Red | *The HOPS helper was uninstalled from "…"…* Choose another computer in the tile, or add that one again (Settings › HOPS helpers) and choose it. |
-| Red | *This tile's computer isn't set up on this HOPS.* Choose a computer in the tile, or add it in Settings › HOPS helpers. |
 | Red | *The HOPS helper on "…" is too old for this HOPS…* Update it (Settings › HOPS helpers). |
 | Grey | HOPS couldn't say, with the reason (for example HOPS can't be reached). Never shown as green. |
 
@@ -1311,8 +1316,8 @@ dashboard to see whether "…" is connected.* until you save.
 Click the tile. With **Show what the script prints** on, the run window
 opens. Under its title it says which computer the script runs on, once HOPS
 has named it. One coloured bar at the top always says how it's going: it
-starts with **Running** and a timer, with **Stop** beside it, and ends with
-how it ended (below).
+says **Starting…**, then **Running** with a timer and **Stop** beside it,
+and ends with how it ended (below).
 
 - What the script prints appears line by line. Lines the script writes as
   errors are marked in the error colour. What it prints and its errors reach
@@ -1320,21 +1325,25 @@ how it ended (below).
   second, the errors can show above or below the lines printed beside them.
   Lines of the same kind always keep their order.
 - **Stop**, and **Stop it if it's still running after**, end the whole
-  script, including any programs it started.
+  script, including any programs it started (on Linux and macOS, except one
+  that has detached itself from the script, for example with `setsid`).
 - The **×** at the top right closes the window; while the script runs, the window
   says *Closing this leaves the script running*, and the script carries on.
   Click the tile again to open its window: one run per tile at a time, so a
   click while it's running shows that run instead of starting another.
 - Once the run is over, **Run again** runs the same tile again, just as a
   click on it would (asking first if the tile asks first).
-- For very long output, the window keeps the last 2,000 lines and says how
-  much it trimmed. HOPS itself keeps the last 1 MB of each run, for anyone
-  who opens it later, for 10 minutes after the run ends.
+- For very long output, the window keeps the last 2,000 lines (or about
+  1 MB, if the lines are long) and says how much it trimmed. HOPS itself
+  keeps the last 1 MB of a run, for anyone who opens it while it's still
+  running. Once you close the window of a run that has ended, its output
+  can't be opened again.
 
 The tile shows its run too, window or not: a ring travels round its edge
 while it runs, a tick when it finishes, and a shake with a red edge when it
-fails. The red edge stays until the next run. (The ring, tick and shake
-follow the [Animations](#animations) setting; the red edge always shows.)
+fails. The red edge stays until the next run, or until you leave the
+dashboard or reload the page. (The ring, tick and shake follow the
+[Animations](#animations) setting; the red edge always shows.)
 
 How a run ends, as the run window's bar says it:
 
@@ -1351,6 +1360,7 @@ How a run ends, as the run window's bar says it:
 | **Ended early.** *"…" was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
 | **Lost contact.** *"…" didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer.* | You clicked **Stop** and heard nothing back for 2 minutes. The script may still be running. |
 | **Lost contact.** *HOPS restarted while "…" ran; its end wasn't seen.* | HOPS itself restarted. |
+| **Lost contact.** *Too many run outputs are open from here at once. Close some and try again.* | The script is running, but HOPS isn't sending its output to this page yet; the page asks again by itself. One network address can follow 8 runs at once, and every open page that shows a running tile counts. People behind one router share an address. |
 | **Lost contact.** *…* | This page stopped getting the run's output (for example the connection dropped). The script may still be running. |
 
 When a tile can't run at all, the bar says **Couldn't run.** and why:
@@ -1359,11 +1369,9 @@ When a tile can't run at all, the bar says **Couldn't run.** and why:
 |---------|-----------|
 | *"…" isn't connected to HOPS right now, so "…" can't run. Check it is switched on and the HOPS helper is running.* | Switch the computer on, or start its helper (it starts with the computer). |
 | *The HOPS helper was uninstalled from "…", so "…" can't run…* | Add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile. |
-| *This tile's computer isn't set up on this HOPS.* | Choose a computer in the tile, or add it in Settings › HOPS helpers. |
 | *The HOPS helper on "…" is too old for this HOPS…* | Update it: **Manage › Update the helper** (Settings › HOPS helpers). |
 | *"…" runs only for people signed in to HOPS. Sign in to run it.* | The tile is set to **Only people signed in to HOPS**. |
 | *Too many runs started from here in the last minute. Wait a moment.* | A limit against runaway clicking. |
-| *Too many run outputs are open from here at once. Close some and try again.* | One network address can have 8 run windows open at once. People behind one router share an address. |
 | *HOPS is holding as much script output as it can (8 MB). Try again when a run ends.* | Many long runs are going at once. |
 
 **If the helper restarts during a run** (an update, a reboot or a crash),
@@ -1486,9 +1494,9 @@ The honest limits:
 - A tile set to **Anyone who can see this dashboard** can be run by
   anyone who can open HOPS, without signing in. New SSH script tiles start
   on **Only people signed in to HOPS**; keep that for anything risky.
-- On Windows, the Yes/No prompt during the install protects against
-  someone else installing as you, not against malware already running as
-  you.
+- On Windows, the Yes/No question when you open PowerShell as
+  administrator protects against someone else installing as you, not
+  against malware already running as you.
 
 ---
 
@@ -2139,14 +2147,15 @@ backgrounds](#tour-5-themes-and-backgrounds) in the Guided tour.
 | Tab | Tab dialog › **Background…** | **Same as the dashboard** or **Its own background** |
 | Folder | Folder dialog › **Background…** | **No background of its own — show what's behind** or **Its own background** |
 
-Turning a background off keeps its settings, so you can turn it on again
-later.
+Turning a background off removes it when you save, and the dialog says so.
+To have one again later, choose it again.
 
 ### Background types
 
 **Background type**:
 
-- **None**: no background (dashboard and tab).
+- **None**: no background of its own (dashboard and tab). On a tab, the
+  dashboard's background then shows.
 - **Colour**: one plain colour (dashboard and tab; a folder's colour is
   set in the folder dialog).
 - **Image**: one background.
@@ -2187,11 +2196,13 @@ For backgrounds:
   background to fill the area exactly, so it may look squashed or stretched).
 - **Overlay darkness**: a dark layer over the background so tiles and text stay
   easy to read; higher is darker. **Overlay blur**: blurs the background behind
-  the tiles so a busy background doesn't distract; None keeps it sharp.
+  the tiles so a busy background doesn't distract; None keeps it sharp. Both are
+  for a dashboard or a tab, never a folder; a tab you can see through (its
+  **Background opacity** turned down) uses the dashboard's.
 - **Background opacity**: fades the background itself.
 
-For a slideshow, click backgrounds to add them to **Selected backgrounds**, then
-set:
+For a slideshow, click **Add to slideshow** on each background you want. They
+are listed under **Selected backgrounds**. Then set:
 
 - **Rotation interval**: how many seconds each background shows, from 5 to
   3,600 (a number outside that is refused, and HOPS says the range);
@@ -2239,8 +2250,8 @@ Icons**.
   the gallery's Upload. To move one to another category, click its
   **Edit…**. A file that can't be added says why. HOPS keeps each picture
   once: one that is already in your backgrounds isn't added again, and the
-  message names the one HOPS used (*This picture is already in Settings ›
-  Backgrounds as "Lake"; HOPS used that one*). Icons work the same way.
+  message names the one HOPS used (*This background is already
+  one of your backgrounds, "Lake"; HOPS used that one*). Icons work the same way.
 - **The bigger background.** Point at, Tab to or tap a background's thumbnail to
   see it large (about 320 pixels wide, in its own proportions) with its
   name, its background size and its file size. **Escape** closes it.
@@ -2257,17 +2268,17 @@ Icons**.
   at the top of the page says so and nothing is changed. These messages
   stay until you click **Dismiss**. If someone is editing that dashboard,
   the picker says so and HOPS offers **Take over editing**, as the Settings
-  › Dashboards reports do. For a folder whose moving backgrounds are off,
-  the picker's link opens that dashboard's settings.
+  › Dashboards reports do. For a folder's slideshow whose moving backgrounds
+  are off, the picker's **Open dashboard settings** opens that dashboard's
+  settings.
 - **Edit…** on one of your backgrounds renames it or moves it to another
   category, and shows the background large at the top.
 - **Delete** asks first. If the background is in use, the question names every
-  place and says what they show afterwards: a dashboard a plain dark
-  background, a tab a plain colour (its tab colour, if it has one), a folder
-  what is behind it, and a slideshow its other backgrounds. Each of those is
-  marked *Background couldn't be loaded* in edit mode until you choose
-  another background. The deleted file is kept with the deleted backgrounds your
-  backups may still need.
+  place and says what they show afterwards: a dashboard its theme's
+  plain background, a tab its dashboard's background, a folder what is behind
+  it, and a slideshow its other backgrounds (with none left, what is behind
+  it). If a backup uses the background, HOPS keeps its file, so restoring that
+  backup brings it back; otherwise the file is deleted too.
 - **Edit…** on a built-in background renames it or moves it to another
   category too; a built-in background can't be deleted.
 - **Rows per page.** Each list pages once it shows more than 25, with the
@@ -2296,13 +2307,13 @@ their first background, still.
 ### A word of caution
 
 Backgrounds can go on the dashboard, every tab and every folder, each with its
-own opacity, darkness and blur, and slideshows can play in several places
-at once. It's easy to end up with a busy, hard-to-read screen. A good start
+own opacity (and, on a dashboard or a tab, its own darkness and blur), and
+slideshows can play in several places at once. It's easy to end up with a busy, hard-to-read screen. A good start
 is one background behind the dashboard, plain colours on tabs and folders, and
 backgrounds only where they help you find things.
 
-If a background can't be loaded (for example after it was deleted
-in Settings › Backgrounds), edit mode says *Background couldn't be
+If a background can't be loaded (for example because its file is
+missing or damaged), edit mode says *Background couldn't be
 loaded*: in the edit toolbar for the dashboard or the tab, and on the folder
 itself for a folder.
 
@@ -2523,8 +2534,8 @@ Find a tab, folder or tile by its name or address, on this dashboard or all of t
   are buttons, so **Tab** and **Shift**+**Tab** reach them, and **Space**
   or **Enter** turns one on or off; you are then back where you type.
   This browser remembers your choice. When nothing matches but a type
-  you turned off would match, search says so, for example: *No tiles
-  match "folders" — 1 tab matches (Tabs is off).*
+  you turned off would match, search says so, for example: *Nothing
+  matches "folders" in tiles. 1 tab matches (Tabs is off).*
 - **Click a result** (or press **Shift**+**Enter**) to see where it is:
   HOPS switches to its tab, opens the folders around it and marks it (see
   [Locate](#locate)); for a tab, it switches to it and marks the tab
@@ -2560,8 +2571,8 @@ The code holds the address you are using HOPS on right now plus the
 dashboard's path. So it works whether you reach HOPS by IP address, a
 `.local` name or a reverse proxy, but make the code from an address the
 phone can reach too: an address on your home network only works on your
-home network. A reverse proxy's name works because HOPS already opened by
-it, so it is in [Other names for HOPS](#other-names-for-hops).
+home network. A reverse proxy's name works too: HOPS opened by it, so it is a
+name HOPS knows (see [Other names for HOPS](#other-names-for-hops)).
 
 ---
 
@@ -2572,13 +2583,13 @@ A bookmark that adds the page you're on to HOPS as a tile.
 1. Open **Settings › Dashboards › Add to HOPS bookmark** (in the Settings
    sidebar, under **Dashboards**; in a narrow window, the chips at the top), and drag the
    **Add to HOPS** button to your browser's bookmarks bar. If your browser
-   won't let you drag it, make a new bookmark and paste the code shown
-   below it (**Copy** copies it).
+   won't let you drag it, click **Copy** below it, make a new bookmark and
+   paste the code as its address (**Show the code** shows it).
 2. On any service's web page, click the bookmark. HOPS opens its **Add to
    HOPS** page with the page's **Name**, **Address** and **Icon** filled in,
    the same name and icon the tile dialog suggests for that address. To
    choose another, click **Edit icon**: the same icon editor as the tile
-   dialog (**Browse**, upload, or **From address**).
+   dialog (type a name, **Upload**, or **Browse**, which also has **From address**).
 3. Under **Where it goes**, open a dashboard (click its arrow, or press the
    right arrow key) and click a tab, or open the tab and click a folder in
    it. This is the same list as **Move or copy**. It opens on the dashboard
@@ -2587,9 +2598,10 @@ A bookmark that adds the page you're on to HOPS as a tile.
    under the list.
 4. Click **Add**.
 
-Nothing is added until you click **Add**, and you must be signed in. If that
-dashboard is open in edit mode, the tile goes into your draft there (save
-it in that tab to keep it). Otherwise it is saved straight away.
+Nothing is added until you click **Add**, and you must be signed in. If you are
+editing that dashboard in the same browser tab, or have unsaved changes on it in
+another browser tab, the tile goes into your draft there (save it there to keep
+it). Otherwise it is saved straight away. The page says which before you click **Add**.
 
 Clicked on a page of the HOPS it was made for, the bookmark opens **Add to
 HOPS** in that same tab, so an edit in progress there is kept. A bookmark
@@ -2664,8 +2676,9 @@ and so does leaving the page.
   ticked, and the page says so (*1 ticked row is hidden by the filters*):
   **Turn on status checks** and **Delete** include them. **Delete** (it
   says **Delete 3 tiles** with several ticked, as the bar in edit mode does)
-  deletes the ticked tiles instead, after one confirmation that names each
-  one and where it is, and says how many of them the filters hide.
+  deletes the ticked tiles instead, after one confirmation that names the
+  first 5 and where they are, and says how many more there are and how many
+  of them the filters hide.
 - It sends a request to every link tile, including ones whose status checks
   are off. If a tile's address *does* something when opened (a smart plug's
   toggle, a webhook), keep that in mind before you click.
@@ -2721,12 +2734,12 @@ backup HOPS takes of all your dashboards just before every save:
    changes made since are lost too.
 
 HOPS keeps your newest 100 backups that aren't pinned unless you change it
-(**Settings › Global settings › Backups**; the Delete question says how many
-yours keeps), so older ones are deleted as more changes are saved. Restore
+(**Settings › Global settings › Backups**; the Delete question has a link to
+it, **Which backups HOPS keeps**), so older ones are deleted as more changes are saved. Restore
 soon if you need to, or pin that backup (its pin, on the right of its row, on
 **Settings › Backups**) so it is kept until you delete it.
 
-They are refused, with the reason on the row, while the dashboard is being
+They are refused, and the page or the open dialog says why, while the dashboard is being
 edited ([While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 Another browser's edit is shown in a message with **Take over editing**.
 
@@ -2736,8 +2749,8 @@ Check all links now marks tiles deleted or moved since, Duplicates and Blocked
 status checks follow the dashboards. Then the row says so; check it and try
 again. If the dialog was open, it carries on from the tile as it is now with
 your changes on top when nothing you changed was changed there too;
-otherwise it closes and says *Someone else changed this dashboard. Click
-Edit… again to see its latest version.*
+otherwise it closes and says *Not saved: someone else changed this dashboard.
+Click Edit… again to see its latest version.*
 
 The row changes or goes at once after a save: you don't need to run the page
 again. A tile no longer where the row says (deleted, or moved to another
@@ -2746,8 +2759,8 @@ dashboard) is named, with where it went.
 ### Locate
 
 **Locate** (in Dead links, Check all links now, Duplicates and Blocked status
-checks, and **Shift**+**Enter**, **Shift**-click or **Ctrl**/**Cmd**-click in
-search: Help lists it too) takes you to a tile or folder: HOPS opens its
+checks, and a click or **Shift**+**Enter** on a result in search: Help lists it
+too) takes you to a tile or folder: HOPS opens its
 dashboard and tab, opens the folders around it in place and marks it so you
 can spot it on a busy dashboard. The mark is an accent ring that pulses twice
 while the tile grows a little and settles, about 2 seconds. With
@@ -2765,18 +2778,23 @@ from a file**, **Detectors** and **Diagnostics**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
-Discovery only lists things you can open in a browser: a web page, or a
-sign-in page. Anything else that answers, such as an error, a device's data
-port or a port that isn't a web server, isn't listed. Each of those shows in
-**Diagnostics** under **Not listed**, with why. Discovery is a head start,
-not magic.
+When it checks ports, Discovery lists only things you can open in a browser: a
+web page, or a sign-in page. Anything else that answers, such as an error, a
+device's data port or a port that isn't a web server, isn't listed. Each of
+those shows in **Diagnostics** under **Not listed**, with why.
+
+Devices that announce themselves, or answer HOPS's SNMP question (a printer, a
+TV, a NAS's shared folders), are listed too. HOPS doesn't check that they have a
+page to open, so check their **Tile address** before you add them. Discovery is
+a head start, not magic.
 
 A Light or Thorough scan also checks your router's own page, even when the
 router isn't in the range you scan: HOPS asks the computer it runs on for its
 gateway (such as `192.168.1.1`) and tries the ports routers use, starting with
 80 and 443. The **Start scan** count includes it. Its rows say *Your router
 (this computer's gateway)*, and **Diagnostics** says which of its ports
-answered, or why none did. A Listen only scan, and a scan of this computer
+answered, or why none did. To leave your router out, add its address with `!` in
+front. A Listen only scan, and a scan of this computer
 only (`127.0.0.1`), don't check it.
 
 ### What to expect first
@@ -2804,8 +2822,8 @@ You will likely see:
   with a similar answer);
 - a few **missed services** (unusual ports, apps that don't speak HTTP,
   apps that rate-limit anything that pokes them);
-- a few generic **"Web service on …"** rows (a web page HOPS can't name
-  yet).
+- a few rows HOPS **couldn't recognise**, named after the page's own title, or
+  after the machine and port (*nas (port 8080)*).
 
 That's why you review every scan's results: nothing is added to a
 dashboard until you choose it. The **Diagnostics** page helps you turn
@@ -2827,10 +2845,11 @@ Docker works, not something HOPS can change.
 | SNMP (printers, switches, UPSes) | Yes | Normal connection. |
 | **mDNS** (AirPlay, Chromecast, HomeKit) | No | Broadcasts don't cross Docker's network boundary. |
 | **UPnP / SSDP** (smart TVs, Sonos, Roku, routers) | No | Same broadcast limit. |
-| **Neighbour-table sweep** | No (empty) | The container's address book is its own private network. |
 
-When a passive source comes back empty, **Settings › Discovery** shows a
-warning above the scan's results, so you can see what fell short.
+HOPS can't tell "there are no such devices" from "their broadcasts don't reach
+me", so a default container usually shows no warning about this. When HOPS
+couldn't listen for devices or ask them, a warning above the results on
+**Settings › Discovery** says so.
 
 In a default container, the gateway HOPS sees is the computer Docker runs on,
 not your router: its rows say *This computer (Docker host)*, and
@@ -2878,8 +2897,9 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
   starts filled with the domain your last scan used; leave it empty for no
   links by name.
 - **Scan intensity**:
-  - **Listen only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
-    query. No web-port probes. Finds things that announce themselves.
+  - **Listen only**: listens for devices that announce themselves (mDNS and
+    UPnP), looks up names in DNS, and asks each address one simple question
+    (SNMP). Tries no web ports.
   - **Light (default)**: passive plus a check of about 65 ports
     (well-known homelab ports plus every port a detector knows). Fast, and
     finds most things.
@@ -2887,7 +2907,8 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
     and it can upset some IoT devices. Use it when you suspect something is
     on an unusual port.
 
-**Before you scan**, at the top of the page, names the HOPS server's address.
+**Before you scan**, at the top of the page, names the HOPS server's address, or
+says how to find it (in Docker, it's the address of the computer Docker runs on).
 Security software on a computer in the range may take a Light or Thorough scan
 for an attack and block that address: that computer then can't reach HOPS,
 while your other devices still can. Allow the address in that computer's
@@ -2925,10 +2946,12 @@ name: for a machine named `proxmox.internal`, it tries `https://proxmox.example.
 uses that link only when it answers, and it is the same app as on the machine's address.
 Otherwise the row keeps its address.
 
-- **A line under each row's address** says what happened, for example *proxmox.example.com:
-  same app, using it*, or *no answer (your DNS server says the name doesn't exist), using the
-  address*. A note above the list counts them.
-- **To switch a row yourself,** click **Use the address instead**, or **Use *name* instead**.
+- **A line under the row's Tile address** says what happened, when its machine has a name: for
+  example *proxmox.example.com: same app, using it*, or *no answer (your DNS server says the name
+  doesn't exist), using the address*. A note above the list counts them.
+- **Only 1 row of a machine gets the link by name.** Its other rows keep their address and say so.
+- **To switch a row that uses the link by name,** click **Use the address instead**. **Use *name*
+  instead** switches it back.
 - **"sends visitors to auth.example.com, which HOPS doesn't follow"** is usual when your proxy
   asks you to sign in first.
 - **Not tried:** a machine whose app HOPS doesn't recognise, or a device that only announced
@@ -2972,16 +2995,17 @@ pointing at it says *Cancel the scan first, then clear it.*
 
 The results are on **Settings › Discovery**, under the latest scan's line.
 While a scan runs, the page shows what HOPS is doing and which addresses it
-is checking. If a passive source failed (mDNS blocked by a managed switch,
-or SSDP filtered by a Wi-Fi access point), the page lists the warnings. The
-active part still ran.
+is checking. If HOPS couldn't listen for devices or ask them, the page lists
+the warnings, and the rest of the scan still ran. Broadcasts blocked by a managed
+switch or a Wi-Fi access point give no warning: HOPS hears nothing, so those
+devices are missing from the results.
 
 Each row shows its **Address** (with the machine's name under it), **Port**,
-**How sure** (*High* or *Medium*), **Category**, **Name** and **Tile
+**How sure** (*High*, *Medium* or *Low*), **Category**, **Name** and **Tile
 address**, with the service's own icon where it has one. A site HOPS
-doesn't recognise, or one behind a sign-in or error page, is named after
-its machine and port (*192.168.1.11 (port 8000)*), never after the error. You
-can change any name, Tile address or category before adding it.
+doesn't recognise is named after its page's title. With no useful title, it is
+named after its machine and port (*192.168.1.11 (port 8000)*), never after an
+error. You can change any name, Tile address or category before adding it.
 
 - **Search** (above the list): name, address or category. Beside it,
   **Found n of m** says how many rows are left.
@@ -2993,7 +3017,8 @@ can change any name, Tile address or category before adding it.
   many there are and that they won't be added, with **Show all**.
 - **Sites you already have** are marked, so you don't add them twice: **Added** or **Already a
   tile** (see [Sites already on your dashboards](#sites-already-on-your-dashboards)).
-- Each row can copy its address or open it in a new tab.
+- Beside each **Tile address** is a button that opens it in a new tab, or copies
+  it when a browser can't open it (such as `smb://192.168.1.20/`).
 - **Edit…** on a row opens **Edit the tile to add**: the same dialog as
   editing a tile on a dashboard, with all its settings (away address,
   description, icon, colours, size, how it opens, status check and the
@@ -3001,16 +3026,16 @@ can change any name, Tile address or category before adding it.
   **Edited**. When the site has its own icon and you choose another, **Use
   the page's own icon** (beside **No icon**, under **Icon**) puts the site's
   icon back.
-- **Create detector**, on a row HOPS didn't recognise, starts a detector
-  from what HOPS saw there (see [Detectors](#detectors)).
+- **Create detector**, on a row of a network scan that HOPS didn't recognise,
+  starts a detector from what HOPS saw there (see [Detectors](#detectors)).
 
 Click **Add *n* to dashboard**. **Where should the tiles go?**
 
 - **A tab or folder**: pick it under **Destination**;
 - **A new tab on an existing dashboard**: pick the **Dashboard** and type a
   **New tab name**;
-- **A new dashboard**: type a **New dashboard name** (the path is made from
-  it). Like any new dashboard, it starts with one tab called **Home**; rename
+- **A new dashboard**: type a **New dashboard name** (its **Address** is made
+  from it; change it if you like). Like any new dashboard, it starts with one tab called **Home**; rename
   it later if you like.
 
 Into a tab, each category becomes a folder (an existing top-level folder
@@ -3021,15 +3046,15 @@ another place (see [While a dashboard is being edited](#while-a-dashboard-is-bei
 
 #### Sites already on your dashboards
 
-HOPS compares the web address in each row with the addresses of your tiles. Capitals, the
-usual port (80 for `http://`, 443 for `https://`), a final `/` and anything after `?` don't
-count.
+HOPS compares the web address in each row with the addresses of your tiles. Capitals in
+the site's name, the usual port (80 for `http://`, 443 for `https://`), a final `/` and anything
+after `?` don't count. Capitals after the site's name do: `/Grafana` and `/grafana` are 2 addresses.
 
 - **Added**: a tile has the address HOPS found. The row has a tick mark instead of a tick box
   and can't be added again.
-- **Already a tile (n)**: *n* tiles match in another way: by another page of the same site, by
-  their away address, or by an address you typed as the row's **Tile address**. Click the mark
-  to see those tiles, how each matched, and **Locate** to go to one.
+- **Already a tile (n)**: *n* tiles match in another way: by one of the row's **Other
+  addresses** (other pages HOPS found on that site from your file), by their away address, or by
+  an address you typed as the row's **Tile address**. Click the mark to see those tiles, how each matched, and **Locate** to go to one.
 
 An **Already a tile** row isn't ticked, and **Tick all** leaves it out. Tick it by hand if you
 want a second tile. If its **Tile address** is exactly a tile's address, give it another one
@@ -3102,7 +3127,8 @@ Anything that went wrong is in the warnings above the results, as on a scan.
 #### What HOPS reads from your file
 
 - **From bookmarks,** only each address, never its name, folder or notes.
-- **From a DHCP list,** only the IP addresses, each tried on ports 80 and 443.
+- **From a DHCP list,** the IP addresses, and names with a dot in them (`printer.lan`, not
+  `Johns-iPhone`), each tried on ports 80 and 443.
 - **From an nmap file,** only web ports. The note says how many other open ports there were.
 - **From `pihole.toml`,** only its local DNS records and DHCP hosts.
 - **Not words that only look like a site's name:** a setting such as `server.port`, a name an
@@ -3144,8 +3170,8 @@ Discovery is off, and pointing at it says why. It has these parts:
 - **Detection summary**: for each detector that matched in the latest
   scan or check, how many times it matched (**Detections**) and on how many devices
   (**Devices**).
-- **Unrecognised services**: every web service in the latest scan or
-  check that no detector recognised, one row per host and port, with its title,
+- **Unrecognised services**: every web service in the latest network scan
+  that no detector recognised, one row per host and port, with its title,
   web server, answer code and site icon (the small picture a site shows
   in the browser tab). Many sites have no icon: their row shows a plain
   placeholder, which says "This site has no icon" when you point at it.
@@ -3158,24 +3184,27 @@ Discovery is off, and pointing at it says why. It has these parts:
   (qnap.lan): HOPS ran out of time before every app check had run, so an
   app here may be listed under a general name.* and *Port 8080 stopped
   answering, so HOPS stopped asking it for more pages, and an app on it may
-  be listed under a general name.* The warnings on Settings › Discovery
-  name the same machines, with a link to this part.
+  be listed under a general name.* A warning on Settings › Discovery
+  names the machines HOPS ran out of time on (the first 5, then how many more), with a
+  link to this part.
 - **Addresses from your file**: for a check of your file, a link to its
   results on Settings › Discovery, which list every address of the file and
   where it went.
-- **Not listed (n)**: every address that answered but not with a web page
+- **Not listed (n)**: for a network scan, every address that answered but not with a web page
   you can open, one row per address, port and path, with why: for example
   "Answered, but not with a web page (405 Method Not Allowed)" or
   "Answered with data, not a web page". It starts folded: click it to open
   it. Settings › Discovery says how many answers weren't web pages, with a
   link to this list. The list goes when you click **Clear** or start
-  another scan or check.
+  another scan or check. For a check of a file, these addresses are under
+  **Answered, but not with a page you can open**, above its results on
+  Settings › Discovery.
 
 Click **Create detector** on a row: the detector form opens filled in with
-the port, title (when the page has one) and server, and the site icon as
-the detector's icon.
-Adjust the things to match and click **Create**: your next scan or file check
-uses it.
+the port, the title and `server` (under **Response headers present**) when the
+page has them, and the site icon as the detector's icon.
+Most sites send a `server` header, so take that line out and match on something
+only this site has. Then click **Create**: your next scan or file check uses it.
 
 ### Detectors
 
@@ -3225,8 +3254,9 @@ other long lists, with **Rows per page**.
 
 Patterns are checked when you save, and a refused one tells you why. A
 pattern is refused if it isn't a valid regular expression, if it would
-match an empty piece of text, if it is shorter than 4 characters or longer
-than 200, or if a list has more than 20.
+match an empty piece of text, if it is too complicated for HOPS to check
+quickly, if it is shorter than 4 characters or longer than 200, if a header
+pattern isn't written as `name: pattern`, or if a list has more than 20.
 
 **Updated in this version since you customised it.** If a new version of
 HOPS changes a built-in detector you had customised, the row says so. Your
