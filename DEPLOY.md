@@ -1310,9 +1310,6 @@ These are for every HOPS on Windows that isn't in Docker, HOPS 2 included.
    Go ahead? [y/N]
    ```
 
-   A HOPS that this command installed is upgraded where it is. It then says that the HOPS you
-   have now is kept, with a copy of its data.
-
    If something is in the way that you have to do yourself, it changes nothing and shows you
    what to type.
 4. **Do you start HOPS yourself?** The command then asks you to close the window that HOPS runs
@@ -1354,16 +1351,12 @@ why, and what to do. All that it showed from your answer on is also in the file
 left stopped. Start your old HOPS first if you start it yourself, then do steps 1 to 3 again: the
 command carries on from what it finds.
 
-**What it keeps of your old HOPS:**
+**Your old HOPS and its data stay where they were,** such as in `C:\hops`, so that you can [go
+back](#go-back-windows). Its service, if it had one, is turned off.
 
-| Your HOPS was | What is kept |
-|---------------|--------------|
-| Moved from another folder, such as `C:\hops` | The old HOPS and its data, where they were. Its service, if it had one, is turned off. |
-| Upgraded where it was, in `C:\Program Files\HOPS` | The old program in `C:\Program Files\HOPS\previous`, and a copy of your data from just before the upgrade in `C:\ProgramData\HOPS.previous`. The next upgrade replaces both. |
-
-From now on, use this command to upgrade. If HOPS was moved, a new program that you put in the
-old folder does nothing. HOPS starts with the computer: if a task in Task Scheduler, or a shortcut
-in the Startup folder, still starts the old one, take that out.
+From now on, use this command to upgrade: a new program that you put in the old folder does
+nothing. HOPS starts with the computer: if a task in Task Scheduler, or a shortcut in the
+Startup folder, still starts the old one, take that out.
 
 Next: [What you'll see](#what-youll-see).
 
@@ -1409,8 +1402,7 @@ or newer.
    ```
 
    A HOPS that starts by a service you wrote yourself is found too: the command turns that
-   service off. A HOPS that this command installed is upgraded where it is. It then says that the
-   HOPS you have now is kept, with a copy of its data.
+   service off.
 
    If something is in the way that you have to do yourself, it changes nothing and shows you
    what to type.
@@ -1453,15 +1445,11 @@ and 2 again: it says that it is still running, or that HOPS 3.2.0 is installed.
 things right. If you started your old HOPS yourself, type the line that the command showed below
 *The work begins* in place of the one in step 2.
 
-**What it keeps of your old HOPS:**
+**Your old HOPS and its data stay where they were,** such as in `/Users/sam/hops`, so that you can
+[go back](#go-back-mac). Its service, if it had one, is turned off.
 
-| Your HOPS was | What is kept |
-|---------------|--------------|
-| Moved from another folder, such as `/Users/sam/hops` | The old HOPS and its data, where they were. Its service, if it had one, is turned off. |
-| Upgraded where it was, in `/Library/Application Support/HOPS` | In that folder, the old program in `previous`, and a copy of your data from just before the upgrade in `data.previous`. The next upgrade replaces both. |
-
-From now on, use this command to upgrade. If HOPS was moved, a new program that you put in the
-old folder does nothing.
+From now on, use this command to upgrade: a new program that you put in the old folder does
+nothing.
 
 Next: [What you'll see](#what-youll-see).
 
@@ -1720,60 +1708,49 @@ These replace everything HOPS has now with the copy.
 
 ### Go back: Windows
 
-The install command kept your old HOPS. First see where.
+The install command turned your old HOPS off, and left it and its data where they were. **Have you
+deleted it since?** Then follow [Go back with HOPS's own
+backup](#go-back-with-hopss-own-backup) instead.
 
 1. Open PowerShell as administrator: click **Start**, type `powershell`, click **Run as
    administrator** on the right, then click **Yes**.
-2. Read what the command said at its end:
-
-   ```powershell
-   Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\install.log' -Encoding UTF8
-   ```
-
-3. Find the line near the end that begins with *Your HOPS*, and follow only the steps it
-   sends you to:
-
-   | It says | Follow |
-   |---------|--------|
-   | *Your HOPS 3.1.0 is off now* | [Go back: Windows, moved](#go-back-windows-moved) |
-   | *Your HOPS … is kept in C:\Program Files\HOPS\previous* | [Go back: Windows, upgraded where it was](#go-back-windows-upgraded-where-it-was) |
-   | Neither, or there is no such file | [Go back with HOPS's own backup](#go-back-with-hopss-own-backup) |
-
----
-
-### Go back: Windows, moved
-
-You have done the 3 steps of [Go back: Windows](#go-back-windows), and are in that window.
-
-1. Turn the new HOPS off:
+2. Turn the new HOPS off:
 
    ```powershell
    Set-Service HOPSServer -StartupType Disabled; Stop-Service HOPSServer
    ```
 
-2. Start the old HOPS. The log says how it was started: do only the one that fits.
+3. Start the old HOPS. Do only the one that fits:
 
-   - *It was started by the service HOPS,* or by a service with another name. It is still there,
-     turned off. Turn it on again and start it.
+   - **It started with Windows, as a service.** Its service is still there, turned off. Turn it on
+     again and start it.
 
-     **Change `<old_service>`** to the name that the log says, such as `HOPS`, both times:
+     **Change `<old_service>`** to its name, both times. It is `HOPS` if you followed the 3.1.0
+     guide:
 
      ```powershell
      Set-Service '<old_service>' -StartupType Automatic; Start-Service '<old_service>'
      ```
 
-   - *You started it yourself.* Start your old one, the way you did before.
+   - **You started it yourself.** Start it the way you did before.
 
-What you changed since the upgrade stays in `C:\ProgramData\HOPS`. If you upgrade again, the
-command puts that aside in a folder beside it, and says where. To take the new HOPS off the
-computer, follow [Uninstalling](#uninstalling), **Windows install script**.
+**Not sure how it was started, or where it is?** The install command said so at its end, in the part
+that begins with *Your HOPS 3.1.0 is off now*. This shows it again:
 
-**Sure that you won't go back?** Then you can delete the old HOPS and its data: the log names the
-file and the folder. If it had a service, take that away as well. First close the **Services**
-window, **Task Manager** and **Event Viewer**, as Windows keeps a service for as long as one of
-these shows it.
+```powershell
+Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\install.log' -Encoding UTF8
+```
 
-**Change `<old_service>`** to the name that the log says, such as `HOPS`:
+What you changed since the upgrade stays in `C:\ProgramData\HOPS`. **To upgrade again,** follow
+[Steps for Windows](#steps-for-windows). The command finds both: choose your old one. It shows you what
+to type first, and keeps the data of the newer one in a folder beside `C:\ProgramData\HOPS`.
+
+**Sure that you won't go back?** Then you can delete the old HOPS and its data: the install command
+named the file and the folder at its end. If it had a service, take that away as well. First close the
+**Services** window, **Task Manager** and **Event Viewer**, as Windows keeps a service for as long as
+one of these shows it.
+
+**Change `<old_service>`** to its name. It is `HOPS` if you followed the 3.1.0 guide:
 
 ```powershell
 sc.exe delete '<old_service>'
@@ -1783,99 +1760,40 @@ If no other service uses `nssm.exe` in that folder, you can delete that file aft
 
 ---
 
-### Go back: Windows, upgraded where it was
-
-You have done the 3 steps of [Go back: Windows](#go-back-windows), and are in that window. These
-are for a HOPS that the install command put in, and later upgraded.
-
-1. Turn HOPS off:
-
-   ```powershell
-   Set-Service HOPSServer -StartupType Disabled; Stop-Service HOPSServer
-   ```
-
-2. Put your old data back. This is 1 long line: copy all of it. It first moves the data HOPS has
-   now to `C:\ProgramData\HOPS.replaced`.
-
-   **Have you gone back before?** Then that folder is there already: use another name in place of
-   `HOPS.replaced`, such as `HOPS.replaced-b`, all 3 times.
-
-   ```powershell
-   New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS.replaced' -ErrorAction Stop; icacls 'C:\ProgramData\HOPS.replaced' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Get-ChildItem -LiteralPath 'C:\ProgramData\HOPS' -Force | Move-Item -Destination 'C:\ProgramData\HOPS.replaced' -ErrorAction Stop; robocopy 'C:\ProgramData\HOPS.previous' 'C:\ProgramData\HOPS' /E /R:2 /W:2
-   ```
-
-   It ends with a table. The numbers below **FAILED** must all be 0. **If they aren't, or you see
-   red text, don't go on:** nothing is deleted.
-   [Ask for help](https://github.com/weaversgrainthorpe/HOPS/issues) with what it says.
-3. Put the old program back:
-
-   ```powershell
-   Move-Item -LiteralPath 'C:\Program Files\HOPS\previous\hops.exe' -Destination 'C:\Program Files\HOPS\hops.exe' -Force
-   ```
-
-4. Turn HOPS on again:
-
-   ```powershell
-   Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer
-   ```
-
-What you changed since the upgrade stays in the folder with `replaced` in its name. To upgrade
-again, follow [Steps for Windows](#steps-for-windows).
-
----
-
 ### Go back: Mac
 
-The install command kept your old HOPS. First see where.
+The install command turned your old HOPS off, and left it and its data where they were. **Have you
+deleted it since?** Then follow [Go back with HOPS's own
+backup](#go-back-with-hopss-own-backup) instead.
 
 1. Open **Terminal**: press **Cmd+Space**, type `terminal` and press **Return**.
-2. Read what the command said at its end. If it asks for a password, type your Mac's; nothing
-   shows as you type it:
-
-   ```bash
-   sudo cat /Library/Logs/HOPS/install.log
-   ```
-
-3. Find the line near the end that begins with *Your HOPS*, and follow only the steps it
-   sends you to:
-
-   | It says | Follow |
-   |---------|--------|
-   | *Your HOPS 3.1.0 is off now* | [Go back: Mac, moved](#go-back-mac-moved) |
-   | *Your HOPS … is kept in /Library/Application Support/HOPS/previous* | [Go back: Mac, upgraded where it was](#go-back-mac-upgraded-where-it-was) |
-   | Neither, or there is no such file | [Go back with HOPS's own backup](#go-back-with-hopss-own-backup) |
-
----
-
-### Go back: Mac, moved
-
-You have done the 3 steps of [Go back: Mac](#go-back-mac), and are in that window.
-
-1. Turn the new HOPS off:
+2. Turn the new HOPS off. If it asks for a password, type your Mac's; nothing shows as you type it:
 
    ```bash
    sudo launchctl disable system/lan.hops.server &&
    sudo launchctl bootout system/lan.hops.server
    ```
 
-2. Start the old HOPS. The log says how it was started: do only the one that fits.
+3. Start the old HOPS. Do only the one that fits. If it says that the port or the address is already
+   in use, wait a minute and try again: macOS can keep the port for a while.
 
-   - *It was started by the service* and a name. It is still there, turned off. Turn it on again
-     and start it.
+   - **You started it yourself.** Start it the way you did before.
+   - **It started with the Mac, by a service that you wrote yourself.** That service is still there,
+     turned off. Turn it on again and start it.
 
-     **Change `<old_service>`** to the name that the log says, such as `com.example.dash`, both
-     times. If the log names a file of another name in `/Library/LaunchDaemons`, type that one:
+     **Change `<old_service>`** to its name, such as `com.example.dash`, both times. If its file in
+     `/Library/LaunchDaemons` has another name, type that one in the second line:
 
      ```bash
      sudo launchctl enable system/<old_service> &&
      sudo launchctl bootstrap system /Library/LaunchDaemons/<old_service>.plist
      ```
 
-   - *You turned its service off yourself,* because the command asked you to. It starts again when
-     you sign in to the Mac.
+   - **It started when you signed in,** by a service of your own account, which the install command
+     asked you to turn off.
 
-     **Change `<old_service>`** to the name of that service, such as `com.example.hops`. Type this
-     signed in as yourself, without `sudo`:
+     **Change `<old_service>`** to its name, such as `com.example.hops`. Type this signed in as
+     yourself, without `sudo`:
 
      ```bash
      launchctl enable "user/$(id -u)/<old_service>"
@@ -1883,54 +1801,19 @@ You have done the 3 steps of [Go back: Mac](#go-back-mac), and are in that windo
 
      Then sign out of the Mac (Apple menu › **Log Out**), and sign in again.
 
-   - *You started it yourself.* Start your old one, the way you did before. If it says that the
-     port or the address is already in use, wait a minute and try again: macOS can keep the port
-     for a while.
+**Not sure how it was started, or where it is?** The install command said so at its end, in the part
+that begins with *Your HOPS 3.1.0 is off now*. This shows it again:
 
-What you changed since the upgrade stays in `/Library/Application Support/HOPS/data`. If you
-upgrade again, the command puts that aside in a folder beside it, and says where. To take the new
-HOPS off the Mac, follow [Uninstalling](#uninstalling), **Mac install script**.
+```bash
+sudo cat /Library/Logs/HOPS/install.log
+```
 
-**Sure that you won't go back?** Then you can delete the old HOPS and its data: the log names the
-files and the folder.
+What you changed since the upgrade stays in `/Library/Application Support/HOPS/data`. **To upgrade
+again,** follow [Steps for a Mac](#steps-for-a-mac). The command finds both: choose your old one. It
+shows you what to type first, and keeps the data of the newer one in a folder beside that one.
 
----
-
-### Go back: Mac, upgraded where it was
-
-You have done the 3 steps of [Go back: Mac](#go-back-mac), and are in that window. These are for
-a HOPS that the install command put in, and later upgraded.
-
-1. Stop HOPS. If it says *No such process*, HOPS is off already: go on.
-
-   ```bash
-   sudo launchctl bootout system/lan.hops.server
-   ```
-
-2. Put the old data, program and service back, and start HOPS. Paste it all in one go. It first
-   moves the data HOPS has now to `data.replaced`, in HOPS's folder.
-
-   **Have you gone back before?** Then that folder is there already: use another name in place of
-   `data.replaced`, such as `data.replaced-b`, both times.
-
-   ```bash
-   cd "/Library/Application Support/HOPS" &&
-   sudo mkdir -m 700 data.replaced &&
-   sudo find data/ -mindepth 1 -maxdepth 1 -exec mv {} data.replaced/ \; &&
-   sudo cp -a data.previous/. data/ &&
-   sudo chown -R _hops:_hops data/ &&
-   sudo chmod 750 data &&
-   sudo mv previous/hops hops &&
-   sudo mv previous/lan.hops.server.plist /Library/LaunchDaemons/ &&
-   sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist
-   ```
-
-   **If you see an error,** HOPS is off, and nothing is deleted. If it says `File exists`, that
-   name is taken: type them all again, with another one. If it says anything else,
-   [ask for help](https://github.com/weaversgrainthorpe/HOPS/issues) with what it says.
-
-What you changed since the upgrade stays in the folder with `replaced` in its name. To upgrade
-again, follow [Steps for a Mac](#steps-for-a-mac).
+**Sure that you won't go back?** Then you can delete the old HOPS and its data: the install command
+named the files and the folder at its end.
 
 ---
 
@@ -2685,7 +2568,7 @@ it too.
 Viewer**, as Windows keeps a service for as long as one of these shows it. Then open PowerShell as
 administrator: click **Start**, type `powershell`, click **Run as administrator** on the right,
 then click **Yes**. Type these lines, one by one. They take away the service, the rule in Windows's
-firewall and the program, with the one from before it:
+firewall and the program:
 
 ```powershell
 Set-Service HOPSServer -StartupType Disabled; Stop-Service HOPSServer
@@ -2695,8 +2578,8 @@ Remove-Item -LiteralPath 'C:\Program Files\HOPS' -Recurse -Force
 ```
 
 Your data is still in `C:\ProgramData\HOPS`: stop here to keep it. To delete it as well, type these
-too. The second one deletes every copy beside it: from before the last upgrade, set aside by the
-install command, or made by you with this guide. The last one deletes the logs:
+too. The second one deletes every copy beside it, set aside by the install command or made by you
+with this guide. The last one deletes the logs:
 
 ```powershell
 Remove-Item -LiteralPath 'C:\ProgramData\HOPS' -Recurse -Force
