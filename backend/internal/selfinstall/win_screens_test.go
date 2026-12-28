@@ -192,6 +192,9 @@ func winScreens() []winScreen {
 			w.works = false
 		}, []string{`C:\Program Files\HOPS\service.txt is left from a HOPS that was here before. There is no service of it any more. The file is kept in C:\Program Files\HOPS\previous.`,
 			"NOT There is already a service", "NOT disk that isn't connected", "Everything that this command had put on this computer is gone again"}},
+		{"only-an-old-service-file-installed", "nothing", exitOK, true, func(w *winWindow) { w.ownService(false) }, []string{"HOPS 3.2.0 is installed and running.",
+			`C:\Program Files\HOPS\service.txt was left from a HOPS that was here before. It is now C:\Program Files\HOPS\previous\service.txt. If you don't need it, you can delete it.`,
+			"NOT that was on this computer before, and was off"}},
 		{"service-without-its-program", "nothing", exitNot, false, func(w *winWindow) {
 			w.ownService(true)
 			w.services["HOPSServer"].going = false

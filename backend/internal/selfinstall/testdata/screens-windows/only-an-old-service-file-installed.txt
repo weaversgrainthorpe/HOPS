@@ -1,0 +1,40 @@
+No HOPS was found on this computer, so this installs a new one. If you do have one here,
+answer n, start it, and run this command again.
+
+This will:
+  1. Put HOPS 3.2.0 in C:\Program Files\HOPS, and its data in C:\ProgramData\HOPS
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+C:\Program Files\HOPS\service.txt is left from a HOPS that was here before. There is no
+service of it any more. The file is kept in C:\Program Files\HOPS\previous.
+
+Go ahead? [y/N] y
+
+The work begins. Keep this window open until the end. If it is closed, or this computer
+goes off or restarts before the end, HOPS may be left stopped: type the same command again
+then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
+that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
+here is also written in C:\ProgramData\HOPS logs\install.log
+
+Getting HOPS 3.2.0 ready.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+
+HOPS 3.2.0 is installed and running.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+To sign in the first time, click the gear at the top right and type the password admin.
+HOPS then asks you to choose a password of your own.
+
+If it opens on this computer but not on another one, see that Windows has your network as
+a private one, as it lets nobody else in on a public one: open Settings, click Network &
+internet, click the network that you use, and choose Private. If you have a firewall
+besides that of Windows, as in Bitdefender, let C:\Program Files\HOPS\hops.exe through it
+too.
+
+C:\Program Files\HOPS\service.txt was left from a HOPS that was here before. It is now
+C:\Program Files\HOPS\previous\service.txt. If you don't need it, you can delete it.

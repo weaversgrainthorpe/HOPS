@@ -604,6 +604,9 @@ func (s *winSys) WriteUnit(text string) error {
 	return s.makeService(text)
 }
 
+// onlyItsFile reports whether the file that made way was without a service.
+func (s *winSys) onlyItsFile() bool { return s.fileOnly }
+
 // MoveUnit away from its place takes the service with it, and MoveUnit to its place makes it anew from the file.
 func (s *winSys) MoveUnit(from, to string) error {
 	if from != s.layout.Unit() {

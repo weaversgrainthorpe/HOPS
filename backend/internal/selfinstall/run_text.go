@@ -302,7 +302,11 @@ func (w *work) aboutKept(p *page) {
 		say("The program that was in %s before is now %s. If you don't need it, you can delete it.", w.l.Program(), program)
 	}
 	if unit := filepath.Join(place, w.l.unitName()); w.unitWas == unitWasMoved && w.old.Service != w.l.Service() && isThere(unit) {
-		say("The service %s that was on this computer before, and was off, is now in %s.", w.l.ServiceShown(), unit)
+		if sys, ok := w.sys.(interface{ onlyItsFile() bool }); ok && sys.onlyItsFile() { // see aboutKeptUnit
+			say("%s was left from a HOPS that was here before. It is now %s. If you don't need it, you can delete it.", w.l.Unit(), unit)
+		} else {
+			say("The service %s that was on this computer before, and was off, is now in %s.", w.l.ServiceShown(), unit)
+		}
 	}
 	var old []prose // where a line of the "in the way" screens put it: see aside
 	for _, file := range []string{w.l.Unit(), w.l.UnitDropIns()} {
