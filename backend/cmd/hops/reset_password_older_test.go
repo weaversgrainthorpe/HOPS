@@ -115,7 +115,7 @@ func TestResetPasswordOnEachReleasedOlderFormSignsInWithThatRelease(t *testing.T
 				t.Errorf("something besides the password and the sign-ins changed:\nbefore:\n%s\nafter:\n%s", before, after)
 			}
 
-			want := "User name: admin\nTemporary password: " + temp + "\n\n" +
+			want := "Data folder: " + dir + " (the folder you gave with --data)\nUser name: admin\nTemporary password: " + temp + "\n\n" +
 				"Sign in with this temporary password (" + olderName(r.release) + " also asks for the user name), then choose a " +
 				"new password when HOPS asks.\n" +
 				"Every browser has been signed out.\n" +

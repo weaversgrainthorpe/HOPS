@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"os/user"
 	"runtime"
 	"slices"
@@ -22,6 +23,10 @@ func defaultAccountOps() accountOps {
 		lookupUser: lookupUser,
 		switchTo:   switchUser,
 		writable:   func(path string) bool { return syscall.Access(path, 2) == nil }, // 2 = W_OK
+		sudo: func() bool {
+			_, err := exec.LookPath("sudo")
+			return err == nil
+		},
 	}
 }
 

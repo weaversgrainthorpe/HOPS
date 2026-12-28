@@ -138,7 +138,7 @@ func TestFindDataNoneListsPlaces(t *testing.T) {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	msg := errb.String()
-	for _, want := range []string{"Found no HOPS database (hops.db), so nothing was changed", filepath.Join(filepath.Dir(exe), "data"), "no other HOPS is running", "HOPS services (hops*.service): none", missing, "--data <folder>"} {
+	for _, want := range []string{"Found no HOPS database (hops.db), so nothing was changed", filepath.Join(filepath.Dir(exe), "data"), "no other HOPS is running", "HOPS services (hops*.service): none", missing, "--data '<folder>'"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message lacks %q: %s", want, msg)
 		}
@@ -158,8 +158,8 @@ func TestFindDataExplicitSkipsSearch(t *testing.T) {
 	if code := resetPassword("", []string{"--data", dir}, &out, &errb, s, notRoot); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	if strings.Contains(out.String(), "Data folder:") {
-		t.Errorf("explicit --data should not announce a found folder: %q", out.String())
+	if want := "Data folder: " + dir + " (the folder you gave with --data)\nTemporary password: "; !strings.HasPrefix(out.String(), want) {
+		t.Errorf("it should start with the folder it used, as without --data: %q", out.String())
 	}
 }
 

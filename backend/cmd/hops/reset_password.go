@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -55,6 +54,7 @@ type accountOps struct {
 	lookupUser func(uid int) (name string, gid int, err error)
 	switchTo   func(uid, gid int) error
 	writable   func(path string) bool
+	sudo       func() bool // whether this computer has sudo; nil is no
 }
 
 // fileInfo is a file's owner and identity.
@@ -83,13 +83,20 @@ func resetSearch(s hopsfind.Search, l selfinstall.Layout) hopsfind.Search {
 	return s
 }
 
-// again is the line that runs reset-password again as the same person: PowerShell only runs a path in quotes after an &.
+// again is the line that runs reset-password with the rights this was run with. Root's has sudo where there is one, as this
+// was most likely typed with it; on a Mac it always has, as only an administrator can look inside an installed HOPS's data.
 func (a accountOps) again(program string) string {
-	if a.on == selfinstall.Windows {
+	if a.on != selfinstall.Linux || a.euid != nil && a.euid() == 0 && a.sudo != nil && a.sudo() {
 		return a.on.Typed(program, resetPasswordCommand)
 	}
 	return hopsfind.ShellQuote(program) + " " + resetPasswordCommand
 }
+
+// againWith is that line for a folder that the reader puts in, which can have a space in its name. inPlace is what to say
+// before it, after which folder that is.
+func (a accountOps) againWith(program string) string { return a.again(program) + " --data '<folder>'" }
+
+const inPlace = "in place of <folder>, and keep the quotes"
 
 // asAdministrator says how to run it again with an administrator's rights: what to do, and the line to type.
 func (a accountOps) asAdministrator(program string, args ...string) string {
@@ -106,6 +113,17 @@ func (a accountOps) administrator() string {
 		return "run it as administrator"
 	}
 	return "run it with sudo"
+}
+
+// programTyped is the program exe as a line to type names it, "hops" when it isn't known.
+func programTyped(exe string) string {
+	if exe == "" {
+		return "hops"
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		return real
+	}
+	return exe
 }
 
 func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, search hopsfind.Search, acct accountOps) int {
@@ -129,13 +147,8 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	program := "hops"
-	if search.Exe != "" {
-		program = search.Exe
-		if real, err := filepath.EvalSymlinks(search.Exe); err == nil {
-			program = real
-		}
-	}
+	program := programTyped(search.Exe)
+	given := dataDir != ""
 
 	if dataDir == "" {
 		res := search.DataFolders()
@@ -166,7 +179,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 			for _, l := range res.Looked {
 				hopsfind.Say(stderr, "  %s\n", withAdvice(l, acct))
 			}
-			hopsfind.Say(stderr, "If your data is in another folder, run it again with --data <folder>:\n  %s --data <folder>\n", acct.again(program))
+			hopsfind.Say(stderr, "If your data is in another folder, type this with that folder "+inPlace+":\n  %s\n", acct.againWith(program))
 			return 1
 		case len(res.Found) == 1:
 			dataDir = res.Found[0].Dir
@@ -188,14 +201,14 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 				hopsfind.Say(stdout, "  %s (%s)\n", c.Dir, strings.Join(c.Found, "; "))
 			}
 			sayBlocked(stdout, res, acct)
-			hopsfind.Say(stdout, "To reset the password there, run it again with that folder:\n  %s --data <folder>\n\n", acct.again(program))
+			hopsfind.Say(stdout, "To reset the password there, type this with that folder "+inPlace+":\n  %s\n\n", acct.againWith(program))
 		default:
 			hopsfind.Say(stderr, "Found HOPS data in %d folders, so nothing was changed:\n", len(res.Found))
 			for _, c := range res.Found {
 				hopsfind.Say(stderr, "  %s (%s)\n", c.Dir, strings.Join(c.Found, "; "))
 			}
 			sayBlocked(stderr, res, acct)
-			hopsfind.Say(stderr, "Choose one and run it again with that folder:\n  %s --data <folder>\n", acct.again(program))
+			hopsfind.Say(stderr, "Choose one, and type this with it "+inPlace+":\n  %s\n", acct.againWith(program))
 			return 1
 		}
 	}
@@ -268,6 +281,9 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		return 1
 	}
 
+	if given {
+		hopsfind.Say(stdout, "Data folder: %s (the folder you gave with --data)\n", dataDir)
+	}
 	if reset.OldForm == "" {
 		hopsfind.Say(stdout, "Temporary password: %s\n\nSign in with this password, then choose a new one.\nEvery browser has been signed out.\n", reset.Temp)
 	} else {
@@ -281,7 +297,6 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 			"You can start that HOPS on it, or this HOPS, which upgrades it as it starts.\n",
 			reset.Username, reset.Temp, older, older)
 	}
-	slog.Info("admin password reset from the command line; every session ended", "component", "auth", "data_dir", dataDir)
 	return 0
 }
 

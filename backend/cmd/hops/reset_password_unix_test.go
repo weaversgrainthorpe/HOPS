@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -365,7 +367,7 @@ func TestResetPassword_InstalledServiceFirst(t *testing.T) {
 	want := "Data folder: " + now + " (service hops.service; usual install location)\n" +
 		"This is the data of the HOPS installed on this computer (the service hops). There is HOPS data in 1 other folder too, which won't be changed:\n" +
 		"  " + old + " (running HOPS, process 10)\n" +
-		"To reset the password there, run it again with that folder:\n  hops reset-password --data <folder>\n\nTemporary password: "
+		"To reset the password there, type this with that folder in place of <folder>, and keep the quotes:\n  hops reset-password --data '<folder>'\n\nTemporary password: "
 	if !strings.HasPrefix(out, want) {
 		t.Errorf("output:\n%s\nwant it to start:\n%s", out, want)
 	}
@@ -474,7 +476,7 @@ func TestResetPassword_InstalledOnWindows(t *testing.T) {
 		want := "Data folder: " + l.Data() + " (usual install location)\n" +
 			"This is the data of the HOPS installed on this computer (the service HOPS server). There is HOPS data in 1 other folder too, which won't be changed:\n" +
 			"  " + was + " (Windows service HOPS)\n" +
-			"To reset the password there, run it again with that folder:" + again(l) + " --data <folder>\n\nTemporary password: "
+			"To reset the password there, type this with that folder in place of <folder>, and keep the quotes:" + again(l) + " --data '<folder>'\n\nTemporary password: "
 		if code != 0 || !strings.HasPrefix(out, want) {
 			t.Errorf("exit %d\n%s%s\nwant it to start:\n%s", code, out, errs, want)
 		}
@@ -511,7 +513,7 @@ func TestResetPassword_InstalledOnWindows(t *testing.T) {
 		} {
 			code, out, errs := run(c.s, admin)
 			want := "Found HOPS data in 2 folders, so nothing was changed:\n  " + was + " (Windows service HOPS)\n  " + l.Data() + " (usual install location)\n" + c.line +
-				"Choose one and run it again with that folder:" + again(l) + " --data <folder>\n"
+				"Choose one, and type this with it in place of <folder>, and keep the quotes:" + again(l) + " --data '<folder>'\n"
 			if code != 1 || out != "" || errs != want {
 				t.Errorf("%s: exit %d, %q\n%s\nwant:\n%s", what, code, out, errs, want)
 			}
@@ -526,7 +528,7 @@ func TestResetPassword_InstalledOnWindows(t *testing.T) {
 		code, out, errs := run(s, admin)
 		if code != 1 || out != "" || !strings.HasPrefix(errs, "Found no HOPS database (hops.db), so nothing was changed. Looked at:\n") ||
 			!strings.Contains(errs, "  "+l.Data()+" (usual install location): no hops.db\n") ||
-			!strings.HasSuffix(errs, "If your data is in another folder, run it again with --data <folder>:"+again(l)+" --data <folder>\n") {
+			!strings.HasSuffix(errs, "If your data is in another folder, type this with that folder in place of <folder>, and keep the quotes:"+again(l)+" --data '<folder>'\n") {
 			t.Errorf("exit %d, %q\n%s", code, out, errs)
 		}
 	})
@@ -583,5 +585,93 @@ func TestResetPassword_InstalledOnAMac(t *testing.T) {
 	ps = "   77 /usr/local/hops/hops --data " + was + "\n"
 	if code := resetPassword("", nil, &out, &errb, s, acct); code != 1 || !strings.Contains(errb.String(), "Found HOPS data in 2 folders, so nothing was changed:\n") {
 		t.Errorf("both run: exit %d\n%s", code, errb.String())
+	}
+}
+
+// The folder is said in plain words, with --data and without it, and no line of a log is shown.
+func TestResetPassword_SaysTheFolderAndNoLogLine(t *testing.T) {
+	var log bytes.Buffer
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(was) })
+	exe := fakeProgram(t)
+	dir := dataFolder(t, filepath.Join(filepath.Dir(exe), "data"))
+	for how, args := range map[string][]string{"the default, next to this program": nil, "the folder you gave with --data": {"--data", dir}} {
+		var out, errb bytes.Buffer
+		if code := resetPassword("", args, &out, &errb, hopsfind.Search{Exe: exe}, notRoot); code != 0 || errb.Len() != 0 {
+			t.Fatalf("%s: exit %d: %s", how, code, errb.String())
+		}
+		if want := "Data folder: " + dir + " (" + how + ")\nTemporary password: "; !strings.HasPrefix(out.String(), want) {
+			t.Errorf("%q doesn't start with %q", out.String(), want)
+		}
+	}
+	if log.Len() != 0 {
+		t.Errorf("a log line is shown: %s", log.String())
+	}
+}
+
+// typedInAShell is what a shell gives to sudo, or to the program itself, when line is typed.
+func typedInAShell(t *testing.T, line string) []string {
+	t.Helper()
+	script := line
+	if after, ok := strings.CutPrefix(line, "sudo "); ok {
+		script = "printf '%s\\n' " + after
+	} else {
+		script = "printf '%s\\n' " + line
+	}
+	out, err := exec.Command("sh", "-c", script).Output()
+	if err != nil {
+		t.Fatalf("%s: %v", line, err)
+	}
+	return strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+}
+
+// The line under the list of folders works with each of them in it: it has sudo where it was typed with that, or HOPS's data
+// opens only so (a Mac), and quotes for a folder with a space in its name.
+func TestResetPassword_TheLineUnderTheListWorks(t *testing.T) {
+	yes, no := func() bool { return true }, func() bool { return false }
+	root, sam := func() int { return 0 }, func() int { return 1000 }
+	for what, c := range map[string]struct {
+		on   selfinstall.System
+		euid func() int
+		sudo func() bool
+		has  string
+	}{
+		"a Mac, with sudo":                   {selfinstall.Mac, root, yes, "sudo "},
+		"a Mac, without":                     {selfinstall.Mac, sam, yes, "sudo "},
+		"Linux, with sudo":                   {selfinstall.Linux, root, yes, "sudo "},
+		"Linux, root where there is no sudo": {selfinstall.Linux, root, no, ""},
+		"Linux, somebody's own HOPS":         {selfinstall.Linux, sam, yes, ""},
+	} {
+		t.Run(what, func(t *testing.T) {
+			l := selfinstall.Layout{Root: realTemp(t), On: c.on}
+			now, was := dataFolder(t, l.Data()), dataFolder(t, filepath.Join(realTemp(t), "my hops", "data"))
+			program := l.Program()
+			if err := os.MkdirAll(l.ProgramDir(), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(program, nil, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			acct := notRoot
+			acct.on, acct.euid, acct.sudo = c.on, c.euid, c.sudo
+			s := hopsfind.Search{Exe: program, WellKnown: []string{now, was}}
+			var out, errb bytes.Buffer
+			if code := resetPassword("", nil, &out, &errb, s, acct); code != 1 || out.Len() != 0 {
+				t.Fatalf("exit %d\n%s%s", code, out.String(), errb.String())
+			}
+			line := c.has + hopsfind.ShellQuote(program) + " reset-password --data '<folder>'"
+			if want := "\nChoose one, and type this with it in place of <folder>, and keep the quotes:\n  " + line + "\n"; !strings.HasSuffix(errb.String(), want) {
+				t.Fatalf("got\n%s\nwant it to end with%s", errb.String(), want)
+			}
+			for _, folder := range []string{now, was} {
+				if !strings.Contains(errb.String(), "  "+folder+" (") {
+					t.Errorf("%s isn't listed", folder)
+				}
+				if got, want := typedInAShell(t, strings.Replace(line, "<folder>", folder, 1)), []string{program, "reset-password", "--data", folder}; !slices.Equal(got, want) {
+					t.Errorf("a shell takes it as %q, not %q", got, want)
+				}
+			}
+		})
 	}
 }

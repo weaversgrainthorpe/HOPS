@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -77,6 +78,53 @@ func TestUnpackBackupCommand(t *testing.T) {
 	left, _ := filepath.Glob(filepath.Join(dir, "hops-backup-2026-01-01*"))
 	if len(left) != 1 {
 		t.Fatalf("left behind: %v", left)
+	}
+}
+
+// The line for the password is one that works where it is typed: `hops` isn't a command after an install, so it has the whole
+// path of the program, for the same person in the same window. The lines are DEPLOY.md's, Forgotten password; HOPS writes a
+// Mac's with the other quotes.
+func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
+	yes, no := func() bool { return true }, func() bool { return false }
+	root, sam, none := func() int { return 0 }, func() int { return 1000 }, func() int { return -1 }
+	for what, c := range map[string]struct {
+		acct  accountOps
+		line  string
+		guide string
+	}{
+		"Linux":                      {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, "sudo /opt/hops/hops reset-password", "sudo /opt/hops/hops reset-password"},
+		"a container without sudo":   {accountOps{on: selfinstall.Linux, euid: root, sudo: no}, "/opt/hops/hops reset-password", ""},
+		"Linux, somebody's own HOPS": {accountOps{on: selfinstall.Linux, euid: sam, sudo: yes}, "/opt/hops/hops reset-password", ""},
+		"Windows":                    {accountOps{on: selfinstall.Windows, euid: none}, `& 'C:\Program Files\HOPS\hops.exe' reset-password`, `& 'C:\Program Files\HOPS\hops.exe' reset-password`},
+		"a Mac": {accountOps{on: selfinstall.Mac, euid: root, sudo: yes}, "sudo '/Library/Application Support/HOPS/hops' reset-password",
+			`sudo "/Library/Application Support/HOPS/hops" reset-password`},
+	} {
+		p := filepath.Join(t.TempDir(), "hops-backup-2026-01-01_00-00-00Z_startup.db.gz")
+		db := t.TempDir()
+		makeResetDB(t, db, true)
+		raw, err := os.ReadFile(filepath.Join(db, "hops.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var packed bytes.Buffer
+		zw := gzip.NewWriter(&packed)
+		zw.Write(raw)
+		zw.Close()
+		if err := os.WriteFile(p, packed.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out, errOut bytes.Buffer
+		if code := unpackBackup([]string{p}, &out, &errOut, selfinstall.Layout{On: c.acct.on}.Program(), c.acct); code != 0 {
+			t.Fatalf("%s: exit %d: %s", what, code, errOut.String())
+		}
+		want := "Unpacked it to " + filepath.Join(filepath.Dir(p), "unpacked-hops-backup-2026-01-01_00-00-00Z_startup.db") + ".\n" +
+			"To use it, stop HOPS and move it into the data folder as hops.db. It holds no admin password. When it is in place, type this to get a temporary one:\n  " + c.line + "\n"
+		if out.String() != want {
+			t.Errorf("%s:\n got %s\nwant %s", what, out.String(), want)
+		}
+		if c.guide != "" {
+			theGuideHas(t, "### Forgotten password", c.guide)
+		}
 	}
 }
 
