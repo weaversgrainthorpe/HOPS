@@ -2117,14 +2117,15 @@ backgrounds](#tour-5-themes-and-backgrounds) in the Guided tour.
 | Tab | Tab dialog › **Background…** | **Same as the dashboard** or **Its own background** |
 | Folder | Folder dialog › **Background…** | **No background of its own — show what's behind** or **Its own background** |
 
-Turning a background off keeps its settings, so you can turn it on again
-later.
+Turning a background off removes it when you save, and the dialog says so.
+To have one again later, choose it again.
 
 ### Background types
 
 **Background type**:
 
-- **None**: no background (dashboard and tab).
+- **None**: no background of its own (dashboard and tab). On a tab, the
+  dashboard's background then shows.
 - **Colour**: one plain colour (dashboard and tab; a folder's colour is
   set in the folder dialog).
 - **Image**: one background.
@@ -2165,11 +2166,13 @@ For backgrounds:
   background to fill the area exactly, so it may look squashed or stretched).
 - **Overlay darkness**: a dark layer over the background so tiles and text stay
   easy to read; higher is darker. **Overlay blur**: blurs the background behind
-  the tiles so a busy background doesn't distract; None keeps it sharp.
+  the tiles so a busy background doesn't distract; None keeps it sharp. Both are
+  for a dashboard or a tab, never a folder; a tab you can see through (its
+  **Background opacity** turned down) uses the dashboard's.
 - **Background opacity**: fades the background itself.
 
-For a slideshow, click backgrounds to add them to **Selected backgrounds**, then
-set:
+For a slideshow, click **Add to slideshow** on each background you want. They
+are listed under **Selected backgrounds**. Then set:
 
 - **Rotation interval**: how many seconds each background shows, from 5 to
   3,600 (a number outside that is refused, and HOPS says the range);
@@ -2217,8 +2220,8 @@ Icons**.
   the gallery's Upload. To move one to another category, click its
   **Edit…**. A file that can't be added says why. HOPS keeps each picture
   once: one that is already in your backgrounds isn't added again, and the
-  message names the one HOPS used (*This picture is already in Settings ›
-  Backgrounds as "Lake"; HOPS used that one*). Icons work the same way.
+  message names the one HOPS used (*This background is already
+  one of your backgrounds, "Lake"; HOPS used that one*). Icons work the same way.
 - **The bigger background.** Point at, Tab to or tap a background's thumbnail to
   see it large (about 320 pixels wide, in its own proportions) with its
   name, its background size and its file size. **Escape** closes it.
@@ -2235,17 +2238,17 @@ Icons**.
   at the top of the page says so and nothing is changed. These messages
   stay until you click **Dismiss**. If someone is editing that dashboard,
   the picker says so and HOPS offers **Take over editing**, as the Settings
-  › Dashboards reports do. For a folder whose moving backgrounds are off,
-  the picker's link opens that dashboard's settings.
+  › Dashboards reports do. For a folder's slideshow whose moving backgrounds
+  are off, the picker's **Open dashboard settings** opens that dashboard's
+  settings.
 - **Edit…** on one of your backgrounds renames it or moves it to another
   category, and shows the background large at the top.
 - **Delete** asks first. If the background is in use, the question names every
-  place and says what they show afterwards: a dashboard a plain dark
-  background, a tab a plain colour (its tab colour, if it has one), a folder
-  what is behind it, and a slideshow its other backgrounds. Each of those is
-  marked *Background couldn't be loaded* in edit mode until you choose
-  another background. The deleted file is kept with the deleted backgrounds your
-  backups may still need.
+  place and says what they show afterwards: a dashboard its theme's
+  plain background, a tab its dashboard's background, a folder what is behind
+  it, and a slideshow its other backgrounds (with none left, what is behind
+  it). If a backup uses the background, HOPS keeps its file, so restoring that
+  backup brings it back; otherwise the file is deleted too.
 - **Edit…** on a built-in background renames it or moves it to another
   category too; a built-in background can't be deleted.
 - **Rows per page.** Each list pages once it shows more than 25, with the
@@ -2274,13 +2277,13 @@ their first background, still.
 ### A word of caution
 
 Backgrounds can go on the dashboard, every tab and every folder, each with its
-own opacity, darkness and blur, and slideshows can play in several places
-at once. It's easy to end up with a busy, hard-to-read screen. A good start
+own opacity (and, on a dashboard or a tab, its own darkness and blur), and
+slideshows can play in several places at once. It's easy to end up with a busy, hard-to-read screen. A good start
 is one background behind the dashboard, plain colours on tabs and folders, and
 backgrounds only where they help you find things.
 
-If a background can't be loaded (for example after it was deleted
-in Settings › Backgrounds), edit mode says *Background couldn't be
+If a background can't be loaded (for example because its file is
+missing or damaged), edit mode says *Background couldn't be
 loaded*: in the edit toolbar for the dashboard or the tab, and on the folder
 itself for a folder.
 
@@ -2499,8 +2502,8 @@ Find a tab, folder or tile by its name or address, on this dashboard or all of t
   are buttons, so **Tab** and **Shift**+**Tab** reach them, and **Space**
   or **Enter** turns one on or off; you are then back where you type.
   This browser remembers your choice. When nothing matches but a type
-  you turned off would match, search says so, for example: *No tiles
-  match "folders" — 1 tab matches (Tabs is off).*
+  you turned off would match, search says so, for example: *Nothing
+  matches "folders" in tiles. 1 tab matches (Tabs is off).*
 - **Click a result** (or press **Shift**+**Enter**) to see where it is:
   HOPS switches to its tab, opens the folders around it and marks it (see
   [Locate](#locate)); for a tab, it switches to it and marks the tab
@@ -2536,8 +2539,8 @@ The code holds the address you are using HOPS on right now plus the
 dashboard's path. So it works whether you reach HOPS by IP address, a
 `.local` name or a reverse proxy, but make the code from an address the
 phone can reach too: an address on your home network only works on your
-home network. A reverse proxy's name works because HOPS already opened by
-it, so it is in [Other names for HOPS](#other-names-for-hops).
+home network. A reverse proxy's name works too: HOPS opened by it, so it is a
+name HOPS knows (see [Other names for HOPS](#other-names-for-hops)).
 
 ---
 
@@ -2548,13 +2551,13 @@ A bookmark that adds the page you're on to HOPS as a tile.
 1. Open **Settings › Dashboards › Add to HOPS bookmark** (in the Settings
    sidebar, under **Dashboards**; in a narrow window, the chips at the top), and drag the
    **Add to HOPS** button to your browser's bookmarks bar. If your browser
-   won't let you drag it, make a new bookmark and paste the code shown
-   below it (**Copy** copies it).
+   won't let you drag it, click **Copy** below it, make a new bookmark and
+   paste the code as its address (**Show the code** shows it).
 2. On any service's web page, click the bookmark. HOPS opens its **Add to
    HOPS** page with the page's **Name**, **Address** and **Icon** filled in,
    the same name and icon the tile dialog suggests for that address. To
    choose another, click **Edit icon**: the same icon editor as the tile
-   dialog (**Browse**, upload, or **From address**).
+   dialog (type a name, **Upload**, or **Browse**, which also has **From address**).
 3. Under **Where it goes**, open a dashboard (click its arrow, or press the
    right arrow key) and click a tab, or open the tab and click a folder in
    it. This is the same list as **Move or copy**. It opens on the dashboard
@@ -2563,9 +2566,10 @@ A bookmark that adds the page you're on to HOPS as a tile.
    under the list.
 4. Click **Add**.
 
-Nothing is added until you click **Add**, and you must be signed in. If that
-dashboard is open in edit mode, the tile goes into your draft there (save
-it in that tab to keep it). Otherwise it is saved straight away.
+Nothing is added until you click **Add**, and you must be signed in. If you are
+editing that dashboard in the same browser tab, or have unsaved changes on it in
+another browser tab, the tile goes into your draft there (save it there to keep
+it). Otherwise it is saved straight away. The page says which before you click **Add**.
 
 Clicked on a page of the HOPS it was made for, the bookmark opens **Add to
 HOPS** in that same tab, so an edit in progress there is kept. A bookmark
@@ -2640,8 +2644,9 @@ and so does leaving the page.
   ticked, and the page says so (*1 ticked row is hidden by the filters*):
   **Turn on status checks** and **Delete** include them. **Delete** (it
   says **Delete 3 tiles** with several ticked, as the bar in edit mode does)
-  deletes the ticked tiles instead, after one confirmation that names each
-  one and where it is, and says how many of them the filters hide.
+  deletes the ticked tiles instead, after one confirmation that names the
+  first 5 and where they are, and says how many more there are and how many
+  of them the filters hide.
 - It sends a request to every link tile, including ones whose status checks
   are off. If a tile's address *does* something when opened (a smart plug's
   toggle, a webhook), keep that in mind before you click.
@@ -2697,12 +2702,12 @@ backup HOPS takes of all your dashboards just before every save:
    changes made since are lost too.
 
 HOPS keeps your newest 100 backups that aren't pinned unless you change it
-(**Settings › Global settings › Backups**; the Delete question says how many
-yours keeps), so older ones are deleted as more changes are saved. Restore
+(**Settings › Global settings › Backups**; the Delete question has a link to
+it, **Which backups HOPS keeps**), so older ones are deleted as more changes are saved. Restore
 soon if you need to, or pin that backup (its pin, on the right of its row, on
 **Settings › Backups**) so it is kept until you delete it.
 
-They are refused, with the reason on the row, while the dashboard is being
+They are refused, and the page or the open dialog says why, while the dashboard is being
 edited ([While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 Another browser's edit is shown in a message with **Take over editing**.
 
@@ -2712,8 +2717,8 @@ Check all links now marks tiles deleted or moved since, Duplicates and Blocked
 status checks follow the dashboards. Then the row says so; check it and try
 again. If the dialog was open, it carries on from the tile as it is now with
 your changes on top when nothing you changed was changed there too;
-otherwise it closes and says *Someone else changed this dashboard. Click
-Edit… again to see its latest version.*
+otherwise it closes and says *Not saved: someone else changed this dashboard.
+Click Edit… again to see its latest version.*
 
 The row changes or goes at once after a save: you don't need to run the page
 again. A tile no longer where the row says (deleted, or moved to another
@@ -2722,8 +2727,8 @@ dashboard) is named, with where it went.
 ### Locate
 
 **Locate** (in Dead links, Check all links now, Duplicates and Blocked status
-checks, and **Shift**+**Enter**, **Shift**-click or **Ctrl**/**Cmd**-click in
-search: Help lists it too) takes you to a tile or folder: HOPS opens its
+checks, and a click or **Shift**+**Enter** on a result in search: Help lists it
+too) takes you to a tile or folder: HOPS opens its
 dashboard and tab, opens the folders around it in place and marks it so you
 can spot it on a busy dashboard. The mark is an accent ring that pulses twice
 while the tile grows a little and settles, about 2 seconds. With
