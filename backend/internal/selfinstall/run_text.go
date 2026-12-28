@@ -314,6 +314,9 @@ func (w *work) notBegun(err error) string {
 // happened is what went wrong, without what to do about it when somethingStartsIt has the steps.
 func happened(err error) prose {
 	if still := (*StillRunning)(nil); errors.As(err, &still) && still.Again {
+		if still.Ended {
+			return reason(errors.New(still.again() + ". It has ended since"))
+		}
 		return reason(errors.New(still.again()))
 	}
 	return reason(err)
@@ -325,9 +328,13 @@ func (w *work) somethingStartsIt(p *page, err error) bool {
 	if !errors.As(err, &still) || !still.Again {
 		return false
 	}
+	that := still.HOPS
+	if still.Ended && that.StartedBy == "" {
+		that.PID = 0 // there is nothing left to stop
+	}
 	p.gap()
 	p.say("To install HOPS %s after all:", w.with.Version)
-	p.steps(append(turnOff(w.l.On, &still.HOPS, "that HOPS"), step{prose("Run this command again:"), typed(w.again().String())})...)
+	p.steps(append(turnOff(w.l.On, &that, "that HOPS"), step{prose("Run this command again:"), typed(w.again().String())})...)
 	return true
 }
 

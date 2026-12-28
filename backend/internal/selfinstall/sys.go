@@ -138,6 +138,7 @@ type StillRunning struct {
 	Other  bool             // it isn't the one that was to be stopped, and was running before that: nothing was stopped
 	Again  bool             // it came after the old one had stopped: something started it
 	Unsure bool             // its data folder couldn't be told, so it may be using another
+	Ended  bool             // it came again, and has ended since
 }
 
 func (s *StillRunning) Error() string {

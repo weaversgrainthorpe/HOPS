@@ -361,6 +361,44 @@ func TestRun_StartedAgainByCron(t *testing.T) {
 	r.says("cron", "something started it again: process 4242", "cron.service", "It is running now, so you can open it")
 }
 
+// Something started the old HOPS again, and that has ended by the time everything is back: "it is running now" would rest on a look of
+// minutes ago. The old one is started as after any other failure. When that last look can't be done, nothing is said to run either.
+func TestRun_StartedAgainAndEnded(t *testing.T) {
+	for _, one := range []struct {
+		kind string
+		how  string
+		says []string
+	}{
+		{"move", "", []string{"is back as it was, with all your data, and it is running"}},
+		{"by hand", "", []string{"but it isn't running. It was started by hand"}},
+		{"move", "before", []string{"couldn't be put back", "is off. Start it, now and whenever this computer starts"}},
+	} {
+		r := newTrial(t, kindOf(t, one.kind))
+		undoing := func() bool { return slices.Contains(r.said, "Putting everything back as it was.") }
+		r.how, r.onward, r.only = one.how, true, func(name string) bool { return name == "Stop" && undoing() }
+		r.onHit = func(name string) {
+			if undoing() {
+				delete(r.runs, "4242")
+			} else if name == "WriteUnit" {
+				r.begin("4242", hopsfind.Install{Program: r.p.Old.Program, DataDir: r.p.Old.DataDir, User: r.p.Old.User, Kind: hopsfind.ByHand, PID: 4242})
+			}
+		}
+		r.run(false)
+		r.fails(one.kind)
+		if wrong := r.asBefore(); one.how == "" && wrong != "" || r.out.OK {
+			t.Errorf("%s: not as before: %s", one.kind, wrong)
+		}
+		if strings.Contains(flat(r.out.Text), "It is running now") || strings.Contains(r.out.Text, "sudo kill 4242") {
+			t.Errorf("%s: it speaks of a HOPS that has ended:\n%s", one.kind, r.out.Text)
+		}
+		says := append(one.says, "something started it again: process 4242")
+		if one.how == "" {
+			says = append(says, "It has ended since.")
+		}
+		r.says(one.kind, says...)
+	}
+}
+
 // What install.sh told, and this still does.
 func TestRun_AnotherPort(t *testing.T) {
 	r := newTrial(t, kindOf(t, "upgrade"))

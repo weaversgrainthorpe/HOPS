@@ -566,7 +566,12 @@ func (w *work) stopOld(context.Context) error {
 // startOld starts the old HOPS, unless something else has: only 1 may use its data. One that was started by hand can only be
 // started by the admin; then only whether it runs is found out.
 func (w *work) startOld() error {
-	if !w.wasRunning || w.busy != nil {
+	if w.busy != nil {
+		if err := w.stillBusy(); err != nil || w.busy != nil {
+			return err
+		}
+	}
+	if !w.wasRunning {
 		return nil
 	}
 	if w.old.Kind == hopsfind.ByHand && errors.As(w.lookAgain(context.Background()), &w.busy) {
@@ -574,6 +579,20 @@ func (w *work) startOld() error {
 	}
 	var err error
 	w.off, err = w.sys.StartOld(w.old)
+	return err
+}
+
+// stillBusy looks once more whether what something started still runs: that was seen before everything else was put back, which can
+// take minutes. busy is nil when nothing uses the old data any more, or when that couldn't be seen.
+func (w *work) stillBusy() error {
+	was := w.busy
+	w.busy = nil
+	err := w.sys.Stop(hopsfind.Install{Kind: hopsfind.ByHand, DataDir: cmp.Or(w.old.DataDir, w.data)}) // it has no number, so this only looks
+	if still := (*StillRunning)(nil); errors.As(err, &still) {
+		w.busy = was
+		return nil
+	}
+	was.Ended = err == nil
 	return err
 }
 
