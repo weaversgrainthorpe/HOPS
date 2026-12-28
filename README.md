@@ -189,7 +189,7 @@ From here, go where you like:
 - **Run scripts on your computers from a tile:**
   [what it is, and why it's safe to try](#running-scripts-from-a-tile).
 - **Open HOPS from outside your home, or by a name:** HTTPS and
-  [reverse proxies](DEPLOY.md#reverse-proxy) in the Installation & Deployment
+  [reverse proxies](DEPLOY-DETAILS.md#reverse-proxy) in the Installation & Deployment
   Guide.
 - **See what else there is:** [Everything HOPS can do](#everything-hops-can-do).
 
@@ -212,7 +212,7 @@ takes you through your first one.
 
 ## Already using HOPS?
 
-- **How do I upgrade?** [Upgrading](DEPLOY.md#upgrading) in the Installation &
+- **How do I upgrade?** [Which computer will HOPS run on?](DEPLOY.md#which-computer-will-hops-run-on) in the Installation &
   Deployment Guide has the steps for your computer, and the way back if you need
   it. Your dashboards, settings, pictures and password come with you. HOPS lists any
   picture from another website that it couldn't copy.
@@ -222,7 +222,7 @@ takes you through your first one.
 ## If something goes wrong
 
 - **HOPS doesn't open, or a page says why it can't:**
-  [Troubleshooting](DEPLOY.md#troubleshooting) in the Installation & Deployment
+  [Troubleshooting](DEPLOY-DETAILS.md#troubleshooting) in the Installation & Deployment
   Guide goes by what you see.
 - **I've forgotten the password:** [Forgotten
   password](DEPLOY.md#forgotten-password) has the line to type for each system.

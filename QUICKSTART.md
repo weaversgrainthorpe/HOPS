@@ -4,8 +4,8 @@ Build your first working HOPS dashboard in about 15 minutes. By the end you
 will have a start page with your own tiles, live green "it's up" dots, a
 folder, one big tile, and the same page open on your phone.
 
-**HOPS not installed yet?** Install it first: [Installing: the
-details](DEPLOY.md#installing-the-details) has the steps for your computer. Then
+**HOPS not installed yet?** Install it first: [Which computer will HOPS run
+on?](DEPLOY.md#which-computer-will-hops-run-on) in the Installation & Deployment Guide has the steps for yours. Then
 come back. This guide starts with HOPS running and open in your browser; [Open it
 and sign in](DEPLOY.md#open-it-and-sign-in) says which address to type.
 

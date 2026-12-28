@@ -33,13 +33,13 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Check now** tells you when a newer HOPS is out; HOPS never checks by
   itself. [More](USER_GUIDE.md#newer-versions)
 - **`--version`** on the command line shows which version a HOPS program is,
-  without starting it. [More](DEPLOY.md#command-line-options)
+  without starting it. [More](DEPLOY-DETAILS.md#command-line-options)
 - **Check database** says what is wrong with your saved data, where, and
   what to do. [More](USER_GUIDE.md#checking-the-database)
 - **A new Sample** to explore. [More](USER_GUIDE.md#the-sample)
 - **One command installs and upgrades HOPS on Linux, Windows and a Mac:** it
   finds your HOPS wherever it is, moves it to the standard place, keeps the
-  old one, and puts it back if anything fails. [More](DEPLOY.md#1-find-your-hops)
+  old one, and puts it back if anything fails. [More](DEPLOY.md#which-computer-will-hops-run-on)
 
 ### What's better
 
@@ -65,9 +65,9 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **The saved copy says when it was taken,** for example *This is a saved
   copy from 14:05, and may be out of date*, when HOPS can't be reached.
 - **On Windows, HOPS is a service of Windows itself,** with nothing else to
-  install. [More](DEPLOY.md#windows-install-script-installps1)
+  install. [More](DEPLOY.md#windows)
 - **On a Mac, HOPS starts with the Mac,** under an account of its own.
-  [More](DEPLOY.md#mac-install-script-installsh)
+  [More](DEPLOY.md#mac)
 - **54 of the 96 built-in backgrounds have a new picture:** 28 are new photos, and
   26 are drawn by HOPS. 40 have a new name that says what the picture shows, such
   as *Dark server racks* (was *Network grid*).
@@ -108,7 +108,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
   (nothing overlaps now).
 - **`scripts/install-service.sh`:** the install command makes the service, so
   HOPS starts with the computer without a second step.
-  [More](DEPLOY.md#linux-install-script-installsh)
+  [More](DEPLOY.md#linux-computer-or-raspberry-pi)
 - **Setting up the service by hand on Windows and a Mac,** with NSSM or a
   launchd file: the install command does it.
 - **For scripts that call HOPS's server addresses:** a dashboard is saved
@@ -120,7 +120,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
 
 ### Upgrading
 
-[Upgrading](DEPLOY.md#upgrading) in the Installation & Deployment Guide has the
+The [Installation & Deployment Guide](DEPLOY.md#which-computer-will-hops-run-on) has the
 steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3.1.0.
 
 **The first time you open it:**
@@ -178,7 +178,7 @@ back.
 
 **Docker, if you copied your data by hand:** the guide's old command, with
 `-v hops-data:/data`, could make a file with nothing in it. Make a new copy with the
-[new one](DEPLOY.md#copy-the-whole-data-folder).
+[new one](DEPLOY-DETAILS.md#copy-the-whole-data-folder).
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
 
@@ -694,10 +694,10 @@ v2 database first, and refuses to convert anything if that backup fails. See
   start with it.
 - **Installed 2.x as a service yourself?** `install.sh` won't take over a unit
   it didn't write. Upgrade in place first; see
-  [Upgrading from v2 with install.sh](DEPLOY.md#upgrading-from-v2-with-installsh).
+  [Upgrading from v2 with install.sh](DEPLOY-DETAILS.md#upgrading-from-v2-with-installsh).
 - **Export/import is not the upgrade path**, and a 3.x export can't be
   imported into 2.x. To go back to 2.2.1, see
-  [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
+  [Rolling back from 3.x to 2.2.1](DEPLOY-DETAILS.md#rolling-back-from-3x-to-221).
 - The checksum file is now `SHA256SUMS` (it was `SHA256SUMS.txt`).
 
 ### Known limitations

@@ -35,7 +35,8 @@ opens it in a web browser, with nothing to install on them.
 
 1. Open a terminal on that computer, or connect to it with SSH.
 2. Type this and press **Enter**. If it asks for a password, type your Linux one; nothing shows as you type it.
-   If it says `sudo: command not found`, sign in as `root` and leave out the word `sudo`.
+   If it says `sudo: command not found`, sign in as `root` and leave out the word `sudo`. If it says
+   `curl: command not found`, type `sudo apt-get install -y curl ca-certificates` first, then this again.
 
    ```bash
    curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
@@ -119,7 +120,8 @@ These steps install HOPS in the container. If HOPS is in it already, they upgrad
    ```bash
    pct enter <container_number>
    ```
-3. You are in the container. Type this and press **Enter**:
+3. You are in the container. Type this and press **Enter**. If it says `curl: command not found`, type
+   `apt-get install -y curl ca-certificates` first, then this again:
 
    ```bash
    curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | bash

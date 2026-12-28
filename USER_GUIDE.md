@@ -1106,7 +1106,7 @@ that entry if the same computer is listed twice.
   computer reaches HOPS by another one, click **Change** and type that in
   **Address computers use for HOPS**. Use HOPS's own address, not one
   through a sign-in proxy (see [SSH script tiles behind a
-  proxy](DEPLOY.md#ssh-script-tiles-behind-a-proxy)).
+  proxy](DEPLOY-DETAILS.md#ssh-script-tiles-behind-a-proxy)).
 
 With no computers yet, **Your computers** says so, with one **Add a
 computer** button.
@@ -2892,9 +2892,9 @@ For full coverage, either:
 
 1. **Use host networking** (on a Linux computer). The container then sits directly on your home
    network. How to set it up, and what it does to the port, is in [Network Discovery on
-   Docker](DEPLOY.md#network-discovery-on-docker--important).
-2. **Run HOPS without Docker**: it's a single file with no dependencies. See [Installing: the
-   details](DEPLOY.md#installing-the-details).
+   Docker](DEPLOY-DETAILS.md#network-discovery-on-docker--important).
+2. **Run HOPS without Docker**: it's a single file with no dependencies. See [Which computer will HOPS run
+   on?](DEPLOY.md#which-computer-will-hops-run-on) in the Installation & Deployment Guide.
 
 If your homelab is mostly things like Pi-hole, the *arr apps, a NAS and
 Proxmox, a default Docker setup finds them without trouble. What you'd miss
@@ -3577,9 +3577,9 @@ HOPS backs itself up, and you can go back to any backup it lists. **Settings ›
 Backups** is where you make one, keep a copy, and put one back, and this chapter says how.
 
 What you do on the computer that runs HOPS is in the Installation & Deployment Guide: [move
-HOPS to another computer](DEPLOY.md#move-hops-to-another-computer), [copy the whole data
-folder](DEPLOY.md#copy-the-whole-data-folder), or put a backup back [when HOPS won't
-start](DEPLOY.md#put-a-backup-back-by-hand).
+HOPS to another computer](DEPLOY-DETAILS.md#move-hops-to-another-computer), [copy the whole data
+folder](DEPLOY-DETAILS.md#copy-the-whole-data-folder), or put a backup back [when HOPS won't
+start](DEPLOY-DETAILS.md#put-a-backup-back-by-hand).
 
 | I want to know... | Go to |
 |-------------------|-------|
@@ -3619,7 +3619,7 @@ save goes ahead without its backup, and says so. An upgrade, a restore and a fac
 reset **don't** go ahead: nothing is changed. After a failed upgrade backup, HOPS
 doesn't open your dashboards until the cause is put right, and tries again each time it
 starts: see [HOPS isn't available right
-now](DEPLOY.md#hops-isnt-available-right-now).
+now](DEPLOY-DETAILS.md#hops-isnt-available-right-now).
 
 **A save never waits long for a backup.** If another one is still being made after about
 10 seconds, the save goes ahead without its own, and its message and a notice say so.
@@ -4121,7 +4121,7 @@ on, with the name of its service.
 | **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, counted for each network address. Behind a reverse proxy, fill in **Trusted proxy addresses** too. |
-| | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS, e.g. `192.168.1.5/32`. **Applies after restart.** See [Reverse Proxy](DEPLOY.md#reverse-proxy). |
+| | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS, e.g. `192.168.1.5/32`. **Applies after restart.** See [Reverse Proxy](DEPLOY-DETAILS.md#reverse-proxy). |
 | | **Other names for HOPS** | none | Names you open HOPS by besides its addresses, `localhost` and its computer's name, e.g. `hops.example.lan`. Applies at once. See [Other names for HOPS](#other-names-for-hops). |
 | **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
 | | **Moving folder backgrounds** | On | A dashboard can choose differently in its settings. See [Folder backgrounds](#folder-backgrounds). |
@@ -4179,7 +4179,7 @@ on every Settings page: which port it uses, and why.
 
 In Docker or Podman the port and **Listen on** are read-only: change the
 `ports:` line in `docker-compose.yml` instead (see [Customising the
-port](DEPLOY.md#customising-the-port)). With host networking there is no
+port](DEPLOY-DETAILS.md#customising-the-port)). With host networking there is no
 `ports:` line, and you change both here.
 
 ### Listen on
@@ -4206,7 +4206,7 @@ To change it:
    question. It applies once HOPS is back.
 
 If HOPS was started with `--host` (an older
-service file, see [DEPLOY.md](DEPLOY.md#command-line-options)), that decides
+service file, see [Command-line options](DEPLOY-DETAILS.md#command-line-options)), that decides
 instead: the row says so and can't be changed until you remove `--host`.
 
 ### Other names for HOPS
@@ -4492,7 +4492,7 @@ agrees with the banner.
 - **https or localhost only.** Browsers only allow the offline copy on
   `https://` addresses and on `localhost`. Over plain `http://` there is no
   copy, and HOPS simply won't open during an outage. See
-  [HTTPS](DEPLOY.md#https) in the deployment guide.
+  [HTTPS](DEPLOY-DETAILS.md#https) in the deployment guide.
 - **Is it there?** **About HOPS** has an **Offline copy** line under the
   version. Signed out, it says *ready* once this browser has a copy. Signed
   in, it says *off while you're signed in*. If the copy can't work in this
@@ -4605,8 +4605,8 @@ recommended.
 
 ## Upgrading from 3.0.0, 3.0.1 or 3.1.0
 
-- **How to upgrade,** and how to go back: [Upgrading](DEPLOY.md#upgrading) in the
-  Installation & Deployment Guide.
+- **How to upgrade,** and how to go back: [Which computer will HOPS run on?](DEPLOY.md#which-computer-will-hops-run-on) in the
+  Installation & Deployment Guide has the steps for yours.
 - **What is different afterwards,** and what to check: the
   [Changelog](CHANGELOG.md).
 
@@ -4628,7 +4628,7 @@ tiles. A notice at the top of every Settings page (the gear) sums it up, for exa
 
 HOPS 3 moves your HOPS 2 dashboards over by itself, the first time it starts with your data,
 and makes a safety backup first. How to do it, how to go back, and what to do if it fails is in
-[Upgrading from 2.x](DEPLOY.md#upgrading-from-2x) in the Installation & Deployment Guide.
+[Upgrading from 2.x](DEPLOY-DETAILS.md#upgrading-from-2x) in the Installation & Deployment Guide.
 
 ### What changes
 
@@ -4746,12 +4746,12 @@ copy; see [When HOPS can't be reached](#when-hops-cant-be-reached).
 The data folder is probably on a network share. HOPS still works, but more
 slowly, and pages can wait while it saves. To fix it: stop HOPS, move the
 data folder to a disk in the computer that runs HOPS, and start HOPS with
-its new place (see [The data folder](DEPLOY.md#the-data-folder) and
-[Running as a system service](DEPLOY.md#running-as-a-system-service) in the
+its new place (see [The data folder](DEPLOY-DETAILS.md#the-data-folder) and
+[Running as a system service](DEPLOY-DETAILS.md#running-as-a-system-service) in the
 Installation & Deployment Guide).
 
 **The data folder path has odd characters.**
-[The data folder](DEPLOY.md#the-data-folder) in the Installation & Deployment Guide says which
+[The data folder](DEPLOY-DETAILS.md#the-data-folder) in the Installation & Deployment Guide says which
 characters are fine, and how to end a path in quotes on Windows.
 
 **Discovery finds little or nothing.**
@@ -4772,14 +4772,14 @@ click **Restart HOPS** in **Settings › Global settings**.
 update your saved dashboards to this version".**
 Your data is still there. Sign in on that page to see what happened and what
 to do. If it has no way to sign in, HOPS's log says why. [HOPS isn't available right
-now](DEPLOY.md#hops-isnt-available-right-now) explains each case.
+now](DEPLOY-DETAILS.md#hops-isnt-available-right-now) explains each case.
 
 **I've lost the password.**
 Get a temporary one on the computer that runs HOPS: see [Forgotten
 password](DEPLOY.md#forgotten-password) in the Installation & Deployment Guide.
 
 **HOPS won't start, or the page won't load.**
-See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
+See [Troubleshooting](DEPLOY-DETAILS.md#troubleshooting) in the deployment guide.
 **Settings › Logs**, or the terminal or service log, says why.
 
 ### Getting help

@@ -5,7 +5,7 @@
 | Version | Supported |
 |---------|-----------|
 | 3.x     | Yes: security fixes go into the latest 3.x release |
-| < 3.0.0   | No. HOPS 2 gets no further fixes; please upgrade (see [Upgrading from 2.x](DEPLOY.md#upgrading-from-2x)) |
+| < 3.0.0   | No. HOPS 2 gets no further fixes; please upgrade (see [Upgrading from 2.x](DEPLOY-DETAILS.md#upgrading-from-2x)) |
 
 ## Reporting a vulnerability
 
@@ -153,7 +153,7 @@ What protects the computer HOPS runs on:
   folder to the computer's other accounts. The folder of a HOPS you set up by
   hand can be open to them, and so can the old folder that the install command
   leaves behind when it moves an older HOPS: [The data
-  folder](DEPLOY.md#the-data-folder) says how to close it.
+  folder](DEPLOY-DETAILS.md#the-data-folder) says how to close it.
 - **Whoever runs the computer runs HOPS.** Anyone with administrator rights
   on HOPS's computer can [reset the admin
   password](DEPLOY.md#forgotten-password).
@@ -303,7 +303,7 @@ only from a reverse proxy that you told it to trust. It uses them for its
 limits per client (such as the sign-in limit) and for marking cookies `Secure`.
 From anyone else it ignores those headers, so they can't be faked to get round the
 sign-in limit. [Tell HOPS to trust the
-proxy](DEPLOY.md#step-3-tell-hops-to-trust-the-proxy) says how.
+proxy](DEPLOY-DETAILS.md#step-3-tell-hops-to-trust-the-proxy) says how.
 
 HOPS also opens only by names it knows. A web page on the internet can point
 its own name at HOPS's address on your home network (DNS rebinding) and then
@@ -341,14 +341,15 @@ Reports of anything it missed are very welcome; see
 
 ## Good practice for users
 
-- **Use HTTPS** through a [reverse proxy](DEPLOY.md#reverse-proxy) if HOPS is
+- **Use HTTPS** through a [reverse proxy](DEPLOY-DETAILS.md#reverse-proxy) if HOPS is
   reachable from outside your home network, and tell HOPS to trust the proxy.
   HOPS does not handle TLS itself.
 - **Limit who can reach HOPS** if it's only needed at home, or if your dashboards
   show anything you consider private: use firewall rules, a VPN, or a reverse
   proxy that asks for a sign-in of its own.
 - **Choose a strong admin password.**
-- **Keep HOPS updated** to the latest release: [Upgrading](DEPLOY.md#upgrading).
+- **Keep HOPS updated** to the latest release: the [Installation & Deployment
+  Guide](DEPLOY.md#which-computer-will-hops-run-on) says how.
   Fixes ship through [GitHub
   Releases](https://github.com/weaversgrainthorpe/HOPS/releases).
 - **[Keep a copy of your backups somewhere

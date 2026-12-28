@@ -43,7 +43,7 @@ The rest are smaller packages.
 
 [CONTRIBUTING.md](../CONTRIBUTING.md#development-setup) says what to install, how to run HOPS while you work,
 and what the developer-only flags do. The flags every HOPS has are in [Command-line
-options](../DEPLOY.md#command-line-options).
+options](../DEPLOY-DETAILS.md#command-line-options).
 
 Everything else, the port included, is a setting, kept in the database: see [Runtime
 configuration](../DEPLOY-DETAILS.md#runtime-configuration). HOPS reads no environment variables for its settings.

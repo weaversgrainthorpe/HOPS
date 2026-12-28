@@ -98,7 +98,7 @@ curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/i
 |--------|---------|
 | `--yes` | Don't ask, go ahead. What it isn't sure about is still not done. |
 | `--from <folder>` | The data folder of the HOPS to upgrade: the one with the file `hops.db` in it. |
-| `--host <address>` | Have HOPS answer on this address only. Without it, it is as **Settings** in HOPS says. |
+| `--host <address>` | Have HOPS answer on this address only. Without it, the new HOPS keeps the `--host` that yours is started with. If there is none, it is as **Settings** in HOPS says. |
 | `--port <number>` | Go ahead only if this is the port that HOPS answers on. It doesn't change the port. |
 | `--version <version>` | Install this version, and not the newest one. It can't be older than 3.2.0. |
 | `--url <address>` | Download from this folder on a web server, and not from GitHub. It must hold `SHA256SUMS` and the program for this computer, such as `hops-linux-amd64`. |
@@ -222,7 +222,7 @@ this installs the version you choose, and not the newest one.
 |--------|---------|
 | `-Yes` | Don't ask, go ahead. What it isn't sure about is still not done. |
 | `-From <folder>` | The data folder of the HOPS to upgrade: the one with the file `hops.db` in it. |
-| `-Host <address>` | Have HOPS answer on this address only. Without it, it is as **Settings** in HOPS says. |
+| `-Host <address>` | Have HOPS answer on this address only. Without it, the new HOPS keeps the `--host` that yours is started with. If there is none, it is as **Settings** in HOPS says. |
 | `-Port <number>` | Go ahead only if this is the port that HOPS answers on. It doesn't change the port. |
 | `-Version <version>` | Install this version, and not the newest one. It can't be older than 3.2.0. |
 | `-Url <address>` | Download from this folder on a web server, and not from GitHub. It must hold `SHA256SUMS` and `hops-windows-amd64.exe`. |
@@ -1203,8 +1203,8 @@ now](#hops-isnt-available-right-now)).
 version, and what the upgrade changes in the dashboards you already have.
 
 **Keep the copies for a while.** They are your way back. On Linux, on Windows and on a Mac, the
-install command said at its end where they are, and what you can delete once you are sure that
-you won't go back. That is also in its log: see [Logs](#logs). With Docker, and on Linux without
+install command said at its end where they are, and whether there is anything for you to delete.
+That is also in its log: see [Logs](#logs). With Docker, and on Linux without
 systemd, they have your old version in their names. Once you are happy with the new version, you
 can delete them.
 
