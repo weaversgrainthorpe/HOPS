@@ -27,8 +27,8 @@ here is also written in C:\ProgramData\HOPS logs\install.log
 Getting HOPS 3.2.0 ready.
 Now close the window that your HOPS 3.1.0 runs in, or click in that window and press
 Ctrl+C. If it has no window, open another PowerShell as administrator and type
-Stop-Process -Id 4242 -Force there. This waits 2 minutes for that, and then goes on by
-itself.
+Stop-Process -Id 4242 -Force there. This goes on as soon as HOPS has stopped, and waits up
+to 2 minutes for that. If HOPS still runs then, nothing is changed and this command ends.
 Putting everything back as it was.
 
 HOPS 3.2.0 wasn't installed.

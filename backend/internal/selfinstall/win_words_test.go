@@ -53,7 +53,7 @@ func TestWindow_AskedToBeClosed(t *testing.T) {
 	saysAll(t, "a window", d.willDo(Move, &in, `C:\ProgramData\HOPS`, Tree{}), "1. Ask you to close the window that HOPS runs in. Your dashboards can't be opened until step 5 is done.", "NOT Stop HOPS.")
 	saysAll(t, "a service", d.willDo(Move, &service, `C:\ProgramData\HOPS`, Tree{}), "1. Stop HOPS. Your dashboards can't be opened until step 5 is done.", "NOT window")
 	w := Windows.words()
-	saysAll(t, "then", plainText(w.stopping("your HOPS 3.1.0", &in)), "Now close the window that your HOPS 3.1.0 runs in, or click in that window and press Ctrl+C.", "waits 2 minutes", "goes on by itself", "Stop-Process -Id 4242 -Force")
+	saysAll(t, "then", plainText(w.stopping("your HOPS 3.1.0", &in)), "Now close the window that your HOPS 3.1.0 runs in, or click in that window and press Ctrl+C.", "NOT goes on by itself", "This goes on as soon as HOPS has stopped, and waits up to 2 minutes for that. If HOPS still runs then, nothing is changed and this command ends.", "Stop-Process -Id 4242 -Force")
 	saysAll(t, "then, a service", string(w.stopping("your HOPS 3.1.0", &service)), "Stopping your HOPS 3.1.0.", "NOT window")
 	saysAll(t, "too late", (&StillRunning{On: Windows, HOPS: in}).Error(), "close it", "If it has no window", "Stop-Process -Id 4242 -Force")
 }

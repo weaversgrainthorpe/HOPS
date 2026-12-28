@@ -122,8 +122,8 @@ func (w winWords) stopping(old prose, in *hopsfind.Install) prose {
 	if in.Kind != hopsfind.ByHand {
 		return unixWords{}.stopping(old, in)
 	}
-	return words("Now close the window that %s runs in, or click in that window and press Ctrl+C. If it has no window, open another PowerShell as administrator and type %s there. This waits "+
-		"2 minutes for that, and then goes on by itself.", old, string(w.kill(in.PID)))
+	return words("Now close the window that %s runs in, or click in that window and press Ctrl+C. If it has no window, open another PowerShell as administrator and type %s there. This goes on as soon as HOPS "+
+		"has stopped, and waits up to %d minutes for that. If HOPS still runs then, nothing is changed and this command ends.", old, string(w.kill(in.PID)), int(winAsk.Minutes()))
 }
 func (winWords) willStop(in *hopsfind.Install, back int) prose {
 	if in.Kind != hopsfind.ByHand {
