@@ -144,20 +144,22 @@ What protects the browser:
 
 What protects the computer HOPS runs on:
 
-- **Few rights on Linux and in Docker.** The Linux install command needs
-  administrator rights to set HOPS up. HOPS itself then runs as its own
+- **Few rights for HOPS itself.** The install command needs administrator
+  rights to set HOPS up. On Linux, HOPS itself then runs as its own
   account, `hops`, which nobody can sign in with and which can change only
-  HOPS's data folder. In Docker, HOPS doesn't run as root. The Proxmox
+  HOPS's data folder. On Windows and a Mac, too, it runs as an account of its
+  own that nobody can sign in with: `NT SERVICE\HOPSServer` on Windows,
+  `_hops` on a Mac. In Docker, HOPS doesn't run as root. The Proxmox
   script puts HOPS in an unprivileged container with no root password.
-- **The download check finds damage, not tampering.** `install.sh` compares
-  the program it downloads with the list of checksums from the same release.
-  That proves the program arrived undamaged, not that nobody changed the
-  release itself.
+- **The download check finds damage, not tampering.** `install.sh`, and
+  `install.ps1` on Windows, compare the program they download with the list
+  of checksums from the same release. That proves the program arrived
+  undamaged, not that nobody changed the release itself.
 - **HOPS's data folder.** It holds the database, with the scrambled admin
-  password, HOPS's own secret keys and your tiles' addresses. The Linux
-  install command closes the folder to the computer's other accounts; if it
-  moved an older HOPS, that one's data folder stays where it was, as open as
-  it was. When you set HOPS up by hand on Linux or a Mac, HOPS normally
+  password, HOPS's own secret keys and your tiles' addresses. The
+  install command, on Linux, Windows and a Mac, closes the folder to the
+  computer's other accounts; if it moved an older HOPS, that one's data
+  folder stays where it was, as open as it was. When you set HOPS up by hand on Linux or a Mac, HOPS normally
   makes the folder and the database so that the other accounts on that
   computer can read them. If other people have accounts there, close the
   folder. **Change `<data_folder>`** to HOPS's data folder: sign in, and
