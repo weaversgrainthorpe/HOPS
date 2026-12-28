@@ -115,6 +115,30 @@ func (m *fakeMac) plist(folder, name string) string {
 	return p
 }
 
+// withoutLabels puts files there that have no Label: with nothing in them, as an updater leaves them on many Macs, and with a program.
+func (m *fakeMac) withoutLabels() {
+	m.t.Helper()
+	for _, folder := range []string{"/Library/LaunchDaemons", "/Users/sam/Library/LaunchAgents"} {
+		for name, dict := range map[string]string{"com.example.updater": "<dict/>", "com.example.updater.wake": "<dict><key>Program</key><string>/usr/local/hops/hops</string></dict>"} {
+			file := m.write(folder+"/"+name+".plist", "bplist00")
+			m.answers["plutil -convert xml1 -o - "+file] = macAnswer{out: `<?xml version="1.0" encoding="UTF-8"?>` + "\n<plist version=\"1.0\">\n" + dict + "\n</plist>\n"}
+		}
+	}
+}
+
+// MacWithoutLabels is what is found on a Mac with no HOPS on it, and with those files. unreadable has 1 of them not be read.
+func MacWithoutLabels(t *testing.T, unreadable bool) Result {
+	t.Helper()
+	m := newMac(t)
+	m.without("611")
+	m.without("412")
+	m.withoutLabels()
+	if unreadable {
+		m.answers["plutil -convert xml1 -o - "+m.at("/Library/LaunchDaemons/com.example.updater.plist")] = macAnswer{err: errExit}
+	}
+	return m.search().Installs("")
+}
+
 // runs makes a job one that runs, in launchctl's answer.
 func (m *fakeMac) runs(target, file string, pid int) {
 	m.t.Helper()
@@ -380,10 +404,11 @@ func TestMac_CouldntLook(t *testing.T) {
 		"plutil says something else": {func(m *fakeMac) {
 			m.answers["plutil -convert xml1 -o - "+m.at("/Library/LaunchDaemons/lan.example.hops.plist")] = macAnswer{out: "OK\n"}
 		}, []string{"HOME/Library/LaunchDaemons/lan.example.hops.plist: couldn't read it (it isn't written as a launchd job is)"}, 2},
-		"a job without a name": {func(m *fakeMac) {
-			odd := m.write("/Library/LaunchDaemons/odd.plist", "")
-			m.answers["plutil -convert xml1 -o - "+odd] = macAnswer{out: "<plist><dict><key>Program</key><string>/bin/ls</string></dict></plist>"}
-		}, []string{"HOME/Library/LaunchDaemons/odd.plist: couldn't read it (there is no Label in it)"}, 2},
+		"files without a Label, which launchd starts nothing from": {func(m *fakeMac) { m.withoutLabels() }, nil, 2},
+		"one of those that can't be read": {func(m *fakeMac) {
+			m.withoutLabels()
+			m.answers["plutil -convert xml1 -o - "+m.at("/Library/LaunchDaemons/com.example.updater.plist")] = macAnswer{err: errors.New(cantRun)}
+		}, []string{"HOME/Library/LaunchDaemons/com.example.updater.plist: couldn't read it (" + cantRun + ")"}, 2},
 		"a folder": {func(m *fakeMac) { m.write("/Users/kim/Library/LaunchAgents", "not a folder") },
 			[]string{"HOME/Users/kim/Library/LaunchAgents: couldn't read the folder (not a directory)"}, 2},
 		"the accounts": {func(m *fakeMac) { m.answers[askAccounts] = macAnswer{err: errors.New(cantRun)} },
