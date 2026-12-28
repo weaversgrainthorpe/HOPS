@@ -1,0 +1,17 @@
+Found HOPS 3.1.0 in C:\Program Files\HOPS
+  It runs as the service HOPSServer, and its data is in C:\ProgramData\HOPS
+
+Your data can't be copied, for the reason below. Nothing was changed.
+  "C:\ProgramData\HOPS\aside" is a junction, which leads to another place. Where to
+  couldn't be read: this computer doesn't allow it
+
+What it leads to isn't copied, so the new HOPS wouldn't have it. To see where it leads,
+type:
+  Get-Item -LiteralPath 'C:\ProgramData\HOPS\aside' -Force | Format-List FullName, LinkType, Target
+Then delete the junction. This deletes only the junction, not what it leads to:
+  (Get-Item -LiteralPath 'C:\ProgramData\HOPS\aside' -Force).Delete()
+If HOPS needs what is there, make a folder of the same name in its place, and copy it into
+that.
+
+Then type:
+  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

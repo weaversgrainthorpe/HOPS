@@ -1,0 +1,16 @@
+There is something in C:\ProgramData\HOPS, where HOPS keeps its data. It may be your HOPS
+data, and this command can't make a copy of it, for the reason below. Nothing was changed.
+  "C:\ProgramData\HOPS\aside" is a junction, which leads to "C:\pictures", and what is
+  there isn't copied
+
+These steps put what it leads to in the data folder, and go on:
+  1. Put a copy in the place of the junction. If it says there is no such file, the disk
+     that it is on isn't connected: connect that first.
+       Copy-Item -LiteralPath 'C:\pictures' -Destination 'C:\ProgramData\HOPS\aside.copy' -Recurse -Force -ErrorAction Stop; (Get-Item -LiteralPath 'C:\ProgramData\HOPS\aside' -Force).Delete(); Rename-Item -LiteralPath 'C:\ProgramData\HOPS\aside.copy' -NewName 'aside'
+  2. Run this command again:
+       irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex
+
+If you don't need what the junction leads to any more, delete the junction instead. This
+deletes only the junction, not what it leads to. Then type the command again:
+  (Get-Item -LiteralPath 'C:\ProgramData\HOPS\aside' -Force).Delete()
+  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

@@ -203,7 +203,7 @@ func eachIn(top string, do func(rel, path string, folder bool) error) error {
 				return couldnt("look at", path, err)
 			}
 			folder := info.IsDir()
-			if folder && info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+			if isJunction(info) || folder && info.Mode()&fs.ModeSymlink != 0 {
 				return &problem{named(path) + " leads to a folder elsewhere, which this command mustn't change. Replace it by a folder with the same files in it", errors.ErrUnsupported}
 			}
 			if err := do(rel, path, folder); err != nil {

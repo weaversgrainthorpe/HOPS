@@ -1133,9 +1133,13 @@ func (d *decider) unfit(in *hopsfind.Install, why error) string {
 		p.under("%s", why)
 	}
 	p.gap()
-	if link := (*LinkOut)(nil); errors.As(why, &link) {
-		p.say("The new HOPS can only use what is in its own data folder. These steps put what the link points to in there, and " +
-			"upgrade HOPS:")
+	link, called, leads := (*LinkOut)(nil), prose("link"), prose("points to")
+	if j := (*Junction)(nil); errors.As(why, &j) && j.Target != "" {
+		link, called, leads = &LinkOut{Link: j.Path, Target: j.Target}, "junction", "leads to"
+	}
+	if link != nil || errors.As(why, &link) {
+		p.say("The new HOPS can only use what is in its own data folder. These steps put what the %s %s in there, and "+
+			"upgrade HOPS:", called, leads)
 		var steps []step
 		if in.PID != 0 && in.Kind == hopsfind.SystemService {
 			steps = append(steps, step{prose("Stop HOPS:"), d.sys().service(stopNow, serviceIn(in))})
@@ -1143,15 +1147,15 @@ func (d *decider) unfit(in *hopsfind.Install, why error) string {
 			steps = append(steps, d.sys().stopByHand("Stop HOPS", in.PID))
 		}
 		p.steps(append(steps,
-			step{prose("Put a copy in the place of the link. If it says there is no such file, the disk that it is on isn't connected: connect that first."),
+			step{words("Put a copy in the place of the %s. If it says there is no such file, the disk that it is on isn't connected: connect that first.", called),
 				d.sys().inPlaceOf(link.Link, link.Target)},
 			d.upgradeFrom(in.DataDir, in))...)
 		p.gap()
-		p.say("If there is another link like it, the line in the last step names that one, and you do the same again.")
+		p.say("If there is another %s like it, the line in the last step names that one, and you do the same again.", called)
 		d.hostKept(&p, in)
 		p.gap()
-		p.say("If you don't need what the link points to any more, delete the link instead. This deletes only the link, not what it points to. " +
-			"Then type the command again:")
+		p.say("If you don't need what the %s %s any more, delete the %s instead. This deletes only the %s, not what it %s. "+
+			"Then type the command again:", called, leads, called, called, leads)
 		p.runLines(d.sys().remove(link.Link))
 		p.run(d.again().String())
 		return p.done()
@@ -1162,8 +1166,11 @@ func (d *decider) unfit(in *hopsfind.Install, why error) string {
 
 // unreadable is what to do about something that couldn't be read, by the reason why, nil if there is none; and then to type.
 func (p *page) unreadable(why error, then prose, l line) {
-	other := (*NotAFile)(nil)
+	other, junction := (*NotAFile)(nil), (*Junction)(nil)
 	switch {
+	case errors.As(why, &junction):
+		p.aboutJunction(junction)
+		then = "Then type:"
 	case errors.As(why, &other):
 		p.say("HOPS doesn't make such a thing: another program did. There is no data in it, so nothing is lost when you remove it:")
 		p.runLines(l.on.words().remove(other.Path))
@@ -1203,6 +1210,10 @@ func (d *decider) dataInPlaceUnfit(why error) string {
 		p.say("These steps keep it, in another folder, and go on without it:")
 		p.steps(step{prose("Move it out of the way:"), d.sys().move(d.Layout.Data(), out)},
 			step{prose("Run this command again:"), typed(d.again().String())})
+		return p.done()
+	}
+	if j := (*Junction)(nil); errors.As(why, &j) && j.Target != "" {
+		d.junctionInPlace(&p, j)
 		return p.done()
 	}
 	p.unreadable(why, "Once it can be read again, type:", d.again())

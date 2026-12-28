@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -489,4 +490,59 @@ func (s windowsState) String() string {
 		text += fmt.Sprintf(", and Windows's reason is number %d (%s)", s.Exit, hopsfind.Shown(syscall.Errno(s.Exit).Error()))
 	}
 	return text
+}
+
+// ---- a junction ----
+
+// isJunction: a folder that leads to one elsewhere, which only Windows has. It is neither a link nor a folder there, and on another system nothing
+// is irregular. Tests put something else here, and in readJunction.
+var (
+	isJunction   = func(info fs.FileInfo) bool { return info.Mode()&fs.ModeIrregular != 0 }
+	readJunction = (*os.Root).Readlink
+)
+
+// Junction refuses one in a data folder: what it leads to isn't in there, so a copy wouldn't have it.
+type Junction struct {
+	Path, Target string // Target is "" when that couldn't be read, for the reason why
+	Why          error
+}
+
+func (j *Junction) Error() string {
+	if j.Target == "" {
+		return named(j.Path) + " is a junction, which leads to another place. Where to couldn't be read: " + why(j.Why)
+	}
+	return named(j.Path) + " is a junction, which leads to " + named(j.Target) + ", and what is there isn't copied"
+}
+
+func (j *Junction) Unwrap() error { return errors.ErrUnsupported }
+
+func (f *folder) junction(rel string) error {
+	target, err := readJunction(f.root, rel)
+	if err == nil && target == "" {
+		err = &inWords{"Windows gave an empty answer", fs.ErrInvalid}
+	}
+	if err != nil {
+		return &Junction{Path: f.path(rel), Why: err}
+	}
+	return &Junction{Path: f.path(rel), Target: target}
+}
+
+// aboutJunction is what to do about one that couldn't be read.
+func (p *page) aboutJunction(j *Junction) {
+	p.say("What it leads to isn't copied, so the new HOPS wouldn't have it. To see where it leads, type:")
+	p.runLines(ps("Get-Item -LiteralPath %s -Force | Format-List FullName, LinkType, Target", psText(j.Path)))
+	p.say("Then delete the junction. This deletes only the junction, not what it leads to:")
+	p.runLines(winWords{}.remove(j.Path))
+	p.say("If HOPS needs what is there, make a folder of the same name in its place, and copy it into that.")
+}
+
+// junctionInPlace is what to do about one in the standard data folder when no HOPS was found.
+func (d *decider) junctionInPlace(p *page, j *Junction) {
+	p.say("These steps put what it leads to in the data folder, and go on:")
+	p.steps(step{prose("Put a copy in the place of the junction. If it says there is no such file, the disk that it is on isn't connected: connect that first."), d.sys().inPlaceOf(j.Path, j.Target)},
+		step{prose("Run this command again:"), typed(d.again().String())})
+	p.gap()
+	p.say("If you don't need what the junction leads to any more, delete the junction instead. This deletes only the junction, not what it leads to. Then type the command again:")
+	p.runLines(d.sys().remove(j.Path))
+	p.run(d.again().String())
 }

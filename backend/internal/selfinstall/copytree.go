@@ -722,6 +722,9 @@ func (f *folder) scan(ctx context.Context, live bool) (*listing, error) {
 			return couldnt("read", f.path(rel), err)
 		}
 		do.Looked(f.path(rel))
+		if isJunction(info) {
+			return f.junction(rel)
+		}
 		switch e := (entry{rel: rel, info: info}); {
 		case info.Mode().IsRegular():
 			list.entries = append(list.entries, e)

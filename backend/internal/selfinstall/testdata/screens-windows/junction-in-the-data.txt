@@ -1,0 +1,24 @@
+Found HOPS 3.1.0 in C:\Program Files\HOPS
+  It runs as the service HOPSServer, and its data is in C:\ProgramData\HOPS
+
+Your data can't be copied, for the reason below. Nothing was changed.
+  "C:\ProgramData\HOPS\aside" is a junction, which leads to "C:\pictures", and what is
+  there isn't copied
+
+The new HOPS can only use what is in its own data folder. These steps put what the
+junction leads to in there, and upgrade HOPS:
+  1. Stop HOPS:
+       Stop-Service HOPSServer
+  2. Put a copy in the place of the junction. If it says there is no such file, the disk
+     that it is on isn't connected: connect that first.
+       Copy-Item -LiteralPath 'C:\pictures' -Destination 'C:\ProgramData\HOPS\aside.copy' -Recurse -Force -ErrorAction Stop; (Get-Item -LiteralPath 'C:\ProgramData\HOPS\aside' -Force).Delete(); Rename-Item -LiteralPath 'C:\ProgramData\HOPS\aside.copy' -NewName 'aside'
+  3. Upgrade it:
+       & ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) --from C:\ProgramData\HOPS
+
+If there is another junction like it, the line in the last step names that one, and you do
+the same again.
+
+If you don't need what the junction leads to any more, delete the junction instead. This
+deletes only the junction, not what it leads to. Then type the command again:
+  (Get-Item -LiteralPath 'C:\ProgramData\HOPS\aside' -Force).Delete()
+  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

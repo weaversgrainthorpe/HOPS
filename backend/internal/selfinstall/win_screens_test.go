@@ -102,6 +102,16 @@ func (w *winWindow) typed() int {
 	return code
 }
 
+// junction makes one in the data folder, to a folder with a file in it: here a link that is taken for one.
+func (w *winWindow) junction(name, to string) {
+	to = w.layout.at(to)
+	put(w.t, to, "one.png", "a picture", 0o644, longAgo)
+	must(w.t, os.Symlink(to, filepath.Join(w.layout.Data(), name)))
+	was := isJunction
+	w.t.Cleanup(func() { isJunction = was })
+	isJunction = func(info fs.FileInfo) bool { return info.Name() == name && info.Mode()&fs.ModeSymlink != 0 }
+}
+
 // failing has each call with this in it fail.
 func failing(what string, err error) func(string) error {
 	return func(call string) error {
@@ -192,6 +202,19 @@ func winScreens() []winScreen {
 		{"hangs-and-isnt-ended", "installed", exitNot, true, func(w *winWindow) {
 			w.hangs, w.fail = true, failing("End", denied)
 		}, []string{"Couldn't end the new HOPS, which is still starting (process 5001): this computer doesn't allow it. To end it, type Stop-Process -Id 5001 -Force", "NOT process 0"}},
+		{"junction-in-the-data", "installed", exitNot, false, func(w *winWindow) { w.junction("aside", "/pictures") },
+			[]string{`"C:\ProgramData\HOPS\aside" is a junction, which leads to "C:\pictures", and what is there isn't copied`, "Nothing was changed.",
+				"Put a copy in the place of the junction.", `Copy-Item -LiteralPath 'C:\pictures' -Destination 'C:\ProgramData\HOPS\aside.copy'`,
+				"delete the junction instead. This deletes only the junction, not what it leads to.", "NOT There is no data in it"}},
+		{"junction-in-data-without-a-hops", "data without a HOPS", exitNot, false, func(w *winWindow) { w.junction("aside", "/pictures") },
+			[]string{`"C:\ProgramData\HOPS\aside" is a junction, which leads to "C:\pictures"`, "Nothing was changed.", "Put a copy in the place of the junction.", "Run this command again:", "NOT There is no data in it"}},
+		{"junction-to-somewhere-unreadable", "installed", exitNot, false, func(w *winWindow) {
+			w.junction("aside", "/pictures")
+			was := readJunction
+			w.t.Cleanup(func() { readJunction = was })
+			readJunction = func(*os.Root, string) (string, error) { return "", denied }
+		}, []string{`"C:\ProgramData\HOPS\aside" is a junction, which leads to another place. Where to couldn't be read: this computer doesn't allow it`, "Nothing was changed.",
+			`To see where it leads, type: Get-Item -LiteralPath 'C:\ProgramData\HOPS\aside' -Force | Format-List FullName, LinkType, Target`, "NOT There is no data in it"}},
 		{"window-not-closed", "in a window, and other data in place", exitNot, false, func(w *winWindow) { w.onSleep = nil },
 			[]string{"HOPS was asked to stop, but it is still running: process 4242", "Stop-Process -Id 4242 -Force"}},
 		{"copy-fails", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("create "+Incoming(w.layout.Data())+".new/hops.db", noRoom) }, and("the disk is full", "Make room on the disk first.", "Get-Volume")},
