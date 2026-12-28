@@ -357,16 +357,6 @@ func TestInstalls_V2Guide(t *testing.T) {
 	}
 }
 
-// realTemp is a temporary folder by its real path (a Mac's own is under a link).
-func realTemp(t *testing.T) string {
-	t.Helper()
-	d, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d
-}
-
 func TestInstalls_QuotesSpacesPercent(t *testing.T) {
 	linked := realTemp(t)
 	c := newComputer(t, "/srv/my apps/hops")

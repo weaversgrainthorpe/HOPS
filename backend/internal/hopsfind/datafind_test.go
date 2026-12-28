@@ -8,6 +8,16 @@ import (
 	"testing"
 )
 
+// realTemp is a temporary folder by its real path (a Mac's own is under a link).
+func realTemp(t *testing.T) string {
+	t.Helper()
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 // dataFolder makes dir (and parents) holding a hops.db.
 func dataFolder(t *testing.T, dir string) string {
 	t.Helper()
@@ -56,7 +66,7 @@ func fakeSystemctl(list string, cat map[string]string) func(...string) ([]byte, 
 
 func TestFindDataRunningProcess(t *testing.T) {
 	proc := t.TempDir()
-	work := t.TempDir()
+	work := realTemp(t)
 	want := dataFolder(t, filepath.Join(work, "rel", "data"))
 	fakeProc(t, proc, "4321", []string{"/opt/hops/hops", "--data", "rel/data"}, work)
 	fakeProc(t, proc, "77", []string{"/usr/bin/python3", "--data", "rel/data"}, work)                       // not HOPS
@@ -73,8 +83,8 @@ func TestFindDataRunningProcess(t *testing.T) {
 
 func TestFindDataSystemdUnit(t *testing.T) {
 	units := t.TempDir()
-	plain := dataFolder(t, filepath.Join(t.TempDir(), "plain"))
-	spaced := dataFolder(t, filepath.Join(t.TempDir(), "with spaces", "data"))
+	plain := dataFolder(t, filepath.Join(realTemp(t), "plain"))
+	spaced := dataFolder(t, filepath.Join(realTemp(t), "with spaces", "data"))
 	other := dataFolder(t, filepath.Join(t.TempDir(), "other"))
 	files := map[string]string{
 		"hops.service":      "[Service]\nUser=hops\nExecStart=/opt/hops/hops --data " + plain + "\n",
@@ -107,7 +117,7 @@ func contains(list []string, s string) bool {
 }
 
 func TestFindDataWellKnown(t *testing.T) {
-	want := dataFolder(t, filepath.Join(t.TempDir(), "var-lib-hops"))
+	want := dataFolder(t, filepath.Join(realTemp(t), "var-lib-hops"))
 	found := Search{WellKnown: []string{filepath.Join(t.TempDir(), "missing"), want}}.DataFolders().Found
 	if len(found) != 1 || found[0].Dir != want {
 		t.Fatalf("found %+v, want %s", found, want)
@@ -132,7 +142,7 @@ func TestFindDataUnitFileDropInFallback(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			etc, lib := t.TempDir(), t.TempDir()
 			old := dataFolder(t, filepath.Join(t.TempDir(), "old"))
-			edited := dataFolder(t, filepath.Join(t.TempDir(), "edited"))
+			edited := dataFolder(t, filepath.Join(realTemp(t), "edited"))
 			write := func(path, body string) {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 					t.Fatal(err)
