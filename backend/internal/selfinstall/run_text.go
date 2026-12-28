@@ -369,7 +369,11 @@ func (w *work) notBegun(err error) string {
 
 // happened is what went wrong, without what to do about it when somethingStartsIt has the steps.
 func happened(err error) prose {
-	if still := (*StillRunning)(nil); errors.As(err, &still) && still.Again {
+	still := (*StillRunning)(nil)
+	if errors.As(err, &still) && still.Starting {
+		return reason(errors.New(still.starting()))
+	}
+	if still != nil && still.Again {
 		if still.Ended {
 			return reason(errors.New(still.again() + ". It has ended since"))
 		}
@@ -378,19 +382,23 @@ func happened(err error) prose {
 	return reason(err)
 }
 
-// somethingStartsIt has the steps when something started the old HOPS again, a line in cron say.
+// somethingStartsIt has the steps when something started the old HOPS again, a line in cron say, or when Windows couldn't stop it.
 func (w *work) somethingStartsIt(p *page, err error) bool {
 	still := (*StillRunning)(nil)
-	if !errors.As(err, &still) || !still.Again {
+	if !errors.As(err, &still) || !still.Again && !still.Starting {
 		return false
 	}
 	that := still.HOPS
 	if still.Ended && that.StartedBy == "" {
 		that.PID = 0 // there is nothing left to stop
 	}
+	stop := turnOff(w.l.On, &that, "that HOPS")
+	if still.Starting {
+		stop = []step{{prose("End the HOPS that is still starting, and keep it from starting again:"), winWords{}.endStarting(that.PID)}}
+	}
 	p.gap()
 	p.say("To install HOPS %s after all:", w.with.Version)
-	p.steps(append(turnOff(w.l.On, &that, "that HOPS"), step{prose("Run this command again:"), typed(w.again().String())})...)
+	p.steps(append(stop, step{prose("Run this command again:"), typed(w.again().String())})...)
 	w.whyHost(p)
 	return true
 }
@@ -461,6 +469,9 @@ func (w *work) howItIsNow(p *page, u *undone) {
 		p.run(w.startLine())
 	case u.silent == nil:
 		p.say("%s is back as it was, with all your data, and it is running.", old)
+	case u.starting:
+		p.say("%s is as it was, with all your data. It wasn't stopped, but it isn't answering yet. To see why, type:", old)
+		p.runLines(log)
 	case w.with.FromVersion == "":
 		p.say("%s is back as it was, with all your data. It was started again, but it isn't answering, just as before this command. To see why, type:", old)
 		p.runLines(log)

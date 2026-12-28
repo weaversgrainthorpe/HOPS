@@ -733,7 +733,11 @@ func (s *winSys) stopService(old hopsfind.Install) error {
 			if old.PID == 0 {
 				old.PID = is.PID
 			}
-			return &StillRunning{On: Windows, HOPS: old}
+			starting := is.State == svcStarting && s.own(old.Service)
+			if starting {
+				old.PID = is.PID
+			}
+			return &StillRunning{On: Windows, HOPS: old, Starting: starting}
 		}
 		waits := words("Waiting until HOPS has stopped: it may be finishing a backup. This can take up to %d minutes.", int(winChange.Minutes()))
 		if is.State == svcStarting {

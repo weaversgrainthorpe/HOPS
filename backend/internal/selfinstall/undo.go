@@ -14,6 +14,8 @@ type undone struct {
 	byHand  bool             // the old HOPS was started by hand, so only the admin can start it
 	silent  error            // the old HOPS was started, but doesn't answer
 	folders error            // the empty program folder couldn't be removed
+
+	starting bool // the old HOPS couldn't be stopped, as it was still starting
 }
 
 // errWaits: a step isn't undone because one that has to go before it couldn't be.
@@ -34,15 +36,17 @@ func (u *undone) back() bool {
 
 // putBack ends a run that failed, or was stopped, for the reason why.
 func (w *work) putBack(why error) Outcome {
-	if still := (*StillRunning)(nil); errors.As(why, &still) && still.Again {
+	still := (*StillRunning)(nil)
+	if errors.As(why, &still) && still.Again {
 		w.busy = still
 	}
 	w.said = nil // that is about what is being undone
-	if u := w.undo(); !u.back() {
+	u := w.undo()
+	u.starting = still != nil && still.Starting
+	if !u.back() {
 		return Outcome{Text: w.notUndone(why, u)}
-	} else {
-		return Outcome{Text: w.failed(why, u)}
 	}
+	return Outcome{Text: w.failed(why, u)}
 }
 
 // undo undoes the step that was being done and all before it. One that fails doesn't stop the others that are still safe. It

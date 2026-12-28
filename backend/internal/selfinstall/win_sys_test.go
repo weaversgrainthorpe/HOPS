@@ -360,7 +360,7 @@ func (w *pretendWindows) StartService(name string) error {
 		return err
 	case s.start == neverStart:
 		return winServiceDisabled
-	case s.state == svcRunning:
+	case s.state != svcStopped:
 		return syscall.Errno(1056)
 	}
 	if name == "HOPSServer" {

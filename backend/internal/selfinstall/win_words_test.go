@@ -40,6 +40,11 @@ func TestTaskScheduler(t *testing.T) {
 	for _, still := range []StillRunning{{On: Windows, HOPS: old}, {On: Windows, HOPS: old, Again: true}} {
 		saysAll(t, "still running", still.Error(), where...)
 	}
+	starting := &StillRunning{On: Windows, HOPS: hopsfind.Install{Program: `C:\Program Files\HOPS\hops.exe`, Service: "HOPSServer", PID: 2620}, Starting: true}
+	saysAll(t, "still starting", starting.Error(), `HOPS is still starting, and Windows can't stop it before it has started: process 2620 ("C:\Program Files\HOPS\hops.exe"). To end it, and keep it from starting again, `+
+		"type Set-Service HOPSServer -StartupType Disabled; Stop-Process -Id 2620 -Force. Then run this command again", "NOT backup")
+	starting.HOPS.PID = 0
+	saysAll(t, "still starting, without a number", starting.Error(), "type Set-Service HOPSServer -StartupType Disabled. Then", "NOT process", "NOT Stop-Process")
 	saysAll(t, "another", (&StillRunning{On: Windows, HOPS: old, Other: true}).Error(), append(where, steps...)...)
 }
 

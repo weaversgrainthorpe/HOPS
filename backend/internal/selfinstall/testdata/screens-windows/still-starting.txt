@@ -1,0 +1,42 @@
+Found HOPS in C:\Program Files\HOPS. Its version couldn't be read.
+  It isn't listening on port 8080, which it is set to.
+  It runs as the service "HOPS server" (HOPSServer), and its data is in
+  C:\ProgramData\HOPS
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to C:\ProgramData\HOPS.previous (1 MB)
+  3. Put HOPS 3.2.0 in C:\Program Files\HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] y
+
+The work begins. Keep this window open until the end. If it is closed, or this computer
+goes off or restarts before the end, HOPS may be left stopped: type the same command again
+then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
+that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
+here is also written in C:\ProgramData\HOPS logs\install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS.
+Waiting until HOPS has started: Windows can't stop it before that. This can take up to 5
+minutes.
+Putting everything back as it was.
+Waiting until your HOPS opens again.
+
+HOPS 3.2.0 wasn't installed.
+  HOPS is still starting, and Windows can't stop it before it has started: process 2620
+  ("C:\Program Files\HOPS\hops.exe").
+
+Your HOPS is as it was, with all your data. It wasn't stopped, but it isn't answering yet.
+To see why, type:
+  Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50
+
+To install HOPS 3.2.0 after all:
+  1. End the HOPS that is still starting, and keep it from starting again:
+       Set-Service HOPSServer -StartupType Disabled; Stop-Process -Id 2620 -Force
+  2. Run this command again:
+       irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

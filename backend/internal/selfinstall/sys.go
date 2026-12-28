@@ -139,6 +139,8 @@ type StillRunning struct {
 	Again  bool             // it came after the old one had stopped: something started it
 	Unsure bool             // its data folder couldn't be told, so it may be using another
 	Ended  bool             // it came again, and has ended since
+	// Starting: on Windows, HOPS's own service is still starting, which takes no stop. It was never stopped, and this command may not end it.
+	Starting bool
 }
 
 // who is its process, when that has a number, and its program.
@@ -156,6 +158,8 @@ func (s *StillRunning) Error() string {
 		return "HOPS wasn't stopped, because another HOPS may be using the same data: " + who + ". Its data folder couldn't be told. " + howToStop(s.On, &s.HOPS)
 	case s.Other:
 		return "HOPS wasn't stopped, because another HOPS is using the same data: " + who + ". " + howToStop(s.On, &s.HOPS)
+	case s.Starting:
+		return s.starting() + ". To end it, and keep it from starting again, type " + string(winWords{}.endStarting(s.HOPS.PID)) + ". Then run this command again"
 	case s.Again:
 		return s.again() + ". Stop it, and turn off what starts it (" + s.On.words().starters() + "). Then run this command again"
 	}
@@ -164,6 +168,11 @@ func (s *StillRunning) Error() string {
 	}
 	return "HOPS was asked to stop, but it is still running: " + who +
 		s.On.words().stillThere(&s.HOPS)
+}
+
+// starting is what happened, for a text that says how to put it right itself.
+func (s *StillRunning) starting() string {
+	return "HOPS is still starting, and Windows can't stop it before it has started: " + s.who()
 }
 
 // again is what happened, for a text that says how to put it right itself.

@@ -254,6 +254,16 @@ func winScreens() []winScreen {
 		{"hangs-and-isnt-ended", "installed", exitNot, true, func(w *winWindow) {
 			w.hangs, w.fail = true, failing("End", denied)
 		}, []string{"Couldn't end the new HOPS, which is still starting (process 5001): this computer doesn't allow it. To end it, type Stop-Process -Id 5001 -Force", "NOT process 0"}},
+		{"still-starting", "installed", exitNot, false, func(w *winWindow) { // put there by a run whose window was closed; so this one may not end it
+			put(w.t, w.layout.ProgramDir(), "hops.exe", "HOPS 3.2.0", 0o755, longAgo)
+			s := w.services["HOPSServer"]
+			s.state, s.pid, w.ports, w.hangs = svcStarting, 2620, nil, true
+			w.programs[2620] = w.programs[4242]
+			delete(w.programs, 4242)
+		}, []string{`HOPS is still starting, and Windows can't stop it before it has started: process 2620 ("C:\Program Files\HOPS\hops.exe").`,
+			"is as it was, with all your data. It wasn't stopped, but it isn't answering yet.",
+			"1. End the HOPS that is still starting, and keep it from starting again: Set-Service HOPSServer -StartupType Disabled; Stop-Process -Id 2620 -Force 2. Run this command again: irm https://",
+			"NOT finishing a backup", "NOT started again", "NOT Wait a few minutes", "NOT Couldn't"}},
 		{"junction-in-the-data", "installed", exitNot, false, func(w *winWindow) { w.junction("aside", "/pictures") },
 			[]string{`"C:\ProgramData\HOPS\aside" is a junction, which leads to "C:\pictures", and what is there isn't copied`, "Nothing was changed.",
 				"Put a copy in the place of the junction.", `Copy-Item -LiteralPath 'C:\pictures' -Destination 'C:\ProgramData\HOPS\aside.copy'`,

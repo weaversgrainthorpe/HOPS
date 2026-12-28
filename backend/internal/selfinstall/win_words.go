@@ -104,6 +104,15 @@ func (winWords) service(do serviceVerb, s aService) typed {
 
 // kill has -Force: Windows asks first about a program of another account, and the next line that is pasted would be the answer.
 func (winWords) kill(pid int) typed { return ps("Stop-Process -Id %d -Force", pid) }
+
+// endStarting ends HOPS's own service while it is starting: first it is turned off, as Windows starts it again when it ends. pid is 0 when it has no number.
+func (w winWords) endStarting(pid int) typed {
+	off := ps("Set-Service %s -StartupType Disabled", psWord(Layout{On: Windows}.Service()))
+	if pid == 0 {
+		return off
+	}
+	return off + "; " + w.kill(pid)
+}
 func (w winWords) stopByHand(stop prose, pid int) step {
 	return step{stop + ". " + capital(closeItsWindow), w.kill(pid)}
 }
