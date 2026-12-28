@@ -30,7 +30,7 @@ func TestTaskScheduler(t *testing.T) {
 	old := hopsfind.Install{Program: `C:\hops\hops.exe`, DataDir: c.Layout.at("/hops/data"), Kind: hopsfind.ByHand, PID: 4242, StartedBy: "Schedule", StartedByEnabled: true}
 	d := &decider{Facts: c}
 	where := []string{"Task Scheduler", "NOT the service", "NOT Set-Service", "NOT Stop-Service"}
-	steps := []string{"Click Start, type Task Scheduler and press Enter", "Task Scheduler Library", "Disable", "Stop-Process -Id 4242"}
+	steps := []string{"Click Start, type Task Scheduler and press Enter", "Task Scheduler Library", "Disable", "Stop-Process -Id 4242 -Force"}
 	saysAll(t, "found", d.found(&old), append(where, "It was started by Task Scheduler")...)
 	saysAll(t, "refused", d.startedByAnother(&old), append(append(where, steps...), "This command can't turn that one off by itself. Nothing was changed.", "Upgrade it: & ([scriptblock]::Create((irm ", "--from ")...)
 	if d.upgrade(&old).Action != Refuse {
@@ -53,9 +53,9 @@ func TestWindow_AskedToBeClosed(t *testing.T) {
 	saysAll(t, "a window", d.willDo(Move, &in, `C:\ProgramData\HOPS`, Tree{}), "1. Ask you to close the window that HOPS runs in. Your dashboards can't be opened until step 5 is done.", "NOT Stop HOPS.")
 	saysAll(t, "a service", d.willDo(Move, &service, `C:\ProgramData\HOPS`, Tree{}), "1. Stop HOPS. Your dashboards can't be opened until step 5 is done.", "NOT window")
 	w := Windows.words()
-	saysAll(t, "then", plainText(w.stopping("your HOPS 3.1.0", &in)), "Now close the window that your HOPS 3.1.0 runs in, or click in that window and press Ctrl+C.", "waits 2 minutes", "goes on by itself", "Stop-Process -Id 4242")
+	saysAll(t, "then", plainText(w.stopping("your HOPS 3.1.0", &in)), "Now close the window that your HOPS 3.1.0 runs in, or click in that window and press Ctrl+C.", "waits 2 minutes", "goes on by itself", "Stop-Process -Id 4242 -Force")
 	saysAll(t, "then, a service", string(w.stopping("your HOPS 3.1.0", &service)), "Stopping your HOPS 3.1.0.", "NOT window")
-	saysAll(t, "too late", (&StillRunning{On: Windows, HOPS: in}).Error(), "close it", "If it has no window", "Stop-Process -Id 4242")
+	saysAll(t, "too late", (&StillRunning{On: Windows, HOPS: in}).Error(), "close it", "If it has no window", "Stop-Process -Id 4242 -Force")
 }
 
 // The lines that put HOPS's service back make it as service.txt says, and never let another account at the data.

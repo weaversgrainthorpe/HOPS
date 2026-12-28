@@ -14,6 +14,6 @@ These steps upgrade it:
      now: connect it, and type that line again.
   2. Stop your old HOPS. Close the window it runs in, or click in that window and press
      Ctrl+C. If it has no window, type:
-       Stop-Process -Id 4242
+       Stop-Process -Id 4242 -Force
   3. Change <data_folder> to that folder, such as C:\hops\data. Keep the quotes, and type:
        & ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) --from '<data_folder>'

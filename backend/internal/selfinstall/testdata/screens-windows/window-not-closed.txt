@@ -27,15 +27,16 @@ here is also written in C:\ProgramData\HOPS logs\install.log
 Getting HOPS 3.2.0 ready.
 Now close the window that your HOPS 3.1.0 runs in, or click in that window and press
 Ctrl+C. If it has no window, open another PowerShell as administrator and type
-Stop-Process -Id 4242 there. This waits 2 minutes for that, and then goes on by itself.
+Stop-Process -Id 4242 -Force there. This waits 2 minutes for that, and then goes on by
+itself.
 Putting everything back as it was.
 
 HOPS 3.2.0 wasn't installed.
   HOPS was asked to stop, but it is still running: process 4242
   ("C:\hops\hops-windows-amd64.exe"). If the window it runs in is still open, close it. It
   may also be finishing a backup: wait a few minutes. If it has no window, type
-  Stop-Process -Id 4242 in PowerShell, opened as administrator. Then run this command
-  again.
+  Stop-Process -Id 4242 -Force in PowerShell, opened as administrator. Then run this
+  command again.
 
 Your HOPS 3.1.0 is as it was, with all your data. It is running now, so you can open it.
 

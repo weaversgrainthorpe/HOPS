@@ -188,7 +188,7 @@ func TestLinesToType(t *testing.T) {
 		{win.service(bootOn, windows.itsService()), "Set-Service HOPSServer -StartupType Automatic"},
 		{win.service(bootOnNow, aService{name: "my HOPS"}), "Set-Service 'my HOPS' -StartupType Automatic; Start-Service 'my HOPS'"},
 		{win.service(bootOffNow, aService{name: "HOPS"}), "Set-Service HOPS -StartupType Disabled; Stop-Service HOPS"},
-		{win.kill(4242), "Stop-Process -Id 4242"},
+		{win.kill(4242), "Stop-Process -Id 4242 -Force"},
 		{win.serviceLog(windows, windows.Service(), false), `Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50`},
 		{win.serviceLog(windows, windows.Service(), true), `Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50 -Wait`},
 		{win.serviceLog(windows, "HOPS", false), "Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='nssm'} -MaxEvents 20 | Format-List TimeCreated, Message"},
@@ -236,14 +236,14 @@ func TestLinesToType(t *testing.T) {
 func TestStillRunning_EachSystem(t *testing.T) {
 	byHand := hopsfind.Install{Program: `C:\hops\hops.exe`, Kind: hopsfind.ByHand, PID: 4242}
 	service := hopsfind.Install{Program: `C:\hops\hops.exe`, Kind: hopsfind.SystemService, Service: "HOPS", PID: 4242}
-	const close = "close the window it runs in, or click in that window and press Ctrl+C. If it has no window, type: Stop-Process -Id 4242"
+	const close = "close the window it runs in, or click in that window and press Ctrl+C. If it has no window, type: Stop-Process -Id 4242 -Force"
 	for _, c := range []struct {
 		s    StillRunning
 		says string
 	}{
 		{StillRunning{On: Windows, HOPS: byHand, Other: true}, "To stop it, " + close},
 		{StillRunning{On: Windows, HOPS: service, Other: true}, "does nothing but start HOPS, type: Set-Service HOPS -StartupType Disabled; Stop-Service HOPS. If that service does other things too, " +
-			"take HOPS out of what it starts, and then type: Stop-Process -Id 4242"},
+			"take HOPS out of what it starts, and then type: Stop-Process -Id 4242 -Force"},
 		{StillRunning{On: Windows, HOPS: byHand}, "If the window it runs in is still open, close it."},
 		{StillRunning{On: Windows, HOPS: service}, "It may be finishing a backup."},
 		{StillRunning{On: Windows, HOPS: byHand, Again: true}, "(a task in Task Scheduler, a script or another service)"},

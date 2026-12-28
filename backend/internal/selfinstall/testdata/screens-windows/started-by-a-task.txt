@@ -10,6 +10,6 @@ These steps upgrade it:
      Disable.
   2. Stop your old HOPS. Close the window it runs in, or click in that window and press
      Ctrl+C. If it has no window, type:
-       Stop-Process -Id 4242
+       Stop-Process -Id 4242 -Force
   3. Upgrade it:
        & ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) --from C:\hops\data

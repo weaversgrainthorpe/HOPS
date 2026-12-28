@@ -34,6 +34,6 @@ Your HOPS 3.1.0 is as it was, with all your data. It is running now, so you can 
 To install HOPS 3.2.0 after all:
   1. Stop that HOPS. Close the window it runs in, or click in that window and press
      Ctrl+C. If it has no window, type:
-       Stop-Process -Id 6001
+       Stop-Process -Id 6001 -Force
   2. Run this command again:
        irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

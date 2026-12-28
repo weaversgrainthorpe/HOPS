@@ -176,13 +176,13 @@ func winScreens() []winScreen {
 						Kind: hopsfind.ByHand}}
 				}
 			}
-		}, []string{"something started it again: process 6001", "To install HOPS 3.2.0 after all:", "Stop-Process -Id 6001"}},
+		}, []string{"something started it again: process 6001", "To install HOPS 3.2.0 after all:", "Stop-Process -Id 6001 -Force"}},
 		{"left-turned-off", "installed", exitNot, false, func(w *winWindow) { // by a window that was closed in the middle
 			w.turnedOff("HOPSServer")
 			w.fail = failing("create "+w.layout.Data()+".previous.incoming.new/hops.db", noRoom)
 		}, []string{"It wasn't running before, so it isn't running now. To start it, type: Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer"}},
 		{"window-not-closed", "in a window, and other data in place", exitNot, false, func(w *winWindow) { w.onSleep = nil },
-			[]string{"HOPS was asked to stop, but it is still running: process 4242", "Stop-Process -Id 4242"}},
+			[]string{"HOPS was asked to stop, but it is still running: process 4242", "Stop-Process -Id 4242 -Force"}},
 		{"copy-fails", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("create "+Incoming(w.layout.Data())+".new/hops.db", noRoom) }, and("the disk is full", "Make room on the disk first.", "Get-Volume")},
 		{"program-locked", nssm, exitNot, false, func(w *winWindow) { w.fail = failing(w.layout.Program()+".new to "+w.layout.Program(), denied) },
 			and("A security program, such as Windows Security or Bitdefender, may have locked or removed hops.exe.", "Protection history")},
