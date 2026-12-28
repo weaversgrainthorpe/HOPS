@@ -2441,15 +2441,16 @@ check › Wait for an answer for)*:
 | *couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts* | Something else went wrong: **Settings › Logs** has the technical reason, until HOPS next restarts. |
 
 Anyone who isn't signed in sees only the cause, without what to check, when it holds no
-address (*no answer in 10 s*, *page not found (404)*, *the site didn't
+address (*no answer in time*, with no number of seconds, *page not found (404)*, *the site didn't
 answer, as nothing is listening at that address*…), *Not checked: HOPS
 doesn't check this tile's address.* for a tile HOPS didn't contact, *the site
 sends visitors to another address, which didn't answer* when that is what
 happened (without saying which address), and
 *couldn't connect* for anything else, so addresses and
 error text never reach people viewing the dashboard. When the page didn't
-contain your text, they see only *Offline*: your text and your list of
-codes are never shown to anyone who isn't signed in.
+contain your text, or the answer counts as a failure only because of your list of
+codes, they see only the status, with no reason: your text, your list of codes and the
+tile's own wait are never shown to anyone who isn't signed in.
 
 Changing a tile's rules rechecks it at the next pass, so you don't wait
 for the old result to expire. If you type a rule HOPS can't use (for example
@@ -4505,7 +4506,7 @@ change them, use a tablet or computer.
   | Window width | What you get |
   |---|---|
   | 480 px or narrower (a phone) | Your dashboards only, as below. |
-  | 481 to 719 px | You stay signed in and can open every dashboard, **Admin only** ones too, but you can't edit or open Settings. The pencil and the gear are hidden; signed in, a greyed-out button sits in the pencil's place. Click or tap it (or point at it, or tab to it) to read *To edit or open Settings, make this window at least 720 px wide.* Settings and **Add to HOPS** say the same. Signed out, the pencil is still there to sign in with. |
+  | 481 to 719 px | You stay signed in and can open every dashboard, **Admin only** ones too, but you can't edit or open Settings. The pencil and the gear are hidden; signed in, a greyed-out button sits in the pencil's place. Click or tap it (or point at it, or tab to it) to read *To edit or open Settings, make this window at least 720 px wide.* Settings and **Add to HOPS** say the same. Signed out, the pencil is still there to sign in with; if the buttons are hidden from visitors, type `/settings` after your HOPS address and click **Sign in** there. |
   | 720 px or wider | Everything, editing and Settings included. An iPad mini held upright (744 px) can edit. |
 
   Make the window wider and the pencil and gear come back. If you were
