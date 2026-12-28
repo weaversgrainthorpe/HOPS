@@ -8,8 +8,12 @@ import (
 // What Windows tells of its services and running programs, turned into a Job and the words of a command line. Nothing here
 // asks Windows itself (winproc_windows.go and winjobs_windows.go do), so it is tested on every system.
 
-// startAutomatic is the start type of a service that starts with the computer, at once or a little later ("delayed").
-const startAutomatic = 2
+// startAutomatic is the start type of a service that starts with the computer, at once or a little later ("delayed"), and startDisabled of
+// one that can't be started at all.
+const (
+	startAutomatic = 2
+	startDisabled  = 4
+)
 
 // winService is a service as Windows tells of it.
 type winService struct {
@@ -54,7 +58,7 @@ func jobsOf(names []string, systemDir string, isFile func(string) bool, read fun
 
 // job is what a service starts. systemDir is the folder Windows starts a service in.
 func (s winService) job(systemDir string, isFile func(string) bool) Job {
-	j := Job{Name: s.name, Kind: SystemService, Dir: systemDir, User: s.account, Enabled: s.start == startAutomatic, PID: s.pid}
+	j := Job{Name: s.name, Kind: SystemService, Dir: systemDir, User: s.account, Enabled: s.start == startAutomatic, TurnedOff: s.start == startDisabled, PID: s.pid}
 	if s.nssm == nil {
 		j.Program, j.Args = startLine(s.line, isFile)
 		return j

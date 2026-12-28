@@ -81,13 +81,17 @@ func (winWords) folder() string  { return `C:\hops\data` }
 
 func (winWords) service(do serviceVerb, s aService) typed {
 	name := psWord(s.name)
+	first := ""
+	if s.disabled {
+		first = fmt.Sprintf("Set-Service %s -StartupType Automatic; ", name)
+	}
 	switch do {
 	case startNow:
-		return ps("Start-Service %s", name)
+		return ps("%sStart-Service %s", first, name)
 	case stopNow:
 		return ps("Stop-Service %s", name)
 	case restartNow:
-		return ps("Restart-Service %s", name)
+		return ps("%sRestart-Service %s", first, name)
 	case bootOn:
 		return ps("Set-Service %s -StartupType Automatic", name)
 	case bootOnNow:

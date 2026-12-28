@@ -78,7 +78,7 @@ func TestWinService_Job(t *testing.T) {
 			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Args: []string{"--data", `C:\hops\data`}, Dir: `C:\hops`, User: "LocalSystem", Enabled: true, PID: 40}},
 		"the guide's, turned off and stopped": {
 			winService{name: "HOPS", line: `C:\hops\nssm.exe`, start: 4, account: "LocalSystem", nssm: guide},
-			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Args: []string{"--data", `C:\hops\data`}, Dir: `C:\hops`, User: "LocalSystem"}},
+			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Args: []string{"--data", `C:\hops\data`}, Dir: `C:\hops`, User: "LocalSystem", TurnedOff: true}},
 		"NSSM with no folder or words given": {
 			winService{name: "HOPS", line: `C:\hops\nssm.exe`, start: 3, nssm: &nssmSettings{application: `C:\hops\hops-windows-amd64.exe`}},
 			Job{Name: "HOPS", Kind: SystemService, Program: `C:\hops\hops-windows-amd64.exe`, Dir: `C:\hops`}},
@@ -109,7 +109,7 @@ func TestWinService_TurnedOffIsFound(t *testing.T) {
 		nssm: &nssmSettings{application: program, parameters: `--data "` + data + `"`, directory: dir}}
 	l.jobs = []Job{s.job(l.home, isThere)}
 	l.finds("", Install{Program: program, Args: []string{"--data", data}, Dir: dir, DataDir: data, Service: "HOPS", Kind: SystemService,
-		User: "LocalSystem", How: []string{"service HOPS"}})
+		User: "LocalSystem", TurnedOff: true, How: []string{"service HOPS"}})
 
 	s.nssm.application = filepath.Join(dir, "gone", "hops-windows-amd64.exe")
 	l.jobs = []Job{s.job(l.home, isThere)}

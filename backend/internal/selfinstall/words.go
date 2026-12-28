@@ -136,10 +136,11 @@ const (
 
 // aService is a service in a line to type. file is what a Mac needs to start it, "" when that isn't known; own is the service of an
 // account (Install.Kind is UserService), not of the computer; off is one that doesn't start with the computer, which a Mac only starts when
-// that is turned on for a moment; still is one that isn't running now.
+// that is turned on for a moment; disabled is one that Windows starts only once that is changed; still is one that isn't running now.
 type aService struct {
 	name, file string
 	own, off   bool
+	disabled   bool
 	still      bool
 }
 
@@ -150,7 +151,7 @@ func (l Layout) itsService() aService {
 
 // serviceIn is the service that a HOPS was found as.
 func serviceIn(in *hopsfind.Install) aService {
-	return aService{name: in.Service, file: in.File, own: in.Kind == hopsfind.UserService, off: !in.Enabled, still: in.PID == 0}
+	return aService{name: in.Service, file: in.File, own: in.Kind == hopsfind.UserService, off: !in.Enabled, disabled: in.TurnedOff, still: in.PID == 0}
 }
 
 // bareService is the same with its name as short as it can be typed.

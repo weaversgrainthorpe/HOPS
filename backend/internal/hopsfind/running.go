@@ -35,6 +35,8 @@ type Job struct {
 	User    string   // the account it runs as, the person for a UserService; "" if it isn't known
 	Enabled bool     // turned on: it starts with the computer, or for a UserService when the person signs in
 	PID     int      // its process now (with NSSM, NSSM's own), 0 = not running
+
+	TurnedOff bool // Windows's only: it can't be started before that is changed
 }
 
 // listedJob is a Job, and the HOPS it starts, nil when it starts none.
@@ -120,7 +122,7 @@ func (f *finder) jobInstall(j Job) *candidate {
 		return nil
 	}
 	in := &candidate{setIn: "service", Install: Install{Program: program, Args: j.Args, Dir: j.Dir, Host: hostGiven(j.Args), PID: j.PID, Service: j.Name,
-		File: j.File, Kind: j.Kind, User: j.User, Enabled: j.Enabled, How: []string{j.how()}}}
+		File: j.File, Kind: j.Kind, User: j.User, Enabled: j.Enabled, TurnedOff: j.TurnedOff, How: []string{j.how()}}}
 	in.DataDir, in.why = listedDataFolder(j.Args, j.Dir, program)
 	return in
 }

@@ -42,6 +42,8 @@ type Install struct {
 	User    string // the account it runs as, "" if it can't be known
 	Enabled bool   // starts with the computer; for a UserService, known only on a Mac: starts when the person signs in
 
+	TurnedOff bool // Windows's only: its service can't be started before that is changed
+
 	// StartedBy is the service that a ByHand one was started from, without being its main program: a service whose
 	// script starts HOPS, cron, or a terminal window's. It may start HOPS again. "" is none.
 	StartedBy            string

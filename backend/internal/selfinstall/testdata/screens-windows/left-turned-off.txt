@@ -1,0 +1,36 @@
+Found HOPS in C:\Program Files\HOPS. Its version can't be read until it runs.
+  It is the service HOPSServer, which isn't running, and its data is in
+  C:\ProgramData\HOPS
+
+This will:
+  1. Copy your data to C:\ProgramData\HOPS.previous (1 MB)
+  2. Put HOPS 3.2.0 in C:\Program Files\HOPS
+  3. Start HOPS, now and whenever this computer starts
+  4. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] y
+
+The work begins. Keep this window open until the end. If it is closed, or this computer
+goes off or restarts before the end, HOPS may be left stopped: type the same command again
+then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
+that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
+here is also written in C:\ProgramData\HOPS logs\install.log
+
+Getting HOPS 3.2.0 ready.
+Copying your data (1 MB).
+Putting everything back as it was.
+
+HOPS 3.2.0 wasn't installed.
+  Couldn't make "C:\ProgramData\HOPS.previous.incoming.new\hops.db": the disk is full.
+
+Your HOPS is as it was, with all your data. It wasn't running before, so it isn't running
+now. To start it, type:
+  Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer
+
+Make room on the disk first. To see how full each disk is, type:
+  Get-Volume
+
+To try again, type:
+  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

@@ -67,7 +67,7 @@ func (w *pretendWindows) lists() hopsfind.Search {
 		},
 		Jobs: func() (all []hopsfind.Job, _ []string, _ error) {
 			for name, s := range w.services {
-				j := hopsfind.Job{Name: name, Kind: hopsfind.SystemService, User: s.unit.Account, Enabled: s.start == bootStart, PID: s.pid}
+				j := hopsfind.Job{Name: name, Kind: hopsfind.SystemService, User: s.unit.Account, Enabled: s.start == bootStart, TurnedOff: s.start == neverStart, PID: s.pid}
 				if s.nssm != nil {
 					j.Program, j.Args, j.Dir = s.nssm.Program, s.nssm.Args, s.nssm.Dir
 				} else {
@@ -78,6 +78,13 @@ func (w *pretendWindows) lists() hopsfind.Search {
 			}
 			return all, nil, nil
 		}}
+}
+
+// turnedOff is a service as a run that was cut off leaves it: stopped, and Windows won't start it.
+func (w *pretendWindows) turnedOff(service string) {
+	s := w.services[service]
+	delete(w.programs, s.pid)
+	s.start, s.again, s.state, s.pid, w.ports = neverStart, false, svcStopped, 0, nil
 }
 
 // restart is the computer that goes off and on: only a service that starts with it runs then.

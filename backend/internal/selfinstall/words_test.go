@@ -180,6 +180,9 @@ func TestLinesToType(t *testing.T) {
 			`-exec stat -f "%Sm  %N" -t "%Y-%m-%d %H:%M" {} + 2>/dev/null | sed 's|/hops.db$||' | sort -r`},
 
 		{win.service(startNow, windows.itsService()), "Start-Service HOPSServer"},
+		{win.service(startNow, serviceIn(&hopsfind.Install{Service: "HOPSServer", Kind: hopsfind.SystemService, TurnedOff: true})), "Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer"},
+		{win.service(startNow, serviceIn(&hopsfind.Install{Service: "HOPS", Kind: hopsfind.SystemService})), "Start-Service HOPS"},
+		{win.service(restartNow, serviceIn(&hopsfind.Install{Service: "HOPSServer", Kind: hopsfind.SystemService, TurnedOff: true})), "Set-Service HOPSServer -StartupType Automatic; Restart-Service HOPSServer"},
 		{win.service(stopNow, windows.itsService()), "Stop-Service HOPSServer"},
 		{win.service(restartNow, windows.itsService()), "Restart-Service HOPSServer"},
 		{win.service(bootOn, windows.itsService()), "Set-Service HOPSServer -StartupType Automatic"},

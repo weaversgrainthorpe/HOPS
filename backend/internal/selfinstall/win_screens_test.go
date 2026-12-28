@@ -177,6 +177,10 @@ func winScreens() []winScreen {
 				}
 			}
 		}, []string{"something started it again: process 6001", "To install HOPS 3.2.0 after all:", "Stop-Process -Id 6001"}},
+		{"left-turned-off", "installed", exitNot, false, func(w *winWindow) { // by a window that was closed in the middle
+			w.turnedOff("HOPSServer")
+			w.fail = failing("create "+w.layout.Data()+".previous.incoming.new/hops.db", noRoom)
+		}, []string{"It wasn't running before, so it isn't running now. To start it, type: Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer"}},
 		{"window-not-closed", "in a window, and other data in place", exitNot, false, func(w *winWindow) { w.onSleep = nil },
 			[]string{"HOPS was asked to stop, but it is still running: process 4242", "Stop-Process -Id 4242"}},
 		{"copy-fails", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("create "+Incoming(w.layout.Data())+".new/hops.db", noRoom) }, and("the disk is full", "Make room on the disk first.", "Get-Volume")},
