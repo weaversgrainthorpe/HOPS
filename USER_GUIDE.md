@@ -1106,7 +1106,8 @@ that entry if the same computer is listed twice.
 - **Computers reach HOPS at …** is the address the helper uses to reach
   HOPS. It starts as the address you're browsing HOPS on; click **Change**
   if the other computer reaches HOPS by another name. Use HOPS's own
-  address, not one through a sign-in proxy.
+  address, not one through a sign-in proxy (see [SSH script tiles behind a
+  proxy](DEPLOY.md#ssh-script-tiles-behind-a-proxy)).
 
 With no computers yet, **Your computers** says so, with one **Add a
 computer** button.
@@ -2155,8 +2156,8 @@ A change shows on every page opened or reloaded after it, and on pages already o
 next time they read from HOPS.
 
 **Where you will still see UTC:** log lines sent to a syslog server, as syslog servers
-expect; HOPS's own service log (`journalctl`, `docker logs`, or the file `hops.log` on
-Windows and a Mac); and the HOPS helper's `helper.log`. The last 2 mark it with a *Z*.
+expect; HOPS's own service log, outside HOPS (see [Logs](#logs)); and the HOPS helper's
+`helper.log`. The last 2 mark it with a *Z*.
 
 #### Change how dates look
 
@@ -2917,16 +2918,11 @@ router as usual.
 
 For full coverage, either:
 
-1. **Use host networking** (Linux only): in `docker-compose.yml`, add
-   `network_mode: host` to the `hops` service and remove its `ports:`
-   block. The container then sits directly on your home network, and HOPS
-   answers on port 8080 of that computer, whatever port you had mapped before.
-   Port 8080 must be free the first time HOPS starts this way; to use another,
-   see [Changing the port](#changing-the-port). Docker
-   Desktop on macOS and Windows runs containers inside a VM, so "host" there
-   isn't really your machine, and results vary. See [Network Discovery on
+1. **Use host networking** (on a Linux computer). The container then sits directly on your home
+   network. How to set it up, and what it does to the port, is in [Network Discovery on
    Docker](DEPLOY.md#network-discovery-on-docker--important).
-2. **Run HOPS without Docker**: it's a single file with no dependencies.
+2. **Run HOPS without Docker**: it's a single file with no dependencies. See [Installing: the
+   details](DEPLOY.md#installing-the-details).
 
 If your homelab is mostly things like Pi-hole, the *arr apps, a NAS and
 Proxmox, a default Docker setup finds them without trouble. What you'd miss
@@ -4320,11 +4316,8 @@ including a password or token written inside a web address.
 The page shows each line's time in the HOPS time zone. The same lines in
 HOPS's own service log carry UTC, marked with a *Z*
 (`time=2026-11-25T04:20:57.123Z`), as do the lines in the HOPS helper's
-`helper.log` on each computer. To see HOPS's service log, run `journalctl -u hops`
-on Linux or `docker logs hops` with Docker. With the install script, it is the file
-`C:\ProgramData\HOPS logs\hops.log` on Windows, and `/Library/Logs/HOPS/hops.log`
-on a Mac. [Logs](DEPLOY.md#logs) in the Installation & Deployment Guide says how to
-open it.
+`helper.log` on each computer. [Logs](DEPLOY.md#logs) in the Installation & Deployment Guide
+says where HOPS's service log is on each system, and how to open it.
 
 #### Send logs to a syslog server
 
@@ -4475,38 +4468,11 @@ Wherever you type a password, an eye button shows or hides what you typed, in
 every browser. It goes back to dots when you submit. (The plain pages HOPS shows
 when it can't open don't have one.)
 
-**Forgotten password.** On the computer that runs HOPS, run the HOPS
-program with `reset-password`:
-
-| HOPS installed with | Run |
-|---------------------|-----|
-| Linux install script, Raspberry Pi | `sudo /opt/hops/hops reset-password` |
-| Proxmox container | inside the container: `/opt/hops/hops reset-password`; or from the Proxmox host shell: `pct exec <container_number> -- /opt/hops/hops reset-password`. **Change `<container_number>`** to the container's number, such as `105` |
-| Docker | `docker exec <container_name> ./hops reset-password`. **Change `<container_name>`** to your container's name, normally `hops` |
-| Windows install script | in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**): `& 'C:\Program Files\HOPS\hops.exe' reset-password` |
-| Mac install script | in Terminal (press **Cmd+Space**, type `terminal` and press **Return**): `sudo "/Library/Application Support/HOPS/hops" reset-password` |
-| A program you start yourself, on Linux or a Mac | `./<program_name> reset-password`, in the folder HOPS is in. **Change `<program_name>`** to your program's name, such as `hops-linux-amd64` |
-| A program you start yourself, on Windows | `.\hops-windows-amd64.exe reset-password`, in PowerShell, in the folder HOPS is in |
-
-Without `--data`, it looks for the data folder itself. It prints `Data folder:` and the
-folder, then a temporary password, and signs out every browser. On data an
-older version left (2.2.1, 3.0.0, 3.0.1 or 3.1.0, such as a copy put back to go back
-to that version), it also prints the user name that version asks for, and
-changes nothing else. Run as root, it does the change as the user that owns the
-database. Sign in with the temporary password and HOPS asks you to **Set a
-new password**, as on first sign-in. HOPS can keep running while you do
-this.
-
-If it finds HOPS data in more than one folder on Linux or Windows, it resets the password in
-the installed HOPS's (the service `hops`, or **HOPS server** on Windows), says so, and lists
-the others, which it doesn't change. On a Mac, or if that service doesn't start with the
-computer, it changes nothing and lists them all. If it finds no HOPS data, it changes nothing
-and says where it looked. If it says that it isn't allowed to look inside a folder, run it
-with `sudo`, or on Windows in PowerShell opened as administrator. To say which folder
-yourself, type the same line with ` --data '<data_folder>'` at its end. **Change
-`<data_folder>`** to that folder, such as `/home/sam/hops/data`. **About HOPS** (the ⓘ in the top bar, or in its ☰ menu; signed
-in) shows the data folder of the HOPS you are using. The sign-in dialog's
-**Forgot password?** link shows a short version of these steps.
+**Forgotten password.** The computer that runs HOPS can give you a temporary password: you
+type one line there, which also signs out every browser. Sign in with it, and HOPS asks you to
+choose a new one. [Forgotten password](DEPLOY.md#forgotten-password) in the Installation &
+Deployment Guide has the line for each way of installing HOPS. The sign-in dialog's **Forgot
+password?** link shows a short version of these steps.
 
 **Sessions.**
 
@@ -4531,8 +4497,8 @@ anyone who can reach HOPS can view your dashboards, except those marked
 running an SSH script tile (unless its admin chose **Anyone who can see
 this dashboard**), needs the admin password.
 
-For HTTPS and other security advice, see the
-[Installation & Deployment Guide](DEPLOY.md#security).
+For what keeps HOPS safe, and good practice such as using HTTPS, see the [security
+policy](SECURITY.md#good-practice-for-users).
 
 ---
 
@@ -4724,19 +4690,9 @@ tiles. A notice at the top of every Settings page (the gear) sums it up, for exa
 
 ## Upgrading from HOPS 2
 
-HOPS 3 moves your HOPS 2 dashboards over by itself, the first time it starts with
-your existing data folder. There is nothing to export or import. **How to do it,**
-and what to check first, is in the Installation & Deployment Guide's [Upgrading
-from 2.x](DEPLOY.md#upgrading-from-2x).
-
-- **HOPS makes a safety backup first,** pinned on **Settings › Backups** as
-  *Before the upgrade to 3.2.0* (with the number of the version you upgraded
-  to). HOPS keeps it as long as it stays pinned, and it is [your way back to
-  2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
-- **If the backup or the upgrade fails, nothing is changed,** and HOPS 2.2.1
-  still opens your data. HOPS shows *HOPS isn't available right now*: sign in
-  there with your HOPS 2 password to see why and what to do (see [HOPS isn't
-  available right now](DEPLOY.md#hops-isnt-available-right-now)).
+HOPS 3 moves your HOPS 2 dashboards over by itself, the first time it starts with your data,
+and makes a safety backup first. How to do it, how to go back, and what to do if it fails is in
+[Upgrading from 2.x](DEPLOY.md#upgrading-from-2x) in the Installation & Deployment Guide.
 
 ### What changes
 
@@ -4768,7 +4724,7 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
   The same list names each one and what to do instead: the light/dark mode
   and colours are chosen in each browser, in **Theme settings** (the sun,
   moon or half-and-half button in the top bar), and your custom CSS is still
-  in the protected backup above. Importing a HOPS 2 file lists them too.
+  in the safety backup HOPS made before the upgrade. Importing a HOPS 2 file lists them too.
 - **The admin pages** moved into **Settings** (the gear). Discovery is at
   **Settings › Discovery**, and your old `/admin/discovery` bookmarks still open it.
 
@@ -4863,11 +4819,8 @@ its new place (see [The data folder](DEPLOY.md#the-data-folder) and
 Installation & Deployment Guide).
 
 **The data folder path has odd characters.**
-A `?` or `#` in the path is fine. On Windows, a data folder on a network
-share (`\\server\share\…`) works. In PowerShell or cmd, don't end a quoted
-path with a backslash: `--data "C:\HOPS Data"` works, but
-`--data "C:\HOPS Data\"` passes a stray quote mark, and HOPS tells you to
-remove the trailing `\`.
+A `?` or `#` in the path is fine. For a network share, and for how to end a path in quotes on
+Windows, see [The data folder](DEPLOY.md#the-data-folder) in the Installation & Deployment Guide.
 
 **Discovery finds little or nothing.**
 See [What to expect first](#what-to-expect-first) and [Running HOPS in
@@ -4886,8 +4839,8 @@ to do. If it has no way to sign in, HOPS's log says why. [HOPS isn't available r
 now](DEPLOY.md#hops-isnt-available-right-now) explains each case.
 
 **I've lost the password.**
-Reset it from the computer that runs HOPS; see
-[Password and sessions](#password-and-sessions).
+Get a temporary one on the computer that runs HOPS: see [Forgotten
+password](DEPLOY.md#forgotten-password) in the Installation & Deployment Guide.
 
 **HOPS won't start, or the page won't load.**
 See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
