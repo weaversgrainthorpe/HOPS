@@ -158,7 +158,7 @@ func winScreens() []winScreen {
 				}
 			}
 		}, and("HOPS 3.2.0 wasn't installed.", "Windows did as it was asked, but says that these can still open it: every account of this computer.")},
-		{"stops-again", nssm, exitNot, false, func(w *winWindow) { w.works = false }, and("it didn't work, so it was taken out again.", `C:\ProgramData\HOPS logs\failed-start.log`, "eventvwr")},
+		{"stops-again", nssm, exitNot, false, func(w *winWindow) { w.works = false }, and("it didn't work, so it was taken out again.", `C:\ProgramData\HOPS logs\failed-start.log`, "eventvwr", `is in C:\ProgramData\HOPS logs\hops.log`, "NOT under Application")},
 		{"no-answer", nssm, exitNot, false, func(w *winWindow) {
 			w.fail = func(call string) error {
 				if s := w.services["HOPSServer"]; call == "Health" && s != nil && s.state == svcRunning {
@@ -168,7 +168,7 @@ func winScreens() []winScreen {
 			}
 		}, and("HOPS didn't answer at http://127.0.0.1:8080", `C:\ProgramData\HOPS logs\failed-start.log`)},
 		{"cant-start", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("StartService HOPSServer", denied) },
-			and(`Couldn't start the service "HOPS server"`, "A security program, such as Windows Security or Bitdefender, may have locked or removed hops.exe.", "type eventvwr and press Enter")},
+			and(`Couldn't start the service "HOPS server"`, "A security program, such as Windows Security or Bitdefender, may have locked or removed hops.exe.", "type eventvwr and press Enter", `is in C:\ProgramData\HOPS logs\hops.log`, "NOT under Application")},
 		{"port-taken", nssm, exitNot, false, func(w *winWindow) {
 			w.programs[990] = &pretendProgram{name: "nginx.exe"}
 			w.ports = []listener{{8080, 990}}

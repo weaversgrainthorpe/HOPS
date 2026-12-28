@@ -37,8 +37,8 @@ HOPS 3.2.0 wasn't installed.
   threat protection, then Protection history), and allow hops.exe there. To see what
   Windows itself wrote about it: click Start, type eventvwr and press Enter. Then open
   Windows Logs on the left and click System, and look for the newest lines with Service
-  Control Manager under Source. What HOPS wrote is under Application, with HOPSServer
-  under Source.
+  Control Manager under Source. What HOPS itself wrote, if it got that far, is in
+  C:\ProgramData\HOPS logs\hops.log.
 
 Your HOPS 3.1.0 is back as it was, with all your data, and it is running.
 

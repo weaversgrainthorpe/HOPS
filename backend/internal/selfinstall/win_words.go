@@ -1,6 +1,7 @@
 package selfinstall
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -147,7 +148,7 @@ func taskOff(in *hopsfind.Install, stop prose) []step {
 	return []step{{prose("Keep Task Scheduler from starting it again. " + findItsTask + ".")}, winWords{}.stopByHand(stop, in.PID)}
 }
 
-func (winWords) systemLog() prose { return viewer + "." }
+func (winWords) systemLog() prose { return reason(errors.New(viewer)) }
 func (winWords) starts() prose {
 	return "a task in Task Scheduler or a shortcut in the Startup folder"
 }

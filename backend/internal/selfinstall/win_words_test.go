@@ -106,9 +106,9 @@ func TestItsLog_Windows(t *testing.T) {
 	w := &work{l: Layout{Root: t.TempDir(), On: Windows}, with: With{Version: "3.2.0"}}
 	var p page
 	w.itsLog(&p)
-	saysAll(t, "nothing", p.done(), "click Start, type eventvwr and press Enter", "Service Control Manager", "NOT Get-Content")
+	saysAll(t, "nothing", p.done(), "click Start, type eventvwr and press Enter", "Service Control Manager", `What HOPS itself wrote, if it got that far, is in C:\ProgramData\HOPS logs\hops.log`, "NOT under Application", "NOT Get-Content")
 	put(t, w.l.Root, "ProgramData/HOPS logs/failed-start.log", "it is broken", 0o600, longAgo)
 	p = page{}
 	w.itsLog(&p)
-	saysAll(t, "something", p.done(), "click Start, type eventvwr and press Enter", "Get-Content")
+	saysAll(t, "something", p.done(), "click Start, type eventvwr and press Enter", `C:\ProgramData\HOPS logs\hops.log`, "NOT under Application", "Get-Content")
 }

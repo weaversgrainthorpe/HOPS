@@ -41,8 +41,8 @@ it, type:
   Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\failed-start.log' -Encoding UTF8
 To see what Windows itself wrote about it: click Start, type eventvwr and press Enter.
 Then open Windows Logs on the left and click System, and look for the newest lines with
-Service Control Manager under Source. What HOPS wrote is under Application, with
-HOPSServer under Source.
+Service Control Manager under Source. What HOPS itself wrote, if it got that far, is in
+C:\ProgramData\HOPS logs\hops.log.
 If you can't tell from that what to do, ask at
 https://github.com/weaversgrainthorpe/HOPS/issues and add what it wrote.
 

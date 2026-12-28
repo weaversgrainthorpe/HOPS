@@ -493,9 +493,9 @@ func maybeSecurity(err error) bool {
 const securityMay = "A security program, such as Windows Security or Bitdefender, may have locked or removed hops.exe. Open that program, look in its list of " +
 	"what it has blocked (in Windows Security: Virus & threat protection, then Protection history), and allow hops.exe there"
 
-// viewer is where Windows itself writes why a service didn't start.
-const viewer = "To see what Windows itself wrote about it: click Start, type eventvwr and press Enter. Then open Windows Logs on the left and click System, and look for the newest lines " +
-	"with Service Control Manager under Source. What HOPS wrote is under Application, with HOPSServer under Source"
+// viewer is where Windows itself writes why a service didn't start, and where HOPS writes.
+var viewer = "To see what Windows itself wrote about it: click Start, type eventvwr and press Enter. Then open Windows Logs on the left and click System, and look for the newest lines " +
+	"with Service Control Manager under Source. What HOPS itself wrote, if it got that far, is in " + Layout{On: Windows}.ServiceLog()
 
 // closedWhenMade: whether a folder made by the installer is closed to ordinary accounts. All are, but the program folder and what is in it.
 func closedWhenMade(l Layout, dir string) bool {
