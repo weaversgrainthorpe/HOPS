@@ -168,6 +168,17 @@ func winScreens() []winScreen {
 		{"service-not-taken-away", "nothing", exitNot, true, func(w *winWindow) { w.works, w.fail = false, failing("DeleteService", denied) }, []string{
 			"Take the service of HOPS 3.2.0 away. First close the Services window, Task Manager and Event Viewer: Windows keeps a service for as long as a window shows it: sc.exe delete HOPSServer",
 			`These folders are left over. Once the service of HOPS is gone, you can delete them: C:\Program Files\HOPS`}},
+		{"new-install-stops-again", "nothing", exitNot, false, func(w *winWindow) { w.works = false }, []string{
+			`is gone again, except its log, C:\ProgramData\HOPS logs\install.log, and what HOPS wrote, in C:\ProgramData\HOPS logs\failed-start.log and C:\ProgramData\HOPS logs\hops.log.`}},
+		{"new-install-stopped", "nothing", exitNot, false, func(w *winWindow) {
+			w.works = false
+			w.after = func(call string) {
+				if call == "StartService HOPSServer" { // not before: Health is also asked at the first look
+					w.ctrlC = "Health"
+				}
+			}
+		}, []string{
+			`and what HOPS wrote, in C:\ProgramData\HOPS logs\hops.log.`, "NOT failed-start.log"}},
 		{"only-an-old-service-file", "nothing", exitNot, false, func(w *winWindow) {
 			w.ownService(false)
 			w.works = false

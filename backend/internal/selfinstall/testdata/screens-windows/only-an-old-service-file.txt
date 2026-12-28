@@ -29,7 +29,7 @@ HOPS 3.2.0 was put in place, but it didn't work, so it was taken out again.
 
 Everything that this command had put on this computer is gone again, except its log,
 C:\ProgramData\HOPS logs\install.log, and what HOPS wrote, in
-C:\ProgramData\HOPS logs\failed-start.log.
+C:\ProgramData\HOPS logs\failed-start.log and C:\ProgramData\HOPS logs\hops.log.
 
 What HOPS 3.2.0 wrote while it started is kept, and may say why it didn't work. To read
 it, type:

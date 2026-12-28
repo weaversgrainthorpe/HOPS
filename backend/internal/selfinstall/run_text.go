@@ -378,8 +378,15 @@ func (w *work) howItIsNow(p *page, u *undone) {
 	switch {
 	case w.p.Action == FreshInstall:
 		wrote := words("its log, %s", w.l.LogFile())
+		var its []prose
 		if isThere(w.l.FailedLog()) {
-			wrote = words("its log, %s, and what HOPS wrote, in %s", w.l.LogFile(), w.l.FailedLog())
+			its = append(its, words("%s", w.l.FailedLog()))
+		}
+		if log := w.l.ServiceLog(); w.changed && log != "" && isThere(log) { // changed: the new HOPS was started, so it wrote in it
+			its = append(its, words("%s", log))
+		}
+		if len(its) > 0 {
+			wrote = words("its log, %s, and what HOPS wrote, in %s", w.l.LogFile(), list(its))
 		}
 		p.say("Everything that this command had put on this computer is gone again, except %s.", wrote)
 	case !w.hadOld():
