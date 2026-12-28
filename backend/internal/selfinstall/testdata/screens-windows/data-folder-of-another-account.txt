@@ -1,7 +1,7 @@
 The HOPS data in C:\ProgramData\HOPS can't be used as it is, for the reason below. Nothing
 was changed.
-  "C:\ProgramData\HOPS" belongs to the ordinary account "sam", which could always let
-  itself in, whatever rights are set here.
+  "C:\ProgramData\HOPS" belongs to the account "sam", and not to the administrators, so
+  that account could always let itself in, whatever rights are set here.
 
 If you trust what is in that folder:
   1. Give it to the administrators:

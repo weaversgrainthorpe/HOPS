@@ -39,11 +39,11 @@ func TestCloseLogs(t *testing.T) {
 	closed("new")
 
 	w.rights[dir] = ofSamsFolder
-	if err := closeLogs(w.layout, w, dir); err == nil || !strings.Contains(err.Error(), `belongs to the ordinary account "sam"`) || w.rights[dir] != ofSamsFolder {
+	if err := closeLogs(w.layout, w, dir); err == nil || !strings.Contains(err.Error(), `belongs to the account "sam", and not to the administrators`) || w.rights[dir] != ofSamsFolder {
 		t.Errorf("sam's own folder: %v, %s", err, w.rights[dir])
 	} else {
 		screen := (&Command{Layout: w.layout, Version: "3.2.0"}).noLog(couldnt("make the folder", dir, err))
-		saysAll(t, "the screen", w.asOnWindows(screen), "HOPS 3.2.0 wasn't installed. Nothing was changed.", `"C:\ProgramData\HOPS logs" belongs to the ordinary account "sam"`,
+		saysAll(t, "the screen", w.asOnWindows(screen), "HOPS 3.2.0 wasn't installed. Nothing was changed.", `"C:\ProgramData\HOPS logs" belongs to the account "sam", and not to the administrators`,
 			`1. Give it to the administrators: icacls 'C:\ProgramData\HOPS logs' /setowner '*S-1-5-32-544' /T /C /Q 2. Run this command again: irm https://`)
 	}
 	must(t, os.Remove(dir))

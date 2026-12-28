@@ -224,9 +224,9 @@ func accountShown(who string, name func(number string) (string, error)) string {
 		return who
 	}
 	if is, err := name(who); err == nil && is != "" { // of an account that was deleted, only the number is left
-		return "the ordinary account " + named(is)
+		return "the account " + named(is)
 	}
-	return "an ordinary account (its number is " + who + ")"
+	return "an account whose name isn't known (its number is " + who + ")"
 }
 
 func accountsShown(all []string, name func(number string) (string, error)) []string {
@@ -254,11 +254,11 @@ func (r rights) letIn(may uint32, known ...string) []string {
 	return others
 }
 
-// notTrusted refuses a folder that belongs to an ordinary account. The line that gives it away stands on its own on a screen.
+// notTrusted refuses a folder that belongs to another account than the administrators. The line that gives it away stands on its own on a screen.
 type notTrusted struct{ path, owner string }
 
 func (n *notTrusted) Error() string {
-	return named(n.path) + " belongs to " + n.owner + ", which could always let itself in, whatever rights are set here"
+	return named(n.path) + " belongs to " + n.owner + ", and not to the administrators, so that account could always let itself in, whatever rights are set here"
 }
 func (n *notTrusted) Unwrap() error { return &inWords{n.Error(), fs.ErrPermission} }
 
