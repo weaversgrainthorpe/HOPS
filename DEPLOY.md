@@ -378,6 +378,9 @@ sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add '/Library/Application
 sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp '/Library/Application Support/HOPS/hops'
 ```
 
+Then try again on the other computer. If HOPS still doesn't open there, restart the Mac (click
+the Apple menu, then **Restart**) and try once more.
+
 #### If something goes wrong on a Mac
 
 - **It couldn't install HOPS.** It says why, and what to do.
@@ -2787,7 +2790,7 @@ you don't want them.
   you use, and choose **Private**. If you have a firewall besides that of Windows, as in
   Bitdefender, let `C:\Program Files\HOPS\hops.exe` through it too.
 
-  On a Mac, type the 2 lines in [The Mac's firewall](#the-macs-firewall).
+  On a Mac, do what [The Mac's firewall](#the-macs-firewall) says.
 
   On Linux, let HOPS's port through. With UFW, as on Ubuntu and Debian. **Change `<port>`** to
   HOPS's port, normally `8080`:
