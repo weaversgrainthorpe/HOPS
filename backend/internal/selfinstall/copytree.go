@@ -1244,7 +1244,10 @@ func wholeIn(err error, what, dir string) error {
 
 // why is the cause in plain words, or the system's own when it isn't a common one: nobody could act on "unknown".
 func why(err error) string {
+	said := (*inWords)(nil)
 	switch {
+	case errors.As(err, &said):
+		return said.text
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return "it was stopped"
 	case errors.Is(err, syscall.ENOSPC), diskFull(err):
@@ -1268,6 +1271,15 @@ func why(err error) string {
 		err = in
 	}
 }
+
+// inWords is a cause that is in words for the admin already, which say more than the system's own reason.
+type inWords struct {
+	text  string
+	cause error
+}
+
+func (w *inWords) Error() string { return w.text }
+func (w *inWords) Unwrap() error { return w.cause }
 
 // named is a name in quote marks, with any character in it that wouldn't show, or that a terminal would act on,
 // spelled out.

@@ -115,14 +115,10 @@ func TestFindDataWellKnown(t *testing.T) {
 }
 
 func TestSplitCommandLine(t *testing.T) {
-	got := splitCommandLine(`/opt/hops/hops --data "/a b/c" '--x=y z' p\ q`, true)
+	got := splitCommandLine(`/opt/hops/hops --data "/a b/c" '--x=y z' p\ q`)
 	want := []string{"/opt/hops/hops", "--data", "/a b/c", "--x=y z", "p q"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Errorf("posix: %q", got)
-	}
-	got = splitCommandLine(`--data "C:\HOPS data\data"`, false)
-	if len(got) != 2 || got[1] != `C:\HOPS data\data` {
-		t.Errorf("windows: %q", got)
+		t.Errorf("%q", got)
 	}
 }
 

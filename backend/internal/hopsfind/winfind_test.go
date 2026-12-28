@@ -128,3 +128,19 @@ func TestPartOfWindows(t *testing.T) {
 		}
 	}
 }
+
+// reset-password looks in the folder that HOPS itself uses. The guide warns of the \ before the last quote mark: with it, HOPS takes that
+// quote mark, and what comes after, into the folder's name.
+func TestNSSMCommand_ReadsAsHOPSDoes(t *testing.T) {
+	for parameters, want := range map[string][]string{
+		`--data C:\hops\data`:                          {"--data", `C:\hops\data`},
+		`--data "C:\hops test\data"`:                   {"--data", `C:\hops test\data`},
+		`--data "C:\hops test\data\" --host 192.0.2.4`: {"--data", `C:\hops test\data" --host 192.0.2.4`},
+		`--data "C:\hops test\data\\"`:                 {"--data", `C:\hops test\data\`},
+	} {
+		got := nssmCommand("HOPS", `C:\hops\hops.exe`, parameters, `C:\hops`)
+		if !slices.Equal(got.Args, want) || got.Name != "HOPS" || got.Exe != `C:\hops\hops.exe` || got.Dir != `C:\hops` {
+			t.Errorf("%s: %+v, want %q", parameters, got, want)
+		}
+	}
+}

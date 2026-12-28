@@ -1,0 +1,19 @@
+Found HOPS in C:\hops
+  It was started by hand, and its data folder couldn't be told
+
+This command couldn't tell where that one keeps its data: the folder it was started in
+isn't known, and there is no hops.db in C:\hops\other. Nothing was changed.
+
+These steps upgrade it:
+  1. Find its data folder. This looks through the whole computer, so it can take a few
+     minutes:
+       Get-PSDrive -PSProvider FileSystem | ForEach-Object { Get-ChildItem -LiteralPath $_.Root -Filter hops.db -File -Recurse -Force -ErrorAction SilentlyContinue } | Where-Object { $_.FullName -notlike '*\backups\*' -and $_.FullName -notlike 'C:\ProgramData\HOPS.previous\*' } | Sort-Object LastWriteTime -Descending | ForEach-Object { $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm') + '  ' + $_.DirectoryName }
+     Each line it lists is a data folder, with when it last changed before it. If there is
+     more than 1, take the one that changed when you last changed something in that HOPS.
+     If it lists nothing, the data is on a disk or another computer that isn't connected
+     now: connect it, and type that line again.
+  2. Stop your old HOPS. Close the window it runs in, or click in that window and press
+     Ctrl+C. If it has no window, type:
+       Stop-Process -Id 4242
+  3. Change <data_folder> to that folder, such as C:\hops\data. Keep the quotes, and type:
+       & ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) --from '<data_folder>'

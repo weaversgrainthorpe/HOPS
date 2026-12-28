@@ -825,16 +825,16 @@ func inPlaceAsItIs(string) error { return nil }
 
 // ---- the port ----
 
-// listener is a program that listens on a port.
-type listener struct {
+// macListener is a program that listens on a port.
+type macListener struct {
 	pid  int
 	name string
 }
 
-func (s *macSys) listeners(port int) ([]listener, error) {
+func (s *macSys) listeners(port int) ([]macListener, error) {
 	what := "find out what uses port " + strconv.Itoa(port)
 	out, err := s.ask(askLimit, "lsof", "-w", "-nP", "-iTCP:"+strconv.Itoa(port), "-sTCP:LISTEN", "-Fpc")
-	var all []listener
+	var all []macListener
 	for line := range strings.Lines(out) { // p and a number for each program, then c and its name
 		value := strings.TrimSpace(line[1:])
 		switch line[0] {
@@ -843,7 +843,7 @@ func (s *macSys) listeners(port int) ([]listener, error) {
 			if bad != nil {
 				return nil, unexpected(what, "lsof", out)
 			}
-			all = append(all, listener{pid: pid})
+			all = append(all, macListener{pid: pid})
 		case 'c':
 			if len(all) > 0 {
 				all[len(all)-1].name = value
@@ -878,7 +878,7 @@ func (s *macSys) PortHolder(port int) (string, error) {
 
 func (s *macSys) Holds(pid, port int) (bool, error) {
 	all, err := s.listeners(port)
-	return slices.ContainsFunc(all, func(l listener) bool { return l.pid == pid }), err
+	return slices.ContainsFunc(all, func(l macListener) bool { return l.pid == pid }), err
 }
 
 // Listens goes by the job's own program: a HOPS that a script of a job starts isn't one that this command stops or starts.

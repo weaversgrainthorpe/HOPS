@@ -463,7 +463,7 @@ func (g *gatherer) disks() {
 	for _, dir := range slices.Compact(folders) {
 		if free, err := FreeSpace(dir); err != nil {
 			g.unknown(err)
-			g.NoRoom[dir] = string(reason(err))
+			g.NoRoom[dir] = plainText(reason(err))
 		} else {
 			g.Free[dir] = free
 		}

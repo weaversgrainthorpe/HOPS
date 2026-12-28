@@ -258,6 +258,8 @@ func (d *decider) how(in *hopsfind.Install) prose {
 		return words("It runs as the service %s of %s", d.Layout.On.bareName(in.Service), accountOf(in))
 	case isCron(in.StartedBy):
 		return "It was started by cron"
+	case isTask(in.StartedBy):
+		return "It was started by " + taskScheduler
 	case in.StartedByUserService:
 		return words("It was started from the service %s of %s", d.Layout.On.bareName(in.StartedBy), accountOf(in))
 	case in.StartedBy != "":
@@ -394,7 +396,7 @@ func (d *decider) willDo(a Action, in *hopsfind.Install, data string, size Tree)
 	}
 	steps = append(steps, start, "Check that it opens")
 	if in != nil && in.PID != 0 {
-		steps = slices.Insert(steps, 0, words("Stop HOPS. Your dashboards can't be opened until step %d is done.", len(steps)+1))
+		steps = slices.Insert(steps, 0, d.sys().willStop(in, len(steps)+1))
 	}
 
 	var p page
@@ -712,6 +714,8 @@ func turnOff(on System, in *hopsfind.Install, which prose) []step {
 		return []step{{words("%s. In a terminal, signed in as %s and without sudo, type:", off, accountOf(in)), w.service(bootOffNow, serviceIn(in))}}
 	case isCron(in.StartedBy):
 		return cronOff(in, stop)
+	case isTask(in.StartedBy):
+		return taskOff(in, stop)
 	case in.StartedByUserService:
 		return []step{{words("%s. If it was started in a terminal window, press Ctrl+C in that window. If not, in a terminal, "+
 			"signed in as %s and without sudo, type:", off, accountOf(in)), w.service(bootOffNow, aService{name: in.StartedBy, own: true})}}

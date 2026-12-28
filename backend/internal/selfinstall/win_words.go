@@ -104,10 +104,44 @@ func (w winWords) howToStop(pid int) string {
 }
 func (winWords) stillThere(in *hopsfind.Install) string {
 	if in.Kind == hopsfind.ByHand {
-		return ". If the window it runs in is still open, close it. It may also be finishing a backup: wait a few minutes. Then run this command again"
+		return ". If the window it runs in is still open, close it. It may also be finishing a backup: wait a few minutes. If it has no window, type " + string(winWords{}.kill(in.PID)) +
+			" in PowerShell, opened as administrator. Then run this command again"
 	}
 	return unixWords{}.stillThere(in)
 }
+
+// stopping: only a service can be asked to stop from here. A HOPS in a window is closed by whoever has the window.
+func (w winWords) stopping(old prose, in *hopsfind.Install) prose {
+	if in.Kind != hopsfind.ByHand {
+		return unixWords{}.stopping(old, in)
+	}
+	return words("Now close the window that %s runs in, or click in that window and press Ctrl+C. If it has no window, open another PowerShell as administrator and type %s there. This waits "+
+		"2 minutes for that, and then goes on by itself.", old, string(w.kill(in.PID)))
+}
+func (winWords) willStop(in *hopsfind.Install, back int) prose {
+	if in.Kind != hopsfind.ByHand {
+		return unixWords{}.willStop(in, back)
+	}
+	return words("Ask you to close the window that HOPS runs in. Your dashboards can't be opened until step %d is done.", back)
+}
+
+// taskScheduler is what starts a HOPS that Windows says was started by its service Schedule. That service has many other tasks, and
+// can't be turned off.
+const (
+	taskScheduler = "Task Scheduler"
+	findItsTask   = "Click Start, type Task Scheduler and press Enter. Click Task Scheduler Library on the left. Find the task that starts HOPS: what a task starts is on its Actions tab. " +
+		"Right-click that task and click Disable"
+	taskOffWords = "keep Task Scheduler from starting it again first. " + findItsTask + ". Then close HOPS's window, or, if it has none, type: "
+)
+
+func isTask(service string) bool { return strings.EqualFold(service, "Schedule") }
+
+// taskOff are the steps that turn off a HOPS that a task starts. stop is the first word of what stops it.
+func taskOff(in *hopsfind.Install, stop prose) []step {
+	return []step{{prose("Keep Task Scheduler from starting it again. " + findItsTask + ".")}, winWords{}.stopByHand(stop, in.PID)}
+}
+
+func (winWords) systemLog() prose { return viewer + "." }
 func (winWords) starts() prose {
 	return "a task in Task Scheduler or a shortcut in the Startup folder"
 }
@@ -146,21 +180,42 @@ func (winWords) putAway(_ Layout, in *hopsfind.Install, _ string) []typed {
 	return []typed{ps("sc.exe delete %s", psWord(in.Service))}
 }
 func (w winWords) freeName(l Layout) (prose, []typed, prose) {
-	return "turn it off and move its file. Type these lines, one at a time:", []typed{w.service(bootOffNow, l.itsService()),
+	return "turn it off, take it away and move its file. Type these lines, one at a time:", []typed{w.service(bootOffNow, l.itsService()), ps("sc.exe delete %s", psWord(l.Service())),
 		ps("Move-Item -LiteralPath %s -Destination %s", psText(l.Unit()), psText(l.Unit()+".old"))}, "Then type this:"
 }
+
+// serviceBack makes the service anew, whatever is left of it, as service.txt says. startByHand has it start.
 func (winWords) serviceBack(w *work) []typed {
 	if !isThere(w.keptUnit()) {
 		return nil
 	}
-	return []typed{ps("Move-Item -LiteralPath %s -Destination %s -Force", psText(w.keptUnit()), psText(w.l.Unit()))}
+	lines := []typed{ps("Move-Item -LiteralPath %s -Destination %s -Force", psText(w.keptUnit()), psText(w.l.Unit()))}
+	text, _, err := readUnit(w.keptUnit())
+	if err != nil {
+		return lines
+	}
+	u, err := readWinUnit(text)
+	if err != nil { // it isn't HOPS's, so no service was made from it
+		return lines
+	}
+	name := psWord(u.Name)
+	return append(lines,
+		ps("if (Get-Service %s -ErrorAction SilentlyContinue) { sc.exe delete %[1]s }", name),
+		ps("New-Service -Name %s -DisplayName %s -StartupType Manual -BinaryPathName %s", name, psText(u.Shown), psText(u.Line)),
+		ps("sc.exe config %s obj= %s", name, psText(u.Account)),
+		ps("sc.exe failure %s reset= %d actions= restart/%d; sc.exe failureflag %[1]s 1", name, int(forgetFailures.Seconds()), againAfter.Milliseconds()))
 }
 func (winWords) serviceGone(l Layout) []typed {
 	return []typed{ps("sc.exe delete %s", psWord(l.Service())), ps("Remove-Item -LiteralPath %s -Force", psText(l.Unit()))}
 }
 
-// accountGone: the service's account is Windows's own, and goes with the service.
-func (winWords) accountGone(Layout) typed { return "" }
+// The service's account is Windows's own, and goes with the service. What Sys.Account makes here is the firewall's rule.
+func (winWords) accountMade(l Layout) prose {
+	return words("the rule %s of the firewall of Windows", l.ServiceShown())
+}
+func (winWords) accountGone(l Layout) typed {
+	return ps("Remove-NetFirewallRule -DisplayName %s", psText(l.ServiceShown()))
+}
 
 func (winWords) findData(kept string) typed {
 	return ps(`Get-PSDrive -PSProvider FileSystem | ForEach-Object { Get-ChildItem -LiteralPath $_.Root -Filter hops.db -File -Recurse -Force -ErrorAction SilentlyContinue } | `+
@@ -172,8 +227,14 @@ func (winWords) findData(kept string) typed {
 func (winWords) move(from, to string) typed {
 	return ps("[IO.Directory]::Move(%s, %s)", psText(from), psText(to))
 }
+
+// closeFolder leaves a folder to the administrators and Windows itself (by their numbers, as their names are in Windows's language). In
+// C:\ProgramData every account can otherwise read what is made.
+func closeFolder(folder string) typed {
+	return ps("icacls %s /inheritance:r /grant '*%s:(OI)(CI)F' /grant '*%s:(OI)(CI)F'", psText(folder), "S-1-5-32-544", "S-1-5-18")
+}
 func (winWords) copyOf(from, to string) typed {
-	return ps("robocopy %s %s /E /COPYALL", psText(from), psText(to))
+	return ps("if (New-Item -ItemType Directory -Path %s) { %s; robocopy %s %[1]s /E /COPYALL }", psText(to), closeFolder(to), psText(from))
 }
 
 // remove isn't Remove-Item, which can go through a link to a folder.
@@ -187,10 +248,8 @@ func (winWords) programBack(kept, program string) typed {
 	return ps("Move-Item -LiteralPath %s -Destination %s -Force", psText(kept), psText(program))
 }
 
-// intoNew leaves the folder to the administrators and Windows itself (by their numbers, as their names are in Windows's language).
 func (w winWords) intoNew(folder string, files []string) typed {
-	return ps("if (New-Item -ItemType Directory -Path %s) { icacls %[1]s /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; %s }",
-		psText(folder), w.into(folder, files))
+	return ps("if (New-Item -ItemType Directory -Path %s) { %s; %s }", psText(folder), closeFolder(folder), w.into(folder, files))
 }
 func (winWords) into(folder string, files []string) typed {
 	return ps("Move-Item -LiteralPath %s -Destination %s", psTexts(files), psText(folder))
@@ -201,16 +260,18 @@ func (w winWords) inPlaceOf(link, target string) typed {
 		psText(target), psText(link+".copy"), w.remove(link), psText(name))
 }
 func (winWords) swap(data, away, from string) typed {
-	return ps("New-Item -ItemType Directory -Path %s -ErrorAction Stop; Get-ChildItem -LiteralPath %s -Force | Move-Item -Destination %[1]s -ErrorAction Stop; robocopy %[3]s %[2]s /E /COPYALL",
-		psText(away), psText(data), psText(from))
+	return ps("New-Item -ItemType Directory -Path %s -ErrorAction Stop; %s; Get-ChildItem -LiteralPath %s -Force | Move-Item -Destination %[1]s -ErrorAction Stop; robocopy %[4]s %[3]s /E /COPYALL",
+		psText(away), closeFolder(away), psText(data), psText(from))
 }
 
-// giveBack puts the rights back that were read, or else has the folder take those of the one it is in.
+// giveBack puts the rights back that were read. Without those it is closed to all but HOPS: those of the folder it is in would let every
+// account read it.
 func (winWords) giveBack(data string, o *Owners) []typed {
-	if o.Saved == "" {
-		return []typed{ps("icacls %s /reset /T /C /Q", psText(data))}
+	saved := o.Saved
+	if saved == "" {
+		saved = sharedWith(serviceSID(Layout{On: Windows}.Service())).top
 	}
-	return []typed{ps("$rights = Get-Acl -LiteralPath %s; $rights.SetSecurityDescriptorSddlForm(%s, 'Access'); Set-Acl -LiteralPath %[1]s -AclObject $rights", psText(data), psText(o.Saved))}
+	return []typed{ps("$rights = Get-Acl -LiteralPath %s; $rights.SetSecurityDescriptorSddlForm(%s, 'Access'); Set-Acl -LiteralPath %[1]s -AclObject $rights", psText(data), psText(saved))}
 }
 func (winWords) list(file string) typed { return ps("Get-Item -LiteralPath %s -Force", psText(file)) }
 func (winWords) read(file string) typed {
@@ -251,7 +312,7 @@ func (w winWords) startLine(old *hopsfind.Install) string {
 
 func (winWords) begins(log string) prose {
 	return words("The work begins. Keep this window open until the end. If it is closed, or this computer goes off or restarts before the end, HOPS may be left "+
-		"stopped: type the same command again then, and it carries on from what it finds. To stop it and have everything put back, press Ctrl+C. "+
+		"stopped: type the same command again then, and it carries on from what it finds. If you start HOPS yourself, start it first, so that it is found. To stop it and have everything put back, press Ctrl+C. "+
 		"All that is shown here is also written in %s", log)
 }
 func (winWords) still() prose { return "This command is still running in another window." }

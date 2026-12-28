@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
@@ -196,10 +197,33 @@ func upgradeReason(running string) string {
 	return backupname.UpgradeReason(running)
 }
 
-// How the "can't start" page says to stop or restart HOPS (as the page for settings HOPS couldn't read says it).
-const (
-	stopHOPS    = "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops)"
-	restartHOPS = "Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops)"
+// byHand is how the "can't start" pages say to do something by hand, on each system.
+type byHand struct {
+	stop, restart string
+	terminal      string // where a line is typed
+	thenStop      string // after "stop HOPS" and "Start HOPS", when it has been said where to type
+	thenStart     string
+}
+
+func howByHand(goos string) byHand {
+	if goos != "windows" {
+		return byHand{
+			stop:     "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops)",
+			restart:  "Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops)",
+			terminal: "open a terminal (on Windows: PowerShell)",
+		}
+	}
+	const window = "open PowerShell as administrator (click Start, type powershell, then click \"Run as administrator\" on the right)"
+	return byHand{
+		stop:     "Stop HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Stop-Service " + serviceName + ")",
+		restart:  "Restart HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Restart-Service " + serviceName + ")",
+		terminal: window, thenStop: " (Stop-Service " + serviceName + ")", thenStart: " (Start-Service " + serviceName + ")",
+	}
+}
+
+var (
+	stopHOPS    = howByHand(runtime.GOOS).stop
+	restartHOPS = howByHand(runtime.GOOS).restart
 )
 
 // refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path): what

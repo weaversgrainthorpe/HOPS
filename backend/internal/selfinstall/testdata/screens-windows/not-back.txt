@@ -1,0 +1,55 @@
+Found HOPS 3.1.0 in C:\Program Files\HOPS
+  It runs as the service HOPSServer, and its data is in C:\ProgramData\HOPS
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to C:\ProgramData\HOPS.previous (1 MB)
+  3. Put HOPS 3.2.0 in C:\Program Files\HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] y
+
+The work begins. Keep this window open until the end. If it is closed, or this computer
+goes off or restarts before the end, HOPS may be left stopped: type the same command again
+then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
+that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
+here is also written in C:\ProgramData\HOPS logs\install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+Putting everything back as it was.
+This couldn't be put back: couldn't make the service "HOPS server": this computer doesn't
+allow it
+
+Your dashboards can't be opened now. HOPS 3.2.0 didn't get in place, and your HOPS 3.1.0
+couldn't be put back.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (nothing
+  answers). Its service isn't running.
+  What couldn't be put back: Couldn't make the service "HOPS server": this computer
+  doesn't allow it.
+
+Your data isn't lost: as it was before, it is in C:\ProgramData\HOPS.
+
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
+  1. Your data needs nothing: it is as it was, in C:\ProgramData\HOPS.
+  2. The program needs nothing: it is the one from before, C:\Program Files\HOPS\hops.exe.
+  3. The service HOPS server from before isn't in place. Put it back:
+       Move-Item -LiteralPath 'C:\Program Files\HOPS\previous.incoming\service.txt' -Destination 'C:\Program Files\HOPS\service.txt' -Force
+       if (Get-Service HOPSServer -ErrorAction SilentlyContinue) { sc.exe delete HOPSServer }
+       New-Service -Name HOPSServer -DisplayName 'HOPS server' -StartupType Manual -BinaryPathName '"C:\Program Files\HOPS\hops.exe" --data C:\ProgramData\HOPS'
+       sc.exe config HOPSServer obj= 'NT SERVICE\HOPSServer'
+       sc.exe failure HOPSServer reset= 86400 actions= restart/5000; sc.exe failureflag HOPSServer 1
+  4. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
+       Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer
+
+Until HOPS opens with everything in it, don't delete anything in C:\Program Files\HOPS, or
+any folder beside C:\ProgramData\HOPS whose name starts with HOPS.

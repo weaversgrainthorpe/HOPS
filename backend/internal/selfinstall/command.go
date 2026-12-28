@@ -290,7 +290,7 @@ func (c *Command) startLog(facts Facts, p Plan) error {
 			return couldnt("make the folder", filepath.Dir(file), err)
 		}
 	}
-	before, err := os.Open(file)
+	before, err := openLog(file)
 	if err == nil {
 		defer func() { _ = before.Close() }() // it was only read
 		if err = lockFile(before); err == nil {
@@ -401,7 +401,7 @@ func NoComputer(err error) string {
 	var p page
 	switch {
 	case errors.Is(err, ErrNotCovered):
-		p.say("This command installs HOPS on Linux and on a Mac. Nothing was changed.")
+		p.say("This command can't install HOPS on this kind of computer. Nothing was changed.")
 		p.gap()
 		p.say("The guide says how to put HOPS on this computer:")
 		p.run(guide)

@@ -1,0 +1,5 @@
+This command changes the whole computer, so it needs the rights of an administrator.
+Nothing was changed. Open PowerShell as administrator (click Start, type powershell, click
+"Run as administrator" on the right, then click Yes, or enter an administrator's name and
+password if it asks) and paste the command again. It is:
+  & 'C:\Users\sam\AppData\Local\Temp\hops-install\hops.exe' install

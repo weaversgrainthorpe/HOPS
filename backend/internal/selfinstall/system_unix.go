@@ -28,6 +28,9 @@ func lockFile(f *os.File) error {
 	return did
 }
 
+// openLog opens the log of an earlier run, which then gets another name.
+func openLog(file string) (*os.File, error) { return os.Open(file) } // #nosec G304 -- this command's own log
+
 // makeLogFolder makes the folder of the logs on a Mac, unless it is there. Only the administrator can change what is in it, and HOPS, which
 // runs as an account of its own, has to get to its log in there.
 func makeLogFolder(dir string) error {

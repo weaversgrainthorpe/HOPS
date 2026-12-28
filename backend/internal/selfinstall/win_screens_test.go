@@ -1,0 +1,283 @@
+//go:build !windows
+
+package selfinstall
+
+import (
+	"errors"
+	"flag"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+)
+
+var updateWindows = flag.Bool("update-windows", false, "write the screens in testdata/screens-windows as they are now, to be read")
+
+// winErr is an answer of Windows's, as errors.Is has it there.
+type winErr struct {
+	syscall.Errno
+	text string
+	is   error
+}
+
+func (e *winErr) Error() string        { return e.text }
+func (e *winErr) Unwrap() error        { return e.Errno }
+func (e *winErr) Is(target error) bool { return e.is != nil && target == e.is }
+
+var (
+	denied   = &winErr{winDenied, "Access is denied.", fs.ErrPermission}
+	hasVirus = &winErr{winVirus, "Operation did not complete successfully because the file contains a virus or potentially unwanted software.", nil}
+	noRoom   = &winErr{112, "There is not enough space on the disk.", syscall.ENOSPC}
+)
+
+// winWindow is a PowerShell window on the pretended computer, in which `hops install` is typed.
+type winWindow struct {
+	*winRun
+	screen  strings.Builder
+	answer  string
+	signals chan os.Signal
+	ctrlC   string // Ctrl+C is pressed at the first call that has this in it
+	notRoot bool
+}
+
+func (w *winWindow) Write(b []byte) (int, error) { return w.screen.Write(b) }
+func (w *winWindow) Forget() error               { return nil }
+func (w *winWindow) ReadLine() (string, error) {
+	if w.answer == "" {
+		return "", io.EOF
+	}
+	w.screen.WriteString(w.answer + "\n") // as the window shows it
+	return w.answer, nil
+}
+
+// adminOrNot is the computer for somebody who may not be an administrator.
+type adminOrNot struct {
+	*winSys
+	no bool
+}
+
+func (a adminOrNot) Root() bool { return !a.no }
+
+// aPlace is a file or folder of the pretended computer, in a text.
+var aPlace = regexp.MustCompile(`C:(?:/(?:Program Files|HOPS logs|[A-Za-z0-9_.*-]+))+`)
+
+// asOnWindows is a text with the places as they are on a real computer.
+func (r *pretendWindows) asOnWindows(text string) string {
+	text = strings.ReplaceAll(text, r.layout.Root, "C:")
+	return aPlace.ReplaceAllStringFunc(text, func(place string) string { return strings.ReplaceAll(place, "/", `\`) })
+}
+
+// typed is the whole command, typed in that window. It gives the exit code.
+func (w *winWindow) typed() int {
+	disk, was := do, wide
+	defer func() { do, wide = disk, was }()
+	wide = func(text string) int { return utf8.RuneCountInString(w.asOnWindows(text)) }
+	fails := w.fail
+	pressed := false
+	w.fail = func(call string) error {
+		if w.ctrlC != "" && !pressed && strings.Contains(call, w.ctrlC) {
+			pressed = true
+			w.signals <- os.Interrupt
+			w.signals <- os.Interrupt // it is taken once the first has done its work
+		}
+		if fails != nil {
+			return fails(call)
+		}
+		return nil
+	}
+	c := &Command{Sys: adminOrNot{w.sys(), w.notRoot}, Search: w.search(), Layout: w.layout, Options: w.options, Version: "3.2.0", Address: "192.0.2.10",
+		Line: `& 'C:\Users\sam\AppData\Local\Temp\hops-install\hops.exe' install`, Terminal: w, Out: &w.screen, Signals: w.signals}
+	code := c.Run()
+	if c.log != nil {
+		must(w.t, c.log.Close())
+	}
+	return code
+}
+
+// failing has each call with this in it fail.
+func failing(what string, err error) func(string) error {
+	return func(call string) error {
+		if strings.Contains(call, what) {
+			return err
+		}
+		return nil
+	}
+}
+
+type winScreen struct {
+	name, before string
+	code         int
+	changed      bool // something on the computer is another than before
+	do           func(w *winWindow)
+	says         []string
+}
+
+func winScreens() []winScreen {
+	undone := []string{"is back as it was, with all your data, and it is running", "To try again, type: irm https://"}
+	and := func(more ...string) []string { return append(more, undone...) }
+	nssm := "NSSM's service"
+	return []winScreen{
+		{"new-install", "nothing", exitOK, true, nil, []string{"HOPS 3.2.0 is installed and running."}},
+		{"move-service", nssm, exitOK, true, nil, []string{"Go ahead? [y/N] y", "The old one, HOPS, stays where it is, turned off.", "It was started by the service HOPS."}},
+		{"move-window", "in a window, and other data in place", exitOK, true, nil, []string{"1. Ask you to close the window that HOPS runs in.", "Now close the window that your HOPS 3.1.0 runs in"}},
+		{"upgrade", "installed", exitOK, true, nil, []string{"HOPS 3.2.0 is installed and running, with all your data."}},
+		{"data-in-place", "data without a HOPS", exitOK, true, nil, []string{"Found your HOPS data in C:\\ProgramData\\HOPS"}},
+		{"already-installed", "installed", exitOK, false, func(w *winWindow) {
+			put(w.t, w.layout.ProgramDir(), "hops.exe", "HOPS 3.2.0", 0o755, longAgo)
+		}, []string{"HOPS 3.2.0 is already installed and running, so nothing was changed."}},
+		{"not-administrator", nssm, exitNot, false, func(w *winWindow) { w.notRoot = true }, []string{"Open PowerShell as administrator (click Start, type powershell,", "Nothing was changed."}},
+		{"answered-no", nssm, exitNot, false, func(w *winWindow) { w.answer = "n" }, []string{"Nothing was changed. To run this command again, type:"}},
+
+		{"service-not-made", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("MakeService", denied) },
+			and("HOPS 3.2.0 wasn't installed.", `Couldn't make the service "HOPS server": this computer doesn't allow it.`)},
+		{"service-goes-away", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("MakeService", winGoesAway) }, and("Close the Services window, Task Manager and Event Viewer")},
+		{"account-not-let-in", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("SetRights "+Incoming(w.layout.Data()), denied) },
+			and("HOPS 3.2.0 wasn't installed.", "Couldn't set who may open")},
+		{"rights-not-taken", nssm, exitNot, false, func(w *winWindow) {
+			w.after = func(call string) { // Windows says yes, and does nothing
+				if dir := Incoming(w.layout.Data()); call == "SetRights "+dir {
+					w.rights[dir] = ofDataDir
+				}
+			}
+		}, and("HOPS 3.2.0 wasn't installed.", "Windows did as it was asked, but says that these can still open it: every account of this computer.")},
+		{"stops-again", nssm, exitNot, false, func(w *winWindow) { w.works = false }, and("it didn't work, so it was taken out again.", `C:\ProgramData\HOPS logs\failed-start.log`, "eventvwr")},
+		{"no-answer", nssm, exitNot, false, func(w *winWindow) {
+			w.fail = func(call string) error {
+				if s := w.services["HOPSServer"]; call == "Health" && s != nil && s.state == svcRunning {
+					return errors.New("nothing answers")
+				}
+				return nil
+			}
+		}, and("HOPS didn't answer at http://127.0.0.1:8080", `C:\ProgramData\HOPS logs\failed-start.log`)},
+		{"cant-start", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("StartService HOPSServer", denied) },
+			and(`Couldn't start the service "HOPS server"`, "A security program, such as Windows Security or Bitdefender, may have locked or removed hops.exe.", "type eventvwr and press Enter")},
+		{"port-taken", nssm, exitNot, false, func(w *winWindow) {
+			w.programs[990] = &pretendProgram{name: "nginx.exe"}
+			w.ports = []listener{{8080, 990}}
+		}, []string{`"nginx.exe" (process 990)`, "Nothing was changed."}},
+		{"firewall", "nothing", exitOK, true, func(w *winWindow) {
+			w.fail = failing("Netsh add", errors.New("netsh, the tool for it, ended with the number 1"))
+		},
+			[]string{"HOPS 3.2.0 is installed and running.", "Other computers may not be able to open HOPS", "Allow another app", `choose C:\Program Files\HOPS\hops.exe and click Add`, "Tick Private"}},
+		{"old-not-turned-off", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("StartType 4 HOPS", denied) },
+			[]string{`Couldn't stop the service "HOPS" from starting with the computer: this computer doesn't allow it.`, "is running", "with all your data"}},
+		{"old-starts-again", nssm, exitNot, true, func(w *winWindow) {
+			w.after = func(call string) {
+				if call == "StopService HOPS" { // something starts it by hand, a script say
+					w.programs[6001] = &pretendProgram{name: "hops-windows-amd64.exe", in: hopsfind.Install{Program: w.layout.at("/hops/hops-windows-amd64.exe"), DataDir: w.layout.at("/hops/data"),
+						Kind: hopsfind.ByHand}}
+				}
+			}
+		}, []string{"something started it again: process 6001", "To install HOPS 3.2.0 after all:", "Stop-Process -Id 6001"}},
+		{"window-not-closed", "in a window, and other data in place", exitNot, false, func(w *winWindow) { w.onSleep = nil },
+			[]string{"HOPS was asked to stop, but it is still running: process 4242", "Stop-Process -Id 4242"}},
+		{"copy-fails", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("create "+Incoming(w.layout.Data())+".new/hops.db", noRoom) }, and("the disk is full", "Make room on the disk first.", "Get-Volume")},
+		{"program-locked", nssm, exitNot, false, func(w *winWindow) { w.fail = failing(w.layout.Program()+".new to "+w.layout.Program(), denied) },
+			and("A security program, such as Windows Security or Bitdefender, may have locked or removed hops.exe.", "Protection history")},
+		{"program-has-a-virus", "installed", exitNot, false, func(w *winWindow) { w.fail = failing(w.layout.Program()+".new to "+w.layout.Program(), hasVirus) },
+			and("Windows says that a security program takes it for something harmful", "A security program, such as Windows Security or Bitdefender")},
+		{"stopped", nssm, exitNot, false, func(w *winWindow) { w.ctrlC = "create " + Incoming(w.layout.Data()) + ".new/hops.db" }, and("Stopping. Everything is put back first", "Stopped, as you asked.")},
+		{"couldnt-look", "nothing", exitNot, false, func(w *winWindow) {
+			w.answer = "n"
+			w.unread = denied
+		}, []string{"Couldn't look everywhere, so a HOPS could have been missed here:", "couldn't list the running programs (Access is denied.)", "NOT No HOPS was found on this computer"}},
+		{"service-not-told", "installed", exitNot, false, func(w *winWindow) { w.fail = failing("StopService", denied) },
+			[]string{`Couldn't stop the service "HOPS server": this computer doesn't allow it.`, "is running", "NOT isn't there"}},
+		{"started-by-a-task", "in a window, and other data in place", exitNot, false, func(w *winWindow) {
+			w.services["Schedule"] = &pretendService{unit: winUnit{"Schedule", "Task Scheduler", "LocalSystem", `"C:\Windows\system32\svchost.exe" -k netsvcs`}, start: bootStart, state: svcRunning, pid: 1200}
+			w.programs[4242].in.StartedBy = "Schedule"
+		}, []string{"It was started by Task Scheduler", "Nothing was changed.", "Task Scheduler Library", "NOT Set-Service"}},
+		{"data-folder-of-its-own", "in a window, and other data in place", exitNot, false, func(w *winWindow) {
+			w.answer = "n"
+			w.programs[4242].in.Args = []string{"--data", "./data"}
+		}, []string{`It was started by hand, and its data is in C:\hops\data`, "Nothing was changed."}},
+		{"data-folder-not-told", "in a window, and other data in place", exitNot, false, func(w *winWindow) {
+			w.programs[4242].in.Args = []string{"--data", "./other"}
+		}, []string{"This command couldn't tell where that one keeps its data", "Nothing was changed.", "--from '<data_folder>'"}},
+		{"data-folder-of-another-account", "data without a HOPS", exitNot, false, func(w *winWindow) {
+			w.rights[w.layout.Data()] = "O:" + samsNumber + "D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)"
+		}, []string{"belongs to an ordinary account (its number is " + samsNumber + ")", "type icacls 'C:\\ProgramData\\HOPS' /setowner '*S-1-5-32-544' /T /C /Q as 1 line. Then run this command again."}},
+		{"not-back", "installed", exitNot, true, func(w *winWindow) {
+			w.works = false
+			w.fail = func(call string) error {
+				if (strings.HasPrefix(call, "ChangeService") || strings.HasPrefix(call, "MakeService")) && w.started > 0 {
+					return denied
+				}
+				return nil
+			}
+		}, []string{"Your data isn't lost", "Put it back:", "sc.exe config HOPSServer obj= 'NT SERVICE\\HOPSServer'", "Start it, now and whenever this computer starts: Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer"}},
+	}
+}
+
+// Each way that it ends on Windows is in testdata/screens-windows, to be read as the admin sees it: the whole command, on a computer that is
+// pretended. What is refused or fails has left the computer as it was.
+func TestWinScreens(t *testing.T) {
+	inLondon(t)
+	folder := filepath.Join("testdata", "screens-windows")
+	want := map[string]bool{}
+	for _, s := range winScreens() {
+		t.Run(s.name, func(t *testing.T) {
+			w := &winWindow{winRun: newWinRun(t, s.before), answer: "y", signals: make(chan os.Signal)}
+			if s.do != nil {
+				s.do(w)
+			}
+			before := w.is()
+			w.clock = time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+			if code := w.typed(); code != s.code {
+				t.Errorf("exit code %d, want %d", code, s.code)
+			}
+			w.fail = nil
+			same := true
+			now := w.is()
+			for path := range now {
+				same = same && now[path] == before[path]
+			}
+			if same = same && len(now) == len(before); same == s.changed {
+				t.Errorf("changed: %v, want %v", !same, s.changed)
+				for path := range now {
+					if now[path] != before[path] {
+						t.Logf("%s is\n%s\nand was\n%s", path, now[path], before[path])
+					}
+				}
+				for path := range before {
+					if _, there := now[path]; !there {
+						t.Logf("%s is gone", path)
+					}
+				}
+			}
+			text := w.asOnWindows(w.screen.String())
+			saysAll(t, s.name, text, append(s.says, "NOT /tmp", "NOT C:/", "NOT sudo", "NOT "+heldSpace)...)
+			for line := range strings.Lines(text) {
+				if line = strings.TrimRight(line, "\n"); utf8.RuneCountInString(line) > widest && !strings.HasPrefix(line, "  ") {
+					t.Errorf("this line is too long for the window: %s", line)
+				}
+			}
+			file := filepath.Join(folder, s.name+".txt")
+			want[s.name+".txt"] = true
+			if *updateWindows {
+				must(t, os.WriteFile(file, []byte(text), 0o600))
+				return
+			}
+			b, err := os.ReadFile(file)
+			must(t, err)
+			if text != string(b) {
+				t.Errorf("got\n%s\nwant\n%s", text, b)
+			}
+		})
+	}
+	files, err := os.ReadDir(folder)
+	must(t, err)
+	for _, f := range files {
+		if !want[f.Name()] {
+			t.Errorf("%s is no screen", f.Name())
+		}
+	}
+}

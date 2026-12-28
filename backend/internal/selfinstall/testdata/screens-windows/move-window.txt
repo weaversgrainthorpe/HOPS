@@ -1,0 +1,61 @@
+Found HOPS 3.1.0 in C:\hops
+  It was started by hand, and its data is in C:\hops\data
+
+This will:
+  1. Ask you to close the window that HOPS runs in. Your dashboards can't be opened until
+     step 6 is done.
+  2. Set aside the other HOPS data that is in C:\ProgramData\HOPS now, last changed on 4
+     March 2026 at 08:06. It is kept, in a new folder beside it.
+  3. Copy your data to C:\ProgramData\HOPS (1 MB)
+  4. Put HOPS 3.2.0 in C:\Program Files\HOPS
+  5. Start HOPS as a service, now and whenever this computer starts. You no longer start
+     it yourself.
+  6. Check that it opens
+Your old HOPS and its data stay where they are, so you can go back.
+
+If something starts that HOPS for you, such as a task in Task Scheduler or a shortcut in
+the Startup folder, take that out before you go ahead. Otherwise 2 of them will run.
+
+Go ahead? [y/N] y
+
+The work begins. Keep this window open until the end. If it is closed, or this computer
+goes off or restarts before the end, HOPS may be left stopped: type the same command again
+then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
+that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
+here is also written in C:\ProgramData\HOPS logs\install.log
+
+Getting HOPS 3.2.0 ready.
+Now close the window that your HOPS 3.1.0 runs in, or click in that window and press
+Ctrl+C. If it has no window, open another PowerShell as administrator and type
+Stop-Process -Id 4242 there. This waits 2 minutes for that, and then goes on by itself.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+If it opens on this computer but not on another one, see that Windows has your network as
+a private one, as it lets nobody else in on a public one: open Settings, click Network &
+internet, click the network that you use, and choose Private. If you have a firewall
+besides that of Windows, as in Bitdefender, let C:\Program Files\HOPS\hops.exe through it
+too.
+
+Your HOPS 3.1.0 is off now. You started it yourself. It is still in C:\hops, and its data
+in C:\hops\data. The guide says how to go back to it, under Rolling back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
+go back, you can delete the file C:\hops\hops-windows-amd64.exe and the folder
+C:\hops\data.
+
+You don't have to start HOPS yourself any more: it starts with this computer. If something
+starts the old one for you, such as a task in Task Scheduler or a shortcut in the Startup
+folder, take that out. Otherwise 2 of them will run.
+
+The other HOPS data that was in C:\ProgramData\HOPS is now in
+C:\ProgramData\HOPS.set-aside-2026-12-28_09-00-00Z. If you don't need it, you can delete
+it.
