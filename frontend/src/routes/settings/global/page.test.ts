@@ -1012,7 +1012,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 	});
 
 	// The page's own restart starts HOPS with the same command, --host included, so no text here sends the admin to it. What is
-	// typed is DEPLOY.md's: "Changing the service", and for Windows and a Mac, whose service has nothing to change, the options
+	// typed is DEPLOY-DETAILS.md's: "Changing the service", and for Windows and a Mac, whose service has nothing to change, the options
 	// of the install command.
 	it.each([
 		['linux', 'To choose here, remove --host 127.0.0.1 from the command that starts HOPS, then stop HOPS and start it again (for a service on Linux, in a terminal on the computer HOPS runs on: ' +
@@ -1034,7 +1034,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 		render(Page);
 		const note = (await screen.findByTestId('read-only-server.listen')).textContent!.replace(/\s+/g, ' ').trim();
 		expect(note).toBe(`HOPS was started with --host 127.0.0.1, which decides where it listens, so this has no effect. ${how}`);
-		const guide = readFileSync(resolve(process.cwd(), '../DEPLOY.md'), 'utf8').split(`\n#### ${section}\n`)[1].split('\n#### ')[0];
+		const guide = readFileSync(resolve(process.cwd(), '../DEPLOY-DETAILS.md'), 'utf8').split(`\n#### ${section}\n`)[1].split('\n#### ')[0];
 		expect(guide).toContain(inGuide);
 	});
 
