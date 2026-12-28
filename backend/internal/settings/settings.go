@@ -151,8 +151,9 @@ var Definitions = []Definition{
 	{
 		Key: KeyServerPort, Type: "int", Default: "8080", RestartRequired: true,
 		Description: "The number after the colon in your HOPS address (http://your-server:8080). After you change it and restart HOPS, " +
-			"open HOPS at the new number and update your bookmarks. Pick a number that nothing else on this computer uses: " +
-			"1024 to 65535 always works; lower numbers need special permission. HOPS checks the number is free before saving it. " +
+			"open HOPS at the new number and update your bookmarks. Pick a number that nothing else on this computer uses. " +
+			"Numbers from 1024 to 65535 need no special permission (lower ones may), though Windows keeps some of them for itself. " +
+			"HOPS checks the number is free before saving it. " +
 			"If HOPS still can't use it when it starts, it goes back to the last port that worked and says so at the top of this page.",
 		Min: 1, Max: 65535,
 	},
