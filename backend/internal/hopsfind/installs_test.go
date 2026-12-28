@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -620,6 +621,17 @@ func TestInstalls_Blocked(t *testing.T) {
 	c = newComputer(t)
 	c.s.ProcDir = filepath.Join(t.TempDir(), "proc")
 	has("/proc", blocked(c.s), "couldn't list running programs (no such file or directory)")
+
+	// Why the folder given with --from couldn't be looked at goes with the line, as an error whose kind can be asked.
+	c = newComputer(t)
+	r := c.s.Installs(notAFolder)
+	has("the folder given with --from", strings.Join(r.Blocked, "\n"), notAFolder+" ("+FromFolder+"): cannot look inside (not a directory)")
+	if !errors.Is(r.FromError, syscall.ENOTDIR) {
+		t.Errorf("the folder given with --from: %v", r.FromError)
+	}
+	if r = c.s.Installs(t.TempDir()); r.FromError != nil {
+		t.Errorf("a folder that can be looked at: %v", r.FromError)
+	}
 
 	// A program that can't be read may be HOPS.
 	c = newComputer(t)

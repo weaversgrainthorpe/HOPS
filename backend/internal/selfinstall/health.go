@@ -119,12 +119,12 @@ func (n *NotReady) Unwrap() error { return n.cause }
 
 // waitFor waits until a HOPS that is a service, just started with this data folder and --host ("" is none), says that it is ok
 // and the wanted version ("" is any). 60 seconds without a good answer is a *NotReady, but while it says that it is
-// updating the data it has all the time it needs, and say gets a line a minute. Only ctx ends it early.
+// updating the data it has all the time it needs, and say gets a line a minute. Only ctx ends it early. l is this computer's.
 //
 // It is asked at the port HOPS last listened on, which it writes in the data folder and can change meanwhile, and at each of
 // ports: the one saved in its settings, where it answers while it is updating. Another program may have those now, another
 // HOPS even, so an answer only counts from a program of the service.
-func waitFor(ctx context.Context, sys Sys, service, data, host string, ports []int, version string, say func(string)) error {
+func waitFor(ctx context.Context, sys Sys, l Layout, service, data, host string, ports []int, version string, say func(string)) error {
 	var asked []int
 	var answered int // the port of n's Address and Last
 	var failures map[int]error
@@ -167,8 +167,8 @@ func waitFor(ctx context.Context, sys Sys, service, data, host string, ports []i
 					say("HOPS is still updating your data (" + hopstime.DurationWords(so) + " so far).")
 					saidAt = now
 					if so >= longUpdated && !saidLong {
-						say("This is taking longer than usual. To see what HOPS is doing, open another terminal window on this computer and type: sudo journalctl -u " +
-							strings.TrimSuffix(service, ".service") + " -f")
+						say("This is taking longer than usual. To see what HOPS is doing, " + l.On.words().another() + " and type: " +
+							string(l.On.words().serviceLog(l, l.On.bareName(service), true)))
 						saidLong = true
 					}
 				}
@@ -189,7 +189,7 @@ func waitFor(ctx context.Context, sys Sys, service, data, host string, ports []i
 	}
 	causes := []error{portErr}
 	if n.State == Answers {
-		n.text = answersText(n, version)
+		n.text = answersText(l.On, n, version)
 		if err := failures[answered]; err != nil {
 			n.text += " (" + err.Error() + ")"
 			causes = append(causes, err)
@@ -297,13 +297,13 @@ func whoHas(sys Sys, service string, port int, failure error) (string, error) {
 }
 
 // answersText is how HOPS answered, when that isn't as it should.
-func answersText(n *NotReady, version string) string {
+func answersText(on System, n *NotReady, version string) string {
 	at := " at " + n.Address
 	switch {
 	case n.Last.Status == "ok" && version != "" && n.Last.Version != version:
 		return "HOPS " + n.Last.Version + " answers" + at + ", and not HOPS " + version
 	case n.Last.Status == "ok":
-		return "HOPS answers" + at + ", but systemd doesn't say that its service is running"
+		return "HOPS answers" + at + ", but " + on.words().manager() + " doesn't say that its service is running"
 	case n.Last.Status != "":
 		return "HOPS answers" + at + ", but wasn't ready within " + hopstime.DurationWords(quietLimit) + ": it says it is " + named(n.Last.Status)
 	}

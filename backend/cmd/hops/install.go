@@ -56,11 +56,11 @@ func catch(which ...os.Signal) <-chan os.Signal {
 	return c
 }
 
-func installUsage() string {
+func installUsage(on selfinstall.System) string {
 	return `Usage:
   hops install [options]
 
-This installs HOPS on this Linux computer, or upgrades the HOPS that is here. It shows what it found and what it will do,
+This installs HOPS on ` + on.Computer() + `, or upgrades the HOPS that is here. It shows what it found and what it will do,
 and changes nothing until you answer yes. Without a terminal there is nobody to ask: it then goes ahead with a new install, and
 with an upgrade in the standard place, but it moves a HOPS from another place only with --yes.
 
@@ -70,13 +70,13 @@ Options:
   --host <address>   have HOPS answer on this address only. Without it, it is as Settings in HOPS says
   --port <number>    go ahead only if this is the port that HOPS answers on
   --version <version>, --url <address>
-                     where this program came from, for the lines to type that it shows. install.sh fills them in
+                     where this program came from, for the lines to type that it shows. ` + on.Script() + ` fills them in
   --help             show this, and do nothing
 `
 }
 
 // installOptions reads what was typed after `hops install`. An error is for the admin.
-func installOptions(args []string) (o selfinstall.Options, help bool, err error) {
+func installOptions(on selfinstall.System, args []string) (o selfinstall.Options, help bool, err error) {
 	wants := map[string]string{"from": "a folder", "host": "an address", "port": "a number from 1 to 65535", "version": "a version", "url": "an address"}
 	for len(args) > 0 {
 		typed := args[0]
@@ -106,7 +106,7 @@ func installOptions(args []string) (o selfinstall.Options, help bool, err error)
 		switch name {
 		case "from":
 			if o.From, err = filepath.Abs(value); err != nil {
-				return o, false, errors.New(textf("Couldn't tell which folder %s is: %s. Type its whole path, from the first / on.", strconv.Quote(value), hopsfind.ErrReason(err)))
+				return o, false, errors.New(textf("Couldn't tell which folder %s is: %s. Type its whole path, %s.", strconv.Quote(value), hopsfind.ErrReason(err), on.WholePath()))
 			}
 		case "port":
 			if o.Port, err = strconv.Atoi(value); err != nil || o.Port < 1 || o.Port > 65535 {
@@ -125,9 +125,9 @@ func installOptions(args []string) (o selfinstall.Options, help bool, err error)
 
 // install is `hops install`. What it says goes to the terminal, or to stdout when there is none.
 func (in installer) install(args []string, stdout, stderr io.Writer) int {
-	o, help, err := installOptions(args)
+	o, help, err := installOptions(in.layout.On, args)
 	if help {
-		_, _ = io.WriteString(stdout, installUsage())
+		_, _ = io.WriteString(stdout, installUsage(in.layout.On))
 		return 0
 	}
 	if err == nil && len(in.before) > 0 {
@@ -135,7 +135,7 @@ func (in installer) install(args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		hopsfind.Say(stderr, "%s Nothing was changed.\n\n", err)
-		_, _ = io.WriteString(stderr, installUsage())
+		_, _ = io.WriteString(stderr, installUsage(in.layout.On))
 		return 2
 	}
 	in.quiet() // first of all. What goes wrong is on the screen in plain words, and the installer's log has the rest
@@ -154,10 +154,6 @@ func (in installer) install(args []string, stdout, stderr io.Writer) int {
 		_, _ = io.WriteString(out, selfinstall.NoComputer(err))
 		return 1
 	}
-	typed := []string{"sudo", hopsfind.ShellQuote(in.program), selfinstall.InstallCommand}
-	for _, a := range args {
-		typed = append(typed, hopsfind.ShellQuote(a))
-	}
-	c.Line = strings.Join(typed, " ")
+	c.Line = in.layout.On.Typed(in.program, append([]string{selfinstall.InstallCommand}, args...)...)
 	return c.Run()
 }

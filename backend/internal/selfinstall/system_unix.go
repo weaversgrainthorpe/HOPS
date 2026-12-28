@@ -28,6 +28,9 @@ func lockFile(f *os.File) error {
 	return did
 }
 
+// makeLogFolder makes the folder of the logs on a Mac, unless it is there. Only the administrator can open it.
+func makeLogFolder(dir string) error { return os.MkdirAll(dir, 0o700) }
+
 // ownAs gives path the owner that like has.
 func ownAs(path string, like fs.FileInfo) error {
 	st, ok := like.Sys().(*syscall.Stat_t)

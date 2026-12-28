@@ -1,0 +1,115 @@
+package selfinstall
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+)
+
+// unixWords is what Linux and a Mac have in common: the same install.sh, sudo, and a shell. A method of it that needs one of the
+// system's own words can't be here: it would get none.
+type unixWords struct{}
+
+// sudo is a line for the administrator, each word quoted where the shell needs it.
+func sudo(words ...string) typed {
+	quoted := make([]string, len(words))
+	for i, one := range words {
+		quoted[i] = hopsfind.ShellQuote(one)
+	}
+	return typed("sudo " + strings.Join(quoted, " "))
+}
+
+func (unixWords) command(l line) string { return l.piped("sudo bash") }
+
+// piped is the line that gives install.sh to a shell.
+func (l line) piped(shell string) string {
+	from := l.address("install.sh")
+	if l.url != "" || l.version != "" {
+		from = hopsfind.ShellQuote(from)
+	}
+	options := l.options(hopsfind.ShellQuote, `"`)
+	if options != "" {
+		options = " -s --" + options
+	}
+	return "curl -fsSL " + from + " | " + shell + options
+}
+
+func (unixWords) program(path string, args ...string) string {
+	return string(sudo(append([]string{path}, args...)...))
+}
+
+func (unixWords) asAdministrator() prose { return "Type:" }
+func (unixWords) window() prose {
+	return "open a terminal on this computer, or connect to it with SSH,"
+}
+
+func (unixWords) another() string { return "open another terminal window on this computer" }
+
+func (unixWords) kill(pid int) typed { return sudo("kill", fmt.Sprint(pid)) }
+func (w unixWords) stopByHand(stop prose, pid int) step {
+	return step{stop + ". Press Ctrl+C in the window it was started in, or type:", w.kill(pid)}
+}
+func (w unixWords) howToStop(pid int) string { return "type: " + string(w.kill(pid)) }
+func (unixWords) stillThere(*hopsfind.Install) string {
+	return ". It may be finishing a backup. Wait a few minutes, then run this command again"
+}
+func (unixWords) starts() prose    { return "a line in cron" }
+func (unixWords) starters() string { return "a cron job, a script or another service" }
+
+func (unixWords) copyOf(from, to string) typed           { return sudo("cp", "-a", from, to) }
+func (unixWords) remove(path string) typed               { return sudo("rm", path) }
+func (unixWords) removeProgram(path string) typed        { return sudo("rm", "-f", path) }
+func (unixWords) programBack(kept, program string) typed { return sudo("mv", kept, program) }
+func (unixWords) into(folder string, files []string) typed {
+	return sudo(append(append([]string{"mv"}, files...), folder)...)
+}
+func (w unixWords) intoNew(folder string, files []string) typed {
+	return sudo("mkdir", "-m", "700", folder) + " && " + w.into(folder, files)
+}
+func (unixWords) inPlaceOf(link, target string) typed {
+	copied := link + ".copy"
+	return sudo("cp", "-a", target, copied) + " && " + sudo("rm", link) + " && " + sudo("mv", copied, link)
+}
+
+// The slash after a folder has the lines do for a link to a folder too.
+func (unixWords) giveBack(data string, o *Owners) []typed {
+	return []typed{sudo("chown", "-R", fmt.Sprintf("%d:%d", o.UID, o.GID), data+"/"), sudo("chmod", fmt.Sprintf("%o", o.Mode.Perm()), data)}
+}
+func (unixWords) list(file string) typed   { return sudo("ls", "-l", file) }
+func (unixWords) read(file string) typed   { return sudo("cat", file) }
+func (unixWords) follow(file string) typed { return sudo("tail", "-f", file) }
+func (unixWords) room() typed              { return "df -h" }
+
+func (unixWords) toStart(user string) prose {
+	if user == "" {
+		return "To start it, type:"
+	}
+	return words("To start it, sign in as %s and type:", user)
+}
+func (unixWords) startLine(old *hopsfind.Install) string {
+	all := []string{hopsfind.ShellQuote(old.Program)}
+	for _, a := range old.Args {
+		all = append(all, hopsfind.ShellQuote(a))
+	}
+	start := strings.Join(all, " ")
+	if old.Dir != "" {
+		start = "cd " + hopsfind.ShellQuote(old.Dir) + " && " + start
+	}
+	return start
+}
+
+func (unixWords) begins(log string) prose {
+	return words("The work begins. If this window is closed or the connection is lost, it goes on to its end. To stop it and have everything put back, press Ctrl+C. "+
+		"If this computer goes off or restarts before the end, type the same command again. All that is shown here is also written in %s", log)
+}
+func (unixWords) still() prose {
+	return "This command is still running from before: it goes on when its window is closed or the connection is lost."
+}
+
+// aside is a file's new name when it makes way by hand.
+func aside(file string) typed { return sudo("mv", "-i", file, file+".old") }
+
+// inFolderOf is a file beside another.
+func inFolderOf(file, name string) string { return filepath.Join(filepath.Dir(file), name) }

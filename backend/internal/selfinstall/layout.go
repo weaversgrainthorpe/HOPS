@@ -68,6 +68,15 @@ func (l Layout) Data() string {
 	return l.at(l.each("/var/lib/hops", "/Library/Application Support/HOPS/data", "/ProgramData/HOPS"))
 }
 
+// OldData is where the screens have the admin put data that has to be somewhere else first. On a Mac it isn't beside Data(), as the
+// program folder that this is in is only made by the install.
+func (l Layout) OldData() string {
+	if l.On == Mac {
+		return l.ProgramDir() + "-old-data"
+	}
+	return l.Data() + "-old-data"
+}
+
 // Unit is the file of HOPS's service. Windows keeps none for a service, so there it is HOPS's own, in step with the service.
 func (l Layout) Unit() string {
 	if l.On == Windows {

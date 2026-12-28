@@ -58,6 +58,8 @@ type Result struct {
 	Blocked  []string
 	Looked   []string
 	Gone     []Job // on a Mac and Windows, each one that may be a HOPS by its name, but its program isn't there to look at
+	// FromError is why the folder given to Installs couldn't be looked at, which is a line in Blocked too. nil = it was, or none was given.
+	FromError error
 }
 
 // FromFolder is how an Install was found when its data folder is the one given to Installs.
@@ -697,11 +699,13 @@ func (f *finder) folder(from string) {
 	dir, err := filepath.Abs(from)
 	if err != nil {
 		f.block("%s (%s): couldn't work out its full path (%v)", from, FromFolder, err)
+		f.res.FromError = err
 		return
 	}
 	has, err := hasDatabase(dir)
 	if err != nil {
 		f.block("%s (%s): cannot look inside (%s)", dir, FromFolder, ErrReason(err))
+		f.res.FromError = err
 		return
 	}
 	if !has {

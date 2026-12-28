@@ -132,6 +132,7 @@ type Owned struct {
 
 // StillRunning is a HOPS that uses the data folder, or may: nothing can be copied from it.
 type StillRunning struct {
+	On     System
 	HOPS   hopsfind.Install // as it was found running
 	Other  bool             // it isn't the one that was to be stopped, and was running before that: nothing was stopped
 	Again  bool             // it came after the old one had stopped: something started it
@@ -142,17 +143,17 @@ func (s *StillRunning) Error() string {
 	who := "process " + strconv.Itoa(s.HOPS.PID) + " (" + named(s.HOPS.Program) + ")"
 	switch {
 	case s.Other && s.Unsure:
-		return "HOPS wasn't stopped, because another HOPS may be using the same data: " + who + ". Its data folder couldn't be told. " + howToStop(s.HOPS)
+		return "HOPS wasn't stopped, because another HOPS may be using the same data: " + who + ". Its data folder couldn't be told. " + howToStop(s.On, &s.HOPS)
 	case s.Other:
-		return "HOPS wasn't stopped, because another HOPS is using the same data: " + who + ". " + howToStop(s.HOPS)
+		return "HOPS wasn't stopped, because another HOPS is using the same data: " + who + ". " + howToStop(s.On, &s.HOPS)
 	case s.Again:
-		return s.again() + ". Stop it, and turn off what starts it (a cron job, a script or another service). Then run this command again"
+		return s.again() + ". Stop it, and turn off what starts it (" + s.On.words().starters() + "). Then run this command again"
 	}
 	if s.HOPS.StartedBy != "" {
 		who += ", started by the service " + named(s.HOPS.StartedBy)
 	}
 	return "HOPS was asked to stop, but it is still running: " + who +
-		". It may be finishing a backup. Wait a few minutes, then run this command again"
+		s.On.words().stillThere(&s.HOPS)
 }
 
 // again is what happened, for a text that says how to put it right itself.
@@ -168,23 +169,25 @@ func (s *StillRunning) again() string {
 }
 
 // howToStop is what the admin types to stop a HOPS that this command leaves alone.
-func howToStop(in hopsfind.Install) string {
+func howToStop(on System, in *hopsfind.Install) string {
 	const first = "Stop that one, then run this command again. To stop it, "
-	kill := "type: sudo kill " + strconv.Itoa(in.PID)
-	service, own := serviceOf(in)
+	w := on.words()
+	service, own := serviceOf(*in)
 	if service == "" {
-		return first + kill
+		return first + w.howToStop(in.PID)
 	}
-	off := "type: sudo systemctl disable --now " + hopsfind.ShellQuote(service)
+	off := string(w.service(bootOffNow, aService{name: service, own: own}))
 	if own {
 		account := "the account that it runs as"
 		if in.User != "" {
 			account = "the account " + named(in.User)
 		}
-		off = "sign in as " + account + " and type, without sudo: systemctl --user disable --now " + hopsfind.ShellQuote(service)
+		off = "sign in as " + account + " and type, without sudo: " + off
+	} else {
+		off = "type: " + off
 	}
 	return first + "if the service " + named(service) + " does nothing but start HOPS, " + off +
-		". If that service does other things too, take HOPS out of what it starts, and then " + kill
+		". If that service does other things too, take HOPS out of what it starts, and then type: " + string(w.kill(in.PID))
 }
 
 // serviceOf is the service a running HOPS is of, or was started by, "" if none. own: it is an account's own.
@@ -196,6 +199,7 @@ func serviceOf(in hopsfind.Install) (service string, own bool) {
 }
 
 // StartedAgainBy is the units (hops.timer) that would start a service again after it was stopped. Nothing was stopped.
+// Only Linux has such units.
 type StartedAgainBy struct {
 	Service string
 	Units   []string
@@ -218,14 +222,6 @@ func allNamed(all []string) string {
 	return strings.Join(quoted, " and ")
 }
 
-func turnUnitsOff(units []string) string {
-	line := "type: sudo systemctl disable --now"
-	for _, u := range units {
-		line += " " + hopsfind.ShellQuote(u)
-	}
-	return line
-}
-
 // stoppable refuses a HOPS that Stop and StartOld aren't for.
 func stoppable(old hopsfind.Install) error {
 	switch {
@@ -240,7 +236,7 @@ func stoppable(old hopsfind.Install) error {
 }
 
 // refuseStop is why old can't be stopped, going by it and by every HOPS that is running.
-func refuseStop(old hopsfind.Install, running []hopsfind.Install) error {
+func refuseStop(on System, old hopsfind.Install, running []hopsfind.Install) error {
 	if err := stoppable(old); err != nil {
 		return err
 	}
@@ -252,7 +248,7 @@ func refuseStop(old hopsfind.Install, running []hopsfind.Install) error {
 			continue
 		}
 		if uses, unsure := usesData(in, old.DataDir); uses {
-			return &StillRunning{HOPS: in, Other: true, Unsure: unsure}
+			return &StillRunning{On: on, HOPS: in, Other: true, Unsure: unsure}
 		}
 	}
 	return nil

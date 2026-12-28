@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -36,7 +37,7 @@ type Command struct {
 	Options  Options // From is a full path
 	Version  string
 	Address  string           // this computer's address on its network, "" if it isn't known
-	Line     string           // this command as it was typed, with sudo before it
+	Line     string           // this command as it was typed, for the administrator to type (System.Typed)
 	Terminal Terminal         // nil: there is none, and nobody to ask
 	Out      io.Writer        // where everything goes when there is no terminal
 	Signals  <-chan os.Signal // those of Watched
@@ -73,7 +74,7 @@ const (
 // Run does the whole command, and gives its exit code.
 func (c *Command) Run() int {
 	if !c.Sys.Root() {
-		c.print(notRoot(c.Line))
+		c.print(c.notRoot())
 		return exitNot
 	}
 	c.noSudo = !c.Sys.Sudo()
@@ -284,6 +285,11 @@ func (c *Command) startLog(facts Facts, p Plan) error {
 		return nil
 	}
 	file := c.Layout.LogFile()
+	if c.Layout.On != Linux { // which always has /var/log
+		if err := makeLogFolder(filepath.Dir(file)); err != nil {
+			return couldnt("make the folder", filepath.Dir(file), err)
+		}
+	}
 	before, err := os.Open(file)
 	if err == nil {
 		defer func() { _ = before.Close() }() // it was only read
@@ -371,13 +377,15 @@ func planText(p Plan) string {
 	return text
 }
 
-func (c *Command) again() line { return (&decider{o: c.Options}).again() }
+func (c *Command) again() line {
+	return (&decider{Facts: Facts{Layout: c.Layout}, o: c.Options}).again()
+}
 
-// notRoot has the line as it was typed, with sudo.
-func notRoot(typed string) string {
+// notRoot has the line as it was typed, for an administrator.
+func (c *Command) notRoot() string {
 	var p page
-	p.say("This command changes the whole computer, so it needs the rights of an administrator. Nothing was changed. Type:")
-	p.run(typed)
+	p.say("This command changes the whole computer, so it needs the rights of an administrator. Nothing was changed. %s", c.Layout.On.words().asAdministrator())
+	p.run(c.Line)
 	return p.done()
 }
 
@@ -450,8 +458,7 @@ func (c *Command) noLog(err error) string {
 
 func (c *Command) begins() string {
 	var p page
-	p.say("The work begins. If this window is closed or the connection is lost, it goes on to its end. To stop it and have everything put back, press Ctrl+C. "+
-		"If this computer goes off or restarts before the end, type the same command again. All that is shown here is also written in %s", c.Layout.LogFile())
+	p.put("", c.Layout.On.words().begins(c.Layout.LogFile()))
 	return p.done() + "\n"
 }
 
@@ -464,10 +471,10 @@ func (c *Command) worksAlready() string {
 
 func (c *Command) stillRunning() string {
 	var p page
-	p.say("This command is still running from before: it goes on when its window is closed or the connection is lost. So this time, nothing was changed.")
+	p.say("%s So this time, nothing was changed.", c.Layout.On.words().still())
 	p.gap()
 	p.say("To see how far it is, type this. Ctrl+C then only ends the watching:")
-	p.run("sudo tail -f " + hopsfind.ShellQuote(c.Layout.LogFile()))
+	p.runLines(c.Layout.On.words().follow(c.Layout.LogFile()))
 	p.tryAgain("Its last lines say how it ended. If HOPS isn't installed then, type this to try again:", c.again())
 	return p.done()
 }

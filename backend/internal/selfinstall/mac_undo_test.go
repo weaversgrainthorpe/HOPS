@@ -77,7 +77,8 @@ func TestDecide_MacInsideStandard(t *testing.T) {
 	for data, inside := range map[string]bool{
 		macData + "/mine":                        true,
 		"/Library/Application Support/HOPS/mine": false,
-		macData + "-old-data":                    false, // where insideStandard says to move it
+		macData + "-old":                         false,
+		Layout{On: Mac}.OldData():                false, // where insideStandard says to move it
 	} {
 		in := onlyFolder(data)
 		p := Decide(macFacts(in), Options{From: data})

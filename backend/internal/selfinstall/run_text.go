@@ -3,7 +3,6 @@ package selfinstall
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"net"
 	"net/netip"
@@ -52,8 +51,11 @@ func relinked(n int) prose {
 // again is the line that runs this command again.
 func (w *work) again() line {
 	o := w.with.Options
-	return line{url: o.URL, version: o.Version, host: o.Host, from: o.From, yes: o.Yes}
+	return line{on: w.l.On, url: o.URL, version: o.Version, host: o.Host, from: o.From, yes: o.Yes}
 }
+
+// system is what is typed and named otherwise on each system.
+func (w *work) system() systemWords { return w.l.On.words() }
 
 func (w *work) newName() prose { return words("HOPS %s", w.with.Version) }
 
@@ -102,9 +104,10 @@ func (w *work) worked(failed error) string {
 		p.gap()
 		p.say("To sign in the first time, click the gear at the top right and type the password admin. HOPS then asks you to choose a password of your own.")
 	}
-	if (w.p.Action == FreshInstall || w.p.Action == UseDataInPlace) && !w.onlyHere() {
+	// On Linux, a firewall that let the old HOPS through does the same for the new one, by its port. The others may go by the program.
+	if (w.p.Action == FreshInstall || w.p.Action == UseDataInPlace || w.l.On != Linux) && !w.onlyHere() {
 		p.gap()
-		p.say("If it opens on this computer but not on another one, the firewall of this computer may be keeping the others out: let port %d through it.", w.portNow())
+		p.put("", w.system().firewall(w.l, w.portNow()))
 	}
 	if failed != nil {
 		w.tidyLater(&p, failed)
@@ -147,8 +150,9 @@ func (w *work) howToOpen(p *page) {
 	default:
 		p.say("To open it, type this in a web browser, with this computer's address in place of %s:", prose(anAddress))
 		p.run("http://" + anAddress + ":" + strconv.Itoa(w.portNow()))
-		p.say("To see that address, type this here. It is the first one shown:")
-		p.run("hostname -I")
+		see, which := w.system().addresses()
+		p.say("To see that address, type this here. It is %s:", which)
+		p.runLines(see)
 		return
 	}
 	p.say("To open it, type this in a web browser:")
@@ -162,9 +166,9 @@ func (w *work) aboutPort(p *page) {
 	}
 	p.gap()
 	p.say("HOPS came up on port %d, and not on port %d, which it is set to. That happens when another program has that port. To see which one, type:", w.portNow(), w.with.Ports[0])
-	p.run(fmt.Sprintf("sudo ss -ltnp 'sport = :%d'", w.with.Ports[0]))
+	p.runLines(w.system().holder(w.with.Ports[0]))
 	p.say("To have HOPS on port %d again, stop that program, and then type:", w.with.Ports[0])
-	p.run("sudo systemctl restart " + serviceName)
+	p.runLines(w.system().service(restartNow, w.l.itsService()))
 }
 
 // aboutGoingBack says what is kept of the old HOPS. How to have it back is in the guide.
@@ -188,7 +192,7 @@ func (w *work) aboutGoingBack(p *page) {
 		p.say("What you change in HOPS from now on isn't in the old one.%s", w.deletable())
 		if w.old.Kind == hopsfind.ByHand {
 			p.gap()
-			p.say("You don't have to start HOPS yourself any more: it starts with this computer. If something starts the old one for you, such as a line in cron, take that out. Otherwise 2 of them will run.")
+			p.say("You don't have to start HOPS yourself any more: it starts with this computer. If something starts the old one for you, such as %s, take that out. Otherwise 2 of them will run.", w.system().starts())
 		}
 	case UpgradeInPlace:
 		p.gap()
@@ -213,7 +217,7 @@ func (w *work) wasStarted() prose {
 	case w.old.Kind == hopsfind.ByHand:
 		return "You started it yourself. "
 	}
-	return words("It was started by the service %s. ", bareName(w.old.Service))
+	return words("It was started by the service %s. ", w.l.On.bareName(w.old.Service))
 }
 
 // deletable is what is left of an old HOPS that was moved, "" when its data folder may hold other things too.
@@ -251,7 +255,7 @@ func (w *work) aboutKept(p *page) {
 		say("The program that was in %s before is now %s. If you don't need it, you can delete it.", w.l.Program(), program)
 	}
 	if unit := filepath.Join(place, w.l.unitName()); w.unitWas == unitWasMoved && w.old.Service != w.l.Service() && isThere(unit) {
-		say("The service hops that was on this computer before, and was off, is now in %s.", unit)
+		say("The service %s that was on this computer before, and was off, is now in %s.", w.l.ServiceShown(), unit)
 	}
 	if earlier := w.l.KeptSetAside(w.stamp()); isThere(earlier) {
 		say("What was kept from an earlier upgrade is now in %s. If you don't need it, you can delete it.", earlier)
@@ -295,13 +299,7 @@ func (w *work) notBegun(err error) string {
 	p.say("HOPS %s wasn't installed. Nothing was changed.", w.with.Version)
 	p.under("%s", reason(err))
 	if no := (*hostHasNoEffect)(nil); errors.As(err, &no) {
-		p.gap()
-		p.say("To have HOPS answer only on %s:", no.host)
-		p.steps(
-			step{prose("Open that change:"), typed("sudo systemctl edit hops")},
-			step{words("In the last line that starts with ExecStart=, put --host %s at the end, or in place of the --host that is there. Save it.", hopsfind.ShellQuote(no.host))},
-			step{prose("Run this command again, without --host:"), typed(func() string { l := w.again(); l.host = ""; return l.String() }())},
-		)
+		no.changeHost(&p, w.again())
 		return p.done()
 	}
 	w.diskFull(&p, err)
@@ -325,7 +323,7 @@ func (w *work) somethingStartsIt(p *page, err error) bool {
 	}
 	p.gap()
 	p.say("To install HOPS %s after all:", w.with.Version)
-	p.steps(append(turnOff(&still.HOPS, "that HOPS"), step{prose("Run this command again:"), typed(w.again().String())})...)
+	p.steps(append(turnOff(w.l.On, &still.HOPS, "that HOPS"), step{prose("Run this command again:"), typed(w.again().String())})...)
 	return true
 }
 
@@ -362,8 +360,8 @@ func (w *work) failed(why error, u *undone) string {
 
 // howItIsNow says what became of the HOPS that was there: whether it runs, and what to type when it doesn't.
 func (w *work) howItIsNow(p *page, u *undone) {
-	old, service := capital(w.oldName()), hopsfind.ShellQuote(bareName(w.old.Service))
-	log := "sudo journalctl -u " + service + " -n 50"
+	old, service := capital(w.oldName()), w.l.On.bareService(&w.old)
+	log := w.system().serviceLog(w.l, service.name, false)
 	switch {
 	case w.p.Action == FreshInstall:
 		wrote := words("its log, %s", w.l.LogFile())
@@ -377,7 +375,7 @@ func (w *work) howItIsNow(p *page, u *undone) {
 		p.say("%s is as it was, with all your data. It is running now, so you can open it.", old)
 	case !w.wasRunning && w.old.Kind == hopsfind.SystemService:
 		p.say("%s is as it was, with all your data. It wasn't running before, so it isn't running now. To start it, type:", old)
-		p.run("sudo systemctl start " + service)
+		p.runLines(w.system().service(startNow, service))
 	case !w.wasRunning:
 		p.say("%s is as it was, with all your data. It wasn't running before, so it isn't running now.", old)
 	case u.byHand:
@@ -387,45 +385,29 @@ func (w *work) howItIsNow(p *page, u *undone) {
 		p.say("%s is back as it was, with all your data, and it is running.", old)
 	case w.with.FromVersion == "":
 		p.say("%s is back as it was, with all your data. It was started again, but it isn't answering, just as before this command. To see why, type:", old)
-		p.run(log)
+		p.runLines(log)
 	default:
 		p.say("%s is back as it was, with all your data. It was started again, but it isn't answering yet.", old)
 		p.under("%s", reason(u.silent))
 		p.say("Wait a few minutes, and then open it as you always do. If it doesn't open, type this to see why:")
-		p.run(log)
+		p.runLines(log)
 	}
 }
 
 // typeAs is who has to type the line that starts a HOPS by hand.
-func (w *work) typeAs() prose {
-	if w.old.User == "" {
-		return "To start it, type:"
-	}
-	return words("To start it, sign in as %s and type:", w.old.User)
-}
+func (w *work) typeAs() prose { return w.system().toStart(w.old.User) }
 
-// startLine is what a HOPS was started with by hand.
-func (w *work) startLine() string {
-	old := w.old
-	all := []string{hopsfind.ShellQuote(old.Program)}
-	for _, a := range old.Args {
-		all = append(all, hopsfind.ShellQuote(a))
-	}
-	start := strings.Join(all, " ")
-	if old.Dir != "" {
-		start = "cd " + hopsfind.ShellQuote(old.Dir) + " && " + start
-	}
-	return start
-}
+// startLine is what the old HOPS was started with by hand.
+func (w *work) startLine() string { return w.system().startLine(&w.old) }
 
 // leftBehind names what couldn't be cleaned up, which harms nothing.
 func (w *work) leftBehind(p *page, u *undone) {
 	for _, one := range []struct {
 		err   error
 		after prose
-		line  string
+		line  typed
 	}{
-		{u.failed[stepAccount], "If you don't want the account hops, which this command made, type:", "sudo userdel " + ourAccount},
+		{u.failed[stepAccount], words("If you don't want the account %s, which this command made, type:", w.l.Account()), w.system().accountGone(w.l)},
 		{u.failed[stepCopy], "You can delete that copy.", ""},
 		{u.failed[stepFolder], "", ""},
 		{u.folders, "", ""},
@@ -436,7 +418,7 @@ func (w *work) leftBehind(p *page, u *undone) {
 		p.gap()
 		p.say("1 thing couldn't be cleaned up, which does no harm. %s %s", reason(one.err), one.after)
 		if one.line != "" {
-			p.run(one.line)
+			p.runLines(one.line)
 		}
 	}
 	w.notes(p)
@@ -452,7 +434,7 @@ func (w *work) itsLog(p *page) {
 	}
 	p.gap()
 	p.say("What HOPS %s wrote while it started is kept, and may say why it didn't work. To read it, type:", w.with.Version)
-	p.run("sudo cat " + hopsfind.ShellQuote(w.l.FailedLog()))
+	p.runLines(w.system().read(w.l.FailedLog()))
 	p.say("If you can't tell from that what to do, ask at %s and add what it wrote.", prose(questions))
 }
 
@@ -462,7 +444,7 @@ func (w *work) diskFull(p *page, err error) {
 	}
 	p.gap()
 	p.say("Make room on the disk first. To see how full each disk is, type:")
-	p.run("df -h")
+	p.runLines(w.system().room())
 }
 
 // ---- it didn't work, and not everything is back ----
@@ -541,55 +523,51 @@ func (w *work) whereTheDataIs() prose {
 // byHandSteps puts back by hand what isn't back, going by what is on the disk now.
 func (w *work) byHandSteps(u *undone) []step {
 	var all []step
-	sudo := func(words ...string) typed {
-		for i, one := range words {
-			words[i] = hopsfind.ShellQuote(one)
-		}
-		return typed("sudo " + strings.Join(words, " "))
-	}
+	sys := w.system()
 	unit := w.l.Unit()
 
 	if (u.failed[stepStart] != nil || u.failed[stepBootOn] != nil) && isThere(unit) {
-		all = append(all, step{words("Turn HOPS %s off:", w.with.Version), sudo("systemctl", "disable", "--now", serviceName)})
+		all = append(all, step{words("Turn HOPS %s off:", w.with.Version), sys.service(bootOffNow, w.l.itsService())})
 	}
 
 	if u.failed[stepData] != nil {
-		all = append(all, w.dataByHand(sudo)...)
+		all = append(all, w.dataByHand()...)
 	} else if w.dataWas || w.hadOld() {
 		all = append(all, step{words("Your data needs nothing: it is as it was, in %s.", w.beforeIn())})
 	}
 
 	switch kept := w.keptProgram(); {
 	case u.failed[stepProgram] != nil && isThere(kept):
-		all = append(all, step{words("%s isn't in place. Put it back:", program(w)), sudo("mv", kept, w.l.Program())})
+		all = append(all, step{words("%s isn't in place. Put it back:", program(w)), sys.programBack(kept, w.l.Program())})
 	case u.failed[stepProgram] != nil && !w.programWas && isThere(w.l.Program()):
-		all = append(all, step{words("Take the program of HOPS %s away:", w.with.Version), sudo("rm", "-f", w.l.Program())})
+		all = append(all, step{words("Take the program of HOPS %s away:", w.with.Version), sys.removeProgram(w.l.Program())})
 	case w.hadOld() && w.old.Program == w.l.Program():
 		all = append(all, step{words("The program needs nothing: it is the one from before, %s.", w.l.Program())})
 	}
 
-	put := step{words("The service hops from before isn't in place. Put it back:")}
-	for _, part := range []string{".d", ""} { // the changes first: without them it would start another way
-		if kept := w.keptUnit() + part; u.failed[stepUnit] != nil && isThere(kept) {
-			back := sudo("mv", "-T", kept, unit+part)
-			if isThere(unit+part) && part != "" { // on 1 line: typed twice, it stops at the first word
-				back = sudo("test", "-e", kept) + " && " + sudo("mv", "-T", unit+part, unit+part+".unneeded-"+w.stamp()) + " && " + back
-			}
-			put = append(put, back)
+	lines := func(first prose, lines []typed) step {
+		s := step{first}
+		for _, l := range lines {
+			s = append(s, l)
 		}
+		return s
+	}
+	var back []typed
+	if u.failed[stepUnit] != nil {
+		back = sys.serviceBack(w)
 	}
 	switch {
-	case len(put) > 1:
-		all = append(all, append(put, sudo("systemctl", "daemon-reload")))
+	case len(back) > 0:
+		all = append(all, lines(words("The service %s from before isn't in place. Put it back:", w.l.ServiceShown()), back))
 	case w.unitWas == unitWasNone && isThere(unit) && u.failed[stepUnit] != nil:
-		all = append(all, step{words("Take the service of HOPS %s away:", w.with.Version), sudo("rm", "-f", unit), sudo("systemctl", "daemon-reload")})
+		all = append(all, lines(words("Take the service of HOPS %s away:", w.with.Version), sys.serviceGone(w.l)))
 	case w.old.Service != "":
-		all = append(all, step{words("The service %s needs nothing: its file is as it was.", bareName(w.old.Service))})
+		all = append(all, step{words("The service %s needs nothing: its file is as it was.", w.l.On.bareName(w.old.Service))})
 	}
 	if w.made.Account && u.failed[stepAccount] != nil {
-		all = append(all, step{words("Take the account hops away, which this command made:"), sudo("userdel", ourAccount)})
+		all = append(all, step{words("Take the account %s away, which this command made:", w.l.Account()), sys.accountGone(w.l)})
 	}
-	return append(all, w.startByHand(u, sudo)...)
+	return append(all, w.startByHand(u)...)
 }
 
 // program is what the kept program is.
@@ -600,9 +578,8 @@ func program(w *work) prose {
 	return words("The program that was in %s", w.l.Program())
 }
 
-// dataByHand puts the data back that made way, or was changed. The lines do for a folder that a disk is mounted on too, and
-// for a link: hence the slash after it. Typed twice, they do no harm.
-func (w *work) dataByHand(sudo func(...string) typed) []step {
+// dataByHand puts the data back that made way, or was changed.
+func (w *work) dataByHand() []step {
 	data, from := w.data, w.aside
 	if w.keepsCopy() && w.changed {
 		from = w.copied()
@@ -620,22 +597,23 @@ func (w *work) dataByHand(sudo func(...string) typed) []step {
 			return nil
 		}
 		return []step{{words("Move what HOPS %s made in %s out of the way, to %s. If nobody has used it, you can delete that later:", w.with.Version, data, away),
-			sudo("mv", "-T", data, away)}}
+			w.system().move(data, away)}}
 	case !isThere(data):
-		s = step{words("Your data isn't in its place. Put it back:"), sudo("mv", "-T", from, data)}
+		s = step{words("Your data isn't in its place. Put it back:"), w.system().move(from, data)}
 	default:
 		s = step{words("What is in %s now isn't your data as it was before. This moves it to %s, with what was changed since then, and copies yours back. It is 1 line:", data, away),
-			sudo("mkdir", away) + " && " + typed("sudo find "+hopsfind.ShellQuote(data+"/")+" -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t "+
-				hopsfind.ShellQuote(away)+" {} +") + " && " + sudo("cp", "-a", from+"/.", data+"/")}
+			w.system().swap(data, away, from)}
 	}
-	if o := w.owners; o != nil {
-		s = append(s, sudo("chown", "-R", fmt.Sprintf("%d:%d", o.UID, o.GID), data+"/"), sudo("chmod", fmt.Sprintf("%o", o.Mode.Perm()), data))
+	if w.owners != nil {
+		for _, l := range w.system().giveBack(data, w.owners) {
+			s = append(s, l)
+		}
 	}
 	return []step{s}
 }
 
-func (w *work) startByHand(u *undone, sudo func(...string) typed) []step {
-	old := w.old
+func (w *work) startByHand(u *undone) []step {
+	old, service := w.old, func(do serviceVerb) typed { return w.system().service(do, w.l.On.bareService(&w.old)) }
 	if !w.hadOld() {
 		return nil
 	}
@@ -650,15 +628,15 @@ func (w *work) startByHand(u *undone, sudo func(...string) typed) []step {
 		if u.failed[stepBootOff] == nil {
 			return nil
 		}
-		return []step{{words("%s doesn't start by itself when this computer starts. Have it do that again:", capital(w.oldName())), sudo("systemctl", "enable", bareName(old.Service))}}
+		return []step{{words("%s doesn't start by itself when this computer starts. Have it do that again:", capital(w.oldName())), service(bootOn)}}
 	case w.wasRunning && u.failed[stepStop] == nil:
 		return nil
 	case w.wasEnabled && w.wasRunning:
-		return []step{{words("%s is off. Start it, now and whenever this computer starts:", capital(w.oldName())), sudo("systemctl", "enable", "--now", bareName(old.Service))}}
+		return []step{{words("%s is off. Start it, now and whenever this computer starts:", capital(w.oldName())), service(bootOnNow)}}
 	case w.wasRunning:
-		return []step{{words("%s is off. Start it:", capital(w.oldName())), sudo("systemctl", "start", bareName(old.Service))}}
+		return []step{{words("%s is off. Start it:", capital(w.oldName())), service(startNow)}}
 	case w.wasEnabled:
-		return []step{{words("%s wasn't running before. Have it start whenever this computer starts, as it did:", capital(w.oldName())), sudo("systemctl", "enable", bareName(old.Service))}}
+		return []step{{words("%s wasn't running before. Have it start whenever this computer starts, as it did:", capital(w.oldName())), service(bootOn)}}
 	}
 	return []step{{words("%s wasn't running before, and didn't start with this computer. So there is nothing to start.", capital(w.oldName()))}}
 }
@@ -692,20 +670,20 @@ func (w *work) stillIncomplete(err, boot error) string {
 		return p.done()
 	}
 	p.gap()
-	on := "sudo systemctl start "
+	on := startNow
 	switch {
 	case boot != nil:
 		p.say("HOPS is off now, as it mustn't start with data that isn't complete. But it still starts with this computer, because that couldn't be turned off. Don't restart this computer yet.")
 		p.under("%s", reason(boot))
 	case w.old.Enabled:
 		p.say("HOPS is off now, and doesn't start with this computer any more, as it mustn't start with data that isn't complete. Don't start it yet.")
-		on = "sudo systemctl enable --now "
+		on = bootOnNow
 	default:
 		p.say("HOPS is off now, as it mustn't start with data that isn't complete. Don't start it yet.")
 	}
 	if w.old.Kind == hopsfind.SystemService {
 		p.say("Once the data is complete, this turns it on again:")
-		p.run(on + hopsfind.ShellQuote(bareName(w.old.Service)))
+		p.runLines(w.system().service(on, w.l.On.bareService(&w.old)))
 	}
 	return p.done()
 }
@@ -728,7 +706,7 @@ func (w *work) settledButOff(err error) string {
 		p.say("But HOPS was stopped for that, and couldn't be started again.")
 		p.under("%s", reason(err))
 		p.say("To start it, type:")
-		p.run("sudo systemctl start " + hopsfind.ShellQuote(bareName(w.old.Service)))
+		p.runLines(w.system().service(startNow, w.l.On.bareService(&w.old)))
 	}
 	w.tryAgain(&p, "Once HOPS opens, type this to install HOPS %s:", w.with.Version)
 	return p.done()

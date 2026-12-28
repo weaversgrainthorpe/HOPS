@@ -252,7 +252,7 @@ func (l Layout) maybeHOPS(line string) bool {
 // signedIn reports whether a HOPS was started by hand by someone who had signed in, over SSH or at the screen, on a system
 // where that makes it part of the service that let them in. That service doesn't start it again.
 func signedIn(in *hopsfind.Install) bool {
-	name, _, _ := strings.Cut(bareName(in.StartedBy), "@")
+	name, _, _ := strings.Cut(Linux.bareName(in.StartedBy), "@")
 	return in.Kind == hopsfind.ByHand && !in.StartedByUserService &&
 		slices.Contains([]string{"ssh", "sshd", "dropbear", "getty", "serial-getty", "console-getty", "container-getty"}, name)
 }

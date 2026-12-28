@@ -6,12 +6,14 @@ import (
 	"cmp"
 	"errors"
 	"flag"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -454,6 +456,7 @@ func decisions() []decision {
 		}), o: from("/srv/old"), want: Refuse, says: []string{"There is no HOPS data in /srv/old", "Nothing was changed", sams2}},
 		{name: "from-couldnt-look", facts: change(facts(), func(f *Facts) {
 			f.Found.Blocked = []string{"/srv/old (" + hopsfind.FromFolder + "): cannot look inside (permission denied)"}
+			f.Found.FromError = &fs.PathError{Op: "stat", Path: "/srv/old/hops.db", Err: syscall.EACCES}
 		}), o: from("/srv/old"), want: Refuse, says: []string{"cannot look inside (permission denied)", "another computer", "Nothing was changed"}, saysNo: []string{"There is no HOPS data", "dmesg"}},
 		{name: "from-used-by-another", facts: change(facts(unknownFolder, onlyFolder("/srv/hops/data")), unknownWhy), o: from("/srv/hops/data"), want: Refuse,
 			says: []string{"sudo systemctl disable --now dashboards.service", theLine + " -s -- --from /srv/hops/data", "Nothing was changed"}},

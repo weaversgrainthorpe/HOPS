@@ -52,13 +52,13 @@ func TestInstallOptions(t *testing.T) {
 		{[]string{"--from", "data/"}, selfinstall.Options{From: filepath.Join(here, "data")}},
 		{[]string{"-yes", "--url=https://192.0.2.7/hops", "--version", "3.2.0"}, selfinstall.Options{Yes: true, URL: "https://192.0.2.7/hops", Version: "3.2.0"}},
 	} {
-		got, help, err := installOptions(c.args)
+		got, help, err := installOptions(selfinstall.Linux, c.args)
 		if err != nil || help || got != c.want {
 			t.Errorf("%q: %+v, %v, %v", c.args, got, help, err)
 		}
 	}
 	for _, c := range []string{"--help", "-h", "-help"} {
-		if _, help, err := installOptions([]string{"--yes", c}); !help || err != nil {
+		if _, help, err := installOptions(selfinstall.Linux, []string{"--yes", c}); !help || err != nil {
 			t.Errorf("%s: %v, %v", c, help, err)
 		}
 	}
@@ -186,7 +186,27 @@ func TestInstall_Commands(t *testing.T) {
 	if subcommands["install"] == nil || hopsfind.Serves([]string{"install", "--yes"}) {
 		t.Error("hops install isn't there, or a running one is taken for a HOPS")
 	}
-	if !strings.Contains(usageText(), "hops install ") || !strings.Contains(installUsage(), "\n  hops install [options]\n") {
-		t.Errorf("the usage is:\n%s\n%s", usageText(), installUsage())
+	if !strings.Contains(usageText(), "hops install ") || !strings.Contains(installUsage(selfinstall.Linux), "\n  hops install [options]\n") {
+		t.Errorf("the usage is:\n%s\n%s", usageText(), installUsage(selfinstall.Linux))
+	}
+}
+
+// The usage names the computer and the script that it is for, and has the line that the scripts look for on each.
+func TestInstall_UsageEachSystem(t *testing.T) {
+	for on, says := range map[selfinstall.System][]string{
+		selfinstall.Linux:   {"on this Linux computer,", " install.sh fills them in"},
+		selfinstall.Mac:     {"on this Mac,", " install.sh fills them in"},
+		selfinstall.Windows: {"on this Windows computer,", " install.ps1 fills them in"},
+	} {
+		for _, s := range append(says, "\n  hops install [options]\n") {
+			if !strings.Contains(installUsage(on), s) {
+				t.Errorf("%q isn't in:\n%s", s, installUsage(on))
+			}
+		}
+	}
+	for _, s := range []string{"\n  hops install [options]          install HOPS on this ", ": hops install --help says more\n", "\n  hops reset-password [--data", "\n  hops unpack-backup <file"} {
+		if !strings.Contains(usageText(), s) {
+			t.Errorf("%q isn't in:\n%s", s, usageText())
+		}
 	}
 }

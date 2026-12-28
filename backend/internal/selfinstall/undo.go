@@ -78,7 +78,7 @@ func (w *work) undo() *undone {
 	u.byHand = w.off
 	if w.wasRunning && w.old.Kind == hopsfind.SystemService && from >= at(stepStop) && w.busy == nil && u.failed[stepStop] == nil {
 		w.tell(words("Waiting until %s opens again.", w.oldName()))
-		u.silent = waitFor(context.Background(), w.sys, w.old.Service, w.old.DataDir, w.old.Host, w.with.Ports, "", w.say)
+		u.silent = waitFor(context.Background(), w.sys, w.l, w.old.Service, w.old.DataDir, w.old.Host, w.with.Ports, "", w.say)
 	}
 	return u
 }

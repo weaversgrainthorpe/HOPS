@@ -485,7 +485,7 @@ func (c *computer) Stop(old hopsfind.Install) error {
 	if before != nil {
 		return before
 	}
-	if err := refuseStop(old, c.all()); err != nil {
+	if err := refuseStop(Linux, old, c.all()); err != nil {
 		return err
 	}
 	name := old.Service

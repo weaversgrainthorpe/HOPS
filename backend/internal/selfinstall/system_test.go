@@ -19,7 +19,7 @@ import (
 func isServiceHops(in *hopsfind.Install) bool { return Layout{}.isService(in) }
 
 func WaitNew(ctx context.Context, sys Sys, data, host string, ports []int, version string, say func(string)) error {
-	return waitFor(ctx, sys, Layout{}.Service(), data, host, ports, version, say)
+	return waitFor(ctx, sys, Layout{}, Layout{}.Service(), data, host, ports, version, say)
 }
 
 func TestThisSystem(t *testing.T) {
@@ -37,7 +37,7 @@ func TestLayout_EachSystem(t *testing.T) {
 	all := func(l Layout) [][2]string {
 		return [][2]string{
 			{"Service", l.Service()}, {"ServiceShown", l.ServiceShown()}, {"Account", l.Account()},
-			{"ProgramDir", l.ProgramDir()}, {"Program", l.Program()}, {"Data", l.Data()},
+			{"ProgramDir", l.ProgramDir()}, {"Program", l.Program()}, {"Data", l.Data()}, {"OldData", l.OldData()},
 			{"Unit", l.Unit()}, {"UnitName", l.unitName()}, {"UnitDropIns", l.UnitDropIns()}, {"Kept", l.Kept()},
 			{"LogFile", l.LogFile()}, {"ServiceLog", l.ServiceLog()}, {"FailedLog", l.FailedLog()}, {"KeptSetAside", l.KeptSetAside(stamp)},
 			{"Incoming", Incoming(l.Kept())}, {"SetAside", SetAside(l.Data(), stamp)}, {"Previous", Previous(l.Data())},
@@ -48,11 +48,11 @@ func TestLayout_EachSystem(t *testing.T) {
 		on   System
 		want []string
 	}{
-		{Mac, []string{"lan.hops.server", "lan.hops.server", "_hops", mac, mac + "/hops", mac + "/data",
+		{Mac, []string{"lan.hops.server", "lan.hops.server", "_hops", mac, mac + "/hops", mac + "/data", mac + "-old-data",
 			"/Library/LaunchDaemons/lan.hops.server.plist", "lan.hops.server.plist", "", mac + "/previous",
 			"/Library/Logs/HOPS/install.log", "/Library/Logs/HOPS/hops.log", mac + "/failed-start.log", mac + "/set-aside-" + stamp,
 			mac + "/previous.incoming", mac + "/data.set-aside-" + stamp, mac + "/data.previous"}},
-		{Windows, []string{"HOPSServer", "HOPS server", `NT SERVICE\HOPSServer`, win, win + `\hops.exe`, `C:\ProgramData\HOPS`,
+		{Windows, []string{"HOPSServer", "HOPS server", `NT SERVICE\HOPSServer`, win, win + `\hops.exe`, `C:\ProgramData\HOPS`, `C:\ProgramData\HOPS-old-data`,
 			win + `\service.txt`, "service.txt", "", win + `\previous`,
 			`C:\ProgramData\HOPS logs\install.log`, `C:\ProgramData\HOPS logs\hops.log`, win + `\failed-start.log`, win + `\set-aside-` + stamp,
 			win + `\previous.incoming`, `C:\ProgramData\HOPS.set-aside-` + stamp, `C:\ProgramData\HOPS.previous`}},

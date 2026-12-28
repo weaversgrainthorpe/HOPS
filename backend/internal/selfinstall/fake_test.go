@@ -175,7 +175,7 @@ func (f *fakeSys) Stop(old hopsfind.Install) error {
 	if err := f.call("Stop", name); err != nil {
 		return err
 	}
-	if err := refuseStop(old, slices.Collect(maps.Values(f.byHand))); err != nil {
+	if err := refuseStop(Linux, old, slices.Collect(maps.Values(f.byHand))); err != nil {
 		return err
 	}
 	if units := f.starts[name]; len(units) > 0 {

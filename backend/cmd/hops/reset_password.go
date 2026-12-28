@@ -35,12 +35,12 @@ func usage() {
 func usageText() string {
 	return fmt.Sprintf(`Usage:
   hops [options]                  start HOPS
-  hops %s [options]          install HOPS on this Linux computer, or upgrade it: hops %[1]s --help says more
-  hops %s [--data <folder>]   forgotten password: print a one-time temporary password
-  hops %s <file.db.gz>        unpack a backup beside it, to put it back by hand
+  hops %s [options]          install HOPS on %s, or upgrade it: hops %[1]s --help says more
+  hops %[3]s [--data <folder>]   forgotten password: print a one-time temporary password
+  hops %[4]s <file.db.gz>        unpack a backup beside it, to put it back by hand
 
 Options:
-`, selfinstall.InstallCommand, resetPasswordCommand, unpackBackupCommand)
+`, selfinstall.InstallCommand, selfinstall.ThisSystem().Computer(), resetPasswordCommand, unpackBackupCommand)
 }
 
 // accountOps are the user lookups reset-password needs, so tests can stand

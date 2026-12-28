@@ -1,0 +1,126 @@
+package selfinstall
+
+import (
+	"fmt"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+)
+
+// macWords are those of a Mac with launchd. A service is one of its jobs.
+type macWords struct{ unixWords }
+
+func (macWords) folder() string  { return "/Users/sam/hops/data" }
+func (macWords) manager() string { return "this Mac" }
+
+// service: bootstrap has launchd read the file of a service, and starts it; bootout stops it, and forgets it until then or the next
+// start of the Mac. disable and enable say whether it may start at all.
+func (macWords) service(do serviceVerb, s aService) typed {
+	launchctl := func(words ...string) typed { return sudo(append([]string{"launchctl"}, words...)...) }
+	it := "system/" + s.name
+	if s.own { // of whoever types it
+		at := typed(` "gui/$(id -u)/"` + hopsfind.ShellQuote(s.name))
+		return "launchctl disable" + at + " && launchctl bootout" + at
+	}
+	switch do {
+	case stopNow:
+		return launchctl("bootout", it)
+	case restartNow:
+		return launchctl("kickstart", "-k", it)
+	case bootOn:
+		return launchctl("enable", it)
+	case bootOffNow:
+		return launchctl("disable", it) + " && " + launchctl("bootout", it)
+	}
+	line := launchctl("kickstart", it) // which starts it if launchd has read its file already
+	if s.file != "" {
+		line = launchctl("bootstrap", "system", s.file) + "; " + line
+	}
+	if do == bootOnNow {
+		line = launchctl("enable", it) + " && " + line
+	}
+	return line
+}
+
+func (macWords) serviceLog(l Layout, service string, follow bool) typed {
+	switch {
+	case service != l.Service(): // where that one writes isn't known, but launchd says it, and how the service ended
+		return sudo("launchctl", "print", "system/"+service)
+	case follow:
+		return sudo("tail", "-n", "50", "-f", l.ServiceLog())
+	}
+	return sudo("tail", "-n", "50", l.ServiceLog())
+}
+
+func (macWords) addresses() (typed, prose) {
+	return `ifconfig | grep "inet " | grep -v 127.0.0.1`, "after the word inet, in the first line shown"
+}
+func (macWords) holder(port int) typed {
+	return typed(fmt.Sprintf("sudo lsof -nP -iTCP:%d -sTCP:LISTEN", port))
+}
+func (macWords) firewall(l Layout, _ int) prose {
+	return words("If it opens on this Mac but not on another computer, the firewall of this Mac may be keeping the others out. Open System Settings, click "+
+		"Network, then Firewall, then Options, and then +. Press Command, Shift and G together, type %s, press Return and click Open. It then has to "+
+		"say Allow incoming connections beside it.", l.Program())
+}
+
+func (macWords) oldService(p *page, l Layout, in *hopsfind.Install, lost []lostLine, _ bool) {
+	p.staysOff(l, in, lost)
+}
+
+// putAway: launchd only reads files whose name ends in .plist.
+func (macWords) putAway(l Layout, in *hopsfind.Install, _ string) []typed {
+	file := in.File
+	if file == "" {
+		file = inFolderOf(l.Unit(), in.Service+".plist")
+	}
+	return []typed{aside(file)}
+}
+
+// freeName has the file moved too: whether something else's service is off can't be read in it, so left there it is in the way again.
+func (w macWords) freeName(l Layout) (prose, []typed, prose) {
+	return "turn it off and move its file. Type these lines, one at a time:", []typed{w.service(bootOffNow, l.itsService()), aside(l.Unit())}, "Then type this:"
+}
+
+func (macWords) serviceBack(w *work) []typed {
+	if !isThere(w.keptUnit()) {
+		return nil
+	}
+	return []typed{sudo("mv", w.keptUnit(), w.l.Unit())}
+}
+func (macWords) serviceGone(l Layout) []typed { return []typed{sudo("rm", "-f", l.Unit())} }
+func (macWords) accountGone(l Layout) typed {
+	return sudo("dscl", ".", "-delete", "/Users/"+l.Account()) + " && " + sudo("dseditgroup", "-o", "delete", l.Account())
+}
+
+// findData leaves out /System/Volumes, where the Mac has the same folders a second time.
+func (macWords) findData(kept string) typed {
+	return typed(`sudo find / -path /System/Volumes -prune -o -name hops.db -not -path "*/backups/*" -not -path "` + kept +
+		`/*" -exec stat -f "%Sm  %N" -t "%Y-%m-%d %H:%M" {} + 2>/dev/null | sed 's|/hops.db$||' | sort -r`)
+}
+
+// move asks first whether to is there: a Mac's mv would put the folder inside it.
+func (macWords) move(from, to string) typed {
+	to = hopsfind.ShellQuote(to)
+	return typed("if [ -e " + to + ` ]; then echo "Not moved: there is already something at "` + to + "; else sudo mv " + hopsfind.ShellQuote(from) + " " + to + "; fi")
+}
+func (macWords) swap(data, away, from string) typed {
+	return sudo("mkdir", away) + " && " + typed("sudo find "+hopsfind.ShellQuote(data+"/")+" -mindepth 1 -maxdepth 1 -exec mv {} "+
+		hopsfind.ShellQuote(away+"/")+` \;`) + " && " + sudo("cp", "-a", from+"/.", data+"/")
+}
+
+// aboutRoom: what a Mac shows as its disk is 2, and everything but macOS itself is on the second.
+func (macWords) aboutRoom(p *page, disk string) {
+	if disk == "/" {
+		disk = "/System/Volumes/Data"
+	}
+	p.say("To see what takes up the most room on that disk, type:")
+	p.run("sudo du -xh -d 3 " + hopsfind.ShellQuote(disk) + " | sort -h | tail -n 20")
+}
+func (macWords) refused() prose {
+	return "That is most likely the Mac itself, which keeps programs out of the folders Desktop, Documents and Downloads, and of other disks. Open System Settings, " +
+		"click Privacy & Security, then Full Disk Access, and turn on Terminal. Then close Terminal and open it again. If it is a folder of another computer, " +
+		"let this Mac read it there."
+}
+func (macWords) disks() (prose, typed) {
+	return "That is most often a disk that isn't connected, or has a fault. To see which disks this Mac has now, type:", "diskutil list"
+}

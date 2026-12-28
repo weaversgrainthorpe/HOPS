@@ -589,7 +589,7 @@ func lookForRunning(s hopsfind.Search) (hopsfind.Result, error) {
 }
 
 func (s *linuxSys) Stop(old hopsfind.Install) error {
-	if err := refuseStop(old, nil); err != nil {
+	if err := refuseStop(Linux, old, nil); err != nil {
 		return err
 	}
 	before, err := s.look()
@@ -601,7 +601,7 @@ func (s *linuxSys) Stop(old hopsfind.Install) error {
 			return err
 		}
 	}
-	if err := refuseStop(old, before.Installs); err != nil {
+	if err := refuseStop(Linux, old, before.Installs); err != nil {
 		return err
 	}
 	if old.Kind == hopsfind.SystemService {

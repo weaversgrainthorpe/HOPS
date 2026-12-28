@@ -347,13 +347,6 @@ func (w *work) whatOfUnit() error {
 	return nil
 }
 
-// hostHasNoEffect refuses a --host that a change made with "systemctl edit" would win over.
-type hostHasNoEffect struct{ host, file string }
-
-func (h *hostHasNoEffect) Error() string {
-	return "the service hops has a change of its own that says how HOPS is started, in " + named(h.file) + ", so --host " + hopsfind.ShellQuote(h.host) + " would have no effect"
-}
-
 // readUnit is the text of a service file; a link is followed, as systemd does.
 func readUnit(file string) (text string, there bool, err error) {
 	if there, err = exists(file); err != nil || !there {
@@ -898,7 +891,7 @@ func (w *work) lookAgain(context.Context) error {
 	}
 	err := w.sys.Stop(old)
 	if still := (*StillRunning)(nil); errors.As(err, &still) {
-		return &StillRunning{HOPS: still.HOPS, Again: true, Unsure: still.Unsure}
+		return &StillRunning{On: w.l.On, HOPS: still.HOPS, Again: true, Unsure: still.Unsure}
 	}
 	return err
 }
@@ -925,7 +918,7 @@ func (w *work) stopNew() error {
 func (w *work) checkNew(ctx context.Context) error {
 	w.tell("Checking that it opens.")
 	since := w.sys.Now()
-	err := waitFor(ctx, w.sys, w.l.Service(), w.data, w.p.Host, w.with.Ports, w.with.Version, w.say)
+	err := waitFor(ctx, w.sys, w.l, w.l.Service(), w.data, w.p.Host, w.with.Ports, w.with.Version, w.say)
 	if err != nil && ctx.Err() == nil {
 		w.keepLog(w.sys.Log(w.l.Service(), since))
 	}
