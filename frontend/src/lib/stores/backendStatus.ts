@@ -25,9 +25,15 @@ export function isServerDown(e: unknown): boolean {
   return e instanceof HopsUnreachableError || e instanceof TypeError || (e instanceof HttpStatusError && isBackendDownStatus(e.status));
 }
 
-/** The dot's words when HOPS answers but can't read its database (Task 162, M2). */
+/**
+ * The dot's words when HOPS answers but can't read its database (Task 162, M2). The page can't know what HOPS runs on,
+ * so they have the line to type for each system; the server's own words (backup_notices.go, restartByHandOn) have its one.
+ */
 export const DATABASE_UNREADABLE =
-  "HOPS is running but can't read its database, so dashboards may not load and changes may not save. Press Retry in a minute; if this keeps happening, restart HOPS on the computer it runs on (if it was installed as a service: sudo systemctl restart hops).";
+  "HOPS is running but can't read its database, so dashboards may not load and changes may not save. Press Retry in a minute; if this keeps happening, restart HOPS on the computer it runs on. " +
+  'If it was installed as a service: on Linux, type sudo systemctl restart hops in a terminal. ' +
+  'On Windows, open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes), and type Restart-Service HOPSServer. ' +
+  "On a Mac, open Terminal (press Cmd+Space, type terminal and press Return), and type sudo launchctl kickstart -k system/lan.hops.server; if it asks for a password, type your Mac's: nothing shows as you type it.";
 
 /**
  * When the dot says the database can't be read (Task 162 fix round, M2): a read that ran out of time

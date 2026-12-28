@@ -2,6 +2,8 @@
 // answered with an error or no version" (degraded, shown as status 'error') are different states.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const getBackendVersion = vi.fn();
 vi.mock('$lib/utils/api', async () => ({
@@ -104,5 +106,29 @@ describe('backend status', () => {
     getBackendVersion.mockResolvedValue({});
     await backendStatus.check();
     expect(get(backendStatus).status).toBe('error');
+  });
+});
+
+// The page can't know what HOPS runs on, so the words name all 3; the server's own (backup_notices.go, restartByHandOn)
+// name one. Both have the same lines, which for Windows and a Mac are DEPLOY.md's.
+describe("the dot's words when HOPS can't read its database", () => {
+  it('say how to restart HOPS on Linux, Windows and a Mac', () => {
+    expect(DATABASE_UNREADABLE).toBe(
+      "HOPS is running but can't read its database, so dashboards may not load and changes may not save. Press Retry in a minute; if this keeps happening, restart HOPS on the computer it runs on. " +
+        'If it was installed as a service: on Linux, type sudo systemctl restart hops in a terminal. ' +
+        'On Windows, open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes), and type Restart-Service HOPSServer. ' +
+        "On a Mac, open Terminal (press Cmd+Space, type terminal and press Return), and type sudo launchctl kickstart -k system/lan.hops.server; if it asks for a password, type your Mac's: nothing shows as you type it."
+    );
+  });
+
+  it('are in step with the server\'s, and with the guide', () => {
+    const read = (path: string) => readFileSync(resolve(process.cwd(), '..', path), 'utf8');
+    const server = read('backend/internal/api/backup_notices.go');
+    const guide = read('DEPLOY.md').split('\n## Running as a system service\n')[1].split('\n## ')[0].split('\n');
+    for (const line of ['sudo systemctl restart hops', 'Restart-Service HOPSServer', 'sudo launchctl kickstart -k system/lan.hops.server']) {
+      expect(DATABASE_UNREADABLE).toContain(line);
+      expect(server).toContain(line);
+      if (!line.includes('systemctl')) expect(guide).toContain(line);
+    }
   });
 });

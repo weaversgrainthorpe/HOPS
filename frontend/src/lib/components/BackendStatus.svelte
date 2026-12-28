@@ -195,7 +195,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
-    min-width: max-content;
+    width: max-content;
+    max-width: min(32rem, 80vw); /* what to do about a problem is longer than a window is wide */
     padding: 0.4rem 0.6rem;
     background: var(--bg-secondary);
     color: var(--text-primary);
@@ -204,7 +205,7 @@
     box-shadow: var(--shadow-md);
     font-size: var(--font-tiny);
     font-weight: 400;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .backend-tip :global(.retry-btn) {

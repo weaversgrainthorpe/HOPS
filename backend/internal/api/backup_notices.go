@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
@@ -271,9 +272,22 @@ func sessionStoreText() string {
 }
 
 // restartByHand says how to restart HOPS without its pages. One fixed
-// sentence, true on every install, with nothing read from the machine
-// (owner ruling, Task 162 Q1); the page's top-bar dot says the same.
-const restartByHand = "restart HOPS on the computer it runs on (if it was installed as a service: sudo systemctl restart hops)"
+// sentence for each system HOPS is built for, true on every install there,
+// with nothing read from the machine (owner ruling, Task 162 Q1). The page's
+// top-bar dot can't know the system, so it has the lines of all 3
+// (backendStatus.ts, DATABASE_UNREADABLE).
+var restartByHand = restartByHandOn(runtime.GOOS)
+
+func restartByHandOn(goos string) string {
+	how := "sudo systemctl restart hops"
+	switch goos {
+	case "windows":
+		how = `open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes), and type Restart-Service HOPSServer`
+	case "darwin":
+		how = "open Terminal (press Cmd+Space, type terminal and press Return), and type sudo launchctl kickstart -k system/lan.hops.server; if it asks for a password, type your Mac's: nothing shows as you type it"
+	}
+	return "restart HOPS on the computer it runs on (if it was installed as a service: " + how + ")"
+}
 
 // writeSessionStoreError logs err and answers 503 with sessionStoreText.
 func writeSessionStoreError(w http.ResponseWriter, err error) {
