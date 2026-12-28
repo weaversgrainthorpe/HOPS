@@ -48,13 +48,15 @@ no environment variables for its settings.
 
 ### Building
 
+From the top of the repository:
+
 ```bash
-CGO_ENABLED=0 go build -ldflags="-s -w" -o hops ./cmd/hops
+./scripts/build.sh
 ```
 
-The UI is built in: `scripts/build.sh` (from the top of the repository) builds the frontend, copies it into
-`internal/web/build`, builds the HOPS helper downloads, then builds this program. A release build sets no build
-tag, so nothing behind the `dev` tag is in it.
+The UI is built in: the script builds the frontend, copies it into `internal/web/build`, builds the HOPS helper
+downloads, then builds this program as `backend/hops`. `go build ./cmd/hops` on its own builds neither the UI nor
+the helper downloads. A release build sets no build tag, so nothing behind the `dev` tag is in it.
 
 ## The database
 

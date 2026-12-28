@@ -169,8 +169,8 @@ from *My start page* and takes about an hour and a quarter (75 to 90
 minutes), in short parts you can do in
 any order: the Sample, tabs, ticking many tiles at once, all 5 sizes,
 themes and backgrounds, Network Discovery, importing from another
-dashboard, SSH script tiles, dead links, backups, your phone and the 3.2.0
-extras.
+dashboard, SSH script tiles, dead links, backups, your phone, and dates,
+lists and your own sites.
 
 Or jump straight to:
 

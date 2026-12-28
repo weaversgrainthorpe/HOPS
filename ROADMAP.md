@@ -38,9 +38,10 @@ what HOPS is.
 
 Bigger, but each one is self-contained.
 
-- **Scheduled and off-site backups.** HOPS already backs up before every
-  change and on start-up, keeps them under retention rules, and lets you
-  download them. Next: a schedule, and an automatic off-site copy
+- **Scheduled and off-site backups.** HOPS already backs up on start-up and
+  before every change to your dashboards, icons, backgrounds, detectors or
+  categories, keeps the backups under retention rules, and lets you download
+  them. Next: a schedule, and an automatic off-site copy
   (S3-compatible, SFTP), so a dead SD card doesn't take everything with
   it.
 - **A second sign-in factor** (authenticator app), with recovery codes.
@@ -71,8 +72,8 @@ These come up often. They're deliberately left out to keep HOPS simple,
 fast and safe.
 
 - **User accounts and roles.** HOPS has one admin, and dashboards are
-  for anyone who can reach it. If you need per-person access control,
-  a different product will serve you better.
+  for anyone who can reach it, except those marked **Admin only**. If you
+  need per-person access control, a different product will serve you better.
 - **Live-data widgets and app integrations** (download queues, disk
   space, weather, Plex activity). Each one is a moving target to
   maintain, and HOPS is a launcher, not a dashboard of statistics.

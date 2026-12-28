@@ -73,9 +73,10 @@ port](#changing-the-port)).
 | `http://<server>:8080/settings` | Settings (opens on **Dashboards**) | Yes |
 | `http://<server>:8080/add` | The **Add to HOPS** page (see [Add to HOPS bookmark](#add-to-hops-bookmark)) | Yes, to add |
 
-Anyone who can reach HOPS can view its dashboards. You only sign in to
-change things. That makes it easy to pin a dashboard on a wall tablet or
-share a link with the household.
+Anyone who can reach HOPS can view its dashboards, except those marked **Admin
+only**. You sign in to see those, to change anything, and to run an SSH script
+tile (unless its admin chose **Anyone who can see this dashboard**). That makes
+it easy to pin a dashboard on a wall tablet or share a link with the household.
 
 **Signing in.** Click the **pencil** in the top bar (*Sign in to edit this
 dashboard*) or the **gear** (**Settings**). HOPS has one admin, so the
@@ -1330,8 +1331,10 @@ and ends with how it ended (below).
   second, the errors can show above or below the lines printed beside them.
   Lines of the same kind always keep their order.
 - **Stop**, and **Stop it if it's still running after**, end the whole
-  script, including any programs it started (on Linux and macOS, except one
-  that has detached itself from the script, for example with `setsid`).
+  script, including any programs it started, with 2 exceptions on Linux and
+  macOS. One that the script started as another user, for example with `sudo`,
+  may keep running: HOPS then says so. One that has detached itself from the
+  script, for example with `setsid`, may keep running too, and HOPS can't tell.
 - The **×** at the top right closes the window; while the script runs, the window
   says *Closing this leaves the script running*, and the script carries on.
   Click the tile again to open its window: one run per tile at a time, so a
@@ -1494,8 +1497,9 @@ robust, is up to whoever wrote it.
 
 The honest limits:
 
-- Someone who controls your HOPS can run the scripts its tiles name. Put
-  only scripts in the folder that you're happy for a tile to run.
+- Anyone who can sign in to your HOPS can run any script in a computer's HOPS
+  actions folder, by making a tile for it. Put only scripts in the folder that
+  you're happy for them to run.
 - A tile set to **Anyone who can see this dashboard** can be run by
   anyone who can open HOPS, without signing in. New SSH script tiles start
   on **Only people signed in to HOPS**; keep that for anything risky.
@@ -2113,8 +2117,8 @@ A change shows on every page opened or reloaded after it, and on pages already o
 next time they read from HOPS.
 
 **Where you will still see UTC:** log lines sent to a syslog server, as syslog servers
-expect; HOPS's own service log (`journalctl`, `docker logs`); and the HOPS helper's
-`helper.log`. The last 2 mark it with a *Z*.
+expect; HOPS's own service log (`journalctl`, `docker logs`, or the file `hops.log` on
+Windows and a Mac); and the HOPS helper's `helper.log`. The last 2 mark it with a *Z*.
 
 #### Change how dates look
 
@@ -2736,8 +2740,13 @@ backup HOPS takes of all your dashboards just before every save:
 2. Find the first backup taken at the time of the change (the message after
    the save gives the time, for example *Restore the first backup from
    14:05*), and click the circular-arrow button (**Restore**) on its row.
-3. Restoring puts back **every** dashboard as it was then, so any other
-   changes made since are lost too.
+3. Type a new password for HOPS, twice, and click **Restore**. A backup doesn't
+   hold your old one.
+4. HOPS restarts and signs everyone out. Sign in with the new password.
+
+Restoring puts back **every** dashboard, and your settings, as they were then, so
+any other changes made to them since are lost too. [Restoring a
+backup](#restoring-a-backup) says what else goes back, and what doesn't.
 
 HOPS keeps only your newest backups that aren't pinned, as many as **Number of backups
 kept** says (**Settings › Global settings › Backups**; the Delete question has a link to
@@ -2867,7 +2876,10 @@ For full coverage, either:
 
 1. **Use host networking** (Linux only): in `docker-compose.yml`, add
    `network_mode: host` to the `hops` service and remove its `ports:`
-   block. The container then sits directly on your home network. Docker
+   block. The container then sits directly on your home network, and HOPS
+   answers on port 8080 of that computer, whatever port you had mapped before.
+   Port 8080 must be free the first time HOPS starts this way; to use another,
+   see [Changing the port](#changing-the-port). Docker
    Desktop on macOS and Windows runs containers inside a VM, so "host" there
    isn't really your machine, and results vary. See [Network Discovery on
    Docker](DEPLOY.md#network-discovery-on-docker--important).
@@ -3577,7 +3589,8 @@ HOPS takes a backup:
 - and when you click **Create backup**.
 
 **What is in it.** Your dashboards, tabs, folders and tiles, your icons and backgrounds
-and their categories, Discovery and its categories, and every Global setting.
+and their categories, Discovery's detectors, categories and latest scan or file check, the
+computers paired with the HOPS helper, and every Global setting.
 
 **What isn't.** The admin password, who is signed in, and the theme (each browser keeps
 its own).
@@ -3889,6 +3902,11 @@ never pushes out a sound one.
 1. Open **Settings › Backups**. The notice links to it.
 2. Pick a backup from before the time the notice gives, and click **Restore** (the
    circular arrow) on its row.
+3. Type a new password for HOPS, twice, and click **Restore**. A backup doesn't hold your
+   old one.
+4. HOPS restarts with the dashboards and settings of that backup, and signs everyone out.
+   Sign in with the new password. [Restoring a backup](#restoring-a-backup) says what else
+   goes back, and what doesn't.
 
 In place of the safety backup, HOPS keeps a copy of the damaged database. It is listed on
 **Settings › Backups** as *Damaged copy kept from* and its time, with **Download** and
@@ -4208,9 +4226,13 @@ cookies, tokens and other secrets are hidden in both files, as on the page,
 including a password or token written inside a web address.
 
 The page shows each line's time in the HOPS time zone. The same lines in
-HOPS's own service log (`journalctl -u hops`, `docker logs hops`) carry UTC,
-marked with a *Z* (`time=2026-11-25T04:20:57.123Z`), as do the lines in the
-HOPS helper's `helper.log` on each computer.
+HOPS's own service log carry UTC, marked with a *Z*
+(`time=2026-11-25T04:20:57.123Z`), as do the lines in the HOPS helper's
+`helper.log` on each computer. To see HOPS's service log, run `journalctl -u hops`
+on Linux or `docker logs hops` with Docker. With the install script, it is the file
+`C:\ProgramData\HOPS logs\hops.log` on Windows, and `/Library/Logs/HOPS/hops.log`
+on a Mac. [Logs](DEPLOY.md#logs) in the Installation & Deployment Guide says how to
+open it.
 
 #### Send logs to a syslog server
 
@@ -5044,8 +5066,9 @@ address. More: [Dead links and duplicates](#dead-links-and-duplicates).
 *About 3 minutes. You get: a copy of everything, kept off the HOPS
 machine.*
 
-HOPS backs itself up already: when it starts, before each change to your dashboards, before a
-restore and before a factory reset.
+HOPS backs itself up already: when it starts (not after **Restart HOPS**, which changes no
+data), before each change to your dashboards, icons, backgrounds, detectors or categories, and
+before an upgrade, a restore or a factory reset.
 
 1. Go to **Settings › Backups**. The list shows the backups HOPS has made.
 2. Click **Create backup** to make one now.
