@@ -112,13 +112,31 @@
 
   <details class="forgot">
     <summary>Forgot password?</summary>
+    <!-- The same on every HOPS: the server tells a page that isn't signed in nothing about the computer. The lines are
+         DEPLOY.md › Forgotten password's. -->
+    <p>On the computer that runs HOPS, type the line for how you installed it:</p>
+    <ul>
+      <li>Linux, with the install command, in a terminal: <code>sudo /opt/hops/hops reset-password</code></li>
+      <li>
+        Windows, with the install command, in PowerShell opened as administrator (click Start, type powershell, click
+        Run as administrator on the right, then click Yes):
+        <code>& 'C:\Program Files\HOPS\hops.exe' reset-password</code>
+      </li>
+      <li>
+        Mac, with the install command, in Terminal (press Cmd+Space, type terminal and press Return; if it asks for a
+        password, type your Mac's: nothing shows as you type it):
+        <code>sudo "/Library/Application Support/HOPS/hops" reset-password</code>
+      </li>
+      <li>Docker, in a terminal: <code>docker exec hops ./hops reset-password</code></li>
+      <li>
+        A program you start yourself, in its folder: <code>./&lt;program_name&gt; reset-password</code> on Linux or a Mac,
+        with your program's name in place of <code>&lt;program_name&gt;</code>, such as <code>hops-linux-amd64</code>;
+        <code>.\hops-windows-amd64.exe reset-password</code> in PowerShell on Windows
+      </li>
+    </ul>
     <p>
-      On the computer that runs HOPS, run the HOPS program with <code>reset-password</code> — for
-      example <code>sudo /opt/hops/hops reset-password</code> on Linux,
-      <code>docker exec hops ./hops reset-password</code> in Docker, or
-      <code>.\hops-windows-amd64.exe reset-password</code> from the HOPS folder on Windows (as
-      Administrator). It finds your data, prints a temporary password and signs out every browser;
-      sign in with it and choose a new password.
+      It finds your data, prints a temporary password and signs out every browser. Sign in with that password, and HOPS
+      asks you to choose a new one.
     </p>
   </details>
 
@@ -177,8 +195,18 @@
     line-height: 1.5;
   }
 
+  .forgot ul {
+    margin: 0.5rem 0 0 0;
+    padding-left: 1.25rem;
+  }
+
+  .forgot li + li {
+    margin-top: 0.25rem;
+  }
+
   .forgot code {
     font-size: var(--font-tiny);
+    overflow-wrap: anywhere;
   }
 
   .modal-actions {

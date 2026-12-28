@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
@@ -152,14 +154,28 @@ describe('LoginDialog', () => {
 		render(LoginDialog, { props: { onSuccess: vi.fn(), onCancel: vi.fn(), intro: 'Sign in to open Settings.' } });
 		expect(screen.getByRole('dialog', { name: 'Sign in' }).textContent).toContain('Sign in to open Settings.');
 	});
-	it('Forgot password? explains the reset command', () => {
+	it('Forgot password? has the line to type for each way HOPS is installed, as DEPLOY.md › Forgotten password has it', () => {
 		open();
-		const forgot = screen.getByText('Forgot password?');
-		const text = (forgot.closest('details')?.textContent ?? '').replace(/\s+/g, ' ');
-		expect(text).toContain(
-			'On the computer that runs HOPS, run the HOPS program with reset-password — for example sudo /opt/hops/hops reset-password on Linux, docker exec hops ./hops reset-password in Docker, or .\\hops-windows-amd64.exe reset-password from the HOPS folder on Windows (as Administrator). It finds your data, prints a temporary password and signs out every browser; sign in with it and choose a new password.'
-		);
-		expect(text).not.toContain('--data');
+		const details = screen.getByText('Forgot password?').closest('details')!;
+		const said = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+		expect(Array.from(details.querySelectorAll('p')).map(said)).toEqual([
+			'On the computer that runs HOPS, type the line for how you installed it:',
+			'It finds your data, prints a temporary password and signs out every browser. Sign in with that password, and HOPS asks you to choose a new one.'
+		]);
+		expect(Array.from(details.querySelectorAll('li')).map(said)).toEqual([
+			'Linux, with the install command, in a terminal: sudo /opt/hops/hops reset-password',
+			'Windows, with the install command, in PowerShell opened as administrator (click Start, type powershell, click Run as administrator on the right, then click Yes): ' +
+				"& 'C:\\Program Files\\HOPS\\hops.exe' reset-password",
+			'Mac, with the install command, in Terminal (press Cmd+Space, type terminal and press Return; if it asks for a password, type your Mac\'s: nothing shows as you type it): ' +
+				'sudo "/Library/Application Support/HOPS/hops" reset-password',
+			'Docker, in a terminal: docker exec hops ./hops reset-password',
+			"A program you start yourself, in its folder: ./<program_name> reset-password on Linux or a Mac, with your program's name in place of <program_name>, such as hops-linux-amd64; " +
+				'.\\hops-windows-amd64.exe reset-password in PowerShell on Windows'
+		]);
+		const guide = readFileSync(resolve(process.cwd(), '../DEPLOY.md'), 'utf8').split('\n### Forgotten password\n')[1].split('\n### ')[0];
+		const lines = Array.from(details.querySelectorAll('code')).map(said).filter((l) => l.includes('reset-password'));
+		expect(lines).toHaveLength(6);
+		for (const line of lines) expect(guide).toContain('`' + line + '`');
 	});
 	it('two instances never share element ids; each Sign in button names its own form', () => {
 		render(LoginDialog, { onSuccess: vi.fn(), onCancel: vi.fn() });
