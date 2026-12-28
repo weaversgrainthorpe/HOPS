@@ -254,6 +254,8 @@ func (d *decider) how(in *hopsfind.Install) prose {
 	switch {
 	case in.Kind == hopsfind.UserService && d.offForGood(in):
 		return words("It is the service %s of %s, which is turned off", d.Layout.On.bareName(in.Service), accountOf(in))
+	case in.Kind == hopsfind.UserService && in.PID == 0:
+		return words("It is the service %s of %s, which isn't running", d.Layout.On.bareName(in.Service), accountOf(in))
 	case in.Kind == hopsfind.UserService:
 		return words("It runs as the service %s of %s", d.Layout.On.bareName(in.Service), accountOf(in))
 	case isCron(in.StartedBy):

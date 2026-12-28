@@ -277,6 +277,13 @@ func TestDecide_AccountsOwnService(t *testing.T) {
 					!strings.Contains(p.Refusal, "--from /Users/sam/hops/data") {
 					t.Errorf("%+v: %s", c, p.Refusal)
 				}
+				is := "It runs as the service com.example.hops of the account sam"
+				if c.pid == 0 {
+					is = "It is the service com.example.hops of the account sam, which isn't running"
+				}
+				if !strings.Contains(oneLine(p.Screen), is+", and its data is in") {
+					t.Errorf("%+v: %q isn't in %s", c, is, p.Screen)
+				}
 				continue
 			}
 			if !strings.Contains(oneLine(p.Screen), "It is the service com.example.hops of the account sam, which is turned off") || strings.Contains(p.Screen, "Also found") {
@@ -288,7 +295,7 @@ func TestDecide_AccountsOwnService(t *testing.T) {
 		}
 	}
 	linux := with(agent(false, 0), func(in *hopsfind.Install) { in.Service = "hops.service" })
-	if p := Decide(facts(linux), Options{}); p.Action != Refuse {
-		t.Errorf("Linux: %s", p.Action)
+	if p := Decide(facts(linux), Options{}); p.Action != Refuse || !strings.Contains(oneLine(p.Screen), "It is the service hops of the account sam, which isn't running") {
+		t.Errorf("Linux: %s\n%s", p.Action, p.Screen)
 	}
 }
