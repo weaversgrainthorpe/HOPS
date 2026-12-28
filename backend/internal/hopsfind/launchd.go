@@ -233,12 +233,17 @@ var errUnreadable = errors.New("launchctl gave an answer that can't be read")
 func (l *launchd) turnedOff(db string) (map[string]bool, error) {
 	out, err := l.run("/bin/launchctl", "print-disabled", db)
 	if err != nil {
-		if notLoaded(out) {
+		if NotLoaded(out) {
 			return nil, nil
 		}
 		return nil, toldWhy(out, err)
 	}
-	_, list, found := strings.Cut(string(out), "disabled services = {")
+	return TurnedOff(out)
+}
+
+// TurnedOff is what "launchctl print-disabled" printed: each job that was turned on (false) or off.
+func TurnedOff(printed []byte) (map[string]bool, error) {
+	_, list, found := strings.Cut(string(printed), "disabled services = {")
 	list, _, whole := strings.Cut(list, "}")
 	if !found || !whole {
 		return nil, errUnreadable
@@ -266,19 +271,14 @@ func (l *launchd) turnedOff(db string) (map[string]bool, error) {
 func (l *launchd) process(target, file string) (int, error) {
 	out, err := l.run("/bin/launchctl", "print", target)
 	if err != nil {
-		if notLoaded(out) {
+		if NotLoaded(out) {
 			return 0, nil
 		}
 		return 0, toldWhy(out, err)
 	}
-	told := map[string]string{} // the job's own lines have 1 tab before them; ones further in belong to something in it
-	for line := range strings.Lines(string(out)) {
-		if key, value, ok := strings.Cut(strings.TrimRight(line, "\n"), " = "); ok && strings.HasPrefix(key, "\t") {
-			told[key[1:]] = value
-		}
-	}
-	if told["state"] == "" {
-		return 0, errUnreadable
+	told, err := JobNow(out)
+	if err != nil {
+		return 0, err
 	}
 	if from := told["path"]; from != "" && !sameFolder(from, file) {
 		return 0, nil
@@ -290,8 +290,22 @@ func (l *launchd) process(target, file string) (int, error) {
 	return pid, nil
 }
 
-// notLoaded is launchctl's answer for a job that launchd hasn't got, or for a person who isn't signed in.
-func notLoaded(printed []byte) bool {
+// JobNow is what "launchctl print" printed of a job: its state, and its pid, path and so on when it has them.
+func JobNow(printed []byte) (map[string]string, error) {
+	told := map[string]string{} // the job's own lines have 1 tab before them; ones further in belong to something in it
+	for line := range strings.Lines(string(printed)) {
+		if key, value, ok := strings.Cut(strings.TrimRight(line, "\n"), " = "); ok && strings.HasPrefix(key, "\t") {
+			told[key[1:]] = value
+		}
+	}
+	if told["state"] == "" {
+		return nil, errUnreadable
+	}
+	return told, nil
+}
+
+// NotLoaded is launchctl's answer for a job that launchd hasn't got, or for a person who isn't signed in.
+func NotLoaded(printed []byte) bool {
 	for _, words := range []string{"Could not find service", "No such process", "Could not find domain", "Domain does not support specified action"} {
 		if bytes.Contains(printed, []byte(words)) {
 			return true

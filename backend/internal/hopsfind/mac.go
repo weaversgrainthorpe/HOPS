@@ -176,7 +176,8 @@ func macIsHOPS(program string) (bool, error) {
 // macReason is err, or for a folder that macOS keeps even from root (Documents, Desktop, Downloads) where to allow it.
 func macReason(err error) error {
 	if errors.Is(err, syscall.EPERM) {
-		return errors.New("macOS keeps it private until Terminal is turned on in System Settings › Privacy & Security › Full Disk Access")
+		return errors.New("macOS keeps it private until Terminal is turned on in System Settings › Privacy & Security › Full Disk Access; over SSH, " +
+			`until "Allow full disk access for remote users" is on, in System Settings › General › Sharing, with the i beside Remote Login`)
 	}
 	return err
 }

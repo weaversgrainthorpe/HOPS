@@ -104,10 +104,8 @@ func TestUnitTextFor(t *testing.T) {
 			t.Errorf("Linux: %v, %q", err, got)
 		}
 	}
-	for _, on := range []System{Mac, Windows} {
-		if text, err := unitTextFor(Layout{On: on}, o); !errors.Is(err, errors.ErrUnsupported) || text != "" {
-			t.Errorf("system %d: %q, %v", on, text, err)
-		}
+	if text, err := unitTextFor(Layout{On: Windows}, o); !errors.Is(err, errors.ErrUnsupported) || text != "" {
+		t.Errorf("Windows: %q, %v", text, err)
 	}
 }
 

@@ -72,8 +72,7 @@ func newComputer(t *testing.T) *computer {
 	t.Helper()
 	c := &computer{fakeSys: newFakeSys(t), t: t, ids: map[inode][2]int{}, runs: map[string]*proc{}, bad: map[string]string{}}
 	c.real = &linuxSys{
-		tool: func(name string) (string, error) { return "", &noToolError{name} },
-		note: func(string) {}, noted: map[string]bool{},
+		tools: tools{tool: func(name string) (string, error) { return "", &noToolError{name} }, note: func(string) {}, noted: map[string]bool{}},
 		chown: func(in *os.Root, name string, uid, gid int) error {
 			info, err := in.Lstat(name)
 			if err != nil {
@@ -434,19 +433,19 @@ func (c *computer) Own(dir string) error {
 		return noAccount()
 	}
 	return c.owning("Own", dir, func(f *folder) error {
-		if _, err := c.real.give(f, hopsID, hopsID); err != nil {
+		if _, err := c.real.chown.give(f, hopsID, hopsID); err != nil {
 			return err
 		}
 		if err := chmodIn(f, ".", 0o750); err != nil {
 			return err
 		}
-		return c.real.chownIn(f, ".", hopsID, hopsID)
+		return c.real.chown.chownIn(f, ".", hopsID, hopsID)
 	})
 }
 
 func (c *computer) Private(dir string) error {
 	return c.owning("Private", dir, func(f *folder) error {
-		_, err := c.real.give(f, rootID, rootID)
+		_, err := c.real.chown.give(f, rootID, rootID)
 		return err
 	})
 }

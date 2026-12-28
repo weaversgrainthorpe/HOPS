@@ -54,29 +54,29 @@ func newBox(t *testing.T) *box {
 		answers: map[string]said{askTriggers: {"TriggeredBy=\n", 0}}, start: start,
 		at: map[time.Duration]func(){}, running: map[int]hopsfind.Install{}, owned: map[string]string{}}
 	b.linuxSys = &linuxSys{
-		noted:  map[string]bool{},
-		layout: Layout{Root: root}, proc: filepath.Join(root, "proc"), units: []string{filepath.Join(root, "etc/systemd/system")},
-		tool: func(name string) (string, error) {
-			if b.missing[name] {
-				return "", &noToolError{name}
-			}
-			return "/usr/bin/" + name, nil
-		},
-		run: func(_ time.Duration, program string, args ...string) (string, string, error) {
-			cmd := strings.Join(append([]string{program}, args...), " ")
-			b.ran = append(b.ran, cmd)
-			a, ok := b.answers[cmd]
-			if !ok {
-				if b.answer != nil {
-					out, err := b.answer(cmd)
-					return out, b.aside[cmd], err
+		tools: tools{noted: map[string]bool{},
+			tool: func(name string) (string, error) {
+				if b.missing[name] {
+					return "", &noToolError{name}
 				}
-				return "", b.aside[cmd], nil
-			}
-			out, err := a.result(cmd)
-			return out, b.aside[cmd], err
-		},
-		note: func(line string) { b.passed = append(b.passed, line) },
+				return "/usr/bin/" + name, nil
+			},
+			run: func(_ time.Duration, program string, args ...string) (string, string, error) {
+				cmd := strings.Join(append([]string{program}, args...), " ")
+				b.ran = append(b.ran, cmd)
+				a, ok := b.answers[cmd]
+				if !ok {
+					if b.answer != nil {
+						out, err := b.answer(cmd)
+						return out, b.aside[cmd], err
+					}
+					return "", b.aside[cmd], nil
+				}
+				out, err := a.result(cmd)
+				return out, b.aside[cmd], err
+			},
+			note: func(line string) { b.passed = append(b.passed, line) }},
+		layout: Layout{Root: root}, proc: filepath.Join(root, "proc"), units: []string{filepath.Join(root, "etc/systemd/system")},
 		look: func() (hopsfind.Result, error) {
 			res := hopsfind.Result{Blocked: slices.Clone(b.blocked)}
 			for _, in := range b.running {
