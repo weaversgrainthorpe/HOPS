@@ -357,6 +357,20 @@ func TestCommand_MacPortKeptOfAnother(t *testing.T) {
 	w = stopped()
 	w.bad["3.2.0"] = "dies"
 	w.ends("failed-repair-after-another", exitNot, true)
+	w.mac.keeps, w.bad["3.2.0"] = 0, ""
+	w.types("sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && " +
+		"sudo launchctl kickstart system/lan.hops.server && sudo launchctl disable system/lan.hops.server || { sudo launchctl disable system/lan.hops.server; false; }")
+	if w.runs[oursJob] == nil || !w.mac.off[oursJob] {
+		t.Error("the line doesn't start it, or it isn't off as before")
+	}
+	const on = "sudo launchctl enable system/lan.hops.server"
+	if text := flat(w.screen.String()); !strings.Contains(text, "; false; } It doesn't start with this computer. If you want it to, type: "+on+" ") {
+		t.Errorf("it isn't said that it stays off:\n%s", text)
+	}
+	w.types(on)
+	if w.runs[oursJob] == nil || w.mac.off[oursJob] {
+		t.Error("the line after it doesn't have it start with the Mac")
+	}
 }
 
 // Not everything can be put back: the lines that do it are given, and they do.

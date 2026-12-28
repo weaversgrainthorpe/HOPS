@@ -161,6 +161,10 @@ func (s System) bareService(in *hopsfind.Install) aService {
 	return it
 }
 
+// leftOff: the line for startNow starts it, and leaves it off for the next start of the computer. Windows's line for one that is disabled turns
+// that on too.
+func (s aService) leftOff() bool { return s.off && !s.disabled }
+
 // bareName is a service's name as it is typed.
 func (s System) bareName(service string) string {
 	if s != Linux {

@@ -469,7 +469,7 @@ func (w *work) howItIsNow(p *page, u *undone) {
 		p.say("%s is as it was, with all your data. It is running now, so you can open it.", old)
 	case !w.wasRunning && w.old.Kind == hopsfind.SystemService:
 		p.say("%s is as it was, with all your data. It wasn't running before, so it isn't running now. To start it, type:", old)
-		p.runLines(w.system().service(startNow, service))
+		w.lineToStart(p, service)
 	case !w.wasRunning:
 		p.say("%s is as it was, with all your data. It wasn't running before, so it isn't running now.", old)
 	case u.byHand:
@@ -488,6 +488,15 @@ func (w *work) howItIsNow(p *page, u *undone) {
 		p.under("%s", reason(u.silent))
 		p.say("Wait a few minutes, and then open it as you always do. If it doesn't open, type this to see why:")
 		p.runLines(log)
+	}
+}
+
+// lineToStart is the line that starts the old HOPS's service, and what it leaves off.
+func (w *work) lineToStart(p *page, service aService) {
+	p.runLines(w.system().service(startNow, service))
+	if service.leftOff() {
+		p.put("", notAtStart)
+		p.runLines(w.system().service(bootOn, service))
 	}
 }
 
@@ -757,7 +766,11 @@ func (w *work) startByHand(u *undone) []step {
 	case w.wasEnabled && w.wasRunning:
 		return []step{{words("%s is off. Start it, now and whenever this computer starts:", capital(w.oldName())), service(bootOnNow)}}
 	case w.wasRunning:
-		return []step{{words("%s is off. Start it:", capital(w.oldName())), service(startNow)}}
+		start := step{words("%s is off. Start it:", capital(w.oldName())), service(startNow)}
+		if w.l.On.bareService(&w.old).leftOff() {
+			start = append(start, notAtStart, service(bootOn))
+		}
+		return []step{start}
 	case w.wasEnabled:
 		return []step{{words("%s wasn't running before. Have it start whenever this computer starts, as it did:", capital(w.oldName())), service(bootOn)}}
 	}
@@ -829,7 +842,7 @@ func (w *work) settledButOff(err error) string {
 		p.say("But HOPS was stopped for that, and couldn't be started again.")
 		p.under("%s", reason(err))
 		p.say("To start it, type:")
-		p.runLines(w.system().service(startNow, w.l.On.bareService(&w.old)))
+		w.lineToStart(&p, w.l.On.bareService(&w.old))
 	}
 	w.tryAgain(&p, "Once HOPS opens, type this to install HOPS %s:", w.with.Version)
 	return p.done()

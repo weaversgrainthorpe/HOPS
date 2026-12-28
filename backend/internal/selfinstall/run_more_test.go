@@ -5,6 +5,7 @@ package selfinstall
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -304,6 +305,46 @@ func TestWork_HowLongItMayTake(t *testing.T) {
 		w := &work{l: Layout{On: c.on}, old: c.old, p: Plan{Another: c.another}}
 		if got := w.mayTake(); got != c.want {
 			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}
+
+// The line that starts HOPS leaves its start with the computer as it was. Where that is off, this is said, with the line that turns it on: in
+// the same words as when there was nothing to do. Windows's line for a service that is turned off turns it on already.
+func TestWork_SaysThatItStaysOff(t *testing.T) {
+	const says = "It doesn't start with this computer. If you want it to, type: "
+	for _, c := range []struct {
+		name              string
+		on                System
+		enabled, disabled bool
+		start, then       string // then is "" when nothing is to be said
+	}{
+		{"Linux", Linux, false, false, "sudo systemctl start hops", "sudo systemctl enable hops"},
+		{"Linux, on", Linux, true, false, "sudo systemctl start hops", ""},
+		{"Mac", Mac, false, false, "|| { sudo launchctl disable system/lan.hops.server; false; }", "sudo launchctl enable system/lan.hops.server"},
+		{"Mac, on", Mac, true, false, "sudo launchctl kickstart system/lan.hops.server", ""},
+		{"Windows, only started by hand", Windows, false, false, "Start-Service HOPSServer", "Set-Service HOPSServer -StartupType Automatic"},
+		{"Windows, turned off", Windows, false, true, "Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer", ""},
+		{"Windows, on", Windows, true, false, "Start-Service HOPSServer", ""},
+	} {
+		l := Layout{Root: t.TempDir(), On: c.on}
+		old := hopsfind.Install{Program: l.Program(), DataDir: l.Data(), Service: l.Service(), File: l.Unit(), Kind: hopsfind.SystemService, Enabled: c.enabled, TurnedOff: c.disabled}
+		w := &work{sys: &trialClock{}, l: l, p: Plan{Action: Repair, Settle: l.Data()}, with: With{Version: "3.2.0", FromVersion: "3.2.0"}, old: old, data: l.Data(), wasEnabled: c.enabled}
+		var now page
+		w.howItIsNow(&now, &undone{})
+		broken := errors.New("it is broken")
+		screens := map[string]string{"it wasn't running": now.done(), "the data is complete": w.settledButOff(broken)}
+		if !c.enabled { // otherwise the step turns that on again too
+			w.wasRunning = true
+			var steps page
+			steps.steps(w.startByHand(&undone{failed: map[string]error{stepStop: broken}})...)
+			screens["it couldn't be started again"] = steps.done()
+		}
+		for name, text := range screens {
+			text = strings.ReplaceAll(flat(text), l.Root, "")
+			if !strings.Contains(text, c.start) || strings.Contains(text, says) != (c.then != "") || !strings.Contains(text, says+c.then) && c.then != "" {
+				t.Errorf("%s, %s:\n%s", c.name, name, text)
+			}
 		}
 	}
 }

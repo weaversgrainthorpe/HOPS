@@ -34,6 +34,8 @@ HOPS 3.2.0 was put in place again, but it didn't work.
 Your HOPS 3.2.0 is as it was, with all your data. It wasn't running before, so it isn't
 running now. To start it, type:
   sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server && sudo launchctl disable system/lan.hops.server || { sudo launchctl disable system/lan.hops.server; false; }
+It doesn't start with this computer. If you want it to, type:
+  sudo launchctl enable system/lan.hops.server
 
 What HOPS 3.2.0 wrote while it started is kept, and may say why it didn't work. To read
 it, type:

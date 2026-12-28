@@ -330,12 +330,15 @@ func (d *decider) found(in *hopsfind.Install) string {
 
 // ---- what will happen ----
 
+// notAtStart comes before the line for bootOn.
+const notAtStart prose = "It doesn't start with this computer. If you want it to, type:"
+
 func (d *decider) nothing(in *hopsfind.Install) string {
 	var p page
 	p.say("HOPS %s is already installed and running, so nothing was changed.", d.Self)
 	if !in.Enabled {
 		p.gap()
-		p.say("It doesn't start with this computer. If you want it to, type:")
+		p.put("", notAtStart)
 		p.runLines(d.sys().service(bootOn, d.Layout.itsService()))
 	}
 	d.alsoFound(&p, in, Nothing)
