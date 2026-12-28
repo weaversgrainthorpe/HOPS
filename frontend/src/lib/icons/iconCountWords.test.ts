@@ -30,7 +30,9 @@ describe('the built-in icon counts', () => {
 	it('the docs give the same total and parts', () => {
 		const total = aboutCount(BUILT_IN_COUNTS.total);
 		const parts = [formatCount(BUILT_IN_COUNTS.dashboard), `about ${aboutCount(BUILT_IN_COUNTS.mdi)} Material Design`, `about ${aboutCount(BUILT_IN_COUNTS.simpleIcons)} Simple Icons`, formatCount(BUILT_IN_COUNTS.fontAwesome), `${formatCount(BUILT_IN_COUNTS.iconoir)} Iconoir`];
-		for (const f of ['README.md', 'USER_GUIDE.md', 'ICON_MANAGEMENT.md']) {
+		// One home for each number (owner, 2026-12-28): the User Guide's Icons chapter has the counts. The README
+		// gives no parts (only a picture's caption says the total), and ICON_MANAGEMENT.md is deleted.
+		for (const f of ['USER_GUIDE.md']) {
 			const text = doc(f);
 			const said = [...text.matchAll(/[Aa]bout ([\d,]+) (?:built-in )?icons/g)].map((m) => m[1]);
 			expect(said.length, `${f} counts the icons`).toBeGreaterThan(0);
