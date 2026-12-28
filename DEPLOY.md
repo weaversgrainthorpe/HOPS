@@ -2055,7 +2055,7 @@ won't start.
 
 | I want to... | Go to |
 |--------------|-------|
-| Be ready if the computer breaks | [The Backups page](USER_GUIDE.md#the-backups-page) in the User Guide |
+| Be ready if the computer breaks | [Keep a copy somewhere safe](USER_GUIDE.md#keep-a-copy-somewhere-safe) in the User Guide |
 | Undo a mistake, or go back to last week | [Restoring a backup](USER_GUIDE.md#restoring-a-backup) in the User Guide |
 | Move HOPS to another computer | [Move HOPS to another computer](#move-hops-to-another-computer) |
 | Copy a dashboard to another HOPS, or share it | [Import and export](USER_GUIDE.md#import-and-export) in the User Guide |
@@ -2070,9 +2070,9 @@ backup. [How many are kept](USER_GUIDE.md#how-many-are-kept) says how long you h
 
 ### Keep a copy somewhere safe
 
-Download a backup now and then, and keep it on another computer or a USB stick. [The Backups
-page](USER_GUIDE.md#the-backups-page) in the User Guide says how, and why to keep that file
-private.
+Download a backup now and then, and keep it on another computer or a USB stick. [Keep a copy
+somewhere safe](USER_GUIDE.md#keep-a-copy-somewhere-safe) in the User Guide says how, and why to
+keep that file private.
 
 ### Put a backup back
 
