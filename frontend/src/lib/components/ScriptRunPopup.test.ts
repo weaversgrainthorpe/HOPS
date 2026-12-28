@@ -46,6 +46,10 @@ beforeEach(() => {
 	document.body.innerHTML = '';
 });
 
+/** What the helper sends when a stop couldn't end everything the script started (helper/internal/runner). */
+const STILL_THERE =
+	"Some of the script's processes couldn't be stopped, so they may still be running on that computer. Check that computer and stop them there; the HOPS helper's log, /var/lib/hops-helper/helper.log on that computer, says why.";
+
 describe('ScriptRunPopup: a run', () => {
 	it('shows lines as they come, marks error lines, runs a timer and offers Stop', async () => {
 		const { runs, deps, streams } = setup();
@@ -78,6 +82,13 @@ describe('ScriptRunPopup: a run', () => {
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes).', 'warn'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start. Permission denied.", 'bad'],
 		[{ status: 'missing-action', durationMs: 0 }, "Couldn't start. This computer's HOPS actions folder has no script called \"restart-plex\".", 'bad'],
+		// Task 7.25: every end shows the reason HOPS sent with it (a stop that didn't end everything, above all).
+		[{ status: 'stopped', durationMs: 28300, reason: STILL_THERE }, `Stopped by you after 28 seconds. ${STILL_THERE}`, 'warn'],
+		[{ status: 'timed-out', durationMs: 300000, reason: STILL_THERE }, `Stopped after its time limit (5 minutes). ${STILL_THERE}`, 'warn'],
+		[{ status: 'failed', durationMs: 2300, reason: "the HOPS helper couldn't tell how the script ended" }, "Failed after 2 seconds. The HOPS helper couldn't tell how the script ended.", 'bad'],
+		[{ status: 'failed', exitCode: 3, durationMs: 2300, reason: 'A note.' }, 'Failed after 2 seconds: the script ended with error code 3. A note.', 'bad'],
+		[{ status: 'finished', exitCode: 0, durationMs: 2300, reason: 'A note.' }, 'Finished in 2 seconds. It worked. A note.', 'ok'],
+		[{ status: 'missing-action', durationMs: 0, reason: "The HOPS actions folder /srv/scripts doesn't exist. Create it on that computer." }, "Couldn't start. The HOPS actions folder /srv/scripts doesn't exist. Create it on that computer.", 'bad'],
 		[{ status: 'lost', durationMs: 0, reason: "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." }, "Ended early. The helper on \"pgdev\" restarted, which stops a running script.", 'warn'],
 		[{ status: 'offline', durationMs: 0, reason: "\"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen." }, "Ended early. \"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen.", 'warn'],
 		[{ status: 'no-answer', durationMs: 0, reason: "\"pgdev\" didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer." }, "Lost contact. \"pgdev\" didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer.", 'warn']
@@ -102,6 +113,15 @@ describe('ScriptRunPopup: a run', () => {
 		on({ type: 'err', seq: 1, line: 'ERROR: not enough space' });
 		on({ type: 'end', seq: 2, status: 'failed', exitCode: 3, durationMs: 2300 });
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Failed after 2 seconds: the script ended with error code 3. Its error messages are marked in red below.'));
+	});
+
+	it('a failed run with error lines and a reason says both', async () => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		const on = streams.get('r1')!;
+		on({ type: 'err', seq: 1, line: 'ERROR: not enough space' });
+		on({ type: 'end', seq: 2, status: 'failed', durationMs: 2300, reason: 'The script was ended before it finished.' });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Failed after 2 seconds. Its error messages are marked in red below. The script was ended before it finished.'));
 	});
 
 	it('says where it runs, once HOPS has named the computer', async () => {

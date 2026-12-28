@@ -57,7 +57,7 @@ func TestListRefusesWorldWritableFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "Other users can change the HOPS actions folder " + dir + ", so the helper won't run anything from it. Make it yours alone (for example: chmod go-w " + dir + "), then press Refresh."
+	want := "Other users can change the HOPS actions folder " + dir + ", so the helper won't run anything from it. Make it yours alone (for example: chmod go-w " + dir + "). Then run the script, open the tile's Edit… again, or reload Settings › HOPS helpers: HOPS looks at the folder again each time."
 	if l.FolderError != want {
 		t.Errorf("FolderError = %q, want %q", l.FolderError, want)
 	}

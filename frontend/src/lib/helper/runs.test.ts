@@ -258,6 +258,13 @@ describe('running a tile', () => {
 			[{ status: 'failed', exitCode: 3 }, { kind: 'error', text: "\"Restart Plex\" failed (the script ended with error code 3)" }],
 			[{ status: 'timed-out' }, { kind: 'error', text: "\"Restart Plex\": Stopped after its time limit" }],
 			[{ status: 'missing-action' }, { kind: 'error', text: "\"Restart Plex\": This computer's HOPS actions folder has no script called \"restart-plex\"" }],
+			// Task 7.25: the reason sent with an end is in its toast too; a stop that left something running is a warning.
+			[{ status: 'stopped' }, { kind: 'info', text: '"Restart Plex": Stopped by you' }],
+			[{ status: 'stopped', reason: 'Some of it may still be running.' }, { kind: 'warning', text: '"Restart Plex": Stopped by you. Some of it may still be running.' }],
+			[{ status: 'timed-out', reason: 'Some of it may still be running.' }, { kind: 'error', text: '"Restart Plex": Stopped after its time limit. Some of it may still be running.' }],
+			[{ status: 'failed', reason: "The HOPS helper couldn't tell how the script ended." }, { kind: 'error', text: '"Restart Plex" failed. The HOPS helper couldn\'t tell how the script ended.' }],
+			[{ status: 'finished', exitCode: 0, reason: 'A note.' }, { kind: 'success', text: '"Restart Plex" finished. A note.' }],
+			[{ status: 'missing-action', reason: "The HOPS actions folder /x doesn't exist." }, { kind: 'error', text: '"Restart Plex": The HOPS actions folder /x doesn\'t exist.' }],
 			[{ status: 'could-not-start', reason: 'exec format error' }, { kind: 'error', text: '"Restart Plex": Couldn\'t start: exec format error' }],
 			[
 				{ status: 'offline', reason: "\"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen." },

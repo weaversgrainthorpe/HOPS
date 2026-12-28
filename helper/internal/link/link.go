@@ -700,7 +700,7 @@ func (c *Client) startRun(ctx context.Context, cmd command) {
 		// A script other users can change is listed as ignored, not as an
 		// action. It still exists, so name its file: the runner's trust
 		// check then ends the run could-not-start with the sentence that
-		// says why and how to fix it, not "there is no action called".
+		// says why and how to fix it, not "has no script called".
 		for _, ig := range l.Ignored {
 			if found {
 				break

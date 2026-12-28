@@ -167,25 +167,41 @@ export interface RunsDeps {
 
 // ---- words ------------------------------------------------------------------------------
 
-/** The pop-up's end line for each end status. */
+/**
+ * The reason HOPS sent with an end, as a sentence to put after the end's own words ('' with none): why a
+ * stop left something running, why a run failed. No end drops it.
+ */
+function whyAfter(end: EndInfo): string {
+	const reason = end.reason?.trim();
+	return reason ? ` ${sentence(reason)}` : '';
+}
+/** An end's own words, then its reason as a second sentence. */
+function withWhy(words: string, end: EndInfo): string {
+	const why = whyAfter(end);
+	return why ? `${words}.${why}` : words;
+}
+
+/** The end's words for each end status, as its toast says them. */
 export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: number }): string {
 	switch (end.status) {
 		case 'finished':
-			return `Finished in ${formatDuration(end.durationMs)}`;
+			return withWhy(`Finished in ${formatDuration(end.durationMs)}`, end);
 		case 'failed':
-			return end.exitCode === undefined
-				? `Failed after ${formatDuration(end.durationMs)}`
-				: `Failed: the script ended with error code ${end.exitCode} after ${formatDuration(end.durationMs)}`;
+			return withWhy(
+				end.exitCode === undefined
+					? `Failed after ${formatDuration(end.durationMs)}`
+					: `Failed: the script ended with error code ${end.exitCode} after ${formatDuration(end.durationMs)}`,
+				end
+			);
 		case 'stopped':
-			return 'Stopped by you';
+			return withWhy('Stopped by you', end);
 		case 'timed-out':
-			return ctx.stopAfterMinutes
-				? `Stopped after its time limit (${formatMinutes(ctx.stopAfterMinutes)})`
-				: 'Stopped after its time limit';
+			return withWhy(`Stopped after its time limit${ctx.stopAfterMinutes ? ` (${formatMinutes(ctx.stopAfterMinutes)})` : ''}`, end);
 		case 'could-not-start':
 			return `Couldn't start: ${end.reason?.trim() || 'no reason was given'}`;
 		case 'missing-action':
-			return `This computer's HOPS actions folder has no script called "${ctx.action}"`;
+			// The helper says which it was: no such script, or the folder itself is gone.
+			return end.reason?.trim() || `This computer's HOPS actions folder has no script called "${ctx.action}"`;
 		// HOPS words these with the computer's name (helpers/runs.go); the fallbacks never show in practice.
 		case 'lost':
 			return end.reason?.trim() || "The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.";
@@ -224,19 +240,19 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 	const after = quick ? 'within a second' : `after ${formatDuration(e.durationMs)}`;
 	switch (e.status) {
 		case 'finished':
-			return { tone: 'ok', word: 'Finished', rest: `${inTime}. It worked.` };
+			return { tone: 'ok', word: 'Finished', rest: `${inTime}. It worked.${whyAfter(e)}` };
 		case 'failed': {
 			const red = run.lines.some((l) => l.kind === 'err') ? ' Its error messages are marked in red below.' : '';
-			return { tone: 'bad', word: 'Failed', rest: `${after}${e.exitCode === undefined ? '' : `: the script ended with error code ${e.exitCode}`}.${red}` };
+			return { tone: 'bad', word: 'Failed', rest: `${after}${e.exitCode === undefined ? '' : `: the script ended with error code ${e.exitCode}`}.${red}${whyAfter(e)}` };
 		}
 		case 'stopped':
-			return { tone: 'warn', word: 'Stopped', rest: `by you ${after}.` };
+			return { tone: 'warn', word: 'Stopped', rest: `by you ${after}.${whyAfter(e)}` };
 		case 'timed-out':
-			return { tone: 'warn', word: 'Stopped', rest: `after its time limit${run.stopAfterMinutes ? ` (${formatMinutes(run.stopAfterMinutes)})` : ''}.` };
+			return { tone: 'warn', word: 'Stopped', rest: `after its time limit${run.stopAfterMinutes ? ` (${formatMinutes(run.stopAfterMinutes)})` : ''}.${whyAfter(e)}` };
 		case 'could-not-start':
 			return { tone: 'bad', word: "Couldn't start.", rest: sentence(e.reason?.trim() || 'No reason was given.') };
 		case 'missing-action':
-			return { tone: 'bad', word: "Couldn't start.", rest: `This computer's HOPS actions folder has no script called "${run.action}".` };
+			return { tone: 'bad', word: "Couldn't start.", rest: sentence(endText(e, run)) };
 		case 'no-answer':
 			// Not an end: the script may still be running.
 			return { tone: 'warn', word: 'Lost contact.', rest: endText(e, run) };
@@ -498,8 +514,11 @@ export function createRuns(deps: RunsDeps): Runs {
 
 	function endToast(r: Pick<TileRun, 'name' | 'action' | 'stopAfterMinutes'>, e: EndInfo) {
 		const q = `"${r.name}"`;
-		if (e.status === 'finished') deps.toast.success(`${q} finished`);
-		else if (e.status === 'failed') deps.toast.error(e.exitCode === undefined ? `${q} failed` : `${q} failed (the script ended with error code ${e.exitCode})`, 10000);
+		const why = whyAfter(e);
+		if (e.status === 'finished') deps.toast.success(withWhy(`${q} finished`, e), why ? 10000 : undefined);
+		else if (e.status === 'failed') deps.toast.error(withWhy(e.exitCode === undefined ? `${q} failed` : `${q} failed (the script ended with error code ${e.exitCode})`, e), 10000);
+		// Stopped as asked is news; with a reason, some of it may still be running.
+		else if (e.status === 'stopped' && why) deps.toast.warning(`${q}: ${endText(e, r)}`, 10000);
 		else if (e.status === 'stopped') deps.toast.info(`${q}: ${endText(e, r)}`);
 		else deps.toast.error(`${q}: ${endText(e, r)}`, 10000);
 	}
