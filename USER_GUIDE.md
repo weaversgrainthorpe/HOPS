@@ -93,9 +93,11 @@ to visitors** (**Settings › Global settings › Look & motion**) is on by
 default. Turn it off and people who aren't signed in see neither the pencil
 nor the gear. To sign in while they're hidden, go to `/settings` on your
 HOPS address (for example `http://<server>:8080/settings`), so bookmark it:
-that address always asks for the password. An installed HOPS app (see [Open
-HOPS like an app](#open-hops-like-an-app)) always keeps the gear, since it
-has no address bar to type `/settings` into. If HOPS can't read the
+in a window at least 720 px wide, that address asks for the password unless
+you're already signed in. An installed HOPS app (see [Open HOPS like an
+app](#open-hops-like-an-app)) keeps the gear whatever this setting says (in a
+window at least 720 px wide), since it has no address bar to type
+`/settings` into. If HOPS can't read the
 setting, the buttons show. This only hides buttons: who can sign in and
 what they can do stay the same.
 
@@ -159,15 +161,16 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
 
 The [**Add to HOPS bookmark**](#add-to-hops-bookmark), **Dead links**,
 **Duplicates** and **Blocked status checks** pages are
-listed under **Dashboards** in the Settings sidebar (on a small tablet or
-narrow window, as chips at the top of the page).
+listed under **Dashboards** in the Settings sidebar while you're on
+**Dashboards** or any of them.
 
 **Path rules.** A path is one word after its `/`, such as `/home` or
 `/home-media`: a `/` in the middle (`/home/media`) can't be opened, so it
 isn't kept. A path can't start or end with a space, can't contain a
 backslash or control characters, and can't begin with a name HOPS uses for
 its own pages: `/add`, `/admin`, `/settings`, `/api`, `/icons`,
-`/backgrounds`, `/presets` or `/_app`.
+`/backgrounds`, `/presets` or `/_app`. The names of HOPS's own files, such
+as `/logo.svg` or `/robots.txt`, can't be used either.
 
 ### Tab order
 
@@ -271,9 +274,8 @@ can do, at the address `/sample-3-2`, with 5 tabs:
   ending `.lan`), so these tiles don't go anywhere.
 - **Tiles**: all 5 sizes, tiles that open in a new tab, in this tab,
   inside HOPS or ask each time, [home and away](#home-and-away)
-  addresses, an SSH tile and a script tile (both made up; a script tile
-  needs a HOPS helper, see [SSH script tiles](#ssh-script-tiles)), and a
-  few public sites in a *Status dots* folder.
+  addresses, an SSH tile (made up), and a few public sites in a *Status
+  dots* folder.
   [Status checks](#status-checks) are off for the whole Sample dashboard,
   so HOPS doesn't contact any of its sites by itself. To see the dots in
   *Status dots*: click the pencil in the top bar, then **Dashboard** in the
@@ -295,8 +297,12 @@ Delete either from **Settings › Dashboards** when you're done with them. A
 - The dashboard's name in the middle of the top bar (with its **▾**) is a
   menu of the dashboards you can open, on a computer and on a phone. Signed
   in, that is all of them; signed out, Admin only dashboards are left out.
-- For everyone, the left of the top bar links to your dashboards (unless
-  the [header](#header) shows custom text there).
+  If the [header](#header) shows a title text of its own, that text is the
+  menu. If it shows no title, only you, signed in on a computer, get a menu
+  there (**Dashboards ▾**).
+- For everyone, the HOPS logo at the left of the top bar opens your first
+  dashboard (unless the [header](#header) shows custom text there, or
+  nothing).
 - Or go straight to the address, such as `http://<server>:8080/media`.
 
 **The dashboard you open loads first.** HOPS loads only that dashboard
@@ -397,8 +403,8 @@ In edit mode:
 - **Add tab** (toolbar) opens **New tab**.
 - To change a tab, click the pencil next to its name, or right-click it
   (on a touch screen, press and hold it, then let go). The menu has
-  **Edit…**, **Tick**, **Select everything on …**, **Select all tabs**, **Move or copy to…**,
-  **Duplicate** and **Delete**.
+  **Edit…**, **Tick**, **Select everything on …**, **Select all tabs** (with 2 or more tabs), **Move or copy to…**,
+  **Duplicate**, **Tab order…** and **Delete**.
 - **Tick several tabs** to act on them together: point at a tab and a round
   tick box appears at the left of its name (always shown on a touch
   screen); click it, or Ctrl-click (Cmd-click on a Mac) the tab's name. The
@@ -423,8 +429,8 @@ The tab dialog (**New tab**, or **Edit tab** with the tab's name, e.g.
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | | **Text opacity** | Fades the tab's name. |
 | | **Icon opacity** | Fades the tab's icon (shown when it has one). |
-| | **Status checks for tiles in this tab** | **On** or **Off**. Off stops every check on the tab. See [Status checks](#status-checks). |
-| | **Background…** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
+| **Status checks for tiles in this tab** | **On** or **Off** | Off stops every check on the tab. See [Status checks](#status-checks). |
+| **Background** | **Background…** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
 
 An existing tab's dialog also has **Move or copy to…**, which opens the
 same **Move or copy** dialog as for tiles and folders, with dashboards to
@@ -510,9 +516,10 @@ A folder on a tab is either open (showing its contents) or minimised
 - In edit mode you see the saved layout, as a reload shows it: every
   folder you opened or minimised outside edit mode, folders inside folders
   too, goes back to how it starts when you click the pencil (a folder on a
-  tab keeps the page it was on). There, **Minimise** and **Open**
-  in a folder's right-click menu, and a click on an open folder's name,
-  change its saved **Starts** setting (and can be undone). To move an open
+  tab keeps the page it was on). There, opening or minimising a folder on a
+  tab, whichever way you do it, changes its saved **Starts** setting (and can
+  be undone). Opening or minimising a folder inside a folder saves nothing.
+  To move an open
   folder, press its name and drag: a drag never minimises it. A double-click on
   the name opens its dialog.
 
@@ -574,8 +581,8 @@ across and down at most (4 × 3 unless you change it). In edit mode, open it:
 its edge is dashed, its title bar shows its maximum (for example *max 4 ×
 3*), and it has handles on its right edge, bottom edge and corner. Drag a
 handle to change the maximum by whole tiles. While you drag, a dashed
-outline and a label show the new maximum. You can also focus a handle and
-use the arrow keys. The handles stop at one of its tiles (or room for a
+outline and a label show the new maximum. You can also tick the folder and
+press **Shift**+arrow keys. The handles stop at one of its tiles (or room for a
 folder inside it) and at the size of the folder around it. Undo and Redo
 work as for any change.
 
@@ -585,17 +592,20 @@ inside a folder has its page arrows in its title bar. The navigator is the
 same in both: **«** **‹** the page numbers **›** **»**, with **…** for
 pages in between. In a narrow folder it drops parts until only **‹** the
 page **›** are left (or just **‹** **›**), but it never disappears. A
-bigger folder shows more on each page. The page you move to lasts for this
-visit (edit mode included); a reload starts every folder on its first page.
+bigger folder shows more on each page. The page you move to in a folder on
+a tab lasts for this visit (edit mode included). A folder inside a folder
+opens on its first page each time. A reload starts every folder on its first
+page.
 
 **Edit mode shows the folders as viewers see them**: the same sizes, the
 same places, the same pages, on every screen. A folder is always drawn at
 the size you gave it. On a smaller screen, what doesn't fit goes onto its
 next page, and anything that can't be shown at its full size is shown
 smaller, with a red note naming it. In edit mode, a folder too small for
-what's in it has a red mark in its title bar and a **Make this folder big
-enough** button next to it (in a narrow folder, click the red mark to see the
-note and the button). The folder's right-click menu has **Make this folder
+what's in it says so in a note at its bottom, with a **Make this folder big
+enough** button. When there is no room for the note, a red mark and the button
+are in its title bar instead (in a narrow folder, click the red mark to see
+the note and the button). The folder's right-click menu has **Make this folder
 big enough** too. Every tile and folder has its pencil, at any depth,
 so you can edit whatever you can see.
 
