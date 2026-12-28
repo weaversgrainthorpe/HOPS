@@ -366,6 +366,25 @@
   });
 
   /**
+   * How to have Listen on decide again when HOPS was started with --host, for the system it runs on. Restart HOPS on this
+   * page isn't the way: it starts HOPS with the same command, --host included. The service that the install command makes on
+   * Windows and a Mac isn't changed by hand (DEPLOY.md), and keeps its --host, so there the address is all that can change.
+   */
+  function chooseAgain(os: string, host: string): string {
+    if (os !== 'windows' && os !== 'darwin')
+      return `To choose here, remove --host ${host} from the command that starts HOPS, then stop HOPS and start it again (for a service on Linux, in a terminal on the computer HOPS runs on: sudo systemctl edit hops, then sudo systemctl restart hops).`;
+    const [service, open, option, section] =
+      os === 'windows'
+        ? ['HOPS server', 'open PowerShell as administrator on the computer HOPS runs on (click Start, type powershell, click Run as administrator on the right, then click Yes)', '-Host', 'Options on Windows']
+        : ['lan.hops.server', 'open Terminal on the computer HOPS runs on (press Cmd+Space, type terminal and press Return)', '--host', 'Options on a Mac'];
+    return (
+      `If you start HOPS yourself: stop it, remove --host ${host} from the command that starts it, and start it again. Then you can choose here. ` +
+      `If the install command made the service ${service}, that service keeps the address. To change it, ${open}, and type the install command with ${option} and another address at its end, such as 0.0.0.0 for every network connection. ` +
+      `DEPLOY.md has that command, under ${section}. It also upgrades HOPS if there is a newer version.`
+    );
+  }
+
+  /**
    * A row HOPS doesn't let you change here: why, in a few words said after its name ("Port — only used while sending
    * is On"), and the note on the row that says what to do; null when it can be changed.
    */
@@ -375,7 +394,7 @@
     if (s.key === 'server.listen' && runtime.hostOverride)
       return {
         why: 'set by --host when HOPS starts',
-        note: `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then click Restart HOPS at the top of this page.`
+        note: `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. ${chooseAgain(runtime.os, runtime.hostOverride)}`
       };
     if (SYSLOG_NEEDS_SERVER.has(s.key) && !syslogOn) return { why: SYSLOG_OFF_WHY, note: SYSLOG_OFF_NOTE };
     return null;

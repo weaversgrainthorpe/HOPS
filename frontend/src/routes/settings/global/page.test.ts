@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
@@ -1007,6 +1009,33 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(rowOf2(sel).querySelector('.label-text .unavailable-why')!.textContent?.trim()).toBe('— set by --host when HOPS starts');
 		expect(rowOf2(screen.getByLabelText(/Port HOPS answers on/)).classList.contains('unavailable')).toBe(false);
 		expect(rowOf2(screen.getByLabelText(/Port HOPS answers on/)).querySelector('.unavailable-why')).toBeNull();
+	});
+
+	// The page's own restart starts HOPS with the same command, --host included, so no text here sends the admin to it. What is
+	// typed is DEPLOY.md's: "Changing the service", and for Windows and a Mac, whose service has nothing to change, the options
+	// of the install command.
+	it.each([
+		['linux', 'To choose here, remove --host 127.0.0.1 from the command that starts HOPS, then stop HOPS and start it again (for a service on Linux, in a terminal on the computer HOPS runs on: ' +
+			'sudo systemctl edit hops, then sudo systemctl restart hops).',
+			'Changing the service', 'sudo systemctl edit hops'],
+		['windows', 'If you start HOPS yourself: stop it, remove --host 127.0.0.1 from the command that starts it, and start it again. Then you can choose here. ' +
+			'If the install command made the service HOPS server, that service keeps the address. To change it, open PowerShell as administrator on the computer HOPS runs on ' +
+			'(click Start, type powershell, click Run as administrator on the right, then click Yes), and type the install command with -Host and another address at its end, such as 0.0.0.0 for every network connection. ' +
+			'DEPLOY.md has that command, under Options on Windows. It also upgrades HOPS if there is a newer version.',
+			'Options on Windows', '| `-Host <address>` |'],
+		['darwin', 'If you start HOPS yourself: stop it, remove --host 127.0.0.1 from the command that starts it, and start it again. Then you can choose here. ' +
+			'If the install command made the service lan.hops.server, that service keeps the address. To change it, open Terminal on the computer HOPS runs on ' +
+			'(press Cmd+Space, type terminal and press Return), and type the install command with --host and another address at its end, such as 0.0.0.0 for every network connection. ' +
+			'DEPLOY.md has that command, under Options on a Mac. It also upgrades HOPS if there is a newer version.',
+			'Options on a Mac', 'bash -s --']
+	])('--host decides: how to choose again when HOPS runs on %s', async (os, how, section, inGuide) => {
+		const LISTEN = { key: 'server.listen', value: 'all', default: 'all', type: 'enum', enum: ['all', 'local'], description: 'Listen', restartRequired: true, inUse: 'all' };
+		listSettings.mockResolvedValue({ settings: [PORT, LISTEN], runtime: { os, hostOverride: '127.0.0.1' } });
+		render(Page);
+		const note = (await screen.findByTestId('read-only-server.listen')).textContent!.replace(/\s+/g, ' ').trim();
+		expect(note).toBe(`HOPS was started with --host 127.0.0.1, which decides where it listens, so this has no effect. ${how}`);
+		const guide = readFileSync(resolve(process.cwd(), '../DEPLOY.md'), 'utf8').split(`\n#### ${section}\n`)[1].split('\n#### ')[0];
+		expect(guide).toContain(inGuide);
 	});
 
 	it('in a container Listen on is unavailable too, its name saying why', async () => {
