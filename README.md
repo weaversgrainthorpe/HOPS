@@ -8,7 +8,7 @@ everything else you run. You build it by clicking and dragging in the
 browser. There are no config files to write.
 
 It's one program with its own database (SQLite) and web interface built in.
-Download it, run it, open it in a browser. It runs on Linux, Windows, Docker,
+One command installs it, and you open it in a browser. It runs on Linux, Windows, Docker,
 a Mac or a Proxmox container, and even 64-bit Raspberry Pi, Zero 2 W. You get
 the same HOPS with the same features on all of them, so choose whichever suits
 the way you like to do things.
@@ -183,23 +183,23 @@ disk, unless you change them) and installs HOPS in it.
 <details>
 <summary><b>A Windows PC</b></summary>
 
-1. Click **Start**, type `powershell` and press **Enter**. A window opens for
-   typing commands.
-2. Paste these lines and press **Enter**. They make a folder called `hops` in
-   your user folder, download HOPS into it and start it.
+1. Open PowerShell as administrator: click **Start**, type `powershell`, click **Run as
+   administrator** on the right, then click **Yes**. A window opens for typing commands.
+2. Paste this line and press **Enter**.
 
    ```powershell
-   mkdir hops
-   cd hops
-   curl.exe -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
-   .\hops-windows-amd64.exe --data .\data
+   irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex
    ```
 
-3. If Windows asks about its firewall, allow **private networks**, so your
-   other computers and phones can open HOPS.
+3. It shows what it will do, and asks. Type `y` and press **Enter**. Keep the window open
+   until it finishes.
+4. When it finishes, it shows the address to open. Keep it for *Open it and sign in*, below.
 
-Keep that window open: HOPS runs until you close it. Once you've tried HOPS,
-[Keep it running](#4-keep-it-running) has how to start it with Windows.
+HOPS is now a service of Windows: it runs in the background and starts whenever the
+computer does. You can close the window.
+
+HOPS is tested on Windows 11. Nobody has tried it yet on a computer with an ARM processor;
+if you do, please [say how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
 **Next:** [Open it and sign in](#open-it-and-sign-in) →
 
@@ -208,37 +208,25 @@ Keep that window open: HOPS runs until you close it. Once you've tried HOPS,
 <details>
 <summary><b>A Mac</b></summary>
 
+For macOS 13 or newer.
+
 1. Press **Cmd+Space**, type `terminal` and press **Return**. A window opens
    for typing commands.
-2. Find out which Mac you have: open the Apple menu › **About This Mac**. It
-   says **Chip Apple…** or **Processor … Intel**.
-3. Paste the lines for yours and press **Return**. They make a folder called
-   `hops` in your home folder, download HOPS into it and start it.
-
-   Apple chip:
+2. Paste this line and press **Return**. It asks for your Mac's password; nothing shows as
+   you type it.
 
    ```bash
-   mkdir hops
-   cd hops
-   curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-arm64
-   chmod +x hops-darwin-arm64
-   ./hops-darwin-arm64 --data ./data
+   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
    ```
 
-   Intel:
+3. It shows what it will do, and asks. Type `y` and press **Return**.
+4. When it finishes, it shows the address to open. Keep it for *Open it and sign in*, below.
 
-   ```bash
-   mkdir hops
-   cd hops
-   curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-amd64
-   chmod +x hops-darwin-amd64
-   ./hops-darwin-amd64 --data ./data
-   ```
+HOPS is now a service: it runs in the background and starts whenever the Mac does. A
+sleeping Mac can't show HOPS: [Mac](DEPLOY.md#mac) in the Deployment Guide says how to keep
+it awake.
 
-Keep that window open: HOPS runs until you close it. Once you've tried HOPS,
-[Keep it running](#4-keep-it-running) has how to start it with the Mac.
-
-HOPS is tested on Intel Macs. Nobody has told us yet how it runs on an Apple
+HOPS is tested on an Intel Mac. Nobody has told us yet how it runs on an Apple
 chip; if you try it, please
 [say how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
@@ -279,7 +267,7 @@ says why and what to do.
    `localhost`, for example `http://192.168.1.10:8080`. To find that
    address, type `hostname -I` (Linux), `ipconfig` (Windows, the line
    **IPv4 Address**) or `ipconfig getifaddr en0` (Mac) in the window you used
-   above, or in a second one if HOPS is running in it.
+   above.
 2. HOPS opens on its Sample dashboard. Click the **gear** at the top right and
    type the password `admin`.
 3. HOPS asks you to choose a password of your own, and then it is ready.
@@ -351,48 +339,12 @@ Now and then, click **Download** on one and keep it on another computer. Don't
 change HOPS's database with other tools, such as DB Browser for SQLite or the
 sqlite3 command: that can break your setup in ways HOPS can't always repair.
 
-**Starting by itself.** On Linux, a Raspberry Pi, Proxmox and Docker, HOPS
-already starts whenever the computer does. On the other two:
-
-<details>
-<summary><b>A Windows PC</b></summary>
-
-**To start it by hand:** click **Start**, type `powershell`, press **Enter**,
-and paste:
-
-```powershell
-cd hops
-.\hops-windows-amd64.exe --data .\data
-```
-
-**To start it with Windows:** follow [Windows (NSSM)](DEPLOY.md#windows-nssm)
-in the Deployment Guide. It runs HOPS from `C:\hops`, and says how to bring
-the dashboards you have made.
+**Starting by itself.** HOPS already starts whenever the computer does: the install
+script, the Proxmox container and Docker all see to that. To stop it, start it or check it
+yourself, see [Running as a system service](DEPLOY.md#running-as-a-system-service) in the
+Deployment Guide.
 
 **Next:** [Going further](#going-further) →
-
-</details>
-
-<details>
-<summary><b>A Mac</b></summary>
-
-**To start it by hand:** press **Cmd+Space**, type `terminal`, press
-**Return**, and paste.
-
-**Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel (Apple menu ›
-**About This Mac** says which you have):
-
-```bash
-cd hops
-./hops-darwin-<chip> --data ./data
-```
-
-**To start it with the Mac:** follow [macOS (launchd)](DEPLOY.md#macos-launchd)
-in the Deployment Guide. It says how to bring the dashboards you have made.
-
-**Next:** [Going further](#going-further) →
-
-</details>
 
 ### Going further
 
@@ -463,8 +415,8 @@ takes you through your first one. The full reasoning is in
 - **What's new?** The [Changelog](CHANGELOG.md) lists what is new, better and gone in
   each version, and what to check after you upgrade.
 - **How do I upgrade?** [Upgrading](DEPLOY.md#upgrading) in the Installation &
-  Deployment Guide has every command for Linux, Proxmox, Docker, Windows and Mac: how to
-  find your old HOPS, copy your data, put the new version in, and go back if you need to.
+  Deployment Guide has the steps for Linux, Proxmox, Windows, a Mac and Docker, and the way
+  back if you need it. Your data is copied first.
   Your dashboards, settings, pictures and password come with you.
 
 ## If something goes wrong
@@ -472,11 +424,13 @@ takes you through your first one. The full reasoning is in
 <details>
 <summary><b>HOPS doesn't open in the browser</b></summary>
 
-- **On Windows or a Mac,** is the window HOPS runs in still open? If not, start
-  it again: see [Keep it running](#4-keep-it-running).
+- **Is HOPS running?** On Windows, click **Start**, type `services`, press **Enter**, and
+  look for **HOPS server**: it says **Running**. On a Mac or Linux, [Running as a system
+  service](DEPLOY.md#running-as-a-system-service) has the line that tells you.
 - **Try `http://localhost:8080`** in a browser on the computer HOPS runs on. If
   that works, only other computers are being kept out, usually by that
-  computer's firewall: let port 8080 through it.
+  computer's firewall: [Can't reach the web
+  interface](DEPLOY.md#cant-reach-the-web-interface) says how to let them in.
 - **Still nothing?** [Can't reach the web interface](DEPLOY.md#cant-reach-the-web-interface)
   in the Deployment Guide has the rest.
 
@@ -504,12 +458,10 @@ a temporary password; sign in with that and choose a new one.
 |----------------|-----|
 | Linux install script | `sudo /opt/hops/hops reset-password` |
 | Docker | `docker exec hops ./hops reset-password` |
-| Windows, in HOPS's folder, in PowerShell opened as administrator | `.\hops-windows-amd64.exe reset-password` |
-| Mac, in HOPS's folder | `./hops-darwin-<chip> reset-password`. **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel |
+| Windows, in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**) | `& 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS` |
+| Mac, in Terminal (press **Cmd+Space**, type `terminal` and press **Return**) | `sudo "/Library/Application Support/HOPS/hops" reset-password --data "/Library/Application Support/HOPS/data"` |
 
-Installed another way, or as a service on a Mac? See [Forgotten
-password](DEPLOY.md#forgotten-password). If it can't find your data, add `--data` and the
-data folder.
+Installed another way? See [Forgotten password](DEPLOY.md#forgotten-password).
 
 **You're in?** Carry on at [Fill your first dashboard](#3-fill-your-first-dashboard) →
 
