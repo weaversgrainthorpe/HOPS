@@ -1,6 +1,8 @@
 package hopsfind
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -142,5 +144,46 @@ func TestNSSMCommand_ReadsAsHOPSDoes(t *testing.T) {
 		if !slices.Equal(got.Args, want) || got.Name != "HOPS" || got.Exe != `C:\hops\hops.exe` || got.Dir != `C:\hops` {
 			t.Errorf("%s: %+v, want %q", parameters, got, want)
 		}
+	}
+}
+
+// A real Windows computer has services whose description can't be read, because the program that it comes from is gone. HOPS doesn't need it,
+// and the whole search said that a HOPS could have been missed.
+func TestServices_WithoutTheirDescription(t *testing.T) {
+	for _, file := range []string{"winjobs_windows.go", "../selfinstall/win_service_windows.go"} {
+		text, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(text), ".Config()") {
+			t.Errorf("%s reads everything that Windows has of a service, its description too", file)
+		}
+	}
+}
+
+// A service whose start line can't be read is said: it may be HOPS's. One that was removed meanwhile isn't there.
+func TestJobsOf(t *testing.T) {
+	closed := errors.New("Access is denied.")
+	jobs, unread := jobsOf([]string{"HOPSServer", "Closed", "Gone", "HOPS"}, `C:\Windows\system32`, func(string) bool { return true },
+		func(name string) (winService, error) {
+			switch name {
+			case "Closed":
+				return winService{}, closed
+			case "Gone":
+				return winService{}, errServiceGone
+			}
+			return winService{name: name, line: `"C:\hops\` + name + `.exe" --data x`, pid: 7}, nil
+		},
+		func(name string) (*nssmSettings, error) {
+			if name == "HOPS" {
+				return nil, closed
+			}
+			return nil, nil
+		})
+	if len(jobs) != 2 || jobs[0].Name != "HOPSServer" || jobs[0].Program != `C:\hops\HOPSServer.exe` || jobs[1].Name != "HOPS" || jobs[1].PID != 7 {
+		t.Errorf("got %+v", jobs)
+	}
+	if want := []string{"service Closed: couldn't read its settings (Access is denied.)", "service HOPS: couldn't read its settings (Access is denied.)"}; !slices.Equal(unread, want) {
+		t.Errorf("got %q\nwant %q", unread, want)
 	}
 }

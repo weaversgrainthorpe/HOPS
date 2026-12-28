@@ -1,6 +1,9 @@
 package hopsfind
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 // What Windows tells of its services and running programs, turned into a Job and the words of a command line. Nothing here
 // asks Windows itself (winproc_windows.go and winjobs_windows.go do), so it is tested on every system.
@@ -23,6 +26,30 @@ type winService struct {
 type nssmSettings struct {
 	application, parameters string
 	directory               string // "" when none is given
+}
+
+// errServiceGone: a service that was in the list is there no more.
+var errServiceGone = errors.New("this service was removed")
+
+// jobsOf is what these services start, and what of them couldn't be read. read asks Windows about one, and nssm what NSSM has of it.
+func jobsOf(names []string, systemDir string, isFile func(string) bool, read func(string) (winService, error), nssm func(string) (*nssmSettings, error)) (jobs []Job, unread []string) {
+	for _, name := range names {
+		s, err := read(name)
+		if errors.Is(err, errServiceGone) {
+			continue // it was removed just now
+		}
+		known := err == nil
+		if known { // with NSSM's settings unread, it is still the service that started what runs under it
+			s.nssm, err = nssm(name)
+		}
+		if err != nil {
+			unread = append(unread, Textf("service %s: couldn't read its settings (%s)", name, ErrReason(err)))
+		}
+		if known {
+			jobs = append(jobs, s.job(systemDir, isFile))
+		}
+	}
+	return jobs, unread
 }
 
 // job is what a service starts. systemDir is the folder Windows starts a service in.

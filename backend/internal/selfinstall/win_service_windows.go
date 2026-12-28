@@ -8,6 +8,8 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
 
 // withService opens a service with only the rights that are needed, and gives it to do.
@@ -34,7 +36,7 @@ func withService(name string, rights uint32, do func(*mgr.Service) error) error 
 
 func (windowsCalls) Service(name string) (is windowsState, err error) {
 	err = withService(name, windows.SERVICE_QUERY_CONFIG|windows.SERVICE_QUERY_STATUS, func(s *mgr.Service) error {
-		set, err := s.Config()
+		set, err := hopsfind.SettingsOfService(s.Handle)
 		if err != nil {
 			return err
 		}
@@ -42,7 +44,7 @@ func (windowsCalls) Service(name string) (is windowsState, err error) {
 		if err != nil {
 			return err
 		}
-		is = windowsState{State: uint32(now.State), PID: int(now.ProcessId), Start: set.StartType, Line: set.BinaryPathName, Account: set.ServiceStartName, Shown: set.DisplayName,
+		is = windowsState{State: uint32(now.State), PID: int(now.ProcessId), Start: set.Start, Line: set.Line, Account: set.Account, Shown: set.Shown,
 			Exit: now.Win32ExitCode, Own: now.ServiceSpecificExitCode}
 		return nil
 	})

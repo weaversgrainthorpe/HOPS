@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -30,24 +31,7 @@ func startedByWindows() ([]Job, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	var jobs []Job
-	var unread []string
-	for _, name := range names {
-		s, err := serviceOf(m, name)
-		if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
-			continue // it was removed just now
-		}
-		known := err == nil
-		if known { // with NSSM's settings unread, it is still the service that started what runs under it
-			s.nssm, err = nssmSettingsOf(name)
-		}
-		if err != nil {
-			unread = append(unread, Textf("service %s: couldn't read its settings (%s)", name, ErrReason(err)))
-		}
-		if known {
-			jobs = append(jobs, s.job(systemDir, isProgramFile))
-		}
-	}
+	jobs, unread := jobsOf(names, systemDir, isProgramFile, func(name string) (winService, error) { return serviceOf(m, name) }, nssmSettingsOf)
 	return jobs, unread, nil
 }
 
@@ -58,12 +42,15 @@ func serviceOf(m *mgr.Mgr, name string) (winService, error) {
 		return winService{}, err
 	}
 	h, err := windows.OpenService(m.Handle, key, windows.SERVICE_QUERY_CONFIG|windows.SERVICE_QUERY_STATUS)
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		return winService{}, errServiceGone
+	}
 	if err != nil {
 		return winService{}, err
 	}
 	s := &mgr.Service{Name: name, Handle: h}
 	defer s.Close()
-	set, err := s.Config()
+	set, err := SettingsOfService(h)
 	if err != nil {
 		return winService{}, err
 	}
@@ -71,11 +58,35 @@ func serviceOf(m *mgr.Mgr, name string) (winService, error) {
 	if err != nil {
 		return winService{}, err
 	}
-	line, err := registry.ExpandString(set.BinaryPathName)
+	line, err := registry.ExpandString(set.Line)
 	if err != nil {
 		return winService{}, err
 	}
-	return winService{name: name, line: line, account: set.ServiceStartName, start: set.StartType, pid: int(now.ProcessId)}, nil
+	return winService{name: name, line: line, account: set.Account, start: set.Start, pid: int(now.ProcessId)}, nil
+}
+
+// ServiceSettings is what HOPS needs of what Windows has of a service.
+type ServiceSettings struct {
+	Line, Account, Shown string
+	Start                uint32
+}
+
+// SettingsOfService asks Windows for no more than that: a service's description can be one that can't be read, as when the program it comes
+// from is gone.
+func SettingsOfService(h windows.Handle) (ServiceSettings, error) {
+	for size := uint32(1024); ; {
+		b := make([]byte, size)
+		set := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&b[0]))
+		err := windows.QueryServiceConfig(h, set, size, &size)
+		if errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) && int(size) > len(b) {
+			continue // size is now what it needs
+		}
+		if err != nil {
+			return ServiceSettings{}, err
+		}
+		return ServiceSettings{Line: windows.UTF16PtrToString(set.BinaryPathName), Account: windows.UTF16PtrToString(set.ServiceStartName),
+			Shown: windows.UTF16PtrToString(set.DisplayName), Start: set.StartType}, nil
+	}
 }
 
 // nssmSettingsOf is what NSSM starts for a service, nil when the service isn't NSSM's.
