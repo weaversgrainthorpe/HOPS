@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
@@ -309,6 +310,26 @@ func TestCommand_MacComesBack(t *testing.T) {
 		}
 	}
 	w.ends("failed-old-comes-back", exitNot, false)
+}
+
+// macOS keeps the port from the account of the new HOPS while a connection of the old one is still being closed: for 90 seconds at most. HOPS gets
+// it then, and isn't taken out before. When both have the same account, or there was no HOPS, there is nothing to wait for.
+func TestCommand_MacPortKept(t *testing.T) {
+	const why = "Checking that it opens. macOS can keep the port of your old HOPS from the new one for a while, so this can take up to 2 minutes 30 seconds, and there is nothing you have to do."
+	for _, kind := range []string{"mac: by hand", "mac: job"} {
+		w := newWindow(t, kind, "y")
+		w.mac.keeps = 90 * time.Second
+		began := w.clock
+		w.ends(kind, exitOK, true, why, "HOPS 3.2.0 is installed and running, with all your data.")
+		if took := w.clock.Sub(began); took < w.mac.keeps {
+			t.Errorf("%s: it took %v, so nothing was kept", kind, took)
+		}
+	}
+	for _, kind := range []string{"mac: fresh", "mac: upgrade", "mac: repair", "mac: data"} {
+		w := newWindow(t, kind, "y")
+		w.mac.keeps = 90 * time.Second
+		w.ends(kind, exitOK, true, "Checking that it opens. HOPS 3.2.0 ")
+	}
 }
 
 // Not everything can be put back: the lines that do it are given, and they do.

@@ -33,7 +33,8 @@ HOPS 3.2.0 wasn't installed.
   reason is "Could not enable service: 150: Operation not permitted".
 
 Your HOPS 3.1.0 is as it was, with all your data, but it isn't running. It was started by
-hand, so only you can start it again. To start it, sign in as sam and type:
+hand, so only you can start it again. To start it, sign in as sam and type this. If it
+says that the port or the address is already in use, wait a minute and type it again:
   cd /Users/sam/hops && /Users/sam/hops/hops
 
 To try again, type:

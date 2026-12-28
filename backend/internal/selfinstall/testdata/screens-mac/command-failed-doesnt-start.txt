@@ -27,12 +27,14 @@ Your data is copied, and the copy is the same as the original.
 Putting HOPS 3.2.0 in place.
 Starting HOPS 3.2.0.
 Checking that it opens.
+macOS can keep the port of your old HOPS from the new one for a while, so this can take up
+to 2 minutes 30 seconds, and there is nothing you have to do.
 Putting everything back as it was.
 Waiting until your HOPS 3.1.0 opens again.
 
 HOPS 3.2.0 was put in place, but it didn't work, so it was taken out again.
-  HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (connection refused). Its
-  service isn't running.
+  HOPS didn't answer at http://127.0.0.1:8080 for 2 minutes 30 seconds (connection
+  refused). Its service isn't running.
 
 Your HOPS 3.1.0 is back as it was, with all your data, and it is running.
 

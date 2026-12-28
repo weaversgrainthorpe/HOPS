@@ -259,10 +259,23 @@ func TestStillRunning_EachSystem(t *testing.T) {
 	}
 }
 
+// A HOPS that is started by hand again can find its port still taken for a while, but only on a Mac.
+func TestToStart_EachSystem(t *testing.T) {
+	const again = " and type this. If it says that the port or the address is already in use, wait a minute and type it again:"
+	for on, want := range map[System][2]string{
+		Linux: {"To start it, type:", "To start it, sign in as sam and type:"},
+		Mac:   {"To start it, type this. If it says that the port or the address is already in use, wait a minute and type it again:", "To start it, sign in as sam" + again},
+	} {
+		if got := [2]string{plainText(on.words().toStart("")), plainText(on.words().toStart("sam"))}; got != want {
+			t.Errorf("system %d: %q", on, got)
+		}
+	}
+}
+
 func TestAnswersText_EachSystem(t *testing.T) {
 	n := &NotReady{Address: "http://192.0.2.4:8080", Last: Health{Status: "ok", Version: "3.2.0"}}
 	for on, want := range map[System]string{Linux: "systemd", Mac: "this Mac", Windows: "Windows"} {
-		if got := answersText(on, n, "3.2.0"); got != "HOPS answers at http://192.0.2.4:8080, but "+want+" doesn't say that its service is running" {
+		if got := answersText(on, n, "3.2.0", quietLimit); got != "HOPS answers at http://192.0.2.4:8080, but "+want+" doesn't say that its service is running" {
 			t.Errorf("system %d: %s", on, got)
 		}
 	}

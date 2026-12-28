@@ -88,7 +88,8 @@ func askWith(client *http.Client, host string, port int) (Health, error) {
 }
 
 const (
-	quietLimit  = time.Minute // without a good answer
+	quietLimit  = time.Minute                    // without a good answer
+	portLimit   = 2*time.Minute + 30*time.Second // the same, where macOS can keep the port from the new HOPS for a while
 	askEvery    = 2 * time.Second
 	sayEvery    = time.Minute      // while it is updating its data
 	longUpdated = 10 * time.Minute // as HOPS's own "HOPS is updating" page
@@ -118,13 +119,13 @@ func (n *NotReady) Error() string { return n.text }
 func (n *NotReady) Unwrap() error { return n.cause }
 
 // waitFor waits until a HOPS that is a service, just started with this data folder and --host ("" is none), says that it is ok
-// and the wanted version ("" is any). 60 seconds without a good answer is a *NotReady, but while it says that it is
+// and the wanted version ("" is any). As long as quiet without a good answer is a *NotReady, but while it says that it is
 // updating the data it has all the time it needs, and say gets a line a minute. Only ctx ends it early. l is this computer's.
 //
 // It is asked at the port HOPS last listened on, which it writes in the data folder and can change meanwhile, and at each of
 // ports: the one saved in its settings, where it answers while it is updating. Another program may have those now, another
 // HOPS even, so an answer only counts from a program of the service.
-func waitFor(ctx context.Context, sys Sys, l Layout, service, data, host string, ports []int, version string, say func(string)) error {
+func waitFor(ctx context.Context, sys Sys, l Layout, service, data, host string, ports []int, version string, quiet time.Duration, say func(string)) error {
 	var asked []int
 	var answered int // the port of n's Address and Last
 	var failures map[int]error
@@ -179,7 +180,7 @@ func waitFor(ctx context.Context, sys Sys, l Layout, service, data, host string,
 				n.State = Answers
 			}
 		}
-		if sys.Now().Sub(quietFrom) >= quietLimit {
+		if sys.Now().Sub(quietFrom) >= quiet {
 			break
 		}
 		sys.Sleep(askEvery)
@@ -189,13 +190,13 @@ func waitFor(ctx context.Context, sys Sys, l Layout, service, data, host string,
 	}
 	causes := []error{portErr}
 	if n.State == Answers {
-		n.text = answersText(l.On, n, version)
+		n.text = answersText(l.On, n, version, quiet)
 		if err := failures[answered]; err != nil {
 			n.text += " (" + err.Error() + ")"
 			causes = append(causes, err)
 		}
 	} else {
-		n.text = silentText(n.State, host, asked, failures)
+		n.text = silentText(n.State, host, asked, failures, quiet)
 		for _, port := range asked {
 			who, err := whoHas(sys, service, port, failures[port])
 			n.text += who
@@ -250,7 +251,7 @@ func askOurs(sys Sys, service, host string, port int) (Health, error) {
 }
 
 // silentText is where HOPS didn't answer, and how asking failed.
-func silentText(state WaitState, host string, asked []int, failures map[int]error) string {
+func silentText(state WaitState, host string, asked []int, failures map[int]error, quiet time.Duration) string {
 	var where, how []string
 	for _, port := range asked {
 		where = append(where, healthAddress(host, port))
@@ -262,7 +263,7 @@ func silentText(state WaitState, host string, asked []int, failures map[int]erro
 	if state == StoppedUpdating {
 		text += " was updating the data, and then"
 	}
-	text += " didn't answer at " + strings.Join(where, " or ") + " for " + hopstime.DurationWords(quietLimit)
+	text += " didn't answer at " + strings.Join(where, " or ") + " for " + hopstime.DurationWords(quiet)
 	if len(how) > 0 {
 		text += " (" + strings.Join(how, "; ") + ")"
 	}
@@ -297,7 +298,7 @@ func whoHas(sys Sys, service string, port int, failure error) (string, error) {
 }
 
 // answersText is how HOPS answered, when that isn't as it should.
-func answersText(on System, n *NotReady, version string) string {
+func answersText(on System, n *NotReady, version string, quiet time.Duration) string {
 	at := " at " + n.Address
 	switch {
 	case n.Last.Status == "ok" && version != "" && n.Last.Version != version:
@@ -305,7 +306,7 @@ func answersText(on System, n *NotReady, version string) string {
 	case n.Last.Status == "ok":
 		return "HOPS answers" + at + ", but " + on.words().manager() + " doesn't say that its service is running"
 	case n.Last.Status != "":
-		return "HOPS answers" + at + ", but wasn't ready within " + hopstime.DurationWords(quietLimit) + ": it says it is " + named(n.Last.Status)
+		return "HOPS answers" + at + ", but wasn't ready within " + hopstime.DurationWords(quiet) + ": it says it is " + named(n.Last.Status)
 	}
 	const most = 200
 	body := strings.Join(strings.Fields(n.Last.Body), " ")

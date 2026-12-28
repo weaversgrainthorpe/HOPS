@@ -11,6 +11,16 @@ type macWords struct{ unixWords }
 
 func (macWords) folder() string  { return "/Users/sam/hops/data" }
 func (macWords) manager() string { return "this Mac" }
+
+// The port can still be kept for the account of the HOPS that was taken out.
+func (macWords) toStart(user string) prose {
+	const typeThis = "type this. If it says that the port or the address is already in use, wait a minute and type it again:"
+	if user == "" {
+		return "To start it, " + typeThis
+	}
+	return words("To start it, sign in as %s and "+typeThis, user)
+}
+
 func (macWords) starts() prose {
 	return "a login item (System Settings › General › Login Items) or a job of launchd"
 }

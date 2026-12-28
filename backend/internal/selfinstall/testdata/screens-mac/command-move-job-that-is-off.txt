@@ -26,6 +26,8 @@ Your data is copied, and the copy is the same as the original.
 Putting HOPS 3.2.0 in place.
 Starting HOPS 3.2.0.
 Checking that it opens.
+macOS can keep the port of your old HOPS from the new one for a while, so this can take up
+to 2 minutes 30 seconds, and there is nothing you have to do.
 
 HOPS 3.2.0 is installed and running, with all your data.
 

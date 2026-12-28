@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 )
 
 // macHopsID is the first number that nobody on the Mac of these tests has.
@@ -37,6 +38,9 @@ type aMac struct {
 	loaded  map[string]string                                            // the jobs that launchd has, and the file that each was read from
 	ending  map[int]time.Time                                            // a program that was told to end, and when it has
 	lasts   time.Duration                                                // how long a program takes to end
+	keeps   time.Duration                                                // how long the port of a program that has ended is kept from other accounts than its own and root
+	kept    map[int]keptPort                                             // the ports that are
+	again   map[string]hopsfind.Install                                  // the jobs that launchd starts again, as they ended at once
 	nextID  int                                                          // the number of the next program
 	jobs    []hopsfind.Job                                               // other jobs, that aren't in a file here
 	desk    bool                                                         // sam is signed in at the Mac's screen, where sam's own jobs then run
@@ -46,6 +50,12 @@ type aMac struct {
 	told    func(command string)                                         // before each command
 	lists   func() (running []hopsfind.Proc, unread []string, err error) // instead of its list of programs, unless it answers nothing at all
 	ran     []string
+}
+
+// keptPort is a port with a connection of the program that had it still open.
+type keptPort struct {
+	user  string
+	until time.Time
 }
 
 // Root is who the tests say types the command, and not who runs them.
@@ -60,7 +70,7 @@ func newMac(t *testing.T) *computer {
 	for _, dir := range []string{"/Library/Application Support", "/Library/LaunchDaemons", "/Library/Logs", "/Users/sam", "/var/root"} {
 		must(t, os.MkdirAll(c.path(dir), 0o755))
 	}
-	m := &aMac{c: c, off: map[string]bool{"com.example.ftp": true}, loaded: map[string]string{}, ending: map[int]time.Time{}, lasts: 3 * time.Second, nextID: 7000,
+	m := &aMac{c: c, off: map[string]bool{"com.example.ftp": true}, loaded: map[string]string{}, ending: map[int]time.Time{}, kept: map[int]keptPort{}, again: map[string]hopsfind.Install{}, lasts: 3 * time.Second, nextID: 7000,
 		others: map[int]string{}, missing: map[string]bool{}, says: map[string]said{},
 		users: map[string]map[string]string{
 			"root":   {"UniqueID": "0", "PrimaryGroupID": "0", "UserShell": "/bin/sh", "NFSHomeDirectory": c.path("/var/root") + " " + c.path("/private/var/root")},
@@ -88,7 +98,7 @@ func newMac(t *testing.T) *computer {
 			}
 			return c.real.chown(in, name, uid, gid)
 		},
-		health: c.Health,
+		health: func(host string, port int) (Health, error) { m.pass(); return c.Health(host, port) },
 		now:    func() time.Time { return c.clock },
 		sleep:  c.Sleep,
 	}
@@ -238,6 +248,10 @@ func (m *aMac) start(in hopsfind.Install) {
 		} else if b, err := os.ReadFile(log); err == nil {
 			must(m.c.t, os.WriteFile(log, append(b, "HOPS wrote this\n"...), 0o640))
 		}
+	}
+	if k := m.kept[safemode.DefaultPort]; in.User != k.user && in.User != "root" && m.c.clock.Before(k.until) {
+		m.again[in.Service] = in
+		return
 	}
 	m.nextID++
 	in.PID, in.Enabled = m.nextID, !m.off[in.Service]
@@ -407,8 +421,19 @@ func (m *aMac) lsof(args []string) (string, int) {
 func (m *aMac) pass() {
 	for pid, at := range m.ending {
 		if !at.After(m.c.clock) {
-			maps.DeleteFunc(m.c.runs, func(_ string, p *proc) bool { return p.PID == pid })
+			maps.DeleteFunc(m.c.runs, func(_ string, p *proc) bool {
+				if p.PID == pid && m.keeps > 0 {
+					m.kept[p.port] = keptPort{p.User, at.Add(m.keeps)}
+				}
+				return p.PID == pid
+			})
 			delete(m.ending, pid)
+		}
+	}
+	for name, in := range m.again {
+		delete(m.again, name)
+		if m.loaded[name] != "" {
+			m.start(in) // or waits on
 		}
 	}
 }

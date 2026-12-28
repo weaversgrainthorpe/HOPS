@@ -282,6 +282,29 @@ func TestRun_ForeignUnitAndDropInsMovedTogether(t *testing.T) {
 	}
 }
 
+// Only on a Mac, and only after a HOPS of another account, does the new one get more time to open. That one may have been stopped by hand, a
+// moment before the command was typed.
+func TestWork_HowLongItMayTake(t *testing.T) {
+	for _, c := range []struct {
+		on   System
+		old  hopsfind.Install
+		want time.Duration
+	}{
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "sam"}, 150 * time.Second},
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "root"}, 150 * time.Second},
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data"}, 150 * time.Second}, // it couldn't be told
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "_hops"}, time.Minute},
+		{Mac, hopsfind.Install{}, time.Minute},
+		{Linux, hopsfind.Install{DataDir: "/srv/hops/data", User: "sam"}, time.Minute},
+		{Windows, hopsfind.Install{DataDir: `C:\HOPS\data`, User: "sam"}, time.Minute},
+	} {
+		w := &work{l: Layout{On: c.on}, old: c.old}
+		if got := w.mayTake(); got != c.want {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}
+
 // The file of the old service stays where it was, so it is named among what can be deleted: not when it isn't there, or is the new one's now,
 // and not when nobody says that anything can be deleted.
 func TestWork_NamesTheOldServicesFile(t *testing.T) {
