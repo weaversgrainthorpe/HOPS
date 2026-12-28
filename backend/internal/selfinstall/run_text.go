@@ -52,10 +52,26 @@ func relinked(n int) prose {
 	return words("%s in the copy now %s to the copy, and not to the original.", prose(counted.Words(n, "link", "links")), prose(points))
 }
 
-// again is the line that runs this command again.
+// again is the line that runs this command again. An old HOPS that was started by hand is only found while it runs: once it was told to stop,
+// the line leads to its data, or the next run would install a new HOPS without it.
 func (w *work) again() line {
-	o := w.with.Options
-	return line{on: w.l.On, url: o.URL, version: o.Version, host: o.Host, from: o.From, yes: o.Yes}
+	if w.onlyFoundRunning() {
+		return w.asking().from(w.old.DataDir, &w.old)
+	}
+	return w.asking().again()
+}
+
+func (w *work) asking() *decider {
+	return &decider{Facts: Facts{Layout: w.l}, o: w.with.Options}
+}
+
+func (w *work) onlyFoundRunning() bool { return w.asked && w.old.Kind == hopsfind.ByHand }
+
+// whyHost comes after that line, when it has a --host that wasn't typed.
+func (w *work) whyHost(p *page) {
+	if w.onlyFoundRunning() {
+		w.asking().hostKept(p, &w.old)
+	}
 }
 
 // system is what is typed and named otherwise on each system.
@@ -80,7 +96,10 @@ func (w *work) oldName() prose {
 }
 
 // tryAgain ends a screen after which the command can simply be run again.
-func (w *work) tryAgain(p *page, format string, a ...any) { p.tryAgain(words(format, a...), w.again()) }
+func (w *work) tryAgain(p *page, format string, a ...any) {
+	p.tryAgain(words(format, a...), w.again())
+	w.whyHost(p)
+}
 
 func (p *page) tryAgain(first prose, l line) {
 	p.gap()
@@ -366,6 +385,7 @@ func (w *work) somethingStartsIt(p *page, err error) bool {
 	p.gap()
 	p.say("To install HOPS %s after all:", w.with.Version)
 	p.steps(append(turnOff(w.l.On, &that, "that HOPS"), step{prose("Run this command again:"), typed(w.again().String())})...)
+	w.whyHost(p)
 	return true
 }
 
@@ -396,6 +416,7 @@ func (w *work) failed(why error, u *undone) string {
 	}
 	if not := (*notTrusted)(nil); errors.As(why, &not) {
 		not.steps(&p, w.again().String())
+		w.whyHost(&p)
 	} else if !w.somethingStartsIt(&p, why) {
 		w.tryAgain(&p, "To try again, type:")
 	}

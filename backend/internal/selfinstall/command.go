@@ -495,7 +495,7 @@ func (c *Command) stillRunning() string {
 	p.gap()
 	p.say("To see how far it is, type this. Ctrl+C then only ends the watching:")
 	p.runLines(c.Layout.On.words().follow(c.Layout.LogFile()))
-	p.tryAgain("Its last lines say how it ended. If HOPS isn't installed then, type this to try again:", c.again())
+	p.tryAgain("Its last lines say how it ended. If HOPS isn't installed then, they also say what to type to try again. If they don't, type this:", c.again())
 	return p.done()
 }
 

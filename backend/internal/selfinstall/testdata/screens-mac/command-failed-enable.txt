@@ -38,4 +38,4 @@ says that the port or the address is already in use, wait a minute and type it a
   cd /Users/sam/hops && /Users/sam/hops/hops
 
 To try again, type:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /Users/sam/hops/data

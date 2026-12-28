@@ -216,6 +216,8 @@ type work struct {
 	// busy is a HOPS that something started on the old data meanwhile. The old one isn't started beside it.
 	busy *StillRunning
 	off  bool // the old one was started by hand and has ended, so only the admin can start it
+
+	asked bool // the old one, which ran, was told to stop
 }
 
 func (w *work) incoming() string { return Incoming(w.data) }           // the new data on its way
@@ -562,6 +564,7 @@ func (w *work) oldBootOn() error {
 func (w *work) stopOld(context.Context) error {
 	if w.wasRunning {
 		w.tell(w.system().stopping(w.oldName(), &w.old))
+		w.asked = true
 	}
 	return w.sys.Stop(w.old)
 }

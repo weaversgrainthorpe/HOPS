@@ -12,4 +12,7 @@ To install HOPS 3.2.0 after all:
   2. Stop that HOPS:
        sudo kill 4242
   3. Run this command again:
-       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+       curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --host 192.0.2.7 --from /home/sam/hops/data
+
+The line has --host 192.0.2.7 because your old HOPS is started with that. So the new one
+keeps answering only on that address.

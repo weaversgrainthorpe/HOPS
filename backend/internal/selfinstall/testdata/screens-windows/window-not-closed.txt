@@ -41,4 +41,4 @@ HOPS 3.2.0 wasn't installed.
 Your HOPS 3.1.0 is as it was, with all your data. It is running now, so you can open it.
 
 To try again, type:
-  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex
+  & ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) --from C:\hops\data

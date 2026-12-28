@@ -304,6 +304,40 @@ func winScreens() []winScreen {
 	}
 }
 
+// The line to try again, typed as it is, finds the HOPS of before, also when that one was started in a window and is off now.
+func TestWinCommand_TriesAgain(t *testing.T) {
+	inLondon(t)
+	for name, do := range map[string]func(w *winWindow){
+		"it didn't work":            func(w *winWindow) { w.works = false },
+		"its window wasn't closed":  func(w *winWindow) { w.onSleep = nil },
+		"Ctrl+C while it is copied": func(w *winWindow) { w.ctrlC = "create " + Incoming(w.layout.Data()) + ".new/hops.db" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &winWindow{winRun: newWinRun(t, "in a window, and other data in place"), answer: "y", signals: make(chan os.Signal)}
+			do(w)
+			w.clock = time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+			if code := w.typed(); code != exitNot {
+				t.Errorf("exit code %d", code)
+			}
+			_, line, _ := strings.Cut(w.screen.String(), "To try again, type:\n")
+			line, _, _ = strings.Cut(strings.TrimSpace(line), "\n")
+			from, is := strings.CutPrefix(line, "& ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) --from ")
+			if data := w.layout.at("/hops/data"); !is || from != data {
+				t.Fatalf("the line is %q, and the data is in %s", line, data)
+			}
+			w.works, w.ctrlC, w.onSleep, w.ports, w.options.From = true, "", nil, nil, from
+			delete(w.programs, 4242)
+			w.screen.Reset()
+			if code := w.typed(); code != exitOK || !strings.Contains(w.screen.String(), "Found HOPS data in "+from) {
+				t.Errorf("exit code %d, and it says\n%s", code, w.screen.String())
+			}
+			if !isThere(filepath.Join(w.layout.Data(), "3.1.0.txt")) {
+				t.Error("the data isn't the old data")
+			}
+		})
+	}
+}
+
 // Each way that it ends on Windows is in testdata/screens-windows, to be read as the admin sees it: the whole command, on a computer that is
 // pretended. What is refused or fails has left the computer as it was.
 func TestWinScreens(t *testing.T) {

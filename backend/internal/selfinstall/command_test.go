@@ -6,12 +6,15 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
 
 // window is a terminal on a computer of a test, in which `hops install` is typed.
@@ -333,4 +336,131 @@ func TestCommand_FinishesCopyFirst(t *testing.T) {
 	}
 	half("y").ends("copy finished", exitOK, true, "is complete again", "HOPS 3.2.0 is installed and running")
 	half("^C").ends("copy-finished-and-stopped", exitNot, true)
+}
+
+// retyped has the options of the last line on the screen that runs this command again, as a shell takes them.
+func (w *window) retyped() {
+	w.t.Helper()
+	line := ""
+	for one := range strings.Lines(w.screen.String()) {
+		if strings.Contains(one, "curl -fsSL ") {
+			line = one
+		}
+	}
+	_, options, _ := strings.Cut(line, " | sudo bash")
+	out, err := exec.Command("bash", "-c", `printf '%s\n' `+strings.TrimPrefix(options, " -s --")).Output() // #nosec G204 -- the line under test
+	must(w.t, err)
+	words := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	var o Options
+	for i := 0; i < len(words); i++ {
+		switch words[i] {
+		case "":
+		case "--yes":
+			o.Yes = true
+		case "--from":
+			i++
+			o.From = words[i]
+		case "--host":
+			i++
+			o.Host = words[i]
+		default:
+			w.t.Fatalf("%q in the line %q", words[i], line)
+		}
+	}
+	w.with.Options = o
+}
+
+// A HOPS that was started by hand is off after a run that failed or was stopped, and nothing on the computer points at it any more. The line to
+// try again, typed as it is, finds the same HOPS all the same, and installs with its data.
+func TestCommand_TriesAgain(t *testing.T) {
+	stopped := func(w *window) {
+		w.onHit = func(name string) {
+			if name == "CopyTree" {
+				w.onHit = nil
+				w.signals <- os.Interrupt
+				w.signals <- syscall.SIGHUP // has arrived when what the one before does is done
+			}
+		}
+	}
+	dies := func(w *window) { w.bad["3.2.0"] = "dies" }
+	for _, c := range []struct {
+		name, kind string
+		do         func(w *window)
+		data       string // of the old HOPS
+		line       string // how it ends
+	}{
+		{"it failed", "by hand", dies, "/home/sam/hops/data", "| sudo bash -s -- --host 192.0.2.7 --from /home/sam/hops/data The line has --host 192.0.2.7 because your old HOPS is started with that."},
+		{"it was stopped", "by hand", stopped, "/home/sam/hops/data", "| sudo bash -s -- --host 192.0.2.7 --from /home/sam/hops/data"},
+		{"its data was in the standard place", "program elsewhere", dies, "/var/lib/hops", "| sudo bash -s -- --host 192.0.2.7 --from /var/lib/hops"},
+		{"something started it again", "by hand", func(w *window) {
+			w.onHit = func(name string) {
+				if name == "WriteUnit" {
+					w.onHit = nil
+					in := *w.p.Old
+					in.PID, in.StartedBy = 4242, "cron.service"
+					w.begin("4242", in)
+				}
+			}
+		}, "/home/sam/hops/data", "| sudo bash -s -- --host 192.0.2.7 --from /home/sam/hops/data The line has --host"},
+		{"with --yes", "by hand", func(w *window) { dies(w); w.with.Options.Yes = true }, "/home/sam/hops/data", "--from /home/sam/hops/data --yes"},
+		{"with another --host", "by hand", func(w *window) { dies(w); w.with.Options.Host = "192.0.2.8" }, "/home/sam/hops/data", "| sudo bash -s -- --host 192.0.2.8 --from /home/sam/hops/data"},
+		{"on a Mac", "mac: by hand", dies, "/Users/sam/hops/data", "| sudo bash -s -- --from /Users/sam/hops/data"},
+		{"on a Mac, stopped", "mac: by hand", stopped, "/Users/sam/hops/data", "| sudo bash -s -- --from /Users/sam/hops/data"},
+		{"on a Mac, a folder to quote", "mac: fresh", func(w *window) {
+			data := w.data("/Users/sam/sam's own/data", "3.1.0", samID)
+			w.begin("903", hopsfind.Install{Program: w.program("/Users/sam/hops/hops", "3.1.0", samID), Args: []string{"--data", data}, Dir: w.path("/Users/sam/hops"), DataDir: data,
+				PID: 903, Kind: hopsfind.ByHand, User: "sam"})
+			dies(w)
+		}, "/Users/sam/sam's own/data", `| sudo bash -s -- --from '/Users/sam/sam'\''s own/data'`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWindow(t, c.kind, "y", "y")
+			c.do(w)
+			w.ends(c.name, exitNot, true, c.line)
+			if c.name == "with another --host" && strings.Contains(flat(w.screen.String()), "The line has --host") {
+				t.Errorf("why it has a --host that was typed:\n%s", w.screen.String())
+			}
+			w.bad["3.2.0"], w.onHit = "", nil
+			delete(w.runs, "4242") // as the steps say
+			for name := range w.runs {
+				t.Fatalf("%s still runs", name)
+			}
+			w.retyped()
+			found := "Found HOPS data in " + c.data + ", the folder given with --from"
+			if c.data == "/var/lib/hops" {
+				found = "Found your HOPS data in /var/lib/hops"
+			}
+			w.ends(c.name+", again", exitOK, true, found, "HOPS 3.2.0 is installed and running, with all your data.")
+			if b := w.database(w.layout.Data()); !strings.HasSuffix(b, ":dashboards") {
+				t.Errorf("the data isn't the old one's: %q", b)
+			}
+		})
+	}
+}
+
+// A HOPS that is found again by itself, a service or one that wasn't stopped, needs no more than the line that was typed.
+func TestCommand_TriesAgainAsTyped(t *testing.T) {
+	for _, c := range []struct {
+		kind string
+		do   func(w *window)
+	}{
+		{"move", func(w *window) { w.bad["3.2.0"] = "dies" }},
+		{"mac: job", func(w *window) { w.bad["3.2.0"] = "dies" }},
+		{"by hand", func(w *window) { // it fails before the old one is stopped
+			w.onHit = func(name string) {
+				if name == "Account" {
+					w.onHit = nil
+					w.signals <- os.Interrupt
+					w.signals <- syscall.SIGHUP
+				}
+			}
+		}},
+	} {
+		w := newWindow(t, c.kind, "y")
+		c.do(w)
+		w.ends(c.kind, exitNot, c.kind != "by hand", "To try again, type: curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash")
+		if text := flat(w.screen.String()); strings.Contains(text, "--from") {
+			t.Errorf("%s: a --from in:\n%s", c.kind, text)
+		}
+	}
 }

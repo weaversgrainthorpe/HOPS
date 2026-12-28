@@ -13,4 +13,7 @@ If you can't tell from that what to do, ask at
 https://github.com/weaversgrainthorpe/HOPS/issues and add what it wrote.
 
 To try again, type:
-  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --host 192.0.2.7 --from /home/sam/hops/data
+
+The line has --host 192.0.2.7 because your old HOPS is started with that. So the new one
+keeps answering only on that address.
