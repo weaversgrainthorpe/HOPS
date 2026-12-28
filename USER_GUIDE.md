@@ -638,7 +638,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Address** | Link | The home address, e.g. `http://192.168.1.1`. HOPS says under the field if it can't open what you typed. It comes first, so HOPS can suggest the name and icon (see below). |
 | **Away address (optional)** | Link | See [Home and away](#home-and-away). |
 | **Name** | all | Required. For a Note, the heading. |
-| **Description** | Link, SSH | Small text under the name, also shown in the [hover popup](#the-hover-popup). Up to 2,000 characters. For a Note this field is **Body text**. |
+| **Description** | Link, SSH, SSH script | Small text under the name, also shown in the [hover popup](#the-hover-popup). Up to 2,000 characters. For a Note this field is **Body text**. |
 | **Host**, **Port**, **User** | SSH | **Port** is 22 if left blank; **User** is optional. |
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
 | **Icon** | all | **Edit icon** (**Choose an icon** while there is none); see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
@@ -647,7 +647,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | **Colour** › **Text opacity** | all | Fades the text. |
-| **Colour** › **Icon opacity** | Link, SSH | Fades the icon. The status badge is never faded. |
+| **Colour** › **Icon opacity** | all | Fades the icon (there only when the tile shows one). The status badge is never faded. |
 | **Size** | all | A slider with 5 stops: *Small*, *Small+*, *Medium* (default), *Medium+*, *Large* (under **Icon**; on an SSH tile it is under **Display**). See [Sizes and the grid](#sizes-and-the-grid). |
 | **Display** › **When clicked, open** | Link | See [When clicked, open](#open-modes). SSH tiles always open in your SSH app. |
 | **Status check** | Link, SSH | **On** or **Off** (Off by default). See [Status checks](#status-checks). |
@@ -666,9 +666,12 @@ address and suggests a **Name** and an **Icon**:
   one (an address on your own network never gets a guessed icon);
 - otherwise the page's own icon is offered (it is added to **Settings ›
   Icons › Discovered** only when you make the tile with it), and the page's
-  own title is the name. With no title, the name is the machine's name with
+  own title is the name. With no title, or one that names no app (such as
+  *Loading*), the name is the machine's name with
   the port, as the address spells it (`http://nas.lan:8080` becomes
-  *nas (port 8080)*), or the address with the port (*10.0.0.5 (port 80)*),
+  *nas (port 8080)*). For an address in numbers, HOPS uses the name your
+  network or the site's certificate gives that machine, and when there is
+  none, the address with the port (*10.0.0.5 (port 80)*),
   so it never reads as if it were an app's name. Discovery names unknown
   sites the same way.
 
@@ -701,9 +704,12 @@ you have saved the dialog's changes (*Save your changes before
 duplicating.*), so the copy is never of a half-edited tile.
 
 On a tile, the name sits at the top and the icon fills the rest, with room
-kept for one line of description, so tiles in a row line up whether or not
-they have one. A long one-word name shrinks to fit, and a joined-up name
-such as "HomeAssistant" breaks at its capital rather than mid-word.
+kept for one line of description (2 on a phone; none on a Small tile on a
+computer, which is too short), so tiles of the same size line up whether or
+not they have one. A long one-word name shrinks to fit. On a Small or Small+
+tile, a joined-up name such as "HomeAssistant" that is still too long breaks
+at its capital rather than mid-word; on a bigger tile it ends in "…" (on a
+phone it goes on to a second line first).
 
 ### Text colour
 
@@ -711,7 +717,8 @@ Tiles, folders and tabs all have the same **Text colour** choice:
 
 - **Auto** (the default): whichever of black or white is easier to read on
   the colour you picked. With no colour, the theme's text is used.
-- **Light** or **Dark**: always white, or always black. If that would be
+- **Light** or **Dark**: always white, or always black. On a tile or tab
+  this works once it has a colour of its own. If that would be
   hard to read on the colour, the dialog warns you (*Light text is hard to
   read on this colour…*) and suggests Auto or another colour.
 
@@ -738,8 +745,10 @@ width, text, icon or look. To make a wide note square again, pick a
 on a phone a wide note is the full width of the screen.
 
 **Text that doesn't fit.** If a note's text doesn't fit its tile (a small
-note, or a narrow screen), the text fades out at the bottom and **More…**
-appears in the note's corner: click it to read all of the text.
+note, or a narrow screen), the text fades out at the bottom (a square note
+too small for any of it shows only its heading) and **More…** (just **…** on
+a Small note) appears in the note's corner: click it to read all of the text.
+A square note with an icon has no **More…**: hover over it instead.
 
 **Shapes.** Under **Look** in the note's dialog, pick how the note looks:
 
@@ -786,8 +795,10 @@ shapes:
 - **Fold** (Sticky note): the folded corner at the bottom **Right** (the
   default) or **Left**.
 
-If you give the note another shape later, HOPS remembers its pin, tape and
-these choices, so they are still there when you switch back.
+If you give the note another shape, it keeps its pin, tape and these choices
+until you save the dashboard, so you can try shapes and switch back. When you
+save the dashboard, HOPS drops the ones the note's shape doesn't use, and
+says so.
 
 ### Sizes and the grid
 
@@ -842,7 +853,8 @@ has none). Then either:
 - **Type a name** for suggestions, for example `mdi:server`. Use ↑/↓ to move, and Tab or
   Enter to accept. Names start `mdi:` (Material Design Icons), `simple-icons:` (Simple
   Icons), `fa6-solid:`, `fa6-regular:` or `fa6-brands:` (Font Awesome), or `iconoir:`
-  (Iconoir). A name from any other set is refused, with that list.
+  (Iconoir). You can also type the name of one of your own icons. HOPS says so when no
+  icon has the name you typed.
 - **Click Browse** to look through them all. This is the same list as **Settings › Icons**,
   with the same **Search**, **Source**, **Category** and **Sort by**. Click **Choose** on
   the one you want, or the **×** at the top right to close without choosing.
@@ -850,8 +862,8 @@ has none). Then either:
 Click **Save** to use it. **Cancel** keeps the icon the tile had.
 
 - **Icon background** puts a colour behind the icon.
-- **The ×** beside the icon means **No icon**: it removes it.
-- **The icon's name** is shown in the tile's dialog, for example *Uploaded icon: Plex* or
+- **No icon**, beside the icon, removes it.
+- **The icon's name** is shown in the tile's dialog, for example *Your icon: Plex* or
   *Dashboard icon: …*.
 - **If you delete the icon the tile was using** while you are in **Browse**, the dialog says
   *Icon deleted*. Choose another, or **No icon**.
@@ -863,13 +875,12 @@ theme), even when you chose a version by name: *github-light* on a light tile is
 
 #### Add your own icon
 
-You can do this in the icon editor, in **Browse**, or on **Settings › Icons**. Add only
-pictures you have the right to use.
+You can upload in the icon editor, in **Browse** or on **Settings › Icons**. **From address**
+is in **Browse** and on **Settings › Icons**. Add only pictures you have the right to use.
 
 - **Upload** (**Upload icons** in **Browse** and on **Settings › Icons**, one or several at
   a time) adds a file from your computer: PNG, JPG, GIF, WebP or SVG. The largest it can be
-  is said under the button: 2 MB, unless you change **Largest icon** in **Settings › Global
-  settings › Uploads**.
+  is 2 MB, unless you change **Largest icon** in **Settings › Global settings › Uploads**.
 - **From address** adds one from the web. In your browser, right-click the icon and choose
   **Copy image address**. Paste it, click **Preview**, then **Add and use** (**Add** on
   **Settings › Icons**). HOPS fetches it once and keeps its own copy, so your tile never
@@ -915,9 +926,10 @@ category) and how much it is used. On the right:
 and **Edit…** (its own dialog, where you can change its icon). A folder, tab, dashboard,
 category or detector has **Locate**. If there are more than 5, click **Show all** to see
 the rest. If HOPS couldn't work out where icons are used, a red message says so, and each
-icon says *where used: unknown*.
+icon says *where used: unknown*, or shows what the last check found, marked *(may be out of
+date)*.
 
-**To see an icon large,** point at its picture, Tab to it, or tap it on a phone. A name too
+**To see an icon large,** point at its picture, Tab to it, or tap it on a tablet. A name too
 long for its line ends in "…": point at it, click it, or Tab to it and press Enter to see it
 all.
 
@@ -956,9 +968,10 @@ as they are.
 
 #### Long lists
 
-These work the same way in every long list in HOPS, not only icons:
+These work the same way wherever HOPS has them, not only for icons:
 
-- **Pages.** A list of more than 25 has page buttons (« ‹ 1 2 3 ›), says how many it is
+- **Pages.** A list of more than 25 icons, backgrounds, backups, detectors or pictures HOPS
+  removed has page buttons (« ‹ 1 2 3 ›), says how many it is
   showing (*Showing 51–100 of 7,421*), and has **Rows per page**: 25, 50, 100 or 200. Each
   list remembers your choice in this browser.
 - **Found n of m.** While a search, a category or a filter narrows a list, it says how many
@@ -2303,16 +2316,16 @@ The header is the bar across the top of every dashboard. In edit mode, **Dashboa
   dashboard's name.
 
 The right of the top bar is always there. From left to right it can hold
-(on a phone, the ones marked "in ☰ on a phone" are in the **☰** menu
-instead, and the rest aren't there; see
+(on a phone, **Home** / **Away** and **Search** stay there, the ones marked
+"in ☰ on a phone" are in the **☰** menu instead, and the rest aren't there; see
 [Phones, tablets and touch](#phones-tablets-and-touch)):
 
 | Button | Shown | Does |
 |--------|-------|------|
 | **Home** / **Away** | when the dashboard has a tile with an away address | See [Home and away](#home-and-away). |
 | **Search** | always | See [Search](#search). |
-| **Decrease text size** / **Increase text size** (the two **A** buttons) | always (in ☰ on a phone) | *Small*, *Medium*, *Large*, *Extra Large*. Dashboards and Settings both follow it. Kept in this browser. |
-| **Theme settings** | always (in ☰ on a phone) | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
+| **Decrease text size** / **Increase text size** (the two **A** buttons) | always (in ☰ on a phone) | *Small*, *Medium*, *Large*, *Extra large*. Dashboards and Settings both follow it. Kept in this browser. |
+| **Theme settings** | always (in ☰ on a phone) | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Recently used** (**On** or **Off**) and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
 | **Export dashboards** | while editing, in a window at least 720 px wide | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
 | **Help** | always (in ☰ on a phone, or when the top bar runs out of room) | Keyboard shortcuts and features. |
 | **About HOPS** | always (in ☰ on a phone, or when the top bar runs out of room) | The version; signed in, also whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is) and the data folder; whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
@@ -2320,7 +2333,7 @@ instead, and the rest aren't there; see
 | **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it); only in a window at least 720 px wide | Settings (asks you to sign in). Signed in, it has a small green dot to show you're signed in. |
 | **Sign out** | signed in, not on phones | Signs this browser out. |
 
-**Show recently used** adds a row above the tabs with the tiles you open
+**Recently used** (Off until you tick it) adds a row above the tabs with the tiles you open
 most on that dashboard, in this browser. While you scroll, it stays at the
 top with the tabs on a screen at least 700 px tall (see [Tabs](#tabs)).
 
@@ -2412,16 +2425,18 @@ check › Wait for an answer for)*:
 Anyone who isn't signed in sees only the cause, without what to check, when it holds no
 address (*no answer in 10 s*, *page not found (404)*, *the site didn't
 answer, as nothing is listening at that address*…), *Not checked: HOPS
-doesn't check this tile's address.* for a tile HOPS didn't contact, and
+doesn't check this tile's address.* for a tile HOPS didn't contact, *the site
+sends visitors to another address, which didn't answer* when that is what
+happened (without saying which address), and
 *couldn't connect* for anything else, so addresses and
 error text never reach people viewing the dashboard. When the page didn't
 contain your text, they see only *Offline*: your text and your list of
 codes are never shown to anyone who isn't signed in.
 
 Changing a tile's rules rechecks it at the next pass, so you don't wait
-for the old result to expire. If a stored rule is invalid (for example a
-code list that was edited by hand before an import), the dialog explains
-the problem and won't let you save until it is fixed.
+for the old result to expire. If you type a rule HOPS can't use (for example
+a code of 999), the dialog explains the problem and won't let you save until
+it is fixed.
 
 ### Tiles and gates
 
