@@ -140,6 +140,7 @@ func (in installer) install(args []string, stdout, stderr io.Writer) int {
 	}
 	in.quiet() // first of all. What goes wrong is on the screen in plain words, and the installer's log has the rest
 	in.prepare()
+	stdout = selfinstall.Output(stdout)
 	terminal, err := in.terminal()
 	if err != nil {
 		_, _ = io.WriteString(stdout, selfinstall.NoTerminal(err)) // and goes on as without one

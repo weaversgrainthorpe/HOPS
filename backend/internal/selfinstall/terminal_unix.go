@@ -4,6 +4,7 @@ package selfinstall
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 
@@ -25,6 +26,9 @@ func OpenTerminal() (Terminal, error) {
 	}
 	return &tty{f}, nil
 }
+
+// Output is where a command writes: as it was given.
+func Output(to io.Writer) io.Writer { return to }
 
 // ReadLine takes no more than the line, and none that wasn't ended with Enter.
 func (t *tty) ReadLine() (string, error) {

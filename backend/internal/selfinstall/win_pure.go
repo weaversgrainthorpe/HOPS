@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"slices"
 	"strconv"
@@ -30,6 +31,40 @@ const (
 	winGoesAway        = syscall.Errno(1072) // a service that is deleted once nobody looks at it any more
 	winNoSignIn        = syscall.Errno(1069) // the service's account
 )
+
+// ---- who sits there ----
+
+// givenHandle is what one of the 3 standard handles that a program is started with leads to.
+type givenHandle int
+
+const (
+	noHandle     givenHandle = iota
+	windowHandle             // a window: somebody types or reads there
+	otherHandle              // a file, or another program
+)
+
+// given is who can be asked, going by the handles for input, output and errors. Windows gives a program without a window an invisible one,
+// which can be opened like any other, so that one can be opened says nothing. copied: what the window shows has to go to the output
+// too, which was sent elsewhere. blind: nothing that is said can be seen anywhere.
+func given(in, out, err givenHandle) (ask, copied, blind bool) {
+	ask = in == windowHandle || out == windowHandle || err == windowHandle
+	return ask, ask && out == otherHandle, !ask && out == noHandle
+}
+
+// alsoIn writes in the window, and where the output was sent.
+type alsoIn struct{ window, other io.Writer }
+
+func (a *alsoIn) Write(text []byte) (int, error) {
+	n, err := a.window.Write(text)
+	if a.other == nil {
+		return n, err
+	}
+	if _, bad := a.other.Write(text); bad != nil {
+		a.other = nil
+		_, _ = fmt.Fprintf(a.window, "What this command says is only in this window: it couldn't be written where its output is sent (%s).\n", why(bad)) // err has it when that fails too
+	}
+	return n, err
+}
 
 // ---- who may open a folder ----
 

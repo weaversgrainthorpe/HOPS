@@ -2,6 +2,7 @@ package selfinstall
 
 import (
 	"errors"
+	"io"
 	"net"
 	"os"
 	"strings"
@@ -11,10 +12,46 @@ import (
 )
 
 // console is the window that this command was typed in.
-type console struct{ in, out *os.File }
+type console struct {
+	in  *os.File
+	out io.Writer
+}
+
+// handle is what one of the standard handles leads to.
+func handle(which uint32) givenHandle {
+	h, err := windows.GetStdHandle(which)
+	if err != nil || h == 0 || h == windows.InvalidHandle {
+		return noHandle
+	}
+	var mode uint32
+	if windows.GetConsoleMode(h, &mode) == nil {
+		return windowHandle
+	}
+	if kind, err := windows.GetFileType(h); err != nil || kind == windows.FILE_TYPE_UNKNOWN {
+		return noHandle
+	}
+	return otherHandle
+}
+
+func handles() (ask, copied, blind bool) {
+	return given(handle(windows.STD_INPUT_HANDLE), handle(windows.STD_OUTPUT_HANDLE), handle(windows.STD_ERROR_HANDLE))
+}
+
+// Output is to, or for a program that was given nothing to write to, as Task Scheduler does, a place where all is lost: the work goes on, and
+// the log has it.
+func Output(to io.Writer) io.Writer {
+	if _, _, blind := handles(); blind {
+		return io.Discard
+	}
+	return to
+}
 
 // OpenTerminal is the window that this command was typed in, also when its input or output goes elsewhere. nil without an error: there is none.
 func OpenTerminal() (Terminal, error) {
+	ask, copied, _ := handles()
+	if !ask {
+		return nil, nil
+	}
 	in, err := os.OpenFile("CONIN$", os.O_RDWR, 0)
 	if errors.Is(err, windows.ERROR_INVALID_HANDLE) || errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
 		return nil, nil
@@ -26,6 +63,9 @@ func OpenTerminal() (Terminal, error) {
 	if err != nil {
 		_ = in.Close() // nothing was read from it
 		return nil, couldnt("open", "CONOUT$", err)
+	}
+	if copied {
+		return &console{in, &alsoIn{out, os.Stdout}}, nil
 	}
 	return &console{in, out}, nil
 }

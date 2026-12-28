@@ -267,3 +267,52 @@ func TestWindowsState(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// Who can be asked goes by what the program was given, not by whether it has a window: Windows gives one without a window an invisible one.
+func TestGiven(t *testing.T) {
+	for name, c := range map[string]struct {
+		in, out, err       givenHandle
+		ask, copied, blind bool
+	}{
+		"a window":                            {windowHandle, windowHandle, windowHandle, true, false, false},
+		"a window, output sent to a file":     {windowHandle, otherHandle, windowHandle, true, true, false},
+		"a window, all output sent to a file": {windowHandle, otherHandle, otherHandle, true, true, false},
+		"a window, input from a pipe":         {otherHandle, windowHandle, windowHandle, true, false, false},
+		"plain ssh":                           {otherHandle, otherHandle, otherHandle, false, false, false},
+		"nothing at all, as Task Scheduler":   {noHandle, noHandle, noHandle, false, false, true},
+		"only errors go somewhere":            {noHandle, noHandle, otherHandle, false, false, true},
+	} {
+		ask, copied, blind := given(c.in, c.out, c.err)
+		if ask != c.ask || copied != c.copied || blind != c.blind {
+			t.Errorf("%s: ask %v, copied %v, blind %v", name, ask, copied, blind)
+		}
+	}
+}
+
+// What the window shows is in the file too. A file that can't be written is said once, in the window.
+func TestAlsoIn(t *testing.T) {
+	var window, file strings.Builder
+	w := &alsoIn{window: &window, other: &file}
+	for _, text := range []string{"Looking.\n", "Go ahead? [y/N] "} {
+		if n, err := w.Write([]byte(text)); n != len(text) || err != nil {
+			t.Errorf("%q: %d, %v", text, n, err)
+		}
+	}
+	if window.String() != "Looking.\nGo ahead? [y/N] " || file.String() != window.String() {
+		t.Errorf("the window has %q, and the file %q", window.String(), file.String())
+	}
+	window.Reset()
+	w = &alsoIn{window: &window, other: fullDisk{}}
+	for range 2 {
+		if _, err := w.Write([]byte("Looking.\n")); err != nil {
+			t.Error(err)
+		}
+	}
+	if got := window.String(); got != "Looking.\nWhat this command says is only in this window: it couldn't be written where its output is sent (the disk is full).\nLooking.\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+type fullDisk struct{}
+
+func (fullDisk) Write([]byte) (int, error) { return 0, syscall.ENOSPC }
