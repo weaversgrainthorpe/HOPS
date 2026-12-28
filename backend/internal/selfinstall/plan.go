@@ -42,7 +42,8 @@ type Facts struct {
 	// measured is in Unfit instead.
 	DataInPlace *Tree
 	// HasDatabase is by data folder, the standard one too: whether hops.db is in it. absent = that couldn't be told.
-	HasDatabase map[string]bool
+	HasDatabase  map[string]bool
+	ProgramThere bool // something is in the place of the program of HOPS, which is kept when a new one takes it
 	// Real is by data folder, the standard one and the --from one too: the folder it really is, with every link followed.
 	// absent = it isn't there, or that couldn't be told, and it is taken for what it is called.
 	Real  map[string]string

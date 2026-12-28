@@ -367,17 +367,25 @@ func (d *decider) noneFound(asks bool) string {
 	return p.done()
 }
 
+// onlyProgram: a program is in the standard place, and no HOPS was found that it could be of.
+func (d *decider) onlyProgram(in *hopsfind.Install) bool {
+	return d.ProgramThere && len(d.others(in)) == 0
+}
+
 func (d *decider) onlyData(in *hopsfind.Install, size Tree) string {
 	var p page
-	no := prose("no HOPS program")
-	if len(d.others(in)) > 0 {
-		no = "no HOPS that uses it"
+	no := prose(", but no HOPS program")
+	switch {
+	case d.onlyProgram(in):
+		no = words(", and a HOPS program in %s, but no service that starts it", d.Layout.ProgramDir())
+	case len(d.others(in)) > 0:
+		no = ", but no HOPS that uses it"
 	}
 	when := prose("")
 	if !size.Newest.IsZero() {
 		when = words(", last changed on %s", day(size.Newest))
 	}
-	p.say("Found your HOPS data in %s%s, but %s. This installs HOPS %s and uses that data.", d.Layout.Data(), when, no, d.Self)
+	p.say("Found your HOPS data in %s%s%s. This installs HOPS %s and uses that data.", d.Layout.Data(), when, no, d.Self)
 	return p.done()
 }
 
@@ -475,6 +483,10 @@ func (d *decider) notes(plan Plan, in *hopsfind.Install, with string, size Tree,
 	}
 	if in != nil {
 		d.aboutStart(&p, in, lost)
+	}
+	if a == UseDataInPlace && d.onlyProgram(in) {
+		p.WriteString("\n")
+		p.say("The HOPS program that is in %s now is kept in %s.", d.Layout.ProgramDir(), d.Layout.Kept())
 	}
 	if plan.KeepUnit && !d.unitGone() { // programGone says it of that one
 		d.aboutKeptUnit(&p, in)

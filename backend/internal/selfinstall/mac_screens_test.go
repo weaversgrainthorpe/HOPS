@@ -19,6 +19,32 @@ import (
 // `hops install` as it is typed in Terminal on a Mac, from its first line to its last. Each of these screens is in testdata/screens-mac, to
 // be read as the person does.
 
+// The service was taken away by hand, and its program wasn't: that isn't "no HOPS program", and the program is kept, as the screen says.
+func TestCommand_ProgramWithoutService(t *testing.T) {
+	for _, c := range []struct{ kind, place, name string }{
+		{"mac: upgrade", "/Library/Application Support/HOPS", "data-and-program"},
+		{"upgrade", "/opt/hops", ""},
+	} {
+		w := newWindow(t, c.kind, "y")
+		if w.mac != nil {
+			w.mac.types("sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server")
+		} else {
+			clear(w.runs)
+			clear(w.ports)
+		}
+		must(t, os.Remove(w.layout.Unit()))
+		w.ends(c.kind, exitOK, true, "and a HOPS program in "+c.place+", but no service that starts it. This installs HOPS 3.2.0 and uses that data.",
+			"The HOPS program that is in "+c.place+" now is kept in "+c.place+"/previous.", "HOPS 3.2.0 is installed and running, with all your data.",
+			"The program that was in "+c.place+"/hops before is now "+c.place+"/previous/hops.")
+		if b, err := os.ReadFile(w.path(c.place + "/previous/hops")); err != nil || !strings.HasPrefix(string(b), "HOPS 3.1.0") {
+			t.Errorf("%s: the program that is kept is %q, %v", c.kind, b, err)
+		}
+		if c.name != "" {
+			w.shownAs("command-"+c.name+".txt", w.clean(w.screen.String()))
+		}
+	}
+}
+
 // types has the Mac do a line that the last screen gives to type.
 func (w *window) types(line string) {
 	w.t.Helper()

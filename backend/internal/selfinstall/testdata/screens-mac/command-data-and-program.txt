@@ -1,0 +1,46 @@
+Found your HOPS data in /Library/Application Support/HOPS/data, last changed on 4 March
+2026, and a HOPS program in /Library/Application Support/HOPS, but no service that starts
+it. This installs HOPS 3.2.0 and uses that data.
+
+This will:
+  1. Copy your data to /Library/Application Support/HOPS/data.previous (1 MB)
+  2. Put HOPS 3.2.0 in /Library/Application Support/HOPS
+  3. Start HOPS, now and whenever this computer starts
+  4. Check that it opens
+The copy is your data as it is now, in case you need it. If a copy is kept there from an
+earlier upgrade, it is deleted once the new HOPS works.
+
+The HOPS program that is in /Library/Application Support/HOPS now is kept in
+/Library/Application Support/HOPS/previous.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+
+HOPS 3.2.0 is installed and running, with all your data.
+
+To open it, type this in a web browser:
+  http://192.0.2.10:8080
+
+If it opens on this Mac but not on another computer, the firewall of this Mac may be
+keeping the others out. Open System Settings, click Network, then Firewall, then Options,
+and then +. Press Command, Shift and G together, type
+/Library/Application Support/HOPS/hops, press Return and click Open. It then has to say
+Allow incoming connections beside it.
+
+A copy of your data from just before this is in
+/Library/Application Support/HOPS/data.previous. Once you have seen that everything is
+there in HOPS, you can delete that copy.
+
+The program that was in /Library/Application Support/HOPS/hops before is now
+/Library/Application Support/HOPS/previous/hops. If you don't need it, you can delete it.
