@@ -208,7 +208,11 @@ func waitFor(ctx context.Context, sys Sys, l Layout, service, data, host string,
 	case err != nil:
 		n.text += ". Whether its service is running couldn't be found out: " + err.Error()
 	case !running:
-		n.text += ". Its service isn't running"
+		text := ". Its service isn't running"
+		if windows, ok := sys.(interface{ starting(service string) bool }); ok && windows.starting(service) {
+			text = ". Windows says that its service is still starting"
+		}
+		n.text += text
 	}
 	if portErr != nil {
 		n.text += ". The port HOPS used last couldn't be read, so its usual one was tried: " + portErr.Error()

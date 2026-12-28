@@ -256,7 +256,8 @@ func winScreens() []winScreen {
 		}, and("Stopping. Everything is put back first", "Stopped, as you asked.", "NOT process 0")},
 		{"hangs-and-isnt-ended", "installed", exitNot, true, func(w *winWindow) {
 			w.hangs, w.fail = true, failing("End", denied)
-		}, []string{"Couldn't end the new HOPS, which is still starting (process 5001): this computer doesn't allow it. To end it, type Stop-Process -Id 5001 -Force", "NOT process 0"}},
+		}, []string{"Couldn't end the new HOPS, which is still starting (process 5001): this computer doesn't allow it. To end it, type Stop-Process -Id 5001 -Force", "NOT process 0",
+			"HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (nothing answers). Windows says that its service is still starting.", "NOT service isn't running"}},
 		{"still-starting", "installed", exitNot, false, func(w *winWindow) { // put there by a run whose window was closed; so this one may not end it
 			put(w.t, w.layout.ProgramDir(), "hops.exe", "HOPS 3.2.0", 0o755, longAgo)
 			s := w.services["HOPSServer"]

@@ -446,6 +446,12 @@ func (s *winSys) Running(service string) (bool, error) {
 	return is.State == svcRunning, nil
 }
 
+// starting is for one that isn't running: whether Windows says that it is on its way.
+func (s *winSys) starting(service string) bool {
+	is, err := s.win.Service(service)
+	return err == nil && is.State == svcStarting
+}
+
 // SetBoot leaves a service alone that doesn't start with the computer already.
 func (s *winSys) SetBoot(service string, on bool) error {
 	what, to := "stop the service "+s.shown(service)+" from starting with the computer", uint32(neverStart)

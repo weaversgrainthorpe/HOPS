@@ -33,7 +33,7 @@ This couldn't be put back: couldn't end the new HOPS, which is still starting (p
 HOPS 3.2.0 doesn't work, and it couldn't be turned off. So your HOPS 3.1.0 couldn't be put
 back yet.
   What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (nothing
-  answers). Its service isn't running.
+  answers). Windows says that its service is still starting.
   What couldn't be put back: Couldn't end the new HOPS, which is still starting (process
   5001): this computer doesn't allow it. To end it, type Stop-Process -Id 5001 -Force.
 
