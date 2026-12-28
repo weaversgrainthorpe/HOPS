@@ -11,7 +11,7 @@ lines one by one:
   1. What is in /var/lib/hops now isn't your data as it was before. This moves it to
      /var/lib/hops.set-aside-2026-12-27_14-06-30Z, with what was changed since then, and
      copies yours back. It is 1 line:
-       sudo mkdir /var/lib/hops.set-aside-2026-12-27_14-06-30Z && sudo find /var/lib/hops/ -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t /var/lib/hops.set-aside-2026-12-27_14-06-30Z {} + && sudo cp -a /var/lib/hops.previous.incoming/. /var/lib/hops/
+       sudo mkdir -m 700 /var/lib/hops.set-aside-2026-12-27_14-06-30Z && sudo find /var/lib/hops/ -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t /var/lib/hops.set-aside-2026-12-27_14-06-30Z {} + && sudo cp -a /var/lib/hops.previous.incoming/. /var/lib/hops/
        sudo chown -R 990:990 /var/lib/hops/
        sudo chmod 750 /var/lib/hops
   2. The program needs nothing: it is the one from before, /opt/hops/hops.

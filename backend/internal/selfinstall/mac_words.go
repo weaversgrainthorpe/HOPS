@@ -110,7 +110,7 @@ func (macWords) move(from, to string) typed {
 	return typed("if [ -e " + to + ` ]; then echo "Not moved: there is already something at "` + to + "; else sudo mv " + hopsfind.ShellQuote(from) + " " + to + "; fi")
 }
 func (macWords) swap(data, away, from string) typed {
-	return sudo("mkdir", away) + " && " + typed("sudo find "+hopsfind.ShellQuote(data+"/")+" -mindepth 1 -maxdepth 1 -exec mv {} "+
+	return sudo("mkdir", "-m", "700", away) + " && " + typed("sudo find "+hopsfind.ShellQuote(data+"/")+" -mindepth 1 -maxdepth 1 -exec mv {} "+
 		hopsfind.ShellQuote(away+"/")+` \;`) + " && " + sudo("cp", "-a", from+"/.", data+"/")
 }
 

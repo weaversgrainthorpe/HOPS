@@ -175,7 +175,7 @@ func TestLinesToType(t *testing.T) {
 		{mac.holder(8080), "sudo lsof -nP -iTCP:8080 -sTCP:LISTEN"},
 		{mac.accountGone(macs), "sudo dscl . -delete /Users/_hops; sudo dseditgroup -o delete _hops"},
 		{mac.move("/Users/sam/data", macs.OldData()), `if [ -e '/Library/Application Support/HOPS-old-data' ]; then echo "Not moved: there is already something at "'/Library/Application Support/HOPS-old-data'; else sudo mv /Users/sam/data '/Library/Application Support/HOPS-old-data'; fi`},
-		{mac.swap("/a b", "/a b.away", "/a b.previous"), `sudo mkdir '/a b.away' && sudo find '/a b/' -mindepth 1 -maxdepth 1 -exec mv {} '/a b.away/' \; && sudo cp -a '/a b.previous/.' '/a b/'`},
+		{mac.swap("/a b", "/a b.away", "/a b.previous"), `sudo mkdir -m 700 '/a b.away' && sudo find '/a b/' -mindepth 1 -maxdepth 1 -exec mv {} '/a b.away/' \; && sudo cp -a '/a b.previous/.' '/a b/'`},
 		{mac.findData(Previous(macs.Data())), `sudo find / -path /System/Volumes -prune -o -name hops.db -not -path "*/backups/*" -not -path "/Library/Application Support/HOPS/data.previous/*" ` +
 			`-exec stat -f "%Sm  %N" -t "%Y-%m-%d %H:%M" {} + 2>/dev/null | sed 's|/hops.db$||' | sort -r`},
 

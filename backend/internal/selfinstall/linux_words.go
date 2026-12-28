@@ -136,7 +136,7 @@ func (linuxWords) move(from, to string) typed { return sudo("mv", "-T", from, to
 
 // swap does for a folder that a disk is mounted on too, and for a link: hence the slash after it. Typed twice, it does no harm.
 func (linuxWords) swap(data, away, from string) typed {
-	return sudo("mkdir", away) + " && " + typed("sudo find "+hopsfind.ShellQuote(data+"/")+" -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t "+
+	return sudo("mkdir", "-m", "700", away) + " && " + typed("sudo find "+hopsfind.ShellQuote(data+"/")+" -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t "+
 		hopsfind.ShellQuote(away)+" {} +") + " && " + sudo("cp", "-a", from+"/.", data+"/")
 }
 
