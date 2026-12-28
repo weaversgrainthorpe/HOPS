@@ -679,6 +679,10 @@ func (w *work) dataByHand() []step {
 		from = w.copied()
 	}
 	away := SetAside(data, hopstime.FileStamp(w.sys.Now()))
+	place, was, it := prose("Your data"), prose("your data as it was before"), prose("yours")
+	if w.p.Action == Move { // the old HOPS has its data still
+		place, was, it = "The other HOPS data that was there", "the other HOPS data that was there before", "that data"
+	}
 	var s step
 	switch {
 	case w.dataBack || w.p.Action == Repair || w.keepsCopy() && !w.changed || from != "" && !isThere(from):
@@ -693,9 +697,9 @@ func (w *work) dataByHand() []step {
 		return []step{{words("Move what HOPS %s made in %s out of the way, to %s. If nobody has used it, you can delete that later:", w.with.Version, data, away),
 			w.system().move(data, away)}}
 	case !isThere(data):
-		s = step{words("Your data isn't in its place. Put it back:"), w.system().move(from, data)}
+		s = step{words("%s isn't in its place. Put it back:", place), w.system().move(from, data)}
 	default:
-		s = step{words("What is in %s now isn't your data as it was before. This moves it to %s, with what was changed since then, and copies yours back. It is 1 line:", data, away),
+		s = step{words("What is in %s now isn't %s. This moves it to %s, with what was changed since then, and copies %s back. It is 1 line:", data, was, away, it),
 			w.system().swap(data, away, from)}
 	}
 	if w.owners != nil {

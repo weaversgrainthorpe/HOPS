@@ -1240,9 +1240,15 @@ func also(err, then error) error {
 	return &problem{err.Error() + ". Then this failed too: " + then.Error(), errors.Join(err, then)}
 }
 
+// whole is a failure, and where the data is after it.
+type whole struct {
+	problem
+	failure error // without where the data is
+}
+
 // wholeIn adds where the data is.
 func wholeIn(err error, what, dir string) error {
-	return &problem{err.Error() + ". Nothing is lost: " + what + " is whole in " + named(dir), err}
+	return &whole{problem{err.Error() + ". Nothing is lost: " + what + " is whole in " + named(dir), err}, err}
 }
 
 // why is the cause in plain words, or the system's own when it isn't a common one: nobody could act on "unknown".

@@ -354,6 +354,36 @@ func TestCommand_MacNotBack(t *testing.T) {
 	w.ends("not-back-new-one-stays", exitNot, true)
 }
 
+// The data can't be put back, as its folder can't be renamed any more. The screen says once where the data is as it was before, and not that it is
+// in the folder that the new HOPS has used. The line then puts it back.
+func TestCommand_DataNotBack(t *testing.T) {
+	for _, c := range []struct{ kind, name, before string }{
+		{"mac: upgrade", "not-back-data", "/Library/Application Support/HOPS/data.previous.incoming"},
+		{"upgrade", "not-back-data-cant-be-renamed", "/var/lib/hops.previous.incoming"},
+		{"other data in place", "not-back-other-data", "/home/sam/HOPS/data"},
+	} {
+		t.Run(c.kind, func(t *testing.T) {
+			w := newWindow(t, c.kind, "y")
+			w.bad["3.2.0"] = "silent"
+			rename := do.Rename
+			do.Rename = func(from, to string) error {
+				if from == w.layout.Data() && w.changedBy("3.2.0") {
+					return &os.LinkError{Op: "rename", Old: from, New: to, Err: syscall.EPERM}
+				}
+				return rename(from, to)
+			}
+			w.ends(c.name, exitNot, true)
+			text := flat(w.clean(w.screen.String()))
+			if !strings.Contains(text, "Your data isn't lost: as it was before, it is in "+c.before+".") || strings.Contains(text, "Nothing is lost") {
+				t.Errorf("where the data is:\n%s", text)
+			}
+			if db := w.database(w.path(c.before)); db != "data of 3.1.0:dashboards" {
+				t.Errorf("there it is %q", db)
+			}
+		})
+	}
+}
+
 // The line that starts a service says nothing when it worked, however launchd had the service before. When launchd refuses, its words are
 // shown and the line fails.
 func TestMac_StartLine(t *testing.T) {

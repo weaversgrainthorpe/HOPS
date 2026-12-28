@@ -1,0 +1,54 @@
+Found HOPS 3.1.0 in /opt/hops
+  It runs as the service hops, and its data is in /var/lib/hops
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to /var/lib/hops.previous (1 MB)
+  3. Put HOPS 3.2.0 in /opt/hops
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /var/log/hops-install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+Putting everything back as it was.
+This couldn't be put back: couldn't rename "/var/lib/hops" to "/var/lib/hops.incoming":
+this computer doesn't allow it
+
+Your dashboards can't be opened now. HOPS 3.2.0 didn't get in place, and your HOPS 3.1.0
+couldn't be put back.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
+  (connection refused).
+  What couldn't be put back: Couldn't rename "/var/lib/hops" to "/var/lib/hops.incoming":
+  this computer doesn't allow it.
+
+Your data isn't lost: as it was before, it is in /var/lib/hops.previous.incoming.
+
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
+  1. What is in /var/lib/hops now isn't your data as it was before. This moves it to
+     /var/lib/hops.set-aside-2026-12-27_14-06-30Z, with what was changed since then, and
+     copies yours back. It is 1 line:
+       sudo mkdir -m 700 /var/lib/hops.set-aside-2026-12-27_14-06-30Z && sudo find /var/lib/hops/ -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t /var/lib/hops.set-aside-2026-12-27_14-06-30Z {} + && sudo cp -a /var/lib/hops.previous.incoming/. /var/lib/hops/
+       sudo chown -R 990:990 /var/lib/hops/
+       sudo chmod 750 /var/lib/hops
+  2. The program needs nothing: it is the one from before, /opt/hops/hops.
+  3. The service hops needs nothing: its file is as it was.
+  4. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
+       sudo systemctl enable --now hops
+
+Until HOPS opens with everything in it, don't delete anything in /opt/hops, or any folder
+beside /var/lib/hops whose name starts with hops.

@@ -768,6 +768,10 @@ func (w *work) oldDataBack() error {
 	}
 	if from != "" {
 		if err := w.swap(from, w.data, w.incoming()); err != nil {
+			// What Swap says is whole is what the new HOPS has used. Where the data is as it was before is for the screen to say: see beforeIn.
+			if used := (*whole)(nil); errors.As(err, &used) {
+				return used.failure
+			}
 			return err
 		}
 	} else if there, err := exists(w.data); err != nil { // there was none

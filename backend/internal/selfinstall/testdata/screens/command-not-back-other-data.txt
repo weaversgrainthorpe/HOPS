@@ -1,0 +1,63 @@
+Found HOPS 3.1.0 in /home/sam/HOPS
+  It runs as the service hops, and its data is in /home/sam/HOPS/data
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 6 is done.
+  2. Set aside the other HOPS data that is in /var/lib/hops now, last changed on 4 March
+     2026 at 07:06. It is kept, in a new folder beside it.
+  3. Copy your data to /var/lib/hops (1 MB)
+  4. Put HOPS 3.2.0 in /opt/hops
+  5. Start HOPS, now and whenever this computer starts
+  6. Check that it opens
+Your old HOPS and its data stay where they are, so you can go back.
+
+The service hops has lines of its own that aren't carried over. HOPS itself doesn't need
+them:
+    [Service]
+    Nice=5
+If you still want one, type this afterwards, and put the line in, with the line in [ ]
+above it:
+  sudo systemctl edit hops
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /var/log/hops-install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+Putting everything back as it was.
+This couldn't be put back: couldn't rename "/var/lib/hops" to "/var/lib/hops.incoming":
+this computer doesn't allow it
+Waiting until your HOPS 3.1.0 opens again.
+
+HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 was started again, but not everything is
+as it was before.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
+  (connection refused).
+  What couldn't be put back: Couldn't rename "/var/lib/hops" to "/var/lib/hops.incoming":
+  this computer doesn't allow it.
+
+Your data isn't lost: as it was before, it is in /home/sam/HOPS/data.
+
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
+  1. What is in /var/lib/hops now isn't the other HOPS data that was there before. This
+     moves it to /var/lib/hops.set-aside-2026-12-27_14-06-30Z, with what was changed since
+     then, and copies that data back. It is 1 line:
+       sudo mkdir -m 700 /var/lib/hops.set-aside-2026-12-27_14-06-30Z && sudo find /var/lib/hops/ -mindepth 1 -maxdepth 1 -not -name lost+found -exec mv -t /var/lib/hops.set-aside-2026-12-27_14-06-30Z {} + && sudo cp -a /var/lib/hops.set-aside-2026-12-27_14-05-00Z/. /var/lib/hops/
+       sudo chown -R 990:990 /var/lib/hops/
+       sudo chmod 750 /var/lib/hops
+  2. The service hops needs nothing: its file is as it was.
+  3. Take the account hops away, which this command made:
+       sudo userdel hops
+
+Until HOPS opens with everything in it, don't delete anything in /opt/hops, or any folder
+beside /var/lib/hops whose name starts with hops.

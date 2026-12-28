@@ -1,0 +1,59 @@
+Found HOPS 3.1.0 in /Library/Application Support/HOPS
+  It runs as the service lan.hops.server, and its data is in
+  /Library/Application Support/HOPS/data
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to /Library/Application Support/HOPS/data.previous (1 MB)
+  3. Put HOPS 3.2.0 in /Library/Application Support/HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+Putting everything back as it was.
+This couldn't be put back: couldn't rename "/Library/Application Support/HOPS/data" to
+"/Library/Application Support/HOPS/data.incoming": this computer doesn't allow it
+
+Your dashboards can't be opened now. HOPS 3.2.0 didn't get in place, and your HOPS 3.1.0
+couldn't be put back.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
+  (connection refused).
+  What couldn't be put back: Couldn't rename "/Library/Application Support/HOPS/data" to
+  "/Library/Application Support/HOPS/data.incoming": this computer doesn't allow it.
+
+Your data isn't lost: as it was before, it is in
+/Library/Application Support/HOPS/data.previous.incoming.
+
+Put right what is said above first, if you can. Then this puts it back by hand. Type the
+lines one by one:
+  1. What is in /Library/Application Support/HOPS/data now isn't your data as it was
+     before. This moves it to
+     /Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-36Z, with what was
+     changed since then, and copies yours back. It is 1 line:
+       sudo mkdir -m 700 '/Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-36Z' && sudo find '/Library/Application Support/HOPS/data/' -mindepth 1 -maxdepth 1 -exec mv {} '/Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-36Z/' \; && sudo cp -a '/Library/Application Support/HOPS/data.previous.incoming/.' '/Library/Application Support/HOPS/data/'
+       sudo chown -R 302:302 '/Library/Application Support/HOPS/data/'
+       sudo chmod 750 '/Library/Application Support/HOPS/data'
+  2. The program needs nothing: it is the one from before,
+     /Library/Application Support/HOPS/hops.
+  3. The service lan.hops.server needs nothing: its file is as it was.
+  4. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
+       sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server
+
+Until HOPS opens with everything in it, don't delete anything in
+/Library/Application Support/HOPS, or any folder beside
+/Library/Application Support/HOPS/data whose name starts with data.
