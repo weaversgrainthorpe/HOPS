@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
@@ -32,16 +33,27 @@ func (w *window) types(line string) {
 	}
 }
 
-// ofPerson is launchctl for a job of a person's own.
-func (m *aMac) ofPerson(verb, label string) {
+// ofPerson is launchctl for a job of sam's own: in "gui", which is only there while sam is signed in at the screen, or in "user". What was turned
+// off is 1 list for both.
+func (m *aMac) ofPerson(verb, in, label string) (string, int) {
+	fails := map[string]string{"print": "Could not print domain", "disable": "Could not disable service", "bootout": "Boot-out failed"}[verb]
+	if in == "gui" && !m.desk {
+		return fails + ": 125: Domain does not support specified action", 125
+	}
 	i := slices.IndexFunc(m.jobs, func(j hopsfind.Job) bool { return j.Name == label })
-	switch verb {
-	case "disable":
+	here := m.jobs[i].PID != 0 && (in == "gui") == m.desk
+	switch {
+	case verb == "disable":
 		m.jobs[i].Enabled = false
-	case "bootout":
+	case !here && verb == "print":
+		return "Bad request. Could not find service in domain for " + in, 113
+	case !here:
+		return fails + ": 3: No such process", 3
+	case verb == "bootout":
 		delete(m.c.runs, label)
 		m.jobs[i].PID = 0
 	}
+	return "", 0
 }
 
 // agent has sam's HOPS run by a job of sam's own.
@@ -50,7 +62,10 @@ func (m *aMac) agent() {
 	delete(m.c.runs, "903")
 	in.Kind, in.Service, in.PID, in.Args = hopsfind.UserService, "com.example.hops", 903, []string{"--data", in.DataDir}
 	m.c.runs[in.Service] = &proc{in, "3.1.0", 8080}
-	m.jobs = []hopsfind.Job{{Name: in.Service, File: m.c.path("/Users/sam/Library/LaunchAgents/com.example.hops.plist"), Kind: hopsfind.UserService, Program: in.Program,
+	file := m.c.path("/Users/sam/Library/LaunchAgents/com.example.hops.plist")
+	put(m.c.t, filepath.Dir(file), filepath.Base(file), "sam's own", 0o644, longAgo)
+	m.c.owned(file, samID)
+	m.jobs = []hopsfind.Job{{Name: in.Service, File: file, Kind: hopsfind.UserService, Program: in.Program,
 		Args: in.Args, Dir: in.Dir, User: "sam", Enabled: true, PID: 903}}
 }
 
@@ -78,17 +93,71 @@ func TestCommand_MacWorks(t *testing.T) {
 	w.ends("choose", exitOK, true)
 }
 
-// A HOPS of sam's own job isn't touched; when sam has turned that off as the screen says, the line it gives goes on.
+const agentOff = `launchctl disable "user/$(id -u)/"com.example.hops && if launchctl print "gui/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "gui/$(id -u)/"com.example.hops; elif launchctl print "user/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "user/$(id -u)/"com.example.hops; fi`
+
+// A HOPS of sam's own job isn't touched; when sam has turned that off as the screen says, the line it gives goes on. sam is signed in at the
+// screen, or only over SSH.
 func TestCommand_MacAgent(t *testing.T) {
-	w := newWindow(t, "mac: fresh", "y")
-	w.mac.agent()
-	w.ends("agent", exitNot, false)
-	w.types(`launchctl disable "gui/$(id -u)/"com.example.hops && launchctl bootout "gui/$(id -u)/"com.example.hops`)
-	if text := flat(w.clean(w.screen.String())); !strings.Contains(text, "install.sh | sudo bash -s -- --from /Users/sam/hops/data") {
-		t.Errorf("no line that goes on:\n%s", text)
+	for _, desk := range []bool{true, false} {
+		w := newWindow(t, "mac: fresh", "y")
+		w.mac.agent()
+		w.mac.desk = desk
+		w.ends("agent", exitNot, false)
+		w.types(agentOff)
+		if text := flat(w.clean(w.screen.String())); !strings.Contains(text, "install.sh | sudo bash -s -- --from /Users/sam/hops/data") {
+			t.Errorf("no line that goes on:\n%s", text)
+		}
+		w.with.Options.From = w.path("/Users/sam/hops/data")
+		w.ends("agent-turned-off", exitOK, true)
+		text := flat(w.clean(w.screen.String()))
+		for _, never := range []string{"If something starts", "Otherwise 2 of them will run", "You don't have to start HOPS yourself"} { // what started it is turned off, as the screen says
+			if !strings.Contains(text, "which is turned off") || strings.Contains(text, never) {
+				t.Errorf("%q is in:\n%s", never, text)
+			}
+		}
 	}
-	w.with.Options.From = w.path("/Users/sam/hops/data")
-	w.ends("agent-turned-off", exitOK, true)
+}
+
+// The line that turns off sam's own job: it ends well and shows nothing when the job is off, wherever it ran, or didn't. When launchctl refuses,
+// its words are shown and the line fails.
+func TestMac_AgentLine(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		desk, runs bool
+		says       map[string]said
+		shows      string
+		on, still  bool // after it
+	}{
+		{name: "at the screen", desk: true, runs: true},
+		{name: "at the screen, and it doesn't run", desk: true},
+		{name: "over SSH", runs: true},
+		{name: "over SSH, and it doesn't run"},
+		{"it may not be turned off", true, true, map[string]said{"launchctl disable": {"Could not disable service: 150: Operation not permitted", 150}},
+			"Could not disable service: 150: Operation not permitted\n", true, true},
+		{"it may not be stopped, at the screen", true, true, map[string]said{"launchctl bootout": {"Boot-out failed: 150: Operation not permitted", 150}},
+			"Boot-out failed: 150: Operation not permitted\n", false, true},
+		{"it may not be stopped, over SSH", false, true, map[string]said{"launchctl bootout": {"Boot-out failed: 150: Operation not permitted", 150}},
+			"Boot-out failed: 150: Operation not permitted\n", false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := newMac(t).mac
+			m.agent()
+			if m.desk, m.says = c.desk, c.says; !c.runs {
+				m.jobs[0].PID = 0
+			}
+			shows, code := m.shell(string(macWords{}.service(bootOffNow, aService{name: "com.example.hops", own: true})))
+			if shows != c.shows || (code != 0) != (c.shows != "") || m.jobs[0].Enabled != c.on || (m.jobs[0].PID != 0) != c.still {
+				t.Errorf("shows %q and ends with %d; the job is now %+v", shows, code, m.jobs[0])
+			}
+		})
+	}
+}
+
+// What can start a HOPS by itself on a Mac is said where the Mac has it, before the work and after it.
+func TestCommand_MacSaysWhatStartsIt(t *testing.T) {
+	newWindow(t, "mac: by hand", "y").ends("what starts it", exitOK, true,
+		"If something starts that HOPS for you, such as a login item (System Settings › General › Login Items) or a job of launchd, take that out before you go ahead.",
+		"If something starts the old one for you, such as a login item (System Settings › General › Login Items) or a job of launchd, take that out. Otherwise 2 of them will run.")
 }
 
 // What is in the way is refused, with lines that lead on.
@@ -110,7 +179,8 @@ func TestCommand_MacRefused(t *testing.T) {
 	w.types("sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server")
 	w.types("sudo mv -i /Library/LaunchDaemons/lan.hops.server.plist /Library/LaunchDaemons/lan.hops.server.plist.old")
 	w.answers = []string{"y"}
-	w.ends("out of the way", exitOK, true, "HOPS 3.2.0 is installed and running, with all your data.")
+	const old = "The service that was moved out of the way by hand is still in /Library/LaunchDaemons/lan.hops.server.plist.old. Nothing uses it now. If you don't need it, you can delete it."
+	w.ends("out of the way", exitOK, true, "HOPS 3.2.0 is installed and running, with all your data.", old)
 
 	w = newWindow(t, "mac: fresh") // a job of another program has the name
 	put(t, w.path("/usr/local/bin"), "backup", "another program", 0o755, longAgo)
@@ -119,7 +189,7 @@ func TestCommand_MacRefused(t *testing.T) {
 	w.types("sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server")
 	w.types("sudo mv -i /Library/LaunchDaemons/lan.hops.server.plist /Library/LaunchDaemons/lan.hops.server.plist.old")
 	w.answers = []string{"y"}
-	w.ends("the name is free", exitOK, true, "HOPS 3.2.0 is installed and running.")
+	w.ends("the name is free", exitOK, true, "HOPS 3.2.0 is installed and running.", old)
 
 	w = newWindow(t, "mac: fresh", "n") // a job whose program is on a disk that isn't there, say
 	w.mac.plist("com.example.hops", "/Volumes/big/hops/hops", "/Volumes/big/hops/data", "sam")
@@ -242,6 +312,26 @@ func TestCommand_MacComesBack(t *testing.T) {
 	w.ends("failed-old-comes-back", exitNot, false)
 }
 
+// macOS keeps the port from the account of the new HOPS while a connection of the old one is still being closed: for 90 seconds at most. HOPS gets
+// it then, and isn't taken out before. When both have the same account, or there was no HOPS, there is nothing to wait for.
+func TestCommand_MacPortKept(t *testing.T) {
+	const why = "Checking that it opens. macOS can keep the port of your old HOPS from the new one for a while, so this can take up to 2 minutes 30 seconds, and there is nothing you have to do."
+	for _, kind := range []string{"mac: by hand", "mac: job"} {
+		w := newWindow(t, kind, "y")
+		w.mac.keeps = 90 * time.Second
+		began := w.clock
+		w.ends(kind, exitOK, true, why, "HOPS 3.2.0 is installed and running, with all your data.")
+		if took := w.clock.Sub(began); took < w.mac.keeps {
+			t.Errorf("%s: it took %v, so nothing was kept", kind, took)
+		}
+	}
+	for _, kind := range []string{"mac: fresh", "mac: upgrade", "mac: repair", "mac: data"} {
+		w := newWindow(t, kind, "y")
+		w.mac.keeps = 90 * time.Second
+		w.ends(kind, exitOK, true, "Checking that it opens. HOPS 3.2.0 ")
+	}
+}
+
 // Not everything can be put back: the lines that do it are given, and they do.
 func TestCommand_MacNotBack(t *testing.T) {
 	w := newWindow(t, "mac: job", "y")
@@ -249,7 +339,7 @@ func TestCommand_MacNotBack(t *testing.T) {
 	w.mac.says["launchctl bootstrap system "+w.path("/Library/LaunchDaemons/com.example.dash.plist")] = said{"Bootstrap failed: 5: Input/output error", 5}
 	w.ends("not-back-not-started", exitNot, true)
 	clear(w.mac.says)
-	w.types("sudo launchctl enable system/com.example.dash && sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist; sudo launchctl kickstart system/com.example.dash")
+	w.types("sudo launchctl enable system/com.example.dash && { sudo launchctl print system/com.example.dash >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist; } && sudo launchctl kickstart system/com.example.dash")
 	if w.runs[samsJob] == nil || w.mac.off[samsJob] {
 		t.Error("the lines don't bring the old one back")
 	}
@@ -262,6 +352,63 @@ func TestCommand_MacNotBack(t *testing.T) {
 		}
 	}
 	w.ends("not-back-new-one-stays", exitNot, true)
+}
+
+// The line that starts a service says nothing when it worked, however launchd had the service before. When launchd refuses, its words are
+// shown and the line fails.
+func TestMac_StartLine(t *testing.T) {
+	const refused = "Bootstrap failed: 5: Input/output error\n"
+	for _, c := range []struct {
+		name  string
+		do    serviceVerb
+		state func(m *aMac, in *hopsfind.Install) // it runs, and is on
+		shows string
+		runs  bool
+	}{
+		{"launchd has it, and it ended by itself", startNow, func(m *aMac, in *hopsfind.Install) { delete(m.c.runs, samsJob) }, "", true},
+		{"launchd has it, and it is to start with the computer again", bootOnNow, func(m *aMac, in *hopsfind.Install) { delete(m.c.runs, samsJob); m.off[samsJob] = true }, "", true},
+		{"it runs", startNow, func(*aMac, *hopsfind.Install) {}, "", true},
+		{"launchd hasn't got it", startNow, func(m *aMac, in *hopsfind.Install) { delete(m.c.runs, samsJob); delete(m.loaded, samsJob) }, "", true},
+		{"it is off", bootOnNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			m.off[samsJob] = true
+		}, "", true},
+		{"it is off, and stays so", startNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			m.off[samsJob], in.Enabled = true, false
+		}, "", true},
+		{"its file is everyone's to change", startNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			must(m.c.t, os.Chmod(in.File, 0o666)) // #nosec G302 -- what launchd refuses
+		}, refused, false},
+		{"the same, and it stays off", startNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			m.off[samsJob], in.Enabled = true, false
+			must(m.c.t, os.Chmod(in.File, 0o666)) // #nosec G302 -- what launchd refuses
+		}, refused, false},
+		{"the same, and it is to start with the computer again", bootOnNow, func(m *aMac, in *hopsfind.Install) {
+			delete(m.c.runs, samsJob)
+			delete(m.loaded, samsJob)
+			m.off[samsJob] = true
+			must(m.c.t, os.Chmod(in.File, 0o666)) // #nosec G302 -- what launchd refuses
+		}, refused, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := newMac(t).mac
+			in := m.sams()
+			c.state(m, &in)
+			off := c.do == startNow && m.off[samsJob]
+			line := string(macWords{}.service(c.do, serviceIn(&in)))
+			shows, code := m.shell(line)
+			if shows != c.shows || (code == 0) != c.runs || (m.c.runs[samsJob] != nil) != c.runs || m.off[samsJob] != off {
+				t.Errorf("%s\nshows %q and ends with %d; it runs: %v, and is off: %v", line, shows, code, m.c.runs[samsJob] != nil, m.off[samsJob])
+			}
+		})
+	}
 }
 
 // changedBy: the data in the standard place is of this version.

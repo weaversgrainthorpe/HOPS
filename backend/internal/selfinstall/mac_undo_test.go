@@ -273,7 +273,7 @@ func TestDecide_AccountsOwnService(t *testing.T) {
 				t.Fatalf("%+v, --from %q: %s\n%s", c, from, p.Action, shown(p))
 			}
 			if c.want == Refuse {
-				if !strings.Contains(p.Refusal, `launchctl disable "gui/$(id -u)/"com.example.hops && launchctl bootout "gui/$(id -u)/"com.example.hops`) ||
+				if !strings.Contains(p.Refusal, `launchctl disable "user/$(id -u)/"com.example.hops && if launchctl print "gui/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "gui/$(id -u)/"com.example.hops; elif launchctl print "user/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "user/$(id -u)/"com.example.hops; fi`) ||
 					!strings.Contains(p.Refusal, "--from /Users/sam/hops/data") {
 					t.Errorf("%+v: %s", c, p.Refusal)
 				}

@@ -97,7 +97,7 @@ func (l *launchd) folder(dir string, kind Kind) []plistJob {
 	return jobs
 }
 
-// plist reads a job's file through plutil, as it may be in a form that only macOS reads.
+// plist reads a job's file through plutil, as it may be in a form that only macOS reads. One without a Label is no job, and gives an empty one.
 func (l *launchd) plist(file string) (plistJob, error) {
 	out, err := l.run("/usr/bin/plutil", "-convert", "xml1", "-o", "-", file)
 	if err != nil {
@@ -110,8 +110,8 @@ func (l *launchd) plist(file string) (plistJob, error) {
 	word := func(key string) string { s, _ := keys[key].(string); return s }
 	j := plistJob{Job: Job{Name: word("Label"), Program: word("Program"), Dir: word("WorkingDirectory"), User: word("UserName")}}
 	j.disabled, _ = keys["Disabled"].(bool)
-	if j.Name == "" {
-		return plistJob{}, errors.New("there is no Label in it")
+	if j.Name == "" { // launchd starts nothing from it. Google's updater leaves such files on many Macs
+		return plistJob{}, nil
 	}
 	if j.Dir == "" {
 		j.Dir = "/" // launchd's own

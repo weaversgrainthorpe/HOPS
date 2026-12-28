@@ -936,11 +936,25 @@ func (w *work) stopNew() error {
 	return w.sys.Stop(hopsfind.Install{Program: w.l.Program(), DataDir: w.data, Service: w.l.Service(), Kind: hopsfind.SystemService})
 }
 
+// mayTake is how long the new HOPS may go without a good answer. macOS keeps a port from another account while connections of the
+// program that had it are still being closed; launchd starts the new HOPS again until it gets through.
+func (w *work) mayTake() time.Duration {
+	if w.l.On == Mac && w.hadOld() && w.old.User != w.l.Account() {
+		return portLimit
+	}
+	return quietLimit
+}
+
 // checkNew waits until HOPS is ready. If it doesn't get so, what it wrote is kept: undoing takes the service away.
 func (w *work) checkNew(ctx context.Context) error {
 	w.tell("Checking that it opens.")
+	quiet := w.mayTake()
+	if quiet > quietLimit {
+		w.tell(words("macOS can keep the port of your old HOPS from the new one for a while, so this can take up to %s, and there is nothing you have to do.",
+			hopstime.DurationWords(quiet)))
+	}
 	since := w.sys.Now()
-	err := waitFor(ctx, w.sys, w.l, w.l.Service(), w.data, w.p.Host, w.with.Ports, w.with.Version, w.say)
+	err := waitFor(ctx, w.sys, w.l, w.l.Service(), w.data, w.p.Host, w.with.Ports, w.with.Version, quiet, w.say)
 	if err != nil && ctx.Err() == nil {
 		w.keepLog(w.sys.Log(w.l.Service(), since))
 	}

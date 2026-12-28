@@ -155,27 +155,28 @@ func TestLinesToType(t *testing.T) {
 		got  typed
 		want string
 	}{
-		{mac.service(startNow, hops), "sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server"},
+		{mac.service(startNow, hops), "{ sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(startNow, aService{name: "com.example.hops"}), "sudo launchctl kickstart system/com.example.hops"},
 		{mac.service(startNow, aService{name: "com.example.hops", file: "/Library/LaunchDaemons/com.example.hops.plist", off: true}), "sudo launchctl enable system/com.example.hops && " +
-			"sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.hops.plist; sudo launchctl kickstart system/com.example.hops; sudo launchctl disable system/com.example.hops"},
+			"{ sudo launchctl print system/com.example.hops >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.hops.plist; } && sudo launchctl kickstart system/com.example.hops && " +
+			"sudo launchctl disable system/com.example.hops || { sudo launchctl disable system/com.example.hops; false; }"},
 		{mac.service(startNow, serviceIn(&hopsfind.Install{Service: "com.example.hops", Kind: hopsfind.SystemService, Enabled: true})), "sudo launchctl kickstart system/com.example.hops"},
 		{mac.service(stopNow, hops), "sudo launchctl bootout system/lan.hops.server"},
 		{mac.service(restartNow, hops), "sudo launchctl kickstart -k system/lan.hops.server"},
 		// launchd may not have the file of one that isn't running, and kickstart has nothing to start then.
 		{mac.service(restartNow, serviceIn(&hopsfind.Install{Service: "lan.hops.server", File: "/Library/LaunchDaemons/lan.hops.server.plist", Kind: hopsfind.SystemService, Enabled: true})),
-			"sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server"},
+			"{ sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(bootOn, hops), "sudo launchctl enable system/lan.hops.server"},
-		{mac.service(bootOnNow, hops), "sudo launchctl enable system/lan.hops.server && sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server"},
+		{mac.service(bootOnNow, hops), "sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(bootOffNow, hops), "sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server"},
-		{mac.service(bootOffNow, aService{name: "com.example.hops", own: true}), `launchctl disable "gui/$(id -u)/"com.example.hops && launchctl bootout "gui/$(id -u)/"com.example.hops`},
+		{mac.service(bootOffNow, aService{name: "com.example.hops", own: true}), `launchctl disable "user/$(id -u)/"com.example.hops && if launchctl print "gui/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "gui/$(id -u)/"com.example.hops; elif launchctl print "user/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "user/$(id -u)/"com.example.hops; fi`},
 		{mac.serviceLog(macs, macs.Service(), false), "sudo tail -n 50 /Library/Logs/HOPS/hops.log"},
 		{mac.serviceLog(macs, macs.Service(), true), "sudo tail -n 50 -f /Library/Logs/HOPS/hops.log"},
 		{mac.serviceLog(macs, "com.example.hops", false), "sudo launchctl print system/com.example.hops"},
 		{mac.holder(8080), "sudo lsof -nP -iTCP:8080 -sTCP:LISTEN"},
 		{mac.accountGone(macs), "sudo dscl . -delete /Users/_hops; sudo dseditgroup -o delete _hops"},
 		{mac.move("/Users/sam/data", macs.OldData()), `if [ -e '/Library/Application Support/HOPS-old-data' ]; then echo "Not moved: there is already something at "'/Library/Application Support/HOPS-old-data'; else sudo mv /Users/sam/data '/Library/Application Support/HOPS-old-data'; fi`},
-		{mac.swap("/a b", "/a b.away", "/a b.previous"), `sudo mkdir '/a b.away' && sudo find '/a b/' -mindepth 1 -maxdepth 1 -exec mv {} '/a b.away/' \; && sudo cp -a '/a b.previous/.' '/a b/'`},
+		{mac.swap("/a b", "/a b.away", "/a b.previous"), `sudo mkdir -m 700 '/a b.away' && sudo find '/a b/' -mindepth 1 -maxdepth 1 -exec mv {} '/a b.away/' \; && sudo cp -a '/a b.previous/.' '/a b/'`},
 		{mac.findData(Previous(macs.Data())), `sudo find / -path /System/Volumes -prune -o -name hops.db -not -path "*/backups/*" -not -path "/Library/Application Support/HOPS/data.previous/*" ` +
 			`-exec stat -f "%Sm  %N" -t "%Y-%m-%d %H:%M" {} + 2>/dev/null | sed 's|/hops.db$||' | sort -r`},
 
@@ -248,6 +249,7 @@ func TestStillRunning_EachSystem(t *testing.T) {
 		{StillRunning{On: Windows, HOPS: service}, "It may be finishing a backup."},
 		{StillRunning{On: Windows, HOPS: byHand, Again: true}, "(a task in Task Scheduler, a script or another service)"},
 		{StillRunning{On: Mac, HOPS: byHand, Other: true}, "To stop it, type: sudo kill 4242"},
+		{StillRunning{On: Mac, HOPS: byHand, Again: true}, "turn off what starts it (a login item in System Settings › General › Login Items, a script or a job of launchd). Then"},
 	} {
 		if text := c.s.Error(); !strings.Contains(text, c.says) {
 			t.Errorf("%q isn't in:\n%s", c.says, text)
@@ -260,10 +262,23 @@ func TestStillRunning_EachSystem(t *testing.T) {
 	}
 }
 
+// A HOPS that is started by hand again can find its port still taken for a while, but only on a Mac.
+func TestToStart_EachSystem(t *testing.T) {
+	const again = " and type this. If it says that the port or the address is already in use, wait a minute and type it again:"
+	for on, want := range map[System][2]string{
+		Linux: {"To start it, type:", "To start it, sign in as sam and type:"},
+		Mac:   {"To start it, type this. If it says that the port or the address is already in use, wait a minute and type it again:", "To start it, sign in as sam" + again},
+	} {
+		if got := [2]string{plainText(on.words().toStart("")), plainText(on.words().toStart("sam"))}; got != want {
+			t.Errorf("system %d: %q", on, got)
+		}
+	}
+}
+
 func TestAnswersText_EachSystem(t *testing.T) {
 	n := &NotReady{Address: "http://192.0.2.4:8080", Last: Health{Status: "ok", Version: "3.2.0"}}
 	for on, want := range map[System]string{Linux: "systemd", Mac: "this Mac", Windows: "Windows"} {
-		if got := answersText(on, n, "3.2.0"); got != "HOPS answers at http://192.0.2.4:8080, but "+want+" doesn't say that its service is running" {
+		if got := answersText(on, n, "3.2.0", quietLimit); got != "HOPS answers at http://192.0.2.4:8080, but "+want+" doesn't say that its service is running" {
 			t.Errorf("system %d: %s", on, got)
 		}
 	}

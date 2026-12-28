@@ -556,7 +556,7 @@ func (d *decider) aboutStart(p *page, in *hopsfind.Install, lost []lostLine) {
 		d.sys().oldService(p, d.Layout, in, lost, d.Units[in.Service] != "")
 		return
 	}
-	if in.Program != "" {
+	if in.Program != "" && !(in.Kind == hopsfind.UserService && d.offForGood(in)) { // what started that one is turned off
 		p.WriteString("\n")
 		p.say("If something starts that HOPS for you, such as %s, take that out before you go ahead. Otherwise 2 of "+
 			"them will run.", d.sys().starts())

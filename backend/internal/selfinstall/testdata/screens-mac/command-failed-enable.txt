@@ -10,8 +10,9 @@ This will:
   5. Check that it opens
 Your old HOPS and its data stay where they are, so you can go back.
 
-If something starts that HOPS for you, such as a line in cron, take that out before you go
-ahead. Otherwise 2 of them will run.
+If something starts that HOPS for you, such as a login item (System Settings › General ›
+Login Items) or a job of launchd, take that out before you go ahead. Otherwise 2 of them
+will run.
 
 Go ahead? [y/N] y
 
@@ -32,7 +33,8 @@ HOPS 3.2.0 wasn't installed.
   reason is "Could not enable service: 150: Operation not permitted".
 
 Your HOPS 3.1.0 is as it was, with all your data, but it isn't running. It was started by
-hand, so only you can start it again. To start it, sign in as sam and type:
+hand, so only you can start it again. To start it, sign in as sam and type this. If it
+says that the port or the address is already in use, wait a minute and type it again:
   cd /Users/sam/hops && /Users/sam/hops/hops
 
 To try again, type:

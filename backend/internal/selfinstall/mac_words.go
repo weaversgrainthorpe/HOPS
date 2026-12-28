@@ -12,14 +12,31 @@ type macWords struct{ unixWords }
 func (macWords) folder() string  { return "/Users/sam/hops/data" }
 func (macWords) manager() string { return "this Mac" }
 
+// The port can still be kept for the account of the HOPS that was taken out.
+func (macWords) toStart(user string) prose {
+	const typeThis = "type this. If it says that the port or the address is already in use, wait a minute and type it again:"
+	if user == "" {
+		return "To start it, " + typeThis
+	}
+	return words("To start it, sign in as %s and "+typeThis, user)
+}
+
+func (macWords) starts() prose {
+	return "a login item (System Settings › General › Login Items) or a job of launchd"
+}
+func (macWords) starters() string {
+	return "a login item in System Settings › General › Login Items, a script or a job of launchd"
+}
+
 // service: bootstrap has launchd read the file of a service, and starts it; bootout stops it, and forgets it until then or the next
 // start of the Mac. disable and enable say whether it may start at all.
 func (macWords) service(do serviceVerb, s aService) typed {
 	launchctl := func(words ...string) typed { return sudo(append([]string{"launchctl"}, words...)...) }
 	it := "system/" + s.name
-	if s.own { // of whoever types it
-		at := typed(` "gui/$(id -u)/"` + hopsfind.ShellQuote(s.name))
-		return "launchctl disable" + at + " && launchctl bootout" + at
+	if s.own { // of whoever types it. It runs in gui/, which is only there while that account is signed in at the Mac's screen, or in user/, or not at all
+		at := func(in string) typed { return typed(` "` + in + `/$(id -u)/"` + hopsfind.ShellQuote(s.name)) }
+		has, stop := func(in string) typed { return "launchctl print" + at(in) + " >/dev/null 2>&1; then " }, func(in string) typed { return "launchctl bootout" + at(in) }
+		return "launchctl disable" + at("user") + " && if " + has("gui") + stop("gui") + "; elif " + has("user") + stop("user") + "; fi"
 	}
 	if do == restartNow && s.still { // launchd may not have read its file
 		do = startNow
@@ -35,14 +52,14 @@ func (macWords) service(do serviceVerb, s aService) typed {
 		return launchctl("disable", it) + " && " + launchctl("bootout", it)
 	}
 	line := launchctl("kickstart", it) // which starts it if launchd has read its file already
-	if s.file != "" {
-		line = launchctl("bootstrap", "system", s.file) + "; " + line
+	if s.file != "" {                  // and then bootstrap says "5: Input/output error", as it does when something is wrong, so it is only for one that launchd hasn't got
+		line = "{ " + launchctl("print", it) + " >/dev/null 2>&1 || " + launchctl("bootstrap", "system", s.file) + "; } && " + line
 	}
 	if do == bootOnNow || s.off { // or bootstrap is refused
 		line = launchctl("enable", it) + " && " + line
 	}
-	if do == startNow && s.off {
-		line += "; " + launchctl("disable", it)
+	if off := launchctl("disable", it); do == startNow && s.off { // also when it didn't start, and the line fails all the same
+		line += " && " + off + " || { " + off + "; false; }"
 	}
 	return line
 }
@@ -110,7 +127,7 @@ func (macWords) move(from, to string) typed {
 	return typed("if [ -e " + to + ` ]; then echo "Not moved: there is already something at "` + to + "; else sudo mv " + hopsfind.ShellQuote(from) + " " + to + "; fi")
 }
 func (macWords) swap(data, away, from string) typed {
-	return sudo("mkdir", away) + " && " + typed("sudo find "+hopsfind.ShellQuote(data+"/")+" -mindepth 1 -maxdepth 1 -exec mv {} "+
+	return sudo("mkdir", "-m", "700", away) + " && " + typed("sudo find "+hopsfind.ShellQuote(data+"/")+" -mindepth 1 -maxdepth 1 -exec mv {} "+
 		hopsfind.ShellQuote(away+"/")+` \;`) + " && " + sudo("cp", "-a", from+"/.", data+"/")
 }
 

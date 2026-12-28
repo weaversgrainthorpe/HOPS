@@ -3,11 +3,13 @@
 package selfinstall
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -18,6 +20,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 )
 
 // macHopsID is the first number that nobody on the Mac of these tests has.
@@ -35,14 +38,24 @@ type aMac struct {
 	loaded  map[string]string                                            // the jobs that launchd has, and the file that each was read from
 	ending  map[int]time.Time                                            // a program that was told to end, and when it has
 	lasts   time.Duration                                                // how long a program takes to end
+	keeps   time.Duration                                                // how long the port of a program that has ended is kept from other accounts than its own and root
+	kept    map[int]keptPort                                             // the ports that are
+	again   map[string]hopsfind.Install                                  // the jobs that launchd starts again, as they ended at once
 	nextID  int                                                          // the number of the next program
 	jobs    []hopsfind.Job                                               // other jobs, that aren't in a file here
+	desk    bool                                                         // sam is signed in at the Mac's screen, where sam's own jobs then run
 	others  map[int]string                                               // other programs that listen, by port
 	missing map[string]bool                                              // tools that it hasn't got
 	says    map[string]said                                              // what a tool answers instead, by how its command begins
 	told    func(command string)                                         // before each command
 	lists   func() (running []hopsfind.Proc, unread []string, err error) // instead of its list of programs, unless it answers nothing at all
 	ran     []string
+}
+
+// keptPort is a port with a connection of the program that had it still open.
+type keptPort struct {
+	user  string
+	until time.Time
 }
 
 // Root is who the tests say types the command, and not who runs them.
@@ -57,7 +70,7 @@ func newMac(t *testing.T) *computer {
 	for _, dir := range []string{"/Library/Application Support", "/Library/LaunchDaemons", "/Library/Logs", "/Users/sam", "/var/root"} {
 		must(t, os.MkdirAll(c.path(dir), 0o755))
 	}
-	m := &aMac{c: c, off: map[string]bool{"com.example.ftp": true}, loaded: map[string]string{}, ending: map[int]time.Time{}, lasts: 3 * time.Second, nextID: 7000,
+	m := &aMac{c: c, off: map[string]bool{"com.example.ftp": true}, loaded: map[string]string{}, ending: map[int]time.Time{}, kept: map[int]keptPort{}, again: map[string]hopsfind.Install{}, lasts: 3 * time.Second, nextID: 7000,
 		others: map[int]string{}, missing: map[string]bool{}, says: map[string]said{},
 		users: map[string]map[string]string{
 			"root":   {"UniqueID": "0", "PrimaryGroupID": "0", "UserShell": "/bin/sh", "NFSHomeDirectory": c.path("/var/root") + " " + c.path("/private/var/root")},
@@ -85,7 +98,7 @@ func newMac(t *testing.T) *computer {
 			}
 			return c.real.chown(in, name, uid, gid)
 		},
-		health: c.Health,
+		health: func(host string, port int) (Health, error) { m.pass(); return c.Health(host, port) },
 		now:    func() time.Time { return c.clock },
 		sleep:  c.Sleep,
 	}
@@ -194,10 +207,10 @@ func (m *aMac) launchctl(verb string, args []string) (string, int) {
 			return "Bootstrap failed: 5: Input/output error", 5
 		}
 		if m.off[in.Service] {
-			return "Bootstrap failed: 119: Service is disabled", 119
+			return "Bootstrap failed: 5: Input/output error", 5 // a real one says no more
 		}
 		if _, has := m.loaded[in.Service]; has {
-			return "Bootstrap failed: 37: Operation already in progress", 37
+			return "Bootstrap failed: 5: Input/output error", 5 // the same
 		}
 		m.load(in)
 		return "", 0
@@ -235,6 +248,10 @@ func (m *aMac) start(in hopsfind.Install) {
 		} else if b, err := os.ReadFile(log); err == nil {
 			must(m.c.t, os.WriteFile(log, append(b, "HOPS wrote this\n"...), 0o640))
 		}
+	}
+	if k := m.kept[safemode.DefaultPort]; in.User != k.user && in.User != "root" && m.c.clock.Before(k.until) {
+		m.again[in.Service] = in
+		return
 	}
 	m.nextID++
 	in.PID, in.Enabled = m.nextID, !m.off[in.Service]
@@ -404,8 +421,19 @@ func (m *aMac) lsof(args []string) (string, int) {
 func (m *aMac) pass() {
 	for pid, at := range m.ending {
 		if !at.After(m.c.clock) {
-			maps.DeleteFunc(m.c.runs, func(_ string, p *proc) bool { return p.PID == pid })
+			maps.DeleteFunc(m.c.runs, func(_ string, p *proc) bool {
+				if p.PID == pid && m.keeps > 0 {
+					m.kept[p.port] = keptPort{p.User, at.Add(m.keeps)}
+				}
+				return p.PID == pid
+			})
 			delete(m.ending, pid)
+		}
+	}
+	for name, in := range m.again {
+		delete(m.again, name)
+		if m.loaded[name] != "" {
+			m.start(in) // or waits on
 		}
 	}
 }
@@ -488,41 +516,75 @@ func (m *aMac) finder(program string) hopsfind.Search {
 // search is how `hops install` looks at this Mac.
 func (m *aMac) search(program string) hopsfind.Search { return m.finder(program) }
 
-// types does a line as a shell would, when all of it is for launchctl, dscl and dseditgroup. false: it is for something else.
+// types does a line that all of is for launchctl, dscl and dseditgroup. false: it is for something else.
 func (m *aMac) types(line string) bool {
-	tools := regexp.MustCompile(`^(sudo )?(launchctl|dscl|dseditgroup) `)
-	code := 0
-	for _, all := range strings.Split(line, "; ") {
-		for _, one := range strings.Split(all, " && ") {
-			if !tools.MatchString(one) {
-				return false
-			}
-			w := strings.Fields(strings.NewReplacer("'", "", `"`, "", "$(id -u)", "1000", "sudo ", "").Replace(one))
-			for i, word := range w {
-				if strings.HasPrefix(word, "/Library/") {
-					w[i] = m.c.path(word)
-				}
-			}
-			switch code = 0; w[0] {
-			case "launchctl":
-				if own, is := strings.CutPrefix(w[2], "gui/1000/"); is {
-					m.ofPerson(w[1], own)
-				} else {
-					_, code = m.launchctl(w[1], w[2:])
-				}
-			case "dscl":
-				_, code = m.dscl(w[2], w[3:])
-			case "dseditgroup":
-				_, code = m.dseditgroup(w[2], w[3:])
-			}
-			if code != 0 {
-				break
+	if !regexp.MustCompile(`\b(launchctl|dscl|dseditgroup) `).MatchString(line) || regexp.MustCompile(`\bsudo (mv|cp|mkdir|find|rm|chown|chmod|test) `).MatchString(line) {
+		return false
+	}
+	m.shell(line)
+	return true
+}
+
+// shell does such a line in a real shell, in which sudo and those tools are this Mac's: what it shows, and the code it ends with.
+func (m *aMac) shell(line string) (shows string, code int) {
+	m.c.t.Helper()
+	const its = `sudo() { "$@"; }; id() { echo 1000; }
+asks() {
+	printf '%s\n' "$#" "$@" >&3
+	read -r code <&4; read -r out <&4
+	if [ "$code" != 0 ]; then echo "$out" >&2; elif [ -n "$out" ]; then echo "$out"; fi
+	return "$code"
+}
+launchctl() { asks launchctl "$@"; }; dscl() { asks dscl "$@"; }; dseditgroup() { asks dseditgroup "$@"; }
+`
+	asked, asks, err := os.Pipe()
+	must(m.c.t, err)
+	told, tells, err := os.Pipe()
+	must(m.c.t, err)
+	bash := exec.Command("bash", "-c", its+line) // #nosec G204 -- the line under test, which reaches nothing but these tools
+	var out strings.Builder
+	bash.Stdout, bash.Stderr, bash.ExtraFiles = &out, &out, []*os.File{asks, told}
+	must(m.c.t, bash.Start())
+	must(m.c.t, errors.Join(asks.Close(), told.Close())) // the shell has its own
+	for in := bufio.NewScanner(asked); in.Scan(); {
+		n, err := strconv.Atoi(in.Text())
+		must(m.c.t, err)
+		w := make([]string, n)
+		for i := range w {
+			in.Scan()
+			if w[i] = in.Text(); strings.HasPrefix(w[i], "/Library/") {
+				w[i] = m.c.path(w[i])
 			}
 		}
+		says, code := m.does(w)
+		_, err = fmt.Fprintf(tells, "%d\n%s\n", code, strings.Join(strings.Fields(says), " "))
+		must(m.c.t, err)
+	}
+	must(m.c.t, errors.Join(asked.Close(), tells.Close()))
+	if err := bash.Wait(); err != nil && bash.ProcessState.ExitCode() < 1 {
+		m.c.t.Fatal(err)
 	}
 	m.c.clock = m.c.clock.Add(m.lasts)
 	m.pass()
-	return true
+	return out.String(), bash.ProcessState.ExitCode()
+}
+
+func (m *aMac) does(w []string) (string, int) {
+	for begins, s := range m.says {
+		if strings.HasPrefix(strings.Join(w, " "), begins) {
+			return s.out, s.code
+		}
+	}
+	switch w[0] {
+	case "launchctl":
+		if in, label, is := strings.Cut(w[2], "/1000/"); is {
+			return m.ofPerson(w[1], in, label)
+		}
+		return m.launchctl(w[1], w[2:])
+	case "dscl":
+		return m.dscl(w[2], w[3:])
+	}
+	return m.dseditgroup(w[2], w[3:])
 }
 
 // ---- what is on it ----

@@ -153,7 +153,7 @@ func (r *trial) typeLines(what string) {
 	typedLines := 0
 	for _, l := range strings.Split(steps, "\n") {
 		l = strings.TrimSpace(l)
-		if !strings.HasPrefix(l, "sudo ") {
+		if !strings.HasPrefix(strings.TrimPrefix(l, "{ "), "sudo ") {
 			continue
 		}
 		typedLines++
@@ -280,6 +280,76 @@ func TestRun_ForeignUnitAndDropInsMovedTogether(t *testing.T) {
 			t.Errorf("%s: said where it is: %v\n%s", name, said, r.out.Text)
 		}
 	}
+}
+
+// Only on a Mac, and only after a HOPS of another account, does the new one get more time to open. That one may have been stopped by hand, a
+// moment before the command was typed.
+func TestWork_HowLongItMayTake(t *testing.T) {
+	for _, c := range []struct {
+		on   System
+		old  hopsfind.Install
+		want time.Duration
+	}{
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "sam"}, 150 * time.Second},
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "root"}, 150 * time.Second},
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data"}, 150 * time.Second}, // it couldn't be told
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "_hops"}, time.Minute},
+		{Mac, hopsfind.Install{}, time.Minute},
+		{Linux, hopsfind.Install{DataDir: "/srv/hops/data", User: "sam"}, time.Minute},
+		{Windows, hopsfind.Install{DataDir: `C:\HOPS\data`, User: "sam"}, time.Minute},
+	} {
+		w := &work{l: Layout{On: c.on}, old: c.old}
+		if got := w.mayTake(); got != c.want {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}
+
+// The file of the old service stays where it was, so it is named among what can be deleted: not when it isn't there, or is the new one's now,
+// and not when nobody says that anything can be deleted.
+func TestWork_NamesTheOldServicesFile(t *testing.T) {
+	for _, on := range []System{Linux, Mac, Windows} {
+		l := Layout{Root: t.TempDir(), On: on}
+		dash := map[System]string{Linux: "dash.service", Mac: "com.example.dash", Windows: "dash"}[on]
+		file := inFolderOf(l.Unit(), map[System]string{Linux: dash, Mac: dash + ".plist", Windows: "dash.txt"}[on])
+		put(t, filepath.Dir(file), filepath.Base(file), "a service", 0o644, longAgo)
+		put(t, filepath.Dir(l.Unit()), filepath.Base(l.Unit()), "HOPS's", 0o644, longAgo)
+		gone := inFolderOf(l.Unit(), "gone.plist")
+		for _, c := range []struct {
+			name          string
+			service, file string // file is only known on a Mac
+			more, names   bool   // the data folder may hold other things; the file is named
+		}{
+			{"it is there", dash, file, false, on != Windows},
+			{"it isn't there", "gone", gone, false, false},
+			{"it is the new one's", l.Service(), l.Unit(), false, false},
+			{"the folder may hold more", dash, file, true, false},
+		} {
+			w := &work{l: l, p: Plan{Action: Move, OnlyHOPS: !c.more}, old: hopsfind.Install{Program: "/srv/dash/hops", DataDir: "/srv/dash/data", Kind: hopsfind.SystemService, Service: c.service}}
+			if on == Mac {
+				w.old.File = c.file
+			}
+			want := " Once you are sure that you won't go back, you can delete the file /srv/dash/hops and the folder /srv/dash/data."
+			if c.names {
+				want = " Once you are sure that you won't go back, you can delete the file /srv/dash/hops, the file " + file + " and the folder /srv/dash/data."
+			}
+			if c.more {
+				want = ""
+			}
+			if got := plainText(w.deletable()); got != strings.TrimSpace(want) {
+				t.Errorf("system %d, %s:\n%s\nwant\n%s", on, c.name, got, want)
+			}
+		}
+	}
+}
+
+// What the lines of an "in the way" screen moved is still there after the install.
+func TestRun_NamesWhatWasMovedByHand(t *testing.T) {
+	r := newTrial(t, kindOf(t, "by hand"))
+	put(t, r.path("/etc/systemd/system"), "hops.service.old", "a service", 0o644, longAgo)
+	put(t, r.path("/etc/systemd/system/hops.service.d.old"), "override.conf", "a change", 0o644, longAgo)
+	r.run(false)
+	r.says("both", "The service that was moved out of the way by hand is still in "+r.layout.Unit()+".old and "+r.layout.Unit()+".d.old. Nothing uses it now. If you don't need it, you can delete it.")
 }
 
 func TestRun_OwnDropInKept(t *testing.T) {

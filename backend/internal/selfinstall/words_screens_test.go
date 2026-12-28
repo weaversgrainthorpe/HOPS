@@ -15,7 +15,7 @@ import (
 
 // foreign are the words of a line that can't be typed on a system.
 var foreign = map[System]*regexp.Regexp{
-	Mac:     regexp.MustCompile(`systemctl|journalctl|systemd|hostname -I|dmesg|crontab|-printf|mv -t|mv -T|--max-depth|userdel|\bss -|no_root_squash|/srv/hops/data\. Keep|irm |PowerShell`),
+	Mac:     regexp.MustCompile(`systemctl|journalctl|systemd|hostname -I|dmesg|cron|-printf|mv -t|mv -T|--max-depth|userdel|\bss -|no_root_squash|/srv/hops/data\. Keep|irm |PowerShell`),
 	Windows: regexp.MustCompile(`systemctl|journalctl|systemd|hostname -I|dmesg|cron|launchctl|\bsudo\b|\bcurl\b|\bbash\b|SSH|\bdf -h|&& |no_root_squash|/srv/hops/data\. Keep`),
 }
 

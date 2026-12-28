@@ -27,14 +27,16 @@ Your data is copied, and the copy is the same as the original.
 Putting HOPS 3.2.0 in place.
 Starting HOPS 3.2.0.
 Checking that it opens.
+macOS can keep the port of your old HOPS from the new one for a while, so this can take up
+to 2 minutes 30 seconds, and there is nothing you have to do.
 Putting everything back as it was.
 This couldn't be put back: couldn't start the service "com.example.dash": this computer's
 reason is "Bootstrap failed: 5: Input/output error"
 
 Your dashboards can't be opened now. HOPS 3.2.0 didn't get in place, and your HOPS 3.1.0
 couldn't be put back.
-  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
-  (connection refused). Its service isn't running.
+  What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 2 minutes 30
+  seconds (connection refused). Its service isn't running.
   What couldn't be put back: Couldn't start the service "com.example.dash": this
   computer's reason is "Bootstrap failed: 5: Input/output error".
 
@@ -47,7 +49,7 @@ lines one by one:
   3. Take the account _hops away, which this command made:
        sudo dscl . -delete /Users/_hops; sudo dseditgroup -o delete _hops
   4. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
-       sudo launchctl enable system/com.example.dash && sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist; sudo launchctl kickstart system/com.example.dash
+       sudo launchctl enable system/com.example.dash && { sudo launchctl print system/com.example.dash >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist; } && sudo launchctl kickstart system/com.example.dash
 
 Until HOPS opens with everything in it, don't delete anything in
 /Library/Application Support/HOPS, or any folder beside

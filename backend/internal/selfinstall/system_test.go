@@ -19,7 +19,7 @@ import (
 func isServiceHops(in *hopsfind.Install) bool { return Layout{}.isService(in) }
 
 func WaitNew(ctx context.Context, sys Sys, data, host string, ports []int, version string, say func(string)) error {
-	return waitFor(ctx, sys, Layout{}, Layout{}.Service(), data, host, ports, version, say)
+	return waitFor(ctx, sys, Layout{}, Layout{}.Service(), data, host, ports, version, quietLimit, say)
 }
 
 func TestThisSystem(t *testing.T) {

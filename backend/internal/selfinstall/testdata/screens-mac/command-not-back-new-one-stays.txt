@@ -47,7 +47,7 @@ lines one by one:
      before. This moves it to
      /Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-23Z, with what was
      changed since then, and copies yours back. It is 1 line:
-       sudo mkdir '/Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-23Z' && sudo find '/Library/Application Support/HOPS/data/' -mindepth 1 -maxdepth 1 -exec mv {} '/Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-23Z/' \; && sudo cp -a '/Library/Application Support/HOPS/data.previous.incoming/.' '/Library/Application Support/HOPS/data/'
+       sudo mkdir -m 700 '/Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-23Z' && sudo find '/Library/Application Support/HOPS/data/' -mindepth 1 -maxdepth 1 -exec mv {} '/Library/Application Support/HOPS/data.set-aside-2026-12-27_14-06-23Z/' \; && sudo cp -a '/Library/Application Support/HOPS/data.previous.incoming/.' '/Library/Application Support/HOPS/data/'
        sudo chown -R 302:302 '/Library/Application Support/HOPS/data/'
        sudo chmod 750 '/Library/Application Support/HOPS/data'
   3. The program of your HOPS 3.1.0 isn't in place. Put it back:
@@ -55,7 +55,7 @@ lines one by one:
   4. The service lan.hops.server from before isn't in place. Put it back:
        sudo mv '/Library/Application Support/HOPS/previous.incoming/lan.hops.server.plist' /Library/LaunchDaemons/lan.hops.server.plist
   5. Your HOPS 3.1.0 is off. Start it, now and whenever this computer starts:
-       sudo launchctl enable system/lan.hops.server && sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; sudo launchctl kickstart system/lan.hops.server
+       sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server
 
 Until HOPS opens with everything in it, don't delete anything in
 /Library/Application Support/HOPS, or any folder beside

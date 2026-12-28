@@ -22,6 +22,8 @@ Your data is copied, and the copy is the same as the original.
 Putting HOPS 3.2.0 in place.
 Starting HOPS 3.2.0.
 Checking that it opens.
+macOS can keep the port of your old HOPS from the new one for a while, so this can take up
+to 2 minutes 30 seconds, and there is nothing you have to do.
 
 HOPS 3.2.0 is installed and running, with all your data.
 
@@ -41,5 +43,5 @@ What you change in HOPS from now on isn't in the old one. Once you are sure that
 go back, you can delete /Users/sam/hops/data.
 
 You don't have to start HOPS yourself any more: it starts with this computer. If something
-starts the old one for you, such as a line in cron, take that out. Otherwise 2 of them
-will run.
+starts the old one for you, such as a login item (System Settings › General › Login Items)
+or a job of launchd, take that out. Otherwise 2 of them will run.
