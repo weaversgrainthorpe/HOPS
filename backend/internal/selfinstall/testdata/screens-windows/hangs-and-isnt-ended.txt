@@ -46,7 +46,7 @@ lines one by one:
   2. What is in C:\ProgramData\HOPS now isn't your data as it was before. This moves it to
      C:\ProgramData\HOPS.set-aside-2026-12-28_09-01-21Z, with what was changed since then,
      and copies yours back. It is 1 line:
-       New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS.set-aside-2026-12-28_09-01-21Z' -ErrorAction Stop; icacls 'C:\ProgramData\HOPS.set-aside-2026-12-28_09-01-21Z' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Get-ChildItem -LiteralPath 'C:\ProgramData\HOPS' -Force | Move-Item -Destination 'C:\ProgramData\HOPS.set-aside-2026-12-28_09-01-21Z' -ErrorAction Stop; robocopy 'C:\ProgramData\HOPS.previous.incoming' 'C:\ProgramData\HOPS' /E /COPYALL
+       New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS.set-aside-2026-12-28_09-01-21Z' -ErrorAction Stop; icacls 'C:\ProgramData\HOPS.set-aside-2026-12-28_09-01-21Z' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Get-ChildItem -LiteralPath 'C:\ProgramData\HOPS' -Force | Move-Item -Destination 'C:\ProgramData\HOPS.set-aside-2026-12-28_09-01-21Z' -ErrorAction Stop; robocopy 'C:\ProgramData\HOPS.previous.incoming' 'C:\ProgramData\HOPS' /E /R:2 /W:2
        $rights = Get-Acl -LiteralPath 'C:\ProgramData\HOPS'; $rights.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;S-1-5-80-649565969-1140291080-2968590578-342630293-3803855326)', 'Access'); Set-Acl -LiteralPath 'C:\ProgramData\HOPS' -AclObject $rights
   3. The program of your HOPS 3.1.0 isn't in place. Put it back:
        Move-Item -LiteralPath 'C:\Program Files\HOPS\previous.incoming\hops.exe' -Destination 'C:\Program Files\HOPS\hops.exe' -Force

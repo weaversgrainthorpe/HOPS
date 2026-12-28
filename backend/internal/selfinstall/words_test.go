@@ -197,7 +197,7 @@ func TestLinesToType(t *testing.T) {
 		{win.holder(8080), "Get-Process -Id (Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess"},
 		{win.move(`C:\hops\it's`, `C:\ProgramData\HOPS-old-data`), `[IO.Directory]::Move('C:\hops\it''s', 'C:\ProgramData\HOPS-old-data')`},
 		{win.copyOf(`C:\ProgramData\HOPS.previous`, `C:\ProgramData\HOPS-old-data`), `if (New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS-old-data') { ` +
-			`icacls 'C:\ProgramData\HOPS-old-data' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; robocopy 'C:\ProgramData\HOPS.previous' 'C:\ProgramData\HOPS-old-data' /E /COPYALL }`},
+			`icacls 'C:\ProgramData\HOPS-old-data' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; robocopy 'C:\ProgramData\HOPS.previous' 'C:\ProgramData\HOPS-old-data' /E /R:2 /W:2 }`},
 		{win.remove(`C:\ProgramData\HOPS\icons`), `(Get-Item -LiteralPath 'C:\ProgramData\HOPS\icons' -Force).Delete()`},
 		{win.inPlaceOf(`C:\hops\data\icons`, `D:\icons`), `Copy-Item -LiteralPath 'D:\icons' -Destination 'C:\hops\data\icons.copy' -Recurse -Force -ErrorAction Stop; ` +
 			`(Get-Item -LiteralPath 'C:\hops\data\icons' -Force).Delete(); Rename-Item -LiteralPath 'C:\hops\data\icons.copy' -NewName 'icons'`},
@@ -205,7 +205,7 @@ func TestLinesToType(t *testing.T) {
 			`Move-Item -LiteralPath 'C:\a\hops.db','C:\a\icons' -Destination 'C:\new' }`},
 		{win.swap(`C:\d`, `C:\d.away`, `C:\d.previous`), `New-Item -ItemType Directory -Path 'C:\d.away' -ErrorAction Stop; ` +
 			`icacls 'C:\d.away' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Get-ChildItem -LiteralPath 'C:\d' -Force | Move-Item -Destination 'C:\d.away' -ErrorAction Stop; ` +
-			`robocopy 'C:\d.previous' 'C:\d' /E /COPYALL`},
+			`robocopy 'C:\d.previous' 'C:\d' /E /R:2 /W:2`},
 		{win.giveBack(`C:\d`, saved)[0], `$rights = Get-Acl -LiteralPath 'C:\d'; $rights.SetSecurityDescriptorSddlForm('O:BAG:SYD:PAI(A;OICI;FA;;;SY)', 'Access'); Set-Acl -LiteralPath 'C:\d' -AclObject $rights`},
 		{win.giveBack(`C:\d`, &Owners{})[0], `$rights = Get-Acl -LiteralPath 'C:\d'; $rights.SetSecurityDescriptorSddlForm('` + sharedWith(serviceSID("HOPSServer")).top + `', 'Access'); Set-Acl -LiteralPath 'C:\d' -AclObject $rights`},
 		{win.accountGone(windows), "Remove-NetFirewallRule -DisplayName 'HOPS server'"},

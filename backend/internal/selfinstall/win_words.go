@@ -264,8 +264,11 @@ func (winWords) move(from, to string) typed {
 func closeFolder(folder string) typed {
 	return ps("icacls %s /inheritance:r /grant '*%s:(OI)(CI)F' /grant '*%s:(OI)(CI)F'", psText(folder), "S-1-5-32-544", "S-1-5-18")
 }
+
+// copyOf's robocopy has no /COPYALL: what it copies then takes the rights of the closed folder, and doesn't bring those that it had. Without
+// /R and /W it would wait 30 seconds for a file that is in use, 1 million times.
 func (winWords) copyOf(from, to string) typed {
-	return ps("if (New-Item -ItemType Directory -Path %s) { %s; robocopy %s %[1]s /E /COPYALL }", psText(to), closeFolder(to), psText(from))
+	return ps("if (New-Item -ItemType Directory -Path %s) { %s; robocopy %s %[1]s /E /R:2 /W:2 }", psText(to), closeFolder(to), psText(from))
 }
 
 // remove isn't Remove-Item, which can go through a link to a folder.
@@ -291,7 +294,7 @@ func (w winWords) inPlaceOf(link, target string) typed {
 		psText(target), psText(link+".copy"), w.remove(link), psText(name))
 }
 func (winWords) swap(data, away, from string) typed {
-	return ps("New-Item -ItemType Directory -Path %s -ErrorAction Stop; %s; Get-ChildItem -LiteralPath %s -Force | Move-Item -Destination %[1]s -ErrorAction Stop; robocopy %[4]s %[3]s /E /COPYALL",
+	return ps("New-Item -ItemType Directory -Path %s -ErrorAction Stop; %s; Get-ChildItem -LiteralPath %s -Force | Move-Item -Destination %[1]s -ErrorAction Stop; robocopy %[4]s %[3]s /E /R:2 /W:2",
 		psText(away), closeFolder(away), psText(data), psText(from))
 }
 
