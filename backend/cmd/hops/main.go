@@ -124,14 +124,16 @@ func run() bool {
 		cwd, _ := os.Getwd()
 		exe, _ := os.Executable()
 		if old := v2DataElsewhere(d, cwd, exe); old != "" {
-			msg := fmt.Sprintf("no HOPS database in %s (the default data folder), but there is one in %s, where HOPS 2 kept it; start HOPS with --data %s to use it", d, old, old)
+			useIt := startOnData(runtime.GOOS, hopsfind.ShellQuote(old))
+			// The page has no sign-in without a database here, so this line, in HOPS's log and window, is what the admin reads.
+			msg := fmt.Sprintf("no HOPS database in %s (the default data folder), but there is one in %s, where HOPS 2 kept it; to use it, stop HOPS, then %s", d, old, useIt)
 			slog.Error("refusing to start with a new, empty database", "error", msg)
 			fmt.Fprintln(os.Stderr, msg)
 			runSafeMode(&config.Config{BindHost: *host, DataDir: d}, &safemode.UnsafeStartError{
 				Msg:   msg,
 				Lead:  "HOPS 3 keeps its data in a \"data\" folder next to the program, and there is no database there. There is one where HOPS 2 kept it, so HOPS has not started with a new, empty one.",
 				Files: []string{filepath.Join(old, "hops.db")},
-				Steps: []string{"1. Stop HOPS, then start it with --data " + old + " (for a service, add it to the command line in the service file)."},
+				Steps: []string{"1. Stop HOPS, then " + useIt + "."},
 			})
 			return false
 		}
