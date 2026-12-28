@@ -3141,7 +3141,9 @@ Anything that went wrong is in the warnings above the results, as on a scan.
   ad-block list blocks, a file's name, a container image's registry, or the DNS servers your
   DNS server asks.
 - **Not a port that is never a web page,** such as `nas.lan:22`. The note counts these. If one
-  is a web page, write it with `http://` in front and check the file again.
+  is a web page, paste its address with `http://` in front, such as `http://nas.lan:3306`, into
+  the box on **Settings › Discovery › Sites from a file** and click **Check file**. That doesn't
+  work for a port browsers refuse to open, such as 22 (SSH).
 - **Paths are tried too.** If a site's main page isn't found, HOPS tries the paths your file
   names on it, such as `/grafana`.
 - **A proxy that sends names to a container** (`sonarr:8989`) or to its own computer: HOPS
@@ -3175,8 +3177,11 @@ Discovery is off, and pointing at it says why. It has these parts:
 
 - **Detection summary**: for each detector that matched in the latest
   scan or check, how many times it matched (**Detections**) and on how many devices
-  (**Devices**).
-- **Unrecognised services**: every web service in the latest network scan
+  (**Devices**). Results that no detector made are named as what they are (for example
+  *No detector: devices that announced themselves* or *No detector: sites from your file
+  that HOPS didn't recognise*) and counted apart.
+- **Unrecognised services**: every web service in the latest network scan,
+  or site in the latest check of a file,
   that no detector recognised, one row per host and port, with its title,
   web server, answer code and site icon (the small picture a site shows
   in the browser tab). Many sites have no icon: their row shows a plain
@@ -3202,7 +3207,8 @@ Discovery is off, and pointing at it says why. It has these parts:
   "Answered with data, not a web page". It starts folded: click it to open
   it. Settings › Discovery says how many answers weren't web pages, with a
   link to this list. The list goes when you click **Clear** or start
-  another scan or check. For a check of a file, these addresses are under
+  another scan or check. After a check of a file the section says that this
+  list is only for network scans: a file's addresses are under
   **Answered, but not with a page you can open**, above its results on
   Settings › Discovery.
 
