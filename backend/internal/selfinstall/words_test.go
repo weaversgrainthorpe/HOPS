@@ -169,7 +169,7 @@ func TestLinesToType(t *testing.T) {
 		{mac.service(bootOn, hops), "sudo launchctl enable system/lan.hops.server"},
 		{mac.service(bootOnNow, hops), "sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(bootOffNow, hops), "sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server"},
-		{mac.service(bootOffNow, aService{name: "com.example.hops", own: true}), `launchctl disable "gui/$(id -u)/"com.example.hops && launchctl bootout "gui/$(id -u)/"com.example.hops`},
+		{mac.service(bootOffNow, aService{name: "com.example.hops", own: true}), `launchctl disable "user/$(id -u)/"com.example.hops && if launchctl print "gui/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "gui/$(id -u)/"com.example.hops; elif launchctl print "user/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "user/$(id -u)/"com.example.hops; fi`},
 		{mac.serviceLog(macs, macs.Service(), false), "sudo tail -n 50 /Library/Logs/HOPS/hops.log"},
 		{mac.serviceLog(macs, macs.Service(), true), "sudo tail -n 50 -f /Library/Logs/HOPS/hops.log"},
 		{mac.serviceLog(macs, "com.example.hops", false), "sudo launchctl print system/com.example.hops"},

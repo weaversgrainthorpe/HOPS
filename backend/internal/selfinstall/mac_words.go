@@ -23,9 +23,10 @@ func (macWords) starters() string {
 func (macWords) service(do serviceVerb, s aService) typed {
 	launchctl := func(words ...string) typed { return sudo(append([]string{"launchctl"}, words...)...) }
 	it := "system/" + s.name
-	if s.own { // of whoever types it
-		at := typed(` "gui/$(id -u)/"` + hopsfind.ShellQuote(s.name))
-		return "launchctl disable" + at + " && launchctl bootout" + at
+	if s.own { // of whoever types it. It runs in gui/, which is only there while that account is signed in at the Mac's screen, or in user/, or not at all
+		at := func(in string) typed { return typed(` "` + in + `/$(id -u)/"` + hopsfind.ShellQuote(s.name)) }
+		has, stop := func(in string) typed { return "launchctl print" + at(in) + " >/dev/null 2>&1; then " }, func(in string) typed { return "launchctl bootout" + at(in) }
+		return "launchctl disable" + at("user") + " && if " + has("gui") + stop("gui") + "; elif " + has("user") + stop("user") + "; fi"
 	}
 	if do == restartNow && s.still { // launchd may not have read its file
 		do = startNow

@@ -32,16 +32,27 @@ func (w *window) types(line string) {
 	}
 }
 
-// ofPerson is launchctl for a job of a person's own.
-func (m *aMac) ofPerson(verb, label string) {
+// ofPerson is launchctl for a job of sam's own: in "gui", which is only there while sam is signed in at the screen, or in "user". What was turned
+// off is 1 list for both.
+func (m *aMac) ofPerson(verb, in, label string) (string, int) {
+	fails := map[string]string{"print": "Could not print domain", "disable": "Could not disable service", "bootout": "Boot-out failed"}[verb]
+	if in == "gui" && !m.desk {
+		return fails + ": 125: Domain does not support specified action", 125
+	}
 	i := slices.IndexFunc(m.jobs, func(j hopsfind.Job) bool { return j.Name == label })
-	switch verb {
-	case "disable":
+	here := m.jobs[i].PID != 0 && (in == "gui") == m.desk
+	switch {
+	case verb == "disable":
 		m.jobs[i].Enabled = false
-	case "bootout":
+	case !here && verb == "print":
+		return "Bad request. Could not find service in domain for " + in, 113
+	case !here:
+		return fails + ": 3: No such process", 3
+	case verb == "bootout":
 		delete(m.c.runs, label)
 		m.jobs[i].PID = 0
 	}
+	return "", 0
 }
 
 // agent has sam's HOPS run by a job of sam's own.
@@ -78,22 +89,63 @@ func TestCommand_MacWorks(t *testing.T) {
 	w.ends("choose", exitOK, true)
 }
 
-// A HOPS of sam's own job isn't touched; when sam has turned that off as the screen says, the line it gives goes on.
+const agentOff = `launchctl disable "user/$(id -u)/"com.example.hops && if launchctl print "gui/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "gui/$(id -u)/"com.example.hops; elif launchctl print "user/$(id -u)/"com.example.hops >/dev/null 2>&1; then launchctl bootout "user/$(id -u)/"com.example.hops; fi`
+
+// A HOPS of sam's own job isn't touched; when sam has turned that off as the screen says, the line it gives goes on. sam is signed in at the
+// screen, or only over SSH.
 func TestCommand_MacAgent(t *testing.T) {
-	w := newWindow(t, "mac: fresh", "y")
-	w.mac.agent()
-	w.ends("agent", exitNot, false)
-	w.types(`launchctl disable "gui/$(id -u)/"com.example.hops && launchctl bootout "gui/$(id -u)/"com.example.hops`)
-	if text := flat(w.clean(w.screen.String())); !strings.Contains(text, "install.sh | sudo bash -s -- --from /Users/sam/hops/data") {
-		t.Errorf("no line that goes on:\n%s", text)
-	}
-	w.with.Options.From = w.path("/Users/sam/hops/data")
-	w.ends("agent-turned-off", exitOK, true)
-	text := flat(w.clean(w.screen.String()))
-	for _, never := range []string{"If something starts", "Otherwise 2 of them will run", "You don't have to start HOPS yourself"} { // what started it is turned off, as the screen says
-		if !strings.Contains(text, "which is turned off") || strings.Contains(text, never) {
-			t.Errorf("%q is in:\n%s", never, text)
+	for _, desk := range []bool{true, false} {
+		w := newWindow(t, "mac: fresh", "y")
+		w.mac.agent()
+		w.mac.desk = desk
+		w.ends("agent", exitNot, false)
+		w.types(agentOff)
+		if text := flat(w.clean(w.screen.String())); !strings.Contains(text, "install.sh | sudo bash -s -- --from /Users/sam/hops/data") {
+			t.Errorf("no line that goes on:\n%s", text)
 		}
+		w.with.Options.From = w.path("/Users/sam/hops/data")
+		w.ends("agent-turned-off", exitOK, true)
+		text := flat(w.clean(w.screen.String()))
+		for _, never := range []string{"If something starts", "Otherwise 2 of them will run", "You don't have to start HOPS yourself"} { // what started it is turned off, as the screen says
+			if !strings.Contains(text, "which is turned off") || strings.Contains(text, never) {
+				t.Errorf("%q is in:\n%s", never, text)
+			}
+		}
+	}
+}
+
+// The line that turns off sam's own job: it ends well and shows nothing when the job is off, wherever it ran, or didn't. When launchctl refuses,
+// its words are shown and the line fails.
+func TestMac_AgentLine(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		desk, runs bool
+		says       map[string]said
+		shows      string
+		on, still  bool // after it
+	}{
+		{name: "at the screen", desk: true, runs: true},
+		{name: "at the screen, and it doesn't run", desk: true},
+		{name: "over SSH", runs: true},
+		{name: "over SSH, and it doesn't run"},
+		{"it may not be turned off", true, true, map[string]said{"launchctl disable": {"Could not disable service: 150: Operation not permitted", 150}},
+			"Could not disable service: 150: Operation not permitted\n", true, true},
+		{"it may not be stopped, at the screen", true, true, map[string]said{"launchctl bootout": {"Boot-out failed: 150: Operation not permitted", 150}},
+			"Boot-out failed: 150: Operation not permitted\n", false, true},
+		{"it may not be stopped, over SSH", false, true, map[string]said{"launchctl bootout": {"Boot-out failed: 150: Operation not permitted", 150}},
+			"Boot-out failed: 150: Operation not permitted\n", false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := newMac(t).mac
+			m.agent()
+			if m.desk, m.says = c.desk, c.says; !c.runs {
+				m.jobs[0].PID = 0
+			}
+			shows, code := m.shell(string(macWords{}.service(bootOffNow, aService{name: "com.example.hops", own: true})))
+			if shows != c.shows || (code != 0) != (c.shows != "") || m.jobs[0].Enabled != c.on || (m.jobs[0].PID != 0) != c.still {
+				t.Errorf("shows %q and ends with %d; the job is now %+v", shows, code, m.jobs[0])
+			}
+		})
 	}
 }
 

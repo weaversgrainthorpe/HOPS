@@ -39,6 +39,7 @@ type aMac struct {
 	lasts   time.Duration                                                // how long a program takes to end
 	nextID  int                                                          // the number of the next program
 	jobs    []hopsfind.Job                                               // other jobs, that aren't in a file here
+	desk    bool                                                         // sam is signed in at the Mac's screen, where sam's own jobs then run
 	others  map[int]string                                               // other programs that listen, by port
 	missing map[string]bool                                              // tools that it hasn't got
 	says    map[string]said                                              // what a tool answers instead, by how its command begins
@@ -544,11 +545,15 @@ launchctl() { asks launchctl "$@"; }; dscl() { asks dscl "$@"; }; dseditgroup() 
 }
 
 func (m *aMac) does(w []string) (string, int) {
+	for begins, s := range m.says {
+		if strings.HasPrefix(strings.Join(w, " "), begins) {
+			return s.out, s.code
+		}
+	}
 	switch w[0] {
 	case "launchctl":
-		if own, is := strings.CutPrefix(w[2], "gui/1000/"); is {
-			m.ofPerson(w[1], own)
-			return "", 0
+		if in, label, is := strings.Cut(w[2], "/1000/"); is {
+			return m.ofPerson(w[1], in, label)
 		}
 		return m.launchctl(w[1], w[2:])
 	case "dscl":
