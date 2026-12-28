@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
+	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
@@ -551,19 +553,27 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 		program = "hops"
 	}
 	db := filepath.Join(dataDir, "hops.db")
-	backups := filepath.Join(dataDir, "backups")
 	return &safemode.UnsafeStartError{
 		Msg:   "HOPS couldn't read its settings from its database, so it has not started",
 		Lead:  "HOPS couldn't read its settings from its database, so it has not started: running on its defaults would ignore the port, the sign-in limits and everything else you set. HOPS's log says what couldn't be read.",
 		Files: []string{db},
-		Steps: []string{
-			"1. Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops). A database that was busy for a moment reads fine at the next start.",
-			"2. If this page comes back, put back a backup by hand. First stop HOPS, and copy " + db + " somewhere safe: your dashboards and pictures are still in it.",
-			"3. On the computer that runs HOPS, open a terminal (on Windows: PowerShell) and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-			"4. In " + dataDir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dataDir + " and rename it hops.db.",
-			"5. A backup holds no admin password. In the same terminal, run " + program + " " + resetPasswordCommand + " and note the temporary password it prints.",
-			"6. Start HOPS and sign in with it. HOPS asks you to choose a new password.",
-		},
+		Steps: settingsSteps(runtime.GOOS, dataDir, program),
+	}
+}
+
+func settingsSteps(goos, dataDir, program string) []string {
+	how := howByHand(goos)
+	if goos == "windows" {
+		program = selfinstall.Windows.Typed(program)
+	}
+	db, backups := filepath.Join(dataDir, "hops.db"), filepath.Join(dataDir, "backups")
+	return []string{
+		"1. " + how.restart + ". A database that was busy for a moment reads fine at the next start.",
+		"2. If this page comes back, put back a backup by hand. First stop HOPS" + how.thenStop + ", and copy " + db + " somewhere safe: your dashboards and pictures are still in it.",
+		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
+		"4. In " + dataDir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dataDir + " and rename it hops.db.",
+		"5. A backup holds no admin password. In the same terminal, run " + program + " " + resetPasswordCommand + " and note the temporary password it prints.",
+		"6. Start HOPS" + how.thenStart + " and sign in with it. HOPS asks you to choose a new password.",
 	}
 }
 
