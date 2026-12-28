@@ -199,7 +199,7 @@ func TestLinesToType(t *testing.T) {
 		{win.giveBack(`C:\d`, &Owners{})[0], `icacls 'C:\d' /reset /T /C /Q`},
 		{win.programBack(`C:\Program Files\HOPS\previous\hops.exe`, windows.Program()), `Move-Item -LiteralPath 'C:\Program Files\HOPS\previous\hops.exe' -Destination 'C:\Program Files\HOPS\hops.exe' -Force`},
 		{win.list(`C:\hops\data\hops.db`), `Get-Item -LiteralPath 'C:\hops\data\hops.db' -Force`},
-		{win.read(windows.FailedLog()), `Get-Content -LiteralPath 'C:\Program Files\HOPS\failed-start.log' -Encoding UTF8`},
+		{win.read(windows.FailedLog()), `Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\failed-start.log' -Encoding UTF8`},
 		{win.follow(windows.LogFile()), `Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\install.log' -Encoding UTF8 -Tail 50 -Wait`},
 		{win.findData(Previous(windows.Data())), `Get-PSDrive -PSProvider FileSystem | ForEach-Object { Get-ChildItem -LiteralPath $_.Root -Filter hops.db -File -Recurse -Force -ErrorAction SilentlyContinue } | ` +
 			`Where-Object { $_.FullName -notlike '*\backups\*' -and $_.FullName -notlike 'C:\ProgramData\HOPS.previous\*' } | Sort-Object LastWriteTime -Descending | ` +

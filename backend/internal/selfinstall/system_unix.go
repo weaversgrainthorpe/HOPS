@@ -28,6 +28,9 @@ func lockFile(f *os.File) error {
 	return did
 }
 
+// openLog opens the log of an earlier run, which then gets another name.
+func openLog(file string) (*os.File, error) { return os.Open(file) } // #nosec G304 -- this command's own log
+
 // makeLogFolder makes the folder of the logs on a Mac, unless it is there. Only the administrator can open it.
 func makeLogFolder(dir string) error { return os.MkdirAll(dir, 0o700) }
 

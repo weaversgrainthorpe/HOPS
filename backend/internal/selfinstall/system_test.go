@@ -54,7 +54,7 @@ func TestLayout_EachSystem(t *testing.T) {
 			mac + "/previous.incoming", mac + "/data.set-aside-" + stamp, mac + "/data.previous"}},
 		{Windows, []string{"HOPSServer", "HOPS server", `NT SERVICE\HOPSServer`, win, win + `\hops.exe`, `C:\ProgramData\HOPS`, `C:\ProgramData\HOPS-old-data`,
 			win + `\service.txt`, "service.txt", "", win + `\previous`,
-			`C:\ProgramData\HOPS logs\install.log`, `C:\ProgramData\HOPS logs\hops.log`, win + `\failed-start.log`, win + `\set-aside-` + stamp,
+			`C:\ProgramData\HOPS logs\install.log`, `C:\ProgramData\HOPS logs\hops.log`, `C:\ProgramData\HOPS logs\failed-start.log`, win + `\set-aside-` + stamp,
 			win + `\previous.incoming`, `C:\ProgramData\HOPS.set-aside-` + stamp, `C:\ProgramData\HOPS.previous`}},
 	} {
 		for i, got := range all(Layout{On: c.on}) {
@@ -104,10 +104,11 @@ func TestUnitTextFor(t *testing.T) {
 			t.Errorf("Linux: %v, %q", err, got)
 		}
 	}
-	for _, on := range []System{Mac, Windows} {
-		if text, err := unitTextFor(Layout{On: on}, o); !errors.Is(err, errors.ErrUnsupported) || text != "" {
-			t.Errorf("system %d: %q, %v", on, text, err)
-		}
+	if text, err := unitTextFor(Layout{On: Mac}, o); !errors.Is(err, errors.ErrUnsupported) || text != "" {
+		t.Errorf("a Mac: %q, %v", text, err)
+	}
+	if text, err := unitTextFor(Layout{On: Windows}, UnitOptions{Data: `C:\ProgramData\HOPS`}); err != nil || !strings.Contains(text, "HOPSServer") {
+		t.Errorf("Windows: %q, %v", text, err)
 	}
 }
 

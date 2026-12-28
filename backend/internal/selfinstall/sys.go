@@ -128,6 +128,7 @@ type Owned struct {
 	UID, GID int
 	Mode     fs.FileMode // as in Owners; of a link it means nothing
 	Link     bool
+	Saved    string // Windows's only: its rights, as in Owners. The others say nothing there
 }
 
 // StillRunning is a HOPS that uses the data folder, or may: nothing can be copied from it.

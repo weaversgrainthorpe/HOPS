@@ -113,8 +113,14 @@ func (l Layout) ServiceLog() string {
 	return l.at(l.each("", "/Library/Logs/HOPS/hops.log", "/ProgramData/HOPS logs/hops.log"))
 }
 
-// FailedLog is what a new HOPS wrote that didn't work, and so was taken out again.
-func (l Layout) FailedLog() string { return l.in("failed-start.log") }
+// FailedLog is what a new HOPS wrote that didn't work, and so was taken out again. On Windows every account can read what is in the program
+// folder, so there it is with the other logs.
+func (l Layout) FailedLog() string {
+	if l.On == Windows {
+		return l.at("/ProgramData/HOPS logs/failed-start.log")
+	}
+	return l.in("failed-start.log")
+}
 
 // KeptSetAside is where what was in Kept goes when nothing that was shown to the admin says that it is deleted.
 func (l Layout) KeptSetAside(stamp string) string { return l.in("set-aside-" + stamp) }
