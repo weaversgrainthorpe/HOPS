@@ -123,7 +123,7 @@
               <div class="keys">
                 <kbd>Ctrl</kbd> + <kbd>V</kbd>
               </div>
-              <div class="desc">Paste into the open folder (or the tab)</div>
+              <div class="desc">Paste onto the tab you are looking at. To paste into a folder, right-click it and choose Paste.</div>
             </div>
             <div class="shortcut">
               <div class="keys">
@@ -153,7 +153,7 @@
               <div class="keys">
                 <kbd>Ctrl</kbd> + <kbd>Enter</kbd>
               </div>
-              <div class="desc">Save and close a dialog</div>
+              <div class="desc">Save and close the dashboard's edit dialog or a background dialog. In a tile's, folder's or tab's dialog, press <kbd>Enter</kbd> in the Name field instead.</div>
             </div>
           </div>
         </div>
@@ -203,7 +203,7 @@
               <Icon icon="mdi:content-copy" width="24" />
               <div>
                 <strong>Copy/paste tiles</strong>
-                <p>Select tiles or folders and use Ctrl+C/V to copy them into another folder, tab or dashboard.</p>
+                <p>Tick tiles or folders and press Ctrl+C. Ctrl+V pastes them onto the tab you are looking at, on this dashboard or another. To paste into a folder, right-click it and choose Paste.</p>
               </div>
             </div>
             <div class="feature">

@@ -29,6 +29,26 @@ describe('HelpModal', () => {
     expect(row).toHaveTextContent(/All, Tabs, Folders and Tiles/);
   });
 
+  // Task 7.27: the 2 keys Help got wrong. Ctrl+V always pastes onto the tab in view (EditToolbar's onKey,
+  // currentContainer); Ctrl+Enter saves only the dashboard's dialog and a background dialog (DashboardEditModal,
+  // BackgroundConfigModal), and a tile's, folder's or tab's saves with Enter in its Name field (a form).
+  it('says what Ctrl+V and Ctrl+Enter really do', async () => {
+    vi.stubGlobal('__APP_VERSION__', 'test');
+    render(HelpModal, { onClose: () => {} });
+    const words = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const desc = (keys: string) =>
+      words([...document.querySelectorAll('.shortcut')].find((r) => words(r.querySelector('.keys')) === keys)?.querySelector('.desc') ?? null);
+    expect(desc('Ctrl + V')).toBe('Paste onto the tab you are looking at. To paste into a folder, right-click it and choose Paste.');
+    expect(desc('Ctrl + Enter')).toBe(
+      "Save and close the dashboard's edit dialog or a background dialog. In a tile's, folder's or tab's dialog, press Enter in the Name field instead."
+    );
+    await fireEvent.click(screen.getByRole('tab', { name: /Editing/ }));
+    const paste = [...document.querySelectorAll('.feature')].find((f) => words(f.querySelector('strong')) === 'Copy/paste tiles');
+    expect(words(paste?.querySelector('p') ?? null)).toBe(
+      'Tick tiles or folders and press Ctrl+C. Ctrl+V pastes them onto the tab you are looking at, on this dashboard or another. To paste into a folder, right-click it and choose Paste.'
+    );
+  });
+
   // Fix round 24 (owner, 2026-12-08: "help looks ok"; "talk about what hops does now"; options one per bullet): the
   // Features tab is the approved draft, grouped by what you want to do, word for word.
   const features = async () => {
