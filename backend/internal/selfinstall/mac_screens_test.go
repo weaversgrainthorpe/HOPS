@@ -61,7 +61,10 @@ func (m *aMac) agent() {
 	delete(m.c.runs, "903")
 	in.Kind, in.Service, in.PID, in.Args = hopsfind.UserService, "com.example.hops", 903, []string{"--data", in.DataDir}
 	m.c.runs[in.Service] = &proc{in, "3.1.0", 8080}
-	m.jobs = []hopsfind.Job{{Name: in.Service, File: m.c.path("/Users/sam/Library/LaunchAgents/com.example.hops.plist"), Kind: hopsfind.UserService, Program: in.Program,
+	file := m.c.path("/Users/sam/Library/LaunchAgents/com.example.hops.plist")
+	put(m.c.t, filepath.Dir(file), filepath.Base(file), "sam's own", 0o644, longAgo)
+	m.c.owned(file, samID)
+	m.jobs = []hopsfind.Job{{Name: in.Service, File: file, Kind: hopsfind.UserService, Program: in.Program,
 		Args: in.Args, Dir: in.Dir, User: "sam", Enabled: true, PID: 903}}
 }
 
@@ -175,7 +178,8 @@ func TestCommand_MacRefused(t *testing.T) {
 	w.types("sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server")
 	w.types("sudo mv -i /Library/LaunchDaemons/lan.hops.server.plist /Library/LaunchDaemons/lan.hops.server.plist.old")
 	w.answers = []string{"y"}
-	w.ends("out of the way", exitOK, true, "HOPS 3.2.0 is installed and running, with all your data.")
+	const old = "The service that was moved out of the way by hand is still in /Library/LaunchDaemons/lan.hops.server.plist.old. Nothing uses it now. If you don't need it, you can delete it."
+	w.ends("out of the way", exitOK, true, "HOPS 3.2.0 is installed and running, with all your data.", old)
 
 	w = newWindow(t, "mac: fresh") // a job of another program has the name
 	put(t, w.path("/usr/local/bin"), "backup", "another program", 0o755, longAgo)
@@ -184,7 +188,7 @@ func TestCommand_MacRefused(t *testing.T) {
 	w.types("sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server")
 	w.types("sudo mv -i /Library/LaunchDaemons/lan.hops.server.plist /Library/LaunchDaemons/lan.hops.server.plist.old")
 	w.answers = []string{"y"}
-	w.ends("the name is free", exitOK, true, "HOPS 3.2.0 is installed and running.")
+	w.ends("the name is free", exitOK, true, "HOPS 3.2.0 is installed and running.", old)
 
 	w = newWindow(t, "mac: fresh", "n") // a job whose program is on a disk that isn't there, say
 	w.mac.plist("com.example.hops", "/Volumes/big/hops/hops", "/Volumes/big/hops/data", "sam")

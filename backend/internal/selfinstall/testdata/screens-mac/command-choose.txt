@@ -61,4 +61,5 @@ service com.example.dash. It is still in /Users/sam/hops, and its data in
 /Users/sam/hops/data. The guide says how to go back to it, under Rolling back:
   https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
 What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
-go back, you can delete the file /Users/sam/hops/hops and the folder /Users/sam/hops/data.
+go back, you can delete the file /Users/sam/hops/hops, the file
+/Library/LaunchDaemons/com.example.dash.plist and the folder /Users/sam/hops/data.

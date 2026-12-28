@@ -226,14 +226,34 @@ func (w *work) wasStarted() prose {
 
 // deletable is what is left of an old HOPS that was moved, "" when its data folder may hold other things too.
 func (w *work) deletable() prose {
-	what := words("the file %s and the folder %s", w.old.Program, w.old.DataDir)
+	program, data, file := words("the file %s", w.old.Program), words("the folder %s", w.old.DataDir), w.oldServiceFile()
+	what := []prose{program, data}
 	switch {
 	case !w.p.OnlyHOPS:
 		return ""
-	case w.old.Program == "", w.old.Program == w.l.Program():
-		what = words("%s", w.old.DataDir)
+	case w.old.Program != "" && w.old.Program != w.l.Program():
+	case file == "":
+		what = []prose{words("%s", w.old.DataDir)}
+	default:
+		what = []prose{data}
 	}
-	return words(" Once you are sure that you won't go back, you can delete %s.", what)
+	if file != "" {
+		what = slices.Insert(what, len(what)-1, words("the file %s", file))
+	}
+	return words(" Once you are sure that you won't go back, you can delete %s.", list(what))
+}
+
+// oldServiceFile is the file of the old service, which is off and stays where it was. "" when there is none any more, or when the new service
+// took its place. Windows has none.
+func (w *work) oldServiceFile() string {
+	file := w.old.File // only a Mac's is known
+	if w.l.On == Linux && w.old.Kind == hopsfind.SystemService {
+		file = inFolderOf(w.l.Unit(), w.old.Service)
+	}
+	if file == "" || file == w.l.Unit() || !isThere(file) {
+		return ""
+	}
+	return file
 }
 
 func capital(p prose) prose { return prose(strings.ToUpper(string(p[:1]))) + p[1:] }
@@ -260,6 +280,17 @@ func (w *work) aboutKept(p *page) {
 	}
 	if unit := filepath.Join(place, w.l.unitName()); w.unitWas == unitWasMoved && w.old.Service != w.l.Service() && isThere(unit) {
 		say("The service %s that was on this computer before, and was off, is now in %s.", w.l.ServiceShown(), unit)
+	}
+	if w.l.On != Windows { // where a line of the "in the way" screens put it: see aside
+		var old []prose
+		for _, file := range []string{w.l.Unit(), w.l.UnitDropIns()} {
+			if file != "" && isThere(file+".old") {
+				old = append(old, words("%s", file+".old"))
+			}
+		}
+		if len(old) > 0 {
+			say("The service that was moved out of the way by hand is still in %s. Nothing uses it now. If you don't need it, you can delete it.", list(old))
+		}
 	}
 	if earlier := w.l.KeptSetAside(w.stamp()); isThere(earlier) {
 		say("What was kept from an earlier upgrade is now in %s. If you don't need it, you can delete it.", earlier)

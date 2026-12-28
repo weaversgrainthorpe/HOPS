@@ -8,7 +8,8 @@ service dashboards. It is still in /srv/hops, and its data in /srv/hops/data. Th
 says how to go back to it, under Rolling back:
   https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
 What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
-go back, you can delete the file /srv/hops/hops and the folder /srv/hops/data.
+go back, you can delete the file /srv/hops/hops, the file
+/etc/systemd/system/dashboards.service and the folder /srv/hops/data.
 
 The service hops that was on this computer before, and was off, is now in
 /opt/hops/previous/hops.service.
