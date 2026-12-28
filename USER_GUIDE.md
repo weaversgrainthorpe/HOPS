@@ -3071,8 +3071,8 @@ If HOPS can't read your dashboards, it says so, and no row is marked or ticked f
 ### Sites from a file
 
 **Already have a list of your sites somewhere?** Your browser's bookmarks, your reverse
-proxy's settings, your router's DHCP list: give HOPS the file, and it checks every address in
-it and offers the ones that work as tiles. A file can hold sites a scan can't find, such as
+proxy's settings, your router's DHCP list: give HOPS the file, and it checks the addresses in
+it (up to 1,000) and offers the ones that work as tiles. Any it doesn't check are listed with the reason. A file can hold sites a scan can't find, such as
 `/grafana` behind your proxy, or sites on the internet.
 
 #### Which files work
@@ -3153,8 +3153,8 @@ Anything that went wrong is in the warnings above the results, as on a scan.
 
 - **It never keeps the file.** To check again later, give it the file again. A user name,
   password or anything after `?` in an address is dropped.
-- **It opens each site's page** to read its name, and copies its icon into HOPS, at home or on
-  the internet. It never connects to kinds of address that are never a site.
+- **It opens each site's page** to read its name and fetch its icon, at home or on
+  the internet. HOPS saves the icon only when you add the site as a tile. It never connects to kinds of address that are never a site.
 - **It checks an internet site's certificate,** as your browser does. If it isn't valid, the
   site is listed by its address, with no name or icon from its page, and says *Its security
   certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding
@@ -4457,7 +4457,8 @@ agrees with the banner.
 
 - **Not while you're signed in.** This keeps your admin settings off the
   device: while you are signed in, the browser keeps no offline copy of
-  your dashboards (and drops one it had), so during an outage it won't
+  your dashboards (and drops the copy of each dashboard you open; copies of the
+  others, which hold only what a visitor sees, go when you sign out), so during an outage it won't
   open them. Signed-out viewers keep theirs as usual, and so does this
   browser again once you sign out.
 - **https or localhost only.** Browsers only allow the offline copy on
@@ -5101,7 +5102,7 @@ your own sites found from a file.*
 4. Open **Settings › Discovery › Sites from a file**. If you have your
    browser's bookmarks saved as a file (or your reverse proxy's settings
    file), click **Upload a file**, choose it, then click **Check file**. HOPS
-   checks every address in it and shows what it found on **Settings › Discovery** (in place of
+   checks the addresses in it and shows what it found on **Settings › Discovery** (in place of
    your latest scan). Tick the ones you want and click **Add *n* to dashboard**. Sites you
    already have are marked and not ticked.
 
