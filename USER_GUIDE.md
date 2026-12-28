@@ -994,8 +994,9 @@ Click **Add a computer**. It goes step by step:
 
 - **Linux.** Paste the command in a terminal, signed in as the account the
   scripts should run as. It asks for your sudo password. It downloads with
-  `curl`, or `wget` if there's no `curl`, and says so if the computer has
-  neither. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
+  `curl`, or `wget` if there's no `curl`. If the terminal says that `wget`
+  isn't found, the computer has neither: install one, then paste the
+  command again. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
   which most distributions have. On a computer without `sudo`, the command
   says how to run it as root instead (the scripts then run as root, and
   you add `--as-root` to say that's what you want). The helper's log is
@@ -1048,8 +1049,8 @@ that entry if the same computer is listed twice.
   if the other computer reaches HOPS by another name. Use HOPS's own
   address, not one through a sign-in proxy.
 
-With no computers yet, the page shows one **Add a computer** button and
-nothing else.
+With no computers yet, **Your computers** says so, with one **Add a
+computer** button.
 
 ### Your computers
 
@@ -1074,9 +1075,9 @@ itself up to date (there's nothing to refresh):
   computers can share a name.
 - Its scripts, asked from the computer itself when the page opens (and
   again when it connects or disconnects), with the folder they're in and
-  when it answered: *3 scripts in ~/HOPS actions, as of 13 Nov 2026,
-  06:12* (in the [Date and time style](#dates-and-times)), or *No scripts
-  in ~/HOPS actions yet, as of …*. Files it doesn't use are listed with the
+  when it answered: *3 scripts in /home/sam/HOPS actions, as of 13 Nov
+  2026, 06:12* (in the [Date and time style](#dates-and-times)), or *No
+  scripts in /home/sam/HOPS actions yet, as of …*. Files it doesn't use are listed with the
   reason. When HOPS can't reach the computer, it says so instead, with what
   to do (*Couldn't reach "…" — it isn't connected to HOPS. Check it is
   switched on and the HOPS helper is running.*), and shows no list;
@@ -1137,11 +1138,12 @@ actions folder and scripts are kept.
 3. The command says what it did, and whether HOPS still lists the computer. If it does, click
    **Manage ▾ › Remove from HOPS**. Until you do, a copy of its old pairing still works.
 
-- **"The HOPS helper isn't installed here":** nothing was changed.
+- **"The HOPS helper isn't installed here"** (Windows), or **"command not found"** (Linux and
+  macOS): there is no HOPS helper on that computer, and nothing was changed.
 - **"Couldn't get the uninstall from HOPS, so nothing was changed"** (Windows): that computer
   can't reach HOPS. Uninstall it directly, in PowerShell opened as administrator:
   `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`
-- **On a network you don't trust, with HOPS on plain http,** use that direct command too: the
+- **Windows, on a network you don't trust, with HOPS on plain http:** use that direct command too: the
   other one fetches the uninstall over the network and runs it as administrator, so someone
   there could change it.
 
@@ -1209,8 +1211,10 @@ account's files, SSH keys and settings, and with nobody signed in.
   it*, and such a script is listed as ignored with *other users can change
   it, so the helper won't run it*. Make it yours alone (for example
   `chmod go-w` on the folder or the script), then press **Refresh**. The
-  helper also runs at most 16 scripts at once; a 17th ends as *Couldn't
-  start* until one finishes.
+  folders above it count too: if the message stays, do the same for the
+  folder the HOPS actions folder is in, such as your home folder.
+- **At most 16 scripts at once** on each computer. A 17th ends as
+  *Couldn't start*: run it again when one has finished.
 - **macOS: some folders are off limits.** macOS keeps background
   programs such as the helper out of Desktop, Documents, Downloads, iCloud
   Drive and other disks, even though the account itself can open them. So
@@ -1237,7 +1241,7 @@ The settings come in labelled groups:
 
 | Group | Setting | Notes |
 |-------|---------|-------|
-| **What it runs** | **Computer** | Required. The computers in Settings › HOPS helpers, offline ones marked. If none has the helper yet, the dialog links there. |
+| **What it runs** | **Computer** | Required. The computers in Settings › HOPS helpers, offline ones marked. If none has the helper yet, the dialog says to add one there. |
 | | **Script** | Required. The scripts in that computer's HOPS actions folder. Choosing one fills an empty **Name**. The list is asked from the computer as you choose it, and says when it answered (*as of …*). If HOPS can't reach the computer, it says so, with what to do, and you type the script's name instead. |
 | **Name** | **Name**, **Description** | As for other tiles. |
 | **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run "name" on computer?* before it runs. |
@@ -1249,9 +1253,11 @@ Under the groups, **In short** says in one sentence what a click on the
 tile will do (which script, on which computer, as which account, and how),
 and changes as you edit.
 
-SSH script tiles have no status check. A tile names its computer, so a
-dashboard exported to another HOPS needs that computer added there; until
-then the tile says its computer isn't set up on this HOPS.
+SSH script tiles have no status check. A tile belongs to a computer added
+to this HOPS. If you import a dashboard into a HOPS that doesn't have that
+computer, its SSH script tiles aren't brought in, and the import lists each
+one: add the computer there (Settings › HOPS helpers › **Add a computer**),
+then make the tile again.
 
 ### Is its computer connected?
 
@@ -1264,7 +1270,6 @@ check, in edit mode too. Point at the dot to see what it means:
 | Green | *"…" is connected.* A click runs the script now. |
 | Red | *"…" is offline: this tile can't run until it connects.* Check the computer is on and its helper is running. |
 | Red | *The HOPS helper was uninstalled from "…"…* Choose another computer in the tile, or add that one again (Settings › HOPS helpers) and choose it. |
-| Red | *This tile's computer isn't set up on this HOPS.* Choose a computer in the tile, or add it in Settings › HOPS helpers. |
 | Red | *The HOPS helper on "…" is too old for this HOPS…* Update it (Settings › HOPS helpers). |
 | Grey | HOPS couldn't say, with the reason (for example HOPS can't be reached). Never shown as green. |
 
@@ -1288,8 +1293,8 @@ dashboard to see whether "…" is connected.* until you save.
 Click the tile. With **Show what the script prints** on, the run window
 opens. Under its title it says which computer the script runs on, once HOPS
 has named it. One coloured bar at the top always says how it's going: it
-starts with **Running** and a timer, with **Stop** beside it, and ends with
-how it ended (below).
+says **Starting…**, then **Running** with a timer and **Stop** beside it,
+and ends with how it ended (below).
 
 - What the script prints appears line by line. Lines the script writes as
   errors are marked in the error colour. What it prints and its errors reach
@@ -1297,21 +1302,25 @@ how it ended (below).
   second, the errors can show above or below the lines printed beside them.
   Lines of the same kind always keep their order.
 - **Stop**, and **Stop it if it's still running after**, end the whole
-  script, including any programs it started.
+  script, including any programs it started (on Linux and macOS, except one
+  that has detached itself from the script, for example with `setsid`).
 - The **×** at the top right closes the window; while the script runs, the window
   says *Closing this leaves the script running*, and the script carries on.
   Click the tile again to open its window: one run per tile at a time, so a
   click while it's running shows that run instead of starting another.
 - Once the run is over, **Run again** runs the same tile again, just as a
   click on it would (asking first if the tile asks first).
-- For very long output, the window keeps the last 2,000 lines and says how
-  much it trimmed. HOPS itself keeps the last 1 MB of each run, for anyone
-  who opens it later, for 10 minutes after the run ends.
+- For very long output, the window keeps the last 2,000 lines (or about
+  1 MB, if the lines are long) and says how much it trimmed. HOPS itself
+  keeps the last 1 MB of a run, for anyone who opens it while it's still
+  running. Once you close the window of a run that has ended, its output
+  can't be opened again.
 
 The tile shows its run too, window or not: a ring travels round its edge
 while it runs, a tick when it finishes, and a shake with a red edge when it
-fails. The red edge stays until the next run. (The ring, tick and shake
-follow the [Animations](#animations) setting; the red edge always shows.)
+fails. The red edge stays until the next run, or until you leave the
+dashboard or reload the page. (The ring, tick and shake follow the
+[Animations](#animations) setting; the red edge always shows.)
 
 How a run ends, as the run window's bar says it:
 
@@ -1328,6 +1337,7 @@ How a run ends, as the run window's bar says it:
 | **Ended early.** *"…" was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
 | **Lost contact.** *"…" didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer.* | You clicked **Stop** and heard nothing back for 2 minutes. The script may still be running. |
 | **Lost contact.** *HOPS restarted while "…" ran; its end wasn't seen.* | HOPS itself restarted. |
+| **Lost contact.** *Too many run outputs are open from here at once. Close some and try again.* | The script is running, but HOPS isn't sending its output to this page yet; the page asks again by itself. One network address can follow 8 runs at once, and every open page that shows a running tile counts. People behind one router share an address. |
 | **Lost contact.** *…* | This page stopped getting the run's output (for example the connection dropped). The script may still be running. |
 
 When a tile can't run at all, the bar says **Couldn't run.** and why:
@@ -1336,11 +1346,9 @@ When a tile can't run at all, the bar says **Couldn't run.** and why:
 |---------|-----------|
 | *"…" isn't connected to HOPS right now, so "…" can't run. Check it is switched on and the HOPS helper is running.* | Switch the computer on, or start its helper (it starts with the computer). |
 | *The HOPS helper was uninstalled from "…", so "…" can't run…* | Add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile. |
-| *This tile's computer isn't set up on this HOPS.* | Choose a computer in the tile, or add it in Settings › HOPS helpers. |
 | *The HOPS helper on "…" is too old for this HOPS…* | Update it: **Manage › Update the helper** (Settings › HOPS helpers). |
 | *"…" runs only for people signed in to HOPS. Sign in to run it.* | The tile is set to **Only people signed in to HOPS**. |
 | *Too many runs started from here in the last minute. Wait a moment.* | A limit against runaway clicking. |
-| *Too many run outputs are open from here at once. Close some and try again.* | One network address can have 8 run windows open at once. People behind one router share an address. |
 | *HOPS is holding as much script output as it can (8 MB). Try again when a run ends.* | Many long runs are going at once. |
 
 **If the helper restarts during a run** (an update, a reboot or a crash),
@@ -1463,9 +1471,9 @@ The honest limits:
 - A tile set to **Anyone who can see this dashboard** can be run by
   anyone who can open HOPS, without signing in. New SSH script tiles start
   on **Only people signed in to HOPS**; keep that for anything risky.
-- On Windows, the Yes/No prompt during the install protects against
-  someone else installing as you, not against malware already running as
-  you.
+- On Windows, the Yes/No question when you open PowerShell as
+  administrator protects against someone else installing as you, not
+  against malware already running as you.
 
 ---
 
