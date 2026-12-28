@@ -7,7 +7,7 @@ Read by scripts/lib/tenet_guards.py, which runs it as the `counts-in-digits` gua
 What it reads (HOPS's user-facing words):
   - the strings in the server's and the helper's Go (backend/internal, helper), and the browser's text (frontend/src:
     the strings in .ts/.js and the script of .svelte, and the page text of .svelte), tests and generated files left out;
-  - the guides: README, QUICKSTART, USER_GUIDE, DEPLOY, ICON_MANAGEMENT (prose only: code blocks and `code` are
+  - the guides: README, QUICKSTART, USER_GUIDE, DEPLOY (prose only: code blocks and `code` are
     left out);
   - CHANGELOG.md's unreleased entry only (a released entry is history and is left as it was written);
   - the site, docs/index.html and docs/compare.html: the text a visitor reads and the alt, title and aria-label
@@ -51,7 +51,7 @@ NOT_A_COUNT_BEFORE = re.compile(r"\bports?\b|\blisten|\bRFC\s*$", re.I)
 CSS = re.compile(r"var\(--|calc\(|z-index")
 SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|PRAGMA|ALTER|WHERE)\b")
 
-GUIDES = ["README.md", "QUICKSTART.md", "USER_GUIDE.md", "DEPLOY.md", "ICON_MANAGEMENT.md"]
+GUIDES = ["README.md", "QUICKSTART.md", "USER_GUIDE.md", "DEPLOY.md"]
 CHANGELOG = "CHANGELOG.md"
 SITE = ["docs/index.html", "docs/compare.html"]
 CODE_DIRS = ("frontend/src/", "backend/internal/", "helper/")
