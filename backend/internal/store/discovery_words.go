@@ -163,7 +163,7 @@ func gatewayProblemWords(problem, address string) string {
 	case scanfacts.GatewayLoopback:
 		return "This scan only covers this computer, so the router wasn't checked."
 	case scanfacts.GatewayListenOnly:
-		return "A Listen only scan sends nothing to any address, so the router wasn't checked."
+		return "A Listen only scan tries no web ports, so HOPS didn't check the router for a web page."
 	}
 	return unrecognised("HOPS didn't check this computer's gateway", problem) + "."
 }

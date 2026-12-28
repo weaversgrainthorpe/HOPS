@@ -97,7 +97,7 @@ const (
 	GatewayNeverScans   = "never-scans"    // its address is one HOPS never scans (Address)
 	GatewayNotHome      = "not-home"       // its address isn't on the home network (Address)
 	GatewayLoopback     = "loopback"       // the scan only covers this computer
-	GatewayListenOnly   = "listen-only"    // a Listen only scan sends nothing
+	GatewayListenOnly   = "listen-only"    // a Listen only scan tries no web ports
 )
 
 // GatewayProblems is every gateway problem, in the order above.

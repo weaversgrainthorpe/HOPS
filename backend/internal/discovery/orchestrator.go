@@ -1501,13 +1501,13 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 
 	for _, inst := range hints.MDNSFor(host) {
 		name, icon, desc, url := mdnsSuggest(host, hostname, inst)
-		save(scanfacts.NewResult{Port: inst.Port, URL: url, Detector: "passive/mdns",
+		save(scanfacts.NewResult{Port: inst.Port, URL: url, Detector: MDNSDetectorID,
 			Category: categoryForMDNSService(inst.Service), Name: name, Description: desc, Icon: icon})
 	}
 
 	if snmp, ok := hints.SNMPFor(host); ok {
 		name, icon, cat, desc := snmpSuggest(snmp)
-		save(scanfacts.NewResult{URL: "http://" + host, Detector: "passive/snmp", Category: cat, Name: name,
+		save(scanfacts.NewResult{URL: "http://" + host, Detector: SNMPDetectorID, Category: cat, Name: name,
 			Description: desc, Icon: icon})
 	}
 
@@ -1516,7 +1516,7 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 		// SSDP devices rarely have a browser-clickable URL — the
 		// LOCATION points at the description XML, not the user UI.
 		// Fall back to http://<ip>/ so the admin can edit it.
-		save(scanfacts.NewResult{URL: "http://" + host, Detector: "passive/ssdp", Category: cat, Name: name,
+		save(scanfacts.NewResult{URL: "http://" + host, Detector: SSDPDetectorID, Category: cat, Name: name,
 			Description: desc, Icon: icon})
 	}
 }

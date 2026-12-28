@@ -966,6 +966,7 @@ export interface DetectorCount {
   name: string;
   count: number;
   hosts: number;
+  noDetector?: boolean;
 }
 
 /** Go: store.SlowHostLines */

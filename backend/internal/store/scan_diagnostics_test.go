@@ -81,6 +81,84 @@ func TestTheDiagnosticsAreWorkedOutFromTheLatestScan(t *testing.T) {
 	}
 }
 
+// A row no detector made is said as what it is (Task 7.26): a device that announced itself or answered HOPS's question,
+// or a site of a file check HOPS didn't recognise; never as a built-in detector this HOPS doesn't have. The keys are the
+// ones discovery itself saves.
+func TestTheDiagnosticsSayWhatARowWithNoDetectorIs(t *testing.T) {
+	ctx := context.Background()
+	summaryOf := func(source NewScan, keys ...string) *DiagnosticsAnswer {
+		t.Helper()
+		db := created(t)
+		run, err := StartScan(ctx, db, source)
+		must(t, err)
+		for i, key := range keys {
+			_, err := AddResult(ctx, db, run, NewResult{Host: fmt.Sprintf("192.168.1.%d", 10+i), Port: 80,
+				URL: fmt.Sprintf("http://192.168.1.%d/", 10+i), Detector: key, Confidence: "medium", Name: "Row"})
+			must(t, err)
+		}
+		_, err = FinishScan(ctx, db, run, ScanEnd{State: discovery.StateComplete, At: 200})
+		must(t, err)
+		d, err := ReadDiagnostics(ctx, db)
+		must(t, err)
+		return d
+	}
+	check := func(d *DiagnosticsAnswer, want []DetectorCount) {
+		t.Helper()
+		if !slices.Equal(d.Summary, want) {
+			t.Fatalf("summary:\n got %+v\nwant %+v", d.Summary, want)
+		}
+	}
+
+	d := summaryOf(NewScan{Source: "network", Ranges: "192.168.1.0/24", Intensity: "passive", At: 100},
+		discovery.MDNSDetectorID, discovery.SSDPDetectorID, discovery.SNMPDetectorID, "core/plex")
+	check(d, []DetectorCount{
+		{Detector: "passive/mdns", Name: "No detector: devices that announced themselves", Count: 1, Hosts: 1, NoDetector: true},
+		{Detector: "passive/snmp", Name: "No detector: devices that said what they are when HOPS asked them", Count: 1, Hosts: 1, NoDetector: true},
+		{Detector: "passive/ssdp", Name: "No detector: smart TVs, media players and other devices that answered when HOPS asked the whole network", Count: 1, Hosts: 1, NoDetector: true},
+		{Detector: "core/plex", Name: "Plex", Count: 1, Hosts: 1},
+	})
+	if len(d.Unidentified) != 0 {
+		t.Fatalf("a device that announced itself isn't a web page no detector matched: %+v", d.Unidentified)
+	}
+
+	d = summaryOf(NewScan{Source: "file", File: fileFactsForTest(), At: 100}, discovery.FileSiteDetectorID, "core/plex")
+	check(d, []DetectorCount{
+		{Detector: "file/site", Name: "No detector: sites from your file that HOPS didn't recognise", Count: 1, Hosts: 1, NoDetector: true},
+		{Detector: "core/plex", Name: "Plex", Count: 1, Hosts: 1},
+	})
+	// It is a web page no detector matched, so it is under Unrecognised services, never "every web page matched".
+	if len(d.Unidentified) != 1 || d.Unidentified[0].Host != "192.168.1.10" {
+		t.Fatalf("the file's unrecognised site: %+v", d.Unidentified)
+	}
+}
+
+// Unrecognised services after a check of a file (Task 7.26): the sites no detector knows are listed, whatever the scan's
+// state, so the page never says every web page matched a detector when some didn't.
+func TestTheDiagnosticsListAFilesSitesNoDetectorKnows(t *testing.T) {
+	ctx := context.Background()
+	for _, state := range []string{"", discovery.StateComplete, discovery.StateCancelled} {
+		db := created(t)
+		run, err := StartScan(ctx, db, NewScan{Source: "file", File: fileFactsForTest(), At: 100})
+		must(t, err)
+		for _, r := range []NewResult{
+			{Host: "wiki.example.lan", Port: 443, URL: "https://wiki.example.lan/", Detector: discovery.FileSiteDetectorID, Confidence: "medium", Name: "Wiki"},
+			{Host: "plex.example.lan", Port: 32400, URL: "http://plex.example.lan:32400/", Detector: "core/plex", Confidence: "high", Name: "Plex"},
+		} {
+			_, err := AddResult(ctx, db, run, r)
+			must(t, err)
+		}
+		if state != "" {
+			_, err = FinishScan(ctx, db, run, ScanEnd{State: state, At: 200})
+			must(t, err)
+		}
+		d, err := ReadDiagnostics(ctx, db)
+		must(t, err)
+		if len(d.Unidentified) != 1 || d.Unidentified[0].Name != "Wiki" {
+			t.Errorf("state %q: unrecognised = %+v, want the Wiki site only", state, d.Unidentified)
+		}
+	}
+}
+
 // The gateway's lines and the slow machines' lines, from the facts the scan holds, in today's words.
 func TestTheDiagnosticsWordTheGatewayAndTheSlowMachines(t *testing.T) {
 	ctx := context.Background()
@@ -129,7 +207,7 @@ func TestTheDiagnosticsWordTheGatewayAndTheSlowMachines(t *testing.T) {
 		Problem: scanfacts.GatewayListenOnly}))
 	d, err = ReadDiagnostics(ctx, db)
 	must(t, err)
-	if !slices.Equal(d.GatewayLines, []string{"A Listen only scan sends nothing to any address, so the router wasn't checked."}) {
+	if !slices.Equal(d.GatewayLines, []string{"A Listen only scan tries no web ports, so HOPS didn't check the router for a web page."}) {
 		t.Fatalf("skipped: %q", d.GatewayLines)
 	}
 	// Not found: the problem's words between today's lines.

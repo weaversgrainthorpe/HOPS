@@ -71,6 +71,13 @@ describe('HelpModal', () => {
     expect(textOf(body)).toContain('A slideshow changes background as often as you choose, with the transition effect you pick.');
     expect(textOf(body)).not.toContain('changes picture');
   });
+  // Task 7.26: a Listen only scan does ask each address a question, so Help never says it touches nothing.
+  it('says what a Listen only scan does', async () => {
+    const said = textOf(await features());
+    expect(said).toContain('Listen only listens for devices that announce themselves, and asks each address one simple question, which many ' +
+      'printers and switches answer. It tries no web ports, so it misses most web apps.');
+    expect(said).not.toContain('touches nothing');
+  });
   const entry = (body: HTMLElement, title: string) => {
     const strong = [...body.querySelectorAll('.feature strong')].find((s) => textOf(s) === title);
     expect(strong, title).toBeDefined();
@@ -157,8 +164,9 @@ describe('HelpModal', () => {
     expect(link).not.toContain('Some sites refuse');
     const thorough = bullets(entry(body, 'How thorough a scan should be'));
     expect(thorough).toHaveLength(3);
-    // Task 7.27: Listen only does send something (a name lookup, one SNMP question to each address), just no web port check.
-    expect(thorough[2]).toBe('Listen only listens for devices that announce themselves, looks up names and asks each address one simple question. It tries no web ports, so it finds the least.');
+    // Tasks 7.26 and 7.27: Listen only does send something (one question to each address), just no web port check. The words
+    // are the New scan page's own (one way to say it).
+    expect(thorough[2]).toBe('Listen only listens for devices that announce themselves, and asks each address one simple question, which many printers and switches answer. It tries no web ports, so it misses most web apps.');
     expect(bullets(entry(body, 'Bring in dashboards from elsewhere'))).toEqual(['Replace', 'Keep both', 'Skip']);
     expect(textOf(entry(body, 'Your own icons'))).toMatch(/choose from the about [\d,]+ built-in ones or your own/);
   });
