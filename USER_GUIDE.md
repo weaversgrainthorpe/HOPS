@@ -848,21 +848,37 @@ HOPS, so they show with or without the internet.
 
 #### Choose an icon
 
-In the tile's, folder's or tab's dialog, click **Edit icon** (or **Choose an icon** when it
-has none). Then either:
+In edit mode, open the tile's, folder's or tab's dialog and click **Edit icon** (or **Choose
+an icon** when it has none). A category and a detector choose theirs the same way. Then
+either:
 
-- **Type a name** for suggestions, for example `mdi:server`. Use ↑/↓ to move, and Tab or
-  Enter to accept. Names start `mdi:` (Material Design Icons), `simple-icons:` (Simple
-  Icons), `fa6-solid:`, `fa6-regular:` or `fa6-brands:` (Font Awesome), or `iconoir:`
-  (Iconoir). You can also type the name of one of your own icons. HOPS says so when no
-  icon has the name you typed.
+- **Type a name**, or part of one, for suggestions. For an app, type its name, such as `plex`:
+  most homelab apps have an icon. For a plain symbol, try a Material Design name, such as
+  `mdi:server`, `mdi:lightbulb` or `mdi:cctv`. You can also type the name of one of your own
+  icons. Use ↑/↓ to move, and Tab or Enter to accept. HOPS says so when no icon has the name
+  you typed.
 - **Click Browse** to look through them all. This is the same list as **Settings › Icons**,
   with the same **Search**, **Source**, **Category** and **Sort by**. Click **Choose** on
   the one you want, or the **×** at the top right to close without choosing.
 
-Click **Save** to use it. **Cancel** keeps the icon the tile had.
+Click **Save** to use it, then **Save** in the tile's dialog, then **Save** in the toolbar.
+**Cancel**, the **×** or Escape keeps the icon the tile had.
 
-- **Icon background** puts a colour behind the icon.
+- **Icon background** puts a colour behind the icon: a swatch, any colour, or none. It helps
+  when a dark logo is hard to see on a dark tile. The picture in the dialog shows how it
+  looks.
+- **Each suggestion shows its picture.** One that HOPS couldn't send says *Preview
+  unavailable*.
+- **How the names start:**
+
+  | Set | Example names |
+  |-----|---------------|
+  | Material Design | `mdi:server` |
+  | Simple Icons | `simple-icons:github` |
+  | Font Awesome | `fa6-solid:gauge-high`, `fa6-regular:file-lines`, `fa6-brands:github` |
+  | Iconoir | `iconoir:internet` |
+
+  A name from any other icon set can't be used: the dialog says so, and HOPS never fetches it.
 - **No icon**, beside the icon, removes it.
 - **The icon's name** is shown in the tile's dialog, for example *Your icon: Plex* or
   *Dashboard icon: …*.
@@ -887,9 +903,12 @@ is in **Browse** and on **Settings › Icons**. Add only pictures you have the r
   **Settings › Icons**). HOPS fetches it once and keeps its own copy, so your tile never
   depends on that website.
 
-Either way it goes into the **Uploads** category, named after the file, ready to use on
-other tiles. It stays there even if you cancel the tile's dialog. To rename it or move it to
+Either way it goes straight into the **Uploads** category, named after the file, ready to use
+on other tiles. It stays there even if you cancel the tile's dialog. To rename it or move it to
 another category, click its **Edit…** in **Browse** or on **Settings › Icons**.
+
+HOPS makes a PNG, JPG, GIF or WebP icon small enough to fit 128 × 128 pixels, and keeps it as a
+PNG. It keeps an SVG as it is.
 
 **Icons from your devices.** When you save a tile with a device's own icon (the one its web
 page shows in your browser's tab), HOPS keeps a copy in the **Discovered** category.
@@ -910,8 +929,10 @@ This page lists your own icons and every built-in icon together.
 - **Source** chooses whose icons are listed: **All icons**, **Yours**, **All built-in**, or
   one built-in set. Each says how many it holds.
 - **Category** narrows the list to one category, for example *Media & Streaming (14)*.
-- **Sort by** is **Name**, **Most used** or **Not used first**. While you search there is
-  also **Best match**.
+  **Uploads** and **Discovered** come first, then the rest A to Z. A category with no icons in
+  the **Source** you chose is left out.
+- **Sort by** is **Name**, **Most used** or **Not used first**. While you search, it starts on
+  **Best match**: the exact name first, then names that start with what you typed.
 
 When nothing matches, the list says so, with **Clear search** or **Clear filters**.
 
@@ -921,14 +942,15 @@ category) and how much it is used. On the right:
 - **Edit…** renames it or moves it to another category, built-in icons included.
 - **Copy name**, on a built-in icon, copies the name to type in the icon editor.
 - **Delete**, on one of yours, lists every place that uses it first, and says what each will
-  show instead. Choose **Delete anyway** or **Cancel**.
+  show instead. Choose **Delete anyway** or **Cancel**. If HOPS couldn't check where it is
+  used, it says so, checks again as it deletes, and stops if the icon is in use.
 
 **Under it is every place that uses it.** A tile has **Locate** (go to it on its dashboard)
 and **Edit…** (its own dialog, where you can change its icon). A folder, tab, dashboard,
-category or detector has **Locate**. If there are more than 5, click **Show all** to see
-the rest. If HOPS couldn't work out where icons are used, a red message says so, and each
-icon says *where used: unknown*, or shows what the last check found, marked *(may be out of
-date)*.
+category or detector has **Locate**; for a category it opens **Manage categories** with that
+category marked. If there are more than 5, click **Show all** to see the rest. If HOPS
+couldn't work out where icons are used, a red message says so, and each icon says *where
+used: unknown*, or shows what the last check found, marked *(may be out of date)*.
 
 **To see an icon large,** point at its picture, Tab to it, or tap it on a tablet. A name too
 long for its line ends in "…": point at it, click it, or Tab to it and press Enter to see it
@@ -938,10 +960,19 @@ all.
 **Uploaded**, **Discovered** or **From an address**. If the same picture arrives twice,
 HOPS keeps the first one and its tag.
 
-**The built-in icons** are 2,296 app and service icons (Dashboard Icons), about 7,450
-Material Design icons, about 3,470 Simple Icons (brand logos), 2,060 Font Awesome Free
-icons and 1,671 Iconoir icons. **All icons are inside HOPS**, on this page, shows the
-counts.
+**The built-in icons:**
+
+- 2,296 app and service icons, such as Plex, Proxmox and Home Assistant, from [Dashboard
+  Icons](https://github.com/homarr-labs/dashboard-icons);
+- about 7,450 Material Design icons: everyday symbols, from
+  [Pictogrammers](https://pictogrammers.com/library/mdi/);
+- about 3,470 Simple Icons: brand logos, from [simpleicons.org](https://simpleicons.org/);
+- 2,060 icons from [Font Awesome Free](https://fontawesome.com/license/free) 6: 1,402 solid,
+  163 regular and 495 brands;
+- 1,671 Iconoir icons: symbols in clean lines, from [iconoir.com](https://iconoir.com/).
+
+**All icons are inside HOPS**, at the bottom of this page, shows the exact counts. Their
+licences are in [Third-party notices](THIRD_PARTY_NOTICES.md#icon-sets-built-into-hops).
 
 #### Icon categories
 
@@ -951,11 +982,12 @@ and Font Awesome icons are too, and an icon can be in 2. Yours start in **Upload
 
 Material Design, Font Awesome and Iconoir also have categories of their own, such as
 *Weather* or *Animals*. Choose one of those sets in **Source**, and **Category** lists that
-set's own instead. Choose another Source, or **Clear filters**, to go back.
+set's own instead, with *Other* last. Choose another Source, or **Clear filters**, to go back.
 
 To add, change or delete your own categories, click **Manage categories** at the top of
-**Settings › Icons**. The built-in ones are listed too, but can't be changed. Each change is
-saved straight away.
+**Settings › Icons**. It lists yours first, then the built-in ones. Those can't be changed or
+deleted, but your icons can go in them. Each change is saved straight away; click the **×** at
+the top right when you're done.
 
 - **Add a category:** type its **Name** and click **Add category**. **Edit category** then
   opens, where you can give it an **Icon**. Click **Save**, or **Cancel** to leave it
@@ -964,8 +996,8 @@ saved straight away.
 - **Delete** asks where its icons should go first, so no icon is lost.
 
 **Manage categories** on **Settings › Backgrounds** and on **Settings › Discovery ›
-Detectors** works the same way. The 3 lists are separate, so changing one leaves the others
-as they are.
+Detectors** works the same way. The 3 lists are separate, so the same name can be in each, and
+changing one leaves the others as they are.
 
 #### Long lists
 
@@ -1219,7 +1251,8 @@ command again tries that one again.
 Scripts run as **the account that ran the install command**, with that
 account's files, SSH keys and settings, and with nobody signed in.
 
-- They are not run as administrator. On Linux and macOS, `sudo` in a
+- They are not run as administrator, unless you installed the helper signed in
+  as `root` on Linux or macOS and said that you want that. On Linux and macOS, `sudo` in a
   script works only for commands that account may run without a password
   (a `NOPASSWD` rule), because nobody is there to type one. On Windows, a
   script gets the account's ordinary rights, not the elevated ones, even
@@ -1241,7 +1274,9 @@ account's files, SSH keys and settings, and with nobody signed in.
   tile's **Edit…** again, or reload **Settings › HOPS helpers**: HOPS looks at
   the folder again each time. The
   folders above it count too: if the message stays, do the same for the
-  folder the HOPS actions folder is in, such as your home folder.
+  folder the HOPS actions folder is in, such as your home folder. On
+  Windows, only the install checks this: it warns you if other accounts can
+  change the folder.
 - **At most 16 scripts at once** on each computer. A 17th ends as
   *Couldn't start*: run it again when one has finished.
 - **macOS: some folders are off limits.** macOS keeps background
@@ -1478,15 +1513,17 @@ a certificate), or keep HOPS and its helpers on a network you trust.
 
 ### Why it works this way
 
-Scripts are their author's responsibility: HOPS only runs them and shows
-what they print. What a script does, and that it is safe, correct and
-robust, is up to whoever wrote it.
+Scripts are their author's responsibility: HOPS doesn't read, test or judge
+them. It only runs them and shows what they print. What a script does, and
+that it is safe, correct and robust, is up to whoever wrote it. Read any
+script you didn't write, and try it by hand, before you give it a tile.
 
 - HOPS stores no SSH keys or passwords and can't log in anywhere. It can
   only ask a paired helper to run a script that the computer's owner put
   in its HOPS actions folder, and that a tile names.
 - The folder is chosen on the computer, never from HOPS, so HOPS can't
-  turn an ordinary system program into a script a tile can run.
+  turn an ordinary system program into a script a tile can run. HOPS can't
+  add a script to the folder, or change one, either.
 - Nothing on the computer listens on the network: the helper connects out
   to HOPS.
 - The install and update commands check the helper they download before
@@ -2056,7 +2093,8 @@ HOPS keeps trying every minute.
 | Delete or Backspace | editing | Delete the selection (asks first). |
 | Shift+arrow keys | editing | Resize the selected open folder by one step, or make a selected note wider or narrower (left and right). |
 | Alt+← / Alt+→ | editing | Move the focused tab left or right. |
-| Escape | editing | Untick everything (the same as **Untick all**); cancel a drag; close a dialog. |
+| Escape | anywhere | Close a dialog or [Search](#search), wherever you are in it. |
+| Escape | editing | Untick everything (the same as **Untick all**), cancel a drag, or cancel a cut. |
 | Ctrl+Enter | in a dashboard's edit dialog or a background dialog | Save and close the dialog. |
 | Enter | in a one-line field of a tile, folder or tab dialog | Save and close the dialog (in an **Address** you just typed, the first press looks it up instead). |
 
@@ -2173,7 +2211,7 @@ To have one again later, choose it again.
 For backgrounds:
 
 - The backgrounds to choose from are the same list as **Settings ›
-  Backgrounds**: your own backgrounds and the built-in ones (in
+  Backgrounds**: your own backgrounds and the 96 built-in ones (in
   categories such as Network, Servers, Homelab and Space; they work with no
   internet connection) in one list, with the same **Search**, **Source**,
   **Category** and **Sort by**. Click **Choose** on a background (for a slideshow, **Add to slideshow**
@@ -2791,6 +2829,11 @@ you pick as tiles. Open **Settings › Discovery**. It has 4 pages:
 **Discovery** (your latest scan or file check, and its results), **Sites
 from a file**, **Detectors** and **Diagnostics**.
 
+It recognises 90+ common homelab services with nothing to set up: Pi-hole,
+Plex, Proxmox, Home Assistant, the \*arr apps, UniFi, OPNsense and pfSense,
+TrueNAS, Synology, Vaultwarden, Immich, Grafana, Traefik, AI tools such as
+Open WebUI and ComfyUI, and many more.
+
 ![Network Discovery](docs/screenshots/discovery.png)
 
 When it checks ports, Discovery lists only things you can open in a browser: a
@@ -2908,7 +2951,8 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
   HOPS scans only your home network: private addresses (such as
   `192.168.x.x` or `10.x.x.x`), Tailscale ones, and any network the computer
   it runs on is connected to. It refuses an address on the internet, and says
-  which one, so a mistyped number never scans strangers' computers. To add
+  which one, so a mistyped number never scans strangers' computers. Only scan
+  networks you own or have permission to scan. To add
   internet sites, use [Sites from a file](#sites-from-a-file).
 - **Your domain (optional)**: the domain your sites are also reached by,
   for example `example.com` (see [Your domain](#your-domain) below). It
@@ -2927,12 +2971,9 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
 
 **Before you scan**, at the top of the page, names the HOPS server's address, or
 says how to find it (in Docker, it's the address of the computer Docker runs on).
-Security software on a computer in the range may take a Light or Thorough scan
-for an attack and block that address: that computer then can't reach HOPS,
-while your other devices still can. Allow the address in that computer's
-firewall, or leave the computer out with `!`. If a computer has already
-blocked HOPS, see [Network Discovery and security
-software](README.md#network-discovery-and-security-software).
+Security software on a computer in the range may take the scan for an attack:
+see [Network Discovery and security
+software](#network-discovery-and-security-software).
 
 Click **Start scan**. HOPS opens **Settings › Discovery**, where the scan's
 results fill in while it runs. HOPS runs the scan itself, so you can leave
@@ -2946,6 +2987,36 @@ Scan speed and limits are under **Settings › Global settings › Discovery**:
 try 2 or 3 on slow Wi-Fi) and **Longest scan** (default 30 minutes). A
 scan, or a check of a file, that reaches the longest time stops, keeps what
 it found, and is marked as stopped early.
+
+#### Network Discovery and security software
+
+A Light or Thorough scan checks many ports on each device in the range, so
+firewalls and security software may take it for an attack. Some then block the
+address of the computer HOPS runs on.
+
+**What you see:** after a scan, one computer can't reach HOPS's computer at all
+(in a browser, by ping or by SSH), but your other devices still can.
+
+**Before you scan,** do one of these:
+
+- Allow the address of HOPS's computer in the firewall of each computer in the
+  range. **Before you scan**, at the top of **Settings › Discovery › New
+  scan**, shows the address to allow.
+- Leave those computers out: under **Addresses to scan**, add each one with `!`
+  in front, such as `!192.168.1.50`.
+
+**If a computer has already blocked HOPS:**
+
+1. On that computer, open its security software and look in its notifications for
+   a "port scan blocked" message that names the address of HOPS's computer.
+2. In its firewall, add a rule that allows that address, for all applications,
+   any protocol and both directions.
+3. If it is still blocked, turn the firewall off and straight back on, or
+   restart the computer. A block can stay after you add the rule.
+
+These steps were tested with Bitdefender on Windows 11. Other products differ.
+Allow only the address of HOPS's computer, and leave the protection against port
+scans on.
 
 #### Your domain
 
@@ -3347,8 +3418,8 @@ so. It isn't moved until you choose a category.
 
 ## Import and export
 
-Export and import move dashboards between HOPS installs, or bring them in
-from another dashboard app. They hold dashboards only. To save or move
+Export and import copy dashboards to another HOPS, let you share one, or bring
+them in from another dashboard app. They hold dashboards only. To save or move
 your settings and all your icons and backgrounds as well, use
 [Backups](#backups).
 Neither holds the theme, which each browser keeps for itself, or your
@@ -3519,7 +3590,8 @@ Good to know:
     keeps the rest of the address. The result names the tiles (the first 8,
     then how many more), so you can put the key back by hand if an app needs it. HOPS can't spot a key
     written into the address's path itself (such as
-    `/api/webhook/<key>`): check those addresses yourself;
+    `/api/webhook/<key>`), and doesn't look in the text of notes: check those
+    yourself;
   - HOPS 2 settings with no HOPS 3 equivalent (see [What
     changes](#what-changes)).
   - an icon or background at a web address on another site that HOPS
@@ -3558,18 +3630,18 @@ Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 HOPS backs itself up, and you can go back to any backup it lists. **Settings ›
 Backups** is where you make one, keep a copy, and put one back.
 
-For the steps to keep a copy somewhere safe, put a backup back, or move HOPS to
-another computer, see [Backup & restore](DEPLOY.md#backup--restore) in the
-Installation & Deployment Guide. This chapter explains what HOPS does by itself, what
-each button does, and what each message means.
+To [move HOPS to another computer](DEPLOY.md#move-hops-to-another-computer), or to put a
+backup back [when HOPS won't start](DEPLOY.md#put-a-backup-back-by-hand), see the
+Installation & Deployment Guide.
 
 | I want to know... | Go to |
 |-------------------|-------|
 | When HOPS makes a backup, and what is in it | [When HOPS makes one](#when-hops-makes-one) |
+| How to be ready if the computer breaks | [Keep a copy somewhere safe](#keep-a-copy-somewhere-safe) |
 | What the list and its buttons do | [The Backups page](#the-backups-page) |
 | How many are kept, and how to keep one for good | [How many are kept](#how-many-are-kept) |
 | How to bring in a backup I kept somewhere else | [Add a backup from a file](#add-a-backup-from-a-file) |
-| What a restore changes, and what it leaves alone | [Restoring a backup](#restoring-a-backup) |
+| How to go back to a backup, and what that changes | [Restoring a backup](#restoring-a-backup) |
 | What the other files on the page are | [Other files on the page](#other-files-on-the-page) |
 | Whether my data is sound | [Checking the database](#checking-the-database) |
 | Where a picture went | [Pictures HOPS removed](#pictures-hops-removed) |
@@ -3628,15 +3700,26 @@ pointer over a button to see its name.
 | **Add a backup from a file** | Brings in one you kept somewhere else. See [Add a backup from a file](#add-a-backup-from-a-file). |
 | **Clean up now** | Deletes the backups HOPS no longer needs to keep, after showing you which. |
 
-**Keep a downloaded backup private.** It isn't encrypted, and it holds any password or
-key you typed into a tile's address. Keep it away from the computer HOPS runs on. Its
-name has the time the backup was made, as its row shows it:
-`hops-backup-2026-12-05-062311.zip` is the one from *5 Dec 2026, 06:23:11*.
-
 **A damaged backup** says *This backup is damaged and can't be restored.* on its row, and
 its **Restore** and **Download** are dimmed. **Check database** finds these (see
 [Checking the database](#checking-the-database)). HOPS never deletes one by itself:
 delete it when you no longer want it.
+
+#### Keep a copy somewhere safe
+
+HOPS's backups are on the computer it runs on. If that computer breaks, you need one that is
+somewhere else:
+
+1. Sign in, click the **gear** in the top bar, and go to **Backups**.
+2. Click **Create backup**. It appears at the top of the list.
+3. Click the down arrow (**Download**) on its row.
+4. Move the `.zip` it gives you to another computer or a USB stick.
+
+Do it again now and then, and after you have changed a lot.
+
+**Keep the file private.** It isn't encrypted, and it holds any password or key you typed
+into a tile's address. Its name has the time the backup was made, as its row shows it:
+`hops-backup-2026-12-05-062311.zip` is the one from *5 Dec 2026, 06:23:11*.
 
 ### How many are kept
 
@@ -3701,10 +3784,17 @@ was made, the row says so, and the clean-up counts it as the oldest.
 
 ### Restoring a backup
 
-Click **Restore** (the circular arrow) on the backup's row. A dialog asks for a new
-password, twice, because a backup never holds one: 8 to 72 characters, fewer if it has
-accents or emoji. **Restore** stays dimmed until both match. The *Also affected* line
-says who else is signed in and what is being edited.
+1. Go to **Settings › Backups** and find the backup you want by its date and time. Is it a
+   file you kept somewhere else? [Add it](#add-a-backup-from-a-file) first, and it joins the
+   list.
+2. Click **Restore** (the circular arrow) on its row.
+3. Type a new password for HOPS, twice, because a backup never holds one. It follows the same
+   rules as [any other](#password-and-sessions). **Restore** stays dimmed until both match.
+   The *Also affected* line says who else is signed in and what is being edited.
+4. Click **Restore**.
+
+**Changed your mind afterwards?** Restore the safety backup HOPS made first. It is in the
+list, as *Before a restore*.
 
 While any dashboard is being edited, here or in another browser, Restore refuses and
 says so (see [While a dashboard is being
@@ -3793,10 +3883,10 @@ HOPS shows every file in its `backups` folder whose name starts `hops-backup-` a
 page by itself.
 
 **A backup file that isn't in the list,** such as one you copied into the folder by hand,
-is shown below the backups by its file name. (After a restore over data HOPS couldn't
-read, all your older backups may be shown this way.) To use it, click **Download** (the down
-arrow) on its row, then **Add a backup from a file**. Delete the old file when you no
-longer want it.
+is shown below the backups by its file name. So is one HOPS made after the backup you put
+back by hand. (After a restore over data HOPS couldn't read, all your older backups may be
+shown this way.) It still works: click **Download** (the down arrow) on its row, then **Add a
+backup from a file**. Delete the old file when you no longer want it.
 
 **A backup in the list whose file is gone** says so, with its **Restore**, **Download**
 and pin dimmed. If you moved the file, put it back and reload the page. If it is gone for
@@ -4189,14 +4279,16 @@ browser to reach HOPS.
 **To add another name,** such as a reverse proxy's `hops.example.lan`:
 
 1. Open **Settings › Global settings › Sign-in & security › Other names for HOPS**.
-2. Type the name alone, and click **Add**. For every name in a domain, type `*.example.lan`.
+2. Type the name alone (no `https://`, no port), and click **Add**. For every name in a
+   domain, type `*.example.lan`.
 3. Click **Save**. It works at once.
 
 **If you see a page titled *HOPS didn't open*,** you opened HOPS by a name it doesn't know. The
 page gives HOPS's own address to open instead (in Docker or Podman, it says to use the address
 of the computer the container runs on). Or add the name there: check that the name
 shown large is your own name for HOPS, type your HOPS password, and click **Add *name* and open
-HOPS**. If you didn't type that name, or don't know it, close the page.
+HOPS**. You do this once for each name, and it then works for everyone. If you didn't type that
+name, or don't know it, close the page.
 
 - Names HOPS turned away are also listed on the setting, under **Names HOPS turned away**, each
   with **Add**.
@@ -4544,7 +4636,7 @@ change them, use a tablet or computer.
   |---|---|
   | 480 px or narrower (a phone) | Your dashboards only, as below. |
   | 481 to 719 px | You stay signed in and can open every dashboard, **Admin only** ones too, but you can't edit or open Settings. The pencil and the gear are hidden; signed in, a greyed-out button sits in the pencil's place. Click or tap it (or point at it, or tab to it) to read *To edit or open Settings, make this window at least 720 px wide.* Settings and **Add to HOPS** say the same. Signed out, the pencil is still there to sign in with; if the buttons are hidden from visitors, type `/settings` after your HOPS address and click **Sign in** there. |
-  | 720 px or wider | Everything, editing and Settings included. An iPad mini held upright (744 px) can edit. |
+  | 720 px or wider | Everything, editing and Settings included. An iPad mini held upright (744 px) can edit. Turn a smaller tablet or a foldable phone sideways. |
 
   Make the window wider and the pencil and gear come back. If you were
   editing when the window got too narrow, HOPS asks once whether to save
