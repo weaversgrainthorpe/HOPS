@@ -64,7 +64,7 @@ import your existing setup, so trying it doesn't mean starting over.
     </td>
     <td width="33%" valign="top" align="center">
       <a href="docs/screenshots/folders.png"><img src="docs/screenshots/folders.png" alt="Open folders, folders inside folders, and folder shapes" /></a>
-      <p align="center"><sub><b>Folders</b>: open, nested, and in 7 looks</sub></p>
+      <p align="center"><sub><b>Folders</b>: open, nested, and in the look you choose</sub></p>
     </td>
     <td width="33%" valign="top" align="center">
       <a href="docs/screenshots/edit-mode.png"><img src="docs/screenshots/edit-mode.png" alt="Edit mode with the editing toolbar and a selection" /></a>
@@ -77,7 +77,7 @@ import your existing setup, so trying it doesn't mean starting over.
   <tr>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/icon-picker.png"><img src="docs/screenshots/icon-picker.png" alt="Icon picker" /></a>
-      <p align="center"><sub><b>Icon picker</b>: about 16,940 built-in icons plus your own, all kept inside HOPS</sub></p>
+      <p align="center"><sub><b>Icon picker</b>: thousands of built-in icons plus your own, all kept inside HOPS</sub></p>
     </td>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="The Settings page" /></a>
