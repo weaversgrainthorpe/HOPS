@@ -43,6 +43,20 @@ func TestTaskScheduler(t *testing.T) {
 	saysAll(t, "another", (&StillRunning{On: Windows, HOPS: old, Other: true}).Error(), append(where, steps...)...)
 }
 
+// HOPS's own service is called as the Services window has it, with the name to type beside it. Of another one only that name is known.
+func TestFound_ItsServiceOnWindows(t *testing.T) {
+	d := &decider{Facts: facts()}
+	d.Layout.On = Windows
+	in := hopsfind.Install{Program: `C:\Program Files\HOPS\hops.exe`, DataDir: `C:\ProgramData\HOPS`, Kind: hopsfind.SystemService, Service: "HOPSServer", PID: 4242}
+	saysAll(t, "its own", d.found(&in), `It runs as the service "HOPS server" (HOPSServer), and its data is in C:\ProgramData\HOPS`)
+	in.PID = 0
+	saysAll(t, "its own, off", d.found(&in), `It is the service "HOPS server" (HOPSServer), which isn't running`)
+	in.Service = "HOPS"
+	saysAll(t, "NSSM's", d.found(&in), "It is the service HOPS, which isn't running")
+	d.Layout.On, in.Service = Mac, "lan.hops.server"
+	saysAll(t, "a Mac's", d.found(&in), "It is the service lan.hops.server, which isn't running")
+}
+
 // Whoever has HOPS in a window is asked to close that, and knows it before the y.
 func TestWindow_AskedToBeClosed(t *testing.T) {
 	d := &decider{Facts: facts()}

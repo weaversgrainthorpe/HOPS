@@ -1,5 +1,6 @@
 Found HOPS 3.1.0 in C:\Program Files\HOPS
-  It runs as the service HOPSServer, and its data is in C:\ProgramData\HOPS
+  It runs as the service "HOPS server" (HOPSServer), and its data is in
+  C:\ProgramData\HOPS
 
 Your data can't be copied, for the reason below. Nothing was changed.
   "C:\ProgramData\HOPS\aside" is a junction, which leads to "C:\pictures", and what is

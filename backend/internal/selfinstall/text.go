@@ -267,9 +267,17 @@ func (d *decider) how(in *hopsfind.Install) prose {
 	case in.Kind == hopsfind.ByHand:
 		return "It was started by hand"
 	case in.PID == 0:
-		return words("It is the service %s, which isn't running", d.Layout.On.bareName(in.Service))
+		return words("It is the service %s, which isn't running", d.serviceFound(in))
 	}
-	return words("It runs as the service %s", d.Layout.On.bareName(in.Service))
+	return words("It runs as the service %s", d.serviceFound(in))
+}
+
+// serviceFound is what a service is called. Windows shows its own one by another name than the one to type.
+func (d *decider) serviceFound(in *hopsfind.Install) string {
+	if l := d.Layout; l.On == Windows && strings.EqualFold(in.Service, l.Service()) {
+		return named(l.ServiceShown()) + " (" + in.Service + ")"
+	}
+	return d.Layout.On.bareName(in.Service)
 }
 
 // noVersion says why a HOPS was found without its version, "" when it is known, or its data folder isn't either.

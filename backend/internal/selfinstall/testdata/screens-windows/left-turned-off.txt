@@ -1,5 +1,5 @@
 Found HOPS in C:\Program Files\HOPS. Its version can't be read until it runs.
-  It is the service HOPSServer, which isn't running, and its data is in
+  It is the service "HOPS server" (HOPSServer), which isn't running, and its data is in
   C:\ProgramData\HOPS
 
 This will:
