@@ -16,13 +16,6 @@ import (
 	"time"
 )
 
-func withARP(t *testing.T, supported bool, path string) {
-	t.Helper()
-	oldS, oldP := arpSupported, arpTablePath
-	arpSupported, arpTablePath = supported, path
-	t.Cleanup(func() { arpSupported, arpTablePath = oldS, oldP })
-}
-
 // hasWarning: ws holds a warning of kind (with any values).
 func hasWarning(ws []scanfacts.Warning, kind string) bool { return countKind(ws, kind) > 0 }
 
@@ -41,62 +34,6 @@ func countKind(ws []scanfacts.Warning, kind string) int {
 func savedWarnings(t *testing.T, o *Orchestrator) []scanfacts.Warning {
 	t.Helper()
 	return sinkOf(t, o).snapshot().warnings
-}
-
-func TestReadARP_UnsupportedPlatformSaysSo(t *testing.T) {
-	withARP(t, false, "/proc/net/arp")
-	if _, err := readARPTableForHosts(newHostAllowlist(nil)); !errors.Is(err, errARPUnavailable) {
-		t.Fatalf("err = %v, want errARPUnavailable", err)
-	}
-}
-
-func TestReadARP_MissingTableSaysSo(t *testing.T) {
-	withARP(t, true, filepath.Join(t.TempDir(), "no-arp"))
-	if _, err := readARPTableForHosts(newHostAllowlist(nil)); !errors.Is(err, errARPUnavailable) {
-		t.Fatalf("err = %v, want errARPUnavailable", err)
-	}
-}
-
-func TestReadARP_UnreadableTableIsAnError(t *testing.T) {
-	withARP(t, true, t.TempDir()) // a directory: opens, then fails to read
-	_, err := readARPTableForHosts(newHostAllowlist(nil))
-	if err == nil || errors.Is(err, errARPUnavailable) {
-		t.Fatalf("err = %v, want a read error distinct from unavailable", err)
-	}
-}
-
-func TestReadARP_ParsesInScopeEntries(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "arp")
-	body := "IP address       HW type     Flags       HW address            Mask     Device\n" +
-		"10.0.0.5         0x1         0x2         aa:bb:cc:dd:ee:ff     *        eth0\n" +
-		"10.0.0.6         0x1         0x0         00:00:00:00:00:00     *        eth0\n" +
-		"10.0.0.9         0x1         0x2         11:22:33:44:55:66     *        eth0\n"
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	withARP(t, true, p)
-	got, err := readARPTableForHosts(newHostAllowlist([]string{"10.0.0.5", "10.0.0.6"}))
-	if err != nil || len(got) != 1 || got[0].IP != "10.0.0.5" {
-		t.Fatalf("got %+v, %v; want just 10.0.0.5", got, err)
-	}
-}
-
-func TestCollectARP_UnavailableBecomesScanNotice(t *testing.T) {
-	withARP(t, false, "/proc/net/arp")
-	o := NewOrchestrator(newRecordSink(), nil)
-	o.collectARP("s1", newHostAllowlist([]string{"10.0.0.5"}), newPassiveHints())
-	if ws := o.Warnings("s1"); !slices.Contains(ws, scanfacts.Warning{Kind: scanfacts.WarnARPUnavailable}) {
-		t.Fatalf("warnings = %+v, want the ARP-unavailable notice", ws)
-	}
-}
-
-func TestCollectARP_UnreadableBecomesScanNotice(t *testing.T) {
-	withARP(t, true, t.TempDir())
-	o := NewOrchestrator(newRecordSink(), nil)
-	o.collectARP("s2", newHostAllowlist([]string{"10.0.0.5"}), newPassiveHints())
-	if ws := o.Warnings("s2"); !hasWarning(ws, scanfacts.WarnARPFailed) || ws[0].Detail == "" {
-		t.Fatalf("warnings = %+v, want the ARP-unreadable notice with its cause", ws)
-	}
 }
 
 // mDNS / SSDP listen loops: a read deadline or a finished context ends the
@@ -300,7 +237,6 @@ func TestPassivePartialSaid(t *testing.T) {
 	}
 	browseSSDP = func(context.Context, hostAllowlist) ([]ssdpDevice, error) { return nil, &ssdpCapError{} }
 	snmpSweep = func(context.Context, []string) ([]snmpResult, error) { return nil, nil }
-	withARP(t, false, "/proc/net/arp")
 	o := NewOrchestrator(newRecordSink(), nil)
 	o.runPassivePrelude(context.Background(), "p1", newHostAllowlist(nil))
 	got := o.Warnings("p1")
@@ -311,6 +247,27 @@ func TestPassivePartialSaid(t *testing.T) {
 		if !slices.Contains(got, want) {
 			t.Errorf("warnings lack %+v:\n%+v", want, got)
 		}
+	}
+}
+
+// Task 7.30: a scan whose every source answered warns of nothing, on every kind of computer: nothing it never uses (such as
+// the computer's own list of the devices it talked to) is asked for, or said to be missing.
+func TestAScanWithNothingMissingWarnsOfNothing(t *testing.T) {
+	m, s, sn, l := browseMDNS, browseSSDP, snmpSweep, lookupAddr
+	t.Cleanup(func() { browseMDNS, browseSSDP, snmpSweep, lookupAddr = m, s, sn, l })
+	browseMDNS = func(context.Context, hostAllowlist) ([]mdnsInstance, error) {
+		return []mdnsInstance{{Host: "192.0.2.1", Instance: "Speaker"}}, nil
+	}
+	browseSSDP = func(context.Context, hostAllowlist) ([]ssdpDevice, error) { return nil, nil }
+	snmpSweep = func(context.Context, []string) ([]snmpResult, error) { return nil, nil }
+	lookupAddr = func(context.Context, string) ([]string, error) { return []string{"made-up.example.lan."}, nil }
+	o := NewOrchestrator(newRecordSink(), nil)
+	hints := o.runPassivePrelude(context.Background(), "q1", newHostAllowlist([]string{"192.0.2.1"}))
+	if hints.Hostname("192.0.2.1") == "" {
+		t.Error("the device's name wasn't learnt: the sources weren't asked")
+	}
+	if ws := o.Warnings("q1"); len(ws) != 0 {
+		t.Errorf("warnings = %+v, want none", ws)
 	}
 }
 
@@ -325,7 +282,6 @@ func TestPassiveSSDPPartialSaid(t *testing.T) {
 		return nil, &partialSendError{unsent: 2, total: 5, err: unreachable, also: &ssdpCapError{err: unreadable}}
 	}
 	snmpSweep = func(context.Context, []string) ([]snmpResult, error) { return nil, nil }
-	withARP(t, false, "/proc/net/arp")
 	o := NewOrchestrator(newRecordSink(), nil)
 	o.runPassivePrelude(context.Background(), "p1", newHostAllowlist(nil))
 	got := o.Warnings("p1")

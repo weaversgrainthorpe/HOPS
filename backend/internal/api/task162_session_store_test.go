@@ -192,7 +192,7 @@ func TestListingProblems(t *testing.T) {
 	mustExecT(t, db, `DELETE FROM backups`)
 	noBackupFiles(t, r)
 	p := problemOf(backupsListed(t, h, session), ProblemNoBackups)
-	if p == nil || !strings.HasPrefix(fmt_(p["reason"]), "There are no backups, though HOPS takes one every time it starts") {
+	if p == nil || !strings.HasPrefix(fmt_(p["reason"]), "There are no backups, though HOPS takes one every time it starts and before each change to your dashboards. ") {
 		t.Fatalf("an empty list: %v", p)
 	}
 	r.backups.MarkStartupPending()

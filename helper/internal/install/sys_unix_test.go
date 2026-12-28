@@ -5,8 +5,10 @@ package install
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -262,5 +264,36 @@ func TestSystemToolNeverUsesPATH(t *testing.T) {
 	}
 	if !reflect.DeepEqual(old, toolDirs) {
 		t.Errorf("default dirs %q", old)
+	}
+}
+
+// Task 7.25: what the refusal says to type works on the line HOPS gave,
+// which ends in "| sh", or in "| sh -s -- --folder '…'" with a folder chosen:
+// --as-root reaches the script sh reads, after what was there. A stand-in
+// script that only prints its options takes the install script's place.
+func TestAsRootAdviceWorksOnTheLineHOPSGives(t *testing.T) {
+	for _, box := range []func(*testing.T) *fakeSys{linuxBox, macBox} {
+		for _, c := range []struct{ tail, folder, want string }{
+			{"sh", "", "--as-root\n"},
+			{"sh -s -- --folder '/srv/my scripts'", "/srv/my scripts", "--folder\n/srv/my scripts\n--as-root\n"},
+		} {
+			f := box(t)
+			f.sudo = ""
+			o := firstLine()
+			o.Folder = c.folder
+			_, err := Install(o, f)
+			if err == nil {
+				t.Fatal("root without a sudo user wasn't refused")
+			}
+			add := regexp.MustCompile(`(-s -- )?--as-root`).FindString(err.Error())
+			line := `printf '%s\n' 'for a; do printf "%s\n" "$a"; done' | ` + c.tail + " " + add
+			out, rerr := exec.Command("sh", "-c", line).CombinedOutput()
+			if rerr != nil || string(out) != c.want {
+				t.Errorf("%s | %s %s: the script got %q (%v), want %q", f.GOOS(), c.tail, add, out, rerr, c.want)
+			}
+			if !strings.Contains(err.Error(), "with a space and "+add+" at its end") {
+				t.Errorf("| %s: it doesn't say where to type it: %q", c.tail, err)
+			}
+		}
 	}
 }

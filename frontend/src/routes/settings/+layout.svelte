@@ -116,9 +116,18 @@
   });
   let loadsAllowed = $derived(ready && !$editTooNarrow);
 
-  function cancelLogin() {
+  function toDashboard() {
     void goto(previous ?? '/');
   }
+
+  // Too narrow for Settings but wide enough to sign in (481 to 719 px): the panel offers Sign in to someone who isn't
+  // signed in, as this address is their only way in when the edit and Settings buttons are hidden from visitors
+  // (Task 7.27). It opens on the button, never by itself; signed in, they go on to their dashboards. A dialog open
+  // when the window becomes a phone's closes, and one that becomes wide enough gets Settings' own.
+  let narrowSignIn = $state(false);
+  $effect(() => {
+    if (!$editTooNarrow || $phoneScreen) narrowSignIn = false;
+  });
 
   // Backup problems are only sent to a signed-in admin, so the notices are read again once
   // signed in (the page may have loaded signed out). A failed read says so (refreshNotices).
@@ -191,12 +200,23 @@
 </svelte:head>
 
 {#if $editTooNarrow}
-  <!-- Narrower than 720 px (Task 109), every Settings page shows this one panel instead, with no sidebar and
-       no sign-in (sign in from a dashboard). A phone (480 px and narrower, Task 92) shows dashboards only and
+  <!-- Narrower than 720 px (Task 109), every Settings page shows this one panel instead, with no sidebar; signed
+       out, it has Sign in. A phone (480 px and narrower, Task 92) shows dashboards only, with no sign-in, and
        keeps its own words. -->
   <NeedsBiggerScreen
     text={$phoneScreen ? 'Settings needs a bigger screen. Open HOPS on a tablet or computer to change things.' : EDIT_TOO_NARROW_TEXT}
-    onBack={cancelLogin}
+    onBack={toDashboard}
+    onSignIn={$authChecked && !$isAuthenticated && !$phoneScreen ? () => (narrowSignIn = true) : undefined}
+  />
+{/if}
+{#if narrowSignIn && $editTooNarrow && !$phoneScreen}
+  <LoginDialog
+    intro="Sign in to open the dashboards that are for the admin only."
+    onSuccess={() => {
+      narrowSignIn = false;
+      toDashboard();
+    }}
+    onCancel={() => (narrowSignIn = false)}
   />
 {/if}
 {#if !$editTooNarrow || shellSeenWide}
@@ -330,7 +350,7 @@
 {/if}
 
 {#if needsLogin && !leaving && !$editTooNarrow}
-  <LoginDialog intro="Sign in to open Settings." onSuccess={() => {}} onCancel={() => ($sessionUnsettled ? (signInAnyway = false) : cancelLogin())} />
+  <LoginDialog intro="Sign in to open Settings." onSuccess={() => {}} onCancel={() => ($sessionUnsettled ? (signInAnyway = false) : toDashboard())} />
 {/if}
 
 <style>

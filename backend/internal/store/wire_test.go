@@ -65,6 +65,11 @@ func TestRedactForSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tree.Dashboard.Walk(func(_ *Tab, _ []*Item, it *Item) {
+		if it.ID == "link1" {
+			it.Link.TimeoutSeconds = new(37)
+		}
+	})
 	tree.Dashboard.RedactForSignedOut()
 	var scr, link *Item
 	tree.Dashboard.Walk(func(_ *Tab, _ []*Item, it *Item) {
@@ -78,7 +83,7 @@ func TestRedactForSignedOut(t *testing.T) {
 	if s := scr.Script; s.Computer != "" || s.Action != "" || s.StopAfterMinutes != nil || s.WhenClicked != "confirm" {
 		t.Fatalf("script %+v", s)
 	}
-	if l := link.Link; l.MustContain != "" || l.UpCodes != nil || l.URL != "https://plex.example.com" || !l.StatusCheck {
+	if l := link.Link; l.MustContain != "" || l.UpCodes != nil || l.TimeoutSeconds != nil || l.URL != "https://plex.example.com" || !l.StatusCheck {
 		t.Fatalf("link %+v", l)
 	}
 	// A script tile that visitors may run keeps what it runs.

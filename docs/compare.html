@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>HOPS compared with Homer, Dashy, Homepage and Homarr — self-hosted homelab dashboards</title>
-  <meta name="description" content="How HOPS compares with other self-hosted homelab dashboards (Homer, Dashy, Homepage, Homarr): setup without YAML, nested folders, status checks, network discovery and how each one runs." />
-  <meta property="og:title" content="HOPS compared with Homer, Dashy, Homepage and Homarr" />
-  <meta property="og:description" content="How HOPS compares with other self-hosted homelab dashboards (Homer, Dashy, Homepage, Homarr): setup without YAML, nested folders, status checks, network discovery and how each one runs." />
+  <title>Which homelab dashboard suits you? Dashy, Homarr, Homepage, Homer and HOPS</title>
+  <meta name="description" content="Dashy, Homarr, Homepage, Homer and HOPS are all good self-hosted homelab dashboards, each built with a different homelab in mind. Find the one that sounds most like yours." />
+  <meta property="og:title" content="Which homelab dashboard suits you?" />
+  <meta property="og:description" content="Dashy, Homarr, Homepage, Homer and HOPS are all good self-hosted homelab dashboards, each built with a different homelab in mind. Find the one that sounds most like yours." />
   <meta property="og:image" content="https://weaversgrainthorpe.github.io/HOPS/screenshots/dashboard-hero.png" />
   <meta property="og:image:alt" content="The HOPS Sample dashboard: tiles and folders on a tab, with a background" />
   <meta property="og:type" content="article" />
@@ -191,16 +191,13 @@
     /* ----- Subtle background polish ----- */
     .hero { background: radial-gradient(1100px 460px at 50% -80px, rgba(79,140,255,0.10), transparent 60%); }
   
-    /* ----- Comparison table ----- */
-    .table-wrap { overflow-x: auto; margin: 1.5rem 0; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; }
-    table.compare { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.95rem; }
-    table.compare th, table.compare td { text-align: left; vertical-align: top; padding: 0.7rem 0.85rem; border-bottom: 1px solid rgba(255,255,255,0.07); }
-    table.compare thead th { background: var(--bg-elev); position: sticky; top: 0; }
-    table.compare tbody th { font-weight: 600; white-space: nowrap; }
-    table.compare td.hops { background: rgba(79,140,255,0.08); }
-    .pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top: 1rem; }
+    /* ----- Who each dashboard suits ----- */
+    .pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
     .pick { background: var(--bg-card); border-radius: 12px; padding: 1rem 1.1rem; }
-    .pick h3 { margin-top: 0; }
+    .pick h3 { margin: 0 0 0.25rem; }
+    .pick .suits { margin: 0; color: var(--text-muted); }
+    .pick ul { margin: 0.5rem 0 0; padding-left: 1.15rem; }
+    .pick li { margin: 0.3rem 0; }
     .small { font-size: 0.9rem; opacity: 0.85; }
   </style>
 </head>
@@ -222,42 +219,71 @@
     <section class="hero">
       <div class="container">
         <div class="eyebrow">Choosing a homelab dashboard</div>
-        <h1>HOPS compared with Homer, Dashy, Homepage and Homarr</h1>
-        <p class="lede">All 5 are free, open-source, self-hosted homepages for your homelab, and all 5 are good. They differ in how you set them up, how they run, and how much they do. This page is meant to help you pick the right one, even if it isn't HOPS.</p>
-      </div>
-    </section>
-
-    <section id="table">
-      <div class="container">
-        <h2>Side by side</h2>
-        <p class="section-lede small">Checked on 17 November 2026 against each project's own README and documentation. Projects change quickly: if something here is out of date, please <a href="https://github.com/weaversgrainthorpe/HOPS/issues">tell us</a> and we'll fix it.</p>
-        <div class="table-wrap">
-        <table class="compare">
-          <thead><tr><th scope="col"></th><th scope="col">HOPS</th><th scope="col"><a href="https://github.com/homer-dashboard/homer">Homer</a></th><th scope="col"><a href="https://github.com/Lissy93/dashy">Dashy</a></th><th scope="col"><a href="https://github.com/gethomepage/homepage">Homepage</a></th><th scope="col"><a href="https://github.com/homarr-labs/homarr">Homarr</a></th></tr></thead>
-          <tbody>
-          <tr><th scope="row">How you set it up</th><td class="hops">In the browser: click and drag. No config files.</td><td>A YAML file.</td><td>A YAML file, or the in-browser editor with live preview.</td><td>YAML files (plus Docker labels or Kubernetes annotations).</td><td>In the browser: drag and drop. No YAML.</td></tr>
-          <tr><th scope="row">Status checks</th><td class="hops">An up/down badge per tile, Off by default; each tile can have its own timeout, accepted answers and text to look for.</td><td>HTTP, on "Ping" cards you add per service.</td><td>HTTP checks and ICMP ping, per item or for all.</td><td>HTTP checks (siteMonitor) and ICMP ping.</td><td>HTTP check per app.</td></tr>
-          <tr><th scope="row">Folders inside folders</th><td class="hops">Yes, up to 12 levels.</td><td>Not documented.</td><td>Not documented (items can hold small sub-items).</td><td>Yes, nested groups.</td><td>Yes, nested containers.</td></tr>
-          <tr><th scope="row">Finding your services</th><td class="hops">Scans your local network, recognises services by their pages and certificates, can read addresses from your bookmarks or your reverse proxy's settings, and suggests tiles for what it finds.</td><td>None.</td><td>None.</td><td>From Docker labels and Kubernetes. No network scan.</td><td>From Docker and Kubernetes. No network scan.</td></tr>
-          <tr><th scope="row">How it runs</th><td class="hops">One program with its own SQLite database. Linux, Windows, macOS and Docker. Runs on 64-bit Raspberry Pi, Zero 2 W and up.</td><td>A static website behind any web server, or Docker. No backend.</td><td>Docker, or Node.js.</td><td>Docker, or Node.js.</td><td>Docker or Helm, or from source. SQLite or PostgreSQL.</td></tr>
-          <tr><th scope="row">Sign-in</th><td class="hops">One admin password, to change things and run script tiles (unless the admin allows visitors). Anyone who can reach HOPS can view every dashboard not marked Admin only.</td><td>None built in (use a proxy).</td><td>Built-in users and roles, plus OIDC/Keycloak.</td><td>Optional password or OIDC.</td><td>Users, groups and permissions; LDAP and OIDC.</td></tr>
-          <tr><th scope="row">Licence</th><td class="hops">MIT</td><td>Apache-2.0</td><td>MIT</td><td>GPL-3.0</td><td>Apache-2.0</td></tr>
-          </tbody>
-        </table>
-        </div>
-        <p class="small">"Not documented" means we couldn't find it in that project's documentation, not that it is impossible.</p>
+        <h1>Which homelab dashboard suits you?</h1>
+        <p class="lede">Dashy, Homarr, Homepage, Homer and HOPS are all free, open-source homepages that you run yourself, and all 5 are good. Each was built with a different kind of homelab in mind. Find the description that sounds most like yours: that one will probably suit you best, even if it isn't HOPS.</p>
       </div>
     </section>
 
     <section id="pick">
       <div class="container">
-        <h2>Which one fits you?</h2>
+        <h2>Find the one that sounds like you</h2>
+        <p class="section-lede small">Written from each project's own README and documentation, as read on 28 December 2026. Projects change quickly: if something here is out of date, please <a href="https://github.com/weaversgrainthorpe/HOPS/issues">tell us</a> and we'll fix it.</p>
         <div class="pick-grid">
-          <div class="pick"><h3>HOPS</h3><p>You want to build your dashboard by clicking and dragging, with folders inside folders, and have HOPS find what's already running on your network. One program to install, no Docker needed, built to be small enough for a Raspberry Pi Zero 2 W.</p></div>
-          <div class="pick"><h3>Homer</h3><p>You want the lightest possible page: a static site from one YAML file, with no server-side code at all.</p></div>
-          <div class="pick"><h3>Dashy</h3><p>You like YAML but also want an in-browser editor, lots of widgets and themes, and built-in users or single sign-on.</p></div>
-          <div class="pick"><h3>Homepage</h3><p>You run Docker or Kubernetes and want services to appear from their labels, with live widgets that read each service's own API.</p></div>
-          <div class="pick"><h3>Homarr</h3><p>You want drag-and-drop with many integrations, Docker and Kubernetes import, and several users with their own permissions.</p></div>
+          <div class="pick">
+            <h3><a href="https://github.com/Lissy93/dashy">Dashy</a></h3>
+            <p class="suits">might suit you if you:</p>
+            <ul>
+              <li>like to keep your dashboard in a YAML file, and also want an editor in the browser with a live preview</li>
+              <li>want lots of widgets, and more than 50 themes to choose from</li>
+              <li>want status checks by HTTP or by ping</li>
+              <li>want built-in users, or single sign-on</li>
+              <li>run Docker or Node.js</li>
+            </ul>
+          </div>
+          <div class="pick">
+            <h3><a href="https://github.com/homarr-labs/homarr">Homarr</a></h3>
+            <p class="suits">might suit you if you:</p>
+            <ul>
+              <li>want to build your dashboard by drag and drop in the browser, with no YAML</li>
+              <li>want live data on it from many of your services</li>
+              <li>run Docker and want apps suggested from your containers</li>
+              <li>have several people who each need their own permissions, or sign in with LDAP or OIDC</li>
+              <li>run Docker, or Kubernetes with Helm</li>
+            </ul>
+          </div>
+          <div class="pick">
+            <h3><a href="https://github.com/gethomepage/homepage">Homepage</a></h3>
+            <p class="suits">might suit you if you:</p>
+            <ul>
+              <li>run Docker or Kubernetes and want your services to appear by themselves, from their labels or annotations</li>
+              <li>want live widgets that read each service's own API, for more than 100 services</li>
+              <li>want to see the status of your containers</li>
+              <li>are happy to keep the rest in YAML files</li>
+              <li>want an optional password or OIDC in front of it</li>
+            </ul>
+          </div>
+          <div class="pick">
+            <h3><a href="https://github.com/homer-dashboard/homer">Homer</a></h3>
+            <p class="suits">might suit you if you:</p>
+            <ul>
+              <li>want a very light, fast page: a static site with no server-side code at all</li>
+              <li>like to keep everything in one YAML file</li>
+              <li>want smart cards that show live data from your services</li>
+              <li>want to serve it from a web server you already have, or from Docker</li>
+              <li>already have a proxy that looks after sign-in</li>
+            </ul>
+          </div>
+          <div class="pick">
+            <h3>HOPS</h3>
+            <p class="suits">might suit you if you:</p>
+            <ul>
+              <li>want to build everything by clicking and dragging in the browser, with no config files at all</li>
+              <li>want several dashboards, each with its own tabs, and folders inside folders</li>
+              <li>want it to scan your home network and suggest tiles for what it finds</li>
+              <li>want one program to install on Linux, Windows or macOS, with no Docker needed (Docker works too), small enough for a Raspberry Pi Zero 2 W</li>
+              <li>look after it yourself: one admin password, and no accounts to manage</li>
+            </ul>
+          </div>
         </div>
         <p style="margin-top:2rem"><a class="btn btn-primary" href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md">Try HOPS: Quick Start →</a></p>
       </div>

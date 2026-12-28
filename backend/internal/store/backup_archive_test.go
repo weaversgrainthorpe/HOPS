@@ -603,3 +603,46 @@ func TestAnAddedBackupWithNoKnownTimeIsNeverNamedByAMadeUpTime(t *testing.T) {
 		t.Errorf("the clean-up's fact doesn't say its time isn't known: %+v", fact)
 	}
 }
+
+// IsBackupArchive knows HOPS's own backup archive, an earlier release's and a newer one's too, by its manifest; never
+// another zip, a cut-off one, or something that isn't a zip.
+func TestIsBackupArchive(t *testing.T) {
+	zipOf := func(files map[string]string) []byte {
+		var b bytes.Buffer
+		zw := zip.NewWriter(&b)
+		for name, text := range files {
+			w, err := zw.Create(name)
+			if err == nil {
+				_, err = w.Write([]byte(text))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	backup := func(version string) []byte {
+		return zipOf(map[string]string{"hops.db": "x", "manifest.json": `{"format":"hops-backup-archive","formatVersion":` + version + `}`})
+	}
+	for name, tc := range map[string]struct {
+		data []byte
+		want bool
+	}{
+		"this HOPS's":               {backup("2"), true},
+		"an earlier HOPS's":         {backup("1"), true},
+		"a newer HOPS's":            {backup("9"), true},
+		"cut off":                   {backup("2")[:60], false},
+		"another app's manifest":    {zipOf(map[string]string{"manifest.json": `{"format":"other"}`}), false},
+		"a manifest that isn't one": {zipOf(map[string]string{"manifest.json": "not json"}), false},
+		"no manifest":               {zipOf(map[string]string{"hops.db": "x"}), false},
+		"not a zip":                 {[]byte(`{"format":"hops-backup-archive"}`), false},
+		"empty":                     {nil, false},
+	} {
+		if got := IsBackupArchive(tc.data); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}

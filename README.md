@@ -432,9 +432,9 @@ every one of them. So instead:
   different folder: all of that is done on the computer itself.
 - **Nothing on the computer listens on your network.** The helper connects out
   to HOPS, never the other way round.
-- **Scripts run as your account, not as administrator.** The one exception is a
-  Linux computer without `sudo`: there they run as `root`, and only if you say
-  so when you install the helper.
+- **Scripts run as your account, not as administrator.** The one exception:
+  if you install the helper signed in as `root` on Linux or macOS, scripts run as
+  `root`, and only if you say so when you install it.
 - **Only people signed in to HOPS can run a script tile,** unless you choose to
   let everyone.
 

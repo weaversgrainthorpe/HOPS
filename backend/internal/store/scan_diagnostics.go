@@ -17,9 +17,10 @@ type DiagnosticsAnswer struct {
 	// Scan: null when no scan has been run (never, or it was cleared); its leftOut, gateway and slowHosts are the
 	// page's Not listed, gateway and slow-machine sections.
 	Scan *LatestScan `json:"scan"`
-	// Unidentified: the scan's results no app's detector recognised (the fallback detector's), by address.
+	// Unidentified: the web pages no app's detector recognised (the fallback detector's, and a file check's
+	// unrecognised sites), by address.
 	Unidentified []ShownResult `json:"unidentified"`
-	// Summary: how many results each detector found in the scan, most first.
+	// Summary: how many results each detector found in the scan, and each kind of result no detector made, most first.
 	Summary []DetectorCount `json:"summary"`
 	// GatewayLines: what the scan did with this computer's gateway, in words; [] when it has no gateway record.
 	GatewayLines []string `json:"gatewayLines"`
@@ -34,10 +35,11 @@ type DiagnosticsAnswer struct {
 
 // DetectorCount is one detector's line in Diagnostics' detection summary.
 type DetectorCount struct {
-	Detector string `json:"detector"` // a built-in key, or "yours:<id>"
-	Name     string `json:"name"`     // in words, never the key
-	Count    int    `json:"count"`    // the scan's results it found
-	Hosts    int    `json:"hosts"`    // on how many machines
+	Detector   string `json:"detector"`             // a built-in key, "yours:<id>", or a noDetectorNames key
+	Name       string `json:"name"`                 // in words, never the key
+	Count      int    `json:"count"`                // the scan's results it found
+	Hosts      int    `json:"hosts"`                // on how many machines
+	NoDetector bool   `json:"noDetector,omitempty"` // no detector made these results; Name says what they are
 }
 
 // SlowHostLines is what Diagnostics says about one slow machine.
@@ -49,12 +51,21 @@ type SlowHostLines struct {
 var (
 	builtInNamesOnce sync.Once
 	builtInNames     map[string]string // every built-in key, the fallback's included → its name
-	fallbackKeys     map[string]bool   // the fallback detectors' keys: their rows are the unrecognised services
+	fallbackKeys     map[string]bool   // the fallback detectors' keys and a file's unrecognised site's: the unrecognised services
 )
+
+// noDetectorNames: the results no detector makes, by the key each is saved with → what they are, as the detection
+// summary says it (Task 7.26). Never named as a built-in detector.
+var noDetectorNames = map[string]string{
+	discovery.MDNSDetectorID:     "No detector: devices that announced themselves",
+	discovery.SSDPDetectorID:     "No detector: smart TVs, media players and other devices that answered when HOPS asked the whole network",
+	discovery.SNMPDetectorID:     "No detector: devices that said what they are when HOPS asked them",
+	discovery.FileSiteDetectorID: "No detector: sites from your file that HOPS didn't recognise",
+}
 
 func loadBuiltInNames() {
 	builtInNamesOnce.Do(func() {
-		builtInNames, fallbackKeys = map[string]string{}, map[string]bool{}
+		builtInNames, fallbackKeys = map[string]string{}, map[string]bool{discovery.FileSiteDetectorID: true}
 		reg := discovery.NewRegistry(nil)
 		for _, d := range reg.BundledSpecific() {
 			builtInNames[d.ID()] = d.Name()
@@ -94,7 +105,8 @@ func ReadDiagnostics(ctx context.Context, db *sql.DB) (*DiagnosticsAnswer, error
 	for _, r := range scan.Results {
 		c := counts[r.Detector]
 		if c == nil {
-			c = &DetectorCount{Detector: r.Detector, Name: detectorName(r.Detector, names)}
+			c = &DetectorCount{Detector: r.Detector, Name: detectorName(r.Detector, names),
+				NoDetector: noDetectorNames[r.Detector] != ""}
 			counts[r.Detector], hosts[r.Detector] = c, map[string]bool{}
 		}
 		c.Count++
@@ -150,13 +162,17 @@ func detectorNamesOf(ctx context.Context, q querier) (map[string]string, error) 
 	return names, err
 }
 
-// detectorName is a detector's name in words: yours or a changed built-in's own, else the built-in's. A built-in
+// detectorName is a detector's name in words: yours or a changed built-in's own, else the built-in's; for a result no
+// detector made, what it is. A built-in
 // this HOPS doesn't have (from a newer release) is still named, saying so, never by its key alone.
 func detectorName(ref string, names map[string]string) string {
 	if n := names[ref]; n != "" {
 		return n
 	}
 	if n := builtInNames[ref]; n != "" {
+		return n
+	}
+	if n := noDetectorNames[ref]; n != "" {
 		return n
 	}
 	return "A built-in detector this HOPS doesn't have (" + quoted(ref) + ")"

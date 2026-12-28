@@ -163,7 +163,7 @@ func gatewayProblemWords(problem, address string) string {
 	case scanfacts.GatewayLoopback:
 		return "This scan only covers this computer, so the router wasn't checked."
 	case scanfacts.GatewayListenOnly:
-		return "A Listen only scan sends nothing to any address, so the router wasn't checked."
+		return "A Listen only scan tries no web ports, so HOPS didn't check the router for a web page."
 	}
 	return unrecognised("HOPS didn't check this computer's gateway", problem) + "."
 }
@@ -508,12 +508,6 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	},
 	scanfacts.WarnSNMPPartial: func(w Warning, _ warningContext) string {
 		return "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them" + reasonIn(w.Detail) + "."
-	},
-	scanfacts.WarnARPUnavailable: func(Warning, warningContext) string {
-		return "Some devices may be missing: this system doesn't let HOPS see which devices this computer has talked to recently."
-	},
-	scanfacts.WarnARPFailed: func(w Warning, _ warningContext) string {
-		return "Some devices may be missing: HOPS couldn't read which devices this computer has talked to recently" + reasonIn(w.Detail) + "."
 	},
 	scanfacts.WarnDetectorsUnreadable: func(w Warning, _ warningContext) string {
 		// Shown for a scan and for the tile dialog's Look up alike, so it names neither (R29).

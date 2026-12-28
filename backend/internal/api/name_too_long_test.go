@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Phase 3.9 b13d (controller): a name longer than HOPS allows is refused on every path in one set of words (tenet 12),
@@ -116,5 +118,25 @@ func TestEditDashboardDialogNameTooLongPointsAtItsField(t *testing.T) {
 	}
 	if tablesDump(t, db) != before {
 		t.Fatal("a refused save changed something")
+	}
+}
+
+// Task 7.27: a tab copied to a dashboard that already has a tab by its name is renamed "… (Copy)". When that would make
+// the name too long, its own part is shortened, as Duplicate's is for a dashboard, so the copy is never refused for the
+// ending HOPS adds.
+func TestCopiedTabWithALongNameFits(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	seedTransfer(t, r)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	long := strings.Repeat("n", MaxDashboardNameRunes)
+	setStored(t, r, `UPDATE tabs SET name = '`+long+`' WHERE id IN ('home-a', 'lab-main')`)
+	code, body := send(t, h, http.MethodPost, "/api/dashboards/transfer", map[string]any{"format": store.ReadFormat, "mode": "copy",
+		"sourceId": "home", "sourceRevision": 1, "tabIds": []string{"home-a"}, "targetId": "lab", "targetRevision": 1}, session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("copy a tab: %d %v", code, body)
+	}
+	lab := assembled(t, r, "lab")
+	if got, want := lab.Tabs[len(lab.Tabs)-1].Name, long[:MaxDashboardNameRunes-len(" (Copy)")]+" (Copy)"; got != want {
+		t.Fatalf("the copy is called %q, want %q", got, want)
 	}
 }

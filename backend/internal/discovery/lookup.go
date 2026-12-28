@@ -403,6 +403,8 @@ func netguardDial(lookup netguard.LookupFunc) dialFunc {
 func lookupClientDial(dial dialFunc) *http.Client {
 	c := lookupClientNoRedirectDial(dial)
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		// Go puts the whole address asked before here, a key typed after its ? included: never told to the next site.
+		req.Header.Del("Referer")
 		if sent, ok := req.Context().Value(redirectedKey{}).(*atomic.Bool); ok {
 			sent.Store(true) // any refusal from here on is on the way (doFollowing)
 		}

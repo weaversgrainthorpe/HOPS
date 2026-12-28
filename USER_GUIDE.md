@@ -1022,7 +1022,10 @@ Click **Add a computer**. It goes step by step:
   command again. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
   which most distributions have. On a computer without `sudo`, the command
   says how to run it as root instead (the scripts then run as root, and
-  you add `--as-root` to say that's what you want). The helper's log is
+  to say that's what you want you add a space and `-s -- --as-root` to the end
+  of the command, so that it ends in `| sh -s -- --as-root`; if you chose a
+  folder under **Options**, the command already has `-s --`, so add only a
+  space and `--as-root`). The helper's log is
   `/var/lib/hops-helper/helper.log` (also in `journalctl -u hops-helper`).
 - **macOS.** Paste the command in Terminal, signed in as the account the
   scripts should run as. It asks for your password (the account must be
@@ -1233,7 +1236,9 @@ account's files, SSH keys and settings, and with nobody signed in.
   change the HOPS actions folder …, so the helper won't run anything from
   it*, and such a script is listed as ignored with *other users can change
   it, so the helper won't run it*. Make it yours alone (for example
-  `chmod go-w` on the folder or the script), then press **Refresh**. The
+  `chmod go-w` on the folder or the script). Then run the script, open the
+  tile's **Edit…** again, or reload **Settings › HOPS helpers**: HOPS looks at
+  the folder again each time. The
   folders above it count too: if the message stays, do the same for the
   folder the HOPS actions folder is in, such as your home folder.
 - **At most 16 scripts at once** on each computer. A 17th ends as
@@ -2441,15 +2446,16 @@ check › Wait for an answer for)*:
 | *couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts* | Something else went wrong: **Settings › Logs** has the technical reason, until HOPS next restarts. |
 
 Anyone who isn't signed in sees only the cause, without what to check, when it holds no
-address (*no answer in 10 s*, *page not found (404)*, *the site didn't
+address (*no answer in time*, with no number of seconds, *page not found (404)*, *the site didn't
 answer, as nothing is listening at that address*…), *Not checked: HOPS
 doesn't check this tile's address.* for a tile HOPS didn't contact, *the site
 sends visitors to another address, which didn't answer* when that is what
 happened (without saying which address), and
 *couldn't connect* for anything else, so addresses and
 error text never reach people viewing the dashboard. When the page didn't
-contain your text, they see only *Offline*: your text and your list of
-codes are never shown to anyone who isn't signed in.
+contain your text, or the answer counts as a failure only because of your list of
+codes, they see only the status, with no reason: your text, your list of codes and the
+tile's own wait are never shown to anyone who isn't signed in.
 
 Changing a tile's rules rechecks it at the next pass, so you don't wait
 for the old result to expire. If you type a rule HOPS can't use (for example
@@ -3065,8 +3071,8 @@ If HOPS can't read your dashboards, it says so, and no row is marked or ticked f
 ### Sites from a file
 
 **Already have a list of your sites somewhere?** Your browser's bookmarks, your reverse
-proxy's settings, your router's DHCP list: give HOPS the file, and it checks every address in
-it and offers the ones that work as tiles. A file can hold sites a scan can't find, such as
+proxy's settings, your router's DHCP list: give HOPS the file, and it checks the addresses in
+it (up to 1,000) and offers the ones that work as tiles. Any it doesn't check are listed with the reason. A file can hold sites a scan can't find, such as
 `/grafana` behind your proxy, or sites on the internet.
 
 #### Which files work
@@ -3135,7 +3141,9 @@ Anything that went wrong is in the warnings above the results, as on a scan.
   ad-block list blocks, a file's name, a container image's registry, or the DNS servers your
   DNS server asks.
 - **Not a port that is never a web page,** such as `nas.lan:22`. The note counts these. If one
-  is a web page, write it with `http://` in front and check the file again.
+  is a web page, paste its address with `http://` in front, such as `http://nas.lan:3306`, into
+  the box on **Settings › Discovery › Sites from a file** and click **Check file**. That doesn't
+  work for a port browsers refuse to open, such as 22 (SSH).
 - **Paths are tried too.** If a site's main page isn't found, HOPS tries the paths your file
   names on it, such as `/grafana`.
 - **A proxy that sends names to a container** (`sonarr:8989`) or to its own computer: HOPS
@@ -3145,8 +3153,8 @@ Anything that went wrong is in the warnings above the results, as on a scan.
 
 - **It never keeps the file.** To check again later, give it the file again. A user name,
   password or anything after `?` in an address is dropped.
-- **It opens each site's page** to read its name, and copies its icon into HOPS, at home or on
-  the internet. It never connects to kinds of address that are never a site.
+- **It opens each site's page** to read its name and fetch its icon, at home or on
+  the internet. HOPS saves the icon only when you add the site as a tile. It never connects to kinds of address that are never a site.
 - **It checks an internet site's certificate,** as your browser does. If it isn't valid, the
   site is listed by its address, with no name or icon from its page, and says *Its security
   certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding
@@ -3169,8 +3177,11 @@ Discovery is off, and pointing at it says why. It has these parts:
 
 - **Detection summary**: for each detector that matched in the latest
   scan or check, how many times it matched (**Detections**) and on how many devices
-  (**Devices**).
-- **Unrecognised services**: every web service in the latest network scan
+  (**Devices**). Results that no detector made are named as what they are (for example
+  *No detector: devices that announced themselves* or *No detector: sites from your file
+  that HOPS didn't recognise*) and counted apart.
+- **Unrecognised services**: every web service in the latest network scan,
+  or site in the latest check of a file,
   that no detector recognised, one row per host and port, with its title,
   web server, answer code and site icon (the small picture a site shows
   in the browser tab). Many sites have no icon: their row shows a plain
@@ -3196,7 +3207,8 @@ Discovery is off, and pointing at it says why. It has these parts:
   "Answered with data, not a web page". It starts folded: click it to open
   it. Settings › Discovery says how many answers weren't web pages, with a
   link to this list. The list goes when you click **Clear** or start
-  another scan or check. For a check of a file, these addresses are under
+  another scan or check. After a check of a file the section says that this
+  list is only for network scans: a file's addresses are under
   **Answered, but not with a page you can open**, above its results on
   Settings › Discovery.
 
@@ -4445,7 +4457,8 @@ agrees with the banner.
 
 - **Not while you're signed in.** This keeps your admin settings off the
   device: while you are signed in, the browser keeps no offline copy of
-  your dashboards (and drops one it had), so during an outage it won't
+  your dashboards (and drops the copy of each dashboard you open; copies of the
+  others, which hold only what a visitor sees, go when you sign out), so during an outage it won't
   open them. Signed-out viewers keep theirs as usual, and so does this
   browser again once you sign out.
 - **https or localhost only.** Browsers only allow the offline copy on
@@ -4505,7 +4518,7 @@ change them, use a tablet or computer.
   | Window width | What you get |
   |---|---|
   | 480 px or narrower (a phone) | Your dashboards only, as below. |
-  | 481 to 719 px | You stay signed in and can open every dashboard, **Admin only** ones too, but you can't edit or open Settings. The pencil and the gear are hidden; signed in, a greyed-out button sits in the pencil's place. Click or tap it (or point at it, or tab to it) to read *To edit or open Settings, make this window at least 720 px wide.* Settings and **Add to HOPS** say the same. Signed out, the pencil is still there to sign in with. |
+  | 481 to 719 px | You stay signed in and can open every dashboard, **Admin only** ones too, but you can't edit or open Settings. The pencil and the gear are hidden; signed in, a greyed-out button sits in the pencil's place. Click or tap it (or point at it, or tab to it) to read *To edit or open Settings, make this window at least 720 px wide.* Settings and **Add to HOPS** say the same. Signed out, the pencil is still there to sign in with; if the buttons are hidden from visitors, type `/settings` after your HOPS address and click **Sign in** there. |
   | 720 px or wider | Everything, editing and Settings included. An iPad mini held upright (744 px) can edit. |
 
   Make the window wider and the pencil and gear come back. If you were
@@ -5028,7 +5041,7 @@ address. More: [Dead links and duplicates](#dead-links-and-duplicates).
 *About 3 minutes. You get: a copy of everything, kept off the HOPS
 machine.*
 
-HOPS backs itself up already: when it starts, before every save, before a
+HOPS backs itself up already: when it starts, before each change to your dashboards, before a
 restore and before a factory reset.
 
 1. Go to **Settings › Backups**. The list shows the backups HOPS has made.
@@ -5089,7 +5102,7 @@ your own sites found from a file.*
 4. Open **Settings › Discovery › Sites from a file**. If you have your
    browser's bookmarks saved as a file (or your reverse proxy's settings
    file), click **Upload a file**, choose it, then click **Check file**. HOPS
-   checks every address in it and shows what it found on **Settings › Discovery** (in place of
+   checks the addresses in it and shows what it found on **Settings › Discovery** (in place of
    your latest scan). Tick the ones you want and click **Add *n* to dashboard**. Sites you
    already have are marked and not ticked.
 

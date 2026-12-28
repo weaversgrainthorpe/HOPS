@@ -198,6 +198,10 @@ What protects the network HOPS sits on:
   a link, and so does setting a tile to open **Inside HOPS**. Keep passwords
   and keys out of the addresses of tiles on the internet, or leave their
   status check off and don't use those 2.
+- **HOPS doesn't tell the next site where it came from.** When an address
+  HOPS opens by itself (a status check, Name and Icon, Sites from a file,
+  **Check now**) sends it on to another one, HOPS sends no Referer header, so
+  a key typed into a tile's address isn't passed on that way.
 - **Filling in a tile's Name and Icon asks the address you typed.** When you
   leave the tile dialog's **Address** field or press Enter in it, or use
   **Add to HOPS**, HOPS reads that page to suggest a name and an icon. It

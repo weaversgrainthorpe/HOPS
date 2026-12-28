@@ -23,7 +23,7 @@ describe('/settings/backups', () => {
 		expect(text).toContain(
 			'A backup holds your dashboards, tabs, folders and tiles, your icons and backgrounds and their categories, Discovery and its categories, and every Global setting. It never holds the admin password, who is signed in, or the theme (each browser keeps its own).'
 		);
-		expect(text).toContain('HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset.');
+		expect(text).toContain("HOPS takes a backup when it starts, before each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global setting doesn't make one), and before an upgrade, a restore or a factory reset.");
 		expect(text).not.toMatch(/scrambled|never holds a sign-in/);
 		expect(document.querySelectorAll('.info-box')).toHaveLength(0);
 		expect(screen.queryByRole('button', { name: /Open Backups/ })).toBeNull();

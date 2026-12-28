@@ -18,7 +18,8 @@ vi.mock('$app/stores', async () => {
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
 	getConfig: vi.fn(() => new Promise(() => {})),
-	getBackendVersion: vi.fn(async () => ({ version: 'test' }))
+	getBackendVersion: vi.fn(async () => ({ version: 'test' })),
+	login: vi.fn(async () => ({ mustChangePassword: false }))
 }));
 
 vi.mock('$lib/stores/config', async () => ({
@@ -27,7 +28,7 @@ vi.mock('$lib/stores/config', async () => ({
 	ensureFullConfig: vi.fn(async () => {})
 }));
 
-import { goto } from '$app/navigation';
+import { afterNavigate, goto } from '$app/navigation';
 import { refreshServerNotices, ensureFullConfig } from '$lib/stores/config';
 import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
 import { config, migrationFailure } from '$lib/stores/config';
@@ -80,6 +81,7 @@ describe('Settings on a narrow screen', () => {
 			expect(screen.queryByTestId('settings-child')).toBeNull();
 			expect(screen.queryByRole('navigation', { name: 'Settings sections' })).toBeNull();
 			expect(screen.queryByRole('dialog')).toBeNull();
+			expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 		});
 	}
 
@@ -148,7 +150,7 @@ describe('Settings in a window narrower than 720 px (600 px)', () => {
 	beforeEach(() => narrow(false, true));
 
 	for (const signedIn of [true, false]) {
-		it(`${signedIn ? 'signed in' : 'signed out'}: the panel with "make this window at least 720 px wide", no page, no sidebar, no sign-in`, () => {
+		it(`${signedIn ? 'signed in' : 'signed out'}: the panel with "make this window at least 720 px wide", no page, no sidebar, no sign-in dialog of its own`, () => {
 			isAuthenticated.set(signedIn);
 			renderShell();
 			expect(screen.getByTestId('needs-bigger-screen').textContent).toContain('To edit or open Settings, make this window at least 720 px wide.');
@@ -157,6 +159,73 @@ describe('Settings in a window narrower than 720 px (600 px)', () => {
 			expect(screen.queryByRole('dialog')).toBeNull();
 		});
 	}
+
+	// Task 7.27: with "Show the edit and Settings buttons to visitors" off, /settings is the only way to sign in, so
+	// it offers Sign in at this width too (signing in needs more than 480 px, not 720).
+	const signInButton = () => screen.queryByRole('button', { name: 'Sign in' });
+	const signInDialog = () => screen.queryByRole('dialog', { name: 'Sign in' });
+	async function signIn() {
+		await fireEvent.click(signInButton()!);
+		await fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'a made-up password' } });
+		await fireEvent.submit(signInDialog()!.querySelector('form')!);
+		await new Promise((r) => setTimeout(r, 0));
+	}
+
+	it('signed out: Sign in beside the note opens the sign-in dialog, then goes to the dashboards', async () => {
+		isAuthenticated.set(false);
+		renderShell();
+		expect(signInDialog()).toBeNull();
+		await signIn();
+		expect(signInDialog()).toBeNull();
+		expect(goto).toHaveBeenCalledTimes(1);
+		expect(goto).toHaveBeenCalledWith('/');
+	});
+
+	it('signed out, come from a dashboard: signing in goes back to that dashboard', async () => {
+		isAuthenticated.set(false);
+		renderShell();
+		const arrived = vi.mocked(afterNavigate).mock.calls[0][0] as unknown as (nav: object) => void;
+		arrived({ from: { url: new URL('http://localhost/media') } });
+		await signIn();
+		expect(goto).toHaveBeenCalledWith('/media');
+	});
+
+	it('signed out: Cancel closes the dialog and stays on the note', async () => {
+		isAuthenticated.set(false);
+		renderShell();
+		await fireEvent.click(signInButton()!);
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(signInDialog()).toBeNull();
+		expect(goto).not.toHaveBeenCalled();
+		expect(screen.getByTestId('needs-bigger-screen')).toBeTruthy();
+	});
+
+	it('no Sign in button when signed in, nor before HOPS has said who is signed in', async () => {
+		isAuthenticated.set(true);
+		renderShell();
+		expect(signInButton()).toBeNull();
+		isAuthenticated.set(false);
+		authChecked.set(false);
+		await tick();
+		expect(signInButton()).toBeNull();
+	});
+
+	it('the dialog open when the window changes: gone on a phone, only Settings\' own when wide enough', async () => {
+		isAuthenticated.set(false);
+		renderShell();
+		await fireEvent.click(signInButton()!);
+		narrow(true);
+		await tick();
+		expect(signInDialog()).toBeNull();
+		narrow(false, true);
+		await tick();
+		expect(signInDialog()).toBeNull();
+		await fireEvent.click(signInButton()!);
+		narrow(false, false);
+		await tick();
+		expect(screen.getAllByRole('dialog', { name: 'Sign in' })).toHaveLength(1);
+		expect(screen.getByText('Sign in to open Settings.')).toBeTruthy();
+	});
 
 	it('signed in: nothing behind the panel is loaded', async () => {
 		isAuthenticated.set(true);

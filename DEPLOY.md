@@ -1828,7 +1828,8 @@ see [Keep a copy somewhere safe](#keep-a-copy-somewhere-safe).
 
 ### What HOPS does by itself
 
-It makes a backup when it starts, before every save, and before an upgrade, a restore
+It makes a backup when it starts, before each change to your dashboards, icons, backgrounds,
+detectors or categories (saving a Global setting doesn't make one), and before an upgrade, a restore
 or a factory reset. It keeps your newest 100 and deletes older ones. To change that
 number, use **Settings › Global settings › Backups**. A backup you **pin** is never
 deleted.

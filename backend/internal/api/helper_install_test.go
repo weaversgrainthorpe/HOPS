@@ -24,11 +24,12 @@ import (
 )
 
 // These tests render the install scripts and parse them (sh -n, shellcheck
-// when it is there); they never run one. The only shell they run is cut out
+// when it is there); they never run one as it is. The only shell they run is cut out
 // of the rendered script: a quoted assignment, the pure uname mapping
 // function, and the checksum and root stage pieces (fixed text) with stub
-// hashers and a FAKE hops-helper that only records how it was run. The real
-// helper is never run.
+// hashers and a FAKE hops-helper that only records how it was run; and, once,
+// the whole script in a closed room (installShRoom) with that same fake. The
+// real helper is never run.
 
 const testBundleVersion = "9.9.9"
 
@@ -777,6 +778,98 @@ func sha256File(t *testing.T, p string) string {
 	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
+}
+
+// installShRoom is a closed room for the whole install.sh: a PATH of only the
+// tools it needs, with a fake curl (it hands over fake, a FAKE hops-helper),
+// a fake id that says uid, and no sudo; root's stage works in a folder of the
+// test's. Nothing outside the test's folders is touched, and the real helper
+// is never run. run gives the script to tail, the end of the line HOPS gives
+// (what comes after "| "), and answers what it said and its status.
+func installShRoom(t *testing.T, script, fake string) (run func(uid, tail string) (string, int)) {
+	t.Helper()
+	dir, base := stageDir(t)
+	if strings.Count(script, "base=/var/lib/hops-helper-stage") != 1 || strings.Count(script, "case $(uname -s) in") != 1 {
+		t.Fatalf("no Linux stage folder in\n%s", script)
+	}
+	script = strings.Replace(script, "base=/var/lib/hops-helper-stage", "base="+base, 1)
+	script = strings.Replace(script, "case $(uname -s) in", "case Linux in", 1)
+	file := filepath.Join(dir, "install.sh")
+	if err := os.WriteFile(file, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"sh", "cat", "cp", "chmod", "head", "mktemp", "rm", "sha256sum"} {
+		p, err := exec.LookPath(tool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(p, filepath.Join(bin, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeExe(t, filepath.Join(bin, "uname"), "#!/bin/sh\n[ \"$1\" = -m ] && echo x86_64 || echo Linux\n")
+	writeExe(t, filepath.Join(bin, "id"), "#!/bin/sh\necho \"$FAKE_UID\"\n")
+	writeExe(t, filepath.Join(bin, "curl"), "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && cp "+shellQuote(fake)+" \"$2\"; shift; done\nprintf 200\n")
+	return func(uid, tail string) (string, int) {
+		cmd := exec.Command(filepath.Join(bin, "sh"), "-c", "cat "+shellQuote(file)+" | "+tail)
+		cmd.Env = []string{"PATH=" + bin, "TMPDIR=" + dir, "FAKE_UID=" + uid}
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		return stderr.String(), exitCode(err)
+	}
+}
+
+// Task 7.25: on a computer without sudo, what the script says to type at the
+// end of the line works on the line HOPS gave ("… | sh", and "… | sh -s --
+// --folder '…'" with a folder chosen; installLine in the browser's
+// computers.ts): --as-root reaches the helper's install.
+func TestInstallShAsRootAdviceWorksOnTheLine(t *testing.T) {
+	record := filepath.Join(t.TempDir(), "ran")
+	fake := fakeProgram(t, t.TempDir(), record, 0)
+	program, err := os.ReadFile(fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := newHelperRig(t)
+	withBundle(g, "http://hops.example.lan:8080")
+	g.rt.helperBundle = helperbundle.Load(bundletest.MapFS(testBundleVersion, map[helperbundle.Target][]byte{{OS: "linux", Arch: "amd64"}: program}), testBundleVersion)
+	code := g.mintCode()
+	run := installShRoom(t, g.anon("GET", "/api/helpers/install.sh?code="+code, "").Body.String(), fake)
+
+	for _, c := range []struct{ tail, folder string }{
+		{"sh", ""},
+		{"sh -s -- --folder '/srv/my scripts'", "--folder|/srv/my scripts|"},
+	} {
+		said, status := run("1000", c.tail)
+		add := regexp.MustCompile(`(-s -- )?--as-root`).FindString(said)
+		if status != 1 || add == "" {
+			t.Fatalf("| %s, no sudo: status %d, said %q", c.tail, status, said)
+		}
+		if _, err := os.Stat(record); err == nil {
+			t.Fatalf("| %s: the fake ran without sudo", c.tail)
+		}
+		line := c.tail + " " + add
+		out, status := run("0", line)
+		b, err := os.ReadFile(record)
+		if err != nil {
+			t.Errorf("| %s: the install never ran: status %d, %q", line, status, out)
+			continue
+		}
+		args := strings.Split(strings.TrimSpace(string(b)), "\n")[2:]
+		want := "install|--hops|http://hops.example.lan:8080|--code|" + code + "|" + c.folder + "--as-root"
+		if got := strings.Join(args, "|"); status != 0 || got != want {
+			t.Errorf("| %s: status %d, the install got %q, want %q (%q)", line, status, got, want, out)
+		}
+		if !strings.Contains(said, "with a space and "+add+" at its end") {
+			t.Errorf("| %s: it doesn't say where to type it: %q", c.tail, said)
+		}
+		os.Remove(record)
+	}
 }
 
 // L11: no hasher, a hasher that fails or one whose answer isn't a SHA-256

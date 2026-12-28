@@ -251,7 +251,7 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 		}
 		if err := tryListen(host, port); err != nil {
 			slog.Info("refused a port HOPS can't use", "component", "settings", "port", port, "error", err)
-			return "Can't use this port: " + ListenProblem(port, err) + ". Choose another number (1024 to 65535 always works). Nothing was changed."
+			return "Can't use this port: " + ListenProblem(port, err) + ". Choose another number from 1024 to 65535 that nothing else on this computer uses. Nothing was changed."
 		}
 	}
 	return ""

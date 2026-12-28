@@ -206,13 +206,22 @@ describe('BackupsPanel', () => {
   });
 
   it("Task 162 L2: the listing's own problem shows as the server words it, as an alert", async () => {
-    const none = "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder.";
+    const none = "There are no backups, though HOPS takes one every time it starts and before each change to your dashboards. If you didn't delete them all, check that its backups folder is still in its data folder.";
     listed({
       backups: [],
       problems: [{ kind: 'no-backups', at: '2026-10-25T09:00:00Z', reason: none }]
     });
     render(BackupsPanel);
     expect((await screen.findByText(none)).closest('[role="alert"]')).toBeTruthy();
+  });
+
+  // Task 7.30: a Global setting's Save makes no backup, so nothing here says "before every save".
+  it('with no backups yet, says when HOPS takes one', async () => {
+    listed({ backups: [], problems: [] });
+    render(BackupsPanel);
+    expect(
+      await screen.findByText('No backups yet. HOPS takes one when it starts and before each change to your dashboards; use the buttons above to create one, or to add one from a file, now.')
+    ).toBeTruthy();
   });
 
   it('Task 162 Q2: while the start-up backup is being made, says so, never "No backups yet"', async () => {
@@ -251,7 +260,7 @@ describe('BackupsPanel', () => {
     expect(intro).toHaveTextContent(
       'A backup holds your dashboards, tabs, folders and tiles, your icons and backgrounds and their categories, Discovery and its categories, and every Global setting. It never holds the admin password, who is signed in, or the theme (each browser keeps its own).'
     );
-    expect(intro).toHaveTextContent('HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset.');
+    expect(intro).toHaveTextContent("HOPS takes a backup when it starts, before each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global setting doesn't make one), and before an upgrade, a restore or a factory reset.");
     expect(intro).toHaveTextContent(
       "Clicking the down-arrow button (Download) on a backup's row gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer."
     );

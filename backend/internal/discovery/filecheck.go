@@ -549,6 +549,7 @@ func fileTLS(zone FileZone) *tls.Config {
 func fileFollowClient(dial dialFunc, cfg *tls.Config) *http.Client {
 	c := lookupClientNoRedirectTLS(dial, cfg)
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		req.Header.Del("Referer") // as lookupClientDial: the address asked before is never told to the next site
 		if len(via) > fileMaxRedirects {
 			return lookupSaid(plainerr.SentOnTooOften)
 		}
