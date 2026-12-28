@@ -361,6 +361,21 @@ func TestSampleNonWebPortsArentSites(t *testing.T) {
 	}, nmapOther: 2})
 }
 
+// The note about these addresses (Task 7.26, the browser's nmapCountLines) gives http://nas.lan:3306 as one HOPS does
+// check when it is written so, and port 22 as one it never opens: both stay true.
+func TestNonWebPortNoteExamplesAreTrue(t *testing.T) {
+	ex := ExtractAddresses("http://nas.lan:3306\n")
+	if got := fmt.Sprint(hostPorts(ex)); got != "[http|nas.lan|3306|]" || ex.NmapOther != 0 {
+		t.Errorf("http://nas.lan:3306: got %s and %d other", got, ex.NmapOther)
+	}
+	if ex := ExtractAddresses("nas.lan:3306\n"); len(ex.Addresses) != 0 || ex.NmapOther != 1 {
+		t.Errorf("nas.lan:3306: got %+v, want it counted, not checked", ex)
+	}
+	if fileBadPorts["3306"] || !fileBadPorts["22"] {
+		t.Errorf("never opened: 3306 %v, 22 %v; want false, true", fileBadPorts["3306"], fileBadPorts["22"])
+	}
+}
+
 func TestExtractNonWebPortsCountedNotRead(t *testing.T) {
 	for _, c := range []struct {
 		text, want string
