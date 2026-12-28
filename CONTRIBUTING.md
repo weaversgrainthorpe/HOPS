@@ -222,8 +222,8 @@ throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
 (test machines, never one you rely on), using the release build:
 
 - Install with the line from **Settings › HOPS helpers › Add a computer**:
-  on Linux with curl and again with only wget; on Windows as an
-  administrator (one Yes/No prompt), and check a standard account is
+  on Linux with curl and again with only wget; on Windows in PowerShell
+  opened as administrator (Windows asks one Yes/No question when you open it), and check a standard account is
   refused before anything downloads; on the Mac in Terminal (it asks for
   the password), and check the helper's Go tests pass there too
   (`GOOS=darwin go test -c` each package, copy, run).

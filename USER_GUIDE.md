@@ -93,9 +93,11 @@ to visitors** (**Settings › Global settings › Look & motion**) is on by
 default. Turn it off and people who aren't signed in see neither the pencil
 nor the gear. To sign in while they're hidden, go to `/settings` on your
 HOPS address (for example `http://<server>:8080/settings`), so bookmark it:
-that address always asks for the password. An installed HOPS app (see [Open
-HOPS like an app](#open-hops-like-an-app)) always keeps the gear, since it
-has no address bar to type `/settings` into. If HOPS can't read the
+in a window at least 720 px wide, that address asks for the password unless
+you're already signed in. An installed HOPS app (see [Open HOPS like an
+app](#open-hops-like-an-app)) keeps the gear whatever this setting says (in a
+window at least 720 px wide), since it has no address bar to type
+`/settings` into. If HOPS can't read the
 setting, the buttons show. This only hides buttons: who can sign in and
 what they can do stay the same.
 
@@ -159,15 +161,16 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
 
 The [**Add to HOPS bookmark**](#add-to-hops-bookmark), **Dead links**,
 **Duplicates** and **Blocked status checks** pages are
-listed under **Dashboards** in the Settings sidebar (on a small tablet or
-narrow window, as chips at the top of the page).
+listed under **Dashboards** in the Settings sidebar while you're on
+**Dashboards** or any of them.
 
 **Path rules.** A path is one word after its `/`, such as `/home` or
 `/home-media`: a `/` in the middle (`/home/media`) can't be opened, so it
 isn't kept. A path can't start or end with a space, can't contain a
 backslash or control characters, and can't begin with a name HOPS uses for
 its own pages: `/add`, `/admin`, `/settings`, `/api`, `/icons`,
-`/backgrounds`, `/presets` or `/_app`.
+`/backgrounds`, `/presets` or `/_app`. The names of HOPS's own files, such
+as `/logo.svg` or `/robots.txt`, can't be used either.
 
 ### Tab order
 
@@ -271,9 +274,8 @@ can do, at the address `/sample-3-2`, with 5 tabs:
   ending `.lan`), so these tiles don't go anywhere.
 - **Tiles**: all 5 sizes, tiles that open in a new tab, in this tab,
   inside HOPS or ask each time, [home and away](#home-and-away)
-  addresses, an SSH tile and a script tile (both made up; a script tile
-  needs a HOPS helper, see [SSH script tiles](#ssh-script-tiles)), and a
-  few public sites in a *Status dots* folder.
+  addresses, an SSH tile (made up), and a few public sites in a *Status
+  dots* folder.
   [Status checks](#status-checks) are off for the whole Sample dashboard,
   so HOPS doesn't contact any of its sites by itself. To see the dots in
   *Status dots*: click the pencil in the top bar, then **Dashboard** in the
@@ -295,8 +297,12 @@ Delete either from **Settings › Dashboards** when you're done with them. A
 - The dashboard's name in the middle of the top bar (with its **▾**) is a
   menu of the dashboards you can open, on a computer and on a phone. Signed
   in, that is all of them; signed out, Admin only dashboards are left out.
-- For everyone, the left of the top bar links to your dashboards (unless
-  the [header](#header) shows custom text there).
+  If the [header](#header) shows a title text of its own, that text is the
+  menu. If it shows no title, only you, signed in on a computer, get a menu
+  there (**Dashboards ▾**).
+- For everyone, the HOPS logo at the left of the top bar opens your first
+  dashboard (unless the [header](#header) shows custom text there, or
+  nothing).
 - Or go straight to the address, such as `http://<server>:8080/media`.
 
 **The dashboard you open loads first.** HOPS loads only that dashboard
@@ -397,8 +403,8 @@ In edit mode:
 - **Add tab** (toolbar) opens **New tab**.
 - To change a tab, click the pencil next to its name, or right-click it
   (on a touch screen, press and hold it, then let go). The menu has
-  **Edit…**, **Tick**, **Select everything on …**, **Select all tabs**, **Move or copy to…**,
-  **Duplicate** and **Delete**.
+  **Edit…**, **Tick**, **Select everything on …**, **Select all tabs** (with 2 or more tabs), **Move or copy to…**,
+  **Duplicate**, **Tab order…** and **Delete**.
 - **Tick several tabs** to act on them together: point at a tab and a round
   tick box appears at the left of its name (always shown on a touch
   screen); click it, or Ctrl-click (Cmd-click on a Mac) the tab's name. The
@@ -423,8 +429,8 @@ The tab dialog (**New tab**, or **Edit tab** with the tab's name, e.g.
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | | **Text opacity** | Fades the tab's name. |
 | | **Icon opacity** | Fades the tab's icon (shown when it has one). |
-| | **Status checks for tiles in this tab** | **On** or **Off**. Off stops every check on the tab. See [Status checks](#status-checks). |
-| | **Background…** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
+| **Status checks for tiles in this tab** | **On** or **Off** | Off stops every check on the tab. See [Status checks](#status-checks). |
+| **Background** | **Background…** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
 
 An existing tab's dialog also has **Move or copy to…**, which opens the
 same **Move or copy** dialog as for tiles and folders, with dashboards to
@@ -510,9 +516,10 @@ A folder on a tab is either open (showing its contents) or minimised
 - In edit mode you see the saved layout, as a reload shows it: every
   folder you opened or minimised outside edit mode, folders inside folders
   too, goes back to how it starts when you click the pencil (a folder on a
-  tab keeps the page it was on). There, **Minimise** and **Open**
-  in a folder's right-click menu, and a click on an open folder's name,
-  change its saved **Starts** setting (and can be undone). To move an open
+  tab keeps the page it was on). There, opening or minimising a folder on a
+  tab, whichever way you do it, changes its saved **Starts** setting (and can
+  be undone). Opening or minimising a folder inside a folder saves nothing.
+  To move an open
   folder, press its name and drag: a drag never minimises it. A double-click on
   the name opens its dialog.
 
@@ -574,8 +581,8 @@ across and down at most (4 × 3 unless you change it). In edit mode, open it:
 its edge is dashed, its title bar shows its maximum (for example *max 4 ×
 3*), and it has handles on its right edge, bottom edge and corner. Drag a
 handle to change the maximum by whole tiles. While you drag, a dashed
-outline and a label show the new maximum. You can also focus a handle and
-use the arrow keys. The handles stop at one of its tiles (or room for a
+outline and a label show the new maximum. You can also tick the folder and
+press **Shift**+arrow keys. The handles stop at one of its tiles (or room for a
 folder inside it) and at the size of the folder around it. Undo and Redo
 work as for any change.
 
@@ -585,17 +592,20 @@ inside a folder has its page arrows in its title bar. The navigator is the
 same in both: **«** **‹** the page numbers **›** **»**, with **…** for
 pages in between. In a narrow folder it drops parts until only **‹** the
 page **›** are left (or just **‹** **›**), but it never disappears. A
-bigger folder shows more on each page. The page you move to lasts for this
-visit (edit mode included); a reload starts every folder on its first page.
+bigger folder shows more on each page. The page you move to in a folder on
+a tab lasts for this visit (edit mode included). A folder inside a folder
+opens on its first page each time. A reload starts every folder on its first
+page.
 
 **Edit mode shows the folders as viewers see them**: the same sizes, the
 same places, the same pages, on every screen. A folder is always drawn at
 the size you gave it. On a smaller screen, what doesn't fit goes onto its
 next page, and anything that can't be shown at its full size is shown
 smaller, with a red note naming it. In edit mode, a folder too small for
-what's in it has a red mark in its title bar and a **Make this folder big
-enough** button next to it (in a narrow folder, click the red mark to see the
-note and the button). The folder's right-click menu has **Make this folder
+what's in it says so in a note at its bottom, with a **Make this folder big
+enough** button. When there is no room for the note, a red mark and the button
+are in its title bar instead (in a narrow folder, click the red mark to see
+the note and the button). The folder's right-click menu has **Make this folder
 big enough** too. Every tile and folder has its pencil, at any depth,
 so you can edit whatever you can see.
 
@@ -628,7 +638,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Address** | Link | The home address, e.g. `http://192.168.1.1`. HOPS says under the field if it can't open what you typed. It comes first, so HOPS can suggest the name and icon (see below). |
 | **Away address (optional)** | Link | See [Home and away](#home-and-away). |
 | **Name** | all | Required. For a Note, the heading. |
-| **Description** | Link, SSH | Small text under the name, also shown in the [hover popup](#the-hover-popup). Up to 2,000 characters. For a Note this field is **Body text**. |
+| **Description** | Link, SSH, SSH script | Small text under the name, also shown in the [hover popup](#the-hover-popup). Up to 2,000 characters. For a Note this field is **Body text**. |
 | **Host**, **Port**, **User** | SSH | **Port** is 22 if left blank; **User** is optional. |
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
 | **Icon** | all | **Edit icon** (**Choose an icon** while there is none); see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
@@ -637,7 +647,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | **Colour** › **Text opacity** | all | Fades the text. |
-| **Colour** › **Icon opacity** | Link, SSH | Fades the icon. The status badge is never faded. |
+| **Colour** › **Icon opacity** | all | Fades the icon (there only when the tile shows one). The status badge is never faded. |
 | **Size** | all | A slider with 5 stops: *Small*, *Small+*, *Medium* (default), *Medium+*, *Large* (under **Icon**; on an SSH tile it is under **Display**). See [Sizes and the grid](#sizes-and-the-grid). |
 | **Display** › **When clicked, open** | Link | See [When clicked, open](#open-modes). SSH tiles always open in your SSH app. |
 | **Status check** | Link, SSH | **On** or **Off** (Off by default). See [Status checks](#status-checks). |
@@ -656,9 +666,12 @@ address and suggests a **Name** and an **Icon**:
   one (an address on your own network never gets a guessed icon);
 - otherwise the page's own icon is offered (it is added to **Settings ›
   Icons › Discovered** only when you make the tile with it), and the page's
-  own title is the name. With no title, the name is the machine's name with
+  own title is the name. With no title, or one that names no app (such as
+  *Loading*), the name is the machine's name with
   the port, as the address spells it (`http://nas.lan:8080` becomes
-  *nas (port 8080)*), or the address with the port (*10.0.0.5 (port 80)*),
+  *nas (port 8080)*). For an address in numbers, HOPS uses the name your
+  network or the site's certificate gives that machine, and when there is
+  none, the address with the port (*10.0.0.5 (port 80)*),
   so it never reads as if it were an app's name. Discovery names unknown
   sites the same way.
 
@@ -691,9 +704,12 @@ you have saved the dialog's changes (*Save your changes before
 duplicating.*), so the copy is never of a half-edited tile.
 
 On a tile, the name sits at the top and the icon fills the rest, with room
-kept for one line of description, so tiles in a row line up whether or not
-they have one. A long one-word name shrinks to fit, and a joined-up name
-such as "HomeAssistant" breaks at its capital rather than mid-word.
+kept for one line of description (2 on a phone; none on a Small tile on a
+computer, which is too short), so tiles of the same size line up whether or
+not they have one. A long one-word name shrinks to fit. On a Small or Small+
+tile, a joined-up name such as "HomeAssistant" that is still too long breaks
+at its capital rather than mid-word; on a bigger tile it ends in "…" (on a
+phone it goes on to a second line first).
 
 ### Text colour
 
@@ -701,7 +717,8 @@ Tiles, folders and tabs all have the same **Text colour** choice:
 
 - **Auto** (the default): whichever of black or white is easier to read on
   the colour you picked. With no colour, the theme's text is used.
-- **Light** or **Dark**: always white, or always black. If that would be
+- **Light** or **Dark**: always white, or always black. On a tile or tab
+  this works once it has a colour of its own. If that would be
   hard to read on the colour, the dialog warns you (*Light text is hard to
   read on this colour…*) and suggests Auto or another colour.
 
@@ -728,8 +745,10 @@ width, text, icon or look. To make a wide note square again, pick a
 on a phone a wide note is the full width of the screen.
 
 **Text that doesn't fit.** If a note's text doesn't fit its tile (a small
-note, or a narrow screen), the text fades out at the bottom and **More…**
-appears in the note's corner: click it to read all of the text.
+note, or a narrow screen), the text fades out at the bottom (a square note
+too small for any of it shows only its heading) and **More…** (just **…** on
+a Small note) appears in the note's corner: click it to read all of the text.
+A square note with an icon has no **More…**: hover over it instead.
 
 **Shapes.** Under **Look** in the note's dialog, pick how the note looks:
 
@@ -776,8 +795,10 @@ shapes:
 - **Fold** (Sticky note): the folded corner at the bottom **Right** (the
   default) or **Left**.
 
-If you give the note another shape later, HOPS remembers its pin, tape and
-these choices, so they are still there when you switch back.
+If you give the note another shape, it keeps its pin, tape and these choices
+until you save the dashboard, so you can try shapes and switch back. When you
+save the dashboard, HOPS drops the ones the note's shape doesn't use, and
+says so.
 
 ### Sizes and the grid
 
@@ -832,7 +853,8 @@ has none). Then either:
 - **Type a name** for suggestions, for example `mdi:server`. Use ↑/↓ to move, and Tab or
   Enter to accept. Names start `mdi:` (Material Design Icons), `simple-icons:` (Simple
   Icons), `fa6-solid:`, `fa6-regular:` or `fa6-brands:` (Font Awesome), or `iconoir:`
-  (Iconoir). A name from any other set is refused, with that list.
+  (Iconoir). You can also type the name of one of your own icons. HOPS says so when no
+  icon has the name you typed.
 - **Click Browse** to look through them all. This is the same list as **Settings › Icons**,
   with the same **Search**, **Source**, **Category** and **Sort by**. Click **Choose** on
   the one you want, or the **×** at the top right to close without choosing.
@@ -840,8 +862,8 @@ has none). Then either:
 Click **Save** to use it. **Cancel** keeps the icon the tile had.
 
 - **Icon background** puts a colour behind the icon.
-- **The ×** beside the icon means **No icon**: it removes it.
-- **The icon's name** is shown in the tile's dialog, for example *Uploaded icon: Plex* or
+- **No icon**, beside the icon, removes it.
+- **The icon's name** is shown in the tile's dialog, for example *Your icon: Plex* or
   *Dashboard icon: …*.
 - **If you delete the icon the tile was using** while you are in **Browse**, the dialog says
   *Icon deleted*. Choose another, or **No icon**.
@@ -853,13 +875,12 @@ theme), even when you chose a version by name: *github-light* on a light tile is
 
 #### Add your own icon
 
-You can do this in the icon editor, in **Browse**, or on **Settings › Icons**. Add only
-pictures you have the right to use.
+You can upload in the icon editor, in **Browse** or on **Settings › Icons**. **From address**
+is in **Browse** and on **Settings › Icons**. Add only pictures you have the right to use.
 
 - **Upload** (**Upload icons** in **Browse** and on **Settings › Icons**, one or several at
   a time) adds a file from your computer: PNG, JPG, GIF, WebP or SVG. The largest it can be
-  is said under the button: 2 MB, unless you change **Largest icon** in **Settings › Global
-  settings › Uploads**.
+  is 2 MB, unless you change **Largest icon** in **Settings › Global settings › Uploads**.
 - **From address** adds one from the web. In your browser, right-click the icon and choose
   **Copy image address**. Paste it, click **Preview**, then **Add and use** (**Add** on
   **Settings › Icons**). HOPS fetches it once and keeps its own copy, so your tile never
@@ -905,9 +926,10 @@ category) and how much it is used. On the right:
 and **Edit…** (its own dialog, where you can change its icon). A folder, tab, dashboard,
 category or detector has **Locate**. If there are more than 5, click **Show all** to see
 the rest. If HOPS couldn't work out where icons are used, a red message says so, and each
-icon says *where used: unknown*.
+icon says *where used: unknown*, or shows what the last check found, marked *(may be out of
+date)*.
 
-**To see an icon large,** point at its picture, Tab to it, or tap it on a phone. A name too
+**To see an icon large,** point at its picture, Tab to it, or tap it on a tablet. A name too
 long for its line ends in "…": point at it, click it, or Tab to it and press Enter to see it
 all.
 
@@ -946,9 +968,10 @@ as they are.
 
 #### Long lists
 
-These work the same way in every long list in HOPS, not only icons:
+These work the same way wherever HOPS has them, not only for icons:
 
-- **Pages.** A list of more than 25 has page buttons (« ‹ 1 2 3 ›), says how many it is
+- **Pages.** A list of more than 25 icons, backgrounds, backups, detectors or pictures HOPS
+  removed has page buttons (« ‹ 1 2 3 ›), says how many it is
   showing (*Showing 51–100 of 7,421*), and has **Rows per page**: 25, 50, 100 or 200. Each
   list remembers your choice in this browser.
 - **Found n of m.** While a search, a category or a filter narrows a list, it says how many
@@ -994,8 +1017,9 @@ Click **Add a computer**. It goes step by step:
 
 - **Linux.** Paste the command in a terminal, signed in as the account the
   scripts should run as. It asks for your sudo password. It downloads with
-  `curl`, or `wget` if there's no `curl`, and says so if the computer has
-  neither. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
+  `curl`, or `wget` if there's no `curl`. If the terminal says that `wget`
+  isn't found, the computer has neither: install one, then paste the
+  command again. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
   which most distributions have. On a computer without `sudo`, the command
   says how to run it as root instead (the scripts then run as root, and
   you add `--as-root` to say that's what you want). The helper's log is
@@ -1048,8 +1072,8 @@ that entry if the same computer is listed twice.
   if the other computer reaches HOPS by another name. Use HOPS's own
   address, not one through a sign-in proxy.
 
-With no computers yet, the page shows one **Add a computer** button and
-nothing else.
+With no computers yet, **Your computers** says so, with one **Add a
+computer** button.
 
 ### Your computers
 
@@ -1074,9 +1098,9 @@ itself up to date (there's nothing to refresh):
   computers can share a name.
 - Its scripts, asked from the computer itself when the page opens (and
   again when it connects or disconnects), with the folder they're in and
-  when it answered: *3 scripts in ~/HOPS actions, as of 13 Nov 2026,
-  06:12* (in the [Date and time style](#dates-and-times)), or *No scripts
-  in ~/HOPS actions yet, as of …*. Files it doesn't use are listed with the
+  when it answered: *3 scripts in /home/sam/HOPS actions, as of 13 Nov
+  2026, 06:12* (in the [Date and time style](#dates-and-times)), or *No
+  scripts in /home/sam/HOPS actions yet, as of …*. Files it doesn't use are listed with the
   reason. When HOPS can't reach the computer, it says so instead, with what
   to do (*Couldn't reach "…" — it isn't connected to HOPS. Check it is
   switched on and the HOPS helper is running.*), and shows no list;
@@ -1137,11 +1161,12 @@ actions folder and scripts are kept.
 3. The command says what it did, and whether HOPS still lists the computer. If it does, click
    **Manage ▾ › Remove from HOPS**. Until you do, a copy of its old pairing still works.
 
-- **"The HOPS helper isn't installed here":** nothing was changed.
+- **"The HOPS helper isn't installed here"** (Windows), or **"command not found"** (Linux and
+  macOS): there is no HOPS helper on that computer, and nothing was changed.
 - **"Couldn't get the uninstall from HOPS, so nothing was changed"** (Windows): that computer
   can't reach HOPS. Uninstall it directly, in PowerShell opened as administrator:
   `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`
-- **On a network you don't trust, with HOPS on plain http,** use that direct command too: the
+- **Windows, on a network you don't trust, with HOPS on plain http:** use that direct command too: the
   other one fetches the uninstall over the network and runs it as administrator, so someone
   there could change it.
 
@@ -1209,8 +1234,10 @@ account's files, SSH keys and settings, and with nobody signed in.
   it*, and such a script is listed as ignored with *other users can change
   it, so the helper won't run it*. Make it yours alone (for example
   `chmod go-w` on the folder or the script), then press **Refresh**. The
-  helper also runs at most 16 scripts at once; a 17th ends as *Couldn't
-  start* until one finishes.
+  folders above it count too: if the message stays, do the same for the
+  folder the HOPS actions folder is in, such as your home folder.
+- **At most 16 scripts at once** on each computer. A 17th ends as
+  *Couldn't start*: run it again when one has finished.
 - **macOS: some folders are off limits.** macOS keeps background
   programs such as the helper out of Desktop, Documents, Downloads, iCloud
   Drive and other disks, even though the account itself can open them. So
@@ -1237,7 +1264,7 @@ The settings come in labelled groups:
 
 | Group | Setting | Notes |
 |-------|---------|-------|
-| **What it runs** | **Computer** | Required. The computers in Settings › HOPS helpers, offline ones marked. If none has the helper yet, the dialog links there. |
+| **What it runs** | **Computer** | Required. The computers in Settings › HOPS helpers, offline ones marked. If none has the helper yet, the dialog says to add one there. |
 | | **Script** | Required. The scripts in that computer's HOPS actions folder. Choosing one fills an empty **Name**. The list is asked from the computer as you choose it, and says when it answered (*as of …*). If HOPS can't reach the computer, it says so, with what to do, and you type the script's name instead. |
 | **Name** | **Name**, **Description** | As for other tiles. |
 | **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run "name" on computer?* before it runs. |
@@ -1249,9 +1276,11 @@ Under the groups, **In short** says in one sentence what a click on the
 tile will do (which script, on which computer, as which account, and how),
 and changes as you edit.
 
-SSH script tiles have no status check. A tile names its computer, so a
-dashboard exported to another HOPS needs that computer added there; until
-then the tile says its computer isn't set up on this HOPS.
+SSH script tiles have no status check. A tile belongs to a computer added
+to this HOPS. If you import a dashboard into a HOPS that doesn't have that
+computer, its SSH script tiles aren't brought in, and the import lists each
+one: add the computer there (Settings › HOPS helpers › **Add a computer**),
+then make the tile again.
 
 ### Is its computer connected?
 
@@ -1264,7 +1293,6 @@ check, in edit mode too. Point at the dot to see what it means:
 | Green | *"…" is connected.* A click runs the script now. |
 | Red | *"…" is offline: this tile can't run until it connects.* Check the computer is on and its helper is running. |
 | Red | *The HOPS helper was uninstalled from "…"…* Choose another computer in the tile, or add that one again (Settings › HOPS helpers) and choose it. |
-| Red | *This tile's computer isn't set up on this HOPS.* Choose a computer in the tile, or add it in Settings › HOPS helpers. |
 | Red | *The HOPS helper on "…" is too old for this HOPS…* Update it (Settings › HOPS helpers). |
 | Grey | HOPS couldn't say, with the reason (for example HOPS can't be reached). Never shown as green. |
 
@@ -1288,8 +1316,8 @@ dashboard to see whether "…" is connected.* until you save.
 Click the tile. With **Show what the script prints** on, the run window
 opens. Under its title it says which computer the script runs on, once HOPS
 has named it. One coloured bar at the top always says how it's going: it
-starts with **Running** and a timer, with **Stop** beside it, and ends with
-how it ended (below).
+says **Starting…**, then **Running** with a timer and **Stop** beside it,
+and ends with how it ended (below).
 
 - What the script prints appears line by line. Lines the script writes as
   errors are marked in the error colour. What it prints and its errors reach
@@ -1297,21 +1325,25 @@ how it ended (below).
   second, the errors can show above or below the lines printed beside them.
   Lines of the same kind always keep their order.
 - **Stop**, and **Stop it if it's still running after**, end the whole
-  script, including any programs it started.
+  script, including any programs it started (on Linux and macOS, except one
+  that has detached itself from the script, for example with `setsid`).
 - The **×** at the top right closes the window; while the script runs, the window
   says *Closing this leaves the script running*, and the script carries on.
   Click the tile again to open its window: one run per tile at a time, so a
   click while it's running shows that run instead of starting another.
 - Once the run is over, **Run again** runs the same tile again, just as a
   click on it would (asking first if the tile asks first).
-- For very long output, the window keeps the last 2,000 lines and says how
-  much it trimmed. HOPS itself keeps the last 1 MB of each run, for anyone
-  who opens it later, for 10 minutes after the run ends.
+- For very long output, the window keeps the last 2,000 lines (or about
+  1 MB, if the lines are long) and says how much it trimmed. HOPS itself
+  keeps the last 1 MB of a run, for anyone who opens it while it's still
+  running. Once you close the window of a run that has ended, its output
+  can't be opened again.
 
 The tile shows its run too, window or not: a ring travels round its edge
 while it runs, a tick when it finishes, and a shake with a red edge when it
-fails. The red edge stays until the next run. (The ring, tick and shake
-follow the [Animations](#animations) setting; the red edge always shows.)
+fails. The red edge stays until the next run, or until you leave the
+dashboard or reload the page. (The ring, tick and shake follow the
+[Animations](#animations) setting; the red edge always shows.)
 
 How a run ends, as the run window's bar says it:
 
@@ -1328,6 +1360,7 @@ How a run ends, as the run window's bar says it:
 | **Ended early.** *"…" was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
 | **Lost contact.** *"…" didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer.* | You clicked **Stop** and heard nothing back for 2 minutes. The script may still be running. |
 | **Lost contact.** *HOPS restarted while "…" ran; its end wasn't seen.* | HOPS itself restarted. |
+| **Lost contact.** *Too many run outputs are open from here at once. Close some and try again.* | The script is running, but HOPS isn't sending its output to this page yet; the page asks again by itself. One network address can follow 8 runs at once, and every open page that shows a running tile counts. People behind one router share an address. |
 | **Lost contact.** *…* | This page stopped getting the run's output (for example the connection dropped). The script may still be running. |
 
 When a tile can't run at all, the bar says **Couldn't run.** and why:
@@ -1336,11 +1369,9 @@ When a tile can't run at all, the bar says **Couldn't run.** and why:
 |---------|-----------|
 | *"…" isn't connected to HOPS right now, so "…" can't run. Check it is switched on and the HOPS helper is running.* | Switch the computer on, or start its helper (it starts with the computer). |
 | *The HOPS helper was uninstalled from "…", so "…" can't run…* | Add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile. |
-| *This tile's computer isn't set up on this HOPS.* | Choose a computer in the tile, or add it in Settings › HOPS helpers. |
 | *The HOPS helper on "…" is too old for this HOPS…* | Update it: **Manage › Update the helper** (Settings › HOPS helpers). |
 | *"…" runs only for people signed in to HOPS. Sign in to run it.* | The tile is set to **Only people signed in to HOPS**. |
 | *Too many runs started from here in the last minute. Wait a moment.* | A limit against runaway clicking. |
-| *Too many run outputs are open from here at once. Close some and try again.* | One network address can have 8 run windows open at once. People behind one router share an address. |
 | *HOPS is holding as much script output as it can (8 MB). Try again when a run ends.* | Many long runs are going at once. |
 
 **If the helper restarts during a run** (an update, a reboot or a crash),
@@ -1463,9 +1494,9 @@ The honest limits:
 - A tile set to **Anyone who can see this dashboard** can be run by
   anyone who can open HOPS, without signing in. New SSH script tiles start
   on **Only people signed in to HOPS**; keep that for anything risky.
-- On Windows, the Yes/No prompt during the install protects against
-  someone else installing as you, not against malware already running as
-  you.
+- On Windows, the Yes/No question when you open PowerShell as
+  administrator protects against someone else installing as you, not
+  against malware already running as you.
 
 ---
 
@@ -1483,7 +1514,7 @@ Pinned to the bottom of the screen while you edit, from left to right:
 
 | Button | What it does |
 |--------|--------------|
-| **Add tile**, **Add folder**, **Add tab** | Adds to the tab (or the open folder) you're looking at, at the dashboard's **Size for new tiles and folders** (see [A dashboard's own settings](#a-dashboards-own-settings)). If it doesn't fit on a folder's page, it goes on the next page, and that page is shown. |
+| **Add tile**, **Add folder**, **Add tab** | Adds to the tab you're looking at, at the dashboard's **Size for new tiles and folders** (see [A dashboard's own settings](#a-dashboards-own-settings)). To add into an open folder, right-click empty space in it and choose **Add tile here** or **Add folder here**: if it doesn't fit on the folder's page, it goes on the next page, and that page is shown. |
 | **Dashboard** | **Edit dashboard**: the dashboard's **Name** (and address), **Header**, **Background** and **Settings**. |
 | *Unsaved changes* | Shows while your draft differs from what is saved. |
 | **Undo** (Ctrl+Z) / **Redo** (Ctrl+Shift+Z or Ctrl+Y) | One step at a time: a drag, a resize, a delete, or everything changed in one dialog. |
@@ -1491,11 +1522,9 @@ Pinned to the bottom of the screen while you edit, from left to right:
 | **Save** (Ctrl+S) | Stores your draft. A *Saved "…"* message, with the dashboard's name, confirms it. |
 
 Save is always at the right-hand end, as in every dialog (Cancel, then the
-main action). In a narrow window (640 px and narrower) the toolbar's buttons
-show only their icons (point at one, or hold it, for its name), except
-Save, which keeps its word. The toolbar wraps onto a second row rather
-than scrolling, so every button, Save above all, stays in view. Notices
-sit above the toolbar, so they never cover Save.
+main action). When its buttons don't fit on one row, the toolbar wraps onto a
+second row rather than scrolling, so every button, Save above all, stays in
+view. Notices sit above the toolbar, so they never cover Save.
 
 On a Mac, use Cmd where this guide says Ctrl.
 
@@ -1511,9 +1540,10 @@ size or status checks, or drag them together.
 - Click a tile or folder to select it. A plain click selects just that
   one tile or folder.
 - **Tick boxes.** Point at a tile, note or folder and a round tick box appears
-  in the same place on every one: just inside its top-left corner, never
-  over the tile next to it. Nothing moves to make room for it (it may sit over the first letter
-  of a long name). Click it to add the tile or folder to the selection, or take
+  at its top left, never over the tile next to it: over the corner of the icon on a tile with an
+  icon or a minimised folder, just inside its own corner on anything else. Where it would cover
+  a tile's text, it is smaller or at the bottom left. Nothing moves to make room for it (on a
+  note it may sit over the start of the heading). Click it to add the tile or folder to the selection, or take
   it out, without losing the others. Once something is ticked, every
   tile's and folder's tick box shows, so you can go on ticking. On a touch screen the
   tick boxes are always shown: tap one to tick it.
@@ -1545,8 +1575,8 @@ order: tab by tab, then row by row, left to right.
 
 The ticked row of the editing bar and the right-click menu on a ticked tile or folder offer the same
 actions, in the same order, with the same names (see below). **Ctrl+C**,
-**Ctrl+X**, **Delete** and **Shift**+arrow resizing work on the selection
-too.
+**Ctrl+X** and **Delete** work on the selection too. **Shift**+arrow keys resize
+it when it is just one open folder or one note.
 
 ### The ticked row
 
@@ -1566,12 +1596,13 @@ the same order, so what you can do never depends on where you ask.
 | **Move or copy to…** | Opens the **Move or copy** dialog: any tab or folder, on this dashboard or another. See [Move or copy to…](#move-or-copy-to). |
 | **Make a folder** | Puts the ticked tiles and folders in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **Size for new tiles and folders**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
 | **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the 5 sizes. The folders keep their own size, and tiles in a folder whose tiles are all the same size stay as they are; the message says how many were left and why. Tiles and folders next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
+| **Fit to contents** | Shown when a folder is ticked. Makes each ticked open folder on a tab the smallest size that shows everything in it (see [Size and pages](#size-and-pages)). Greyed out, saying why, when it would change none of them. |
 | **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Notes, SSH script tiles, tiles without a link and empty folders are skipped, and the message counts them; with nothing else ticked, it isn't offered. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
 | **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first 5, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it says what goes, for example **Delete 2 tiles** or **Delete 1 tile and 1 folder**. |
 | **Untick all (Esc)** | Unticks everything. Your changes stay: it is not **Discard**, which throws away unsaved changes. |
 
-Every action is one step for **Undo**, and every tile or folder it skips is named in
-its message, so nothing is left out quietly. If nothing can be changed (for
+Every action is one step for **Undo**, and its message says how many tiles and folders it
+skipped (**Fit to contents** names them), so nothing is left out quietly. If nothing can be changed (for
 example **Size** on empty folders only), nothing happens and HOPS says why.
 
 Nothing on the dashboard moves when the ticked row appears: the bar grows
@@ -1604,8 +1635,9 @@ went), so the bar is always about one kind.
   tab you are looking at keeps them ticked.
 - The ticked row says *2 ticked: 2 tabs* and offers only what applies to
   tabs: **Select all tabs** (until every tab is ticked), **Move or copy to…**, **Duplicate** and **Delete 2 tabs**, then
-  **Untick all (Esc)**. The right-click menu on a ticked tab shows exactly the
-  same. **Cut**, **Copy**, **Paste**, **Make a folder**, **Size** and
+  **Untick all (Esc)**. The right-click menu on a ticked tab shows the
+  same. With just 1 tab ticked, both start with **Edit…** and **Select everything on …**, and
+  the menu also has **Tab order…**. **Cut**, **Copy**, **Paste**, **Make a folder**, **Size** and
   **Status checks** are for tiles and folders, so they aren't offered for
   tabs (**Ctrl+C** and **Ctrl+X** say so).
 - **Duplicate** puts a copy of each ticked tab at the end of the tab row,
@@ -1615,7 +1647,7 @@ went), so the bar is always about one kind.
   dialog is the same action (an unticked tab's copy isn't ticked).
 - **Delete** (or the **Delete** key) asks once, naming the tabs and counting
   what is on them, for example *"Media", "Tools": 2 tabs, with 24 tiles and
-  5 folders.* (one tab: *"Media" holds 12 tiles.*). One **Undo** brings
+  5 folders.* (one tab: *Delete "Media"?*, then *It holds 12 tiles.*). One **Undo** brings
   them back, ticked again if they were ticked. A dashboard needs at
   least one tab, so with every tab ticked **Delete** is greyed out and says
   why.
@@ -1652,9 +1684,10 @@ folder's edge. Widen the folder, or the window, to see them all.
 - Hold a dragged tile over the middle of another tile to make a new folder
   of the two (see [Making folders](#making-folders)).
 - **Drag several at once.** Drag any ticked tile or folder and all the ticked tiles and folders
-  go with it (the ghost is stacked and shows how many). They land together,
-  in reading order, wherever one tile or folder could: in a gap, into a folder, or on
-  another tab's name. Held over a tile, they make a new folder with that
+  go with it (the ghost is stacked and shows how many). They land together
+  wherever one tile or folder could: in a gap, into a folder, or on
+  another tab's name. On a tab, tiles and folders that came from the same tab keep their
+  arrangement; otherwise, and in a folder, they go in reading order. Held over a tile, they make a new folder with that
   tile first, then the ticked tiles and folders. Hold **Ctrl** (Cmd on a Mac) at the
   drop to copy them instead. A copy can't make a folder on a tile: with
   Ctrl held over a tile, the drop is refused and the cue says *Release
@@ -1678,19 +1711,19 @@ editing](#touch-editing)):
 | On | Menu |
 |----|------|
 | A tile | **Edit…**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-ticked-row): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks** (only on a tile with a link), **Delete** |
-| A folder | **Edit…**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
-| Any of several selected tiles and folders | The selection's actions, the same as the ticked row's: they act on the whole selection |
-| Any other tile or folder while something is ticked (one inside a ticked folder too) | 2 headed parts, and nothing is unticked. Under its name (*"Kilo"*): **Edit Kilo…**, **Open**/**Minimise** for a folder, **Copy Kilo**, **Size of Kilo**, **Status checks for Kilo**, **Tick Kilo** (not for one inside a ticked folder: it goes with its folder) and **Delete Kilo**; these act on it alone and leave the ticks as they are. Under *The 2 ticked: …*: **Cut the 2 ticked**, **Copy the 2 ticked**, **Move or copy the 2 ticked…**, **Make a folder of the 2 ticked**, **Size of the 2 ticked**, **Status checks for the 2 ticked**, **Delete the 2 ticked** and **Untick all** |
+| A folder | **Edit…**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Make this folder big enough** (if it is open on a tab and too small for what's in it), **Minimise** (if open on a tab), then the selection's actions, with **Fit to contents** after **Size** (**Paste** goes into it) |
+| Any of several selected tiles and folders | **Untick Kilo** (just that one, by its name), then the selection's actions, the same as the ticked row's: they act on the whole selection |
+| Any other tile or folder while something is ticked (one inside a ticked folder too) | 2 headed parts, and nothing is unticked. Under its name (*"Kilo"*): **Edit Kilo…**, **Open**/**Minimise** for a folder, **Copy Kilo**, **Size of Kilo**, **Fit Kilo to its contents** (a folder), **Status checks for Kilo**, **Tick Kilo** (not for one inside a ticked folder: it goes with its folder) and **Delete Kilo**; these act on it alone and leave the ticks as they are. Under *The 2 ticked: …*: **Cut the 2 ticked**, **Copy the 2 ticked**, **Move or copy the 2 ticked…**, **Make a folder of the 2 ticked**, **Size of the 2 ticked**, **Fit the 2 ticked to their contents** (if a folder is among them), **Status checks for the 2 ticked**, **Delete the 2 ticked** and **Untick all** |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select everything on …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own actions and the selection's actions, without a second **Paste** |
-| A tab's name | **Edit…**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
-| Any of several ticked tabs | The tabs' actions, the same as the ticked row's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
+| A tab's name | **Edit…**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Tab order…** (see [Tab order](#tab-order)), **Delete** |
+| Any of several ticked tabs | The tabs' actions, the same as the ticked row's: **Select all tabs** (until every tab is ticked), **Move or copy to…**, **Duplicate**, **Delete N tabs** |
 | Another tab's name while tabs are ticked | 2 headed parts, and nothing is unticked. Under its name (*"Home"*): **Edit Home…**, **Tick Home**, **Delete Home** (a dashboard always keeps at least one tab). Under *The 2 ticked: 2 tabs*: **Move or copy the 2 ticked tabs…**, **Duplicate the 2 ticked tabs**, **Delete the 2 ticked tabs** and **Untick all** |
 
 **Take everything out, then delete folder** moves everything in the folder out to where the
 folder sits (its tab, or the folder around it), then deletes the empty
-folder. It's one step for **Undo**, so there's no question first. If there
-isn't room for the tiles and folders, nothing changes and HOPS says so.
+folder. It's one step for **Undo**, so there's no question first. There is
+always room: on a tab, each one takes the nearest free space.
 
 Every tile and folder, at any depth, also has a small **pencil** that opens its
 dialog, or you can double-click it.
@@ -1700,7 +1733,7 @@ dialog, or you can double-click it.
 - **Ctrl+C** / **Copy** copies the selected tiles and folders. **Ctrl+X** / **Cut**
   cuts them. A copy is a snapshot: changing the originals later doesn't
   change what you paste.
-- **Ctrl+V** pastes into the open folder (or the tab). **Paste** in the
+- **Ctrl+V** pastes onto the tab you're looking at. **Paste** in the
   ticked row or on a tile's or folder's menu pastes beside that tile or folder, in the nearest
   free space (into it, for a folder); **Paste here** on empty space pastes exactly where you
   right-clicked.
@@ -1794,7 +1827,7 @@ tabs go to the end of the chosen dashboard's tab row.
 - A dashboard needs at least one tab, so moving every one of its tabs away
   is refused, saying why; copying them is fine.
 - The message says where the tabs went, for example *Moved the 2 tabs to
-  ‘Lab’ (at the end of its tabs) and saved both dashboards.*, with **Undo**,
+  "Lab" (at the end of its tabs) and saved both dashboards.*, with **Undo**,
   which puts both dashboards back and ticks the tabs again.
 
 #### Moving to another dashboard, and its Undo
@@ -1806,7 +1839,7 @@ places, or in neither. If they don't fit the other dashboard's limits,
 nothing moves and HOPS says why.
 
 While the move (or a copy) is on its way, the toolbar says, for example,
-*Moving to ‘Lab › Main’…* and editing waits for it. If HOPS gets no answer
+*Moving to "Lab › Main"…* and editing waits for it. If HOPS gets no answer
 within 20 seconds, or the answer is an error that didn't come from HOPS
 itself (for example from a proxy in front of it), HOPS says it can't tell
 whether the tiles and folders moved and reloads the dashboards to show where they are
@@ -1827,7 +1860,7 @@ one write. On the dashboard they came from, the tiles and folders come back tick
 There is no **Redo** of a move: move them again instead.
 
 If undoing isn't safe any more, HOPS refuses and says why, naming the
-dashboard, for example *Can't undo the move: ‘Lab’ was changed after it.
+dashboard, for example *Can't undo the move: "Lab" was changed after it.
 The 2 tiles are still on Lab › Main.* Nothing is changed; move them back by
 hand if you want them here.
 
@@ -1847,7 +1880,9 @@ bottom edge or the corner, or select the folder and press **Shift**+arrow
 keys to grow or shrink it one step at a time. Inside a folder, the handles
 set the open folder's maximum (see [Size and pages](#size-and-pages)).
 Tiles take the space of their **Size**; a closed folder is opened first.
-Resizing needs a wider screen: it isn't available narrower than 768 pixels.
+Resizing needs a window about 830 px wide or more. In a narrower one the
+toolbar says *Resizing needs a wider screen*, and holding a tile or folder
+over a closed folder doesn't open it.
 
 ### Deleting
 
@@ -1895,10 +1930,10 @@ sees it, and nothing is stored until you click **Save**.
   was deleted somewhere else, so these changes have nowhere to go.*; or as
   soon as HOPS notices). It stays until you choose: **Save as a new
   dashboard** keeps your changes as a new dashboard and opens it;
-  **Leave edit mode** drops them.
-- **Being edited elsewhere.** Clicking **Edit** on a dashboard that is open
-  in edit mode in another browser or on another device doesn't start edit
-  mode, and says where and since when. If that happens while you are
+  **Leave edit mode (lose my changes)** drops them.
+- **Being edited elsewhere.** Clicking the **pencil** on a dashboard that is open
+  in edit mode in another browser, on another device, or in another tab or
+  window of this browser doesn't start edit mode, and says where and since when. If that happens while you are
   already editing (after HOPS restarted, for example), a banner says so and
   keeps your changes. See
   [While a dashboard is being edited](#while-a-dashboard-is-being-edited).
@@ -1910,9 +1945,10 @@ sees it, and nothing is stored until you click **Save**.
   it was saved but can't be opened, a message that stays says what it was
   saved as, and edit mode ends.
 - **Signed out while editing.** Unsaved changes are kept while the page
-  stays open. A banner says so; sign in, open that dashboard and click Edit
-  to get them back, or click **Discard** in the banner.
-- HOPS takes a backup before every save (see [Backups](#backups)).
+  stays open. A banner says so; sign in, open that dashboard and click the
+  **pencil** in the top bar to get them back, or click **Discard** in the banner.
+- HOPS takes a backup before every save (see [Backups](#backups)). If it
+  can't, your save still goes ahead and a notice says there was no backup.
 - **Settings another choice hides.** A save keeps only what shows. A
   setting that another of your choices hides is left out when you save:
   for example a note's pin once the note isn't a pinned note, a header's own
@@ -1941,17 +1977,17 @@ is changed:
   actions](#row-actions)), and **Add** tiles into it from Network Discovery;
 - **Import** with **Replace** for it;
 - moving or copying tiles into it from another dashboard's edit mode;
-- clicking **Edit** on it: edit mode doesn't start;
+- clicking the **pencil** on it: edit mode doesn't start;
 - **Restore** a backup and **Factory reset** (any dashboard being edited
   stops them).
 
 The message says where and since when, in the HOPS time zone:
 
-> *'Lab' is being edited in another browser (Chrome on Windows, since
+> *"Lab" is being edited in another browser (Chrome on Windows, since
 > 10:42). Save or discard there first.*
 
 Restore and Factory reset name the first dashboard and count the rest:
-*Nothing was restored: 'Lab' is being edited in another browser (Chrome on
+*Nothing was restored: "Lab" is being edited in another browser (Chrome on
 Windows, since 10:42), and so is 1 other dashboard. Save or discard there
 first.*
 
@@ -1967,12 +2003,12 @@ no unsaved changes counts too. It stops counting by itself:
 
 **Take over editing.** The message offers **Take over editing**, for a
 browser you can't get to (left open at work, for example). It asks first:
-*'Lab' is being edited in another browser (Chrome on Windows, since 10:42).
+*"Lab" is being edited in another browser (Chrome on Windows, since 10:42).
 Take over? Changes not saved there stay there: when that browser saves, it
 is told the dashboard changed and can keep its changes as a new
-dashboard.* Taken over from **Edit**, edit mode starts here; taken over
+dashboard.* Taken over from the **pencil**, edit mode starts here; taken over
 from anything else, the dashboard is free and you try again. The other
-browser is told *Editing 'Lab' was taken over in another browser (…). Your
+browser is told *Editing "Lab" was taken over in another browser (…). Your
 changes here were not saved there.*, keeps its changes, and offers **Save
 my version as a new dashboard**.
 
@@ -1981,9 +2017,10 @@ sign-out, in this tab or another tab, is refused even before anything is
 sent, with *… "Lab" has unsaved changes in this browser. Open it, click Save
 or Discard in the bottom toolbar, then …*.
 
-**Add to HOPS** in the same browser never refuses: with unsaved changes it
-adds the tile to them; with none, it saves the tile and that tab moves to
-the new version by itself.
+**Add to HOPS** in the same browser isn't stopped by this: with unsaved
+changes it adds the tile to them; with none, it saves the tile and that tab
+moves to the new version by itself. If the tab with the unsaved changes
+can't take the tile, or doesn't answer, HOPS says so.
 
 If HOPS restarts while you edit (an update, for example), it notes your
 edit again within a minute. If another browser started editing the same
@@ -2000,7 +2037,7 @@ HOPS keeps trying every minute.
 
 | Keys | Where | Does |
 |------|-------|------|
-| `/` | anywhere | Opens [Search](#search). |
+| `/` | anywhere, except while you type in a field | Opens [Search](#search). |
 | Arrow keys | viewing | Move between tiles; the focused tile has an outline in your accent colour. |
 | Enter | viewing | Opens the focused tile. |
 | Ctrl+S | editing | Save. |
@@ -2008,10 +2045,11 @@ HOPS keeps trying every minute.
 | Ctrl+Shift+Z or Ctrl+Y | editing | Redo. |
 | Ctrl+C / Ctrl+X / Ctrl+V | editing | Copy / cut / paste. |
 | Delete or Backspace | editing | Delete the selection (asks first). |
-| Shift+arrow keys | editing | Resize the selected open folder by one step. |
+| Shift+arrow keys | editing | Resize the selected open folder by one step, or make a selected note wider or narrower (left and right). |
 | Alt+← / Alt+→ | editing | Move the focused tab left or right. |
 | Escape | editing | Untick everything (the same as **Untick all**); cancel a drag; close a dialog. |
-| Ctrl+Enter | in a dialog | Save and close the dialog. |
+| Ctrl+Enter | in a dashboard's edit dialog or a background dialog | Save and close the dialog. |
+| Enter | in a one-line field of a tile, folder or tab dialog | Save and close the dialog (in an **Address** you just typed, the first press looks it up instead). |
 
 ### Animations
 
@@ -2109,14 +2147,15 @@ backgrounds](#tour-5-themes-and-backgrounds) in the Guided tour.
 | Tab | Tab dialog › **Background…** | **Same as the dashboard** or **Its own background** |
 | Folder | Folder dialog › **Background…** | **No background of its own — show what's behind** or **Its own background** |
 
-Turning a background off keeps its settings, so you can turn it on again
-later.
+Turning a background off removes it when you save, and the dialog says so.
+To have one again later, choose it again.
 
 ### Background types
 
 **Background type**:
 
-- **None**: no background (dashboard and tab).
+- **None**: no background of its own (dashboard and tab). On a tab, the
+  dashboard's background then shows.
 - **Colour**: one plain colour (dashboard and tab; a folder's colour is
   set in the folder dialog).
 - **Image**: one background.
@@ -2157,11 +2196,13 @@ For backgrounds:
   background to fill the area exactly, so it may look squashed or stretched).
 - **Overlay darkness**: a dark layer over the background so tiles and text stay
   easy to read; higher is darker. **Overlay blur**: blurs the background behind
-  the tiles so a busy background doesn't distract; None keeps it sharp.
+  the tiles so a busy background doesn't distract; None keeps it sharp. Both are
+  for a dashboard or a tab, never a folder; a tab you can see through (its
+  **Background opacity** turned down) uses the dashboard's.
 - **Background opacity**: fades the background itself.
 
-For a slideshow, click backgrounds to add them to **Selected backgrounds**, then
-set:
+For a slideshow, click **Add to slideshow** on each background you want. They
+are listed under **Selected backgrounds**. Then set:
 
 - **Rotation interval**: how many seconds each background shows, from 5 to
   3,600 (a number outside that is refused, and HOPS says the range);
@@ -2209,8 +2250,8 @@ Icons**.
   the gallery's Upload. To move one to another category, click its
   **Edit…**. A file that can't be added says why. HOPS keeps each picture
   once: one that is already in your backgrounds isn't added again, and the
-  message names the one HOPS used (*This picture is already in Settings ›
-  Backgrounds as "Lake"; HOPS used that one*). Icons work the same way.
+  message names the one HOPS used (*This background is already
+  one of your backgrounds, "Lake"; HOPS used that one*). Icons work the same way.
 - **The bigger background.** Point at, Tab to or tap a background's thumbnail to
   see it large (about 320 pixels wide, in its own proportions) with its
   name, its background size and its file size. **Escape** closes it.
@@ -2227,17 +2268,17 @@ Icons**.
   at the top of the page says so and nothing is changed. These messages
   stay until you click **Dismiss**. If someone is editing that dashboard,
   the picker says so and HOPS offers **Take over editing**, as the Settings
-  › Dashboards reports do. For a folder whose moving backgrounds are off,
-  the picker's link opens that dashboard's settings.
+  › Dashboards reports do. For a folder's slideshow whose moving backgrounds
+  are off, the picker's **Open dashboard settings** opens that dashboard's
+  settings.
 - **Edit…** on one of your backgrounds renames it or moves it to another
   category, and shows the background large at the top.
 - **Delete** asks first. If the background is in use, the question names every
-  place and says what they show afterwards: a dashboard a plain dark
-  background, a tab a plain colour (its tab colour, if it has one), a folder
-  what is behind it, and a slideshow its other backgrounds. Each of those is
-  marked *Background couldn't be loaded* in edit mode until you choose
-  another background. The deleted file is kept with the deleted backgrounds your
-  backups may still need.
+  place and says what they show afterwards: a dashboard its theme's
+  plain background, a tab its dashboard's background, a folder what is behind
+  it, and a slideshow its other backgrounds (with none left, what is behind
+  it). If a backup uses the background, HOPS keeps its file, so restoring that
+  backup brings it back; otherwise the file is deleted too.
 - **Edit…** on a built-in background renames it or moves it to another
   category too; a built-in background can't be deleted.
 - **Rows per page.** Each list pages once it shows more than 25, with the
@@ -2266,13 +2307,13 @@ their first background, still.
 ### A word of caution
 
 Backgrounds can go on the dashboard, every tab and every folder, each with its
-own opacity, darkness and blur, and slideshows can play in several places
-at once. It's easy to end up with a busy, hard-to-read screen. A good start
+own opacity (and, on a dashboard or a tab, its own darkness and blur), and
+slideshows can play in several places at once. It's easy to end up with a busy, hard-to-read screen. A good start
 is one background behind the dashboard, plain colours on tabs and folders, and
 backgrounds only where they help you find things.
 
-If a background can't be loaded (for example after it was deleted
-in Settings › Backgrounds), edit mode says *Background couldn't be
+If a background can't be loaded (for example because its file is
+missing or damaged), edit mode says *Background couldn't be
 loaded*: in the edit toolbar for the dashboard or the tab, and on the folder
 itself for a folder.
 
@@ -2293,16 +2334,16 @@ The header is the bar across the top of every dashboard. In edit mode, **Dashboa
   dashboard's name.
 
 The right of the top bar is always there. From left to right it can hold
-(on a phone, the ones marked "in ☰ on a phone" are in the **☰** menu
-instead, and the rest aren't there; see
+(on a phone, **Home** / **Away** and **Search** stay there, the ones marked
+"in ☰ on a phone" are in the **☰** menu instead, and the rest aren't there; see
 [Phones, tablets and touch](#phones-tablets-and-touch)):
 
 | Button | Shown | Does |
 |--------|-------|------|
 | **Home** / **Away** | when the dashboard has a tile with an away address | See [Home and away](#home-and-away). |
 | **Search** | always | See [Search](#search). |
-| **Decrease text size** / **Increase text size** (the two **A** buttons) | always (in ☰ on a phone) | *Small*, *Medium*, *Large*, *Extra Large*. Dashboards and Settings both follow it. Kept in this browser. |
-| **Theme settings** | always (in ☰ on a phone) | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
+| **Decrease text size** / **Increase text size** (the two **A** buttons) | always (in ☰ on a phone) | *Small*, *Medium*, *Large*, *Extra large*. Dashboards and Settings both follow it. Kept in this browser. |
+| **Theme settings** | always (in ☰ on a phone) | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Recently used** (**On** or **Off**) and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
 | **Export dashboards** | while editing, in a window at least 720 px wide | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
 | **Help** | always (in ☰ on a phone, or when the top bar runs out of room) | Keyboard shortcuts and features. |
 | **About HOPS** | always (in ☰ on a phone, or when the top bar runs out of room) | The version; signed in, also whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is) and the data folder; whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
@@ -2310,7 +2351,7 @@ instead, and the rest aren't there; see
 | **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it); only in a window at least 720 px wide | Settings (asks you to sign in). Signed in, it has a small green dot to show you're signed in. |
 | **Sign out** | signed in, not on phones | Signs this browser out. |
 
-**Show recently used** adds a row above the tabs with the tiles you open
+**Recently used** (Off until you tick it) adds a row above the tabs with the tiles you open
 most on that dashboard, in this browser. While you scroll, it stays at the
 top with the tabs on a screen at least 700 px tall (see [Tabs](#tabs)).
 
@@ -2402,16 +2443,18 @@ check › Wait for an answer for)*:
 Anyone who isn't signed in sees only the cause, without what to check, when it holds no
 address (*no answer in 10 s*, *page not found (404)*, *the site didn't
 answer, as nothing is listening at that address*…), *Not checked: HOPS
-doesn't check this tile's address.* for a tile HOPS didn't contact, and
+doesn't check this tile's address.* for a tile HOPS didn't contact, *the site
+sends visitors to another address, which didn't answer* when that is what
+happened (without saying which address), and
 *couldn't connect* for anything else, so addresses and
 error text never reach people viewing the dashboard. When the page didn't
 contain your text, they see only *Offline*: your text and your list of
 codes are never shown to anyone who isn't signed in.
 
 Changing a tile's rules rechecks it at the next pass, so you don't wait
-for the old result to expire. If a stored rule is invalid (for example a
-code list that was edited by hand before an import), the dialog explains
-the problem and won't let you save until it is fixed.
+for the old result to expire. If you type a rule HOPS can't use (for example
+a code of 999), the dialog explains the problem and won't let you save until
+it is fixed.
 
 ### Tiles and gates
 
@@ -2491,8 +2534,8 @@ Find a tab, folder or tile by its name or address, on this dashboard or all of t
   are buttons, so **Tab** and **Shift**+**Tab** reach them, and **Space**
   or **Enter** turns one on or off; you are then back where you type.
   This browser remembers your choice. When nothing matches but a type
-  you turned off would match, search says so, for example: *No tiles
-  match "folders" — 1 tab matches (Tabs is off).*
+  you turned off would match, search says so, for example: *Nothing
+  matches "folders" in tiles. 1 tab matches (Tabs is off).*
 - **Click a result** (or press **Shift**+**Enter**) to see where it is:
   HOPS switches to its tab, opens the folders around it and marks it (see
   [Locate](#locate)); for a tab, it switches to it and marks the tab
@@ -2528,8 +2571,8 @@ The code holds the address you are using HOPS on right now plus the
 dashboard's path. So it works whether you reach HOPS by IP address, a
 `.local` name or a reverse proxy, but make the code from an address the
 phone can reach too: an address on your home network only works on your
-home network. A reverse proxy's name works because HOPS already opened by
-it, so it is in [Other names for HOPS](#other-names-for-hops).
+home network. A reverse proxy's name works too: HOPS opened by it, so it is a
+name HOPS knows (see [Other names for HOPS](#other-names-for-hops)).
 
 ---
 
@@ -2538,15 +2581,15 @@ it, so it is in [Other names for HOPS](#other-names-for-hops).
 A bookmark that adds the page you're on to HOPS as a tile.
 
 1. Open **Settings › Dashboards › Add to HOPS bookmark** (in the Settings
-   sidebar, under **Dashboards**; in a narrow window, the chips at the top), and drag the
+   sidebar, under **Dashboards**), and drag the
    **Add to HOPS** button to your browser's bookmarks bar. If your browser
-   won't let you drag it, make a new bookmark and paste the code shown
-   below it (**Copy** copies it).
+   won't let you drag it, click **Copy** below it, make a new bookmark and
+   paste the code as its address (**Show the code** shows it).
 2. On any service's web page, click the bookmark. HOPS opens its **Add to
    HOPS** page with the page's **Name**, **Address** and **Icon** filled in,
    the same name and icon the tile dialog suggests for that address. To
    choose another, click **Edit icon**: the same icon editor as the tile
-   dialog (**Browse**, upload, or **From address**).
+   dialog (type a name, **Upload**, or **Browse**, which also has **From address**).
 3. Under **Where it goes**, open a dashboard (click its arrow, or press the
    right arrow key) and click a tab, or open the tab and click a folder in
    it. This is the same list as **Move or copy**. It opens on the dashboard
@@ -2555,9 +2598,10 @@ A bookmark that adds the page you're on to HOPS as a tile.
    under the list.
 4. Click **Add**.
 
-Nothing is added until you click **Add**, and you must be signed in. If that
-dashboard is open in edit mode, the tile goes into your draft there (save
-it in that tab to keep it). Otherwise it is saved straight away.
+Nothing is added until you click **Add**, and you must be signed in. If you are
+editing that dashboard in the same browser tab, or have unsaved changes on it in
+another browser tab, the tile goes into your draft there (save it there to keep
+it). Otherwise it is saved straight away. The page says which before you click **Add**.
 
 Clicked on a page of the HOPS it was made for, the bookmark opens **Add to
 HOPS** in that same tab, so an edit in progress there is kept. A bookmark
@@ -2632,8 +2676,9 @@ and so does leaving the page.
   ticked, and the page says so (*1 ticked row is hidden by the filters*):
   **Turn on status checks** and **Delete** include them. **Delete** (it
   says **Delete 3 tiles** with several ticked, as the bar in edit mode does)
-  deletes the ticked tiles instead, after one confirmation that names each
-  one and where it is, and says how many of them the filters hide.
+  deletes the ticked tiles instead, after one confirmation that names the
+  first 5 and where they are, and says how many more there are and how many
+  of them the filters hide.
 - It sends a request to every link tile, including ones whose status checks
   are off. If a tile's address *does* something when opened (a smart plug's
   toggle, a webhook), keep that in mind before you click.
@@ -2689,12 +2734,12 @@ backup HOPS takes of all your dashboards just before every save:
    changes made since are lost too.
 
 HOPS keeps your newest 100 backups that aren't pinned unless you change it
-(**Settings › Global settings › Backups**; the Delete question says how many
-yours keeps), so older ones are deleted as more changes are saved. Restore
+(**Settings › Global settings › Backups**; the Delete question has a link to
+it, **Which backups HOPS keeps**), so older ones are deleted as more changes are saved. Restore
 soon if you need to, or pin that backup (its pin, on the right of its row, on
 **Settings › Backups**) so it is kept until you delete it.
 
-They are refused, with the reason on the row, while the dashboard is being
+They are refused, and the page or the open dialog says why, while the dashboard is being
 edited ([While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 Another browser's edit is shown in a message with **Take over editing**.
 
@@ -2704,8 +2749,8 @@ Check all links now marks tiles deleted or moved since, Duplicates and Blocked
 status checks follow the dashboards. Then the row says so; check it and try
 again. If the dialog was open, it carries on from the tile as it is now with
 your changes on top when nothing you changed was changed there too;
-otherwise it closes and says *Someone else changed this dashboard. Click
-Edit… again to see its latest version.*
+otherwise it closes and says *Not saved: someone else changed this dashboard.
+Click Edit… again to see its latest version.*
 
 The row changes or goes at once after a save: you don't need to run the page
 again. A tile no longer where the row says (deleted, or moved to another
@@ -2714,8 +2759,8 @@ dashboard) is named, with where it went.
 ### Locate
 
 **Locate** (in Dead links, Check all links now, Duplicates and Blocked status
-checks, and **Shift**+**Enter**, **Shift**-click or **Ctrl**/**Cmd**-click in
-search: Help lists it too) takes you to a tile or folder: HOPS opens its
+checks, and a click or **Shift**+**Enter** on a result in search: Help lists it
+too) takes you to a tile or folder: HOPS opens its
 dashboard and tab, opens the folders around it in place and marks it so you
 can spot it on a busy dashboard. The mark is an accent ring that pulses twice
 while the tile grows a little and settles, about 2 seconds. With
@@ -2733,18 +2778,23 @@ from a file**, **Detectors** and **Diagnostics**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
-Discovery only lists things you can open in a browser: a web page, or a
-sign-in page. Anything else that answers, such as an error, a device's data
-port or a port that isn't a web server, isn't listed. Each of those shows in
-**Diagnostics** under **Not listed**, with why. Discovery is a head start,
-not magic.
+When it checks ports, Discovery lists only things you can open in a browser: a
+web page, or a sign-in page. Anything else that answers, such as an error, a
+device's data port or a port that isn't a web server, isn't listed. Each of
+those shows in **Diagnostics** under **Not listed**, with why.
+
+Devices that announce themselves, or answer HOPS's SNMP question (a printer, a
+TV, a NAS's shared folders), are listed too. HOPS doesn't check that they have a
+page to open, so check their **Tile address** before you add them. Discovery is
+a head start, not magic.
 
 A Light or Thorough scan also checks your router's own page, even when the
 router isn't in the range you scan: HOPS asks the computer it runs on for its
 gateway (such as `192.168.1.1`) and tries the ports routers use, starting with
 80 and 443. The **Start scan** count includes it. Its rows say *Your router
 (this computer's gateway)*, and **Diagnostics** says which of its ports
-answered, or why none did. A Listen only scan, and a scan of this computer
+answered, or why none did. To leave your router out, add its address with `!` in
+front. A Listen only scan, and a scan of this computer
 only (`127.0.0.1`), don't check it.
 
 ### What to expect first
@@ -2772,8 +2822,8 @@ You will likely see:
   with a similar answer);
 - a few **missed services** (unusual ports, apps that don't speak HTTP,
   apps that rate-limit anything that pokes them);
-- a few generic **"Web service on …"** rows (a web page HOPS can't name
-  yet).
+- a few rows HOPS **couldn't recognise**, named after the page's own title, or
+  after the machine and port (*nas (port 8080)*).
 
 That's why you review every scan's results: nothing is added to a
 dashboard until you choose it. The **Diagnostics** page helps you turn
@@ -2795,10 +2845,11 @@ Docker works, not something HOPS can change.
 | SNMP (printers, switches, UPSes) | Yes | Normal connection. |
 | **mDNS** (AirPlay, Chromecast, HomeKit) | No | Broadcasts don't cross Docker's network boundary. |
 | **UPnP / SSDP** (smart TVs, Sonos, Roku, routers) | No | Same broadcast limit. |
-| **Neighbour-table sweep** | No (empty) | The container's address book is its own private network. |
 
-When a passive source comes back empty, **Settings › Discovery** shows a
-warning above the scan's results, so you can see what fell short.
+HOPS can't tell "there are no such devices" from "their broadcasts don't reach
+me", so a default container usually shows no warning about this. When HOPS
+couldn't listen for devices or ask them, a warning above the results on
+**Settings › Discovery** says so.
 
 In a default container, the gateway HOPS sees is the computer Docker runs on,
 not your router: its rows say *This computer (Docker host)*, and
@@ -2846,8 +2897,9 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
   starts filled with the domain your last scan used; leave it empty for no
   links by name.
 - **Scan intensity**:
-  - **Listen only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
-    query. No web-port probes. Finds things that announce themselves.
+  - **Listen only**: listens for devices that announce themselves (mDNS and
+    UPnP), looks up names in DNS, and asks each address one simple question
+    (SNMP). Tries no web ports.
   - **Light (default)**: passive plus a check of about 65 ports
     (well-known homelab ports plus every port a detector knows). Fast, and
     finds most things.
@@ -2855,7 +2907,8 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
     and it can upset some IoT devices. Use it when you suspect something is
     on an unusual port.
 
-**Before you scan**, at the top of the page, names the HOPS server's address.
+**Before you scan**, at the top of the page, names the HOPS server's address, or
+says how to find it (in Docker, it's the address of the computer Docker runs on).
 Security software on a computer in the range may take a Light or Thorough scan
 for an attack and block that address: that computer then can't reach HOPS,
 while your other devices still can. Allow the address in that computer's
@@ -2893,10 +2946,12 @@ name: for a machine named `proxmox.internal`, it tries `https://proxmox.example.
 uses that link only when it answers, and it is the same app as on the machine's address.
 Otherwise the row keeps its address.
 
-- **A line under each row's address** says what happened, for example *proxmox.example.com:
-  same app, using it*, or *no answer (your DNS server says the name doesn't exist), using the
-  address*. A note above the list counts them.
-- **To switch a row yourself,** click **Use the address instead**, or **Use *name* instead**.
+- **A line under the row's Tile address** says what happened, when its machine has a name: for
+  example *proxmox.example.com: same app, using it*, or *no answer (your DNS server says the name
+  doesn't exist), using the address*. A note above the list counts them.
+- **Only 1 row of a machine gets the link by name.** Its other rows keep their address and say so.
+- **To switch a row that uses the link by name,** click **Use the address instead**. **Use *name*
+  instead** switches it back.
 - **"sends visitors to auth.example.com, which HOPS doesn't follow"** is usual when your proxy
   asks you to sign in first.
 - **Not tried:** a machine whose app HOPS doesn't recognise, or a device that only announced
@@ -2940,16 +2995,17 @@ pointing at it says *Cancel the scan first, then clear it.*
 
 The results are on **Settings › Discovery**, under the latest scan's line.
 While a scan runs, the page shows what HOPS is doing and which addresses it
-is checking. If a passive source failed (mDNS blocked by a managed switch,
-or SSDP filtered by a Wi-Fi access point), the page lists the warnings. The
-active part still ran.
+is checking. If HOPS couldn't listen for devices or ask them, the page lists
+the warnings, and the rest of the scan still ran. Broadcasts blocked by a managed
+switch or a Wi-Fi access point give no warning: HOPS hears nothing, so those
+devices are missing from the results.
 
 Each row shows its **Address** (with the machine's name under it), **Port**,
-**How sure** (*High* or *Medium*), **Category**, **Name** and **Tile
+**How sure** (*High*, *Medium* or *Low*), **Category**, **Name** and **Tile
 address**, with the service's own icon where it has one. A site HOPS
-doesn't recognise, or one behind a sign-in or error page, is named after
-its machine and port (*192.168.1.11 (port 8000)*), never after the error. You
-can change any name, Tile address or category before adding it.
+doesn't recognise is named after its page's title. With no useful title, it is
+named after its machine and port (*192.168.1.11 (port 8000)*), never after an
+error. You can change any name, Tile address or category before adding it.
 
 - **Search** (above the list): name, address or category. Beside it,
   **Found n of m** says how many rows are left.
@@ -2961,7 +3017,8 @@ can change any name, Tile address or category before adding it.
   many there are and that they won't be added, with **Show all**.
 - **Sites you already have** are marked, so you don't add them twice: **Added** or **Already a
   tile** (see [Sites already on your dashboards](#sites-already-on-your-dashboards)).
-- Each row can copy its address or open it in a new tab.
+- Beside each **Tile address** is a button that opens it in a new tab, or copies
+  it when a browser can't open it (such as `smb://192.168.1.20/`).
 - **Edit…** on a row opens **Edit the tile to add**: the same dialog as
   editing a tile on a dashboard, with all its settings (away address,
   description, icon, colours, size, how it opens, status check and the
@@ -2969,16 +3026,16 @@ can change any name, Tile address or category before adding it.
   **Edited**. When the site has its own icon and you choose another, **Use
   the page's own icon** (beside **No icon**, under **Icon**) puts the site's
   icon back.
-- **Create detector**, on a row HOPS didn't recognise, starts a detector
-  from what HOPS saw there (see [Detectors](#detectors)).
+- **Create detector**, on a row of a network scan that HOPS didn't recognise,
+  starts a detector from what HOPS saw there (see [Detectors](#detectors)).
 
 Click **Add *n* to dashboard**. **Where should the tiles go?**
 
 - **A tab or folder**: pick it under **Destination**;
 - **A new tab on an existing dashboard**: pick the **Dashboard** and type a
   **New tab name**;
-- **A new dashboard**: type a **New dashboard name** (the path is made from
-  it). Like any new dashboard, it starts with one tab called **Home**; rename
+- **A new dashboard**: type a **New dashboard name** (its **Address** is made
+  from it; change it if you like). Like any new dashboard, it starts with one tab called **Home**; rename
   it later if you like.
 
 Into a tab, each category becomes a folder (an existing top-level folder
@@ -2989,15 +3046,15 @@ another place (see [While a dashboard is being edited](#while-a-dashboard-is-bei
 
 #### Sites already on your dashboards
 
-HOPS compares the web address in each row with the addresses of your tiles. Capitals, the
-usual port (80 for `http://`, 443 for `https://`), a final `/` and anything after `?` don't
-count.
+HOPS compares the web address in each row with the addresses of your tiles. Capitals in
+the site's name, the usual port (80 for `http://`, 443 for `https://`), a final `/` and anything
+after `?` don't count. Capitals after the site's name do: `/Grafana` and `/grafana` are 2 addresses.
 
 - **Added**: a tile has the address HOPS found. The row has a tick mark instead of a tick box
   and can't be added again.
-- **Already a tile (n)**: *n* tiles match in another way: by another page of the same site, by
-  their away address, or by an address you typed as the row's **Tile address**. Click the mark
-  to see those tiles, how each matched, and **Locate** to go to one.
+- **Already a tile (n)**: *n* tiles match in another way: by one of the row's **Other
+  addresses** (other pages HOPS found on that site from your file), by their away address, or by
+  an address you typed as the row's **Tile address**. Click the mark to see those tiles, how each matched, and **Locate** to go to one.
 
 An **Already a tile** row isn't ticked, and **Tick all** leaves it out. Tick it by hand if you
 want a second tile. If its **Tile address** is exactly a tile's address, give it another one
@@ -3070,7 +3127,8 @@ Anything that went wrong is in the warnings above the results, as on a scan.
 #### What HOPS reads from your file
 
 - **From bookmarks,** only each address, never its name, folder or notes.
-- **From a DHCP list,** only the IP addresses, each tried on ports 80 and 443.
+- **From a DHCP list,** the IP addresses, and names with a dot in them (`printer.lan`, not
+  `Johns-iPhone`), each tried on ports 80 and 443.
 - **From an nmap file,** only web ports. The note says how many other open ports there were.
 - **From `pihole.toml`,** only its local DNS records and DHCP hosts.
 - **Not words that only look like a site's name:** a setting such as `server.port`, a name an
@@ -3112,8 +3170,8 @@ Discovery is off, and pointing at it says why. It has these parts:
 - **Detection summary**: for each detector that matched in the latest
   scan or check, how many times it matched (**Detections**) and on how many devices
   (**Devices**).
-- **Unrecognised services**: every web service in the latest scan or
-  check that no detector recognised, one row per host and port, with its title,
+- **Unrecognised services**: every web service in the latest network scan
+  that no detector recognised, one row per host and port, with its title,
   web server, answer code and site icon (the small picture a site shows
   in the browser tab). Many sites have no icon: their row shows a plain
   placeholder, which says "This site has no icon" when you point at it.
@@ -3126,24 +3184,27 @@ Discovery is off, and pointing at it says why. It has these parts:
   (qnap.lan): HOPS ran out of time before every app check had run, so an
   app here may be listed under a general name.* and *Port 8080 stopped
   answering, so HOPS stopped asking it for more pages, and an app on it may
-  be listed under a general name.* The warnings on Settings › Discovery
-  name the same machines, with a link to this part.
+  be listed under a general name.* A warning on Settings › Discovery
+  names the machines HOPS ran out of time on (the first 5, then how many more), with a
+  link to this part.
 - **Addresses from your file**: for a check of your file, a link to its
   results on Settings › Discovery, which list every address of the file and
   where it went.
-- **Not listed (n)**: every address that answered but not with a web page
+- **Not listed (n)**: for a network scan, every address that answered but not with a web page
   you can open, one row per address, port and path, with why: for example
   "Answered, but not with a web page (405 Method Not Allowed)" or
   "Answered with data, not a web page". It starts folded: click it to open
   it. Settings › Discovery says how many answers weren't web pages, with a
   link to this list. The list goes when you click **Clear** or start
-  another scan or check.
+  another scan or check. For a check of a file, these addresses are under
+  **Answered, but not with a page you can open**, above its results on
+  Settings › Discovery.
 
 Click **Create detector** on a row: the detector form opens filled in with
-the port, title (when the page has one) and server, and the site icon as
-the detector's icon.
-Adjust the things to match and click **Create**: your next scan or file check
-uses it.
+the port, the title and `server` (under **Response headers present**) when the
+page has them, and the site icon as the detector's icon.
+Most sites send a `server` header, so take that line out and match on something
+only this site has. Then click **Create**: your next scan or file check uses it.
 
 ### Detectors
 
@@ -3193,8 +3254,9 @@ other long lists, with **Rows per page**.
 
 Patterns are checked when you save, and a refused one tells you why. A
 pattern is refused if it isn't a valid regular expression, if it would
-match an empty piece of text, if it is shorter than 4 characters or longer
-than 200, or if a list has more than 20.
+match an empty piece of text, if it is too complicated for HOPS to check
+quickly, if it is shorter than 4 characters or longer than 200, if a header
+pattern isn't written as `name: pattern`, or if a list has more than 20.
 
 **Updated in this version since you customised it.** If a new version of
 HOPS changes a built-in detector you had customised, the row says so. Your
@@ -3286,8 +3348,8 @@ either place.
 An export is a HOPS JSON file holding the dashboards with their tabs,
 folders and tiles, and the icons and backgrounds of yours they use, with
 their categories, so it can be imported into another HOPS. If a picture of
-yours can't go in the file, the export still downloads and HOPS names each
-one and says what to do. Settings, the theme and the
+yours can't go in the file, the export still downloads, and HOPS says how
+many are missing, names up to 5 of them and says what to do. Settings, the theme and the
 icons library are not included: they are in a backup (**Settings ›
 Backups**). The theme is in neither: each browser keeps its own. An export is
 not a backup.
@@ -3302,7 +3364,8 @@ A very large setup (more than about 12,000 tiles in all, or bigger than
 **Largest import file**) can't be imported back as one file, so that a small
 machine such as a Pi Zero isn't run out of memory. The export still
 downloads, and HOPS says so. To move a setup that big to another HOPS, use
-[Backups](#backups): they move a setup of any size.
+[Backups](#backups): they take a much bigger setup, up to **Largest backup
+you can upload** (500 MB by default, 1,024 MB at most).
 
 ### Import
 
@@ -3315,20 +3378,19 @@ dialog reads:
 | **HOPS export** (HOPS 2) | An export from HOPS 2 | Converted: each group becomes a folder (see [What changes](#what-changes)). |
 | **Homer** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. Homer's message (with the subtitle as its first line) becomes a note at the top of the tab, in a *Message* folder, and the header links become tiles in a *Links* folder. |
 | **Dashy** | Dashy's `conf.yml` | One dashboard; each section becomes a folder, and a tile that groups links (sub-items) becomes a folder of those links, after its section. The page description becomes a note in a *Subtitle* folder at the top of the tab, then the header links become tiles in a *Links* folder. |
-| **Heimdall** | Heimdall's list of apps (Heimdall 2.5.4 or later: signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file), or Heimdall's database, `app.sqlite` (any version: stop Heimdall and copy the file from its `www` folder, for example `/config/www/app.sqlite` in the Docker image) | A dashboard called *Heimdall*, laid out as Heimdall shows it: pinned apps with no tag in a *Home* folder, a folder for each tag (an app in several tags is in each), and apps that aren't pinned in a *Not pinned in Heimdall* folder, in Heimdall's order. Each app gets its built-in icon where HOPS has one. |
+| **Heimdall** | Heimdall's list of apps (Heimdall 2.5.4 or later: signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file), or Heimdall's database, `app.sqlite` (any version: stop Heimdall and copy the file from its `www` folder, for example `/config/www/app.sqlite` in the Docker image) | A dashboard called *Heimdall*, laid out as Heimdall shows it: pinned apps with no tag in a *Home* folder (from the database, also those with tags that Heimdall shows on its home dashboard), a folder for each tag (an app in several tags is in each), and apps that aren't pinned in a *Not pinned in Heimdall* folder, in Heimdall's order. Each app gets its built-in icon where HOPS has one. |
 
 HOPS works out the format by itself.
 
-1. Click **Select file** and choose one file. (Choosing more than one at
-   once is refused, rather than quietly importing only the first.) The
-   file shows by its name and size; **×** removes it, and **Choose another
-   file** picks a different one.
+1. Click **Select file** and choose one file. The file shows by its name
+   and size; **×** removes it, and **Choose another file** picks a different
+   one.
 2. HOPS reads the file at once and shows what it makes of it. **Nothing is
    imported yet.**
    - **What kind of file it is**: *A Homer file*, *A Dashy file*, *A
-     Heimdall export*, *A Heimdall database (app.sqlite)* or *A HOPS
-     export*. If HOPS can't import it, it says why instead, and **Import**
-     stays off.
+     Heimdall export*, *A Heimdall database (app.sqlite)*, or a HOPS export
+     with its version, such as *A HOPS 3.2.0 export* or *A HOPS 2 export*.
+     If HOPS can't import it, it says why instead, and **Import** stays off.
    - **What it will bring in**: the dashboards by name, how many tabs,
      folders and tiles (and notes), the header links that become a *Links*
      folder, and the icons: how many came across as Font Awesome, how many
@@ -3389,7 +3451,8 @@ Good to know:
   - **A dashboard from HOPS 2** comes in at the address it opened at there: `/` and its id.
 - **What couldn't come across** is listed when the import finishes, so
   nothing is lost silently. Most lines start *Not brought in:* and name
-  the tiles, folders or apps it is about. For example:
+  the tiles, folders or apps they are about (the first 8, then how many
+  more). For example:
   - Font Awesome icons come across as the same icons: Font Awesome Free is
     built into HOPS, so they show with no internet. Old Font Awesome names
     are read as their new ones. A regular-style icon that Font Awesome Free
@@ -3429,8 +3492,8 @@ Good to know:
   - a password or key in a tile's or picture's address. HOPS takes out the
     login part (`name:password@`) and any setting after "?" that holds a
     key, token or password (such as `?apikey=` or `?X-Plex-Token=`), and
-    keeps the rest of the address. The result names each tile, so you can
-    put the key back by hand if an app needs it. HOPS can't spot a key
+    keeps the rest of the address. The result names the tiles (the first 8,
+    then how many more), so you can put the key back by hand if an app needs it. HOPS can't spot a key
     written into the address's path itself (such as
     `/api/webhook/<key>`): check those addresses yourself;
   - HOPS 2 settings with no HOPS 3 equivalent (see [What
@@ -3457,8 +3520,9 @@ Good to know:
 - **Size.** Files up to 50 MB are accepted by default (**Settings › Global
   settings › Uploads › Largest import file**). Very deeply nested files, or
   files with an enormous number of entries, are refused with a reason.
-  Tile and folder descriptions longer than 2,000 characters are refused,
-  and the message names the tile or folder.
+  In a HOPS file, a tile or folder description longer than 2,000 characters
+  is refused, and the message names the tile or folder. In a Homer, Dashy or
+  Heimdall file it is cut to 2,000 characters, and the result says so.
 
 Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 2](#upgrading-from-hops-2).
@@ -3494,7 +3558,8 @@ HOPS takes a backup:
 - the first time a new version starts on your data, before it changes anything. This
   one is named *Before the upgrade to* and the new version's number, and takes the
   place of that start's usual backup;
-- before each change is saved (a save, an import, a delete);
+- before each change to your dashboards, icons, backgrounds, detectors or categories (a
+  save, an import, a delete). Saving a Global setting doesn't make one;
 - before a restore;
 - before a factory reset;
 - and when you click **Create backup**.
@@ -3522,9 +3587,10 @@ warning says so.
 
 ### The Backups page
 
-Each backup has its own row: when it was made, what made it (*When HOPS started*,
-*Before a change*, *You made it*, *Added from a file*, *Before a restore*, *Before a
-factory reset*, or *Before the upgrade to* and a version), and its size. Hold the
+Each backup has its own row: when it was made, what made it (*When HOPS started*, the
+change it came before, such as *Before saving "My Lab"*, *You made it*, *Added from a
+file*, *Before a restore*, *Before a factory reset*, or *Before the upgrade to* and a
+version), and its size. One from an older HOPS may say only *Before a change*. Hold the
 pointer over a button to see its name.
 
 | Button | What it does |
@@ -3564,7 +3630,9 @@ Backups** (the Backups page links to it):
   before an upgrade, a restore or a factory reset. The automatic ones don't. Click the
   pin to change any of them.
 - **The rest take turns.** After each backup, once a day, and when you click **Clean up
-  now**, HOPS deletes the oldest ones over your number, whatever made them.
+  now**, HOPS deletes the oldest ones over your number, whatever made them. After an
+  upgrade from 3.0.0, 3.0.1 or 3.1.0, HOPS waits a day before it first does this by
+  itself, and the page says until when.
 - **A new backup is always made.** The number never stops one.
 - **Damaged backups** don't count, and HOPS never deletes one.
 - **While HOPS's database is damaged,** no backup is deleted at all, as an older one may
@@ -3660,10 +3728,10 @@ couldn't save it there. Backups don't hold these files.
 
 #### If a restore doesn't finish
 
-- **The page can't reach HOPS.** It waits up to 5 minutes with no answer, then says so.
-  Wait a minute, then reload the page.
+- **The page can't reach HOPS.** It waits 1 minute with no answer (5 minutes for a backup
+  from an older HOPS), then says so. Wait a minute, then reload the page.
 - **"HOPS didn't restart, so the restore is still waiting."** The page says this after a
-  minute, and shows the waiting restore under **Restart HOPS**, near the top. Click
+  minute (5 minutes for a backup from an older HOPS), and shows the waiting restore under **Restart HOPS**, near the top. Click
   **Restart HOPS** there to finish it (not while a dashboard is being edited), or
   **Cancel the restore**. Changes made since you clicked Restore aren't included.
   **Other ways to restart HOPS** lists the commands for your computer.
@@ -3694,8 +3762,10 @@ same way as its own. What is different about them:
 
 ### Other files on the page
 
-Nothing in HOPS's `backups` folder is hidden from you, and HOPS never deletes any of these
-by itself.
+HOPS shows every file in its `backups` folder whose name starts `hops-backup-` and ends
+`.db.gz` or `.db`. It doesn't show any other file there, such as a `.zip` you copied in: use
+**Add a backup from a file** for that. HOPS never deletes a file shown in this part of the
+page by itself.
 
 **A backup file that isn't in the list,** such as one you copied into the folder by hand,
 is shown below the backups by its file name. (After a restore over data HOPS couldn't
@@ -3714,8 +3784,8 @@ brings them back. They go when no backup uses them. **Clean up now** says how ma
 with the backups it deletes.
 
 **Delete leftover pictures** counts the pictures in HOPS's folder that no dashboard or
-backup uses. It says how many and how big before it deletes them, and names any it
-couldn't delete. If the folder has a backup file that isn't in the list, deal with that
+backup uses. It says how many and how big before it deletes them and, if it couldn't delete
+some, how many and why. If the folder has a backup file that isn't in the list, deal with that
 first, as it may need them: the line says so.
 
 **Old files HOPS no longer uses**, at the end of the page, lists what an older HOPS left
@@ -3727,7 +3797,8 @@ space. Read the mark on a row before you delete it:
   it, click **Download** on its row, then add the file with **Upload icons** on
   **Settings › Icons**, or **Upload backgrounds** on **Settings › Backgrounds**. The
   download has the picture's name where HOPS knows it. Where it doesn't, the row says so:
-  rename it with **Edit…** after you add it.
+  rename it with **Edit…** after you add it. If HOPS couldn't read the file to check,
+  the row says so and has no **Download**.
 - ***only an older backup used this***: deleting it changes nothing, as a restore never
   uses that file.
 - **A link in an old folder:** **Delete** removes only the link. A folder that is a link
@@ -3832,13 +3903,14 @@ and how long it took, then one line for each part: the database file, HOPS's tab
 links between records, your saved data, and, after **Check database**, your backups. A part
 that couldn't run, or wasn't run because the file is damaged, says so.
 
-The line for your saved data also mentions 2 things that need nothing from you:
+The line for your saved data also mentions 3 things that need nothing from you:
 
 - files in HOPS's pictures folder that HOPS didn't make. It doesn't use them, and leaves
   them where they are;
 - detectors you changed whose built-in one isn't in this release of HOPS. Your copy still
   works. If you no longer want it, click **Delete** on its row on **Settings › Discovery ›
-  Detectors**.
+  Detectors**;
+- built-in detectors you switched off that aren't in this release of HOPS. They do nothing.
 
 While a check runs, a bar shows which part it is on, for example *Checking your saved data
 (part 4 of 5)…*.
@@ -3856,33 +3928,38 @@ under **Database**).
   couldn't keep and each place that used it, and says that the picture's
   old address is on **Removed pictures**. A picture it copied in has its
   own line saying HOPS now keeps its own copy.
-- **After an import**, its result says so straight away. The next time you
-  sign in, wherever you are, a short message says so, with **Open the
-  list**. In Settings, a notice says how many were copied in (and where
-  they went) and how many were removed, with a link straight to that page;
-  dismiss it once read. When the import only copied pictures in and removed
-  none, the notice says so (with links to **Settings › Icons** or
-  **Settings › Backgrounds**, where the copies are) and nothing is added to
+- **After an import**, its result says so straight away. In Settings, a
+  notice says that some pictures couldn't be kept and that **Removed
+  pictures** lists them; dismiss it once read. When the import only copied
+  pictures in and removed none, there is no notice and nothing is added to
   the list.
+- **Whenever pictures were removed**, the next dashboard you open while
+  signed in shows a short message, with **Open the list**. It comes back
+  each time you sign in, until you dismiss the notice in Settings.
 
 If HOPS can't finish (for example, the disk is full), it changes nothing and
-a notice says so, and what, if anything, it couldn't undo. It tries once
-more at the next start, and after that never fetches them again by itself:
-the ones it still couldn't copy are removed and listed here. A list HOPS can't read is shown as damaged, with **Delete**; the others
+says so, and what, if anything, it couldn't undo. After an update, it tries
+once more at the next start, and after that never fetches them again by
+itself: the ones it still couldn't copy are removed and listed here. It
+doesn't try an import or a restore again by itself: once the cause is put
+right, do it again.
+
+A list HOPS can't read is shown as damaged, with **Delete**; the others
 are shown as usual.
 
-The page has one list for each time it happened, newest first: when, and
-what brought it (*When HOPS was updated*, *When a backup was restored*, *When
-"home.json" was imported*). Each
+The page has one list for each time it happened, newest first: when, what
+brought it (*When HOPS was updated*, *When a backup was restored*, *When
+"home.json" was imported*), how many pictures were copied in and where they
+went, and how many were removed. Each
 picture shows its old address (any password or key in it is left out), why
 it was removed, and where it was used (dashboard › tab › folder › tile, a
 background, an icon category or a detector). A place that is still there is
 named as it is now, with **Locate** (and **Edit…** for a tile or a
 background); a place deleted since is named as it was then, with nothing to
 locate. The reasons are
-plain: *The site said this picture isn't there*, *Couldn't reach the site*,
-*That address isn't a picture*, *It is bigger than the largest … allowed*,
-or *Ran out of time*.
+plain, such as *the website said it isn't there*, *HOPS couldn't reach the
+website*, *what the website sent isn't a picture HOPS can use*, *it is bigger
+than HOPS takes* or *HOPS ran out of time copying pictures in*.
 
 - **Download text** and **Download CSV** save every list as a file
   (`hops-removed-pictures-<date>.txt` or `.csv`), with each time in UTC.
@@ -3947,8 +4024,8 @@ checks](#blocked-status-checks).
 
 ### Global settings
 
-Every server setting, on one page, in groups. The settings sidebar (or the
-chips in a narrow window) jumps to each group. A setting saved in another
+Every server setting, on one page, in groups. The settings sidebar
+jumps to each group. A setting saved in another
 browser shows here when you come back to this browser tab. Each setting shows its default and
 its allowed range, with units. Most apply as soon as you save; the few
 marked **Applies after restart** apply the next time HOPS starts. A few
@@ -4026,7 +4103,8 @@ HOPS listens on port 8080. To use another port:
 1. **Settings › Global settings › Server › Port HOPS answers on**: type
    the new port and click **Save**. HOPS first checks the port is free and
    allowed on this computer; if not, it says why and saves nothing (1024
-   to 65535 always works; lower numbers need special permission). The row
+   to 65535 normally works, though Windows keeps some of those for itself;
+   lower numbers need special permission). The row
    is marked **Applies after restart**.
 2. Click **Restart HOPS** near the top of the page (or see **Other ways to
    restart HOPS** there). The page gives you the new address. If HOPS
@@ -4085,7 +4163,8 @@ browser to reach HOPS.
 3. Click **Save**. It works at once.
 
 **If you see a page titled *HOPS didn't open*,** you opened HOPS by a name it doesn't know. The
-page gives HOPS's own address to open instead. Or add the name there: check that the name
+page gives HOPS's own address to open instead (in Docker or Podman, it says to use the address
+of the computer the container runs on). Or add the name there: check that the name
 shown large is your own name for HOPS, type your HOPS password, and click **Add *name* and open
 HOPS**. If you didn't type that name, or don't know it, close the page.
 
@@ -4170,7 +4249,7 @@ while a server is saved, and the **Server** row says which.
    line to the saved server and says what happened: *Sent a test line to
    192.168.1.5:514 (TCP)*, or exactly why not, for example *Couldn't connect
    to 192.168.1.5:514: nothing is listening at that address.* (in the same
-   words a tile's status badge uses for the same cause). Look for "HOPS
+   words a tile's status badge uses for the same cause), and what to check. Look for "HOPS
    test line" on
    your syslog server.
 6. Changes apply at once; there is no need to restart HOPS. To stop
@@ -4185,8 +4264,8 @@ usual octet-counted framing. Secrets are never sent.
 
 **Settings › Logs** says how sending is going, for example *Sending to
 192.168.1.5:514 (TLS). Last sent 05:52:24.* When HOPS can't send, it says
-since when and why (*Can't reach 192.168.1.5:514 since 05:40 (nothing is
-listening at that address). 120 lines waiting, 35 dropped.*), and a warning shows at the top
+since when and why (*Can't reach 192.168.1.5:514 since 05:40:12 (nothing is
+listening at that address). 120 lines waiting, 35 dropped. HOPS keeps trying.*), and a warning shows at the top
 of Settings once it has lasted 15 seconds, until it works again. HOPS
 keeps trying by itself. With UDP, a server that is down refuses only every
 other line, so HOPS keeps saying it can't reach it until no line has been
@@ -4220,8 +4299,8 @@ address.* After a check it says what was found and when:
   running a version GitHub's latest full release hasn't reached (a test or
   pre-release build). There is no dot for this.
 - **Couldn't check GitHub for a newer HOPS:** and the reason (for example
-  *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub
-  answered 403 (rate limit)*), and when HOPS tried. Press **Check now**
+  *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub is
+  limiting how often it can be asked. Try again in an hour*), and when HOPS tried. Press **Check now**
   to try again. If HOPS had an answer before, it is shown below as **Last known**, with its date,
   marked *(old)*.
 
@@ -4243,7 +4322,9 @@ and puts the [Sample 3.2](#the-sample) and **Admin tools 3.2** dashboards back. 
 all dashboards**; its *Also affected* line says who else is signed in, what
 is being edited and which scripts are running). A pinned safety backup, *Before a factory reset* on
 **Settings › Backups**, is taken first; if that fails, nothing is reset. To
-get your dashboards back, restore it. Your password, settings, icons and
+get your dashboards back, restore it. (A damaged database can't be backed up:
+HOPS keeps a copy of it instead, resets, and says so in a notice. See [If the
+database is damaged](#if-the-database-is-damaged).) Your password, settings, icons and
 backgrounds (with their categories), detectors, scans and backups are not
 touched. While any dashboard is being edited, here or in another browser,
 the reset refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
@@ -4265,7 +4346,8 @@ The new one must be 8 to 72 characters (fewer if it has accents or emoji) and di
 Changing it signs out every other browser that was signed in.
 
 Wherever you type a password, an eye button shows or hides what you typed, in
-every browser. It goes back to dots when you submit.
+every browser. It goes back to dots when you submit. (The plain pages HOPS shows
+when it can't open don't have one.)
 
 **Forgotten password.** On the computer that runs HOPS, run the HOPS
 program with `reset-password`:
@@ -4288,12 +4370,14 @@ database. Sign in with the temporary password and HOPS asks you to **Set a
 new password**, as on first sign-in. HOPS can keep running while you do
 this.
 
-If it finds HOPS data in more than one folder, or in none, or can't look
+If it finds HOPS data in more than one folder on Linux, it resets the password in the
+installed HOPS's (the service `hops`), says so, and lists the others, which it doesn't
+change. If none is the installed HOPS's, or it finds no HOPS data, or can't look
 inside a folder (then run it with `sudo`), it changes nothing and lists
 what it found and where it looked; run it again with
 `--data <folder>` to say which folder. **About HOPS** (the ⓘ in the top bar, or in its ☰ menu; signed
 in) shows the data folder of the HOPS you are using. The sign-in dialog's
-**Forgot password?** link shows the same steps.
+**Forgot password?** link shows a short version of these steps.
 
 **Sessions.**
 
@@ -4313,7 +4397,8 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
   signs everyone out.
 
 HOPS has one admin account. There are no other user accounts or roles:
-anyone who can reach HOPS can view every dashboard. Changing anything, and
+anyone who can reach HOPS can view your dashboards, except those marked
+**Admin only**. Changing anything, and
 running an SSH script tile (unless its admin chose **Anyone who can see
 this dashboard**), needs the admin password.
 
@@ -4331,7 +4416,7 @@ anyone else sees:
 - theme (**Brightness mode** and **Theme preset**);
 - text size;
 - **Home** / **Away**;
-- **Show recently used**, and the recently used tiles themselves (**Clear
+- **Recently used** (**On** or **Off**), and the recently used tiles themselves (**Clear
   history** empties them);
 - in search, **This dashboard** or **All dashboards**, and which of
   **Tabs**, **Folders** and **Tiles** are on;
@@ -4368,8 +4453,9 @@ agrees with the banner.
   copy, and HOPS simply won't open during an outage. See
   [HTTPS](DEPLOY.md#https) in the deployment guide.
 - **Is it there?** **About HOPS** has an **Offline copy** line under the
-  version. As you are signed in to open it, it says *off while
-  you're signed in*, or why the copy can't work in this browser at all (for
+  version. Signed out, it says *ready* once this browser has a copy. Signed
+  in, it says *off while you're signed in*. If the copy can't work in this
+  browser at all, it says why, signed in or not (for
   example *Browsers only keep an offline copy of a site opened with
   https://*, with a link to how to set that up). A copy that couldn't be
   saved or updated is shown in red, and HOPS also says so on screen when it
@@ -4394,7 +4480,8 @@ change them, use a tablet or computer.
 
 ### Layouts
 
-- Narrower than 768 pixels, a tab keeps your tiles' sizes and fits them
+- In a window narrower than about 830 pixels (a little more or less with the
+  text size), a tab keeps your tiles' sizes and fits them
   into fewer, narrower columns. On a phone a Medium tile is a third of the
   screen's width and a Large one two thirds. Tiles and folders keep their order, reading
   across and then down. A closed folder is a tile of its size.
@@ -4463,7 +4550,7 @@ it has no address bar for typing `/settings`.
 
 ### Touch editing
 
-On tablets and other touch screens wider than a phone, editing works, but
+On tablets and other touch screens at least 720 px wide, editing works, but
 dragging and the bigger dialogs are fiddly, so a computer with a mouse is
 recommended.
 
@@ -4479,7 +4566,7 @@ recommended.
   then let go without moving, to open its menu (**Edit…**, **Tick**, **Select everything on …**,
   **Move or copy to…**, **Duplicate**, **Delete** …); hold and move to drag
   it to a new place in the row.
-- Narrower than 768 pixels, resizing isn't available (*Resizing needs a
+- In a window narrower than about 830 pixels, resizing isn't available (*Resizing needs a
   wider screen*).
 
 ---
@@ -4514,7 +4601,7 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
 
 - **HOPS makes a safety backup first,** pinned on **Settings › Backups** as
   *Before the upgrade to 3.2.0* (with the number of the version you upgraded
-  to). HOPS never deletes it, and it is [your way back to
+  to). HOPS keeps it as long as it stays pinned, and it is [your way back to
   2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - **If the backup or the upgrade fails, nothing is changed,** and HOPS 2.2.1
   still opens your data. HOPS shows *HOPS isn't available right now*: sign in
@@ -4529,14 +4616,19 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
   others become *Rounded*.
 - **Row widths** (Full, Half, Third) are gone: a folder's size on the grid
   sets it.
-- **Tiles** keep their name, address, icon, colour, size and open mode. A
-  tile size HOPS doesn't recognise becomes *Medium*, and you are told which.
+- **Tiles** keep their name, address, colour, size and open mode, and nearly
+  always their icon: one that was a picture on a website is copied into HOPS,
+  and one HOPS can't copy or doesn't have is replaced. A tile that opened in
+  a pop-up opens in a new tab. A tile size HOPS doesn't recognise becomes
+  *Medium*. The upgrade's report says which tiles.
 - **Status checks**: ticked tiles are set to **On** and unticked tiles to
   **Off**, so exactly what 2.2.1 checked is still checked. The global
   setting carries over.
 - **Settings** (port, log level, uploads and so on) carry over. Upload
   limits still at the old HOPS 2 defaults move to the new ones (25 MB for
-  backgrounds, 2 MB for icons); limits you had changed are kept. The
+  backgrounds, 2 MB for icons); limits you had changed are kept, or brought
+  to the nearest HOPS 3 allows (1 to 100 MB for backgrounds, 1 to 10 MB for
+  icons, 1 to 200 MB for imports). The
   upgrade's report, the one notice at the top of every Settings page (the gear)
   once you sign in, lists each limit it moved, from what to what, and one line
   says there were no other changes to your settings: click **Show the report**
@@ -4555,9 +4647,10 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
 ## Troubleshooting
 
 **I can't see the edit button.**
-Sign in first (the pencil asks you to). On a phone (480 pixels wide or
-less) there's no editing: use a tablet or computer. If there's no pencil at
-all, the buttons are hidden from visitors (**Settings › Global settings ›
+Sign in first (the pencil asks you to). Editing needs a window at least 720
+pixels wide: make a narrower one wider, or on a phone use a tablet or computer
+instead. If the window is wide enough and there's still no pencil, the
+buttons are hidden from visitors (**Settings › Global settings ›
 Look & motion › Show the edit and Settings buttons to visitors**): type
 `/settings` after your HOPS address to sign in.
 
@@ -4573,10 +4666,12 @@ version as a new dashboard** keeps your changes as a copy; **Reload (lose
 my changes)** starts from the saved version; **Keep editing** lets you look
 first. To avoid it, edit a dashboard in one place at a time.
 
-**"'Lab' is being edited in another browser (…)".**
+**"Lab" is being edited in another browser (…).**
 Edit mode is open on that dashboard somewhere else: the message names the
 browser and since when. Save or discard there and leave edit mode, then
-try again. A closed tab or a sleeping computer stops counting within 2
+try again. Can't get to it? Click **Take over editing** in the message (it
+asks first). If the edit is in another tab or window of this browser, the
+message says so. A closed tab or a sleeping computer stops counting within 2
 minutes. See [While a dashboard is being edited](#while-a-dashboard-is-being-edited).
 
 **A change is refused with "Too deep" or "at most".**
@@ -4588,11 +4683,13 @@ Check the **Address**. If **When clicked, open** is **Inside HOPS**, the site ma
 refuse to be shown inside another page; use **In a new tab**. If you're away
 from home, check the **Home** / **Away** button.
 
-**A status badge says Offline or Error, but the service works.**
-*Answering with an error: page not found (404)* means the address answers with 404: check the path.
-*Offline* means the HOPS server couldn't reach it: HOPS checks from the
+**A status badge says "Offline" or "Answering with an error", but the service works.**
+The words after it say why, and what to check.
+*Answering with an error: page not found (404); edit the tile and check its address* means the address answers with 404: check the path.
+*Offline* usually means the HOPS server couldn't reach it: HOPS checks from the
 server, using the home address, so the server must be able to reach that
-address. For a slow service, raise **Wait for an answer for** in the
+address. It also shows when the service answers that it has a problem (500 or
+503, for example), or when the page lacks the text in **Page must contain**. For a slow service, raise **Wait for an answer for** in the
 tile's dialog (under **Status check**), or for the whole dashboard.
 
 **Status checks stopped.**
@@ -4620,8 +4717,7 @@ upload your own.
 Check the file is one of the [formats HOPS reads](#import). The message
 says what is wrong: a cut-off or damaged file, an empty file, an export
 from a newer HOPS, a backup file (restore it in **Settings › Backups**),
-more than one file chosen, or a broken dashboard (then nothing is
-imported). A file larger than **Largest import file** (50 MB by default) is
+or a broken dashboard (then nothing is imported). A file larger than **Largest import file** (50 MB by default) is
 refused. If part of a file was imported, HOPS lists what was left out.
 
 **HOPS can't be reached, and the page won't open at all.**
@@ -4728,7 +4824,7 @@ menu of your dashboards).
    the bar at the bottom, then **Settings**. Set **Status checks for tiles
    in this dashboard** to **On**, click **Save** in the dialog, then
    **Save** in the bar at the bottom.
-4. **Folders** tab: every folder **Look**. *Starts closed* is a single
+4. **Folders** tab: every folder **Look**. *Starts minimised* is a single
    folder tile: click it and it opens in place. In *Projects*, open *Lab*
    and then *Old kit*: folders inside folders. *Bookmarks* has more tiles
    than fit: use its page arrows.
@@ -4768,8 +4864,8 @@ folders; many mix both. More: [Tabs](#tabs).
 Add 2 or 3 more tiles first (any sites you like, as in the quick
 start), so there is something to tick.
 
-1. In edit mode, point at a tile: a round **tick box** appears on its
-   top-left corner. Click it. Tick 2 more tiles.
+1. In edit mode, point at a tile: a round **tick box** appears at
+   the top left of its icon. Click it. Tick 2 more tiles.
 2. A row appears in the editing bar at the bottom, above its usual buttons,
    saying how many are ticked. Click **Size ▾** and choose
    **Small**: every ticked tile shrinks in one step.
@@ -4920,8 +5016,8 @@ click.*
 1. Go to **Settings › Dashboards › Dead links** (in the Settings sidebar).
 2. Click **Check all links now**. A bar shows how far it has got.
 3. The summary says what was and wasn't tested. Each tile that didn't
-   answer shows where it lives, its address and why, for example *Offline: no
-   answer in 10 s*.
+   answer shows where it lives, its address, and why and what to check, for
+   example *Offline: no answer in 10 s; check that the service is running, …*.
 4. Click **Locate** on one: HOPS takes you to the tile.
 
 The **Duplicates** page next to it finds tiles that point at the same
