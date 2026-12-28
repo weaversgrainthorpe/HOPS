@@ -3320,10 +3320,9 @@ dialog reads:
 
 HOPS works out the format by itself.
 
-1. Click **Select file** and choose one file. (Choosing more than one at
-   once is refused, rather than quietly importing only the first.) The
-   file shows by its name and size; **×** removes it, and **Choose another
-   file** picks a different one.
+1. Click **Select file** and choose one file. The file shows by its name
+   and size; **×** removes it, and **Choose another file** picks a different
+   one.
 2. HOPS reads the file at once and shows what it makes of it. **Nothing is
    imported yet.**
    - **What kind of file it is**: *A Homer file*, *A Dashy file*, *A
@@ -4540,7 +4539,7 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
 
 - **HOPS makes a safety backup first,** pinned on **Settings › Backups** as
   *Before the upgrade to 3.2.0* (with the number of the version you upgraded
-  to). HOPS never deletes it, and it is [your way back to
+  to). HOPS keeps it as long as it stays pinned, and it is [your way back to
   2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - **If the backup or the upgrade fails, nothing is changed,** and HOPS 2.2.1
   still opens your data. HOPS shows *HOPS isn't available right now*: sign in
@@ -4555,14 +4554,19 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
   others become *Rounded*.
 - **Row widths** (Full, Half, Third) are gone: a folder's size on the grid
   sets it.
-- **Tiles** keep their name, address, icon, colour, size and open mode. A
-  tile size HOPS doesn't recognise becomes *Medium*, and you are told which.
+- **Tiles** keep their name, address, colour, size and open mode, and nearly
+  always their icon: one that was a picture on a website is copied into HOPS,
+  and one HOPS can't copy or doesn't have is replaced. A tile that opened in
+  a pop-up opens in a new tab. A tile size HOPS doesn't recognise becomes
+  *Medium*. The upgrade's report says which tiles.
 - **Status checks**: ticked tiles are set to **On** and unticked tiles to
   **Off**, so exactly what 2.2.1 checked is still checked. The global
   setting carries over.
 - **Settings** (port, log level, uploads and so on) carry over. Upload
   limits still at the old HOPS 2 defaults move to the new ones (25 MB for
-  backgrounds, 2 MB for icons); limits you had changed are kept. The
+  backgrounds, 2 MB for icons); limits you had changed are kept, or brought
+  to the nearest HOPS 3 allows (1 to 100 MB for backgrounds, 1 to 10 MB for
+  icons, 1 to 200 MB for imports). The
   upgrade's report, the one notice at the top of every Settings page (the gear)
   once you sign in, lists each limit it moved, from what to what, and one line
   says there were no other changes to your settings: click **Show the report**
@@ -4581,9 +4585,10 @@ from 2.x](DEPLOY.md#upgrading-from-2x).
 ## Troubleshooting
 
 **I can't see the edit button.**
-Sign in first (the pencil asks you to). On a phone (480 pixels wide or
-less) there's no editing: use a tablet or computer. If there's no pencil at
-all, the buttons are hidden from visitors (**Settings › Global settings ›
+Sign in first (the pencil asks you to). Editing needs a window at least 720
+pixels wide: make a narrower one wider, or on a phone use a tablet or computer
+instead. If the window is wide enough and there's still no pencil, the
+buttons are hidden from visitors (**Settings › Global settings ›
 Look & motion › Show the edit and Settings buttons to visitors**): type
 `/settings` after your HOPS address to sign in.
 
@@ -4602,7 +4607,9 @@ first. To avoid it, edit a dashboard in one place at a time.
 **"'Lab' is being edited in another browser (…)".**
 Edit mode is open on that dashboard somewhere else: the message names the
 browser and since when. Save or discard there and leave edit mode, then
-try again. A closed tab or a sleeping computer stops counting within 2
+try again. Can't get to it? Click **Take over editing** in the message (it
+asks first). If the edit is in another tab or window of this browser, the
+message says so. A closed tab or a sleeping computer stops counting within 2
 minutes. See [While a dashboard is being edited](#while-a-dashboard-is-being-edited).
 
 **A change is refused with "Too deep" or "at most".**
@@ -4614,11 +4621,13 @@ Check the **Address**. If **When clicked, open** is **Inside HOPS**, the site ma
 refuse to be shown inside another page; use **In a new tab**. If you're away
 from home, check the **Home** / **Away** button.
 
-**A status badge says Offline or Error, but the service works.**
-*Answering with an error: page not found (404)* means the address answers with 404: check the path.
-*Offline* means the HOPS server couldn't reach it: HOPS checks from the
+**A status badge says "Offline" or "Answering with an error", but the service works.**
+The words after it say why, and what to check.
+*Answering with an error: page not found (404); edit the tile and check its address* means the address answers with 404: check the path.
+*Offline* usually means the HOPS server couldn't reach it: HOPS checks from the
 server, using the home address, so the server must be able to reach that
-address. For a slow service, raise **Wait for an answer for** in the
+address. It also shows when the service answers that it has a problem (500 or
+503, for example), or when the page lacks the text in **Page must contain**. For a slow service, raise **Wait for an answer for** in the
 tile's dialog (under **Status check**), or for the whole dashboard.
 
 **Status checks stopped.**
@@ -4646,8 +4655,7 @@ upload your own.
 Check the file is one of the [formats HOPS reads](#import). The message
 says what is wrong: a cut-off or damaged file, an empty file, an export
 from a newer HOPS, a backup file (restore it in **Settings › Backups**),
-more than one file chosen, or a broken dashboard (then nothing is
-imported). A file larger than **Largest import file** (50 MB by default) is
+or a broken dashboard (then nothing is imported). A file larger than **Largest import file** (50 MB by default) is
 refused. If part of a file was imported, HOPS lists what was left out.
 
 **HOPS can't be reached, and the page won't open at all.**
@@ -4754,7 +4762,7 @@ menu of your dashboards).
    the bar at the bottom, then **Settings**. Set **Status checks for tiles
    in this dashboard** to **On**, click **Save** in the dialog, then
    **Save** in the bar at the bottom.
-4. **Folders** tab: every folder **Look**. *Starts closed* is a single
+4. **Folders** tab: every folder **Look**. *Starts minimised* is a single
    folder tile: click it and it opens in place. In *Projects*, open *Lab*
    and then *Old kit*: folders inside folders. *Bookmarks* has more tiles
    than fit: use its page arrows.
@@ -4794,8 +4802,8 @@ folders; many mix both. More: [Tabs](#tabs).
 Add 2 or 3 more tiles first (any sites you like, as in the quick
 start), so there is something to tick.
 
-1. In edit mode, point at a tile: a round **tick box** appears on its
-   top-left corner. Click it. Tick 2 more tiles.
+1. In edit mode, point at a tile: a round **tick box** appears at
+   the top left of its icon. Click it. Tick 2 more tiles.
 2. A row appears in the editing bar at the bottom, above its usual buttons,
    saying how many are ticked. Click **Size ▾** and choose
    **Small**: every ticked tile shrinks in one step.
@@ -4946,8 +4954,8 @@ click.*
 1. Go to **Settings › Dashboards › Dead links** (in the Settings sidebar).
 2. Click **Check all links now**. A bar shows how far it has got.
 3. The summary says what was and wasn't tested. Each tile that didn't
-   answer shows where it lives, its address and why, for example *Offline: no
-   answer in 10 s*.
+   answer shows where it lives, its address, and why and what to check, for
+   example *Offline: no answer in 10 s; check that the service is running, …*.
 4. Click **Locate** on one: HOPS takes you to the tile.
 
 The **Duplicates** page next to it finds tiles that point at the same
