@@ -25,7 +25,7 @@ import (
 func Gather(sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts, error) {
 	f := Facts{Layout: l, Self: self, Versions: map[string]string{}, HasDatabase: map[string]bool{}, Real: map[string]string{}, Sizes: map[string]Tree{},
 		Unfit: map[string]error{}, Units: map[string]string{}, Free: map[string]int64{}, Disks: map[string]string{}, Fixed: map[string]bool{},
-		Ports: map[string]int{}, PortHolder: map[string]string{}, NoVersion: map[string]string{}, NoPort: map[string]string{}, NoRoom: map[string]string{}}
+		Ports: map[string]int{}, PortHolder: map[string]string{}, PortHOPS: map[string]int{}, NoVersion: map[string]string{}, NoPort: map[string]string{}, NoRoom: map[string]string{}}
 	info, err := os.Stat(s.Exe)
 	if err != nil {
 		return f, couldnt("look at this program", s.Exe, err)
@@ -310,8 +310,19 @@ func (g *gatherer) holder(dir string, port int) error {
 	if err != nil {
 		return err
 	}
-	if holder != "" {
-		g.PortHolder[dir] = holder
+	if holder == "" {
+		return nil
+	}
+	g.PortHolder[dir] = holder
+	for _, in := range g.Found.Installs {
+		if dir == "" || in.PID == 0 || in.Kind == hopsfind.InContainer {
+			continue
+		}
+		if its, err := g.sys.Holds(in.PID, port); err != nil {
+			g.unknown(err)
+		} else if its {
+			g.PortHOPS[dir] = in.PID
+		}
 	}
 	return nil
 }

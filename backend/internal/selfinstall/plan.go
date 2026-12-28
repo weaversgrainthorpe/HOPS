@@ -58,6 +58,7 @@ type Facts struct {
 	// program that is on that port, if it isn't that HOPS itself.
 	Ports      map[string]int
 	PortHolder map[string]string
+	PortHOPS   map[string]int // by data folder: the process of PortHolder, when that is a HOPS that was found
 	// OtherService is the service hops when it is there and starts none of Found: a script, say. nil = there is none.
 	OtherService *OtherService
 	// UnitElsewhere is the file of the service hops when that isn't where this command can replace it. nil = it is, or there is
@@ -289,7 +290,7 @@ func (d *decider) choose() (*hopsfind.Install, *Plan) {
 		p := refuse("", d.fromNotFound())
 		return nil, &p
 	}
-	if d.std != nil {
+	if d.std != nil && (d.std.PID != 0 || d.PortHOPS[d.std.DataDir] == 0) { // off, while another HOPS has its port: either may be meant
 		return d.std, nil
 	}
 	switch {
@@ -586,6 +587,9 @@ func (d *decider) writesOver(in, other *hopsfind.Install) []prose {
 	switch same := d.sameFolder(in.DataDir, other.DataDir); {
 	case same && active(other), !same && !d.inPlace(in) && d.sameFolder(other.DataDir, d.Layout.Data()):
 		parts = append(parts, words("the data folder %s", other.DataDir))
+	}
+	if len(parts) == 0 && in.PID == 0 && other.PID != 0 && in.DataDir != "" && d.PortHOPS[in.DataDir] == other.PID {
+		parts = append(parts, words("port %d", d.Ports[in.DataDir]))
 	}
 	return parts
 }

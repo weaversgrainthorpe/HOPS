@@ -3,12 +3,14 @@
 package selfinstall
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -435,6 +437,72 @@ func TestCommand_TriesAgain(t *testing.T) {
 				t.Errorf("the data isn't the old one's: %q", b)
 			}
 		})
+	}
+}
+
+// Whoever went back to the old HOPS, as the guide says, and types the command again is asked which one to upgrade: the new one is still in its place, off,
+// and the old one, which runs, has the port that both are set to. Each line that is given leads to its own HOPS.
+func TestCommand_AfterGoingBack(t *testing.T) {
+	for _, c := range []struct{ kind, old, new, off, data, newData string }{
+		{"by hand", "HOPS 3.1.0 in /home/sam/hops", "HOPS 3.2.0 in /opt/hops", "It is the service hops, which isn't running", "/home/sam/hops/data", "/var/lib/hops"},
+		{"another service hops", "HOPS 3.1.0 in /srv/hops", "HOPS 3.2.0 in /opt/hops", "It is the service hops, which isn't running", "/srv/hops/data", "/var/lib/hops"},
+		{"mac: job", "HOPS 3.1.0 in /Users/sam/hops", "HOPS 3.2.0 in /Library/Application Support/HOPS", "It is the service lan.hops.server, which isn't running", "/Users/sam/hops/data",
+			"'/Library/Application Support/HOPS/data'"},
+	} {
+		t.Run(c.kind, func(t *testing.T) {
+			back := func() *window {
+				w := newWindow(t, c.kind, "y")
+				old := *w.p.Old
+				w.ends("the upgrade", exitOK, true, "HOPS 3.2.0 is installed and running, with all your data.")
+				w.goBack(old)
+				return w
+			}
+			w := back()
+			w.answers = []string{"q"}
+			w.ends("which one", exitNot, false, "Found 2 copies of HOPS on this computer:", c.old, "Its data is in "+c.data, c.new+" "+c.off, "Which one do you want to upgrade?")
+			if text := flat(w.screen.String()); strings.Contains(text, "nother program") {
+				t.Errorf("the old HOPS is called another program:\n%s", text)
+			}
+			w.none = true
+			w.ends("nobody to ask", exitNot, false, "Type the line of the one you want:", " --from "+c.data+" ", " --from "+c.newData+" ")
+			w.none = false
+
+			w.with.Options.From = w.path(c.data)
+			w.ends("the old one", exitNot, false, "Another HOPS is in the way: "+c.new+". "+c.off, "sudo mv -i ", "To upgrade the one in ", "--from "+c.data)
+			must(t, os.Rename(w.layout.Unit(), w.layout.Unit()+".old")) // as it says
+			clear(w.ports)                                              // the program there is stopped by the command itself
+			w.answers = []string{"y"}
+			w.ends("the old one, again", exitOK, true, "Found "+c.old, "HOPS 3.2.0 is installed and running, with all your data.")
+
+			w = back()
+			w.with.Options.From = w.path(strings.Trim(c.newData, "'"))
+			w.ends("the new one", exitNot, false, "Another HOPS is in the way: "+c.old, "The new HOPS needs port 8080, which that one uses. Nothing was changed.", "--from "+c.newData)
+			if w.mac != nil { // as it says
+				w.mac.types("sudo launchctl disable system/com.example.dash; sudo launchctl bootout system/com.example.dash")
+			} else {
+				clear(w.runs)
+				clear(w.ports)
+			}
+			w.answers = []string{"y"}
+			w.ends("the new one, again", exitOK, true, "Found "+c.new, "HOPS 3.2.0 works again, with all your data.")
+		})
+	}
+}
+
+// goBack turns the new HOPS off and starts the old one, as the guide says.
+func (w *window) goBack(old hopsfind.Install) {
+	w.t.Helper()
+	if w.mac != nil {
+		w.mac.types("sudo launchctl disable system/lan.hops.server; sudo launchctl bootout system/lan.hops.server")
+		w.mac.types("sudo launchctl enable system/com.example.dash; sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.dash.plist")
+	} else {
+		delete(w.runs, ourService)
+		w.service(ourService).Boot = false
+		w.begin(cmp.Or(old.Service, "903"), old)
+		w.ports[8080] = `"hops" (process ` + strconv.Itoa(old.PID) + ")"
+	}
+	if len(w.runs) != 1 {
+		w.t.Fatalf("after going back, %d run", len(w.runs))
 	}
 }
 

@@ -340,6 +340,39 @@ func TestWinCommand_SeesEveryProgram(t *testing.T) {
 	}
 }
 
+// Whoever went back to the old HOPS by hand and types the command again is asked which one to upgrade, and each line leads to its own.
+func TestWinCommand_AfterGoingBack(t *testing.T) {
+	inLondon(t)
+	back := func() (w *winWindow, types func(says ...string)) {
+		w = &winWindow{winRun: newWinRun(t, "NSSM's service"), answer: "y", signals: make(chan os.Signal)}
+		types = func(says ...string) {
+			t.Helper()
+			w.screen.Reset()
+			w.typed()
+			saysAll(t, "typed", w.asOnWindows(w.screen.String()), append(says, "NOT nother program")...)
+		}
+		types("HOPS 3.2.0 is installed and running, with all your data.")
+		w.turnedOff("HOPSServer")
+		w.services["HOPS"].start = bootStart
+		must(t, w.begin(w.services["HOPS"]))
+		return w, types
+	}
+	const old, new, off = `HOPS 3.1.0 in C:\hops`, `HOPS 3.2.0 in C:\Program Files\HOPS`, `It is the service "HOPS server" (HOPSServer), which isn't running`
+	w, types := back()
+	w.answer = "q"
+	types("Found 2 copies of HOPS on this computer:", old+" It runs as the service HOPS", new+" "+off, `Its data is in C:\hops\data`, `Its data is in C:\ProgramData\HOPS`, "Which one do you want to upgrade?")
+	w.options.From, w.answer = w.layout.at("/hops/data"), "y"
+	types("Another HOPS is in the way: "+new+". "+off, "sc.exe delete HOPSServer", `--from C:\hops\data`)
+	delete(w.services, "HOPSServer") // as it says
+	types("Found "+old, "HOPS 3.2.0 is installed and running, with all your data.")
+
+	w, types = back()
+	w.options.From = w.layout.Data()
+	types("Another HOPS is in the way: "+old, "The new HOPS needs port 8080, which that one uses. Nothing was changed.", `--from C:\ProgramData\HOPS`)
+	w.turnedOff("HOPS") // as it says
+	types("Found "+new, "HOPS 3.2.0 works again, with all your data.")
+}
+
 // The line to try again, typed as it is, finds the HOPS of before, also when that one was started in a window and is off now.
 func TestWinCommand_TriesAgain(t *testing.T) {
 	inLondon(t)

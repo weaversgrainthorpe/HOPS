@@ -152,7 +152,7 @@ func TestWinRun_WindowClosedThenAgain(t *testing.T) {
 func (r *winRun) typedAgain(none bool) (how string) {
 	r.t.Helper()
 	r.sleep(time.Hour)
-	for range 3 {
+	for range 5 {
 		disk := do
 		facts, err := Gather(r.sys(), r.search(), r.layout, r.options, "3.2.0")
 		do = disk
@@ -166,7 +166,11 @@ func (r *winRun) typedAgain(none bool) (how string) {
 		switch {
 		case r.plan.Action == Refuse && none && strings.Contains(r.plan.Refusal, "HOPS then starts as a new one."):
 			return how
-		case r.plan.Action == Refuse && r.programs[4242] != nil && strings.Contains(r.plan.Refusal, "Stop that program"): // so that is done
+		case r.plan.Action == Choose && r.programs[4242] != nil: // the new one is there, off, and the old one runs: the new one is taken
+			r.options.From = r.layout.Data()
+			how += ", "
+			continue
+		case r.plan.Action == Refuse && r.programs[4242] != nil && strings.Contains(oneLine(r.plan.Refusal), "The new HOPS needs port 8080, which that one uses."): // the old one is stopped, as it says
 			delete(r.programs, 4242)
 			r.ports = nil
 			how += ", "

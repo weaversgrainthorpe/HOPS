@@ -537,6 +537,47 @@ func shown(p Plan) string {
 	return s
 }
 
+// The HOPS in the standard place is off, and its port is taken: by another HOPS that was found, and then either may be the one that is meant; or by
+// something else, and then it is refused as ever.
+func TestDecide_OffInPlaceAndPortTaken(t *testing.T) {
+	const data = "/var/lib/hops"
+	taken := func(own, other hopsfind.Install) Facts {
+		return change(facts(own, other), func(f *Facts) {
+			f.PortHolder[data], f.PortHOPS = "hops (process 4242)", map[string]int{data: other.PID}
+		})
+	}
+	noData := with(byHand(), func(in *hopsfind.Install) { in.DataDir = "" })
+	for _, c := range []struct {
+		name  string
+		facts Facts
+		o     Options
+		want  Action
+		says  []string
+	}{
+		{"another HOPS", taken(stopped(installed()), byHand()), Options{}, Choose, []string{"HOPS in /opt/hops", "It is the service hops, which isn't running", "in /home/sam/hops", "Which one do you want to upgrade?"}},
+		{"the off one", taken(stopped(installed()), byHand()), Options{From: data}, Refuse, []string{"Another HOPS is in the way", "The new HOPS needs port 8080, which that one uses."}},
+		{"its data folder can't be told", taken(stopped(installed()), noData), Options{}, Choose, []string{"Its data folder couldn't be told", "Its data is in " + data}},
+		{"nobody to ask, its data folder can't be told", change(taken(stopped(installed()), noData), func(f *Facts) { f.HasTerminal = false }), Options{}, Refuse,
+			[]string{"(Its data folder has to be found first.)", "--from " + data}},
+		{"both run", taken(installed(), byHand()), Options{}, Refuse, []string{"Another program is using port 8080, the one HOPS is set to: hops (process 4242)."}},
+		{"no HOPS", change(facts(stopped(installed()), byHand()), func(f *Facts) { f.PortHolder[data] = "nginx (process 700)" }), Options{}, Refuse,
+			[]string{"Another program is using port 8080, the one HOPS is set to: nginx (process 700).", "Stop that program, or give it another port, and then type:"}},
+	} {
+		if c.o.From != "" {
+			for i := range c.facts.Found.Installs {
+				if in := &c.facts.Found.Installs[i]; in.DataDir == c.o.From {
+					in.How = append(in.How, hopsfind.FromFolder)
+				}
+			}
+		}
+		p := Decide(c.facts, c.o)
+		if p.Action != c.want {
+			t.Errorf("%s: %s, want %s", c.name, p.Action, c.want)
+		}
+		saysAll(t, c.name, planText(p), c.says...)
+	}
+}
+
 func TestDecide(t *testing.T) {
 	inLondon(t)
 	for _, c := range decisions() {
