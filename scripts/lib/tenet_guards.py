@@ -1191,7 +1191,7 @@ def scan_counts_in_digits(root: Path, opts) -> Outcome:
     for rel in code + docs:
         for n, cat, text in counts_in_digits.scan_file(rel, (root / rel).read_text(encoding="utf-8", errors="replace")):
             f.append(Finding(rel, n, cat, text))
-    if not opts.canary and (len(code) < 100 or len(docs) < 7):
+    if not opts.canary and (len(code) < 100 or len(docs) < 8):
         return Outcome(couldnt=f"read only {len(code)} source files and {len(docs)} guides and site pages: HOPS's words "
                                "aren't all there")
     return Outcome(f, f"{len(code)} source files (frontend/src, backend/internal, helper), {len(docs)} guides and site "
