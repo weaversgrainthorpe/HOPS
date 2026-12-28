@@ -50,6 +50,7 @@ type pretendWindows struct {
 	onSleep  func()
 	after    func(call string) // what happens right after a call
 	unread   error             // why Windows doesn't give the list of running programs
+	shut     bool              // one of Windows's own programs can't be looked into before SeeAll
 	started  int               // how often HOPSServer was started
 }
 
@@ -266,6 +267,12 @@ func (w *pretendWindows) versionOf(line string) string {
 	program, _, _ := strings.Cut(strings.TrimPrefix(line, `"`), `"`)
 	b, _ := os.ReadFile(program)
 	return string(b)
+}
+
+func (w *pretendWindows) SeeAll() error {
+	err := w.call("SeeAll")
+	w.shut = w.shut && err != nil
+	return err
 }
 
 func (w *pretendWindows) AccountName(number string) (string, error) {

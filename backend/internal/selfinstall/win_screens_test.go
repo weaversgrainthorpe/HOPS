@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -308,6 +309,34 @@ func winScreens() []winScreen {
 				return nil
 			}
 		}, []string{"Your data isn't lost", "Put it back:", "sc.exe config HOPSServer obj= 'NT SERVICE\\HOPSServer'", "Start it, now and whenever this computer starts: Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer"}},
+	}
+}
+
+// An administrator may look inside every program, but only a program that switches that on does: started from a cmd window or by a task, hops.exe
+// is the one that has to. Where that fails, what couldn't be looked into is said, and nothing goes ahead without an answer.
+func TestWinCommand_SeesEveryProgram(t *testing.T) {
+	inLondon(t)
+	for _, fails := range []bool{false, true} {
+		w := &winWindow{winRun: newWinRun(t, "nothing"), signals: make(chan os.Signal)}
+		w.shut, w.options.Yes = true, true
+		if fails {
+			w.fail = failing("SeeAll", denied)
+		}
+		code := w.typed()
+		text := oneLine(w.screen.String())
+		if fails {
+			if code != exitNot || !slices.ContainsFunc(w.notes, func(n string) bool {
+				return strings.Contains(n, "look inside the other programs: this computer doesn't allow it")
+			}) {
+				t.Errorf("exit code %d, and the notes are %q", code, w.notes)
+			}
+			saysAll(t, "it can't be switched on", text, "Couldn't look everywhere", "csrss.exe (process 664): cannot look inside (Access is denied.)", "Go ahead anyway? [y/N]")
+			continue
+		}
+		if code != exitOK {
+			t.Errorf("exit code %d", code)
+		}
+		saysAll(t, "switched on", text, "HOPS 3.2.0 is installed and running.", "NOT Couldn't look everywhere", "NOT Go ahead")
 	}
 }
 

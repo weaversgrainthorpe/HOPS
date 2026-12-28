@@ -31,12 +31,19 @@ func (windowsCalls) AccountName(number string) (string, error) {
 // asOwnerOfAll turns on what an administrator may do and Windows leaves off until a program asks: to see and set the rights of what is
 // closed to administrators, and to give something to another account.
 var asOwnerOfAll = sync.OnceValue(func() error {
+	return switchOn("SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege")
+})
+
+// SeeAll is the same for looking at the programs of Windows itself and of other accounts.
+func (windowsCalls) SeeAll() error { return switchOn("SeDebugPrivilege") }
+
+func switchOn(rights ...string) error {
 	var token windows.Token
 	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &token); err != nil {
 		return err
 	}
 	defer token.Close()
-	for _, name := range []string{"SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege"} {
+	for _, name := range rights {
 		key, err := windows.UTF16PtrFromString(name)
 		if err != nil {
 			return err
@@ -51,7 +58,7 @@ var asOwnerOfAll = sync.OnceValue(func() error {
 		}
 	}
 	return nil
-})
+}
 
 func (windowsCalls) Rights(path string) (string, error) {
 	if err := asOwnerOfAll(); err != nil {

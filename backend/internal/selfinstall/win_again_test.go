@@ -45,6 +45,9 @@ func (w *pretendWindows) lists() hopsfind.Search {
 				return nil, nil, w.unread
 			}
 			all = append(all, hopsfind.Proc{PID: 99, Name: "hops.exe", Exe: w.layout.at("/here/hops.exe"), Args: []string{"install"}})
+			if w.shut {
+				all = append(all, hopsfind.Proc{PID: 664, Name: "csrss.exe", Err: denied})
+			}
 			for pid, p := range w.programs {
 				if p.in.Program == "" {
 					continue

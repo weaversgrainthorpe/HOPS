@@ -21,6 +21,7 @@ import (
 type winCalls interface {
 	Admin() bool // this program was started as administrator
 	Homes() ([]string, error)
+	SeeAll() error                  // from here on this program can look inside every other one, as an administrator may
 	Look() (hopsfind.Result, error) // every HOPS that is running
 
 	AccountName(number string) (string, error)
@@ -77,7 +78,13 @@ func (s *winSys) sayOn(tell func(prose)) { s.tell = tell }
 
 // takeOver has every step make and rename files as Windows needs it. A folder is closed to ordinary accounts from its first moment: what is
 // made in C:\ProgramData can otherwise be read by all of them, and this fills it with a copy of the data.
+//
+// It also has this program see every other one: that is off unless PowerShell started it. Without it, the screen names each one that couldn't be
+// looked into.
 func (s *winSys) takeOver() {
+	if err := s.win.SeeAll(); err != nil {
+		s.note(winFailed("switch on the right to look inside the other programs", err).Error())
+	}
 	do.Mkdir = func(dir string, _ fs.FileMode) error {
 		text := ""
 		if closedWhenMade(s.layout, dir) {
