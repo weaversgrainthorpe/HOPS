@@ -41,15 +41,15 @@ var probeWords = map[string][3]string{
 	"another 5xx":                          {"it answered with error code 599; check that the service is working", "it answered with error code 599", "Offline: it answered with error code 599; check that the service is working"},
 	"own codes: listed":                    {"", "", ""},
 	"own codes: a listed 401 says nothing": {"", "", ""},
-	"own codes: an unlisted 4xx":           {"it answered 401, which isn't in this tile's \"Only these answer codes\" list", "it answered 401, which isn't in this tile's \"Only these answer codes\" list", "Answering with an error: it answered 401, which isn't in this tile's \"Only these answer codes\" list"},
-	"own codes: an unlisted 5xx":           {"it answered 503, which isn't in this tile's \"Only these answer codes\" list", "it answered 503, which isn't in this tile's \"Only these answer codes\" list", "Offline: it answered 503, which isn't in this tile's \"Only these answer codes\" list"},
-	"own codes: an unlisted 2xx":           {"it answered 204, which isn't in this tile's \"Only these answer codes\" list", "it answered 204, which isn't in this tile's \"Only these answer codes\" list", "Offline: it answered 204, which isn't in this tile's \"Only these answer codes\" list"},
+	"own codes: an unlisted 4xx":           {"it answered 401, which isn't in this tile's \"Only these answer codes\" list", "", "Answering with an error: it answered 401, which isn't in this tile's \"Only these answer codes\" list"},
+	"own codes: an unlisted 5xx":           {"it answered 503, which isn't in this tile's \"Only these answer codes\" list", "the service says it's unavailable (503)", "Offline: it answered 503, which isn't in this tile's \"Only these answer codes\" list"},
+	"own codes: an unlisted 2xx":           {"it answered 204, which isn't in this tile's \"Only these answer codes\" list", "", "Offline: it answered 204, which isn't in this tile's \"Only these answer codes\" list"},
 	"page has the text":                    {"", "", ""},
 	"text missing":                         {"the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)", "", "Offline: the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)"},
 	"text missing: the code fails first":   {"the service hit a problem (500); check that the service is working", "the service hit a problem (500)", "Offline: the service hit a problem (500); check that the service is working"},
 	"the page broke off":                   {"the page started to load, then the connection broke; check that the service is running", "the page started to load, then the connection broke", "Offline: the page started to load, then the connection broke; check that the service is running"},
-	"the page took too long":               {"no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in 1 s", "Offline: no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
-	"no answer in time":                    {"no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in 1 s", "Offline: no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
+	"the page took too long":               {"no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in time", "Offline: no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
+	"no answer in time":                    {"no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in time", "Offline: no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
 	"nothing listening":                    {"the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address"},
 	"name not found":                       {"the name couldn't be found; edit the tile and check the name in its address", "the name couldn't be found", "Offline: the name couldn't be found; edit the tile and check the name in its address"},
 	"name not looked up":                   {"the name couldn't be looked up; check that the computer HOPS runs on can look up names", "the name couldn't be looked up", "Offline: the name couldn't be looked up; check that the computer HOPS runs on can look up names"},
@@ -76,8 +76,8 @@ var connectionWords = map[string][3]string{
 	"network unreachable":                    {"HOPS can't reach that address from the computer it runs on; check that the computer at that address is switched on and connected", "HOPS can't reach that address from the computer it runs on", "Offline: HOPS can't reach that address from the computer it runs on; check that the computer at that address is switched on and connected"},
 	"name not found":                         {"the name couldn't be found; edit the tile and check the name in its address", "the name couldn't be found", "Offline: the name couldn't be found; edit the tile and check the name in its address"},
 	"name not looked up":                     {"the name couldn't be looked up; check that the computer HOPS runs on can look up names", "the name couldn't be looked up", "Offline: the name couldn't be looked up; check that the computer HOPS runs on can look up names"},
-	"name lookup timed out":                  {"no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in 7 s", "Offline: no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
-	"deadline":                               {"no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in 7 s", "Offline: no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
+	"name lookup timed out":                  {"no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in time", "Offline: no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
+	"deadline":                               {"no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in time", "Offline: no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
 	"unknown":                                {"couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts", "couldn't connect", "Offline: couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts"},
 	"too many redirects":                     {"it kept sending HOPS on to another page, too many times; edit the tile and check its address", "it kept sending HOPS on to another page, too many times", "Offline: it kept sending HOPS on to another page, too many times; edit the tile and check its address"},
 	"redirect not web":                       {"it sent HOPS on to an address that isn't a web address, which HOPS can't check; edit the tile and check its address", "it sent HOPS on to an address that isn't a web address, which HOPS can't check", "Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check; edit the tile and check its address"},
@@ -405,8 +405,8 @@ func TestFact_StatusFromTheFact(t *testing.T) {
 	}
 }
 
-// The words, written out: the fact's words for each reader, with "no answer in N s" from the tile's wait
-// in effect now (the HOPS default of 10 s when it has none).
+// The words, written out: the fact's words for each reader, with the admin's "no answer in N s" from the tile's wait
+// in effect now (the HOPS default of 10 s when it has none); a signed-out viewer isn't told the wait (Task 7.27).
 func TestFact_WordsWrittenOut(t *testing.T) {
 	logs := "couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts"
 	// b4w B2 (R29): what an admin could check or do follows the cause; a signed-out viewer sees the cause alone.
@@ -420,9 +420,9 @@ func TestFact_WordsWrittenOut(t *testing.T) {
 		tile                store.CheckedTile
 		admin, viewer, dead string
 	}{
-		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, store.CheckedTile{TimeoutSeconds: 7}, "no answer in 7 s; " + wait, "no answer in 7 s",
+		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, store.CheckedTile{TimeoutSeconds: 7}, "no answer in 7 s; " + wait, "no answer in time",
 			"Offline: no answer in 7 s; " + wait},
-		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, store.CheckedTile{}, "no answer in 10 s; " + wait, "no answer in 10 s",
+		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, store.CheckedTile{}, "no answer in 10 s; " + wait, "no answer in time",
 			"Offline: no answer in 10 s; " + wait},
 		{Fact{Outcome: store.OutcomeCode, HTTPCode: 404}, store.CheckedTile{}, "page not found (404); edit the tile and check its address",
 			"page not found (404)", "Answering with an error: page not found (404); edit the tile and check its address"},

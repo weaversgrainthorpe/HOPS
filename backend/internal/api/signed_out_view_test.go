@@ -17,14 +17,16 @@ import (
 )
 
 // The signed-out view of the dashboards: a signed-in-only script tile's
-// computer, script and time limit, and every status check's "page must
-// contain" text and up codes, are an admin's alone.
+// computer, script and time limit, and every status check's own rules (the
+// "page must contain" text, the up codes and the wait), are an admin's alone.
 
 const (
 	secretAction = "restart.sh"
 	secretText   = "hunter2"
 	// secretCodes are the link tile's up codes as the tables' wire sends them ([{from, to}]).
 	secretCodes = `"upCodes":[{"from":203,"to":206}]`
+	// secretWait is the link tile's own wait for an answer, as the wire sends it.
+	secretWait = `"timeoutSeconds":37`
 )
 
 // seedSecrets stores, in the tables through the store's own save, dashboard "home" with a signed-in-only
@@ -35,14 +37,14 @@ const (
 func seedSecrets(t *testing.T, g *helperRig) (secret, public string) {
 	t.Helper()
 	secret, public = g.newHelper().id, g.newHelper().id
-	stop := 5
+	stop, wait := 5, 37
 	home := &store.Dashboard{ID: "home", Name: "Home", Path: "/home", Tabs: []*store.Tab{{ID: "main", Name: "Main", Items: []*store.Item{
 		{ID: "sio", Kind: store.KindScript, Name: "Restart", Placement: &store.Placement{X: 0, Y: 0},
 			Script: &store.Script{Computer: secret, Action: secretAction, ShowOutput: true, WhenClicked: "run", StopAfterMinutes: &stop, SignedInOnly: true}},
 		{ID: "pub", Kind: store.KindScript, Name: "Say hello", Placement: &store.Placement{X: 4, Y: 0},
 			Script: &store.Script{Computer: public, Action: "say-hello", ShowOutput: true, WhenClicked: "run", SignedInOnly: false}},
 		{ID: "lnk", Kind: store.KindLink, Name: "Plex", Placement: &store.Placement{X: 8, Y: 0},
-			Link: &store.Link{URL: "http://plex.example.lan", StatusCheck: true, MustContain: secretText, UpCodes: []store.CodeRange{{From: 203, To: 206}}}},
+			Link: &store.Link{URL: "http://plex.example.lan", StatusCheck: true, TimeoutSeconds: &wait, MustContain: secretText, UpCodes: []store.CodeRange{{From: 203, To: 206}}}},
 	}}}}
 	if _, err := store.SaveDashboard(context.Background(), g.sdb, home, 0); err != nil {
 		t.Fatal(err)
@@ -131,7 +133,7 @@ func TestSignedOutConfigHidesScriptAndCheckSecrets(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
 		}
 		body := w.Body.String()
-		for _, s := range []string{secretAction, secretComputer, secretText, `"upCodes"`} {
+		for _, s := range []string{secretAction, secretComputer, secretText, `"upCodes"`, `"timeoutSeconds"`} {
 			if strings.Contains(body, s) {
 				t.Errorf("%s: signed-out answer carries %q: %s", path, s, body)
 			}
@@ -172,6 +174,9 @@ func TestSignedOutConfigHidesScriptAndCheckSecrets(t *testing.T) {
 		if _, has := lk["upCodes"]; has {
 			t.Errorf("%s: upCodes kept: %v", path, lk)
 		}
+		if _, has := lk["timeoutSeconds"]; has {
+			t.Errorf("%s: timeoutSeconds kept: %v", path, lk)
+		}
 		if topLevel(t, w.Body.Bytes())["signedOutView"] != true {
 			t.Errorf("%s: no signedOutView: %s", path, body)
 		}
@@ -193,7 +198,7 @@ func TestSignedOutConfigLeavesAdminViewWhole(t *testing.T) {
 			t.Fatalf("admin %s: %d %s", path, w.Code, w.Body)
 		}
 		body := w.Body.String()
-		for _, s := range []string{secretAction, secretComputer, secretText, secretCodes} {
+		for _, s := range []string{secretAction, secretComputer, secretText, secretCodes, secretWait} {
 			if !strings.Contains(body, s) {
 				t.Errorf("admin %s: %q missing after a signed-out read: %s", path, s, body)
 			}
@@ -230,7 +235,7 @@ func TestSignedOutConfigLeavesAdminViewWhole(t *testing.T) {
 		}
 	})
 	if tile == nil || link == nil || tile.Computer != secretComputer || tile.Action != secretAction || tile.StopAfterMinutes == nil ||
-		*tile.StopAfterMinutes != 5 || link.MustContain != secretText || len(link.UpCodes) != 1 || link.UpCodes[0] != (store.CodeRange{From: 203, To: 206}) {
+		*tile.StopAfterMinutes != 5 || link.TimeoutSeconds == nil || *link.TimeoutSeconds != 37 || link.MustContain != secretText || len(link.UpCodes) != 1 || link.UpCodes[0] != (store.CodeRange{From: 203, To: 206}) {
 		t.Errorf("stored tiles changed: %+v %+v", tile, link)
 	}
 }

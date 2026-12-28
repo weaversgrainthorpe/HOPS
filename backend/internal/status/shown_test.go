@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -60,7 +61,12 @@ func TestShownCode_WordsFirstNumberInBrackets(t *testing.T) {
 		if got := shownCode(tc.code, tc.status, tc.custom); got != tc.want {
 			t.Errorf("%d: got %q, want %q", tc.code, got, tc.want)
 		}
-		// A signed-out viewer's words are made from the fact (Fact.ViewerWords): the same words.
+		// A signed-out viewer's words are made from the fact (Fact.ViewerWords): the same words, except that the tile's
+		// own list is never mentioned (Task 7.27): then they are what the code means on a tile with no list.
+		viewer := tc.want
+		if tc.custom {
+			viewer = "it answered with error code " + strconv.Itoa(tc.code)
+		}
 		f := Fact{Outcome: store.OutcomeCode, HTTPCode: tc.code}
 		if tc.status == "up" {
 			f.Outcome = store.OutcomeOK
@@ -69,8 +75,8 @@ func TestShownCode_WordsFirstNumberInBrackets(t *testing.T) {
 		if tc.custom {
 			tile.Rules.UpCodes = []configdoc.CodeRange{{Lo: 200, Hi: 299}}
 		}
-		if got := f.ViewerWords(tile); got != tc.want {
-			t.Errorf("%d: a signed-out viewer gets %q", tc.code, got)
+		if got := f.ViewerWords(tile); got != viewer {
+			t.Errorf("%d: a signed-out viewer gets %q, want %q", tc.code, got, viewer)
 		}
 	}
 }
