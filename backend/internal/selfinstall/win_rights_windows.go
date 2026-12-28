@@ -18,6 +18,16 @@ func openItself(path string, access uint32) (windows.Handle, error) {
 		windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
 }
 
+// AccountName is the name of an account by its number.
+func (windowsCalls) AccountName(number string) (string, error) {
+	sid, err := windows.StringToSid(number)
+	if err != nil {
+		return "", err
+	}
+	name, _, _, err := sid.LookupAccount("")
+	return name, err
+}
+
 // asOwnerOfAll turns on what an administrator may do and Windows leaves off until a program asks: to see and set the rights of what is
 // closed to administrators, and to give something to another account.
 var asOwnerOfAll = sync.OnceValue(func() error {

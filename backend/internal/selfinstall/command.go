@@ -189,7 +189,7 @@ func (c *Command) settleOn() (p *Plan, facts Facts, exit int) {
 		return nil, facts, exitNot
 	}
 	for {
-		plan := Decide(facts, c.Options)
+		plan := c.trusted(Decide(facts, c.Options))
 		if plan.Question == "" {
 			c.screen(planText(plan))
 			switch {
@@ -457,6 +457,11 @@ func (c *Command) noLog(err error) string {
 	}
 	var p page
 	p.say("HOPS %s wasn't installed. Nothing was changed. This command writes down what it does, and couldn't begin to:", c.Version)
+	if not := (*notTrusted)(nil); errors.As(err, &not) {
+		p.under("%s", reason(not))
+		not.steps(&p, c.again().String())
+		return p.done()
+	}
 	p.under("%s", reason(err))
 	p.tryAgain("Once that is put right, type this to try again:", c.again())
 	return p.done()

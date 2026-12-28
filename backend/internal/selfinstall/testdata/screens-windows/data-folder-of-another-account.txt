@@ -1,35 +1,10 @@
-Found your HOPS data in C:\ProgramData\HOPS, last changed on 4 March 2026, but no HOPS
-program. This installs HOPS 3.2.0 and uses that data.
+The HOPS data in C:\ProgramData\HOPS can't be used as it is, for the reason below. Nothing
+was changed.
+  "C:\ProgramData\HOPS" belongs to the ordinary account "sam", which could always let
+  itself in, whatever rights are set here.
 
-This will:
-  1. Copy your data to C:\ProgramData\HOPS.previous (1 MB)
-  2. Put HOPS 3.2.0 in C:\Program Files\HOPS
-  3. Start HOPS, now and whenever this computer starts
-  4. Check that it opens
-The copy is your data as it is now, in case you need it. If a copy is kept there from an
-earlier upgrade, it is deleted once the new HOPS works.
-
-Go ahead? [y/N] y
-
-The work begins. Keep this window open until the end. If it is closed, or this computer
-goes off or restarts before the end, HOPS may be left stopped: type the same command again
-then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
-that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
-here is also written in C:\ProgramData\HOPS logs\install.log
-
-Getting HOPS 3.2.0 ready.
-Copying your data (1 MB).
-Your data is copied, and the copy is the same as the original.
-Putting everything back as it was.
-
-HOPS 3.2.0 wasn't installed.
-  Couldn't use the folder "C:\ProgramData\HOPS": "C:\ProgramData\HOPS" belongs to an
-  ordinary account (its number is S-1-5-21-1-2-3-1001), which could always let itself in,
-  whatever rights are set here. If you trust what is in that folder, give it to the
-  administrators: type icacls 'C:\ProgramData\HOPS' /setowner '*S-1-5-32-544' /T /C /Q as
-  1 line. Then run this command again.
-
-Your data in C:\ProgramData\HOPS is as it was, and everything else is too.
-
-To try again, type:
-  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex
+If you trust what is in that folder:
+  1. Give it to the administrators:
+       icacls 'C:\ProgramData\HOPS' /setowner '*S-1-5-32-544' /T /C /Q
+  2. Run this command again:
+       irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

@@ -267,6 +267,13 @@ func (w *pretendWindows) versionOf(line string) string {
 	return string(b)
 }
 
+func (w *pretendWindows) AccountName(number string) (string, error) {
+	if err := w.call("AccountName"); err != nil || number != samsNumber {
+		return "", errors.Join(err, fs.ErrNotExist)
+	}
+	return "sam", nil
+}
+
 func (w *pretendWindows) Service(name string) (windowsState, error) {
 	if err := w.call("Service " + name); err != nil {
 		return windowsState{}, err

@@ -363,7 +363,9 @@ func (w *work) failed(why error, u *undone) string {
 		p.gap()
 		p.say("Stop that program first, or give it another port.")
 	}
-	if !w.somethingStartsIt(&p, why) {
+	if not := (*notTrusted)(nil); errors.As(why, &not) {
+		not.steps(&p, w.again().String())
+	} else if !w.somethingStartsIt(&p, why) {
 		w.tryAgain(&p, "To try again, type:")
 	}
 	return p.done()

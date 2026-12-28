@@ -242,7 +242,12 @@ func winScreens() []winScreen {
 		}, []string{"This command couldn't tell where that one keeps its data", "Nothing was changed.", "--from '<data_folder>'"}},
 		{"data-folder-of-another-account", "data without a HOPS", exitNot, false, func(w *winWindow) {
 			w.rights[w.layout.Data()] = "O:" + samsNumber + "D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)"
-		}, []string{"belongs to an ordinary account (its number is " + samsNumber + ")", "type icacls 'C:\\ProgramData\\HOPS' /setowner '*S-1-5-32-544' /T /C /Q as 1 line. Then run this command again."}},
+		}, []string{`"C:\ProgramData\HOPS" belongs to the ordinary account "sam", which could always let itself in`, "Nothing was changed.", "If you trust what is in that folder:",
+			`Give it to the administrators: icacls 'C:\ProgramData\HOPS' /setowner '*S-1-5-32-544' /T /C /Q`, "Run this command again: irm https://", "NOT Go ahead?", "NOT Copying"}},
+		{"data-folder-of-an-unnamed-account", "installed", exitNot, false, func(w *winWindow) {
+			w.rights[w.layout.Data()] = strings.Replace(w.rights[w.layout.Data()], "O:BA", "O:"+samsNumber, 1)
+			w.options.Yes, w.fail = true, failing("AccountName", denied)
+		}, []string{"belongs to an ordinary account (its number is " + samsNumber + ")", "Nothing was changed.", "NOT Stopping"}},
 		{"not-back", "installed", exitNot, true, func(w *winWindow) {
 			w.works = false
 			w.fail = func(call string) error {

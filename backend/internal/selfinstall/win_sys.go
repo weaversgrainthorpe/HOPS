@@ -23,6 +23,7 @@ type winCalls interface {
 	Homes() ([]string, error)
 	Look() (hopsfind.Result, error) // every HOPS that is running
 
+	AccountName(number string) (string, error)
 	Service(name string) (windowsState, error)
 	MakeService(u winUnit) error // it then starts when it is asked to
 	ChangeService(u winUnit) error
@@ -153,7 +154,7 @@ func (s *winSys) has(path, text string) error {
 	for _, l := range meant.lets {
 		known = append(known, l.who)
 	}
-	others := accountsShown(is.letIn(^uint32(0), known...))
+	others := accountsShown(is.letIn(^uint32(0), known...), s.win.AccountName)
 	if len(others) > 0 || is.protected != meant.protected {
 		return &problem{"couldn't close " + named(path) + " to other accounts: Windows did as it was asked, but says that these can still open it: " + cmpOr(others, "those of the folder that it is in"), fs.ErrPermission}
 	}
@@ -180,11 +181,22 @@ func (s *winSys) trusted(name, real string) error {
 			return err
 		}
 		if !slices.Contains([]string{theAdmins, theSystem, trustedInstaller}, r.owner) {
-			return &inWords{named(path) + " belongs to " + accountShown(r.owner) + ", which could always let itself in, whatever rights are set here. If you trust what is in that folder, " +
-				"give it to the administrators: type " + string(ps("icacls %s /setowner '*S-1-5-32-544' /T /C /Q", psText(path))) + " as 1 line. Then run this command again", fs.ErrPermission}
+			return &notTrusted{path, accountShown(r.owner, s.win.AccountName)}
 		}
 	}
 	return nil
+}
+
+// trustedData is the same of a data folder that will be used where it is. One that isn't there has been looked at already.
+func (s *winSys) trustedData(folder string) error {
+	real, err := realFolder(folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.trusted(folder, real)
 }
 
 // each calls do for all that is in a folder, each folder before what is in it, and never for what a link leads to.
@@ -227,7 +239,7 @@ func (s *winSys) giveAll(dir string, r newRights) error {
 		return err
 	}
 	if err := s.trusted(dir, real); err != nil {
-		return couldnt("use the folder", dir, err)
+		return err
 	}
 	if err := s.give(real, r.top); err != nil {
 		return err
@@ -328,7 +340,7 @@ func (s *winSys) ofPrograms(path, text string) error {
 		return winFailed("set who may change "+named(path), err)
 	}
 	if others, err = s.changedBy(path); err == nil && len(others) > 0 {
-		err = &problem{"couldn't keep other accounts from changing " + named(path) + ": Windows did as it was asked, but says that these still can: " + strings.Join(accountsShown(others), ", "), fs.ErrPermission}
+		err = &problem{"couldn't keep other accounts from changing " + named(path) + ": Windows did as it was asked, but says that these still can: " + strings.Join(accountsShown(others, s.win.AccountName), ", "), fs.ErrPermission}
 	}
 	return err
 }

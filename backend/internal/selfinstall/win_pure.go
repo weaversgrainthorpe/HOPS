@@ -215,21 +215,24 @@ func rightsIn(code string) (uint32, error) {
 	return may, nil
 }
 
-// accountShown is an account in words. Windows has only its number in a text of rights.
-func accountShown(who string) string {
+// accountShown is an account in words. Windows has only its number in a text of rights, and name asks for its name.
+func accountShown(who string, name func(number string) (string, error)) string {
 	switch who {
 	case theUsers, "AU", "WD", "IU":
 		return "every account of this computer"
 	case "everybody":
 		return who
 	}
+	if is, err := name(who); err == nil && is != "" { // of an account that was deleted, only the number is left
+		return "the ordinary account " + named(is)
+	}
 	return "an ordinary account (its number is " + who + ")"
 }
 
-func accountsShown(all []string) []string {
+func accountsShown(all []string, name func(number string) (string, error)) []string {
 	shown := make([]string, len(all))
 	for i, who := range all {
-		shown[i] = accountShown(who)
+		shown[i] = accountShown(who, name)
 	}
 	return shown
 }
@@ -249,6 +252,47 @@ func (r rights) letIn(may uint32, known ...string) []string {
 		}
 	}
 	return others
+}
+
+// notTrusted refuses a folder that belongs to an ordinary account. The line that gives it away stands on its own on a screen.
+type notTrusted struct{ path, owner string }
+
+func (n *notTrusted) Error() string {
+	return named(n.path) + " belongs to " + n.owner + ", which could always let itself in, whatever rights are set here"
+}
+func (n *notTrusted) Unwrap() error { return &inWords{n.Error(), fs.ErrPermission} }
+
+// steps are what to do about it; again is the line of this command.
+func (n *notTrusted) steps(p *page, again string) {
+	p.gap()
+	p.say("If you trust what is in that folder:")
+	p.steps(step{prose("Give it to the administrators:"), ps("icacls %s /setowner '*S-1-5-32-544' /T /C /Q", psText(n.path))},
+		step{prose("Run this command again:"), typed(again)})
+}
+
+// trusted is the plan, or the refusal of one that would use a data folder where it is, and mustn't: that is known before anything is done.
+func (c *Command) trusted(p Plan) Plan {
+	sys, ok := c.Sys.(interface{ trustedData(folder string) error }) // Windows's only
+	if !ok || p.Action != UpgradeInPlace && p.Action != UseDataInPlace && p.Action != Repair {
+		return p
+	}
+	folder := c.Layout.Data()
+	if p.Old != nil && p.Old.DataDir != "" {
+		folder = p.Old.DataDir
+	}
+	err := sys.trustedData(folder)
+	if err == nil {
+		return p
+	}
+	var on page
+	on.say("The HOPS data in %s can't be used as it is, for the reason below. Nothing was changed.", folder)
+	on.under("%s", reason(err))
+	if not := (*notTrusted)(nil); errors.As(err, &not) {
+		not.steps(&on, c.again().String())
+	} else {
+		on.tryAgain("Once that is put right, type this to try again:", c.again())
+	}
+	return refuse("", on.done())
 }
 
 // asItIs is Windows's text about a file or folder, to be set as it is: with the R, Windows keeps the mark that says that the rights came
