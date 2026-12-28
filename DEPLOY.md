@@ -30,21 +30,23 @@ Guide](USER_GUIDE.md), and what is different in each version is in the
 
 ## Installing: the details
 
-There are 5 ways to install HOPS. They all give you the same HOPS.
+There are 7 ways to install HOPS. They all give you the same HOPS.
 
 | Way | Good for |
 |-----|----------|
 | [Linux install script](#linux-install-script-installsh) | A Linux computer, virtual machine or Raspberry Pi. HOPS starts with the computer. |
+| [Windows install script](#windows-install-script-installps1) | A Windows computer. HOPS starts with the computer. |
+| [Mac install script](#mac-install-script-installsh) | A Mac. HOPS starts with the Mac. |
 | [Proxmox container](#proxmox-container-hops-proxmoxsh) | A Proxmox server. It makes a small container with HOPS in it. |
-| [Binary download](#binary-download) | Windows, a Mac, or anything else. One file, nothing to install. |
+| [Binary download](#binary-download) | Trying HOPS without installing it, or a system that the install scripts aren't for. One file that you start yourself. |
 | [Docker](#docker) | You already use Docker. |
 | [Build from source](#build-from-source) | You want to change HOPS, or build it yourself. |
 
 HOPS needs a **64-bit** operating system. The smallest computer it is built for is
 a Raspberry Pi Zero 2 W with 64-bit Raspberry Pi OS. (The original Pi Zero and
-Zero W can't run a 64-bit system.) It is tested on an Intel Mac with macOS 14. The
-version for Macs with an Apple chip comes from the same code but hasn't been tried
-yet: if you run it, please
+Zero W can't run a 64-bit system.) On Windows it is tested with Windows 11, and on a Mac
+with an Intel one and macOS 14. A Mac with an Apple chip, and Windows on a computer with an
+ARM processor, haven't been tried yet: if you have one, please
 [say how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
 ### Linux install script (install.sh)
@@ -171,6 +173,268 @@ its own, `hops`. If yours has lines that aren't carried over, it lists them befo
   and the script says so.
 - It installs HOPS 3.2.0 and newer, and never puts an older version over a newer one.
 
+### Windows install script (install.ps1)
+
+This one command installs HOPS on Windows, and upgrades a HOPS that is there already. It
+needs nothing else: HOPS is a service of Windows itself.
+
+Open PowerShell as administrator: click **Start**, type `powershell`, click **Run as
+administrator** on the right, then click **Yes**. Type this there, in any folder:
+
+```powershell
+irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex
+```
+
+It does this:
+
+1. It looks for a HOPS on this computer, wherever that is and however it is started.
+   If it finds 2 or more, it asks which one you mean.
+2. It shows what it found and what it will do, and asks. Nothing changes until you type
+   `y`.
+3. It stops the old HOPS and copies its data. If you started that HOPS yourself, it asks you
+   to close its window. The old one is kept, so you can [go back](#go-back-windows).
+4. It puts the new HOPS in, starts it, and checks that it opens.
+5. If anything fails, or you press **Ctrl+C**, it puts the old HOPS back, and says why.
+
+You then have:
+
+| What | Where |
+|------|-------|
+| The program | `C:\Program Files\HOPS\hops.exe` |
+| Your data | `C:\ProgramData\HOPS` |
+| The service, which starts HOPS with the computer | **HOPS server** in the Services window, `HOPSServer` in a command. It is run by an account of its own, `NT SERVICE\HOPSServer` |
+| The logs, of HOPS and of the install command | `C:\ProgramData\HOPS logs` |
+| A rule in Windows's firewall, so that other computers can open HOPS | **HOPS server**. It is only for networks that Windows calls private |
+
+Only administrators can open the data folder. Windows hides `C:\ProgramData`: to open a
+folder in it, type its path in the address bar of any folder window.
+
+**Upgrading?** Follow [Steps for Windows](#steps-for-windows).
+
+**To use another port,** change it in HOPS: **Settings › Global settings › Server ›
+Port HOPS answers on**, then click **Restart HOPS** on that page.
+
+#### What you'll see: a new install on Windows
+
+This is an example. Before it changes anything:
+
+```
+No HOPS was found on this computer, so this installs a new one. If you do have one here,
+answer n, start it, and run this command again.
+
+This will:
+  1. Put HOPS 3.2.0 in C:\Program Files\HOPS, and its data in C:\ProgramData\HOPS
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+Go ahead? [y/N]
+```
+
+Type `y` and press **Enter**. **Keep the window open until the end.** When it is done, it
+says *HOPS 3.2.0 is installed and running*, and shows the address to open.
+
+#### If something goes wrong on Windows
+
+- **It couldn't install HOPS.** It says why, and what to do.
+- **You closed the window, or the computer went off or restarted before the end.** HOPS may be
+  left stopped. Type the install command again: it carries on from what it finds. If you start
+  your old HOPS yourself, start it first, so that it is found.
+- **It says that the service can't be changed or taken away.** Close the **Services** window,
+  **Task Manager** and **Event Viewer**, then type the install command again. Windows keeps a
+  service for as long as one of these shows it.
+- **HOPS opens on this computer, but not on another one.** Windows may have your network as a
+  public one, where it lets nobody else in: see [Can't reach the web
+  interface](#cant-reach-the-web-interface).
+- **Your security software took `hops.exe` away.** With Windows's own, open **Windows
+  Security › Virus & threat protection › Protection history**: it shows what was taken away,
+  and lets you allow it. Then type the install command again.
+
+All that it shows from the moment you answer `y` is also in the file
+`C:\ProgramData\HOPS logs\install.log`. To read it, type this in PowerShell, opened as
+administrator:
+
+```powershell
+Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\install.log' -Encoding UTF8
+```
+
+#### Options on Windows
+
+To add options, use this longer form of the command. The options go at its end. For example,
+this installs the version you choose, and not the newest one.
+
+**Change `<version>`** to the one you want, such as `3.2.0`:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) -Version <version>
+```
+
+| Option | Meaning |
+|--------|---------|
+| `-Yes` | Don't ask, go ahead. What it isn't sure about is still not done. |
+| `-From <folder>` | The data folder of the HOPS to upgrade: the one with the file `hops.db` in it. |
+| `-Host <address>` | Have HOPS answer on this address only. Without it, it is as **Settings** in HOPS says. |
+| `-Port <number>` | Go ahead only if this is the port that HOPS answers on. It doesn't change the port. |
+| `-Version <version>` | Install this version, and not the newest one. It can't be older than 3.2.0. |
+| `-Url <address>` | Download from this folder on a web server, and not from GitHub. It must hold `SHA256SUMS` and `hops-windows-amd64.exe`. |
+| `-Help` | Show the help, and do nothing. |
+
+**From Task Scheduler, or another program that starts it without a window you can see,** add
+`-Yes`: otherwise it waits for an answer that nobody can give.
+
+**In a script of your own,** where nobody can answer, it goes ahead with a new install and
+with an upgrade of the HOPS in `C:\Program Files\HOPS`. To move a HOPS from another place, it
+needs `-Yes`.
+
+#### Changing the service on Windows
+
+There is nothing in the service that you need to change, and each install sets it up again.
+
+To let only programs on this computer reach HOPS, such as a reverse proxy, choose **This
+computer only** in **Settings › Global settings › Server › Listen on**.
+
+**Did you make the service of your old HOPS yourself?** The command turns it off and makes its
+own, **HOPS server**. It says what isn't carried over before it asks.
+
+#### What the Windows script checks
+
+- It needs PowerShell opened as administrator, and a 64-bit Windows. It doesn't work in
+  Windows PowerShell ISE.
+- It checks the download against the release's `SHA256SUMS`, and refuses one that
+  doesn't match. That proves the file arrived whole; HTTPS is what proves it came
+  from GitHub. With `-Url` and a plain `http://` address you don't have that proof,
+  and the script says so.
+- It installs HOPS 3.2.0 and newer, and never puts an older version over a newer one.
+- On a computer with an ARM processor, it installs the same program as on any other. Windows 11
+  can run it there, but nobody has tried that yet.
+
+### Mac install script (install.sh)
+
+This one command installs HOPS on a Mac, and upgrades a HOPS that is there already. It needs
+macOS 13 or newer.
+
+Open **Terminal**: press **Cmd+Space**, type `terminal` and press **Return**. Type this there,
+in any folder. It asks for your Mac's password; nothing shows as you type it:
+
+```bash
+curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
+```
+
+It does this:
+
+1. It looks for a HOPS on this Mac, wherever that is and however it is started. If it finds 2
+   or more, it asks which one you mean.
+2. It shows what it found and what it will do, and asks. Nothing changes until you type
+   `y`.
+3. It stops the old HOPS and copies its data. The old one is kept, so you can [go
+   back](#go-back-mac).
+4. It puts the new HOPS in, starts it, and checks that it opens.
+5. If anything fails, or you press **Control+C**, it puts the old HOPS back, and says why.
+
+You then have:
+
+| What | Where |
+|------|-------|
+| The program | `/Library/Application Support/HOPS/hops` |
+| Your data | `/Library/Application Support/HOPS/data` |
+| The service, which starts HOPS with the Mac | `lan.hops.server`, run by an account of its own, `_hops`, which nobody can sign in with |
+| The logs, of HOPS and of the install command | `/Library/Logs/HOPS` |
+
+macOS lists the service in **System Settings › General › Login Items**, as **hops**. Leave it
+on there: turned off, HOPS can't start.
+
+**Upgrading?** Follow [Steps for a Mac](#steps-for-a-mac).
+
+**To use another port,** change it in HOPS: **Settings › Global settings › Server ›
+Port HOPS answers on**, then click **Restart HOPS** on that page.
+
+#### What you'll see: a new install on a Mac
+
+This is an example. Before it changes anything:
+
+```
+No HOPS was found on this computer, so this installs a new one. If you do have one here,
+answer n, start it, and run this command again.
+
+This will:
+  1. Put HOPS 3.2.0 in /Library/Application Support/HOPS, and its data in
+     /Library/Application Support/HOPS/data
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+
+Go ahead? [y/N]
+```
+
+Type `y` and press **Return**. When it is done, it says *HOPS 3.2.0 is installed and running*,
+and shows the address to open.
+
+#### The Mac's firewall
+
+**HOPS opens on the Mac itself, but not on another computer?** The Mac's firewall may be keeping
+the others out. The install command leaves the firewall as it is. To let HOPS through, type
+these 2 lines in Terminal, one after the other. You do this once: it stays so after an upgrade.
+
+```bash
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add '/Library/Application Support/HOPS/hops'
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp '/Library/Application Support/HOPS/hops'
+```
+
+#### If something goes wrong on a Mac
+
+- **It couldn't install HOPS.** It says why, and what to do.
+- **You closed the window, or lost the connection.** The work goes on to its end. Type the
+  install command again: it says that it is still running, or that HOPS is installed.
+- **The Mac went off or restarted before the end.** Type the install command again: it puts
+  things right. If you started your old HOPS yourself, type the line that the command showed
+  below *The work begins*: it says which data folder is yours.
+
+All that it shows from the moment you answer `y` is also in the file
+`/Library/Logs/HOPS/install.log`. To read it, type this in Terminal:
+
+```bash
+sudo cat /Library/Logs/HOPS/install.log
+```
+
+#### Options on a Mac
+
+They are the same as on Linux, and go at the end of the command, after `bash -s --`. The table
+in [Options](#options) says what each one does. With `--url`, the folder must hold the program
+for this Mac, such as `hops-darwin-amd64`. For example, this installs the version you choose, and
+not the newest one.
+
+**Change `<version>`** to the one you want, such as `3.2.0`:
+
+```bash
+curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --version <version>
+```
+
+**In a script of your own,** where nobody can answer, it goes ahead with a new install and with
+an upgrade of the HOPS in `/Library/Application Support/HOPS`. To move a HOPS from another place,
+it needs `--yes`.
+
+#### Changing the service on a Mac
+
+Don't edit `/Library/LaunchDaemons/lan.hops.server.plist`: each install writes that file again,
+and there is nothing in it that you need to change.
+
+To let only programs on this Mac reach HOPS, such as a reverse proxy, choose **This computer
+only** in **Settings › Global settings › Server › Listen on**.
+
+**Did you write the service of your old HOPS yourself?** The command turns it off and makes its
+own, `lan.hops.server`. It says what isn't carried over before it asks. If yours runs only while
+you are signed in (a file in the `Library/LaunchAgents` folder of your account), the command
+can't turn it off: it changes nothing, and shows you the 2 lines to type.
+
+#### What the script checks on a Mac
+
+- It needs macOS 13 or newer, and `sudo`.
+- It sees which chip the Mac has, and gets the program for it. The one for an Apple chip hasn't
+  been tried yet.
+- It checks the download against the release's `SHA256SUMS`, and refuses one that
+  doesn't match. That proves the file arrived whole; HTTPS is what proves it came
+  from GitHub. With `--url` and a plain `http://` address you don't have that proof,
+  and the script says so.
+- It installs HOPS 3.2.0 and newer, and never puts an older version over a newer one.
+
 ### Proxmox container (hops-proxmox.sh)
 
 Run this in the **Proxmox VE host shell** as root (the node's **Shell** in
@@ -224,8 +488,9 @@ from the host. It prints that address and the container ID.
 
 ### Binary download
 
-HOPS is a single program with no runtime dependencies: no database server,
-no runtime environment, nothing else to install.
+HOPS is a single program that needs nothing else. You can download it and start it yourself, in
+a window. That is for trying HOPS without installing it, or for a system that the install
+scripts aren't for, such as Linux without systemd.
 
 #### 1. Download
 
@@ -275,8 +540,10 @@ and set a new password when asked.
 > On macOS, a file downloaded with a web browser may be blocked as "from an
 > unidentified developer". Downloading with `curl` as above avoids that.
 
-HOPS runs until you close that window. To have it start with the computer, see
-[Running as a system service](#running-as-a-system-service).
+HOPS runs until you close that window. **Do you want to keep it?** Leave it running, and type
+the install command for [Linux](#linux-install-script-installsh),
+[Windows](#windows-install-script-installps1) or [a Mac](#mac-install-script-installsh). It
+finds this HOPS, and makes one of it that starts with the computer, with your dashboards.
 
 ### Docker
 
@@ -435,6 +702,8 @@ backgrounds and backups.
 | Installed with | Data folder |
 |----------------|-------------|
 | Linux install script, Proxmox container | `/var/lib/hops` |
+| Windows install script | `C:\ProgramData\HOPS` |
+| Mac install script | `/Library/Application Support/HOPS/data` |
 | Docker | `/app/data` inside the container, kept in the `hops-data` volume |
 | Binary download | `data`, beside the program, unless you started it with another `--data` |
 
@@ -465,8 +734,8 @@ Settings says so. On Windows, don't end a path in quotes with a backslash: type
 ## Running as a system service
 
 A service starts HOPS with the computer, before anyone signs in, and starts it again
-if it stops. The Linux install script, the Proxmox container and Docker already do
-this. On Windows and a Mac, you set it up once.
+if it stops. The install scripts for Linux, Windows and a Mac make that service, and the
+Proxmox container and Docker already start HOPS too. There is nothing for you to set up.
 
 ### Linux (systemd)
 
@@ -493,205 +762,88 @@ View logs (they are also in HOPS under **Settings › Logs**):
 sudo journalctl -u hops -f
 ```
 
-### Windows (NSSM)
+### Windows
 
-On Windows, run HOPS as shown in [Binary download](#binary-download), or
-run it as a service so it starts at boot.
+The [Windows install script](#windows-install-script-installps1) makes the service for
+you. Windows shows it as **HOPS server** in the Services window; in a command its name is
+`HOPSServer`.
 
-HOPS is a console program, not a native Windows service, so the Service
-Control Manager can't run `hops-windows-amd64.exe` directly.
-[NSSM](https://nssm.cc/) (the Non-Sucking Service Manager) is a small, free
-wrapper that runs it as an auto-restarting service.
+**Do you start HOPS yourself now, in a PowerShell window, or is it the service from the
+3.1.0 guide (NSSM)?** Follow [Steps for Windows](#steps-for-windows) while it is running: the
+command makes the new service, with your dashboards.
 
-These steps use the folder `C:\hops`, so the commands work as they are. Put HOPS there
-first:
+For the lines below, open PowerShell as administrator: click **Start**, type `powershell`,
+click **Run as administrator** on the right, then click **Yes**.
 
-- **You have been running HOPS in a window?** Close that window, or the service can't start.
-  Then copy its folder, with your dashboards, to `C:\hops`. Click **Start**, type
-  `powershell` and press **Enter**.
-
-  **Change `<hops_folder>`** to the folder HOPS is in now. If you followed the README, it is
-  `C:\Users\` and your user name, then `\hops`:
-
-  ```powershell
-  Copy-Item "<hops_folder>" C:\hops -Recurse
-  ```
-
-- **New to HOPS?** This makes the folder and downloads HOPS into it:
-
-  ```powershell
-  mkdir C:\hops\data
-  curl.exe -fL -o C:\hops\hops-windows-amd64.exe https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
-  ```
-
-If `C:\hops` already exists, use the first only after you have renamed the old one:
-otherwise the copy goes inside it.
-
-> If a path in quotes has spaces, leave off the last backslash:
-> `--data "C:\hops test\data"`, not `--data "C:\hops test\data\"`. Pressing Tab in
-> PowerShell often adds one, and HOPS then can't start.
-
-1. Download NSSM from [nssm.cc/download](https://nssm.cc/download), unzip
-   it, and put `win64\nssm.exe` in `C:\hops`.
-
-2. Open PowerShell as administrator (click **Start**, type `powershell`,
-   click **Run as administrator** on the right, then click **Yes**), and use
-   it for every command below. First, make the folder private:
-
-   ```powershell
-   icacls C:\hops /inheritance:r /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
-   ```
-
-   Windows lets every account on the computer read and change the files in a
-   new folder on `C:`. That would include HOPS's data and the program itself,
-   which the service runs with full rights. After this line, only
-   administrators and Windows itself can, and Windows asks for permission
-   when you open the folder. If HOPS is already installed as a service, run
-   the line too: HOPS keeps working, and nothing in it changes.
-
-3. Create and configure the service:
-
-   ```powershell
-   C:\hops\nssm.exe install HOPS C:\hops\hops-windows-amd64.exe
-   C:\hops\nssm.exe set HOPS AppParameters "--data C:\hops\data"
-   C:\hops\nssm.exe set HOPS AppDirectory C:\hops
-   C:\hops\nssm.exe set HOPS Start SERVICE_AUTO_START
-   ```
-
-4. (Optional) Keep HOPS's log output in a file as well. The first line makes
-   its folder; without the folder, Windows writes no log and doesn't say so:
-
-   ```powershell
-   mkdir C:\hops\logs
-   C:\hops\nssm.exe set HOPS AppStdout C:\hops\logs\hops.log
-   C:\hops\nssm.exe set HOPS AppStderr C:\hops\logs\hops.log
-   ```
-
-5. Start it:
-
-   ```powershell
-   C:\hops\nssm.exe start HOPS
-   ```
-
-   *Unexpected status SERVICE_START_PENDING* only means it is still starting.
-   `C:\hops\nssm.exe status HOPS` says `SERVICE_RUNNING` a few seconds later.
-
-HOPS now starts at boot and restarts if it stops, which a backup restore
-relies on: under a service manager, HOPS exits after a restore and NSSM
-starts it again. Manage it with `C:\hops\nssm.exe stop HOPS`,
-`C:\hops\nssm.exe restart HOPS` and `C:\hops\nssm.exe status HOPS`, or from the
-**Services** app (click **Start**, type `services`).
-
-Then open **http://localhost:8080** on that computer to check it's running.
-For other computers to reach it, let HOPS's port through Windows Firewall.
-
-**Change `<port>`** to HOPS's port: `8080`, unless you chose another:
+Check the service. It says **Running** when HOPS is on:
 
 ```powershell
-New-NetFirewallRule -DisplayName "HOPS" -Direction Inbound -Protocol TCP -LocalPort <port> -Action Allow -Profile Private
+Get-Service HOPSServer
 ```
 
-It covers networks Windows calls **Private**. To check yours, open **Settings
-› Network & internet**, click your connection's **Properties**, and look at
-**Network profile type**. To take the rule away again, run
-`Remove-NetFirewallRule -DisplayName "HOPS"`.
+To stop it, start it, or stop and start it in one go, use the line you need:
 
-**Following the README?** HOPS now starts with Windows. Next:
-[Going further](README.md#going-further) →
+```powershell
+Stop-Service HOPSServer
+Start-Service HOPSServer
+Restart-Service HOPSServer
+```
 
-### macOS (launchd)
+View logs (they are also in HOPS under **Settings › Logs**). To stop following them, press
+**Ctrl+C**:
 
-On a Mac, run HOPS as shown in [Binary download](#binary-download), or run
-it as a service, so it starts with the Mac (before anyone signs in) and
-starts again if it stops.
+```powershell
+Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50 -Wait
+```
 
-Open **Terminal** (press **Cmd+Space**, type `terminal`, press **Return**),
-signed in to the Mac as an administrator, and use it for every command below.
-The first one asks for your Mac password; nothing shows as you type it.
+### Mac
 
-1. Make HOPS's folder and download the program into it. To see which chip your Mac
-   has, open the Apple menu › **About This Mac**: it says **Chip Apple…** or
-   **Processor … Intel**.
+The [Mac install script](#mac-install-script-installsh) makes the service for you. Its name
+is `lan.hops.server`.
 
-   **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel:
+**Do you start HOPS yourself now, in a Terminal window, or with a service that you wrote
+yourself?** Follow [Steps for a Mac](#steps-for-a-mac) while it is running: the command makes
+the new service, with your dashboards.
 
-   ```bash
-   sudo mkdir -p /usr/local/hops/data
-   sudo curl -fL -o /usr/local/hops/hops https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-<chip>
-   ```
+For the lines below, open **Terminal**: press **Cmd+Space**, type `terminal` and press
+**Return**. If a line asks for a password, type your Mac's; nothing shows as you type it.
 
-2. Let HOPS run as your account, and keep its folder to that account:
+Check the service. It shows a long list: with `state = running` in it, HOPS is on. If it says
+*Could not find service*, HOPS is off:
 
-   ```bash
-   sudo chown -R "$(whoami)" /usr/local/hops
-   chmod 700 /usr/local/hops
-   chmod +x /usr/local/hops/hops
-   ```
+```bash
+sudo launchctl print system/lan.hops.server
+```
 
-   **Have you been running HOPS in a window?** Stop it first (**Control+C** in that window),
-   or the service can't start. Then copy the dashboards you made.
+Stop it. It stays off until you start it again, or the Mac restarts:
 
-   **Change `<hops_folder>`** to the folder HOPS was in. If you followed the README, it is
-   `~/hops`:
+```bash
+sudo launchctl bootout system/lan.hops.server
+```
 
-   ```bash
-   cp -a <hops_folder>/data/. /usr/local/hops/data/
-   ```
+Start it after that:
 
-3. Tell macOS about it. Paste all of this at once:
+```bash
+sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist
+```
 
-   ```bash
-   sudo tee /Library/LaunchDaemons/lan.hops.plist >/dev/null <<EOF
-   <?xml version="1.0" encoding="UTF-8"?>
-   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-   <plist version="1.0">
-   <dict>
-     <key>Label</key><string>lan.hops</string>
-     <key>UserName</key><string>$(whoami)</string>
-     <key>ProgramArguments</key>
-     <array>
-       <string>/usr/local/hops/hops</string>
-       <string>--data</string>
-       <string>/usr/local/hops/data</string>
-     </array>
-     <key>RunAtLoad</key><true/>
-     <key>KeepAlive</key><true/>
-     <key>StandardErrorPath</key><string>/usr/local/hops/hops.log</string>
-   </dict>
-   </plist>
-   EOF
-   ```
+Stop and start it in one go, while it is on:
 
-4. Start it:
+```bash
+sudo launchctl kickstart -k system/lan.hops.server
+```
 
-   ```bash
-   sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist
-   ```
+View logs (they are also in HOPS under **Settings › Logs**). To stop following them, press
+**Control+C**:
 
-Then open **http://localhost:8080** on that Mac.
-
-- **Stop it:** `sudo launchctl bootout system/lan.hops`. It starts again when
-  the Mac does, or when you run the line in step 4.
-- **Restart it:** `sudo launchctl kickstart -k system/lan.hops`
-- **Its log:** `tail -n 100 /usr/local/hops/hops.log` shows the last 100
-  lines. macOS never trims this file; to empty it, run
-  `: > /usr/local/hops/hops.log`.
-- **Update it:** see [Upgrading](#upgrading).
-
-**If other computers can't open HOPS but the Mac itself can,** its firewall
-may be blocking them. To see whether it is the cause, open **System Settings ›
-Network › Firewall**, turn it off, and try again from the other computer. Then
-turn it back on if you use it: on the Mac HOPS was tested on, turning it off
-and on again let the other computers in. Apart from that, HOPS was tested with
-the firewall off, as macOS comes.
+```bash
+sudo tail -n 50 -f /Library/Logs/HOPS/hops.log
+```
 
 **A sleeping Mac can't show HOPS.** On an iMac, Mac mini or Mac Studio, open
 **System Settings › Energy Saver** and turn on **Prevent automatic sleeping
 when the display is off**. On a MacBook, it is in **System Settings ›
 Battery › Options**, and works while the MacBook is plugged in and open.
-
-**Following the README?** HOPS now starts with your Mac. Next:
-[Going further](README.md#going-further) →
 
 ---
 
@@ -866,51 +1018,40 @@ nothing private is stored. **About HOPS** says whether this browser has one.
 
 ## Upgrading
 
-These steps take you from the HOPS you have now to the new one. On Linux, one command
-does it all. With Docker, on Windows and on a Mac, you have every command you need: find
-HOPS, stop it, copy your data, put the new version in and start it again.
+These steps take you from the HOPS you have now to the new one. On Linux, on Windows and on a
+Mac, one command does it all. With Docker, you have every command you need: stop HOPS, copy
+your data, get the new version and start it.
 
 - **Do I need to back anything up?** No, that is part of it: HOPS's whole data folder is
-  copied first, by the command on Linux and by the steps elsewhere, so you can go back to
-  exactly what you had. HOPS makes a backup of its own as well.
-- **Do I need to stop anything?** Only HOPS. On Linux the command does it; elsewhere the
-  steps say when. Leave everything else running. Nobody can open HOPS for the few minutes
-  it takes.
+  copied first, by the command or by the steps, so you can go back to exactly what you had.
+  HOPS makes a backup of its own as well.
+- **Do I need to stop anything?** Only HOPS, and the command does it, or the steps say when.
+  Leave everything else running. Nobody can open HOPS for the few minutes it takes.
 - **Will I lose anything?** No. Your dashboards, settings, icons, backgrounds and
   password stay. There is nothing to export or import.
 
-Coming from HOPS 2? On Linux, follow the same steps. Elsewhere, read [Upgrading from
-2.x](#upgrading-from-2x) first.
+Coming from HOPS 2? Follow the same steps. [Upgrading from 2.x](#upgrading-from-2x) says what
+happens to your dashboards.
 
 ### 1. Find your HOPS
 
-**On Linux,** there is nothing to find: the command does that. Go to [Steps for
-Linux](#steps-for-linux).
+**On Linux, on Windows and on a Mac,** there is nothing to find: the command does that, wherever
+HOPS is and however you start it. You only need to know what kind of computer HOPS runs on:
 
-**With Docker, on Windows or on a Mac,** open HOPS in your browser, sign in, and click
-**ⓘ** (About HOPS) in the top bar. It shows the version you have and your **Data folder**.
-Write the folder down: you need it below. It also tells you which steps to follow:
-
-| Where HOPS is, or its Data folder | Follow |
+| HOPS runs on | Follow |
 |-------------|--------|
 | Linux without Docker: a computer, a virtual machine, a Raspberry Pi or a Proxmox container, however HOPS was installed | [Steps for Linux](#steps-for-linux) |
-| `/app/data` | [Steps for Docker](#steps-for-docker) |
-| Starts with a letter, such as `C:\Users\sam\hops\data` | Steps for Windows, [when you start HOPS yourself](#steps-for-windows-when-you-start-hops-yourself) or [when it is a service](#steps-for-windows-when-hops-is-a-service) |
-| On a Mac, such as `/Users/sam/hops/data` | Steps for a Mac, [when you start HOPS yourself](#steps-for-a-mac-when-you-start-hops-yourself) or [when it is a service](#steps-for-a-mac-when-hops-is-a-service) |
+| Windows, without Docker | [Steps for Windows](#steps-for-windows) |
+| A Mac, without Docker | [Steps for a Mac](#steps-for-a-mac) |
+| Docker, on any computer | [Steps for Docker](#steps-for-docker) |
 
 **HOPS runs in a virtual machine,** on Proxmox or anything else? Follow the steps for
 the system inside it, as if it were a computer of its own.
 
-**On Linux, and not sure whether HOPS is in Docker?** Follow [Steps for
-Linux](#steps-for-linux). If it is in Docker, the command says so and changes nothing.
-
-**On Windows or a Mac, with no Data folder line (HOPS 2), or HOPS doesn't open?** Search for
-its database, `hops.db`, on the computer HOPS runs on. It can take a few minutes. The folder
-it finds the file in is your data folder.
-
-- Mac, in Terminal: `sudo find / -name hops.db 2>/dev/null`
-- Windows, in PowerShell:
-  `Get-ChildItem C:\ -Filter hops.db -Recurse -ErrorAction SilentlyContinue | Select-Object FullName`
+**Not sure whether HOPS is in Docker?** Open HOPS in your browser, sign in, and click **ⓘ**
+(About HOPS) in the top bar. If its **Data folder** is `/app/data`, it is in Docker. (HOPS 2
+doesn't show the folder. On Linux, follow [Steps for Linux](#steps-for-linux) then: if HOPS is
+in Docker, the command says so and changes nothing.)
 
 ### 2. Put the new version in
 
@@ -1129,235 +1270,198 @@ Next: [What you'll see](#what-youll-see).
 
 ---
 
-### Steps for Windows, when you start HOPS yourself
+### Steps for Windows
 
-These are for a HOPS that runs in a PowerShell window. If it starts with Windows and has
-no window of its own, follow [Steps for Windows, when HOPS is a
-service](#steps-for-windows-when-hops-is-a-service).
+These are for every HOPS on Windows that isn't in Docker, HOPS 2 included.
 
-1. **Open PowerShell.** Click **Start**, type `powershell` and press **Enter**.
-2. **Go to HOPS's folder.**
+1. **Open PowerShell as administrator** on the computer HOPS runs on: click **Start**, type
+   `powershell`, click **Run as administrator** on the right, then click **Yes**.
 
-   **Change `<hops_folder>`** to the folder your Data folder is in. For
-   `C:\Users\sam\hops\data`, it is `C:\Users\sam\hops`:
-
-   ```powershell
-   cd "<hops_folder>"
-   dir
-   ```
-
-   You should see `data` and `hops-windows-amd64.exe`. If yours have other names, use
-   those in the steps below.
-3. **Download the new version** beside the old one. The last command shows its version.
+   If you start HOPS yourself, leave it running, so that the command finds it. If the
+   **Services** window, **Task Manager** or **Event Viewer** is open, close it: Windows can't
+   change a service while one of these shows it.
+2. **Type the install command:**
 
    ```powershell
-   curl.exe -fL -o hops-new.exe https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
-   .\hops-new.exe --version
+   irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex
    ```
 
-   **If you see an error, stop here:** your HOPS hasn't changed.
-4. **Stop HOPS:** close the window it runs in.
-5. **Back up.** Copy HOPS's data.
+3. **Read what it found, and answer.** Nothing has changed yet. If it is right, type `y` and
+   press **Enter**. If it isn't, press only **Enter**: then nothing is changed.
 
-   **Change `<old_version>`** to the version you have now, such as `3.1.0`. If
-   the list in step 2 already has a `data-` folder with that version, from an earlier try,
-   use another name, such as `3.1.0-b`:
+   Here is an example of a HOPS 3.1.0 that was set up as its guide said, with NSSM:
 
-   ```powershell
-   Copy-Item data "data-<old_version>" -Recurse
+   ```
+   Found HOPS 3.1.0 in C:\hops
+     It runs as the service HOPS, and its data is in C:\hops\data
+
+   This will:
+     1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+     2. Copy your data to C:\ProgramData\HOPS (1 MB)
+     3. Put HOPS 3.2.0 in C:\Program Files\HOPS
+     4. Start HOPS, now and whenever this computer starts
+     5. Check that it opens
+   Your old HOPS and its data stay where they are, so you can go back.
+
+   The new service is called HOPS server. The old one, HOPS, stays where it is, turned off.
+   Anything else that it set, such as a log file or another account, isn't carried over. HOPS
+   works without it.
+
+   Go ahead? [y/N]
    ```
 
-   **If you see red text, don't go on:** start HOPS again the way you always do. It hasn't
-   changed.
-6. **Upgrade.** Keep the old program under another name, put the new one in its place, and
-   start it.
+   A HOPS that this command installed is upgraded where it is. It then says that the HOPS you
+   have now is kept, with a copy of its data.
 
-   **Change `<old_version>`** as in step 5:
+   If something is in the way that you have to do yourself, it changes nothing and shows you
+   what to type.
+4. **Do you start HOPS yourself?** The command then asks you to close the window that HOPS runs
+   in. Do that, and leave the window with the command open. It waits for up to 2 minutes, and
+   goes on as soon as HOPS has stopped.
+5. **Wait for the end, and keep the window open until then.** It can take less than a minute, or
+   a few minutes with a lot of data. It is done when it says:
 
-   ```powershell
-   Rename-Item hops-windows-amd64.exe "hops-<old_version>.exe"
-   Rename-Item hops-new.exe hops-windows-amd64.exe
-   .\hops-windows-amd64.exe --data .\data
    ```
+   HOPS 3.2.0 is installed and running, with all your data.
+   ```
+
+   Below that is the address to open, and where your old HOPS is kept.
+
+**If it says that no HOPS was found,** press only **Enter**, start your HOPS, and do steps 2 and
+3 again.
+
+**If your HOPS doesn't start any more,** find its data folder. This looks through the whole
+computer, so it can take a few minutes. It is 1 long line: copy all of it. Each line it lists is a
+data folder, with when it last changed in front. If there is more than 1, take the one that changed
+when you last changed something in HOPS:
+
+```powershell
+Get-PSDrive -PSProvider FileSystem | ForEach-Object { Get-ChildItem -LiteralPath $_.Root -Filter hops.db -File -Recurse -Force -ErrorAction SilentlyContinue } | Where-Object { $_.FullName -notlike '*\backups\*' -and $_.FullName -notlike 'C:\ProgramData\HOPS.previous\*' } | Sort-Object LastWriteTime -Descending | ForEach-Object { $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm') + '  ' + $_.DirectoryName }
+```
+
+Then type this in place of the command in step 2. **Change `<data_folder>`** to that folder,
+such as `C:\hops\data`, and keep the quotes:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) --from '<data_folder>'
+```
+
+**If it couldn't install HOPS 3.2.0,** it puts your old HOPS back, with all your data. It says
+why, and what to do. All that it showed from your answer on is also in the file
+`C:\ProgramData\HOPS logs\install.log`.
+
+**If you closed the window, or the computer went off or restarted before the end,** HOPS may be
+left stopped. Start your old HOPS first if you start it yourself, then do steps 1 to 3 again: the
+command carries on from what it finds.
+
+**What it keeps of your old HOPS:**
+
+| Your HOPS was | What is kept |
+|---------------|--------------|
+| Moved from another folder, such as `C:\hops` | The old HOPS and its data, where they were. Its service, if it had one, is turned off. |
+| Upgraded where it was, in `C:\Program Files\HOPS` | The old program in `C:\Program Files\HOPS\previous`, and a copy of your data from just before the upgrade in `C:\ProgramData\HOPS.previous`. The next upgrade replaces both. |
+
+From now on, use this command to upgrade. If HOPS was moved, a new program that you put in the
+old folder does nothing. HOPS starts with the computer: if a task in Task Scheduler, or a shortcut
+in the Startup folder, still starts the old one, take that out.
 
 Next: [What you'll see](#what-youll-see).
 
 ---
 
-### Steps for Windows, when HOPS is a service
+### Steps for a Mac
 
-These are for a HOPS that starts with Windows and has no window of its own.
+These are for every HOPS on a Mac that isn't in Docker, HOPS 2 included. The Mac needs macOS 13
+or newer.
 
-1. **Open PowerShell as administrator.** Click **Start**, type `powershell`, click **Run
-   as administrator**, then **Yes**.
-2. **Go to HOPS's folder.**
-
-   **Change `<hops_folder>`** to the folder your Data folder is in. For
-   `C:\hops\data`, it is `C:\hops`:
-
-   ```powershell
-   cd "<hops_folder>"
-   dir
-   ```
-
-   You should see `data`, `hops-windows-amd64.exe` and `nssm.exe`. If `nssm.exe` isn't
-   there, this shows where it is. Copy it into this folder before you go on:
-
-   ```powershell
-   (Get-CimInstance Win32_Service -Filter "Name='HOPS'").PathName
-   ```
-
-3. **Download the new version** beside the old one. The last command shows its version.
-
-   ```powershell
-   curl.exe -fL -o hops-new.exe https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-windows-amd64.exe
-   .\hops-new.exe --version
-   ```
-
-   **If you see an error, stop here:** your HOPS hasn't changed.
-4. **Stop HOPS:**
-
-   ```powershell
-   .\nssm.exe stop HOPS
-   ```
-
-5. **Back up.** Copy HOPS's data.
-
-   **Change `<old_version>`** to the version you have now, such as `3.1.0`. If
-   the list in step 2 already has a `data-` folder with that version, from an earlier try,
-   use another name, such as `3.1.0-b`:
-
-   ```powershell
-   Copy-Item data "data-<old_version>" -Recurse
-   ```
-
-   **If you see red text, don't go on:** start HOPS again with `.\nssm.exe start HOPS`. It
-   hasn't changed.
-6. **Upgrade.** Keep the old program under another name, put the new one in its place, and
-   start it.
-
-   **Change `<old_version>`** as in step 5:
-
-   ```powershell
-   Rename-Item hops-windows-amd64.exe "hops-<old_version>.exe"
-   Rename-Item hops-new.exe hops-windows-amd64.exe
-   .\nssm.exe start HOPS
-   ```
-
-Next: [What you'll see](#what-youll-see).
-
----
-
-### Steps for a Mac, when you start HOPS yourself
-
-These are for a HOPS that runs in a Terminal window. If it starts with the Mac, follow
-[Steps for a Mac, when HOPS is a service](#steps-for-a-mac-when-hops-is-a-service).
-
-To see which chip your Mac has, open the Apple menu › **About This Mac**: it says
-**Chip Apple…** or **Processor … Intel**.
-
-1. **Open Terminal.** Press **Cmd+Space**, type `terminal` and press **Return**.
-2. **Go to HOPS's folder.**
-
-   **Change `<hops_folder>`** to the folder your Data folder is in. For
-   `/Users/sam/hops/data`, it is `/Users/sam/hops`:
+1. **Open Terminal** on the Mac HOPS runs on: press **Cmd+Space**, type `terminal` and press
+   **Return**. Or connect to the Mac with SSH. If you start HOPS yourself, leave it running, so
+   that the command finds it.
+2. **Type the install command.** It asks for your Mac's password; nothing shows as you type it:
 
    ```bash
-   cd "<hops_folder>"
-   ls
+   curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash
    ```
 
-   You should see `data` and a program whose name starts with `hops-darwin-`. If yours have
-   other names, use those in the steps below.
-3. **Download the new version** beside the old one. The last command shows its version.
+3. **Read what it found, and answer.** Nothing has changed yet. If it is right, type `y` and
+   press **Return**. If it isn't, press only **Return**: then nothing is changed.
 
-   **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel:
+   Here is an example of a HOPS that you start yourself:
 
-   ```bash
-   curl -fL -o hops-new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-<chip>
-   chmod +x hops-new
-   ./hops-new --version
+   ```
+   Found HOPS 3.1.0 in /Users/sam/hops
+     It was started by hand, and its data is in /Users/sam/hops/data
+
+   This will:
+     1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+     2. Copy your data to /Library/Application Support/HOPS/data (1 MB)
+     3. Put HOPS 3.2.0 in /Library/Application Support/HOPS
+     4. Start HOPS as a service, now and whenever this computer starts. You no longer start
+        it yourself.
+     5. Check that it opens
+   Your old HOPS and its data stay where they are, so you can go back.
+
+   If something starts that HOPS for you, such as a login item (System Settings › General ›
+   Login Items) or a job of launchd, take that out before you go ahead. Otherwise 2 of them
+   will run.
+
+   Go ahead? [y/N]
    ```
 
-   **If you see an error, stop here:** your HOPS hasn't changed.
-4. **Stop HOPS:** press **Control+C** in the window it runs in.
-5. **Back up.** Copy HOPS's data.
+   A HOPS that starts by a service you wrote yourself is found too: the command turns that
+   service off. A HOPS that this command installed is upgraded where it is. It then says that the
+   HOPS you have now is kept, with a copy of its data.
 
-   **Change `<old_version>`** to the version you have now, such as `3.1.0`:
+   If something is in the way that you have to do yourself, it changes nothing and shows you
+   what to type.
+4. **Wait for the end.** It can take less than a minute, or a few minutes: macOS can keep the port
+   of your old HOPS from the new one for a while. It is done when it says:
 
-   ```bash
-   mkdir data-<old_version> &&
-   cp -a data/. data-<old_version>/
+   ```
+   HOPS 3.2.0 is installed and running, with all your data.
    ```
 
-   **If you see an error, don't go on:** start HOPS again the way you always do. It hasn't
-   changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
-   name in place of `<old_version>`, such as `3.1.0-b`, here and in the next steps.
-6. **Upgrade.** Keep the old program under another name, put the new one in its place, and
-   start it.
+   Below that is the address to open, and where your old HOPS is kept.
 
-   **Change `<old_version>`** as in step 5. **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel:
+**If it says that no HOPS was found,** press only **Return**, start your HOPS, and do steps 2 and
+3 again.
 
-   ```bash
-   mv hops-darwin-<chip> hops-<old_version> &&
-   mv hops-new hops-darwin-<chip> &&
-   ./hops-darwin-<chip> --data ./data
-   ```
+**If your HOPS doesn't start any more,** find its data folder. This looks through the whole
+computer, so it can take a few minutes. It is 1 long line: copy all of it. Each line it lists is a
+data folder, with when it last changed in front. If there is more than 1, take the one that changed
+when you last changed something in HOPS:
 
-Next: [What you'll see](#what-youll-see).
+```bash
+sudo find / -path /System/Volumes -prune -o -name hops.db -not -path "*/backups/*" -not -path "/Library/Application Support/HOPS/data.previous/*" -exec stat -f "%Sm  %N" -t "%Y-%m-%d %H:%M" {} + 2>/dev/null | sed 's|/hops.db$||' | sort -r
+```
 
----
+Then type this in place of the command in step 2. **Change `<data_folder>`** to that folder,
+such as `/Users/sam/hops/data`, and keep the quotes:
 
-### Steps for a Mac, when HOPS is a service
+```bash
+curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from '<data_folder>'
+```
 
-These are for a HOPS set up as in [macOS (launchd)](#macos-launchd), in the folder
-`/usr/local/hops`. If you wrote the service yourself, use its name in place of `lan.hops`,
-and your own folder and file names.
+**If it couldn't install HOPS 3.2.0,** it puts your old HOPS back, with all your data. It says
+why, and what to do. All that it showed from your answer on is also in the file
+`/Library/Logs/HOPS/install.log`.
 
-To see which chip your Mac has, open the Apple menu › **About This Mac**: it says
-**Chip Apple…** or **Processor … Intel**.
+**If you closed the window or lost the connection,** the work goes on to its end. Do steps 1
+and 2 again: it says that it is still running, or that HOPS 3.2.0 is installed.
 
-1. **Open Terminal.** Press **Cmd+Space**, type `terminal` and press **Return**.
-2. **Download the new version.** The last command shows its version.
+**If the Mac went off or restarted before the end,** do steps 1 to 3 again: the command puts
+things right. If you started your old HOPS yourself, type the line that the command showed below
+*The work begins* in place of the one in step 2.
 
-   **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel:
+**What it keeps of your old HOPS:**
 
-   ```bash
-   cd /usr/local/hops
-   curl -fL -o hops-new https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-darwin-<chip>
-   chmod +x hops-new
-   ./hops-new --version
-   ```
+| Your HOPS was | What is kept |
+|---------------|--------------|
+| Moved from another folder, such as `/Users/sam/hops` | The old HOPS and its data, where they were. Its service, if it had one, is turned off. |
+| Upgraded where it was, in `/Library/Application Support/HOPS` | In that folder, the old program in `previous`, and a copy of your data from just before the upgrade in `data.previous`. The next upgrade replaces both. |
 
-   **If you see an error, stop here:** your HOPS hasn't changed.
-3. **Stop HOPS:**
-
-   ```bash
-   sudo launchctl bootout system/lan.hops
-   ```
-
-4. **Back up.** Copy HOPS's data.
-
-   **Change `<old_version>`** to the version you have now, such as `3.1.0`:
-
-   ```bash
-   mkdir data-<old_version> &&
-   cp -a data/. data-<old_version>/
-   ```
-
-   **If you see an error, don't go on:** start HOPS again with the last command of step 5.
-   It hasn't changed. If it says `File exists`, a copy with that name is there from an earlier try: use another
-   name in place of `<old_version>`, such as `3.1.0-b`, here and in the next steps.
-5. **Upgrade.** Keep the old program under another name, put the new one in its place, and
-   start it.
-
-   **Change `<old_version>`** as in step 4:
-
-   ```bash
-   mv hops hops-<old_version> &&
-   mv hops-new hops
-   sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist
-   ```
+From now on, use this command to upgrade. If HOPS was moved, a new program that you put in the
+old folder does nothing.
 
 Next: [What you'll see](#what-youll-see).
 
@@ -1392,6 +1496,9 @@ open HOPS**. You do this once, and it then works for everyone. Its IP address,
 the name of the computer Docker runs on). More in [The name you open HOPS
 by](#the-name-you-open-hops-by).
 
+**If HOPS opens on its own computer but not on another one,** a firewall is keeping the others
+out: see [Can't reach the web interface](#cant-reach-the-web-interface).
+
 **If you see *HOPS isn't available right now*,** the upgrade didn't
 work. Your data has not been changed. Sign in on that page to see what went
 wrong and what to do next (see [HOPS isn't available right
@@ -1400,10 +1507,11 @@ now](#hops-isnt-available-right-now)).
 **What is different now?** The [Changelog](CHANGELOG.md) lists what is new in each
 version, and what the upgrade changes in the dashboards you already have.
 
-**Keep the copies for a while.** They are your way back. On Linux, the install command kept
-them, and said where: in `/opt/hops/previous` and `/var/lib/hops.previous`, or your old HOPS
-where it was. Everywhere else, and on Linux without systemd, they have your old version in
-their names. Once you are happy with the new version, you can delete them.
+**Keep the copies for a while.** They are your way back. On Linux, on Windows and on a Mac, the
+install command said at its end where they are, and what you can delete once you are sure that
+you won't go back. That is also in its log: see [Logs](#logs). With Docker, and on Linux without
+systemd, they have your old version in their names. Once you are happy with the new version, you
+can delete them.
 
 ---
 
@@ -1421,12 +1529,11 @@ the old program.
 | Linux, upgraded with the install command, a Proxmox container included | [Go back: Linux](#go-back-linux) |
 | Linux without systemd | [Go back: Linux without systemd](#go-back-linux-without-systemd) |
 | Docker | [Go back: Docker](#go-back-docker) |
-| Windows | [Go back: Windows](#go-back-windows) |
-| A Mac | [Go back: Mac](#go-back-mac) |
+| Windows, upgraded with the install command | [Go back: Windows](#go-back-windows) |
+| A Mac, upgraded with the install command | [Go back: Mac](#go-back-mac) |
 
-What you changed since the upgrade is not carried back. On Linux, the steps say where it
-stays. On Windows and a Mac, they keep it with `3.2.0` in its name. With Docker, the old copy
-replaces it.
+What you changed since the upgrade is not carried back. The steps say where it stays. With
+Docker, the old copy replaces it.
 
 ---
 
@@ -1613,78 +1720,217 @@ These replace everything HOPS has now with the copy.
 
 ### Go back: Windows
 
-1. Open PowerShell: click **Start** and type `powershell`. If HOPS is a service, click
-   **Run as administrator**; if not, press **Enter**.
-2. Go to HOPS's folder.
+The install command kept your old HOPS. First see where.
 
-   **Change `<hops_folder>`** to the folder your Data folder is in, such as `C:\hops`:
-
-   ```powershell
-   cd "<hops_folder>"
-   ```
-
-3. Stop HOPS. If you start it yourself, close its window. If it is a service:
+1. Open PowerShell as administrator: click **Start**, type `powershell`, click **Run as
+   administrator** on the right, then click **Yes**.
+2. Read what the command said at its end:
 
    ```powershell
-   .\nssm.exe stop HOPS
+   Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\install.log' -Encoding UTF8
    ```
 
-4. Put the old data and program back.
+3. Find the line near the end that begins with *Your HOPS*, and follow only the steps it
+   sends you to:
 
-   **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`:
+   | It says | Follow |
+   |---------|--------|
+   | *Your HOPS 3.1.0 is off now* | [Go back: Windows, moved](#go-back-windows-moved) |
+   | *Your HOPS … is kept in C:\Program Files\HOPS\previous* | [Go back: Windows, upgraded where it was](#go-back-windows-upgraded-where-it-was) |
+   | Neither, or there is no such file | [Go back with HOPS's own backup](#go-back-with-hopss-own-backup) |
+
+---
+
+### Go back: Windows, moved
+
+You have done the 3 steps of [Go back: Windows](#go-back-windows), and are in that window.
+
+1. Turn the new HOPS off:
 
    ```powershell
-   Rename-Item data data-3.2.0
-   Rename-Item "data-<old_version>" data
-   Rename-Item hops-windows-amd64.exe hops-3.2.0.exe
-   Rename-Item "hops-<old_version>.exe" hops-windows-amd64.exe
+   Set-Service HOPSServer -StartupType Disabled; Stop-Service HOPSServer
    ```
 
-5. Start HOPS. If you start it yourself: `.\hops-windows-amd64.exe --data .\data`. If it is
-   a service:
+2. Start the old HOPS. The log says how it was started: do only the one that fits.
+
+   - *It was started by the service HOPS,* or by a service with another name. It is still there,
+     turned off. Turn it on again and start it.
+
+     **Change `<old_service>`** to the name that the log says, such as `HOPS`, both times:
+
+     ```powershell
+     Set-Service '<old_service>' -StartupType Automatic; Start-Service '<old_service>'
+     ```
+
+   - *You started it yourself.* Start your old one, the way you did before.
+
+What you changed since the upgrade stays in `C:\ProgramData\HOPS`. If you upgrade again, the
+command puts that aside in a folder beside it, and says where. To take the new HOPS off the
+computer, follow [Uninstalling](#uninstalling), **Windows install script**.
+
+**Sure that you won't go back?** Then you can delete the old HOPS and its data: the log names the
+file and the folder. If it had a service, take that away as well. First close the **Services**
+window, **Task Manager** and **Event Viewer**, as Windows keeps a service for as long as one of
+these shows it.
+
+**Change `<old_service>`** to the name that the log says, such as `HOPS`:
+
+```powershell
+sc.exe delete '<old_service>'
+```
+
+If no other service uses `nssm.exe` in that folder, you can delete that file after that.
+
+---
+
+### Go back: Windows, upgraded where it was
+
+You have done the 3 steps of [Go back: Windows](#go-back-windows), and are in that window. These
+are for a HOPS that the install command put in, and later upgraded.
+
+1. Turn HOPS off:
 
    ```powershell
-   .\nssm.exe start HOPS
+   Set-Service HOPSServer -StartupType Disabled; Stop-Service HOPSServer
    ```
+
+2. Put your old data back. This is 1 long line: copy all of it. It first moves the data HOPS has
+   now to `C:\ProgramData\HOPS.replaced`.
+
+   **Have you gone back before?** Then that folder is there already: use another name in place of
+   `HOPS.replaced`, such as `HOPS.replaced-b`, all 3 times.
+
+   ```powershell
+   New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS.replaced' -ErrorAction Stop; icacls 'C:\ProgramData\HOPS.replaced' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Get-ChildItem -LiteralPath 'C:\ProgramData\HOPS' -Force | Move-Item -Destination 'C:\ProgramData\HOPS.replaced' -ErrorAction Stop; robocopy 'C:\ProgramData\HOPS.previous' 'C:\ProgramData\HOPS' /E /R:2 /W:2
+   ```
+
+   It ends with a table. The numbers below **FAILED** must all be 0. **If they aren't, or you see
+   red text, don't go on:** nothing is deleted.
+   [Ask for help](https://github.com/weaversgrainthorpe/HOPS/issues) with what it says.
+3. Put the old program back:
+
+   ```powershell
+   Move-Item -LiteralPath 'C:\Program Files\HOPS\previous\hops.exe' -Destination 'C:\Program Files\HOPS\hops.exe' -Force
+   ```
+
+4. Turn HOPS on again:
+
+   ```powershell
+   Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer
+   ```
+
+What you changed since the upgrade stays in the folder with `replaced` in its name. To upgrade
+again, follow [Steps for Windows](#steps-for-windows).
 
 ---
 
 ### Go back: Mac
 
-1. Open Terminal and go to HOPS's folder.
+The install command kept your old HOPS. First see where.
 
-   **Change `<hops_folder>`** to the folder your Data folder is in: `/usr/local/hops` if HOPS
-   is a service:
-
-   ```bash
-   cd "<hops_folder>"
-   ```
-
-2. Stop HOPS. If you start it yourself, press **Control+C** in its window. If it is a
-   service:
+1. Open **Terminal**: press **Cmd+Space**, type `terminal` and press **Return**.
+2. Read what the command said at its end. If it asks for a password, type your Mac's; nothing
+   shows as you type it:
 
    ```bash
-   sudo launchctl bootout system/lan.hops
+   sudo cat /Library/Logs/HOPS/install.log
    ```
 
-3. Put the old data and program back.
+3. Find the line near the end that begins with *Your HOPS*, and follow only the steps it
+   sends you to:
 
-   **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`.
-   **Change `<program_name>`** to `hops` if HOPS is a service. If you start it yourself, it
-   is `hops-darwin-arm64` for an Apple chip, or `hops-darwin-amd64` for Intel:
+   | It says | Follow |
+   |---------|--------|
+   | *Your HOPS 3.1.0 is off now* | [Go back: Mac, moved](#go-back-mac-moved) |
+   | *Your HOPS … is kept in /Library/Application Support/HOPS/previous* | [Go back: Mac, upgraded where it was](#go-back-mac-upgraded-where-it-was) |
+   | Neither, or there is no such file | [Go back with HOPS's own backup](#go-back-with-hopss-own-backup) |
+
+---
+
+### Go back: Mac, moved
+
+You have done the 3 steps of [Go back: Mac](#go-back-mac), and are in that window.
+
+1. Turn the new HOPS off:
 
    ```bash
-   mv data data-3.2.0 &&
-   mv data-<old_version> data &&
-   mv <program_name> hops-3.2.0 &&
-   mv hops-<old_version> <program_name>
+   sudo launchctl disable system/lan.hops.server &&
+   sudo launchctl bootout system/lan.hops.server
    ```
 
-4. Start HOPS. If you start it yourself, do it the way you always do. If it is a service:
+2. Start the old HOPS. The log says how it was started: do only the one that fits.
+
+   - *It was started by the service* and a name. It is still there, turned off. Turn it on again
+     and start it.
+
+     **Change `<old_service>`** to the name that the log says, such as `com.example.dash`, both
+     times. If the log names a file of another name in `/Library/LaunchDaemons`, type that one:
+
+     ```bash
+     sudo launchctl enable system/<old_service> &&
+     sudo launchctl bootstrap system /Library/LaunchDaemons/<old_service>.plist
+     ```
+
+   - *You turned its service off yourself,* because the command asked you to. It starts again when
+     you sign in to the Mac.
+
+     **Change `<old_service>`** to the name of that service, such as `com.example.hops`. Type this
+     signed in as yourself, without `sudo`:
+
+     ```bash
+     launchctl enable "user/$(id -u)/<old_service>"
+     ```
+
+     Then sign out of the Mac (Apple menu › **Log Out**), and sign in again.
+
+   - *You started it yourself.* Start your old one, the way you did before. If it says that the
+     port or the address is already in use, wait a minute and try again: macOS can keep the port
+     for a while.
+
+What you changed since the upgrade stays in `/Library/Application Support/HOPS/data`. If you
+upgrade again, the command puts that aside in a folder beside it, and says where. To take the new
+HOPS off the Mac, follow [Uninstalling](#uninstalling), **Mac install script**.
+
+**Sure that you won't go back?** Then you can delete the old HOPS and its data: the log names the
+files and the folder.
+
+---
+
+### Go back: Mac, upgraded where it was
+
+You have done the 3 steps of [Go back: Mac](#go-back-mac), and are in that window. These are for
+a HOPS that the install command put in, and later upgraded.
+
+1. Stop HOPS. If it says *No such process*, HOPS is off already: go on.
 
    ```bash
-   sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist
+   sudo launchctl bootout system/lan.hops.server
    ```
+
+2. Put the old data, program and service back, and start HOPS. Paste it all in one go. It first
+   moves the data HOPS has now to `data.replaced`, in HOPS's folder.
+
+   **Have you gone back before?** Then that folder is there already: use another name in place of
+   `data.replaced`, such as `data.replaced-b`, both times.
+
+   ```bash
+   cd "/Library/Application Support/HOPS" &&
+   sudo mkdir -m 700 data.replaced &&
+   sudo find data/ -mindepth 1 -maxdepth 1 -exec mv {} data.replaced/ \; &&
+   sudo cp -a data.previous/. data/ &&
+   sudo chown -R _hops:_hops data/ &&
+   sudo chmod 750 data &&
+   sudo mv previous/hops hops &&
+   sudo mv previous/lan.hops.server.plist /Library/LaunchDaemons/ &&
+   sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist
+   ```
+
+   **If you see an error,** HOPS is off, and nothing is deleted. If it says `File exists`, that
+   name is taken: type them all again, with another one. If it says anything else,
+   [ask for help](https://github.com/weaversgrainthorpe/HOPS/issues) with what it says.
+
+What you changed since the upgrade stays in the folder with `replaced` in its name. To upgrade
+again, follow [Steps for a Mac](#steps-for-a-mac).
 
 ---
 
@@ -1713,28 +1959,35 @@ added: 3.1.0 shows an empty frame for each, and you add them again.
      ```
 
      In a Proxmox container, leave out the word `sudo`.
-   - **Windows,** in HOPS's folder:
+   - **Windows.** 3.1.0 can't be a service of Windows by itself, so it runs in a window. In
+     PowerShell opened as administrator:
 
      ```powershell
-     curl.exe -fL -o hops-old.exe https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.1.0/hops-windows-amd64.exe
-     Rename-Item hops-windows-amd64.exe hops-3.2.0.exe
-     Rename-Item hops-old.exe hops-windows-amd64.exe
+     Set-Service HOPSServer -StartupType Disabled
+     curl.exe -fL -o 'C:\Program Files\HOPS\hops-3.1.0.exe' https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.1.0/hops-windows-amd64.exe
      ```
 
-   - **Mac,** in HOPS's folder. **Change `<chip>`** to `arm64` for an Apple chip, or `amd64`
-     for Intel. **Change `<program_name>`** to `hops` if HOPS is a service, or to the name of
-     the program you start, such as `hops-darwin-arm64`:
+   - **Mac.** **Change `<chip>`** to `arm64` for an Apple chip, or `amd64` for Intel. To see which
+     yours has, open the Apple menu › **About This Mac**: it says **Chip Apple…** or
+     **Processor … Intel**:
 
      ```bash
+     cd ~
      curl -fL -o hops-old https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.1.0/hops-darwin-<chip> &&
      chmod +x hops-old &&
-     mv <program_name> hops-3.2.0 &&
-     mv hops-old <program_name>
+     sudo mv "/Library/Application Support/HOPS/hops" "/Library/Application Support/HOPS/hops-3.2.0" &&
+     sudo mv hops-old "/Library/Application Support/HOPS/hops"
      ```
 
    - **Docker.** In `docker-compose.yml`, change HOPS's `image:` line to
      `image: ghcr.io/weaversgrainthorpe/hops:3.1.0`, and save it.
-3. Do the last step of [Put a backup back by hand](#put-a-backup-back-by-hand): start HOPS.
+3. Do the last step of [Put a backup back by hand](#put-a-backup-back-by-hand): start HOPS. On
+   Windows, type this instead, and leave the window open for as long as you use HOPS:
+
+   ```powershell
+   & 'C:\Program Files\HOPS\hops-3.1.0.exe' --data C:\ProgramData\HOPS
+   ```
+
    Sign in with the user name and password you wrote down, and choose a new password.
 
 Don't restore that backup on the 3.2.0 Backups page to go back: 3.2.0 would only update it
@@ -1758,11 +2011,13 @@ Afterwards, HOPS checks the status of the same tiles as 2.2.1 did, and no
 others. The User Guide's [Upgrading from HOPS 2](USER_GUIDE.md#upgrading-from-hops-2)
 says what became of groups, sizes and settings.
 
-**On Linux,** follow [Steps for Linux](#steps-for-linux). There is nothing to check first: the
-command finds HOPS 2's data folder and starts HOPS 3 the right way.
+**On Linux, on Windows and on a Mac,** follow [the steps for your computer](#1-find-your-hops).
+There is nothing to check first: the command finds HOPS 2, and starts HOPS 3 the right way. If it
+can't tell where HOPS 2 keeps its data, it changes nothing, and shows you how to find that folder
+and what to type then.
 
-**On Windows, on a Mac and on Linux without systemd,** check these first, then follow [the steps for your
-computer](#1-find-your-hops).
+**On Linux without systemd,** check these first, then follow [Steps for Linux without
+systemd](#steps-for-linux-without-systemd).
 
 - **Keep the same data folder.** HOPS 2 used `../data` (relative to the
   folder it was started from) when `--data` was not given; HOPS 3 uses a
@@ -1943,14 +2198,75 @@ docker compose start
 If it says `not found in archive` or `No such file`, there is no HOPS data in a copy with
 that name, and nothing was changed.
 
-**Windows, a Mac, or a program you start yourself.**
+**Windows, installed with the install script.** Open PowerShell as administrator: click
+**Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**.
 
-1. Stop HOPS. If it has a window, close it. As a service: `C:\hops\nssm.exe stop HOPS` in
-   PowerShell opened as administrator, or `sudo launchctl bootout system/lan.hops` on a Mac.
+**Change `<copy_name>`** to a name you haven't used before, such as today's date, `2026-12-28`,
+all 3 times. The second line is long: copy all of it.
+
+```powershell
+Stop-Service HOPSServer
+if (New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS.<copy_name>') { icacls 'C:\ProgramData\HOPS.<copy_name>' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; robocopy 'C:\ProgramData\HOPS' 'C:\ProgramData\HOPS.<copy_name>' /E /R:2 /W:2 }
+Start-Service HOPSServer
+```
+
+It ends with a table: the numbers below **FAILED** must all be 0. If it says that the folder
+already exists, nothing was copied: use another name.
+
+To put it back, **change `<copy_name>`** to the name you gave the copy, all 4 times. What HOPS has
+now is kept, with `replaced` in its name:
+
+```powershell
+Stop-Service HOPSServer
+New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS.replaced-<copy_name>' -ErrorAction Stop; icacls 'C:\ProgramData\HOPS.replaced-<copy_name>' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Get-ChildItem -LiteralPath 'C:\ProgramData\HOPS' -Force | Move-Item -Destination 'C:\ProgramData\HOPS.replaced-<copy_name>' -ErrorAction Stop; robocopy 'C:\ProgramData\HOPS.<copy_name>' 'C:\ProgramData\HOPS' /E /R:2 /W:2
+Start-Service HOPSServer
+```
+
+**A Mac, installed with the install script.** Open **Terminal**: press **Cmd+Space**, type
+`terminal` and press **Return**. Stop HOPS. If it asks for a password, type your Mac's; nothing
+shows as you type it:
+
+```bash
+sudo launchctl bootout system/lan.hops.server
+```
+
+Copy the data and start HOPS again.
+
+**Change `<copy_name>`** to a name you haven't used before, such as today's date, `2026-12-28`,
+both times:
+
+```bash
+cd "/Library/Application Support/HOPS" &&
+sudo mkdir -m 700 data.<copy_name> &&
+sudo cp -a data/. data.<copy_name>/
+sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist
+```
+
+To put it back, stop HOPS:
+
+```bash
+sudo launchctl bootout system/lan.hops.server
+```
+
+Then **change `<copy_name>`** to the name you gave the copy, all 3 times. What HOPS has now is
+kept, with `replaced` in its name:
+
+```bash
+cd "/Library/Application Support/HOPS" &&
+sudo mkdir -m 700 data.replaced-<copy_name> &&
+sudo find data/ -mindepth 1 -maxdepth 1 -exec mv {} data.replaced-<copy_name>/ \; &&
+sudo cp -a data.<copy_name>/. data/ &&
+sudo chown -R _hops:_hops data/ &&
+sudo chmod 750 data
+sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist
+```
+
+**A program you start yourself, in a window,** on any computer:
+
+1. Stop HOPS: click in its window and press **Ctrl+C** (**Control+C** on a Mac).
 2. Copy the `data` folder beside the program, and give the copy a name of its own, such as
-   `data-2026-12-27`.
-3. Start HOPS again. As a service: `C:\hops\nssm.exe start HOPS`, or
-   `sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist` on a Mac.
+   `data-2026-12-28`.
+3. Start HOPS again.
 
 To put it back, stop HOPS, rename `data`, give the copy the name `data`, and start HOPS.
 
@@ -1967,8 +2283,9 @@ get a temporary password, and start HOPS. Follow the set for your computer:
 | Linux, installed with the install script, or a Proxmox container | [By hand: install script or Proxmox container](#by-hand-install-script-or-proxmox-container) |
 | Linux, a program you put there yourself | [By hand: a Linux program you put there yourself](#by-hand-a-linux-program-you-put-there-yourself) |
 | Docker | [By hand: Docker](#by-hand-docker) |
-| Windows | [By hand: Windows](#by-hand-windows) |
-| A Mac | [By hand: Mac](#by-hand-mac) |
+| Windows, installed with the install script | [By hand: Windows](#by-hand-windows) |
+| A Mac, installed with the install script | [By hand: Mac](#by-hand-mac) |
+| Windows or a Mac, a program you start yourself | [By hand: a program you start yourself on Windows or a Mac](#by-hand-a-program-you-start-yourself-on-windows-or-a-mac) |
 
 ---
 
@@ -2156,20 +2473,14 @@ first after `ExecStart=` when you run `systemctl cat hops`.
 
 ### By hand: Windows
 
-1. Open PowerShell: click **Start** and type `powershell`. If HOPS is a service, click
-   **Run as administrator**; if not, press **Enter**. Then go to HOPS's folder.
+1. Open PowerShell as administrator: click **Start**, type `powershell`, click **Run as
+   administrator** on the right, then click **Yes**. Use it for all the steps.
 
-   **Change `<hops_folder>`** to the folder the `data` folder is in, such as `C:\hops`:
-
-   ```powershell
-   cd "<hops_folder>"
-   ```
-
-   Stop HOPS: close its window, or run `.\nssm.exe stop HOPS` if it is a service. Then list
-   your backups, the newest at the bottom, and choose one:
+   Stop HOPS and list your backups, the newest at the bottom. Choose one:
 
    ```powershell
-   dir data\backups | Sort-Object LastWriteTime
+   Stop-Service HOPSServer
+   dir C:\ProgramData\HOPS\backups | Sort-Object LastWriteTime
    ```
 
 2. Unpack it.
@@ -2177,105 +2488,119 @@ first after `ExecStart=` when you run `systemctl cat hops`.
    **Change `<backup_name>`** to the backup's name without `.db.gz`:
 
    ```powershell
-   .\hops-windows-amd64.exe unpack-backup "data\backups\<backup_name>.db.gz"
+   & 'C:\Program Files\HOPS\hops.exe' unpack-backup 'C:\ProgramData\HOPS\backups\<backup_name>.db.gz'
    ```
 
    **Does its name end in `.db`, not `.db.gz`?** Then it isn't packed, so run this
-   instead. **Change `<backup_name>`** to its name without `.db`:
+   instead. **Change `<backup_name>`** to its name without `.db`, both times:
 
    ```powershell
-   Copy-Item "data\backups\<backup_name>.db" "data\backups\unpacked-<backup_name>.db"
+   Copy-Item 'C:\ProgramData\HOPS\backups\<backup_name>.db' 'C:\ProgramData\HOPS\backups\unpacked-<backup_name>.db'
    ```
 
-3. Move the data HOPS can't use to a new folder, `before`:
+3. Put it in place. The first line makes a new folder that only administrators can open, and moves
+   the data HOPS can't use there. It is 1 long line: copy all of it.
 
    ```powershell
-   mkdir before
-   Move-Item data\hops.db* before
+   if (New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS.before') { icacls 'C:\ProgramData\HOPS.before' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Move-Item -Path 'C:\ProgramData\HOPS\hops.db*' -Destination 'C:\ProgramData\HOPS.before' }
    ```
 
-   If it says `before` already exists, you have done this before: use another word, both
-   times.
-4. Put the backup in place.
+   If it says that the folder already exists, you have done this before: use another name in place
+   of `HOPS.before`, all 3 times.
 
    **Change `<backup_name>`** as in step 2:
 
    ```powershell
-   Move-Item "data\backups\unpacked-<backup_name>.db" data\hops.db
+   Move-Item -LiteralPath 'C:\ProgramData\HOPS\backups\unpacked-<backup_name>.db' -Destination 'C:\ProgramData\HOPS\hops.db'
    ```
 
-   A backup holds no password. This gives HOPS a temporary one: write down what it prints.
+4. A backup holds no password. This gives HOPS a temporary one: write down what it prints.
 
    ```powershell
-   .\hops-windows-amd64.exe reset-password --data data
+   & 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS
    ```
 
-5. Start HOPS the way you always do, or with `.\nssm.exe start HOPS` if it is a service.
-   Open it in your browser, and sign in with the temporary password.
+5. Start HOPS, open it in your browser, and sign in with the temporary password:
+
+   ```powershell
+   Start-Service HOPSServer
+   ```
 
 ---
 
 ### By hand: Mac
 
-1. Open Terminal and go to HOPS's folder.
+1. Open **Terminal**: press **Cmd+Space**, type `terminal` and press **Return**. Use this window
+   for all the steps. If it asks for a password, type your Mac's; nothing shows as you type it.
 
-   **Change `<hops_folder>`** to the folder the `data` folder is in: `/usr/local/hops` if HOPS
-   is a service:
+   Stop HOPS:
 
    ```bash
-   cd "<hops_folder>"
+   sudo launchctl bootout system/lan.hops.server
    ```
 
-   Stop HOPS: press **Control+C** in its window, or run
-   `sudo launchctl bootout system/lan.hops` if it is a service. Then list your backups, the
-   newest at the bottom, and choose one:
+   Go to HOPS's folder and list your backups, the newest at the bottom. Choose one:
 
    ```bash
-   ls -ltr data/backups
+   cd "/Library/Application Support/HOPS"
+   sudo ls -ltr data/backups
    ```
 
 2. Unpack it.
 
-   **Change `<backup_name>`** to the backup's name without `.db.gz`.
-   **Change `<program_name>`** to `hops` if HOPS is a service, or to the name of the program
-   you start, such as `hops-darwin-arm64`:
+   **Change `<backup_name>`** to the backup's name without `.db.gz`:
 
    ```bash
-   ./<program_name> unpack-backup data/backups/<backup_name>.db.gz
+   sudo ./hops unpack-backup data/backups/<backup_name>.db.gz
    ```
 
    **Does its name end in `.db`, not `.db.gz`?** Then it isn't packed, so run this
-   instead. **Change `<backup_name>`** to its name without `.db`:
+   instead. **Change `<backup_name>`** to its name without `.db`, both times:
 
    ```bash
-   cp data/backups/<backup_name>.db data/backups/unpacked-<backup_name>.db
+   sudo cp data/backups/<backup_name>.db data/backups/unpacked-<backup_name>.db
    ```
 
-3. Put it in place. The data HOPS can't use goes to a new folder, `before`.
+3. Put it in place. The data HOPS can't use goes to a new folder, `data.before`.
 
    **Change `<backup_name>`** as in step 2:
 
    ```bash
-   mkdir before &&
-   mv data/hops.db* before/ &&
-   mv data/backups/unpacked-<backup_name>.db data/hops.db
+   sudo mkdir -m 700 data.before &&
+   sudo sh -c 'mv data/hops.db* data.before/' &&
+   sudo mv data/backups/unpacked-<backup_name>.db data/hops.db &&
+   sudo chown _hops:_hops data/hops.db
    ```
 
-   If it says `File exists`, you have done this before: use another word in place of
-   `before`, both times.
+   If it says `File exists`, you have done this before: use another name in place of
+   `data.before`, both times. If it says `No such file or directory`, there was no database to
+   move: run only the last 2 lines.
 4. A backup holds no password. This gives HOPS a temporary one: write down what it prints.
 
-   **Change `<program_name>`** as in step 2:
-
    ```bash
-   ./<program_name> reset-password --data data
+   sudo ./hops reset-password --data "/Library/Application Support/HOPS/data"
    ```
 
-5. Start HOPS the way you always do, or with
-   `sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.plist` if it is a
-   service. Open it in your browser, and sign in with the temporary password.
+5. Start HOPS, open it in your browser, and sign in with the temporary password:
+
+   ```bash
+   sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist
+   ```
 
 ---
+
+### By hand: a program you start yourself on Windows or a Mac
+
+These need no commands. They bring back your dashboards and settings, but not the icons and
+backgrounds you added: you add those again.
+
+1. Stop HOPS: click in its window and press **Ctrl+C** (**Control+C** on a Mac).
+2. In HOPS's folder, rename the folder `data` to `data-before`, and make a new, empty folder
+   `data`.
+3. Start HOPS the way you always do, sign in with the password `admin`, and choose a password.
+4. Go to **Settings › Backups** and click **Add a backup from a file**. Choose the backup you want
+   from the `backups` folder in `data-before`.
+5. [Put that backup back](#put-a-backup-back): click the circular arrow (**Restore**) on its row.
 
 ### Afterwards
 
@@ -2356,24 +2681,85 @@ pct destroy <container_number> --purge
 `hops-data` volume, with your data, is kept; `docker compose down -v` deletes
 it too.
 
-**Binary download:** stop HOPS and delete the program and its data folder.
-On Windows with NSSM, first open PowerShell as administrator, go to the folder
-`nssm.exe` is in, and run `.\nssm.exe stop HOPS`, then
-`.\nssm.exe remove HOPS confirm`. If you
-added the firewall rule, run `Remove-NetFirewallRule -DisplayName "HOPS"`.
-As a Mac service, run these in Terminal instead:
+**Windows install script:** first close the **Services** window, **Task Manager** and **Event
+Viewer**, as Windows keeps a service for as long as one of these shows it. Then open PowerShell as
+administrator: click **Start**, type `powershell`, click **Run as administrator** on the right,
+then click **Yes**. Type these lines, one by one. They take away the service, the rule in Windows's
+firewall and the program, with the one from before it:
 
-```bash
-sudo launchctl bootout system/lan.hops
-sudo rm /Library/LaunchDaemons/lan.hops.plist
-sudo rm -rf /usr/local/hops
+```powershell
+Set-Service HOPSServer -StartupType Disabled; Stop-Service HOPSServer
+sc.exe delete HOPSServer
+Remove-NetFirewallRule -DisplayName 'HOPS server'
+Remove-Item -LiteralPath 'C:\Program Files\HOPS' -Recurse -Force
 ```
 
-The last line deletes your data as well as the program: to keep the data, copy
-`/usr/local/hops/data` somewhere else first.
+Your data is still in `C:\ProgramData\HOPS`: stop here to keep it. To delete it as well, type these
+too. The second one deletes every copy beside it: from before the last upgrade, set aside by the
+install command, or made by you with this guide. The last one deletes the logs:
 
-**Copies you made when you upgraded or went back** are beside the program and the data folder,
-with a version in their names. Delete them too if you don't want them.
+```powershell
+Remove-Item -LiteralPath 'C:\ProgramData\HOPS' -Recurse -Force
+Remove-Item -Path 'C:\ProgramData\HOPS.*' -Recurse -Force
+Remove-Item -LiteralPath 'C:\ProgramData\HOPS logs' -Recurse -Force
+```
+
+If the window was ever closed in the middle of an install, its download may be left over. This
+deletes it:
+
+```powershell
+Remove-Item -Path 'C:\Windows\Temp\hops-download-*' -Recurse -Force
+```
+
+If the install command moved your HOPS from another folder, such as `C:\hops`, the old one is still
+there: delete its program and its data folder too. If it was the service from the 3.1.0 guide, take
+that away first:
+
+```powershell
+sc.exe delete HOPS
+```
+
+**A Windows service from the 3.1.0 guide (NSSM),** when you never used the install command: open
+PowerShell as administrator, as above, and type these. Then delete the folder `C:\hops`, with your
+data in it:
+
+```powershell
+Stop-Service HOPS
+sc.exe delete HOPS
+```
+
+**Mac install script:** open **Terminal** (press **Cmd+Space**, type `terminal` and press
+**Return**). **The lines below delete your data as well,** with every copy of it in HOPS's folder.
+
+To keep it, copy it somewhere else first. **Change `<new_folder>`** to a folder that isn't there yet,
+such as `/Users/sam/hops-data`, both times:
+
+```bash
+sudo cp -a '/Library/Application Support/HOPS/data' <new_folder>
+sudo chown -R "$(whoami)" <new_folder>
+```
+
+Then type these, one by one. If the first one says *No such process*, HOPS is off already: go on.
+The last 2 take away the account that HOPS ran as, and the very last one shows what it deleted:
+
+```bash
+sudo launchctl bootout system/lan.hops.server
+sudo rm /Library/LaunchDaemons/lan.hops.server.plist
+sudo rm -rf "/Library/Application Support/HOPS"
+sudo rm -rf /Library/Logs/HOPS
+sudo dscl . -delete /Users/_hops
+sudo dseditgroup -o delete _hops
+```
+
+If the install command moved your HOPS from another folder, the old one is still there: delete its
+program and its data folder too, and the file of its service in `/Library/LaunchDaemons`, if it had
+one.
+
+**Binary download:** stop HOPS, and delete the program and its data folder.
+
+**Copies you made when you upgraded or went back** are beside the program and the data folder. Their
+names have a version, a date, or a word such as `replaced` or `before` in them. Delete them too if
+you don't want them.
 
 ---
 
@@ -2393,14 +2779,24 @@ with a version in their names. Delete them too if you don't want them.
 ### Can't reach the web interface
 
 - Check HOPS is running. Linux: `sudo systemctl status hops`. Docker, in its folder:
-  `docker compose ps`. A Windows service: `C:\hops\nssm.exe status HOPS`. Started by hand:
-  its window is open. If it isn't running, see [HOPS won't start](#hops-wont-start).
+  `docker compose ps`. Windows, in PowerShell opened as administrator: `Get-Service HOPSServer`
+  ([how to open it](#windows)). A Mac, in Terminal: `sudo launchctl print system/lan.hops.server`
+  ([what it shows](#mac)). Started by hand: its window is open. If it isn't running, see [HOPS
+  won't start](#hops-wont-start).
 - Check the port: HOPS logs it on startup (`addr=[::]:8080`: the number at the
   end).
-- Check the firewall of the computer HOPS is on: it may be keeping other computers out.
-  Let HOPS's port through it.
+- **HOPS opens on its own computer, but not on another one?** Then a firewall is keeping the
+  others out.
 
-  With UFW, as on Ubuntu and Debian. **Change `<port>`** to HOPS's port, normally `8080`:
+  On Windows, the install command lets HOPS through on a network that Windows calls private.
+  Check that yours is: open **Settings**, click **Network & internet**, click the network that
+  you use, and choose **Private**. If you have a firewall besides that of Windows, as in
+  Bitdefender, let `C:\Program Files\HOPS\hops.exe` through it too.
+
+  On a Mac, type the 2 lines in [The Mac's firewall](#the-macs-firewall).
+
+  On Linux, let HOPS's port through. With UFW, as on Ubuntu and Debian. **Change `<port>`** to
+  HOPS's port, normally `8080`:
 
   ```bash
   sudo ufw allow <port>
@@ -2422,11 +2818,30 @@ with a version in their names. Delete them too if you don't want them.
 
 ### HOPS won't start
 
-- Read its startup log (the terminal, `journalctl -u hops`, or
-  `docker compose logs`). HOPS says why it stopped.
+- Read its log: [Logs](#logs) says where it is for each way of installing. HOPS says there why it
+  stopped.
 - Check the data folder exists and is writable by the user HOPS runs as.
-- Check the port isn't already in use: `ss -tlnp | grep <port>` (or
-  `lsof -i :<port>`). **Change `<port>`** to HOPS's port, normally `8080`.
+- Check that no other program uses HOPS's port.
+
+  On Linux. **Change `<port>`** to HOPS's port, normally `8080`:
+
+  ```bash
+  sudo ss -tlnp | grep <port>
+  ```
+
+  On Windows, in PowerShell opened as administrator ([how to open it](#windows)). Red text means
+  that no program uses the port. **Change `<port>`** to HOPS's port, normally `8080`:
+
+  ```powershell
+  Get-Process -Id (Get-NetTCPConnection -LocalPort <port> -State Listen).OwningProcess
+  ```
+
+  On a Mac, in Terminal. **Change `<port>`** to HOPS's port, normally `8080`:
+
+  ```bash
+  sudo lsof -nP -iTCP:<port> -sTCP:LISTEN
+  ```
+- On a Mac, check that **hops** is on in **System Settings › General › Login Items**.
 - `flag provided but not defined`: the start command has an option HOPS
   doesn't know, often an old `--frontend`. See
   [Command-line options](#command-line-options).
@@ -2435,8 +2850,12 @@ with a version in their names. Delete them too if you don't want them.
 
 ### HOPS starts but my dashboards are missing
 
-HOPS is probably looking at a different data folder. The startup log line
-`server starting ... data_dir=...` shows which one. Start it with `--data`
+**Did you install HOPS with the install command,** and is it new and empty while you had a HOPS
+before? Type the install command again. It changes nothing before you answer, and shows what to
+type to bring your old dashboards in.
+
+**Do you start HOPS yourself?** It is probably looking at a different data folder. The startup log
+line `server starting ... data_dir=...` shows which one. Start it with `--data`
 pointing at your real data folder. If you upgraded from HOPS 2 without
 `--data` and HOPS finds your old database at `../data`, it doesn't start
 empty: see the next section.
@@ -2488,12 +2907,13 @@ choose a new one.
 | Linux install script | `sudo /opt/hops/hops reset-password` |
 | Proxmox container, on the Proxmox host | `pct exec <container_number> -- /opt/hops/hops reset-password`. **Change `<container_number>`** to its number, such as `105` |
 | Docker | `docker exec hops ./hops reset-password` |
-| Windows, in HOPS's folder, in PowerShell opened as administrator | `.\hops-windows-amd64.exe reset-password` |
-| Mac service | `/usr/local/hops/hops reset-password` |
-| A program you put there yourself, service or not, in its folder | `./<program_name> reset-password`. **Change `<program_name>`** to your program's name, such as `hops-linux-amd64` |
+| Windows install script, in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**) | `& 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS` |
+| Mac install script, in Terminal (press **Cmd+Space**, type `terminal` and press **Return**) | `sudo "/Library/Application Support/HOPS/hops" reset-password --data "/Library/Application Support/HOPS/data"` |
+| A program you start yourself, on Linux or a Mac, in its folder | `./<program_name> reset-password`. **Change `<program_name>`** to your program's name, such as `hops-linux-amd64` |
+| A program you start yourself, on Windows, in PowerShell, in its folder | `.\hops-windows-amd64.exe reset-password` |
 
-It finds your data by itself, and prints the folder it used. If it finds more than
-one, or none, it changes nothing and lists what it found: run it again with `--data`
+It prints the folder of the data it used. Without `--data`, it looks for your data by itself. If it
+finds more than one, or none, it changes nothing and lists what it found: run it again with `--data`
 and the right folder at the end.
 
 ### Logs
@@ -2511,12 +2931,26 @@ you started it:
   host: **change `<container_number>`** to its number, such as `105`.
 - **Docker:** in the folder with your `docker-compose.yml`, run
   `docker compose logs hops`.
-- **Windows (NSSM):** the file you named with `AppStdout` (for example
-  `C:\hops\logs\hops.log`). Without it, Windows keeps no copy: set it as in
-  [Windows (NSSM)](#windows-nssm) step 4, then restart the service.
-- **macOS (launchd):** `/usr/local/hops/hops.log`, as in
-  [macOS (launchd)](#macos-launchd).
+- **Windows install script:** the file `C:\ProgramData\HOPS logs\hops.log`. When it is over 5 MB,
+  the older part goes to `hops.log.1` beside it. To see its last 50 lines, open PowerShell as
+  administrator (click **Start**, type `powershell`, click **Run as administrator** on the right,
+  then click **Yes**), and type:
+
+  ```powershell
+  Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50
+  ```
+- **Mac install script:** the file `/Library/Logs/HOPS/hops.log`. When it is over 5 MB, HOPS empties
+  it the next time it starts. To see its last 50 lines, open **Terminal** (press **Cmd+Space**, type
+  `terminal` and press **Return**), and type:
+
+  ```bash
+  sudo tail -n 50 /Library/Logs/HOPS/hops.log
+  ```
 - **Run by hand:** the terminal window HOPS runs in.
+
+The install command keeps a log of its own, of all that it showed from the moment you answered `y`.
+On Linux it is `/var/log/hops-install.log`, on Windows `C:\ProgramData\HOPS logs\install.log`, and
+on a Mac `/Library/Logs/HOPS/install.log`.
 
 When you report a problem, include the lines from around the time it
 happened.
@@ -2532,6 +2966,7 @@ HOPS (see [Runtime configuration](#runtime-configuration)).
 |-------------------|--------------|
 | `--data <folder>` | Use this [data folder](#the-data-folder). Without it, HOPS uses `data`, beside the program. |
 | `--host <address>` | For emergencies only: the address to listen on, in place of **Listen on** in Settings, which then says so and can't be changed. Take it out of the start command to choose in Settings again. |
+| `install` | Install HOPS on this computer, or upgrade the HOPS that is here. The [install scripts](#installing-the-details) download HOPS and run this for you, with the [options](#options) you give them. |
 | `reset-password` | Give HOPS a temporary password (see [Forgotten password](#forgotten-password)). |
 | `unpack-backup <file.db.gz>` | Unpack a backup beside itself, to [put it back by hand](#put-a-backup-back-by-hand). |
 | `--version` | Show the version of this HOPS program, and don't start it. |
