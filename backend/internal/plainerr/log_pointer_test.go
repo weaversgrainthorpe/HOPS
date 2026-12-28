@@ -37,9 +37,14 @@ var otherPointer = regexp.MustCompile(`(?i)Settings › Logs (says|has|lists|nam
 // reportByHand is IfItKeepsHappening's request written out by hand instead of using it (review R27-3).
 var reportByHand = regexp.MustCompile(`with what Settings › Logs shows`)
 
-// logCommands are the commands that show HOPS's log on its computer: no screen shows them (review R27-3); the
-// Installation & Deployment Guide's Logs section has them (LogFileWhere).
+// logCommands are the commands that show HOPS's log on its computer: no page of HOPS shows them (review R27-3); the
+// Installation & Deployment Guide's Logs section has them (LogFileWhere). A page can't know how its HOPS was installed.
 var logCommands = regexp.MustCompile(`journalctl|docker logs`)
+
+// installCommand is the folder of `hops install`. It is typed in a terminal on HOPS's own computer and has just made
+// the service itself, so it knows the line and gives it (the owner's rule: an instruction says exactly what to type and
+// where); it also runs the command to read the log. Only logCommands is let through there, nothing else.
+const installCommand = "backend/internal/selfinstall/"
 
 // logPointerWords are LogsHaveReason's own words, which only its definition and its browser twin may spell out.
 const logPointerWords = "Settings › Logs has the technical reason"
@@ -67,7 +72,7 @@ func otherLogPointers(rel, text string) []string {
 			bad = append(bad, "points at the log another way (use LogsHaveReason, or a step with IfItKeepsHappening): "+at)
 		} else if !comment && reportByHand.MatchString(line) && !logPointerHomes[rel] {
 			bad = append(bad, "writes IfItKeepsHappening's request out by hand: "+at)
-		} else if !comment && logCommands.MatchString(line) {
+		} else if !comment && logCommands.MatchString(line) && !strings.HasPrefix(rel, installCommand) {
 			bad = append(bad, "shows a command for the log on screen (say LogFileWhere instead): "+at)
 		}
 	}
@@ -149,6 +154,12 @@ func TestOtherLogPointersCanFail(t *testing.T) {
 		{"x.svelte", `The full log is kept on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).`, 1},
 		{"frontend/src/lib/utils/reportWhere.ts", "export const IF_IT_KEEPS_HAPPENING = `if it keeps happening, please report it in ${REPORT_WHERE}, with what Settings › Logs shows (until HOPS next restarts)`;", 0},
 		{"x.ts", `'Settings › Logs shows how sending is going.'`, 0},
+		// The install command is typed in a terminal on HOPS's own computer and made the service itself, so it gives
+		// the line to type; a page of HOPS never does, and the other ways of pointing at the log stay refused there too.
+		{"backend/internal/selfinstall/run_text.go", `log := "sudo journalctl -u " + service + " -n 50"`, 0},
+		{"backend/internal/selfinstall/run_text.go", `say("HOPS couldn't start. See HOPS's log.")`, 1},
+		{"backend/internal/api/x.go", `return "To see why, type: sudo journalctl -u hops -n 50"`, 1},
+		{"backend/internal/selfinstalled/x.go", `return "To see why, type: sudo journalctl -u hops -n 50"`, 1},
 		{"x.go", `	// the cause is in Settings › Logs, never in the answer`, 0},
 	} {
 		if got := otherLogPointers(c.rel, c.text); len(got) != c.want {
