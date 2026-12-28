@@ -23,16 +23,30 @@ type UnitOptions struct {
 	Native    bool   // systemd is built for the same processor as HOPS, so it can hold HOPS to that one's system calls
 }
 
-// writtenByHOPS begins the first line of each service file that a HOPS installer wrote, install.sh's too.
-const writtenByHOPS = "# Written by HOPS"
+// writtenByHOPS begins the first line of each service file that a HOPS installer wrote, install.sh's too. On a Mac the first line
+// has to be another, and a comment looks different: there it is the second.
+const (
+	writtenByHOPS      = "# Written by HOPS"
+	writtenByHOPSOnMac = "<!-- Written by HOPS"
+)
 
 // isInstallers: a service file with this text was written by a HOPS installer. Its first line may be below a comment that the
 // admin put above it.
 func isInstallers(text string) bool {
-	return strings.HasPrefix(text, writtenByHOPS) || strings.Contains(text, "\n"+writtenByHOPS)
+	return strings.HasPrefix(text, writtenByHOPS) || strings.Contains(text, "\n"+writtenByHOPS) || strings.Contains(text, "\n"+writtenByHOPSOnMac)
 }
 
-// UnitText is the service file of the installed HOPS. Its options come from this computer and from an old service file,
+// unitTexts make the text of the service file of each system. A test can have its own.
+var unitTexts = map[System]func(Layout, UnitOptions) (string, error){
+	Linux:   func(_ Layout, o UnitOptions) (string, error) { return UnitText(o) },
+	Mac:     macUnitText,
+	Windows: winUnitText,
+}
+
+// unitTextFor is the service file of the installed HOPS, as the system of l has it.
+func unitTextFor(l Layout, o UnitOptions) (string, error) { return unitTexts[l.On](l, o) }
+
+// UnitText is the service file of the installed HOPS on Linux. Its options come from this computer and from an old service file,
 // so one that could add to a line, or make another, is an error.
 func UnitText(o UnitOptions) (string, error) {
 	group := o.Group

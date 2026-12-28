@@ -155,6 +155,9 @@ func (g *gatherer) hasDatabase(dir string) {
 // ---- the service hops, and the files of the others ----
 
 func (g *gatherer) services() error {
+	if g.Layout.On != Linux {
+		return g.ownService()
+	}
 	if g.search.Systemctl == nil {
 		return ErrNoSystemd
 	}
@@ -188,13 +191,7 @@ func (g *gatherer) services() error {
 	if !inItsPlace { // the usual folder comes before the others, so a file, or a link, in it is the one that counts
 		g.UnitElsewhere = &UnitElsewhere{File: cmp.Or(said["FragmentPath"], g.unitFile()), Boot: boot}
 	}
-	startsHOPS := slices.ContainsFunc(g.Found.Installs, func(in hopsfind.Install) bool {
-		return in.Kind == hopsfind.SystemService && in.Service == serviceFile || in.StartedBy == serviceFile && !in.StartedByUserService
-	})
-	programGone := slices.ContainsFunc(g.Found.Looked, func(line string) bool {
-		return strings.HasPrefix(line, goneUnit) && strings.Contains(line, programNotThere)
-	})
-	if startsHOPS || programGone {
+	if g.isHOPSs(serviceFile) {
 		return nil
 	}
 	g.OtherService = &OtherService{On: boot || !slices.Contains([]string{"inactive", "failed"}, said["ActiveState"])}
@@ -204,6 +201,35 @@ func (g *gatherer) services() error {
 		}
 	}
 	return nil
+}
+
+// ownService is services for a Mac and Windows: there, only the file of HOPS's own service says something.
+func (g *gatherer) ownService() error {
+	service := g.Layout.Service()
+	text, there, err := readUnit(g.Layout.Unit())
+	if err != nil || !there {
+		return err
+	}
+	g.Units[service] = text
+	if g.isHOPSs(service) {
+		return nil
+	}
+	runs, err := g.sys.Running(service)
+	if err != nil {
+		return err
+	}
+	// One that HOPS didn't write may start with the computer, which its file doesn't say.
+	g.OtherService = &OtherService{On: runs || !isInstallers(text)}
+	return nil
+}
+
+// isHOPSs reports whether a service starts a HOPS that was found, or one whose program is gone.
+func (g *gatherer) isHOPSs(service string) bool {
+	return slices.ContainsFunc(g.Found.Installs, func(in hopsfind.Install) bool {
+		return in.Kind == hopsfind.SystemService && in.Service == service || in.StartedBy == service && !in.StartedByUserService
+	}) || slices.ContainsFunc(g.Found.Looked, func(line string) bool {
+		return g.Layout.aboutService(line) && strings.Contains(line, programNotThere)
+	})
 }
 
 func (g *gatherer) unit(service string) {
@@ -425,7 +451,7 @@ func readPort(dir string) (port int, now bool, err error) {
 // ---- disks ----
 
 func (g *gatherer) disks() {
-	mounts, err := mountsIn(g.search.ProcDir)
+	mounts, err := g.mounts()
 	if err != nil {
 		g.unknown(err)
 	}
@@ -446,7 +472,11 @@ func (g *gatherer) disks() {
 			g.unknown(couldnt("find", dir, err))
 			continue
 		}
-		if at := mountOf(mounts, real); at != "" {
+		at := mountOf(mounts, real)
+		if g.Layout.On == Windows { // its drive; a disk that is mounted in a folder isn't looked for
+			at = filepath.VolumeName(real) + string(filepath.Separator)
+		}
+		if at != "" {
 			g.Disks[dir] = at
 		}
 	}
@@ -454,6 +484,17 @@ func (g *gatherer) disks() {
 		info, err := os.Lstat(dir)
 		g.Fixed[dir] = err == nil && info.Mode()&fs.ModeSymlink != 0 || g.Real[dir] != "" && g.Disks[dir] == g.Real[dir]
 	}
+}
+
+// mounts are the folders that something is mounted on. On Windows the name of a folder says its drive.
+func (g *gatherer) mounts() ([]string, error) {
+	switch g.Layout.On {
+	case Mac:
+		return macMounts()
+	case Windows:
+		return nil, nil
+	}
+	return mountsIn(g.search.ProcDir)
 }
 
 // mountsIn are the folders that something is mounted on, by the computer's /proc.

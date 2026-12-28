@@ -49,7 +49,7 @@ type Facts struct {
 	Sizes map[string]Tree  // by data folder
 	Unfit map[string]error // by data folder, the standard one too: Measure's reason why it can't be copied
 	// Units is by service: what "systemctl cat" says, of the service hops too whenever that is there, whatever it starts.
-	// absent = couldn't be read.
+	// absent = couldn't be read. On a Mac and on Windows it is only the text of the file of HOPS's own service.
 	Units map[string]string
 	Free  map[string]int64  // by folder: FreeSpace of each data folder, the folder each is in, and the program folder
 	Disks map[string]string // by folder, as Free: the folder its disk is mounted on ("/"); absent = not known
@@ -208,7 +208,7 @@ func (d *decider) sort() {
 			place = append(place, in)
 		}
 	}
-	if at := slices.IndexFunc(place, isServiceHops); at >= 0 {
+	if at := slices.IndexFunc(place, d.Layout.isService); at >= 0 {
 		d.std = place[at]
 	} else if len(place) == 1 {
 		d.std = place[0]
@@ -216,15 +216,15 @@ func (d *decider) sort() {
 
 	// With a HOPS to upgrade, only the service hops matters: the new one takes its name. The installed HOPS's own service,
 	// without its program, is what this command puts right.
-	name := "service hops"
+	about := d.Layout.maybeHOPS
 	if len(d.hops) > 0 {
-		name = goneUnit
+		about = d.Layout.aboutService
 	}
-	program, data := startOf(d.Units[serviceFile])
+	program, data := startOf(d.Units[d.Layout.Service()])
 	itsOwn := d.HasDatabase[d.Layout.Data()] && d.fits(program, data, d.Layout.Data())
 	for _, line := range d.Found.Looked {
-		if strings.HasPrefix(line, name) && strings.Contains(line, programNotThere) &&
-			!(itsOwn && line == goneUnit+" its program isn't there ("+d.Layout.Program()+")") {
+		if about(line) && strings.Contains(line, programNotThere) &&
+			!(itsOwn && line == d.Layout.lineOfService()+" its program isn't there ("+d.Layout.Program()+")") {
 			d.gone = append(d.gone, line)
 		}
 	}
@@ -233,8 +233,21 @@ func (d *decider) sort() {
 // programNotThere is in hopsfind's line about a service whose program is gone, before the program's name.
 const programNotThere = ": its program isn't there ("
 
-// goneUnit is what a line in gone about the service hops begins with.
-const goneUnit = "service " + serviceFile + ":"
+// lineOfService is what hopsfind's line about HOPS's own service begins with.
+func (l Layout) lineOfService() string { return "service " + l.Service() + ":" }
+
+// aboutService reports whether a line of hopsfind's is about HOPS's own service.
+func (l Layout) aboutService(line string) bool { return strings.HasPrefix(line, l.lineOfService()) }
+
+// maybeHOPS reports whether a line of hopsfind's is about a service that may be a HOPS, by its name: hops, or hops-kids. On a Mac
+// and on Windows people name them in other ways too: com.example.HOPS.
+func (l Layout) maybeHOPS(line string) bool {
+	if l.On == Linux {
+		return strings.HasPrefix(line, "service hops")
+	}
+	service, _, _ := strings.Cut(line, ": ")
+	return strings.HasPrefix(service, "service ") && strings.Contains(strings.ToLower(service), "hops")
+}
 
 // signedIn reports whether a HOPS was started by hand by someone who had signed in, over SSH or at the screen, on a system
 // where that makes it part of the service that let them in. That service doesn't start it again.
@@ -252,15 +265,11 @@ func better(a, b *hopsfind.Install) bool {
 	return a.Enabled && !b.Enabled
 }
 
-// serviceFile is the service of the HOPS in the standard place.
+// serviceFile is the service of the HOPS in the standard place on Linux. What isn't only about Linux asks the Layout.
 const (
 	serviceFile = "hops.service"
 	serviceName = "hops"
 )
-
-func isServiceHops(in *hopsfind.Install) bool {
-	return in.Kind == hopsfind.SystemService && in.Service == serviceFile
-}
 
 // inPlace reports whether a HOPS is in the standard place: its program is the standard one, or it uses the standard data
 // folder. The one of the guide for 2.2.1 has its data in the program folder, so it is moved like any other.
@@ -329,7 +338,7 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	}
 	older, comparable := Newer(d.Self, version)
 	same := inPlace && known && comparable && !older
-	proper := isServiceHops(in) && in.Program == d.Layout.Program()
+	proper := d.Layout.isService(in) && in.Program == d.Layout.Program()
 	if same && d.Healthy && proper && !d.otherHost(in) {
 		return Plan{Action: Nothing, Old: in, Screen: d.nothing(in), Host: in.Host}
 	}
@@ -536,7 +545,7 @@ func (d *decider) mayUseTheData(in *hopsfind.Install) *hopsfind.Install {
 // back.
 func (d *decider) itsOldService(in, other *hopsfind.Install, from bool) bool {
 	there, told := d.HasDatabase[other.DataDir]
-	return isServiceHops(other) && !active(other) &&
+	return d.Layout.isService(other) && !active(other) &&
 		(d.sameFolder(in.DataDir, other.DataDir) || from && (other.DataDir == "" || told && !there))
 }
 
@@ -552,8 +561,8 @@ func (d *decider) inTheWay(in, other *hopsfind.Install, from bool) []prose {
 
 func (d *decider) writesOver(in, other *hopsfind.Install) []prose {
 	var parts []prose
-	if !isServiceHops(in) && (isServiceHops(other) || other.StartedBy == serviceFile && !other.StartedByUserService) {
-		parts = append(parts, words("the service name %s", serviceName))
+	if !d.Layout.isService(in) && (d.Layout.isService(other) || other.StartedBy == d.Layout.Service() && !other.StartedByUserService) {
+		parts = append(parts, words("the service name %s", d.Layout.ServiceShown()))
 	}
 	if other.Program == d.Layout.Program() && in.Program != other.Program {
 		parts = append(parts, words("the program %s", other.Program))
@@ -603,16 +612,16 @@ func (d *decider) serviceTaken() bool {
 
 // unitGone reports whether the program of the service hops isn't there.
 func (d *decider) unitGone() bool {
-	return slices.ContainsFunc(d.gone, func(line string) bool { return strings.HasPrefix(line, goneUnit) })
+	return slices.ContainsFunc(d.gone, d.Layout.aboutService)
 }
 
 // oldService is the HOPS of the service hops, when that isn't in's own; nil if there is none.
 func (d *decider) oldService(in *hopsfind.Install) *hopsfind.Install {
-	if in != nil && isServiceHops(in) {
+	if in != nil && d.Layout.isService(in) {
 		return nil
 	}
 	for _, other := range d.others(in) {
-		if isServiceHops(other) {
+		if d.Layout.isService(other) {
 			return other
 		}
 	}
@@ -632,7 +641,7 @@ func (d *decider) keepsUnit(in *hopsfind.Install, data string) bool {
 // fits reports whether the service hops, which starts program with its data in folder, is already the new HOPS's: an
 // installer wrote it, and with its drop-ins it starts the standard program with the new one's data folder.
 func (d *decider) fits(program, folder, data string) bool {
-	return isInstallers(d.Units[serviceFile]) && program == d.Layout.Program() && d.sameFolder(folder, data)
+	return isInstallers(d.Units[d.Layout.Service()]) && program == d.Layout.Program() && d.sameFolder(folder, data)
 }
 
 // startOf is the program that a service starts, and the --data it gives it: "" for one that isn't there, or that only systemd
@@ -739,14 +748,14 @@ type lostLine struct{ section, text string }
 // HOPS 2's own. The changes made to HOPS's own service with "systemctl edit" stay.
 func (d *decider) notCarried(in *hopsfind.Install, inPlace bool) []lostLine {
 	unit := d.Units[in.Service]
-	own := inPlace && isServiceHops(in) && isInstallers(unit)
+	own := inPlace && d.Layout.isService(in) && isInstallers(unit)
 	var lost []lostLine
 	if !own {
 		for _, option := range otherOptions(in.Args) {
 			lost = append(lost, lostLine{"", option})
 		}
 	}
-	if in.Kind != hopsfind.SystemService {
+	if in.Kind != hopsfind.SystemService || d.Layout.On != Linux { // only systemd's lines are read
 		return lost
 	}
 	for _, l := range readUnitLines(unit) {

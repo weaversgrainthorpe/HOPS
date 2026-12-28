@@ -32,11 +32,11 @@ type installer struct {
 }
 
 func thisInstaller() installer {
+	layout := selfinstall.Layout{On: selfinstall.ThisSystem()}
 	in := installer{
-		computer: func(note func(string)) (selfinstall.Sys, error) {
-			return selfinstall.OS(selfinstall.Layout{}, note)
-		},
-		search: hopsfind.Default(), program: "hops",
+		computer: func(note func(string)) (selfinstall.Sys, error) { return selfinstall.OS(layout, note) },
+		layout:   layout,
+		search:   hopsfind.Default(), program: "hops",
 		terminal: selfinstall.OpenTerminal, signals: catch, address: selfinstall.OwnAddress,
 		prepare: selfinstall.ZoneOfThisComputer, quiet: func() { slog.SetDefault(slog.New(slog.DiscardHandler)) },
 	}

@@ -94,7 +94,7 @@ const (
 	longUpdated = 10 * time.Minute // as HOPS's own "HOPS is updating" page
 )
 
-// WaitState is how far a HOPS got that WaitNew gave up on.
+// WaitState is how far a HOPS got that waitFor gave up on.
 type WaitState string
 
 // The ways of not being ready.
@@ -117,18 +117,13 @@ type NotReady struct {
 func (n *NotReady) Error() string { return n.text }
 func (n *NotReady) Unwrap() error { return n.cause }
 
-// WaitNew waits until the installed HOPS, just started with this data folder and --host ("" is none), says that it is ok
+// waitFor waits until a HOPS that is a service, just started with this data folder and --host ("" is none), says that it is ok
 // and the wanted version ("" is any). 60 seconds without a good answer is a *NotReady, but while it says that it is
 // updating the data it has all the time it needs, and say gets a line a minute. Only ctx ends it early.
 //
 // It is asked at the port HOPS last listened on, which it writes in the data folder and can change meanwhile, and at each of
 // ports: the one saved in its settings, where it answers while it is updating. Another program may have those now, another
 // HOPS even, so an answer only counts from a program of the service.
-func WaitNew(ctx context.Context, sys Sys, data, host string, ports []int, version string, say func(string)) error {
-	return waitFor(ctx, sys, ourService, data, host, ports, version, say)
-}
-
-// waitFor is WaitNew for a service of any name.
 func waitFor(ctx context.Context, sys Sys, service, data, host string, ports []int, version string, say func(string)) error {
 	var asked []int
 	var answered int // the port of n's Address and Last

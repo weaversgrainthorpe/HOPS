@@ -12,7 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
 
-// The names the installed HOPS has on this computer.
+// The names the installed HOPS has on Linux. What isn't only about Linux asks the Layout.
 const (
 	ourService = "hops.service"
 	ourAccount = "hops"
@@ -77,7 +77,7 @@ type Sys interface {
 	// hops.service that HOPS didn't write is refused (fs.ErrExist): that one is moved first.
 	WriteUnit(text string) error
 	// Start starts a service, also one that failed too often to be started again. One that is running is left running. It
-	// doesn't say that HOPS works: WaitNew does.
+	// doesn't say that HOPS works: waitFor does.
 	Start(service string) error
 	// Running: systemd says the service is running now. One that isn't there isn't running.
 	Running(service string) (bool, error)
@@ -117,6 +117,9 @@ type Owners struct {
 	Mode     fs.FileMode // of the folder itself: its permissions, and its set-uid, set-gid and sticky bits
 	Alone    bool        // it is about the folder itself only
 	Others   []Owned     // what is in it and isn't ordinary: another owner, or permissions that Own or a copy changes
+	// Saved is Windows's only: the folder's own rights, as Windows writes them. The rest says nothing there. "" is a folder with
+	// the rights that the one it is in gives it, as in C:\Program Files.
+	Saved string
 }
 
 // Owned is one name in a folder.

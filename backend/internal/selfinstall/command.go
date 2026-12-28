@@ -50,8 +50,14 @@ type Command struct {
 }
 
 // Watched are the signals that Command.Signals has to get: Ctrl+C, being told to end, and 2 ways to see that the window or the
-// connection is gone. None of them may end this program by itself.
-func Watched() []os.Signal {
+// connection is gone. None of them may end this program by itself. On Windows it is only Ctrl+C: when its window is closed, Windows ends
+// a program within seconds whatever it does, which is no time to put anything back. So that is left to be like a power cut.
+func Watched() []os.Signal { return watched(ThisSystem()) }
+
+func watched(on System) []os.Signal {
+	if on == Windows {
+		return []os.Signal{os.Interrupt}
+	}
 	return []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGPIPE}
 }
 

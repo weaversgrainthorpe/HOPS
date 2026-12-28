@@ -1,8 +1,6 @@
-//go:build !linux
-
 package selfinstall
 
-// OS is this computer. Only Linux is covered.
+// OS is this computer. A Mac isn't covered.
 func OS(Layout, func(string)) (Sys, error) { return nil, ErrNotCovered }
 
 // OpenTerminal and OwnAddress are for a computer that OS covers.

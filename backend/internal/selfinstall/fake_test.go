@@ -70,6 +70,9 @@ func (f *fakeSys) call(words ...string) error {
 
 // unitFile is where a service's file is; service is what is known of it, made at the first question.
 func (f *fakeSys) unitFile(name string) string {
+	if name == f.layout.Service() {
+		return f.layout.Unit()
+	}
 	return filepath.Join(filepath.Dir(f.layout.Unit()), strings.TrimSuffix(name, ".service")+".service")
 }
 

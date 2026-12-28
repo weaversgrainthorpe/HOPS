@@ -554,7 +554,7 @@ func (d *decider) aboutKeptUnit(p *page, in *hopsfind.Install) {
 
 // fileIsKept is what is kept of the service hops that is there.
 func (d *decider) fileIsKept() prose {
-	if slices.ContainsFunc(readUnitLines(d.Units[serviceFile]), func(l unitLine) bool { return l.dropIn }) {
+	if slices.ContainsFunc(readUnitLines(d.Units[d.Layout.Service()]), func(l unitLine) bool { return l.dropIn }) {
 		return "file and the changes made to it are kept"
 	}
 	return "file is kept"
@@ -1018,7 +1018,7 @@ func (d *decider) runningFolderUnknown(in, other *hopsfind.Install) string {
 	p.say("These steps upgrade HOPS:")
 	p.steps(append(turnOff(other, words("the HOPS in %s", folderOf(other))), d.upgradeFrom(in.DataDir, in))...)
 	d.hostKept(&p, in)
-	if other.Kind == hopsfind.SystemService && !isServiceHops(other) {
+	if other.Kind == hopsfind.SystemService && !d.Layout.isService(other) {
 		p.gap()
 		p.say("If that one does have its data in another folder, you can turn it on again afterwards:")
 		p.run("sudo systemctl enable --now " + hopsfind.ShellQuote(other.Service))

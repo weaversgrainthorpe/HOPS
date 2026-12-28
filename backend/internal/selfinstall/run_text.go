@@ -250,7 +250,7 @@ func (w *work) aboutKept(p *page) {
 	if program := filepath.Join(place, filepath.Base(w.l.Program())); w.programWas && w.old.Program != w.l.Program() && isThere(program) {
 		say("The program that was in %s before is now %s. If you don't need it, you can delete it.", w.l.Program(), program)
 	}
-	if unit := filepath.Join(place, ourService); w.unitWas == unitWasMoved && w.old.Service != ourService && isThere(unit) {
+	if unit := filepath.Join(place, w.l.unitName()); w.unitWas == unitWasMoved && w.old.Service != w.l.Service() && isThere(unit) {
 		say("The service hops that was on this computer before, and was off, is now in %s.", unit)
 	}
 	if earlier := w.l.KeptSetAside(w.stamp()); isThere(earlier) {

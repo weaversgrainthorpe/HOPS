@@ -157,7 +157,7 @@ func (w *work) oldNeeds() []string {
 	if w.old.Program == w.l.Program() {
 		all = append(all, stepProgram)
 	}
-	if w.old.Service == ourService {
+	if w.old.Service == w.l.Service() {
 		all = append(all, stepUnit)
 	}
 	return all
@@ -228,7 +228,7 @@ func (w *work) tell(p prose) { // for the terminal and the log
 	w.say(strings.TrimSuffix(on.done(), "\n"))
 }
 func (w *work) hadOld() bool     { return w.old.DataDir != "" }
-func (w *work) keptUnit() string { return filepath.Join(w.keeping(), ourService) }
+func (w *work) keptUnit() string { return filepath.Join(w.keeping(), w.l.unitName()) }
 func (w *work) keptProgram() string {
 	return filepath.Join(w.keeping(), filepath.Base(w.l.Program()))
 }
@@ -308,9 +308,11 @@ func (w *work) whatOfUnit() error {
 	if err != nil {
 		return err
 	}
-	changes, err := exists(w.l.UnitDropIns())
-	if err != nil {
-		return err
+	changes, dropIns := false, w.l.UnitDropIns()
+	if dropIns != "" {
+		if changes, err = exists(dropIns); err != nil {
+			return err
+		}
 	}
 	w.unitFile = there
 	regular := true // a link is somebody's own, and stays one
@@ -322,7 +324,7 @@ func (w *work) whatOfUnit() error {
 		regular = info.Mode().IsRegular()
 	}
 	old := w.p.Old
-	its := old != nil && old.Service == ourService
+	its := old != nil && old.Service == w.l.Service()
 	switch {
 	case !there && !changes:
 		return nil
@@ -330,11 +332,11 @@ func (w *work) whatOfUnit() error {
 		w.unitWas = unitWasMoved
 		return nil
 	case !regular || !isInstallers(text):
-		return &problem{"there is already a service called " + named(serviceName) + " on this computer that isn't HOPS's: " + named(w.l.Unit()), fs.ErrExist}
+		return &problem{"there is already a service called " + named(w.l.ServiceShown()) + " on this computer that isn't HOPS's: " + named(w.l.Unit()), fs.ErrExist}
 	}
 	w.unitWas = unitWasReplaced
-	if given := w.with.Options.Host; given != "" && (old == nil || withoutBrackets(given) != withoutBrackets(old.Host)) {
-		file, err := startsItsOwnWay(w.l.UnitDropIns())
+	if given := w.with.Options.Host; given != "" && dropIns != "" && (old == nil || withoutBrackets(given) != withoutBrackets(old.Host)) {
+		file, err := startsItsOwnWay(dropIns)
 		if err != nil {
 			return err
 		}
@@ -536,7 +538,7 @@ func (w *work) makeUnit() error {
 		return err
 	}
 	here.Data, here.Host = w.data, w.p.Host
-	if w.unit, err = UnitText(here); err != nil {
+	if w.unit, err = unitTextFor(w.l, here); err != nil {
 		return err
 	}
 	if here.Container != "" {
@@ -901,31 +903,31 @@ func (w *work) lookAgain(context.Context) error {
 	return err
 }
 
-func (w *work) newBootOn(context.Context) error { return w.sys.SetBoot(ourService, true) }
+func (w *work) newBootOn(context.Context) error { return w.sys.SetBoot(w.l.Service(), true) }
 func (w *work) newBootOff() error {
 	if there, err := exists(w.l.Unit()); err != nil || !there {
 		return err
 	}
-	return w.sys.SetBoot(ourService, false)
+	return w.sys.SetBoot(w.l.Service(), false)
 }
 
 func (w *work) startNew(context.Context) error {
 	w.tell(words("Starting HOPS %s.", w.with.Version))
 	w.changed = true
-	return w.sys.Start(ourService)
+	return w.sys.Start(w.l.Service())
 }
 
 func (w *work) stopNew() error {
-	return w.sys.Stop(hopsfind.Install{Program: w.l.Program(), DataDir: w.data, Service: ourService, Kind: hopsfind.SystemService})
+	return w.sys.Stop(hopsfind.Install{Program: w.l.Program(), DataDir: w.data, Service: w.l.Service(), Kind: hopsfind.SystemService})
 }
 
 // checkNew waits until HOPS is ready. If it doesn't get so, what it wrote is kept: undoing takes the service away.
 func (w *work) checkNew(ctx context.Context) error {
 	w.tell("Checking that it opens.")
 	since := w.sys.Now()
-	err := WaitNew(ctx, w.sys, w.data, w.p.Host, w.with.Ports, w.with.Version, w.say)
+	err := waitFor(ctx, w.sys, w.l.Service(), w.data, w.p.Host, w.with.Ports, w.with.Version, w.say)
 	if err != nil && ctx.Err() == nil {
-		w.keepLog(w.sys.Log(ourService, since))
+		w.keepLog(w.sys.Log(w.l.Service(), since))
 	}
 	return err
 }
