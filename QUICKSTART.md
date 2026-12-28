@@ -29,7 +29,9 @@ real one beside it.
 those marked **Admin only**; you sign in to change things.
 
 1. Click the **gear** (Settings) at the top right. HOPS asks you to **Sign
-   in**: type the password `admin`.
+   in**: type the password `admin`. (No gear there? The window is too narrow, or this
+   is a phone. Use a tablet or computer, and make the window wider:
+   [Layouts](USER_GUIDE.md#layouts) says how wide it must be.)
 2. The first time, HOPS asks you to **Set a new password** straight away.
    Type `admin` as the current password, then your new one twice ([how long it
    can be](USER_GUIDE.md#password-and-sessions)), and click **Set password**. You
@@ -41,9 +43,7 @@ those marked **Admin only**; you sign in to change things.
    called *Home*.
 5. Click the **pencil** at the top right (*Enter edit mode*). A toolbar
    appears at the bottom of the screen, with **Add tile** on the left, and
-   **Undo** and **Save** on the right. (Is the pencil greyed out? The window is
-   too narrow for editing: [Layouts](USER_GUIDE.md#layouts) says how wide it must
-   be.)
+   **Undo** and **Save** on the right.
 
 ## Step 2: Add tiles by typing an address
 
@@ -53,7 +53,7 @@ name and the icon for you.
 1. Click **Add tile**. Leave **Tile type** as it is (*Link*).
 2. In **Address**, type `youtube.com`, then press **Tab**. HOPS puts
    `https://` in front for you.
-3. Within a second, **Name** says *YouTube*, the **Icon** shows the YouTube
+3. After a moment, **Name** says *YouTube*, the **Icon** shows the YouTube
    logo, and a line under the **Address** says what HOPS filled in. Click
    **Create**.
 
@@ -70,9 +70,9 @@ Do the same for `wikipedia.org`. The new tile goes on the end of the row.
 *About 1 minute.* Adding your own services works the same way, and this is
 where HOPS earns its place.
 
-1. Click **Add tile** and type your router's address in **Address**, for
-   example `http://192.168.1.1` (use `<your router's address>`: the one
-   you'd type in a browser to reach its settings page). Press **Tab**.
+1. Click **Add tile**. In **Address**, type your router's address: the one
+   you'd type in a browser to reach its settings page, such as
+   `http://192.168.1.1`. Press **Tab**.
 2. If HOPS recognises the router, it fills in the name and icon. If it
    can't, the line under the **Address** says so, for example *Couldn't
    reach 192.168.1.1 — fill in the name and icon yourself*. That's fine:
@@ -137,9 +137,9 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
 2. Wait a little. Within a minute or two, a green dot with a tick
    appears on each tile that answers. Point at a dot to see more, for
    example *Online (84 ms)*. If your router's dot isn't green, point at it:
-   it says why and what to check, for example *Offline: no answer in 10 s; check that the service is
-   running, or give it longer (edit the tile › Status check › Wait for an answer for)*. A closed
-   folder shows its tiles' dots very small: open it to see them full size.
+   it says why and what to check, for example *Offline: the site didn't answer, as
+   nothing is listening at that address; check that the service is running, and the
+   port in the tile's address*. A closed folder shows its tiles' dots very small: open it to see them full size.
 3. Click the **gear**. On **Settings › Dashboards**, find *My start page*
    and click its **QR code** button (it says *Show QR code (scan with
    phone)* when you point at it).
@@ -148,10 +148,12 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
    columns.
 
 The code holds the address you are using HOPS on right now. If you opened
-HOPS as `localhost`, open it once by the server's network address (for
-example `http://192.168.1.20:8080`) and show the QR code from there, so
-your phone can reach it. A phone shows your dashboards only: to change
-them, use a tablet or computer.
+HOPS as `localhost`, open it once by its computer's network address (for
+example `http://192.168.1.10:8080`: [Open it and sign
+in](DEPLOY.md#open-it-and-sign-in) says how to find yours) and show the QR code
+from there, so your phone can reach it. If it still doesn't open, see [Can't reach
+the web interface](DEPLOY-DETAILS.md#cant-reach-the-web-interface). A phone shows
+your dashboards only: to change them, use a tablet or computer.
 
 That's it: a live dashboard in about 15 minutes.
 
@@ -168,7 +170,7 @@ Or jump straight to:
 
 - make *My start page* the one HOPS opens first: [Managing dashboards](USER_GUIDE.md#managing-dashboards) (**To the top**);
 - find services on your network for you: [Network Discovery](USER_GUIDE.md#network-discovery);
-- add the page you're on with one click: [Add to HOPS bookmark](USER_GUIDE.md#add-to-hops-bookmark);
+- add the page you're on from your browser's bookmarks bar: [Add to HOPS bookmark](USER_GUIDE.md#add-to-hops-bookmark);
 - run scripts on your computers from a tile: [SSH script tiles](USER_GUIDE.md#ssh-script-tiles);
 - open other addresses when you're out: [Home and away](USER_GUIDE.md#home-and-away);
 - move from Homer, Dashy or Heimdall: [Import](USER_GUIDE.md#import);

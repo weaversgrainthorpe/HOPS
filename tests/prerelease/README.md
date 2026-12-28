@@ -12,7 +12,7 @@ Run it before tagging a release.
 
 | Area | File | Catches |
 |------|------|---------|
-| Dashboard hierarchy + colour cascade | `e2e/dashboards.spec.ts` | Group / tile colour cascade silently breaking on save → reload |
+| Dashboard hierarchy + colours | `e2e/dashboards.spec.ts` | A folder's colour silently lost on save → reload |
 | Tile CRUD round-trip | `e2e/tiles.spec.ts` | Edit modal losing fields between save and reload |
 | Config save pipeline | `e2e/import-export.spec.ts` | GET → PUT round-trip dropping fields; export bundle shape regression |
 | Settings | `e2e/settings.spec.ts` | Settings page renders + setting PUTs persist |
@@ -23,23 +23,13 @@ Run it before tagging a release.
 
 ## Run
 
-```bash
-./scripts/test-prerelease.sh
-```
+[The Playwright suite](../../CONTRIBUTING.md#the-playwright-suite) in
+CONTRIBUTING.md has the commands: what to install first, everything in one go
+(which stops at the first failure), or only this suite.
 
-This runs version-drift check → Go tests → svelte-check → vitest →
-Playwright suite. Exits 1 on the first failure.
+Useful flags of `npx playwright test`:
 
-To run just the Playwright suite:
-
-```bash
-cd tests/prerelease
-npx playwright test
-```
-
-Useful flags:
-
-- `--ui` — opens the Playwright Inspector for interactive debugging
+- `--ui` — opens Playwright's UI Mode, to run and look into tests one by one
 - `--headed` — runs in a visible browser window
 - `e2e/dashboards.spec.ts` — narrow to a single file
 - `--grep "regression class"` — narrow by test name
@@ -52,7 +42,9 @@ View with `npx playwright show-trace test-results/.../trace.zip`.
 `playwright.config.ts` declares a `webServer` block that runs
 `start-test-server.sh` before tests start. That script:
 
-1. Builds the Go binary + frontend if they're stale.
+1. Builds the Go program and the HOPS helper if they are older than their
+   source, and the web pages only if there are none. After changing the web
+   pages, build them yourself, or the old ones are tested.
 2. Creates a fresh tempdir for the data directory.
 3. Pre-seeds the port (18080), the HOPS time zone and a raised sign-in
    limit with `seed-settings.py`, the one settings-first seed (port is
@@ -69,8 +61,7 @@ overrides `storageState` to test unauthenticated paths.
 
 The whole suite runs serially (`fullyParallel: false`) — parallel
 tests fighting over the same SQLite DB produce flakes that aren't
-real bugs. Trade is ~13 s wall-clock vs ~5 s parallel, which is fine
-for a pre-release gate.
+real bugs. That takes longer, which is fine for a pre-release gate.
 
 ## Adding a new test
 
@@ -97,4 +88,4 @@ what unit tests can't catch.
 
 ## Running against the real release build
 
-`HOPS_TEST_BUILD=release npm run test:release` builds the shipped artifact (`scripts/build.sh`: UI embedded, no `-tags dev`, no `--frontend`) and runs the whole suite against it, including the specs that spawn their own HOPS. Harness-only switch, not an app setting. Specs that need the dev build skip visibly with a reason (see `hops-bin.ts`).
+`HOPS_TEST_BUILD=release` (the command is in [The Playwright suite](../../CONTRIBUTING.md#the-playwright-suite)) builds the shipped artifact (`scripts/build.sh`: UI embedded, no `-tags dev`, no `--frontend`) and runs the whole suite against it, including the specs that spawn their own HOPS. Harness-only switch, not an app setting. Specs that need the dev build skip visibly with a reason (see `hops-bin.ts`).

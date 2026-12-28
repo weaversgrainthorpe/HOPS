@@ -20,7 +20,7 @@ UI, which is built into it. Its version is the one in the `VERSION` file at the 
 |--------|---------------|
 | `cmd/hops` | The program: its start, the data folder, the upgrade of older data at start, `hops reset-password` |
 | `cmd/twinsgen` | A developer tool: writes the browser's copies of lists the server keeps (`frontend/src/lib/generated`) |
-| `internal/api` | The routes (`router.go`), sign-in and CSRF checks, and every handler |
+| `internal/api` | The routes (`router.go`), sign-in and CSRF checks, the browser's content security policy (`csp.go`), and every handler |
 | `internal/store` | The database: its tables, saving and reading, backups, notices, import, export and the upgrade |
 | `internal/settings` | Every setting: its kind, default, limits, words and check |
 | `internal/auth` | The rules of the admin password, its reset, and the session tokens |
@@ -45,8 +45,8 @@ The rest are smaller packages.
 and what the developer-only flags do. The flags every HOPS has are in [Command-line
 options](../DEPLOY.md#command-line-options).
 
-Every other setting, the port included, is set on Settings › Global settings and kept in the database. HOPS reads
-no environment variables for its settings.
+Everything else, the port included, is a setting, kept in the database: see [Runtime
+configuration](../DEPLOY-DETAILS.md#runtime-configuration). HOPS reads no environment variables for its settings.
 
 ### Building
 
@@ -71,7 +71,10 @@ the first start, after a protected backup of it.
 ## API
 
 Every answer is JSON, except files and pictures. A refusal or a failure is `{"error": "<what happened and what to
-do>", "status": <code>}`.
+do>", "status": <code>}`. A few give a short code in `error` instead, with the words in `detail` (a dashboard that was
+changed elsewhere, or a page that is out of date) or in `message` (script runs and the HOPS helper).
+
+The lists below hold the main routes; `internal/api/router.go` registers every one.
 
 A route that needs sign-in takes the `hops_session` cookie. A change (POST, PUT, PATCH or DELETE) also needs the
 `X-CSRF-Token` header with the value of the `hops_csrf` cookie. Sign-in sets both cookies.
@@ -82,9 +85,11 @@ A route that needs sign-in takes the `hops_session` cookie. A change (POST, PUT,
 |--------|------|--------------|
 | `GET` | `/api/health` | Health, version, uptime and the database's state |
 | `GET` | `/api/version` | The version |
+| `GET` | `/api/version/latest` | What the last **Check now** found on GitHub; reading it asks GitHub nothing |
 | `GET` | `/api/config` | The dashboards (an admin-only dashboard only to the signed-in admin): `{format, dashboards, configRevision, signedOutButtons, dateStyle, timeZone, notices?}` |
 | `GET` | `/api/config/dashboard/{id}` | One dashboard in full, by its id: `{format, dashboard, revision, configRevision}` (404 when there is none) |
 | `GET` | `/api/status/{id}`, `/api/status?id=a&id=b` | The last status check of one tile, or of several |
+| `GET`, `POST` | `/api/runs`, `/api/runs/…` | Script runs: start one with `{"dashboardId": "…", "tileId": "…"}`, list them, follow or stop one. A tile set to **Only people signed in to HOPS** needs the sign-in |
 | `POST` | `/api/auth/login` | Sign in with `{"password": "…"}` |
 | `GET` | `/api/auth/check` | `{authenticated, mustChangePassword}` |
 | `GET` | `/api/icons/dashboard/{file}`, `/api/icons/iconify/{set}` | The built-in icons |
@@ -121,10 +126,21 @@ A route that needs sign-in takes the `hops_session` cookie. A change (POST, PUT,
 | `GET`, `POST` | `/api/icon-categories`, `/api/backgrounds/categories` | List the categories, or add one |
 | `PUT`, `DELETE` | `/api/icon-categories/{id}`, `/api/backgrounds/categories/{id}` | Change or delete one |
 | | `/api/discovery/…` | Network discovery: scans, their results, detectors and categories |
-| | `/api/helpers/…` | The HOPS helpers page: pairing codes and the paired computers |
+| `POST` | `/api/version/latest` | **Check now**: ask GitHub for the newest version |
+| | `/api/helpers`, `/api/helpers/…` | The HOPS helpers page: pairing codes and the paired computers |
 
-`internal/api/router.go` registers every route; `TestRouteAudit` fails on a route that isn't classified, or
-that doesn't keep its sign-in and CSRF rules.
+### For the HOPS helper
+
+These need no sign-in cookie.
+
+| Path | What it takes |
+|------|---------------|
+| `/api/helpers/pair` | A pairing code |
+| `/api/helpers/link`, `/api/helpers/report`, `/api/helpers/unpair` | The helper's own key |
+| `/api/helpers/install.sh`, `/api/helpers/install.ps1` and the helper downloads | A pairing code or an update key, in the address |
+| `/api/helpers/uninstall.ps1` | Nothing |
+
+`TestRouteAudit` fails on a route that isn't classified, or that doesn't keep its sign-in and CSRF rules.
 
 ### Example
 
@@ -146,11 +162,9 @@ curl -b cookies.txt -X POST http://localhost:8080/api/dashboards \
 ## Backups
 
 The User Guide says [when HOPS makes one](../USER_GUIDE.md#when-hops-makes-one) and [how many are
-kept](../USER_GUIDE.md#how-many-are-kept). In the code, the store makes them (`internal/store`, `BackupService`):
-
-- each is a copy made with SQLite's `VACUUM INTO`, with nothing that can sign in, checked, then compressed into
-  `data/backups/` (`.db.gz`, named by its UTC time and what made it) and recorded in the database;
-- old ones are deleted after each backup and once a day. A damaged database is never backed up.
+kept](../USER_GUIDE.md#how-many-are-kept). In the code, the store makes them (`internal/store`, `BackupService`). Each is a copy
+of the database, made table by table with nothing that can sign in, checked, then compressed into `data/backups/`
+(`.db.gz`, named by its UTC time and what made it) and recorded in the database.
 
 ## Testing
 
@@ -161,7 +175,7 @@ released HOPS with the old tables in `internal/store/testdata/oldtables`.
 
 The [pull request guidelines](../CONTRIBUTING.md#pull-request-guidelines) apply. For the backend, also:
 
-1. Follow Go's idioms: `gofmt`, errors wrapped with `%w`, table-driven tests.
+1. Follow the [code style](../CONTRIBUTING.md#code-style), wrap errors with `%w`, and write table-driven tests.
 2. A new route that changes anything goes through `protected()`, which checks sign-in and CSRF.
 3. Log with `slog`, with a `component` attribute.
 4. Every message a person sees says, in plain words, what happened and what to do.

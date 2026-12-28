@@ -68,8 +68,9 @@ The [User Guide](USER_GUIDE.md) explains each one.
   install. [More](DEPLOY.md#windows-install-script-installps1)
 - **On a Mac, HOPS starts with the Mac,** under an account of its own.
   [More](DEPLOY.md#mac-install-script-installsh)
-- **28 of the built-in background photos are new,** and 3 backgrounds have new
-  names: *Smartphone*, *Light bulbs* and *RGB PC fans*.
+- **54 of the 96 built-in backgrounds have a new picture:** 28 are new photos, and
+  26 are drawn by HOPS. 40 have a new name that says what the picture shows, such
+  as *Dark server racks* (was *Network grid*).
   [Where each photo comes from](THIRD_PARTY_NOTICES.md#background-photos)
 - **Security fixes** from a full security review: a size limit on every
   request, less shown to people not signed in, a HOPS helper that is harder
@@ -162,6 +163,7 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
   category *Uploaded* is now *Uploads*, unless you had renamed them. A category of
   yours with the same name as another gets a number added, such as *Other apps 3.1*.
 - Settings you never changed follow the new defaults. Those you did change are kept.
+- A built-in background you use may show its new picture.
 - The same picture added twice is kept once, and used everywhere the others were.
 - HOPS has a new icon. If you put HOPS on your phone's home screen, take it off and add it
   again to see it.

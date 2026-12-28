@@ -43,7 +43,6 @@
   <style>
     :root {
       --bg: #0b1220;
-      --bg-elev: #131c2e;
       --bg-card: #1a2438;
       --border: #243149;
       --text: #e6ecf6;
@@ -51,7 +50,6 @@
       --accent: #4f8cff;
       --accent-strong: #2563eb;
       --accent-soft: rgba(79, 140, 255, 0.12);
-      --orange: #f59e0b;
       --max: 1100px;
     }
     * { box-sizing: border-box; }
@@ -66,29 +64,6 @@
     }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    code, pre {
-      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-      font-size: 0.92em;
-    }
-    code {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 0.1em 0.35em;
-    }
-    pre {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1rem 1.2rem;
-      overflow-x: auto;
-      margin: 0;
-    }
-    pre code {
-      background: transparent;
-      border: none;
-      padding: 0;
-    }
 
     .container { max-width: var(--max); margin: 0 auto; padding: 0 1.5rem; }
 
@@ -157,13 +132,6 @@
       margin: 2.5rem auto 0;
       padding: 0 1.5rem;
     }
-    .hero-shot img {
-      width: 100%;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      box-shadow: 0 20px 60px -20px rgba(0,0,0,0.6);
-      display: block;
-    }
 
     /* ----- Sections ----- */
     section { padding: 4rem 0; }
@@ -181,8 +149,7 @@
     /* ----- Why grid ----- */
     .why-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 1.2rem; }
     .why-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 1.4rem 1.4rem; }
-    h3.group { margin: 2.2rem 0 0.9rem; font-size: 1.25rem; }
-    .why-card h3, .why-card h4 { margin: 0 0 0.4rem; font-size: 1.1rem; color: var(--accent); }
+    .why-card h3 { margin: 0 0 0.4rem; font-size: 1.1rem; color: var(--accent); }
     .why-card p { margin: 0; color: var(--text-muted); font-size: 0.96rem; }
 
     /* ----- Screenshots grid ----- */
@@ -197,8 +164,6 @@
     .install-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 1.2rem; }
     .install-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 1.4rem; }
     .install-card h3 { margin: 0 0 0.8rem; font-size: 1.05rem; display: flex; align-items: center; gap: 0.5rem; }
-    .install-card .login { color: var(--text-muted); font-size: 0.9rem; margin-top: 0.8rem; }
-    .install-card .hint.next { margin: 0.8rem 0 0; }
     #install .step { font-size: 1.35rem; margin: 2.8rem 0 0.8rem; scroll-margin-top: 5rem; }
     #install .step-next { margin: 1.4rem 0 0; }
     .install-card .hint { color: var(--text-muted); font-size: 0.9rem; margin: 0 0 0.8rem; }
@@ -270,27 +235,27 @@
         <div class="why-grid">
           <div class="why-card">
             <h3>Build your dashboards</h3>
-            <p>Click and drag to make several dashboards, each with its own tabs, tiles, notes, and folders inside folders. Undo and redo as you go; nothing is kept until you save.</p>
+            <p>Click and drag in <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#the-editor">the editor</a> to make several dashboards, each with its own tabs, tiles, notes, and folders inside folders. Undo and redo as you go; nothing is kept until you save.</p>
           </div>
           <div class="why-card">
             <h3>Make them yours</h3>
-            <p>Themes, colours, backgrounds and slideshows, and thousands of built-in icons that work with no internet, or pictures of your own.</p>
+            <p>Themes, colours, <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#backgrounds">backgrounds</a> and slideshows, and thousands of built-in <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#icons">icons</a> that work with no internet, or pictures of your own.</p>
           </div>
           <div class="why-card">
             <h3>Fill them quickly</h3>
-            <p>Scan your network for what's already running, check the sites in your bookmarks, or add the page you are looking at. A scan is a head start, not magic, and nothing lands on a dashboard until you accept it.</p>
+            <p><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#network-discovery">Scan your network</a> for what's already running, check <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#sites-from-a-file">the sites in your bookmarks</a>, <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#import">bring in what you had</a> in Homer, Dashy or Heimdall, or <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#add-to-hops-bookmark">add the page you are looking at</a>. A scan is a head start, not magic, and nothing lands on a dashboard until you accept it.</p>
           </div>
           <div class="why-card">
             <h3>Use them every day</h3>
-            <p>Search every dashboard, open your tiles from the keyboard, and see what is up from quiet status checks. Open HOPS on your phone, and give a tile a second address for when you're away from home.</p>
+            <p><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#search">Search</a> every dashboard, open your tiles from the keyboard, and see what is up from quiet <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#status-checks">status checks</a>. Open HOPS <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#phones-tablets-and-touch">on your phone</a> from a <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#qr-codes">QR code</a>, and give a tile <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#home-and-away">a second address</a> for when you're away from home.</p>
           </div>
           <div class="why-card">
             <h3>Run scripts from a tile</h3>
-            <p>Click a tile to restart a service or check a disk on another computer, and watch what it prints. HOPS holds no keys or passwords for your computers. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#running-scripts-from-a-tile">What it is, and why it's safe to try</a>.</p>
+            <p>Click a tile to <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#ssh-script-tiles">restart a service or check a disk</a> on another computer, and watch what it prints. HOPS holds no keys or passwords for your computers.</p>
           </div>
           <div class="why-card">
             <h3>Leave it running</h3>
-            <p>Anyone who can reach HOPS can look without signing in, but changing anything needs your password, and you can hide a dashboard from everyone else. HOPS backs itself up, and sends nothing about you to anyone.</p>
+            <p>Anyone who can reach HOPS can look without signing in, but changing anything needs your password, and you can <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#a-dashboards-own-settings">hide a dashboard</a> from everyone else. HOPS <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#backups">backs itself up</a>, and sends nothing about you to anyone.</p>
           </div>
         </div>
       </div>
@@ -314,7 +279,7 @@
             <div class="shot-caption"><b>Edit mode</b><span>Drag and drop, undo and redo, save when you're done</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/edit-tile.png" alt="The HOPS tile dialog: name, address, icon, status check and home and away addresses, set in the browser" loading="lazy" />
+            <img src="screenshots/edit-tile.png" alt="The HOPS tile dialog: name, home and away addresses, icon and size, set in the browser" loading="lazy" />
             <div class="shot-caption"><b>Tile dialog</b><span>Every option in one place, nothing hidden in config files</span></div>
           </div>
           <div class="shot">
@@ -344,25 +309,25 @@
     <section id="install">
       <div class="container">
         <h2>Install</h2>
-        <p class="section-lede">HOPS runs on one computer that stays on, and every other computer, phone and tablet in your home opens it in a web browser. That computer needs a <b>64-bit</b> operating system, as almost every one has. An early Raspberry Pi may be too old: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#installing-the-details">Installing: the details</a> says which ones HOPS runs on, and which computers it has been tested on.</p>
+        <p class="section-lede">HOPS runs on one computer that stays on, and every other computer, phone and tablet in your home opens it in a web browser. Any computer with a <b>64-bit</b> system will do, as almost every one has. An early Raspberry Pi may be too old: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#which-computer-will-hops-run-on">Which computer will HOPS run on?</a> says which ones will do.</p>
 
         <h3 class="step">Which computer will HOPS run on?</h3>
-        <p class="section-lede">You get the same HOPS with the same features on all of these, so choose whichever suits the way you like to do things. Each link takes you to the steps for that computer.</p>
+        <p class="section-lede">You get the same HOPS on all of these, so choose whichever suits the way you like to do things. Each link takes you to the steps for that computer.</p>
         <div class="install-grid">
           <div class="install-card">
-            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#linux-install-script-installsh">Linux and Raspberry Pi</a></h3>
-            <p class="hint">A computer, a virtual machine, or a Proxmox container you already have.</p>
+            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#linux-computer-or-raspberry-pi">A Linux computer or Raspberry Pi</a></h3>
+            <p class="hint">Or a Linux virtual machine.</p>
           </div>
           <div class="install-card">
-            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#proxmox-container-hops-proxmoxsh">Proxmox, in a new container</a></h3>
-            <p class="hint">Made for you, with HOPS in it.</p>
+            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#proxmox">A Proxmox server</a></h3>
+            <p class="hint">In a new container made for you, or in one you already have.</p>
           </div>
           <div class="install-card">
-            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#windows-install-script-installps1">Windows</a></h3>
+            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#windows">A Windows computer</a></h3>
             <p class="hint">HOPS starts whenever the computer does.</p>
           </div>
           <div class="install-card">
-            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#mac-install-script-installsh">Mac</a></h3>
+            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#mac">A Mac</a></h3>
             <p class="hint">HOPS starts whenever the Mac does.</p>
           </div>
           <div class="install-card">
@@ -380,7 +345,7 @@
         </div>
         <p class="section-lede step-next"><b>Next:</b> <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#4-keep-it-running">Keep it running</a>, in the README →</p>
         <ul class="notes">
-          <li><b>Already using HOPS?</b> Your dashboards, settings and pictures come with you when you upgrade. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#upgrading">How to upgrade</a>.</li>
+          <li><b>Already using HOPS?</b> Your dashboards, settings and pictures come with you when you upgrade. HOPS lists any picture from another website that it couldn't copy. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#upgrading">How to upgrade</a>.</li>
           <li><b>Want more control?</b> For services, reverse proxies, HTTPS and going back to an older version, see the <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md">Installation &amp; Deployment Guide</a>.</li>
         </ul>
       </div>
