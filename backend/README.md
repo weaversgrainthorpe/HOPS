@@ -23,40 +23,34 @@ UI, which is built into it. Its version is the one in the `VERSION` file at the 
 | `internal/api` | The routes (`router.go`), sign-in and CSRF checks, and every handler |
 | `internal/store` | The database: its tables, saving and reading, backups, notices, import, export and the upgrade |
 | `internal/settings` | Every setting: its kind, default, limits, words and check |
-| `internal/auth` | Passwords and sessions |
+| `internal/auth` | The rules of the admin password, its reset, and the session tokens |
+| `internal/assets` | The embedded Dashboard Icons and background presets |
+| `internal/iconsets` | The other built-in icon sets |
+| `internal/configdoc` | The dashboard document older versions saved, and its conversion from HOPS 2 |
 | `internal/converters` | The imports from Homer, Dashy and Heimdall |
 | `internal/discovery` | Network discovery |
 | `internal/status` | The status checks of tiles |
 | `internal/helpers` | The HOPS helper's side in HOPS (pairing, script runs) |
+| `internal/netguard` | The guard on every connection HOPS makes to an address it is given (SSRF) |
+| `internal/restoreswap` | Puts a restored database in place at start |
+| `internal/safemode` | The "can't start safely" and "HOPS is updating" pages |
+| `internal/selfinstall` | `hops install`: HOPS installing and upgrading itself |
+| `internal/web` | The embedded web UI |
+
+The rest are smaller packages.
 
 ## Getting started
 
-Go must be installed. From `backend/`:
-
-```bash
-go run -tags dev ./cmd/hops --data ../data --frontend ../frontend/build
-```
-
-| Flag | Default | What it does |
-|------|---------|--------------|
-| `--data` | a `data` folder next to the hops program | The data folder: the database, the pictures and the backups |
-| `--host` | not given | An emergency override of Settings › Global settings › Listen on, kept for older service files |
-| `--frontend` | the built-in UI | Developer builds only (`-tags dev`): serve the UI from this `build/` folder |
+[CONTRIBUTING.md](../CONTRIBUTING.md#development-setup) says what to install, how to run HOPS while you work,
+and what the developer-only flags do. The flags every HOPS has are in [Command-line
+options](../DEPLOY.md#command-line-options).
 
 Every other setting, the port included, is set on Settings › Global settings and kept in the database. HOPS reads
 no environment variables for its settings.
 
 ### Building
 
-From the top of the repository:
-
-```bash
-./scripts/build.sh
-```
-
-The UI is built in: the script builds the frontend, copies it into `internal/web/build`, builds the HOPS helper
-downloads, then builds this program as `backend/hops`. `go build ./cmd/hops` on its own builds neither the UI nor
-the helper downloads. A release build sets no build tag, so nothing behind the `dev` tag is in it.
+See [Building a release binary](../CONTRIBUTING.md#building-a-release-binary).
 
 ## The database
 
@@ -151,27 +145,21 @@ curl -b cookies.txt -X POST http://localhost:8080/api/dashboards \
 
 ## Backups
 
-Backups are made by the store (`internal/store`, `BackupService`):
+The User Guide says [when HOPS makes one](../USER_GUIDE.md#when-hops-makes-one) and [how many are
+kept](../USER_GUIDE.md#how-many-are-kept). In the code, the store makes them (`internal/store`, `BackupService`):
 
-- at every start (but not after Restart HOPS on Settings › Global settings), before each save, before a restore, a factory reset or an upgrade, and when you click Create
-  backup on Settings › Backups;
 - each is a copy made with SQLite's `VACUUM INTO`, with nothing that can sign in, checked, then compressed into
   `data/backups/` (`.db.gz`, named by its UTC time and what made it) and recorded in the database;
-- pinned backups are kept; of the others, the newest **Number of backups kept** stay and older ones are deleted
-  after each backup and once a day. A damaged database is never backed up.
+- old ones are deleted after each backup and once a day. A damaged database is never backed up.
 
 ## Testing
 
-```bash
-go test ./...
-go test -tags dev ./...
-```
-
-Both tags are tested: some code is only in developer builds. `internal/store` tests the upgrade from every
-released HOPS with the old tables in `internal/store/testdata/oldtables`. The repository's guards
-(`scripts/run-guards.sh`) run before every commit; CONTRIBUTING.md says how to set them up.
+[Running Tests](../CONTRIBUTING.md#running-tests) has the commands. `internal/store` tests the upgrade from every
+released HOPS with the old tables in `internal/store/testdata/oldtables`.
 
 ## Contributing
+
+The [pull request guidelines](../CONTRIBUTING.md#pull-request-guidelines) apply. For the backend, also:
 
 1. Follow Go's idioms: `gofmt`, errors wrapped with `%w`, table-driven tests.
 2. A new route that changes anything goes through `protected()`, which checks sign-in and CSRF.

@@ -16,7 +16,14 @@ Thanks for your interest in contributing to HOPS! This document covers the guide
 - Node.js 24+ with npm
 
 SQLite is built into HOPS (pure Go, `CGO_ENABLED=0`); there is nothing else
-to install.
+to install. Then get the code:
+
+```bash
+git clone https://github.com/weaversgrainthorpe/HOPS.git
+cd HOPS
+```
+
+The commands below are given from that folder.
 
 ### Running HOPS while you work
 
@@ -42,6 +49,9 @@ go build -tags dev -o hops ./cmd/hops
 cd frontend
 npm run dev
 ```
+
+To work on the frontend only, the second part is enough (after `npm install`) while
+a HOPS runs on port 8080: `npm run dev` passes the API and the pictures on to it.
 
 Use a data folder of its own for development, never the data of a HOPS you
 actually use.
@@ -71,14 +81,32 @@ counterpart, the way `backend/cmd/hops/dev_flags.go` and
 
 ### Building a release binary
 
+Most people don't need to: [the install scripts and the
+downloads](DEPLOY.md#installing-the-details) give you the same program, already
+built. Build it yourself if you want to:
+
+- **run unreleased changes**, such as a fix that hasn't shipped in a release yet;
+- **target a platform not in [Releases](https://github.com/weaversgrainthorpe/HOPS/releases)**
+  (for example Windows on ARM64);
+- **apply your own changes**; or
+- **compile it yourself** rather than trust a prebuilt binary.
+
 ```bash
 ./scripts/build.sh
 ```
 
 This builds the frontend (including the offline icon bundle), copies it into
-`backend/internal/web/build` so it can be embedded, and compiles
-`backend/hops` with the UI inside. That one file is all HOPS needs; run it
-with `./backend/hops --data ./data`.
+`backend/internal/web/build` so it can be embedded, builds the HOPS helper
+downloads, and compiles `backend/hops` with all of it inside. That one file is
+all HOPS needs; run it with:
+
+```bash
+./backend/hops --data ./data
+```
+
+`go build ./cmd/hops` on its own builds neither the web pages nor the helper
+downloads. To build only the web pages, run `npm run build` in `frontend/`: they go
+to `frontend/build/`.
 
 If you add an icon to the UI, regenerate the offline icon bundle with
 `npm run icons:bundle` in `frontend/` (the build does this too) and commit
@@ -105,29 +133,8 @@ a network you trust.
 
 ```
 hops/
-├── backend/
-│   ├── cmd/hops/              # Main program, flags, data-folder default
-│   └── internal/
-│       ├── api/               # HTTP handlers, routing, CSP and CSRF
-│       ├── assets/            # Embedded Dashboard Icons and background presets
-│       ├── auth/              # The password rules
-│       ├── configdoc/         # The dashboard document older versions saved, and its v2→v3 conversion
-│       ├── converters/        # Imports from Homer, Dashy, Heimdall
-│       ├── discovery/         # Network Discovery
-│       ├── helpers/           # HOPS's side of the HOPS helper
-│       ├── iconsets/          # The built-in icon sets
-│       ├── netguard/          # The outbound-connection (SSRF) guard
-│       ├── restoreswap/       # Puts a restored database in place at start
-│       ├── safemode/          # The "can't start safely" and "HOPS is updating" pages
-│       ├── settings/          # Global settings (defaults, limits)
-│       ├── status/            # Status checks
-│       ├── store/             # The SQLite database: tables, saving, upgrades, backups, restore
-│       ├── web/               # The embedded web UI
-│       └── …                  # Smaller packages
-├── frontend/
-│   └── src/
-│       ├── lib/               # Components, editor, layout, stores, icons, utils
-│       └── routes/            # Dashboards, Settings pages
+├── backend/                   # The HOPS program (its folders: backend/README.md)
+├── frontend/                  # The web pages (their folders: frontend/README.md)
 ├── helper/                    # The HOPS helper (runs SSH script tiles' scripts on other computers)
 ├── packaging/                 # install.sh, install.ps1 and the Proxmox script
 ├── scripts/                   # Build, dev, test and check scripts
@@ -158,8 +165,13 @@ go vet ./...
 cd frontend
 npm run check
 
-# Frontend unit tests (vitest)
+# Frontend unit tests (vitest), once; npm run test:watch runs them again after each change
 npm test
+
+# Generated files: up to date with what they are made from
+npm run twins:check    # the lists made from the server's Go code
+npm run icons:check    # the icon bundle
+npm run zonemap:check  # the time zone map
 
 # The HOPS helper
 cd helper
@@ -169,6 +181,10 @@ CGO_ENABLED=0 go test -tags dev ./...
 
 The Go tests need both runs: some code, and its tests, are only in builds with
 [the `dev` build tag](#the-dev-build-tag), and some only in builds without it.
+
+Some of the frontend's unit tests are guards: they read the source and fail when a
+screen strays from HOPS's rules (one kind of button, dialog, list and message for
+each job).
 
 CI runs these on every push, with one exception: of the backend's `-tags dev`
 tests, it runs only those in `internal/api` with `Race` in their names, so run the
