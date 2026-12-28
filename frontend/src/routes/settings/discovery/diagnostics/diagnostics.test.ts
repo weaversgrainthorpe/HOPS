@@ -133,6 +133,25 @@ describe('Diagnostics › Detection summary', () => {
     expect(count).toMatch(/^From the scan of .+ \(192\.168\.1\.0\/24\)\. 3 total detections across 2 distinct detectors\.$/);
   });
 
+  // Task 7.26: devices that announced themselves and a file's unrecognised sites were made by no detector: they aren't
+  // counted as detectors, and don't stand for web pages that matched one.
+  it('results no detector made are counted apart, and never said as web pages that matched a detector', async () => {
+    const announced = { detector: 'passive/mdns', name: 'No detector: devices that announced themselves', count: 2, hosts: 1, noDetector: true };
+    const said = () => screen.getByText(announced.name).closest('section')!.querySelector('.count')!.textContent!.replace(/\s+/g, ' ').trim();
+    m.getDiagnostics.mockResolvedValue(answer({ summary: [announced, { detector: 'core/plex', name: 'Plex', count: 1, hosts: 1 }] }));
+    const r = render(Page);
+    await screen.findByText(announced.name);
+    expect(said()).toMatch(/^From the scan of .+\. 1 total detection across 1 distinct detector\. 2 results have no detector\.$/);
+    expect(screen.getByTestId('none-unrecognised').textContent).toContain('Every web page in your latest scan matched a detector.');
+    r.unmount();
+
+    m.getDiagnostics.mockResolvedValue(answer({ summary: [{ ...announced, count: 1 }] }));
+    render(Page);
+    await screen.findByText(announced.name);
+    expect(said()).toMatch(/^From the scan of .+\)\. 1 result has no detector\.$/);
+    expect(screen.getByTestId('none-unrecognised').textContent).toContain('Your latest scan found no web pages, so there is nothing to recognise.');
+  });
+
   it('a finished scan with no web pages says so, and where to look; a running one says not yet', async () => {
     m.getDiagnostics.mockResolvedValue(answer());
     const r = render(Page);

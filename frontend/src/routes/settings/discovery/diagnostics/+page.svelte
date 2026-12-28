@@ -36,7 +36,10 @@
   const summary = $derived(answer?.summary ?? []);
   const unidentified = $derived(answer?.unidentified ?? []);
   const leftOut = $derived(scan?.leftOut ?? []);
-  const totalDetections = $derived(summary.reduce((sum, s) => sum + s.count, 0));
+  /** The detectors that matched, and the results no detector made (each row's name says what those are; Task 7.26). */
+  const matched = $derived(summary.filter((s) => !s.noDetector));
+  const totalDetections = $derived(matched.reduce((sum, s) => sum + s.count, 0));
+  const withoutDetector = $derived(summary.reduce((sum, s) => sum + (s.noDetector ? s.count : 0), 0));
 
   /** A file's site's path ("/grafana/"), shown under its address: two sites behind one proxy differ by it. */
   function leftOutPath(l: LeftOut): string {
@@ -114,15 +117,16 @@
     (!scan ? '' : fileCheck ? `From the check of your file of ${fmtTime(scan.startedAt)}.` : `From the scan of ${fmtTime(scan.startedAt)}${scan.ranges ? ` (${scan.ranges})` : ''}.`) +
       (partway ? ` ${partway}` : '')
   );
-  /** Unrecognised services, when there are none: by the scan's state and whether it found any web page at all. */
+  /** Unrecognised services, when there are none: by the scan's state and whether a detector matched any web page at all
+   *  (a device that announced itself is no web page HOPS opened). */
   const noneUnrecognised = $derived(
     running
-      ? summary.length === 0 ? `The ${scanWord} hasn't found any web pages yet. Reload the page in a moment to see what it has found.`
+      ? matched.length === 0 ? `The ${scanWord} hasn't found any web pages yet. Reload the page in a moment to see what it has found.`
         : `So far, every web page the ${scanWord} has found matched a detector. Reload the page in a moment to see more.`
       : stopped
-        ? summary.length === 0 ? `The ${scanWord} stopped before it found any web pages, so there is nothing to recognise.`
+        ? matched.length === 0 ? `The ${scanWord} stopped before it found any web pages, so there is nothing to recognise.`
           : `Every web page the ${scanWord} found before it stopped matched a detector. It didn't finish, so it may have missed some.`
-        : summary.length === 0 ? `Your latest ${scanWord} found no web pages, so there is nothing to recognise.`
+        : matched.length === 0 ? `Your latest ${scanWord} found no web pages, so there is nothing to recognise.`
           : `Every web page in your latest ${scanWord} matched a detector. If a scan finds an app HOPS doesn't recognise yet, it is listed here, where you can turn it into a new detector.`
   );
 </script>
@@ -194,7 +198,8 @@
       {:else}
         <p class="count">
           {fromWhat}
-          {formatCount(totalDetections)} total detection{totalDetections === 1 ? '' : 's'} across {countWords(summary.length, 'distinct detector')}.
+          {#if matched.length > 0}{formatCount(totalDetections)} total detection{totalDetections === 1 ? '' : 's'} across {countWords(matched.length, 'distinct detector')}.{/if}
+          {#if withoutDetector > 0}{countWords(withoutDetector, 'result')} {withoutDetector === 1 ? 'has' : 'have'} no detector.{/if}
         </p>
         <div class="table-scroll"><table class="data-table summary">
           <thead>
@@ -221,7 +226,7 @@
     <section class="section">
       <h3 class="sub-title">Unrecognised services</h3>
       {#if unidentified.length === 0}
-        <EmptyState icon={scan.state === 'complete' && summary.length > 0 ? 'mdi:check-circle-outline' : 'mdi:radar'}
+        <EmptyState icon={scan.state === 'complete' && matched.length > 0 ? 'mdi:check-circle-outline' : 'mdi:radar'}
           data-testid="none-unrecognised" text={noneUnrecognised} />
       {:else}
         <p class="count">{countWords(unidentified.length, 'unrecognised service')} in your latest {scanWord}.{partway ? ` ${partway}` : ''}</p>

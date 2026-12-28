@@ -38,6 +38,13 @@ const (
 // FileSiteDetectorID is a file check's row when no detector recognised the page.
 const FileSiteDetectorID = "file/site"
 
+// The rows of devices no port check found (emitPassiveResults): what each answered, in place of a detector's key.
+const (
+	MDNSDetectorID = "passive/mdns" // it announced itself on the network
+	SSDPDetectorID = "passive/ssdp" // it answered a question to the whole network
+	SNMPDetectorID = "passive/snmp" // it answered a question to its own address
+)
+
 // Confidence levels for a detector match. Drives default tick state in
 // the curate UI (high = ticked by default, low = unticked).
 const (
