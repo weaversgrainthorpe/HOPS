@@ -587,12 +587,13 @@ The full list, by subject. Click one to open it. The
 - Right-click menus on tiles, folders, tabs and the empty space inside them
 - **Duplicate** in the tile, folder and tab dialogs, as well as on
   right-click
-- Undo / redo; edits are a draft until you click **Save**
+- Undo / redo; edits are a draft until you click **Save** (a move or copy
+  to another dashboard is saved straight away)
 - Edit mode switches itself off after a while with no activity, and never
   throws away unsaved changes
 - Search (`/`) finds tabs, folders and tiles at any depth, on this
-  dashboard or on all of them, and **Locate** shows you where each one
-  lives. **Esc** closes it
+  dashboard or on all of them. Click a result to see where it lives, or
+  press **Enter** to open it. **Esc** closes it
 - Arrow-key navigation between tiles
 - Hover over a tile or folder (or move to it with the keyboard) to see its
   name, then its description
@@ -609,10 +610,10 @@ The full list, by subject. Click one to open it. The
   window over the dashboard), or Ask each time
 - **Address** and optional **Away address**, with a per-browser Home / Away
   switch
-- Status badge with response time; each tile's check On or Off, and Off
-  for everything inside a dashboard, tab or folder, or everywhere. A tile
-  can have its own wait time, answers that count as up, and text the page
-  must contain
+- Status badge (hover over it for the response time); each tile's check On
+  or Off, and Off for everything inside a dashboard, tab or folder, or
+  everywhere. A tile can have its own wait time, answers that count as up,
+  and text the page must contain
 - Descriptions, custom colours, and separate background, text and icon
   opacity
 - **Text colour** on tiles, folders and tabs: *Auto* picks whichever of
@@ -626,9 +627,10 @@ The full list, by subject. Click one to open it. The
 
 - 8 theme presets with Dark, Light and Auto modes, and 4 text sizes, chosen
   per browser
-- Backgrounds on the dashboard, each tab and each folder: a colour, an
-  image, or a slideshow with 18 transition effects
-- About 90 built-in backgrounds that work offline; upload your own,
+- Backgrounds on the dashboard and each tab: a colour, an image, or a
+  slideshow with 18 transition effects. A folder has its own colour, and
+  can have an image or a slideshow behind it too
+- 96 built-in backgrounds that work offline; upload your own,
   or add one by its web address (**From address**)
 - About 16,940 built-in icons, all kept inside HOPS, so they always show, with or without the internet: 2,296
   app and service icons (Dashboard Icons, some in light and dark versions),
@@ -661,13 +663,15 @@ The full list, by subject. Click one to open it. The
   Synology, Vaultwarden, Immich, Grafana, Traefik, AI tools such as Open
   WebUI and ComfyUI, and many more
 - **3 intensities**: *Listen only* finds devices that announce
-  themselves on the network, without knocking on any ports. *Light* (the
-  default) also knocks on about 65 common ports. *Thorough* knocks on about
-  115
+  themselves on the network, and asks each address one simple question
+  (SNMP, which many printers and switches answer). It tries no web ports.
+  *Light* (the default) also knocks on about 65 common ports. *Thorough*
+  knocks on about 115
 - **Sites from a file**: give it your browser's bookmarks, your reverse
-  proxy's settings or an nmap results file, and it checks every address in
-  it, on your home network or on the internet, so services behind a reverse
-  proxy and the sites you have bookmarked aren't missed
+  proxy's settings or an nmap results file, and it checks the web
+  addresses in it (up to 1,000), on your home network or on the internet,
+  so it can find services behind a reverse proxy and the sites you have
+  bookmarked too
 - **Review before adding**: every scan is a draft. Tick what you want, edit
   names, addresses and icons, and HOPS files them into sensible folders
 - **Your latest scan, kept**: **Settings › Discovery** shows your latest
@@ -710,15 +714,17 @@ The full list, by subject. Click one to open it. The
   kept** others. A failed backup shows a warning until one succeeds
 - **Database**: **Check database** checks HOPS's database, your saved
   dashboards and pictures, and every backup, and says what to do about
-  anything it finds; it never changes anything. **Removed pictures** lists
+  anything it finds; it never changes your dashboards, settings or
+  pictures. **Removed pictures** lists
   the pictures from other sites HOPS couldn't copy in
 - **Global settings**: every server setting, grouped, each with its default.
   Turn off **Show the edit and Settings buttons to visitors** for a
   tidier bar for people who only view; go to `/settings` on your HOPS
-  address to sign in. An installed HOPS app always keeps the gear, since it
-  has no address bar
+  address to sign in. An installed HOPS app keeps the gear on a computer
+  or tablet, since it has no address bar
 - **Restart HOPS** on Global settings, which says whether everything you
-  saved is in use; **Listen on** and **Port** are checked before saving
+  saved is in use; **Listen on** and **Port HOPS answers on** are checked
+  before saving
 - **HOPS helpers**: the computers your SSH script tiles run on
 - **Logs**, **Password** and **Factory reset** (which backs up first)
 
@@ -737,9 +743,10 @@ The full list, by subject. Click one to open it. The
   `http://`, it's a home-screen shortcut that opens in a normal browser
   window, with no offline copy. See [HTTPS](DEPLOY.md#https)
 - A phone (480 pixels wide or narrower) shows your dashboards only, with a
-  **☰** menu for text size and theme. Settings, editing and signing in need
-  a tablet or computer. Tablets and foldables can edit, though a mouse is
-  easier
+  **☰** menu for text size and theme. Signing in needs a wider window than
+  that, and Settings and editing need one at least 720 pixels wide. Tablets
+  and foldables can edit when the screen is at least 720 pixels wide (turn a
+  smaller one sideways), though a mouse is easier
 
 </details>
 
@@ -760,7 +767,8 @@ The full list, by subject. Click one to open it. The
 <details>
 <summary><b>Security</b></summary>
 
-- Anyone who can reach HOPS can view every dashboard. Changing anything,
+- Anyone who can reach HOPS can view your dashboards, except those marked
+  **Admin only**. Changing anything,
   and running an SSH script tile (unless its admin allows visitors), needs
   the admin password
 - Bcrypt password hashing, forced change of the default password on first
@@ -791,7 +799,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 | `Delete` | Delete what's selected (asks first) | Edit |
 | `Shift+Arrow` | Resize the selected open folder | Edit |
 | `Alt+←` / `Alt+→` | Move the focused tab | Edit |
-| `Ctrl+Enter` | Save and close a dialog | Edit |
+| `Ctrl+Enter` | Save and close the dashboard's edit dialog or a background dialog | Edit |
 
 </details>
 
