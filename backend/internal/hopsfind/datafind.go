@@ -32,6 +32,12 @@ type Search struct {
 	WellKnown []string                                   // the folders the installers use
 	IsHOPS    func(program string) (bool, error)         // whether a program file is HOPS; nil is the real IsHOPS
 
+	// On a Mac and Windows, Installs looks at these 2 lists. Each gives what it could read, a line (made with Textf) for
+	// each thing it couldn't, so a HOPS there would be missed, and an error when the list isn't whole: an empty list with
+	// neither says that there is nothing. nil is a system that has no such list.
+	Running func() ([]Proc, []string, error) // every running program, this one too; not the parts of the system without a file
+	Jobs    func() ([]Job, []string, error)  // everything that starts a program by itself, turned on or not
+
 	programDirs []string // where systemd looks for a program given with no folder; nil is systemd's own list
 }
 

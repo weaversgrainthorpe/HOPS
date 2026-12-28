@@ -1,6 +1,7 @@
 package hopsfind
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"maps"
@@ -21,7 +22,7 @@ type Kind string
 // The ways a HOPS is started.
 const (
 	SystemService Kind = "system service"
-	UserService   Kind = "user service" // systemctl --user: an account's own
+	UserService   Kind = "user service" // systemctl --user, or a Mac's LaunchAgent: an account's own
 	ByHand        Kind = "by hand"      // in a window, or by something that isn't a service of its own (cron)
 	InContainer   Kind = "in a container"
 )
@@ -36,9 +37,10 @@ type Install struct {
 	Host    string   // --host given, "" if none
 	PID     int      // 0 = not running
 	Service string   // "hops.service", "" if none
+	File    string   // the file a Mac's service is written in; "" on other systems, which know it by its name
 	Kind    Kind
 	User    string // the account it runs as, "" if it can't be known
-	Enabled bool   // starts with the computer; known only for a SystemService
+	Enabled bool   // starts with the computer; for a UserService, known only on a Mac: starts when the person signs in
 
 	// StartedBy is the service that a ByHand one was started from, without being its main program: a service whose
 	// script starts HOPS, cron, or a terminal window's. It may start HOPS again. "" is none.
@@ -55,6 +57,7 @@ type Result struct {
 	Installs []Install
 	Blocked  []string
 	Looked   []string
+	Gone     []Job // on a Mac and Windows, each one that may be a HOPS by its name, but its program isn't there to look at
 }
 
 // FromFolder is how an Install was found when its data folder is the one given to Installs.
@@ -62,15 +65,16 @@ const FromFolder = "the folder given with --from"
 
 // Installs finds every HOPS on this computer by what its program file is, never by a name: every service whose
 // program is HOPS, every running one, and the HOPS that keeps its data in from (the --from folder, "" if none). It has
-// to run as root: another account isn't let see most programs, and each is a line in Blocked. Only Linux's /proc and
-// systemd are looked at.
+// to run as root: another account isn't let see most programs, and each is a line in Blocked. Linux's /proc and systemd
+// are looked at, or else the lists that a Mac and Windows give (running.go).
 func (s Search) Installs(from string) Result {
 	f := finder{Search: s}
 	if s.ProcDir == "" && len(s.UnitDirs) == 0 && s.Systemctl == nil {
-		f.block("there is no way to look for HOPS on this system")
+		f.fromRunningAndJobs()
+	} else {
+		f.services()
+		f.programs()
 	}
-	f.services()
-	f.programs()
 	if from != "" {
 		f.folder(from)
 	}
@@ -106,6 +110,7 @@ type candidate struct {
 	why      string // why its data folder couldn't be told
 	template bool   // a service file for more than one service (hops@.service)
 	used     bool   // a template, with a service of it in the list itself
+	setIn    string // what says how its service starts it, "" for its service file
 }
 
 func (f *finder) block(format string, a ...any) {
@@ -584,7 +589,7 @@ func (c *candidate) join(running *candidate, how string) {
 		}
 	case file.DataDir != "" && !sameFolder(file.DataDir, running.DataDir):
 		c.DataDir = ""
-		c.why = Textf("it is running on %s, but its service file now says %s", running.DataDir, file.DataDir)
+		c.why = Textf("it is running on %s, but its %s now says %s", running.DataDir, cmp.Or(c.setIn, "service file"), file.DataDir)
 	default:
 		c.DataDir, c.why = running.DataDir, ""
 	}
