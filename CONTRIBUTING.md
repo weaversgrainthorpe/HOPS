@@ -151,6 +151,7 @@ hops/
 # Backend (Go)
 cd backend
 CGO_ENABLED=0 go test ./...
+CGO_ENABLED=0 go test -tags dev ./...
 go vet ./...
 
 # Frontend type check (svelte-check)
@@ -163,9 +164,15 @@ npm test
 # The HOPS helper
 cd helper
 CGO_ENABLED=0 go test ./...
+CGO_ENABLED=0 go test -tags dev ./...
 ```
 
-CI runs these on every push, plus the icon-bundle, map-data, generated-list,
+The Go tests need both runs: some code, and its tests, are only in builds with
+[the `dev` build tag](#the-dev-build-tag), and some only in builds without it.
+
+CI runs these on every push, with one exception: of the backend's `-tags dev`
+tests, it runs only those in `internal/api` with `Race` in their names, so run the
+rest yourself. It also runs the icon-bundle, map-data, generated-list,
 install-script and tenet checks.
 
 #### The Playwright suite
@@ -231,8 +238,8 @@ throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
   signed in.
 - Run the 4 example scripts (*example-say-hello* says hello and names the
   computer; *example-system-info* prints its 4 facts; *example-slow-count* counts live and can be stopped;
-  *example-fails* shows *Failed (exit 3)*);
-  **Stop**; **Stop it after** (*Stopped after its time limit*); a `.ps1`;
+  *example-fails* shows **Failed**, with *the script ended with error code 3*);
+  **Stop**; **Stop it if it's still running after** (*Stopped after its time limit*); a `.ps1`;
   an `.exe`; a folder path with spaces; a `.bat` with `%` in its name; on
   the Mac a `.command`. Stop and the time limit leave no processes behind,
   and so does the update line run while a script is still going. On the
