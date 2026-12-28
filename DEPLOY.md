@@ -1278,8 +1278,8 @@ These are for every HOPS on Windows that isn't in Docker, HOPS 2 included.
    `powershell`, click **Run as administrator** on the right, then click **Yes**.
 
    If you start HOPS yourself, leave it running, so that the command finds it. If the
-   **Services** window, **Task Manager** or **Event Viewer** is open, close it: Windows can't
-   change a service while one of these shows it.
+   **Services** window, **Task Manager** or **Event Viewer** is open, close it: Windows keeps
+   an old service for as long as one of these shows it.
 2. **Type the install command:**
 
    ```powershell
