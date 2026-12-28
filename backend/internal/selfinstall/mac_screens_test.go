@@ -529,6 +529,24 @@ func TestCommand_MacWindowGone(t *testing.T) {
 	}
 }
 
+// The firewall of a Mac: the last screen says what the guide says. On a real Mac whose firewall was on when it started, the 2 lines
+// let HOPS through only after a restart of the Mac; a restart of HOPS didn't do it. The firewall's own list is no check: it says
+// "Allow incoming connections" while it keeps HOPS out. Adding HOPS with + in System Settings was never tried.
+func TestCommand_MacFirewall(t *testing.T) {
+	w := newWindow(t, "mac: upgrade", "y")
+	w.ends("the firewall of a Mac", exitOK, true,
+		"If it opens on this Mac but not on another computer, the firewall of this Mac may be keeping the others out. To let HOPS through, "+
+			"type these 2 lines in Terminal, one after the other:",
+		"sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add '/Library/Application Support/HOPS/hops' "+
+			"sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp '/Library/Application Support/HOPS/hops' "+
+			"Then try again on the other computer. If it still doesn't open there, restart this Mac (click the Apple menu, then Restart) and try once more.")
+	for _, not := range []string{"Allow incoming connections", "System Settings", "Shift and G"} {
+		if text := w.screen.String(); strings.Contains(text, not) {
+			t.Errorf("%q is still in:\n%s", not, text)
+		}
+	}
+}
+
 // Every file there is the screen of a test, and no line of it is for another system.
 func TestMacScreens(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("testdata", "screens-mac", "*.txt"))

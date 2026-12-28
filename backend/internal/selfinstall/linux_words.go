@@ -40,8 +40,8 @@ func (linuxWords) addresses() (typed, prose) { return "hostname -I", "the first 
 func (linuxWords) holder(port int) typed {
 	return typed(fmt.Sprintf("sudo ss -ltnp 'sport = :%d'", port))
 }
-func (linuxWords) firewall(_ Layout, port int) prose {
-	return words("If it opens on this computer but not on another one, the firewall of this computer may be keeping the others out: let port %d through it.", port)
+func (linuxWords) firewall(_ Layout, port int) (prose, []typed, prose) {
+	return words("If it opens on this computer but not on another one, the firewall of this computer may be keeping the others out: let port %d through it.", port), nil, ""
 }
 
 func (linuxWords) oldService(p *page, l Layout, in *hopsfind.Install, lines []lostLine, known bool) {

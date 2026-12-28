@@ -130,7 +130,12 @@ func (w *work) worked(failed error) string {
 	// On Linux, a firewall that let the old HOPS through does the same for the new one, by its port. The others may go by the program.
 	if (w.p.Action == FreshInstall || w.p.Action == UseDataInPlace || w.l.On != Linux) && !w.onlyHere() {
 		p.gap()
-		p.put("", w.system().firewall(w.l, w.portNow()))
+		first, lines, then := w.system().firewall(w.l, w.portNow())
+		p.put("", first)
+		p.runLines(lines...)
+		if then != "" {
+			p.put("", then)
+		}
 	}
 	if failed != nil {
 		w.tidyLater(&p, failed)

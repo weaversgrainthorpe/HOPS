@@ -80,10 +80,16 @@ func (macWords) addresses() (typed, prose) {
 func (macWords) holder(port int) typed {
 	return typed(fmt.Sprintf("sudo lsof -nP -iTCP:%d -sTCP:LISTEN", port))
 }
-func (macWords) firewall(l Layout, _ int) prose {
-	return words("If it opens on this Mac but not on another computer, the firewall of this Mac may be keeping the others out. Open System Settings, click "+
-		"Network, then Firewall, then Options, and then +. Press Command, Shift and G together, type %s, press Return and click Open. It then has to "+
-		"say Allow incoming connections beside it.", l.Program())
+
+// firewall: --add puts HOPS in the firewall's list, and --unblockapp is what lets it in. On a real Mac whose firewall was on when it
+// started, HOPS was let in only after the next start of the Mac; restarting HOPS didn't do it. The list is no check: it says
+// "Allow incoming connections" while HOPS is kept out.
+func (macWords) firewall(l Layout, _ int) (prose, []typed, prose) {
+	const tool = "/usr/libexec/ApplicationFirewall/socketfilterfw"
+	return "If it opens on this Mac but not on another computer, the firewall of this Mac may be keeping the others out. To let HOPS through, " +
+			"type these 2 lines in Terminal, one after the other:",
+		[]typed{sudo(tool, "--add", l.Program()), sudo(tool, "--unblockapp", l.Program())},
+		"Then try again on the other computer. If it still doesn't open there, restart this Mac (click the Apple menu, then Restart) and try once more."
 }
 
 func (macWords) oldService(p *page, l Layout, in *hopsfind.Install, lost []lostLine, _ bool) {

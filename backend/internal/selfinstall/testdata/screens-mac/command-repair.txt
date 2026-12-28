@@ -28,7 +28,9 @@ To open it, type this in a web browser:
   http://192.0.2.10:8080
 
 If it opens on this Mac but not on another computer, the firewall of this Mac may be
-keeping the others out. Open System Settings, click Network, then Firewall, then Options,
-and then +. Press Command, Shift and G together, type
-/Library/Application Support/HOPS/hops, press Return and click Open. It then has to say
-Allow incoming connections beside it.
+keeping the others out. To let HOPS through, type these 2 lines in Terminal, one after the
+other:
+  sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add '/Library/Application Support/HOPS/hops'
+  sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp '/Library/Application Support/HOPS/hops'
+Then try again on the other computer. If it still doesn't open there, restart this Mac
+(click the Apple menu, then Restart) and try once more.

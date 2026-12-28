@@ -182,10 +182,10 @@ func (winWords) addresses() (typed, prose) {
 func (winWords) holder(port int) typed {
 	return ps("Get-Process -Id (Get-NetTCPConnection -LocalPort %d -State Listen).OwningProcess", port)
 }
-func (winWords) firewall(l Layout, _ int) prose {
+func (winWords) firewall(l Layout, _ int) (prose, []typed, prose) {
 	return words("If it opens on this computer but not on another one, see that Windows has your network as a private one, as it lets nobody else in on a public one: open "+
 		"Settings, click Network & internet, click the network that you use, and choose Private. If you have a firewall besides that of Windows, as in "+
-		"Bitdefender, let %s through it too.", l.Program())
+		"Bitdefender, let %s through it too.", l.Program()), nil, ""
 }
 
 func (winWords) oldService(p *page, l Layout, in *hopsfind.Install, lost []lostLine, _ bool) {
