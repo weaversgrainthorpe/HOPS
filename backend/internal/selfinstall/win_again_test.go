@@ -27,6 +27,11 @@ func (w *pretendWindows) search() hopsfind.Search {
 		db, err := os.ReadFile(filepath.Join(dir, database))
 		return 8080, string(db) == "data of 3.2.0", err
 	}
+	return w.lists()
+}
+
+// lists are the computer's lists of programs and services, as Windows gives them.
+func (w *pretendWindows) lists() hopsfind.Search {
 	return hopsfind.Search{Exe: w.layout.at("/here/hops.exe"), SelfPID: 99,
 		IsHOPS: func(program string) (bool, error) {
 			b, err := os.ReadFile(program)
@@ -50,7 +55,7 @@ func (w *pretendWindows) search() hopsfind.Search {
 				}
 				if s := w.services[p.in.Service]; s != nil {
 					if one.Parent = s.pid; s.nssm == nil {
-						one.Parent, one.PID = 0, s.pid
+						one.Parent = 0
 					}
 				}
 				if s := w.services[p.in.StartedBy]; s != nil {

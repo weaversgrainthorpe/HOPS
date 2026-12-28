@@ -214,8 +214,16 @@ func (w *pretendWindows) Admin() bool { return true }
 func (w *pretendWindows) Homes() ([]string, error) {
 	return []string{w.layout.at("/Users/sam")}, w.call("Homes")
 }
-func (w *pretendWindows) Look() (hopsfind.Result, error) { return w.found(), w.call("Look") }
 
+// Look finds what the real one does, in the same lists: a service that is stopped is in them too.
+func (w *pretendWindows) Look() (hopsfind.Result, error) {
+	if err := w.call("Look"); err != nil {
+		return hopsfind.Result{}, err
+	}
+	return lookOnce(w.lists())
+}
+
+// found is every HOPS that runs.
 func (w *pretendWindows) found() (res hopsfind.Result) {
 	for pid, p := range w.programs {
 		if p.in.DataDir == "" {

@@ -592,14 +592,17 @@ const (
 	winChange = 5 * time.Minute  // for a service to stop: HOPS may be finishing a backup
 )
 
-// lookOnce looks for every HOPS that runs. When Windows doesn't give its list of programs, there is no telling, and that isn't none.
+// lookOnce looks for every HOPS that runs. When Windows doesn't give its list of programs, there is no telling, and that isn't none. A
+// service that is stopped is in Windows's list of services too, without a process.
 func lookOnce(all hopsfind.Search) (hopsfind.Result, error) {
+	running := all.Running
 	var failed error
-	now := hopsfind.Search{SelfPID: all.SelfPID, Jobs: all.Jobs, Running: func() (list []hopsfind.Proc, unread []string, err error) {
-		list, unread, failed = all.Running()
+	all.Running = func() (list []hopsfind.Proc, unread []string, err error) {
+		list, unread, failed = running()
 		return list, unread, failed
-	}}
-	res := now.Installs("")
+	}
+	res := all.Installs("")
+	res.Installs = slices.DeleteFunc(res.Installs, func(in hopsfind.Install) bool { return in.PID == 0 })
 	return res, failed
 }
 

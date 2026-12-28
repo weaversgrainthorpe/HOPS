@@ -104,6 +104,33 @@ func TestLookOnce(t *testing.T) {
 	}
 }
 
+// Windows has a service in its list whether it runs or not. A HOPS that is stopped isn't running; one that didn't end is, and is said with its
+// number.
+func TestWinSys_StoppedIsNotRunning(t *testing.T) {
+	for _, before := range []string{"installed", "NSSM's service"} {
+		r := newWinRun(t, before)
+		s, old := r.sys(), *r.plan.Old
+		if err := s.Stop(old); err != nil {
+			t.Errorf("%s: it has stopped, and yet: %v", before, err)
+		}
+		if res, err := s.look(); err != nil || len(res.Installs) != 0 {
+			t.Errorf("%s: it is stopped, and found running: %+v, %v", before, res.Installs, err)
+		}
+		r.sleep(time.Minute)
+		if byService := r.search().Installs(""); len(byService.Installs) != 1 || byService.Installs[0].PID != 0 {
+			t.Errorf("%s: a service that is stopped is no longer in Windows's list, so this proves nothing: %+v", before, byService.Installs)
+		}
+
+		r = newWinRun(t, before)
+		s, old = r.sys(), *r.plan.Old
+		r.after = func(string) { r.programs[old.PID].ends = time.Time{} } // it goes on, whatever its service says
+		still := (*StillRunning)(nil)
+		if err := s.Stop(old); !errors.As(err, &still) || still.HOPS.PID != old.PID || !strings.Contains(err.Error(), "it is still running: process 4242") {
+			t.Errorf("%s: it still runs, and yet: %v", before, err)
+		}
+	}
+}
+
 // The log of a HOPS that didn't work is what it wrote since it was started, after how Windows says that its service is.
 func TestWinSys_Log(t *testing.T) {
 	r := newWinRun(t, "installed")
