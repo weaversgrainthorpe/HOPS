@@ -43,23 +43,23 @@ func TestCantStart_WindowsWords(t *testing.T) {
 	}
 }
 
-// theGuideHas checks that DEPLOY.md, in the section with that heading, has each line to type, character for character.
-func theGuideHas(t *testing.T, section string, lines ...string) {
+// theGuideHas checks that the guide (DEPLOY.md, or DEPLOY-DETAILS.md behind it), in the section with that heading, has each line to type, character for character.
+func theGuideHas(t *testing.T, guide, section string, lines ...string) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "DEPLOY.md"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", guide))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, in, found := strings.Cut(string(b), "\n"+section+"\n")
 	if !found {
-		t.Fatalf("DEPLOY.md has no section %q", section)
+		t.Fatalf("%s has no section %q", guide, section)
 	}
 	in, _, _ = strings.Cut(in, "\n##") // up to the next heading
 	for _, want := range lines {
 		if !slices.ContainsFunc(strings.Split(in, "\n"), func(l string) bool {
 			return strings.TrimSuffix(strings.TrimSpace(l), " &&") == want || strings.Contains(l, "`"+want+"`")
 		}) {
-			t.Errorf("DEPLOY.md, %q, doesn't have the line\n%s", section, want)
+			t.Errorf("%s, %q, doesn't have the line\n%s", guide, section, want)
 		}
 	}
 }
@@ -76,7 +76,7 @@ const (
 // On a Mac the "can't start" pages have the lines of DEPLOY.md › Mac (under Running as a system service), and nothing of
 // Linux's or Windows's.
 func TestCantStart_MacWords(t *testing.T) {
-	theGuideHas(t, "### Mac", macStop, macStart, macRestart)
+	theGuideHas(t, "DEPLOY.md", "### Mac", macStop, macStart, macRestart)
 	mac := howByHand("darwin")
 	if want := "Stop HOPS the way you installed it (for the Mac service lan.hops.server: " + macOpen + ", and type " + macStop +
 		"; to start that service after that, type " + macStart + macPassword; mac.stop != want {
@@ -91,7 +91,7 @@ func TestCantStart_MacWords(t *testing.T) {
 	}
 }
 
-// The steps for the HOPS that the install command put on a Mac: every line is in DEPLOY.md › By hand: Mac. Its data folder
+// The steps for the HOPS that the install command put on a Mac: every line is in DEPLOY-DETAILS.md › By hand: Mac. Its data folder
 // opens only with sudo, and the backup that is put back has to be given to the account HOPS runs as.
 func TestSettingsSteps_InstalledOnAMac(t *testing.T) {
 	const (
@@ -104,7 +104,7 @@ func TestSettingsSteps_InstalledOnAMac(t *testing.T) {
 		own    = "sudo chown _hops:_hops data/hops.db"
 		reset  = `sudo ./hops reset-password --data "/Library/Application Support/HOPS/data"`
 	)
-	theGuideHas(t, "### By hand: Mac", macStop, folder, list, unpack, aside, old, put, own, reset, macStart)
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### By hand: Mac", macStop, folder, list, unpack, aside, old, put, own, reset, macStart)
 	l := selfinstall.Layout{On: selfinstall.Mac}
 	got := settingsSteps("darwin", l.Data(), l.Program())
 	want := []string{
@@ -122,7 +122,7 @@ func TestSettingsSteps_InstalledOnAMac(t *testing.T) {
 	}
 }
 
-// The steps for the HOPS that the install command, or the Proxmox script, put on Linux: every line is in DEPLOY.md › By hand:
+// The steps for the HOPS that the install command, or the Proxmox script, put on Linux: every line is in DEPLOY-DETAILS.md › By hand:
 // install script or Proxmox container. Its data folder opens only with full rights, and a container may have no sudo, so those
 // come first, and the unpacked backup is made by the account HOPS runs as.
 func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
@@ -138,7 +138,7 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 		put       = "mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db"
 		reset     = "/opt/hops/hops reset-password --data /var/lib/hops"
 	)
-	theGuideHas(t, "### By hand: install script or Proxmox container", rights, container, stop, start, list, unpack, aside, old, put, reset)
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### By hand: install script or Proxmox container", rights, container, stop, start, list, unpack, aside, old, put, reset)
 	l := selfinstall.Layout{}
 	got := settingsSteps("linux", l.Data(), l.Program())
 	want := []string{

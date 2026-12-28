@@ -123,20 +123,20 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 			t.Errorf("%s:\n got %s\nwant %s", what, out.String(), want)
 		}
 		if c.guide != "" {
-			theGuideHas(t, "### Forgotten password", c.guide)
+			theGuideHas(t, "DEPLOY.md", "## Forgotten password", c.guide)
 		}
 	}
 }
 
 // With no file, or a name with a space that wasn't in quotes, it gives the line that works as typed. For an installed HOPS that
-// is the line of DEPLOY.md › Put a backup back by hand, with the whole path of the program; the file it makes there has to
+// is the line of DEPLOY-DETAILS.md › Put a backup back by hand, with the whole path of the program; the file it makes there has to
 // belong to the account HOPS runs as.
 func TestUnpackBackup_SaysTheLineAfterAMistake(t *testing.T) {
 	yes, no := func() bool { return true }, func() bool { return false }
 	root, sam, none := func() int { return 0 }, func() int { return 1000 }, func() int { return -1 }
-	theGuideHas(t, "### By hand: install script or Proxmox container", "runuser -u hops -- /opt/hops/hops unpack-backup /var/lib/hops/backups/<backup_name>.db.gz")
-	theGuideHas(t, "### By hand: Windows", `& 'C:\Program Files\HOPS\hops.exe' unpack-backup 'C:\ProgramData\HOPS\backups\<backup_name>.db.gz'`)
-	theGuideHas(t, "### By hand: Mac", "sudo ./hops unpack-backup data/backups/<backup_name>.db.gz")
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### By hand: install script or Proxmox container", "runuser -u hops -- /opt/hops/hops unpack-backup /var/lib/hops/backups/<backup_name>.db.gz")
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### By hand: Windows", `& 'C:\Program Files\HOPS\hops.exe' unpack-backup 'C:\ProgramData\HOPS\backups\<backup_name>.db.gz'`)
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### By hand: Mac", "sudo ./hops unpack-backup data/backups/<backup_name>.db.gz")
 	const own = "/home/sam/hops/hops-linux-amd64"
 	for what, c := range map[string]struct {
 		acct          accountOps

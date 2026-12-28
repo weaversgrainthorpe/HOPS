@@ -46,7 +46,7 @@ func unreleasedEntry(changelog string) string {
 func TestNoGuidePromisesADetailsFold(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	read := 0
-	for _, name := range []string{"README.md", "QUICKSTART.md", "USER_GUIDE.md", "DEPLOY.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md"} {
+	for _, name := range []string{"README.md", "QUICKSTART.md", "USER_GUIDE.md", "DEPLOY.md", "DEPLOY-DETAILS.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md"} {
 		b, err := os.ReadFile(filepath.Join(root, name))
 		if os.IsNotExist(err) {
 			continue

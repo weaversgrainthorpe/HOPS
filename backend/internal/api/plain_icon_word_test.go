@@ -48,7 +48,7 @@ func TestTheFallbackIconIsThePlainIconEverywhere(t *testing.T) {
 		t.Fatalf("read %d Go files", read)
 	}
 	// The docs a reader reads: the guides at the top of the repo, and the public site (docs/*.html).
-	docs := []string{"USER_GUIDE.md", "README.md", "QUICKSTART.md", "DEPLOY.md", "CHANGELOG.md"}
+	docs := []string{"USER_GUIDE.md", "README.md", "QUICKSTART.md", "DEPLOY.md", "DEPLOY-DETAILS.md", "CHANGELOG.md"}
 	site, err := filepath.Glob(filepath.Join("..", "..", "..", "docs", "*.html"))
 	if err != nil || len(site) == 0 {
 		t.Fatalf("no site pages found: %v", err)
