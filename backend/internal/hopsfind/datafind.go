@@ -626,7 +626,7 @@ func readUnit(unit []byte) unitSettings {
 // startWords is an ExecStart line's program and arguments, without the marks systemd allows before the program. asIs is
 // the ":" mark: $ is an ordinary character in this line.
 func startWords(line string) (argv []string, asIs bool) {
-	argv = splitCommandLine(line, true)
+	argv = splitCommandLine(line)
 	if len(argv) == 0 {
 		return nil, false
 	}
@@ -659,11 +659,10 @@ func unitCommands(unit []byte) []ServiceCommand {
 	return out
 }
 
-// splitCommandLine splits a command line into words. posix is systemd's way:
-// '...' and "..." quote, and a backslash starts one of its escapes (\x20, \s);
-// before any other character it is dropped. Otherwise only "..." quotes, as on
-// Windows.
-func splitCommandLine(s string, posix bool) []string {
+// splitCommandLine splits a line of systemd's into words: '...' and "..." quote,
+// and a backslash starts one of its escapes (\x20, \s); before any other
+// character it is dropped. commandWords is for a line of Windows.
+func splitCommandLine(s string) []string {
 	var words []string
 	var cur []byte
 	inWord := false
@@ -671,7 +670,7 @@ func splitCommandLine(s string, posix bool) []string {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
-		case posix && c == '\\' && i+1 < len(s):
+		case c == '\\' && i+1 < len(s):
 			ch, n := unescaped(s[i:])
 			cur, inWord = append(cur, ch...), true
 			i += n - 1
@@ -681,7 +680,7 @@ func splitCommandLine(s string, posix bool) []string {
 			} else {
 				cur = append(cur, c)
 			}
-		case c == '"' || (posix && c == '\''):
+		case c == '"' || c == '\'':
 			quote, inWord = c, true
 		case c == ' ' || c == '\t':
 			if inWord {

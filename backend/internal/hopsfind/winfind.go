@@ -39,6 +39,11 @@ func (s winService) job(systemDir string, isFile func(string) bool) Job {
 	return j
 }
 
+// nssmCommand is what a service of NSSM's starts, for the search that reset-password does.
+func nssmCommand(service, program, parameters, dir string) ServiceCommand {
+	return ServiceCommand{Name: service, Exe: program, Args: commandWords(parameters), Dir: dir}
+}
+
 // winFolder is the folder of a Windows path, "" when it names none.
 func winFolder(path string) string {
 	end := strings.LastIndexAny(path, `\/`)

@@ -65,7 +65,7 @@ func nssmServices() ([]ServiceCommand, []string, error) {
 			}
 			dir = ""
 		}
-		out = append(out, ServiceCommand{Name: name, Exe: app, Args: splitCommandLine(params, false), Dir: dir})
+		out = append(out, nssmCommand(name, app, params, dir))
 	}
 	return out, problems, nil
 }
