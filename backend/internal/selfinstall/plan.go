@@ -116,6 +116,8 @@ type Plan struct {
 	// KeepUnit: the service hops that is there now, which is off, isn't Old's: its file and drop-ins go to the folder for
 	// going back before the new one is written.
 	KeepUnit bool
+	// Another: a HOPS besides Old was found. It may have been stopped a moment ago, to make way.
+	Another bool
 	// OnlyHOPS: the folder with Old's data is known not to be a person's home folder, the program folder or one around those.
 	OnlyHOPS bool
 	// Settle is only for a FinishCopy: the data folder that a copy was never finished in.
@@ -390,7 +392,7 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 		data = in.DataDir
 	}
 
-	p := Plan{Action: Move, Old: withoutService(in), Host: host, KeepUnit: d.keepsUnit(in, data), OnlyHOPS: d.Homes != nil}
+	p := Plan{Action: Move, Old: withoutService(in), Host: host, KeepUnit: d.keepsUnit(in, data), Another: d.another(in), OnlyHOPS: d.Homes != nil}
 	switch {
 	case same:
 		p.Action = Repair
@@ -489,7 +491,7 @@ func (d *decider) withoutHOPS(p Plan, in *hopsfind.Install, with string, size Tr
 	if short != nil {
 		return refuse("", d.noRoom(*short))
 	}
-	p.Host, p.KeepUnit = d.o.Host, d.keepsUnit(in, d.Layout.Data())
+	p.Host, p.KeepUnit, p.Another = d.o.Host, d.keepsUnit(in, d.Layout.Data()), d.another(in)
 	if p.Action == FreshInstall {
 		p.Screen = d.noneFound(d.HasTerminal && !d.o.Yes && len(d.gone) == 0)
 	} else {
@@ -544,6 +546,11 @@ func (d *decider) ask(p Plan) Plan {
 // others are all but in.
 func (d *decider) others(in *hopsfind.Install) []*hopsfind.Install {
 	return slices.DeleteFunc(slices.Concat(d.hops, d.twins), func(other *hopsfind.Install) bool { return other == in })
+}
+
+// another reports whether a HOPS was found besides in, and not only a folder with data.
+func (d *decider) another(in *hopsfind.Install) bool {
+	return slices.ContainsFunc(d.others(in), func(other *hopsfind.Install) bool { return other.Program != "" })
 }
 
 // mayUseTheData is a HOPS whose data folder couldn't be told, and that so may be using in's: any that runs, and for a

@@ -415,7 +415,11 @@ func (w *work) failed(why error, u *undone) string {
 	case errors.Is(why, context.Canceled):
 		p.say("Stopped, as you asked. HOPS %s isn't installed.", w.with.Version)
 	case errors.As(why, &bad):
-		p.say("HOPS %s was put in place, but it didn't work, so it was taken out again.", w.with.Version)
+		if w.p.Action == Repair && w.with.FromVersion == w.with.Version { // what is back is that same version
+			p.say("HOPS %s was put in place again, but it didn't work.", w.with.Version)
+		} else {
+			p.say("HOPS %s was put in place, but it didn't work, so it was taken out again.", w.with.Version)
+		}
 		p.under("%s", reason(why))
 	default:
 		p.say("HOPS %s wasn't installed.", w.with.Version)

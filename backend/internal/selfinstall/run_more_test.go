@@ -282,23 +282,26 @@ func TestRun_ForeignUnitAndDropInsMovedTogether(t *testing.T) {
 	}
 }
 
-// Only on a Mac, and only after a HOPS of another account, does the new one get more time to open. That one may have been stopped by hand, a
-// moment before the command was typed.
+// Only on a Mac, and only after a HOPS of another account or with another HOPS on it, does the new one get more time to open. Those may have been
+// stopped by hand, a moment before the command was typed.
 func TestWork_HowLongItMayTake(t *testing.T) {
 	for _, c := range []struct {
-		on   System
-		old  hopsfind.Install
-		want time.Duration
+		on      System
+		old     hopsfind.Install
+		another bool
+		want    time.Duration
 	}{
-		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "sam"}, 150 * time.Second},
-		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "root"}, 150 * time.Second},
-		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data"}, 150 * time.Second}, // it couldn't be told
-		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "_hops"}, time.Minute},
-		{Mac, hopsfind.Install{}, time.Minute},
-		{Linux, hopsfind.Install{DataDir: "/srv/hops/data", User: "sam"}, time.Minute},
-		{Windows, hopsfind.Install{DataDir: `C:\HOPS\data`, User: "sam"}, time.Minute},
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "sam"}, false, 150 * time.Second},
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "root"}, false, 150 * time.Second},
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data"}, false, 150 * time.Second}, // it couldn't be told
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "_hops"}, false, time.Minute},
+		{Mac, hopsfind.Install{DataDir: "/Users/sam/hops/data", User: "_hops"}, true, 150 * time.Second},
+		{Mac, hopsfind.Install{}, false, time.Minute},
+		{Mac, hopsfind.Install{}, true, 150 * time.Second}, // only data in the standard place
+		{Linux, hopsfind.Install{DataDir: "/srv/hops/data", User: "sam"}, true, time.Minute},
+		{Windows, hopsfind.Install{DataDir: `C:\HOPS\data`, User: "sam"}, true, time.Minute},
 	} {
-		w := &work{l: Layout{On: c.on}, old: c.old}
+		w := &work{l: Layout{On: c.on}, old: c.old, p: Plan{Another: c.another}}
 		if got := w.mayTake(); got != c.want {
 			t.Errorf("%+v: %v", c, got)
 		}

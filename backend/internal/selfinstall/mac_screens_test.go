@@ -332,6 +332,33 @@ func TestCommand_MacPortKept(t *testing.T) {
 	}
 }
 
+// The HOPS in the standard place is put right after another one was stopped by hand, as the screen says: that one's port is kept as long.
+func TestCommand_MacPortKeptOfAnother(t *testing.T) {
+	stopped := func() *window {
+		w := newWindow(t, "mac: job", "y")
+		old := *w.p.Old
+		w.ends("the upgrade", exitOK, true, "HOPS 3.2.0 is installed and running, with all your data.")
+		w.goBack(old)
+		w.with.Options.From = w.layout.Data()
+		w.ends("in the way", exitNot, false, "Another HOPS is in the way: HOPS 3.1.0 in /Users/sam/hops", "--from '/Library/Application Support/HOPS/data'")
+		w.mac.keeps = 90 * time.Second
+		w.types("sudo launchctl disable system/com.example.dash && sudo launchctl bootout system/com.example.dash")
+		w.answers = []string{"y"}
+		return w
+	}
+	w := stopped()
+	began := w.clock
+	w.ends("right after it", exitOK, true, "Checking that it opens. macOS can keep the port of your old HOPS from the new one for a while, so this can take up to 2 minutes 30 seconds, and "+
+		"there is nothing you have to do.", "HOPS 3.2.0 works again, with all your data.")
+	if took := w.clock.Sub(began); took < 80*time.Second {
+		t.Errorf("it took %v, so nothing was kept", took)
+	}
+
+	w = stopped()
+	w.bad["3.2.0"] = "dies"
+	w.ends("failed-repair-after-another", exitNot, true)
+}
+
 // Not everything can be put back: the lines that do it are given, and they do.
 func TestCommand_MacNotBack(t *testing.T) {
 	w := newWindow(t, "mac: job", "y")
