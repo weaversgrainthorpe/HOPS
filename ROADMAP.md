@@ -16,10 +16,9 @@ What has already shipped is in the [CHANGELOG](CHANGELOG.md).
 
 ## What HOPS is (and isn't)
 
-HOPS is a fast, good-looking **launcher**. It's a menu of links that get
-you to your tools' own web pages quickly. Everything is set up through
-HOPS's own screens, and it is built to run on something as small as a
-Raspberry Pi Zero 2 W. Ideas are judged against that. See
+HOPS is a fast, good-looking **launcher**: a menu of links that get you to
+your tools' own web pages quickly ([Is HOPS for
+you?](README.md#1-is-hops-for-you) says more). Ideas are judged against that. See
 [Not planned](#not-planned-and-why) at the bottom for things that would
 turn HOPS into something else.
 
@@ -38,12 +37,10 @@ what HOPS is.
 
 Bigger, but each one is self-contained.
 
-- **Scheduled and off-site backups.** HOPS already backs up on start-up and
-  before every change to your dashboards, icons, backgrounds, detectors or
-  categories, keeps the backups under retention rules, and lets you download
-  them. Next: a schedule, and an automatic off-site copy
-  (S3-compatible, SFTP), so a dead SD card doesn't take everything with
-  it.
+- **Scheduled and off-site backups.** HOPS already [backs itself
+  up](USER_GUIDE.md#backups), and lets you download the backups. Next: a
+  schedule, and an automatic off-site copy (S3-compatible, SFTP), so a dead SD
+  card doesn't take everything with it.
 - **A second sign-in factor** (authenticator app), with recovery codes.
   The admin sign-in is the highest-value target, and this is the
   standard next step.

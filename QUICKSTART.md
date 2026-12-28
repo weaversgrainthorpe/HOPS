@@ -41,8 +41,9 @@ those marked **Admin only**; you sign in to change things.
    called *Home*.
 5. Click the **pencil** at the top right (*Enter edit mode*). A toolbar
    appears at the bottom of the screen, with **Add tile** on the left, and
-   **Undo** and **Save** on the right. (No pencil? The window may be too narrow
-   for editing: [Layouts](USER_GUIDE.md#layouts) says how wide it must be.)
+   **Undo** and **Save** on the right. (Is the pencil greyed out? The window is
+   too narrow for editing: [Layouts](USER_GUIDE.md#layouts) says how wide it must
+   be.)
 
 ## Step 2: Add tiles by typing an address
 
