@@ -45,8 +45,11 @@ Options:
 
 // accountOps are the user lookups reset-password needs, so tests can stand
 // in for root. euid is -1 where users are not switched (Windows); a nil
-// writable skips the check.
+// writable skips the check. limited is Windows's: this program wasn't started
+// as administrator.
 type accountOps struct {
+	on         selfinstall.System // whose words the lines to type are
+	limited    func() bool
 	euid       func() int
 	stat       func(path string, follow bool) (fileInfo, error)
 	lookupUser func(uid int) (name string, gid int, err error)
@@ -66,7 +69,43 @@ type fileInfo struct {
 // returns the process exit code. It never creates a database, runs
 // migrations or starts the server.
 func runResetPassword(dataDir string, args []string, stdout, stderr io.Writer) int {
-	return resetPassword(dataDir, args, stdout, stderr, hopsfind.Default(), defaultAccountOps())
+	search := resetSearch(hopsfind.Default(), selfinstall.Layout{On: selfinstall.ThisSystem()})
+	return resetPassword(dataDir, args, stdout, stderr, search, defaultAccountOps())
+}
+
+// resetSearch is s, looking also where `hops install` puts HOPS on Windows: hopsfind knows those places only on Linux, and
+// on a Mac the data is beside the program.
+func resetSearch(s hopsfind.Search, l selfinstall.Layout) hopsfind.Search {
+	if l.On == selfinstall.Windows {
+		s.WellKnown = append(s.WellKnown, l.Data())
+		s.StandardService, s.StandardDir = l.Service(), l.ProgramDir()
+	}
+	return s
+}
+
+// again is the line that runs reset-password again as the same person: PowerShell only runs a path in quotes after an &.
+func (a accountOps) again(program string) string {
+	if a.on == selfinstall.Windows {
+		return a.on.Typed(program, resetPasswordCommand)
+	}
+	return hopsfind.ShellQuote(program) + " " + resetPasswordCommand
+}
+
+// asAdministrator says how to run it again with an administrator's rights: what to do, and the line to type.
+func (a accountOps) asAdministrator(program string, args ...string) string {
+	how := "Run it with sudo:"
+	if a.on == selfinstall.Windows {
+		how = a.on.OpenWindow() + " and type:"
+	}
+	return how + "\n  " + a.on.Typed(program, append([]string{resetPasswordCommand}, args...)...) + "\n"
+}
+
+// administrator is the same in 2 words, for a line about one of several places.
+func (a accountOps) administrator() string {
+	if a.on == selfinstall.Windows {
+		return "run it as administrator"
+	}
+	return "run it with sudo"
 }
 
 func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, search hopsfind.Search, acct accountOps) int {
@@ -102,7 +141,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		res := search.DataFolders()
 		// Not allowed to look where the data is: say only that, and the
 		// exact command to run instead.
-		notRoot := acct.euid != nil && acct.euid() > 0
+		notRoot := acct.euid != nil && acct.euid() > 0 || acct.limited != nil && acct.limited()
 		if res.Blocked > 0 && len(res.Found) <= 1 && notRoot {
 			hopsfind.Say(stderr, "This user isn't allowed to look inside the folder HOPS keeps its data in:\n")
 			for _, d := range res.BlockedDirs {
@@ -111,7 +150,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 			for _, c := range res.Found {
 				hopsfind.Say(stderr, "(It also found HOPS data in %s, so it can't tell which is yours.)\n", c.Dir)
 			}
-			hopsfind.Say(stderr, "Nothing was changed. Run it with sudo:\n  sudo %s %s\n", hopsfind.ShellQuote(program), resetPasswordCommand)
+			fmt.Fprint(stderr, "Nothing was changed. "+acct.asAdministrator(program))
 			return 1
 		}
 		switch {
@@ -125,9 +164,9 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 				hopsfind.Say(stderr, "  %s (%s): has hops.db\n", c.Dir, strings.Join(c.Found, "; "))
 			}
 			for _, l := range res.Looked {
-				hopsfind.Say(stderr, "  %s\n", withSudoAdvice(l))
+				hopsfind.Say(stderr, "  %s\n", withAdvice(l, acct))
 			}
-			hopsfind.Say(stderr, "If your data is in another folder, run it again with --data <folder>:\n  %s %s --data <folder>\n", hopsfind.ShellQuote(program), resetPasswordCommand)
+			hopsfind.Say(stderr, "If your data is in another folder, run it again with --data <folder>:\n  %s --data <folder>\n", acct.again(program))
 			return 1
 		case len(res.Found) == 1:
 			dataDir = res.Found[0].Dir
@@ -143,20 +182,20 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 					others = append(others, c)
 				}
 			}
-			hopsfind.Say(stdout, "This is the data of the HOPS installed on this computer (the service hops). There is HOPS data in %s too, which won't be changed:\n",
-				counted.Words(len(others), "other folder", "other folders"))
+			hopsfind.Say(stdout, "This is the data of the HOPS installed on this computer (the service %s). There is HOPS data in %s too, which won't be changed:\n",
+				selfinstall.Layout{On: acct.on}.ServiceShown(), counted.Words(len(others), "other folder", "other folders"))
 			for _, c := range others {
 				hopsfind.Say(stdout, "  %s (%s)\n", c.Dir, strings.Join(c.Found, "; "))
 			}
-			sayBlocked(stdout, res)
-			hopsfind.Say(stdout, "To reset the password there, run it again with that folder:\n  %s %s --data <folder>\n\n", hopsfind.ShellQuote(program), resetPasswordCommand)
+			sayBlocked(stdout, res, acct)
+			hopsfind.Say(stdout, "To reset the password there, run it again with that folder:\n  %s --data <folder>\n\n", acct.again(program))
 		default:
 			hopsfind.Say(stderr, "Found HOPS data in %d folders, so nothing was changed:\n", len(res.Found))
 			for _, c := range res.Found {
 				hopsfind.Say(stderr, "  %s (%s)\n", c.Dir, strings.Join(c.Found, "; "))
 			}
-			sayBlocked(stderr, res)
-			hopsfind.Say(stderr, "Choose one and run it again with that folder:\n  %s %s --data <folder>\n", hopsfind.ShellQuote(program), resetPasswordCommand)
+			sayBlocked(stderr, res, acct)
+			hopsfind.Say(stderr, "Choose one and run it again with that folder:\n  %s --data <folder>\n", acct.again(program))
 			return 1
 		}
 	}
@@ -167,7 +206,8 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		hopsfind.Say(stderr, "no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, run it again with --data <folder>.\n", dataDir)
 		return 1
 	} else if err != nil {
-		hopsfind.Say(stderr, "cannot look inside %s (%s), so nothing was changed.\nRun it with sudo:\n  sudo %s %s --data %s\n", dataDir, hopsfind.ErrReason(err), hopsfind.ShellQuote(program), resetPasswordCommand, hopsfind.ShellQuote(dataDir))
+		hopsfind.Say(stderr, "cannot look inside %s (%s), so nothing was changed.\n", dataDir, hopsfind.ErrReason(err))
+		fmt.Fprint(stderr, acct.asAdministrator(program, "--data", dataDir))
 		return 1
 	}
 
@@ -246,23 +286,23 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 }
 
 // sayBlocked lists the places that couldn't be looked inside, if any.
-func sayBlocked(w io.Writer, res hopsfind.DataResult) {
+func sayBlocked(w io.Writer, res hopsfind.DataResult, acct accountOps) {
 	if res.Blocked == 0 {
 		return
 	}
-	hopsfind.Say(w, "and could not look inside %d more (run it with sudo to see them):\n", res.Blocked)
+	hopsfind.Say(w, "and could not look inside %d more (%s to see them):\n", res.Blocked, acct.administrator())
 	for _, l := range res.Looked {
-		if advised := withSudoAdvice(l); advised != l {
+		if advised := withAdvice(l, acct); advised != l {
 			hopsfind.Say(w, "  %s\n", advised)
 		}
 	}
 }
 
-// withSudoAdvice is one line of where HOPS's data was looked for, with what to do when the place couldn't be looked
+// withAdvice is one line of where HOPS's data was looked for, with what to do when the place couldn't be looked
 // inside; any other line is as it was.
-func withSudoAdvice(looked string) string {
-	if strings.Contains(looked, "cannot look inside") {
-		return looked + " — run it with sudo"
+func withAdvice(looked string, acct accountOps) string {
+	if strings.Contains(looked, "cannot look inside") || strings.Contains(looked, hopsfind.SettingsUnread) {
+		return looked + " — " + acct.administrator()
 	}
 	return looked
 }

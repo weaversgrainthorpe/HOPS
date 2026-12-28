@@ -40,6 +40,9 @@ func (windowsCalls) Admin() bool {
 	return err == nil && is
 }
 
+// IsAdministrator is Admin, for the rest of the hops program.
+func IsAdministrator() bool { return windowsCalls{}.Admin() }
+
 // Homes are those of the accounts that people sign in with: Windows's own have shorter numbers.
 func (windowsCalls) Homes() ([]string, error) {
 	const list = `SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`

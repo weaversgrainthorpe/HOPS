@@ -8,10 +8,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 )
 
 // asRoot is root with the real file checks, but hops.db shown as owned by
@@ -380,5 +383,205 @@ func TestResetPassword_InstalledServiceFirst(t *testing.T) {
 	code, out, errs = run(more)
 	if want := "and could not look inside 1 more (run it with sudo to see them):\n  " + loop + " (usual install location): cannot look inside ("; code != 0 || !strings.Contains(out, want) {
 		t.Errorf("exit %d, output lacks %q:\n%s%s", code, want, out, errs)
+	}
+}
+
+// realTemp is a temporary folder by its real name: a Mac's own is under a link.
+func realTemp(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// installedOnWindows is a Windows computer with an installed HOPS, all under a temporary folder: its data is in the standard
+// folder when has says so, and its service starts with the computer. nssm is what an older service of NSSM's starts, if any.
+func installedOnWindows(t *testing.T, has bool, nssm ...hopsfind.ServiceCommand) (selfinstall.Layout, hopsfind.Job, hopsfind.Search) {
+	t.Helper()
+	l := selfinstall.Layout{Root: realTemp(t), On: selfinstall.Windows}
+	for _, dir := range []string{l.ProgramDir(), l.Data()} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(l.Program(), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if has {
+		dataFolder(t, l.Data())
+	}
+	job := hopsfind.Job{Name: l.Service(), Kind: hopsfind.SystemService, Program: l.Program(), Args: []string{"--data", l.Data()}, Enabled: true}
+	s := resetSearch(hopsfind.Search{Exe: l.Program(),
+		Services: func() ([]hopsfind.ServiceCommand, []string, error) { return nssm, nil, nil },
+		Jobs: func() ([]hopsfind.Job, []string, error) {
+			return []hopsfind.Job{{Name: "Spooler", Program: l.Data()}, job}, nil, nil
+		},
+		IsHOPS: func(p string) (bool, error) { return p == l.Program(), nil }}, l)
+	return l, job, s
+}
+
+// windowsAccount is an account on Windows, where HOPS never switches to another.
+func windowsAccount(administrator bool) accountOps {
+	return accountOps{on: selfinstall.Windows, euid: func() int { return -1 }, limited: func() bool { return !administrator }}
+}
+
+// again is the line to run it again on Windows, as PowerShell takes it: a path in quotes alone would only be printed.
+func again(l selfinstall.Layout) string { return "\n  & '" + l.Program() + "' reset-password" }
+
+// The standard place is looked at on Windows too, by the same names that the install command puts HOPS there with.
+func TestResetPassword_LooksInTheStandardPlaceOfWindows(t *testing.T) {
+	s := resetSearch(hopsfind.Search{}, selfinstall.Layout{On: selfinstall.Windows})
+	if !slices.Equal(s.WellKnown, []string{`C:\ProgramData\HOPS`}) || s.StandardService != "HOPSServer" || s.StandardDir != `C:\Program Files\HOPS` {
+		t.Errorf("Windows: %q, %q, %q", s.WellKnown, s.StandardService, s.StandardDir)
+	}
+	for _, on := range []selfinstall.System{selfinstall.Linux, selfinstall.Mac} { // these find it without
+		if s := resetSearch(hopsfind.Search{}, selfinstall.Layout{On: on}); s.WellKnown != nil || s.StandardService != "" {
+			t.Errorf("system %d: %q, %q", on, s.WellKnown, s.StandardService)
+		}
+	}
+}
+
+func TestResetPassword_InstalledOnWindows(t *testing.T) {
+	run := func(s hopsfind.Search, acct accountOps) (code int, out, errs string) {
+		var o, e bytes.Buffer
+		code = resetPassword("", nil, &o, &e, s, acct)
+		return code, o.String(), e.String()
+	}
+	admin := windowsAccount(true)
+
+	t.Run("a new install", func(t *testing.T) {
+		l, _, s := installedOnWindows(t, true)
+		code, out, errs := run(s, admin)
+		if want := "Data folder: " + l.Data() + " (usual install location)\nTemporary password: "; code != 0 || !strings.HasPrefix(out, want) {
+			t.Errorf("exit %d\n%s%s", code, out, errs)
+		}
+		if mustChange(t, l.Data()) != 1 {
+			t.Error("password not reset")
+		}
+	})
+
+	old := func(t *testing.T) (string, hopsfind.ServiceCommand) {
+		dir := dataFolder(t, filepath.Join(realTemp(t), "hops", "data"))
+		return dir, hopsfind.ServiceCommand{Name: "HOPS", Exe: filepath.Join(filepath.Dir(dir), "hops.exe"), Args: []string{"--data", dir}}
+	}
+
+	t.Run("after an upgrade from a service of NSSM's", func(t *testing.T) {
+		was, service := old(t)
+		l, _, s := installedOnWindows(t, true, service)
+		code, out, errs := run(s, admin)
+		want := "Data folder: " + l.Data() + " (usual install location)\n" +
+			"This is the data of the HOPS installed on this computer (the service HOPS server). There is HOPS data in 1 other folder too, which won't be changed:\n" +
+			"  " + was + " (Windows service HOPS)\n" +
+			"To reset the password there, run it again with that folder:" + again(l) + " --data <folder>\n\nTemporary password: "
+		if code != 0 || !strings.HasPrefix(out, want) {
+			t.Errorf("exit %d\n%s%s\nwant it to start:\n%s", code, out, errs, want)
+		}
+		if mustChange(t, l.Data()) != 1 || mustChange(t, was) != 0 {
+			t.Error("the wrong password was reset")
+		}
+	})
+
+	// Anything less certain is asked about.
+	t.Run("not known which one is used", func(t *testing.T) {
+		was, service := old(t)
+		l, job, s := installedOnWindows(t, true, service)
+		with := func(change func(*hopsfind.Job)) hopsfind.Search {
+			s, j := s, job
+			change(&j)
+			s.Jobs = func() ([]hopsfind.Job, []string, error) { return []hopsfind.Job{j}, nil, nil }
+			return s
+		}
+		refused, unread := s, s
+		refused.Jobs = func() ([]hopsfind.Job, []string, error) { return nil, nil, fs.ErrPermission }
+		unread.Jobs = func() ([]hopsfind.Job, []string, error) {
+			return nil, []string{"service Spooler: couldn't read its settings (no)", "service HOPSServer: couldn't read its settings (no)"}, nil
+		}
+		const blocked = "and could not look inside 1 more (run it as administrator to see them):\n  "
+		for what, c := range map[string]struct {
+			s    hopsfind.Search
+			line string
+		}{
+			"its service is off":       {with(func(j *hopsfind.Job) { j.Enabled = false }), ""},
+			"it has no service":        {with(func(j *hopsfind.Job) { j.Name = "Other" }), ""},
+			"its program isn't HOPS":   {with(func(j *hopsfind.Job) { j.Program = l.Data() }), ""},
+			"the services are refused": {refused, blocked + "Windows services: cannot look inside their list (permission denied) — run it as administrator\n"},
+			"its service is refused":   {unread, blocked + "service HOPSServer: couldn't read its settings (no) — run it as administrator\n"},
+		} {
+			code, out, errs := run(c.s, admin)
+			want := "Found HOPS data in 2 folders, so nothing was changed:\n  " + was + " (Windows service HOPS)\n  " + l.Data() + " (usual install location)\n" + c.line +
+				"Choose one and run it again with that folder:" + again(l) + " --data <folder>\n"
+			if code != 1 || out != "" || errs != want {
+				t.Errorf("%s: exit %d, %q\n%s\nwant:\n%s", what, code, out, errs, want)
+			}
+		}
+		if mustChange(t, l.Data()) != 0 || mustChange(t, was) != 0 {
+			t.Error("a password was reset")
+		}
+	})
+
+	t.Run("nothing there", func(t *testing.T) {
+		l, _, s := installedOnWindows(t, false)
+		code, out, errs := run(s, admin)
+		if code != 1 || out != "" || !strings.HasPrefix(errs, "Found no HOPS database (hops.db), so nothing was changed. Looked at:\n") ||
+			!strings.Contains(errs, "  "+l.Data()+" (usual install location): no hops.db\n") ||
+			!strings.HasSuffix(errs, "If your data is in another folder, run it again with --data <folder>:"+again(l)+" --data <folder>\n") {
+			t.Errorf("exit %d, %q\n%s", code, out, errs)
+		}
+	})
+
+	t.Run("not as administrator", func(t *testing.T) {
+		was, service := old(t)
+		l, _, s := installedOnWindows(t, false, service)
+		// A link to itself: nobody can look inside, root neither.
+		if err := os.Remove(l.Data()); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(l.Data(), l.Data()); err != nil {
+			t.Fatal(err)
+		}
+		const open = `Open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and type:`
+		code, out, errs := run(s, windowsAccount(false))
+		want := "This user isn't allowed to look inside the folder HOPS keeps its data in:\n  " + l.Data() + " (usual install location)\n" +
+			"(It also found HOPS data in " + was + ", so it can't tell which is yours.)\nNothing was changed. " + open + again(l) + "\n"
+		if code != 1 || out != "" || errs != want {
+			t.Errorf("exit %d, %q\n%s\nwant:\n%s", code, out, errs, want)
+		}
+		if mustChange(t, was) != 0 {
+			t.Error("the old password was reset")
+		}
+
+		var o, e bytes.Buffer
+		code = resetPassword("", []string{"--data", l.Data()}, &o, &e, s, windowsAccount(false))
+		want = "cannot look inside " + l.Data() + " (" + syscall.ELOOP.Error() + "), so nothing was changed.\n" + open + again(l) + " --data " + l.Data() + "\n"
+		if code != 1 || e.String() != want {
+			t.Errorf("--data: exit %d\n%s\nwant:\n%s", code, e.String(), want)
+		}
+	})
+}
+
+// On a Mac the installed HOPS's data is beside its program, so its own program finds it first, and the HOPS it was upgraded
+// from, which is off, isn't in the way. With both running it can't be known which one is meant, and nothing is changed.
+func TestResetPassword_InstalledOnAMac(t *testing.T) {
+	l := selfinstall.Layout{Root: realTemp(t), On: selfinstall.Mac}
+	now, was := dataFolder(t, l.Data()), dataFolder(t, filepath.Join(realTemp(t), "hops", "data"))
+	if err := os.WriteFile(l.Program(), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	acct := notRoot
+	acct.on = selfinstall.Mac
+	ps := ""
+	s := resetSearch(hopsfind.Search{Exe: l.Program(), PS: func() ([]byte, error) { return []byte(ps), nil }}, l)
+	var out, errb bytes.Buffer
+	if code := resetPassword("", nil, &out, &errb, s, acct); code != 0 || !strings.HasPrefix(out.String(), "Data folder: "+now+" (the default, next to this program)\n") {
+		t.Errorf("exit %d\n%s%s", code, out.String(), errb.String())
+	}
+	if mustChange(t, now) != 1 || mustChange(t, was) != 0 {
+		t.Error("the wrong password was reset")
+	}
+	ps = "   77 /usr/local/hops/hops --data " + was + "\n"
+	if code := resetPassword("", nil, &out, &errb, s, acct); code != 1 || !strings.Contains(errb.String(), "Found HOPS data in 2 folders, so nothing was changed:\n") {
+		t.Errorf("both run: exit %d\n%s", code, errb.String())
 	}
 }

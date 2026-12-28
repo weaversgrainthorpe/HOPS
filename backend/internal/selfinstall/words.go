@@ -210,7 +210,10 @@ func (l line) options(quote func(string) string, mark string) string {
 	return all
 }
 
-// ---- for `hops install` in the hops program ----
+// ---- for `hops install` and `hops reset-password` in the hops program ----
+
+// OpenWindow is how to open a window to type a line in, as the start of a sentence: on Windows, PowerShell as administrator.
+func (s System) OpenWindow() string { return string(capital(s.words().window())) }
 
 // Typed is the line that runs a program that is on this computer, with the rights of an administrator.
 func (s System) Typed(program string, args ...string) string {

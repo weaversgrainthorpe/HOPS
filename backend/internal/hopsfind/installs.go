@@ -401,6 +401,9 @@ const (
 // installedData is the data folder of the HOPS in the standard place, when its service starts with the computer: "" when
 // there is none, or its data folder couldn't be told. unread has a line for its program when that can't be read.
 func (s Search) installedData() (folder string, unread []string) {
+	if s.StandardService != "" {
+		return s.installedJobData()
+	}
 	f := finder{Search: s}
 	names, states, _, _ := s.unitNames(installedService) // what couldn't be listed or read is in DataFolders' own lines
 	f.states = states
@@ -418,6 +421,29 @@ func (s Search) installedData() (folder string, unread []string) {
 		}
 	}
 	return folder, unread
+}
+
+// installedJobData is installedData on Windows, by its list of services.
+func (s Search) installedJobData() (folder string, unread []string) {
+	f := finder{Search: s}
+	jobs, problems, err := s.Jobs()
+	if err != nil {
+		return "", []string{Textf("Windows services: cannot look inside their list (%s)", ErrReason(err))}
+	}
+	for _, line := range problems { // those of other services don't matter here
+		if strings.HasPrefix(line, Textf("service %s:", s.StandardService)) {
+			unread = append(unread, line)
+		}
+	}
+	for _, j := range jobs {
+		if j.Name != s.StandardService || !j.Enabled {
+			continue
+		}
+		if in := f.jobInstall(j); in != nil && sameFolder(filepath.Dir(in.Program), s.StandardDir) {
+			folder = in.DataDir
+		}
+	}
+	return folder, append(unread, f.res.Blocked...)
 }
 
 // ---- running programs ----
