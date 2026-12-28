@@ -245,6 +245,7 @@ func TestStillRunning_EachSystem(t *testing.T) {
 		{StillRunning{On: Windows, HOPS: service}, "It may be finishing a backup."},
 		{StillRunning{On: Windows, HOPS: byHand, Again: true}, "(a task in Task Scheduler, a script or another service)"},
 		{StillRunning{On: Mac, HOPS: byHand, Other: true}, "To stop it, type: sudo kill 4242"},
+		{StillRunning{On: Mac, HOPS: byHand, Again: true}, "turn off what starts it (a login item in System Settings › General › Login Items, a script or a job of launchd). Then"},
 	} {
 		if text := c.s.Error(); !strings.Contains(text, c.says) {
 			t.Errorf("%q isn't in:\n%s", c.says, text)

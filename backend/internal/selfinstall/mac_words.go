@@ -11,6 +11,12 @@ type macWords struct{ unixWords }
 
 func (macWords) folder() string  { return "/Users/sam/hops/data" }
 func (macWords) manager() string { return "this Mac" }
+func (macWords) starts() prose {
+	return "a login item (System Settings › General › Login Items) or a job of launchd"
+}
+func (macWords) starters() string {
+	return "a login item in System Settings › General › Login Items, a script or a job of launchd"
+}
 
 // service: bootstrap has launchd read the file of a service, and starts it; bootout stops it, and forgets it until then or the next
 // start of the Mac. disable and enable say whether it may start at all.

@@ -194,7 +194,7 @@ func (w *work) aboutGoingBack(p *page) {
 		p.say("%s %s. %s%s The guide says how to go back to it, under Rolling back:", capital(w.oldName()), off, w.wasStarted(), where)
 		p.run(guide)
 		p.say("What you change in HOPS from now on isn't in the old one.%s", w.deletable())
-		if w.old.Kind == hopsfind.ByHand {
+		if w.old.Kind == hopsfind.ByHand && w.old.File == "" { // with one, it was a service of an account's own, which is turned off
 			p.gap()
 			p.say("You don't have to start HOPS yourself any more: it starts with this computer. If something starts the old one for you, such as %s, take that out. Otherwise 2 of them will run.", w.system().starts())
 		}

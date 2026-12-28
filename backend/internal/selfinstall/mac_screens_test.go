@@ -89,6 +89,19 @@ func TestCommand_MacAgent(t *testing.T) {
 	}
 	w.with.Options.From = w.path("/Users/sam/hops/data")
 	w.ends("agent-turned-off", exitOK, true)
+	text := flat(w.clean(w.screen.String()))
+	for _, never := range []string{"If something starts", "Otherwise 2 of them will run", "You don't have to start HOPS yourself"} { // what started it is turned off, as the screen says
+		if !strings.Contains(text, "which is turned off") || strings.Contains(text, never) {
+			t.Errorf("%q is in:\n%s", never, text)
+		}
+	}
+}
+
+// What can start a HOPS by itself on a Mac is said where the Mac has it, before the work and after it.
+func TestCommand_MacSaysWhatStartsIt(t *testing.T) {
+	newWindow(t, "mac: by hand", "y").ends("what starts it", exitOK, true,
+		"If something starts that HOPS for you, such as a login item (System Settings › General › Login Items) or a job of launchd, take that out before you go ahead.",
+		"If something starts the old one for you, such as a login item (System Settings › General › Login Items) or a job of launchd, take that out. Otherwise 2 of them will run.")
 }
 
 // What is in the way is refused, with lines that lead on.

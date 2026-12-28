@@ -427,13 +427,13 @@ func (d *decider) offForGood(in *hopsfind.Install) bool {
 }
 
 // withoutService is a HOPS for Plan.Old. Of one that an account's own service ran, which is off, only the program and the data are left to
-// do something with.
+// do something with. Its File tells the last screen that it was one.
 func withoutService(in *hopsfind.Install) *hopsfind.Install {
 	if in.Kind != hopsfind.UserService {
 		return in
 	}
 	itself := *in
-	itself.Kind, itself.Service, itself.File = hopsfind.ByHand, "", ""
+	itself.Kind, itself.Service = hopsfind.ByHand, ""
 	return &itself
 }
 

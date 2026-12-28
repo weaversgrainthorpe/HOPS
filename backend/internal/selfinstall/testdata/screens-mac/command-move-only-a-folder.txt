@@ -41,5 +41,5 @@ What you change in HOPS from now on isn't in the old one. Once you are sure that
 go back, you can delete /Users/sam/hops/data.
 
 You don't have to start HOPS yourself any more: it starts with this computer. If something
-starts the old one for you, such as a line in cron, take that out. Otherwise 2 of them
-will run.
+starts the old one for you, such as a login item (System Settings › General › Login Items)
+or a job of launchd, take that out. Otherwise 2 of them will run.

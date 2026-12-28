@@ -10,8 +10,9 @@ This will:
   5. Check that it opens
 Your old HOPS and its data stay where they are, so you can go back.
 
-If something starts that HOPS for you, such as a line in cron, take that out before you go
-ahead. Otherwise 2 of them will run.
+If something starts that HOPS for you, such as a login item (System Settings › General ›
+Login Items) or a job of launchd, take that out before you go ahead. Otherwise 2 of them
+will run.
 
 Go ahead? [y/N] y
 
