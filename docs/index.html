@@ -34,7 +34,7 @@
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "downloadUrl": "https://github.com/weaversgrainthorpe/HOPS/releases/latest",
-    "installUrl": "https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md",
+    "installUrl": "https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#installing-the-details",
     "screenshot": "https://weaversgrainthorpe.github.io/HOPS/screenshots/dashboard-hero.png",
     "sameAs": ["https://github.com/weaversgrainthorpe/HOPS"]
   }
@@ -259,130 +259,38 @@
     <section id="features">
       <div class="container">
         <h2>Why HOPS?</h2>
-        <p class="section-lede">There are already plenty of homelab dashboards out there. If you're happy with yours, stick with it. HOPS exists because none of them quite matched what I wanted: everything set in the GUI, a single file to install, and enough power to organise a big homelab without a config file in sight.</p>
-        <div class="why-grid">
-          <div class="why-card">
-            <h3>100% GUI configuration</h3>
-            <p>Click, drag, configure. No YAML files. No JSON editing. No HTML. No "simple" config files that inevitably become not-so-simple. Even the server settings (port, log level, backups, rate limits) live on the Settings page, not in config files or env vars.</p>
-          </div>
-          <div class="why-card">
-            <h3>Single binary</h3>
-            <p>One executable plus a SQLite database, with the web interface built in. No runtime dependencies. One command installs it on Linux, Windows or a Mac, and it starts with the computer. There's a Proxmox container script and Docker too.</p>
-          </div>
-          <div class="why-card">
-            <h3>Multiple dashboards</h3>
-            <p>One install can host many dashboards at different addresses: <code>/home</code>, <code>/network</code>, <code>/media</code>. Each has its own tabs, background and look.</p>
-          </div>
-          <div class="why-card">
-            <h3>View without signing in</h3>
-            <p>Anyone who can reach HOPS can open every dashboard you haven't marked Admin only. Changing anything, and running an SSH script tile (unless its admin allows visitors), needs the admin password. You can hide the edit and Settings buttons from people who only view. Scan a dashboard's QR code to open it on a phone, or add it to the home screen: over HTTPS it installs as a full-screen app.</p>
-          </div>
-          <div class="why-card">
-            <h3>Import your existing dashboard</h3>
-            <p>Already on Homer, Dashy, or Heimdall? HOPS imports your existing setup and lists anything it couldn't bring across, so trying it doesn't mean starting over. Moving between HOPS installs? <b>Export all</b> saves every dashboard in one file, and import lets you replace, keep both, add or skip each one.</p>
-          </div>
-          <div class="why-card">
-            <h3>Search and keyboard nav</h3>
-            <p>Press <code>/</code> to search tabs, folders and tiles on this dashboard or all of them, and click a result to see where it lives; <code>Esc</code> closes it. Arrow keys move between tiles and <code>Enter</code> opens them. Hover over a tile or folder for its name and description.</p>
-          </div>
-        </div>
+        <p class="section-lede">There are already plenty of homelab dashboards out there. If you're happy with yours, stick with it. HOPS exists because none of them quite matched what I wanted: everything set in the GUI, a single file to install, and enough power to organise a big homelab without a config file in sight. Already on Homer, Dashy or Heimdall? HOPS can import your existing setup, so trying it doesn't mean starting over.</p>
       </div>
     </section>
 
     <section id="does">
       <div class="container">
         <h2>What it does</h2>
-        <p class="section-lede">Everything here is in HOPS now. The <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/CHANGELOG.md"><b>Changelog</b></a> says what is new in each version. Already using HOPS? <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#upgrading"><b>Upgrading</b></a> has every command for your computer, and your dashboards come with you.</p>
-        <h3 class="group">Build your dashboards</h3>
+        <p class="section-lede">In short. The <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md"><b>User Guide</b></a> explains each one in full, and the <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/CHANGELOG.md"><b>Changelog</b></a> says what is new in each version.</p>
         <div class="why-grid">
           <div class="why-card">
-            <h4>Drag, drop, undo</h4>
-            <p>Drag things around, drop a tile on another to make a folder, and right-click for Edit, Duplicate, Cut, Copy and Move or copy to. Undo and redo every step. Nothing is kept until you click Save, and 2 browsers never overwrite each other's work.</p>
+            <h3>Build your dashboards</h3>
+            <p>Click and drag to make several dashboards, each with its own tabs, tiles, notes, and folders inside folders. Undo and redo as you go; nothing is kept until you save.</p>
           </div>
           <div class="why-card">
-            <h4>Tick many at once</h4>
-            <p>Tick tiles, folders or tabs, then delete, move, resize or make a folder of them in one step, with one Undo.</p>
+            <h3>Make them yours</h3>
+            <p>Themes, colours, backgrounds and slideshows, and thousands of built-in icons that work with no internet, or pictures of your own.</p>
           </div>
           <div class="why-card">
-            <h4>Folders inside folders</h4>
-            <p>A folder holds tiles, other folders, or both. It opens where it sits, keeps the size you gave it, and pages what doesn't fit. Choose from 7 looks, from Rounded to a cartoon folder.</p>
+            <h3>Fill them quickly</h3>
+            <p>Scan your network for what's already running, check the sites in your bookmarks, or add the page you are looking at. A scan is a head start, not magic, and nothing lands on a dashboard until you accept it.</p>
           </div>
           <div class="why-card">
-            <h4>5 sizes, readable on any colour</h4>
-            <p>Tiles come in 5 sizes, from Small to Large, anywhere on the grid. HOPS picks black or white text, whichever is easier to read on the colour you chose, or you choose your own.</p>
+            <h3>Use them every day</h3>
+            <p>Search every dashboard, open your tiles from the keyboard, and see what is up from quiet status checks. Open HOPS on your phone, and give a tile a second address for when you're away from home.</p>
           </div>
           <div class="why-card">
-            <h4>Icons and backgrounds, all inside HOPS</h4>
-            <p>About 16,940 built-in icons and 96 backgrounds work with no internet. Add your own by upload or web address, and HOPS keeps a copy. Put a colour, a picture or a slideshow behind a dashboard or a tab, and a picture or a slideshow behind a folder.</p>
+            <h3>Run scripts from a tile</h3>
+            <p>Click a tile to restart a service or check a disk on another computer, and watch what it prints. HOPS holds no keys or passwords for your computers. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#running-scripts-from-a-tile">What it is, and why it's safe to try</a>.</p>
           </div>
           <div class="why-card">
-            <h4>Notes and SSH tiles</h4>
-            <p>A note tile holds a heading or a reminder, shaped as a speech bubble, a sticky note, a pinned note and more. An SSH tile opens your computer's SSH app at the right address.</p>
-          </div>
-        </div>
-        <h3 class="group">Fill them quickly</h3>
-        <div class="why-grid">
-          <div class="why-card">
-            <h4>Network discovery</h4>
-            <p>Point HOPS at your network and it finds what's already running: 90+ common services, including Pi-hole, Proxmox, Plex, the *arr apps, NAS pages and AI tools. It's a head start, not magic, and nothing lands on your dashboard until you accept it.</p>
-          </div>
-          <div class="why-card">
-            <h4>Sites from a file</h4>
-            <p>Give HOPS your browser's bookmarks, your reverse proxy's settings or an nmap results file. It checks the web addresses in it (up to 1,000), and offers the sites that answer as tiles, with their names and icons.</p>
-          </div>
-          <div class="why-card">
-            <h4>Add to HOPS</h4>
-            <p>Drag the Add to HOPS bookmark to your browser's bar. On any service's page, click it, and HOPS opens with the address, name and icon filled in.</p>
-          </div>
-          <div class="why-card">
-            <h4>Move and share dashboards</h4>
-            <p>Export all saves every dashboard, with its icons and backgrounds, in one file. Import shows what's in a file before anything changes, and lists anything it couldn't bring across.</p>
-          </div>
-        </div>
-        <h3 class="group">Use them every day</h3>
-        <div class="why-grid">
-          <div class="why-card">
-            <h4>Run scripts from a tile</h4>
-            <p>Click a tile to restart a service or check a disk on one of your computers (Linux, Windows or Mac), and watch what it prints. HOPS holds no SSH keys or passwords. It doesn't check your scripts, so use only ones you trust. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#running-scripts-from-a-tile">How it works, and why</a>.</p>
-          </div>
-          <div class="why-card">
-            <h4>Status checks, kept quiet</h4>
-            <p>An up/down badge on the tiles you choose; Off by default. Each tile can have its own rules for what counts as up, and a failed check says why in plain words.</p>
-          </div>
-          <div class="why-card">
-            <h4>Dead links and duplicates</h4>
-            <p>One page lists tiles that have stopped answering, with where they live. Another finds tiles that point at the same address and merges them on your say-so.</p>
-          </div>
-          <div class="why-card">
-            <h4>Home and away addresses</h4>
-            <p>Give a tile a second address for Tailscale, a VPN or the internet. A Home / Away button in the top bar picks which one tiles open, in each browser on its own.</p>
-          </div>
-          <div class="why-card">
-            <h4>Your view, your browser</h4>
-            <p>Each browser remembers its own theme, text size, Home or Away, and Recently used row. Your phone and your desktop can differ.</p>
-          </div>
-          <div class="why-card">
-            <h4>On your phone</h4>
-            <p>A phone shows your dashboards with a small menu, and nothing to tap by mistake. Settings and editing need a screen at least 720 pixels wide, such as a tablet's or a computer's.</p>
-          </div>
-        </div>
-        <h3 class="group">Leave it running</h3>
-        <div class="why-grid">
-          <div class="why-card">
-            <h4>Backups that look after themselves</h4>
-            <p>HOPS backs itself up when it starts, before each change to your dashboards, and before an upgrade or a restore. Each backup is checked as it is made. Pin the ones you want to keep for good.</p>
-          </div>
-          <div class="why-card">
-            <h4>Safe by default</h4>
-            <p>Mark a dashboard Admin only and nobody else sees it. Backups never hold your password, and HOPS opens only by names it knows. An SSH script tile runs only for someone signed in, unless you let visitors run it.</p>
-          </div>
-          <div class="why-card">
-            <h4>Still there when the server isn't</h4>
-            <p>Over HTTPS, each browser that isn't signed in keeps an offline copy. If HOPS can't be reached, your dashboards still open as last seen, with a banner saying so.</p>
-          </div>
-          <div class="why-card">
-            <h4>Private</h4>
-            <p>No telemetry. HOPS looks for a newer version only when you click Check now, and sends nothing about you.</p>
+            <h3>Leave it running</h3>
+            <p>Anyone who can reach HOPS can look without signing in, but changing anything needs your password, and you can hide a dashboard from everyone else. HOPS backs itself up, and sends nothing about you to anyone.</p>
           </div>
         </div>
       </div>
@@ -436,59 +344,44 @@
     <section id="install">
       <div class="container">
         <h2>Install</h2>
-        <p class="section-lede">HOPS runs on one computer that stays on, and every other computer, phone and tablet in your home opens it in a web browser. You get the same HOPS with the same features on all of these, so choose whichever suits the way you like to do things, and follow its box. The <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#install"><b>README</b></a> takes you through each one step by step.</p>
-        <p class="section-lede">It needs a <b>64-bit</b> operating system, which almost every computer now has. On a Raspberry Pi, use the 64-bit Raspberry Pi OS on a Pi 3, 4, 5 or Zero 2 W; the original Pi Zero is 32-bit only.</p>
+        <p class="section-lede">HOPS runs on one computer that stays on, and every other computer, phone and tablet in your home opens it in a web browser. That computer needs a <b>64-bit</b> operating system, as almost every one has. An early Raspberry Pi may be too old: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#installing-the-details">Installing: the details</a> says which ones HOPS runs on, and which computers it has been tested on.</p>
+
+        <h3 class="step">Which computer will HOPS run on?</h3>
+        <p class="section-lede">You get the same HOPS with the same features on all of these, so choose whichever suits the way you like to do things. Each link takes you to the steps for that computer.</p>
         <div class="install-grid">
           <div class="install-card">
-            <h3>Linux and Raspberry Pi</h3>
-            <p class="hint">Debian, Ubuntu, Raspberry Pi OS, or a Proxmox container you already have. Open a terminal on that computer, or connect to it with SSH, paste this line and press Enter. It shows what it will do and asks: type <code>y</code> and press Enter. HOPS then starts whenever the computer does.</p>
-<pre><code>curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash</code></pre>
-            <p class="hint next"><b>Next:</b> <a href="#open-it">Open it and sign in</a> →</p>
+            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#linux-install-script-installsh">Linux and Raspberry Pi</a></h3>
+            <p class="hint">A computer, a virtual machine, or a Proxmox container you already have.</p>
           </div>
           <div class="install-card">
-            <h3>Proxmox, in a new container</h3>
-            <p class="hint">In the Proxmox web page, click your server's name on the left, then Shell, and paste these lines. They make a small Debian 12 container (1 core, 256 MB of memory, 2 GB disk) with HOPS in it, and ask first.</p>
-<pre><code>curl -fsSLO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/hops-proxmox.sh
-bash hops-proxmox.sh</code></pre>
-            <p class="hint next"><b>Next:</b> <a href="#open-it">Open it and sign in</a> →</p>
+            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#proxmox-container-hops-proxmoxsh">Proxmox, in a new container</a></h3>
+            <p class="hint">Made for you, with HOPS in it.</p>
           </div>
           <div class="install-card">
-            <h3>Windows</h3>
-            <p class="hint">Click Start, type <code>powershell</code>, click <b>Run as administrator</b> on the right, then click Yes. Paste this line and press Enter. It shows what it will do and asks: type <code>y</code> and press Enter, and keep the window open until it finishes. HOPS then starts whenever the computer does.</p>
-<pre><code>irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex</code></pre>
-            <p class="hint next"><b>Next:</b> <a href="#open-it">Open it and sign in</a> →</p>
+            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#windows-install-script-installps1">Windows</a></h3>
+            <p class="hint">HOPS starts whenever the computer does.</p>
           </div>
           <div class="install-card">
-            <h3>Mac</h3>
-            <p class="hint">For macOS 13 or newer. Press Cmd+Space, type <code>terminal</code> and press Return. Paste this line and press Return. It asks for your Mac's password, and nothing shows as you type it. It shows what it will do and asks: type <code>y</code> and press Return. HOPS then starts whenever the Mac does.</p>
-<pre><code>curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash</code></pre>
-            <p class="hint next"><b>Next:</b> <a href="#open-it">Open it and sign in</a> →</p>
+            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#mac-install-script-installsh">Mac</a></h3>
+            <p class="hint">HOPS starts whenever the Mac does.</p>
           </div>
           <div class="install-card">
-            <h3>Docker</h3>
-            <p class="hint">If you already use it, on x86-64 or 64-bit ARM. Open a terminal on the computer Docker runs on and paste these lines. (In Windows PowerShell, type <code>curl.exe</code> in place of <code>curl</code>.)</p>
-<pre><code>mkdir hops
-cd hops
-curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/docker-compose.yml
-docker compose up -d</code></pre>
-            <p class="hint next"><b>Next:</b> <a href="#open-it">Open it and sign in</a> →</p>
+            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#docker">Docker</a></h3>
+            <p class="hint">If you already use it.</p>
           </div>
         </div>
-
-        <h3 id="open-it" class="step">Open it and sign in</h3>
-        <p class="section-lede">In a web browser, open the address the installer showed you, or <code>http://localhost:8080</code> on the computer HOPS runs on. From any other computer or phone, put that computer's address in place of <code>localhost</code>, for example <code>http://192.168.1.10:8080</code>. Click the gear at the top right and type the password <code>admin</code>; HOPS asks you to choose one of your own.</p>
+        <p class="section-lede step-next"><b>Next:</b> <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#open-it-and-sign-in">Open it and sign in</a> →</p>
 
         <h3 class="step">Fill your first dashboard</h3>
         <div class="why-grid">
-          <div class="why-card"><h3>Show me how</h3><p><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md">Zero to Dashboard Hero</a> builds your first dashboard with you, in about 15 minutes. Best if you are new to HOPS.</p></div>
-          <div class="why-card"><h3>Find what I have</h3><p>HOPS looks round your home network and offers a tile for each service it finds: click the gear, then Discovery, then New scan.</p></div>
-          <div class="why-card"><h3>Bring in what I have</h3><p>From Homer, Dashy or Heimdall: click the gear, then Import. From your bookmarks: the gear, Discovery, then Sites from a file.</p></div>
+          <div class="why-card"><h3>Show me how</h3><p><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md">Zero to Dashboard Hero</a> builds your first dashboard with you. Best if you are new to HOPS.</p></div>
+          <div class="why-card"><h3>Find what I have</h3><p>HOPS looks round your home network and offers a tile for each service it finds: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#starting-a-scan">Starting a scan</a>.</p></div>
+          <div class="why-card"><h3>Bring in what I have</h3><p>From Homer, Dashy or Heimdall: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#import">Import</a>. From your bookmarks: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#sites-from-a-file">Sites from a file</a>.</p></div>
         </div>
         <p class="section-lede step-next"><b>Next:</b> <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#4-keep-it-running">Keep it running</a>, in the README →</p>
         <ul class="notes">
-          <li><b>Tested on real machines:</b> Linux, a Raspberry Pi Zero 2 W, Proxmox, Windows and an Intel Mac. <b>Not yet tried:</b> a Mac with an Apple chip, and Windows on a computer with an ARM processor. If you try one, please <a href="https://github.com/weaversgrainthorpe/HOPS/issues">tell us how it went</a>.</li>
-          <li><b>Upgrading?</b> Your dashboards, settings and pictures come with you. HOPS takes a backup, then moves everything over by itself; you don't need to export and import. If you open HOPS by a name (a reverse proxy's, say), it asks for your password once, to add that name. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/README.md#upgrading">How to upgrade</a>.</li>
-          <li><b>Want more control?</b> For services, reverse proxies, HTTPS, backups and rolling back, see the <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md">Installation &amp; Deployment Guide</a>.</li>
+          <li><b>Already using HOPS?</b> Your dashboards, settings and pictures come with you when you upgrade. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#upgrading">How to upgrade</a>.</li>
+          <li><b>Want more control?</b> For services, reverse proxies, HTTPS and going back to an older version, see the <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md">Installation &amp; Deployment Guide</a>.</li>
         </ul>
       </div>
     </section>
