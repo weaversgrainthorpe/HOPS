@@ -322,12 +322,12 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 			ru.startDetail = actions.OSErrText(err)
 			return fail(StatusCouldNotStart, actions.FolderUnreadableWords(folder, r.goos, err))
 		}
-		return fail(StatusMissingAction, fmt.Sprintf("There is no action called %q in the HOPS actions folder.", a.Name))
+		return fail(StatusMissingAction, fmt.Sprintf("This computer's HOPS actions folder has no script called %q.", a.Name))
 	}
 	path := filepath.Join(folder, a.File)
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return fail(StatusMissingAction, fmt.Sprintf("%s is no longer in the HOPS actions folder (%s).", a.File, folder))
+		return fail(StatusMissingAction, fmt.Sprintf("The script %s is no longer in the HOPS actions folder (%s).", a.File, folder))
 	}
 	if err != nil {
 		ru.startDetail = actions.OSErrText(err)
@@ -475,23 +475,27 @@ func (r *Runner) wait(ru *run, cmd *exec.Cmd, outW, errW *lineWriter) {
 	case code == 0:
 		end.Status, end.ExitCode = StatusFinished, &code
 	case code < 0:
-		end.Status, end.Reason = StatusFailed, fmt.Sprintf("Ended by %s.", cmd.ProcessState.String())
+		r.logf("Run %s (%q) was ended from outside: %s", ru.id, ru.action, cmd.ProcessState.String())
+		end.Status, end.Reason = StatusFailed, "The script was ended before it finished (for example, it crashed, that computer ran out of memory, or someone there stopped it). Check on that computer whether it did its job; "+r.LogWords()+" says what ended it."
 	default:
 		end.Status, end.ExitCode = StatusFailed, &code
 	}
+	// HOPS shows the reason of every end: whole sentences, with the system's
+	// own error in the log only.
 	addNote := func(note string) {
-		if end.Reason == "" {
-			end.Reason = note
-		} else {
-			end.Reason += "; " + note
+		if end.Reason != "" {
+			end.Reason += " "
 		}
+		end.Reason += note
 	}
 	if err := ru.tree.close(stopReason == ""); err != nil {
-		addNote(fmt.Sprintf("Releasing the script's processes failed: %v", err))
+		r.logf("Couldn't release run %s's processes (%q): %v", ru.id, ru.action, err)
+		addNote("The HOPS helper couldn't finish tidying up after this run, so a program the script left open on that computer may close when the helper next stops or restarts; " + r.LogWords() + " says why.")
 	}
 	if r.ledger != nil {
 		if err := r.ledger.Remove(ru.id); err != nil {
-			addNote(fmt.Sprintf("Its record couldn't be removed (%v); the next start of the helper checks it", err))
+			r.logf("Couldn't take run %s (%q) out of the record of running scripts; the next start of the helper checks it: %v", ru.id, ru.action, err)
+			addNote("The HOPS helper couldn't clear its own note of this run. There's nothing to do: it checks the note again the next time it starts; " + r.LogWords() + " says why.")
 		}
 	}
 

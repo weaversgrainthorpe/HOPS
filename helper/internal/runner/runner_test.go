@@ -458,7 +458,7 @@ func TestMissingAction(t *testing.T) {
 	if end.Status != "missing-action" {
 		t.Errorf("end = %+v, want missing-action", end)
 	}
-	if !strings.Contains(end.Reason, "gone.sh") {
+	if !strings.HasPrefix(end.Reason, "The script gone.sh is no longer in the HOPS actions folder (") {
 		t.Errorf("reason = %q", end.Reason)
 	}
 
@@ -740,7 +740,7 @@ func TestCancelSubscription(t *testing.T) {
 }
 
 // Review Focus 3: when the folder itself has gone, the run says so, not
-// just "no action called x".
+// just "no script called x".
 func TestMissingFolderIsNamed(t *testing.T) {
 	r := New(testCap)
 	gone := filepath.Join(t.TempDir(), "HOPS actions")
@@ -1032,5 +1032,85 @@ func TestLogWordsNameTheLogsPlace(t *testing.T) {
 	r.LogPath = `C:\ProgramData\HOPS helper\state\helper.log`
 	if got, want := r.LogWords(), `the HOPS helper's log, C:\ProgramData\HOPS helper\state\helper.log on that computer,`; got != want {
 		t.Errorf("LogWords() = %q, want %q", got, want)
+	}
+}
+
+// Task 7.25: HOPS shows the reason of every end, so each is plain sentences;
+// the system's own words go to the helper's log only.
+func TestEveryEndsReasonIsPlainWords(t *testing.T) {
+	var mu sync.Mutex
+	var logs []string
+	logged := func(text string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, l := range logs {
+			if strings.Contains(l, text) {
+				return true
+			}
+		}
+		return false
+	}
+	newRunner := func() *Runner {
+		r := New(testCap)
+		r.LogPath = "/var/lib/hops-helper/helper.log"
+		r.Logf = func(format string, args ...any) {
+			mu.Lock()
+			defer mu.Unlock()
+			logs = append(logs, fmt.Sprintf(format, args...))
+		}
+		return r
+	}
+	const says = "the HOPS helper's log, /var/lib/hops-helper/helper.log on that computer, says "
+
+	// Ended from outside (a signal).
+	r := newRunner()
+	a, dir := script(t, "killed", "#!/bin/sh\nkill -KILL $$\n")
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "The script was ended before it finished (for example, it crashed, that computer ran out of memory, or someone there stopped it). Check on that computer whether it did its job; " + says + "what ended it."
+	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusFailed || end.ExitCode != nil || end.Reason != want {
+		t.Errorf("killed: end %+v, want reason %q", end, want)
+	}
+	if !logged("signal: killed") {
+		t.Errorf("the signal isn't in the log: %q", logs)
+	}
+
+	// No script of that name: the words HOPS's page has for it (runs.ts, missing-action).
+	id, _, err = r.Start("d/2", actions.Action{Name: "backup"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = `This computer's HOPS actions folder has no script called "backup".`
+	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusMissingAction || end.Reason != want {
+		t.Errorf("missing: end %+v, want reason %q", end, want)
+	}
+
+	// The record of the run can't be taken out of the ledger (macOS), after a
+	// finish and after a stop that left something: whole sentences.
+	r = newRunner()
+	r.UseLedger(ledgerWith(t), &anyProcs{})
+	b, dir := script(t, "waits", "#!/bin/sh\nread x < \"$0.go\"\n")
+	fifo := filepath.Join(dir, "waits.sh.go")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err = r.Start("d/3", b, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := writeLedger
+	writeLedger = func(string, []byte) error { return errors.New("disk full") }
+	defer func() { writeLedger = old }()
+	if err := os.WriteFile(fifo, []byte("go\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	want = "The HOPS helper couldn't clear its own note of this run. There's nothing to do: it checks the note again the next time it starts; " + says + "why."
+	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusFinished || end.Reason != want {
+		t.Errorf("ledger: end %+v, want reason %q", end, want)
+	}
+	if !logged("disk full") {
+		t.Errorf("the disk's error isn't in the log: %q", logs)
 	}
 }

@@ -102,3 +102,16 @@ func TestASignedOutViewerSeesNoFolderOrLogPathInARunsEnd(t *testing.T) {
 		}
 	}
 }
+
+// Task 7.25: the run bar shows a failed run's reason, so the one HOPS gives when a helper reports an end without
+// saying how it ended says what that means for the person and what to do.
+func TestAnEndWithoutAStatusSaysWhatToDo(t *testing.T) {
+	g := newRig(t)
+	id := g.start(t, g.tile("t1"))
+	g.runs.Accept(g.id, []ReportEvent{{RunID: id, Seq: 1, Kind: "end", End: &EndInfo{}}})
+	const want = "The HOPS helper said the script ended, but not how, so HOPS can't say whether it worked. Check on that computer whether it did its job."
+	l := g.runs.Visible("home", Caller{SignedIn: true})
+	if len(l) != 1 || l[0].End == nil || l[0].End.Status != "failed" || l[0].End.Reason != want {
+		t.Errorf("end %+v, want failed with %q", l, want)
+	}
+}

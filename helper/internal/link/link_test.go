@@ -547,7 +547,7 @@ func TestRunOfUnknownActionEndsMissingAction(t *testing.T) {
 }
 
 // A press of a script other users can change ends could-not-start with the
-// sentence saying why and how to fix it, never "there is no action called".
+// sentence saying why and how to fix it, never "has no script called".
 // An untrusted folder ends with the folder sentence.
 func TestRunOfUntrustedScriptOrFolderEndsCouldNotStart(t *testing.T) {
 	needSh(t)

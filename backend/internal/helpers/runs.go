@@ -89,7 +89,8 @@ const viewerCantStart = "Something on that computer kept the script from startin
 
 // shownTo is the end as by may see it: a signed-out viewer gets HOPS's own reasons (they name only the tile's
 // computer, which the viewer already sees) and, for a run that couldn't start, viewerCantStart; any other reason
-// the helper gave is left out (the page shows none for those ends). A signed-in caller gets it whole.
+// the helper gave is left out (it is the admin's: it can hold the folder's or the log's path). A signed-in caller
+// gets it whole, and the page shows it for every end.
 func (e *EndInfo) shownTo(by Caller) *EndInfo {
 	if e == nil || by.SignedIn {
 		return e
@@ -660,7 +661,7 @@ func (r *Runs) Accept(helperID string, events []ReportEvent) {
 		case "end":
 			end := ev.End
 			if end == nil || end.Status == "" {
-				end = &EndInfo{Status: "failed", Reason: "The helper reported the end without saying how it ended.",
+				end = &EndInfo{Status: "failed", Reason: "The HOPS helper said the script ended, but not how, so HOPS can't say whether it worked. Check on that computer whether it did its job.",
 					DurationMs: r.Now().Sub(ru.started).Milliseconds()}
 			}
 			e := *end
