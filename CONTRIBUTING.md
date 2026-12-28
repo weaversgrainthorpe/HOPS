@@ -96,8 +96,8 @@ its number after `rc1` on the second line:
 ```
 
 `serve-rc.sh` first checks the files against `dist/rc1/SHA256SUMS`, then prints
-the address it serves on and the one-line `install.sh` command to paste on a
-test machine. It runs until you press Ctrl+C, and only reads files. It uses
+the address it serves on and the commands to paste on a test machine: `install.sh` for
+Linux and a Mac, `install.ps1` for Windows. It runs until you press Ctrl+C, and only reads files. It uses
 plain http, which proves nothing about who served the files, so use it only on
 a network you trust.
 
@@ -129,7 +129,7 @@ hops/
 │       ├── lib/               # Components, editor, layout, stores, icons, utils
 │       └── routes/            # Dashboards, Settings pages
 ├── helper/                    # The HOPS helper (runs SSH script tiles' scripts on other computers)
-├── packaging/                 # install.sh and the Proxmox script
+├── packaging/                 # install.sh, install.ps1 and the Proxmox script
 ├── scripts/                   # Build, dev, test and check scripts
 ├── tests/prerelease/          # Playwright end-to-end and API suite
 ├── Dockerfile
