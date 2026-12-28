@@ -20,6 +20,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
@@ -563,17 +564,37 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 
 func settingsSteps(goos, dataDir, program string) []string {
 	how := howByHand(goos)
-	if goos == "windows" {
+	inQuotes := ""
+	switch goos {
+	case "windows":
 		program = selfinstall.Windows.Typed(program)
+	case "darwin":
+		if l := (selfinstall.Layout{On: selfinstall.Mac}); program == l.Program() && dataDir == l.Data() {
+			return installedMacSteps(how)
+		}
+		program, inQuotes = hopsfind.ShellQuote(program), ", in quotes"
 	}
 	db, backups := filepath.Join(dataDir, "hops.db"), filepath.Join(dataDir, "backups")
 	return []string{
 		"1. " + how.restart + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS" + how.thenStop + ", and copy " + db + " somewhere safe: your dashboards and pictures are still in it.",
-		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
+		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name" + inQuotes + ". It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
 		"4. In " + dataDir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dataDir + " and rename it hops.db.",
 		"5. A backup holds no admin password. In the same terminal, run " + program + " " + resetPasswordCommand + " and note the temporary password it prints.",
 		"6. Start HOPS" + how.thenStart + " and sign in with it. HOPS asks you to choose a new password.",
+	}
+}
+
+// installedMacSteps are the same steps for the HOPS that the install command put on a Mac, with the lines of DEPLOY.md ›
+// By hand: Mac. Its data folder opens only with sudo, and what is put in it has to be given to the account HOPS runs as.
+func installedMacSteps(how byHand) []string {
+	return []string{
+		"1. " + how.restart + ". A database that was busy for a moment reads fine at the next start.",
+		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same Terminal, type " + macStopLine + ". Then go to HOPS's folder: type cd \"/Library/Application Support/HOPS\".",
+		"3. Type sudo ls -ltr data/backups to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type sudo ./hops " + unpackBackupCommand + " data/backups/<backup_name>.db.gz, with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
+		"4. Keep the data HOPS can't read, as your dashboards and pictures are still in it: type sudo mkdir -m 700 data.before, then sudo sh -c 'mv data/hops.db* data.before/'. Then put the unpacked backup in its place, with the same name in place of <backup_name>: type sudo mv data/backups/unpacked-<backup_name>.db data/hops.db, then sudo chown _hops:_hops data/hops.db.",
+		"5. A backup holds no admin password. Type sudo ./hops " + resetPasswordCommand + " --data \"/Library/Application Support/HOPS/data\" and note the temporary password it prints.",
+		"6. Start HOPS: type " + macStartLine + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}
 }
 

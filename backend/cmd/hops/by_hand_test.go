@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -38,5 +40,100 @@ func TestCantStart_WindowsWords(t *testing.T) {
 	l := selfinstall.Layout{On: selfinstall.Windows}
 	if serviceName != l.Service() || serviceLogPath != l.ServiceLog() || !strings.HasPrefix(l.LogFile(), serviceLogFolder+`\`) {
 		t.Errorf("HOPS runs as the service %s with its log in %s, and `hops install` makes %s and %s", serviceName, serviceLogPath, l.Service(), l.ServiceLog())
+	}
+}
+
+// theGuideHas checks that DEPLOY.md, in the section with that heading, has each line to type, character for character.
+func theGuideHas(t *testing.T, section string, lines ...string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "DEPLOY.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, in, found := strings.Cut(string(b), "\n"+section+"\n")
+	if !found {
+		t.Fatalf("DEPLOY.md has no section %q", section)
+	}
+	in, _, _ = strings.Cut(in, "\n##") // up to the next heading
+	for _, want := range lines {
+		if !slices.ContainsFunc(strings.Split(in, "\n"), func(l string) bool {
+			return strings.TrimSuffix(strings.TrimSpace(l), " &&") == want || strings.Contains(l, "`"+want+"`")
+		}) {
+			t.Errorf("DEPLOY.md, %q, doesn't have the line\n%s", section, want)
+		}
+	}
+}
+
+const (
+	macOpen     = "open Terminal (press Cmd+Space, type terminal and press Return)"
+	macStop     = "sudo launchctl bootout system/lan.hops.server"
+	macStart    = "sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist"
+	macRestart  = "sudo launchctl kickstart -k system/lan.hops.server"
+	macPassword = "; if a line asks for a password, type your Mac's: nothing shows as you type it)"
+)
+
+// On a Mac the "can't start" pages have the lines of DEPLOY.md › Mac (under Running as a system service), and nothing of
+// Linux's or Windows's.
+func TestCantStart_MacWords(t *testing.T) {
+	theGuideHas(t, "### Mac", macStop, macStart, macRestart)
+	mac := howByHand("darwin")
+	if want := "Stop HOPS the way you installed it (for the Mac service lan.hops.server: " + macOpen + ", and type " + macStop +
+		"; to start that service after that, type " + macStart + macPassword; mac.stop != want {
+		t.Errorf("stop:\n got %s\nwant %s", mac.stop, want)
+	}
+	if want := "Restart HOPS the way you installed it (for the Mac service lan.hops.server: " + macOpen + ", and type " + macRestart + macPassword; mac.restart != want {
+		t.Errorf("restart:\n got %s\nwant %s", mac.restart, want)
+	}
+	l := selfinstall.Layout{On: selfinstall.Mac}
+	if !strings.HasSuffix(macStop, "/"+l.Service()) || !strings.HasSuffix(macStart, " "+l.Unit()) || !strings.HasSuffix(macRestart, "/"+l.Service()) {
+		t.Errorf("`hops install` makes the service %s in %s", l.Service(), l.Unit())
+	}
+}
+
+// The steps for the HOPS that the install command put on a Mac: every line is in DEPLOY.md › By hand: Mac. Its data folder
+// opens only with sudo, and the backup that is put back has to be given to the account HOPS runs as.
+func TestSettingsSteps_InstalledOnAMac(t *testing.T) {
+	const (
+		folder = `cd "/Library/Application Support/HOPS"`
+		list   = "sudo ls -ltr data/backups"
+		unpack = "sudo ./hops unpack-backup data/backups/<backup_name>.db.gz"
+		aside  = "sudo mkdir -m 700 data.before"
+		old    = "sudo sh -c 'mv data/hops.db* data.before/'"
+		put    = "sudo mv data/backups/unpacked-<backup_name>.db data/hops.db"
+		own    = "sudo chown _hops:_hops data/hops.db"
+		reset  = `sudo ./hops reset-password --data "/Library/Application Support/HOPS/data"`
+	)
+	theGuideHas(t, "### By hand: Mac", macStop, folder, list, unpack, aside, old, put, own, reset, macStart)
+	l := selfinstall.Layout{On: selfinstall.Mac}
+	got := settingsSteps("darwin", l.Data(), l.Program())
+	want := []string{
+		"1. " + howByHand("darwin").restart + ". A database that was busy for a moment reads fine at the next start.",
+		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same Terminal, type " + macStop + ". Then go to HOPS's folder: type " + folder + ".",
+		"3. Type " + list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
+		"4. Keep the data HOPS can't read, as your dashboards and pictures are still in it: type " + aside + ", then " + old + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ", then " + own + ".",
+		"5. A backup holds no admin password. Type " + reset + " and note the temporary password it prints.",
+		"6. Start HOPS: type " + macStart + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
+	}
+	for i := range max(len(got), len(want)) {
+		if i >= len(got) || i >= len(want) || got[i] != want[i] {
+			t.Fatalf("step %d:\n got %q\nwant %q", i+1, got, want)
+		}
+	}
+}
+
+// A HOPS that somebody starts on a Mac belongs to them: no sudo, and its own places, in quotes where they need it.
+func TestSettingsSteps_StartedByHandOnAMac(t *testing.T) {
+	const program = "/Users/sam/my hops/hops-darwin-arm64"
+	all := strings.Join(settingsSteps("darwin", "/Users/sam/my hops/data", program), "\n")
+	for _, want := range []string{"First stop HOPS, and copy /Users/sam/my hops/data/hops.db somewhere safe", "3. On the computer that runs HOPS, " + macOpen + " and unpack",
+		"run '" + program + "' unpack-backup followed by that file's full name, in quotes. It", "run '" + program + "' reset-password and", "6. Start HOPS and sign in"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("%q isn't in\n%s", want, all)
+		}
+	}
+	for _, never := range []string{"Linux", "systemctl", "PowerShell", "sudo '", macStop, macStart} {
+		if strings.Contains(all, never) {
+			t.Errorf("%q is in\n%s", never, all)
+		}
 	}
 }

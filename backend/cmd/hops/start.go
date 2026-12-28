@@ -205,19 +205,37 @@ type byHand struct {
 	thenStart     string
 }
 
+// HOPS's service on a Mac, as `hops install` makes it, and the lines that stop and start it (DEPLOY.md › Mac, under
+// Running as a system service). Stopped with that line, it stays off until it is started or the Mac restarts.
+const (
+	macService   = "lan.hops.server"
+	macStopLine  = "sudo launchctl bootout system/" + macService
+	macStartLine = "sudo launchctl bootstrap system /Library/LaunchDaemons/" + macService + ".plist"
+)
+
 func howByHand(goos string) byHand {
-	if goos != "windows" {
+	switch goos {
+	case "darwin":
+		const window = "open Terminal (press Cmd+Space, type terminal and press Return)"
+		const theService = " HOPS the way you installed it (for the Mac service " + macService + ": " + window + ", and type "
+		const password = "; if a line asks for a password, type your Mac's: nothing shows as you type it)"
 		return byHand{
-			stop:     "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops)",
-			restart:  "Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops)",
-			terminal: "open a terminal (on Windows: PowerShell)",
+			stop:     "Stop" + theService + macStopLine + "; to start that service after that, type " + macStartLine + password,
+			restart:  "Restart" + theService + "sudo launchctl kickstart -k system/" + macService + password,
+			terminal: window,
+		}
+	case "windows":
+		const window = "open PowerShell as administrator (click Start, type powershell, then click \"Run as administrator\" on the right)"
+		return byHand{
+			stop:     "Stop HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Stop-Service " + serviceName + ")",
+			restart:  "Restart HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Restart-Service " + serviceName + ")",
+			terminal: window, thenStop: " (Stop-Service " + serviceName + ")", thenStart: " (Start-Service " + serviceName + ")",
 		}
 	}
-	const window = "open PowerShell as administrator (click Start, type powershell, then click \"Run as administrator\" on the right)"
 	return byHand{
-		stop:     "Stop HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Stop-Service " + serviceName + ")",
-		restart:  "Restart HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Restart-Service " + serviceName + ")",
-		terminal: window, thenStop: " (Stop-Service " + serviceName + ")", thenStart: " (Start-Service " + serviceName + ")",
+		stop:     "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops)",
+		restart:  "Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops)",
+		terminal: "open a terminal (on Windows: PowerShell)",
 	}
 }
 
