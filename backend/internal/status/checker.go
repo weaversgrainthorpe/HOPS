@@ -185,6 +185,8 @@ func NewChecker(db *sql.DB, settingsSvc settings.Reader) *Checker {
 func (c *Checker) buildClient() *http.Client {
 	return &http.Client{
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			// Go puts the whole address asked before here, a key typed after its ? included: never told to the next site.
+			req.Header.Del("Referer")
 			// Mark the probe as redirected: a refusal from here on is a
 			// failure of a contacted address, not "never contacted".
 			if m, ok := req.Context().Value(redirectedKey{}).(*atomic.Bool); ok {

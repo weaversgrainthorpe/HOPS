@@ -176,6 +176,7 @@ func DefaultClient() *http.Client {
 			ForceAttemptHTTP2:     true,
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			req.Header.Del("Referer") // no request HOPS makes by itself says where it came from
 			if len(via) >= 3 {
 				return errors.New("too many redirects")
 			}
