@@ -2581,7 +2581,7 @@ name HOPS knows (see [Other names for HOPS](#other-names-for-hops)).
 A bookmark that adds the page you're on to HOPS as a tile.
 
 1. Open **Settings › Dashboards › Add to HOPS bookmark** (in the Settings
-   sidebar, under **Dashboards**; in a narrow window, the chips at the top), and drag the
+   sidebar, under **Dashboards**), and drag the
    **Add to HOPS** button to your browser's bookmarks bar. If your browser
    won't let you drag it, click **Copy** below it, make a new bookmark and
    paste the code as its address (**Show the code** shows it).
@@ -4416,7 +4416,7 @@ anyone else sees:
 - theme (**Brightness mode** and **Theme preset**);
 - text size;
 - **Home** / **Away**;
-- **Show recently used**, and the recently used tiles themselves (**Clear
+- **Recently used** (**On** or **Off**), and the recently used tiles themselves (**Clear
   history** empties them);
 - in search, **This dashboard** or **All dashboards**, and which of
   **Tabs**, **Folders** and **Tiles** are on;
@@ -4666,7 +4666,7 @@ version as a new dashboard** keeps your changes as a copy; **Reload (lose
 my changes)** starts from the saved version; **Keep editing** lets you look
 first. To avoid it, edit a dashboard in one place at a time.
 
-**"'Lab' is being edited in another browser (…)".**
+**"Lab" is being edited in another browser (…).**
 Edit mode is open on that dashboard somewhere else: the message names the
 browser and since when. Save or discard there and leave edit mode, then
 try again. Can't get to it? Click **Take over editing** in the message (it

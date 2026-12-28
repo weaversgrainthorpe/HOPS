@@ -351,11 +351,10 @@ If you plan to use **Network Discovery** from inside a container, be aware
 of a Docker networking limit that's beyond HOPS's control.
 
 By default, Docker puts containers on a **bridge network** behind NAT.
-Bridge networks **don't pass multicast traffic** to or from the host LAN,
-and the container's ARP table reflects its bridge, not your physical
-network. So:
+Bridge networks **don't pass multicast traffic** to or from the host LAN.
+So:
 
-- **mDNS / Bonjour, UPnP / SSDP and ARP-table sweeps return nothing** when
+- **mDNS / Bonjour and UPnP / SSDP return nothing** when
   HOPS runs in a default-bridge container. Smart TVs, AirPlay receivers,
   Sonos speakers, HomeKit devices and routers that announce themselves
   won't appear from those sources.
@@ -386,7 +385,7 @@ Global settings › Server**, as on a computer without Docker. Port 8080 must
 be free the first time HOPS starts; if another program has it, HOPS stops,
 and `docker compose logs hops` says so.
 
-Host mode shares the host's network stack: multicast works, ARP works, IPs
+Host mode shares the host's network stack: multicast works and IPs
 match. On Docker Desktop (macOS / Windows) `network_mode: host` works
 differently: Docker Desktop runs Docker in a VM, so "host" is the VM, not
 your machine. The native binary is the cleaner option there.
@@ -1372,7 +1371,7 @@ Open HOPS in your browser, at the same address as before.
 data (for example, when you go from 3.1.0 to 3.2.0), it makes a backup before
 it changes anything. You'll find it on **Settings › Backups**, named *Before
 the upgrade to 3.2.0* (with the number of the version you upgraded to). It is
-pinned, so HOPS never deletes it.
+pinned, and HOPS keeps it for as long as it stays pinned.
 
 **2. A page may say *HOPS is updating*.** You see it if you open HOPS while it
 is still updating your data. Leave it open: HOPS opens by itself when it's
@@ -1751,7 +1750,7 @@ settings over by itself. There is nothing to export or import.
 
 It makes a safety backup first, named *Before the upgrade to 3.2.0* on
 **Settings › Backups** (with the number of the version you upgraded to). HOPS
-never deletes it, and it is [your way back to
+keeps it for as long as it stays pinned, and it is [your way back to
 2.2.1](#rolling-back-from-3x-to-221). If the backup or the upgrade fails,
 nothing is changed and 2.2.1 still opens your data.
 
