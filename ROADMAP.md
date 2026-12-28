@@ -47,7 +47,7 @@ Bigger, but each one is self-contained.
 - **Custom CSS.** Paste your own styles in Settings, with a one-click
   reset for the "I broke it" moment. It would have to work within
   HOPS's browser security policy.
-- **HOPS in your language** (planned for 3.3). Choose a language in
+- **HOPS in your language** (planned for 3.3.0). Choose a language in
   Settings, and HOPS's own buttons, menus and messages change. Your
   dashboards, tabs, folders and tiles keep the names you gave them.
 
@@ -56,8 +56,8 @@ Bigger, but each one is self-contained.
 These would each stretch what HOPS is. They're worth thinking about,
 but not something to plan around.
 
-- **Apps per computer.** The HOPS helper, which runs
-  [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) since 3.2.0, could also
+- **Apps per computer.** The HOPS helper, which runs the scripts of
+  [SSH script tiles](USER_GUIDE.md#ssh-script-tiles), could also
   report which apps a computer has, so a tile for "Obsidian" only appears
   on the computers that have it.
 

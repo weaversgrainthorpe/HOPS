@@ -8,7 +8,7 @@ the exact file names below.
 
 Every capture uses the **Sample** dashboard that a fresh install creates
 (**Settings › Factory reset** brings it back). Its addresses are
-made-up (`*.example.lan`) or well-known public sites, so there is nothing private to hide. Don't capture a real
+made-up (such as `nas.lan`) or well-known public sites, so there is nothing private to hide. Don't capture a real
 dashboard.
 
 Before capturing:
@@ -20,28 +20,28 @@ Before capturing:
 
 ## Files needed
 
-| File | What to capture | Shape | Width (target) |
+| File | What to capture | Shape | Size the script makes |
 |------|-----------------|-------|----------------|
-| `dashboard-hero.png` | The Sample's **Home** tab on a desktop, in view mode: its six folders of well-known sites, the note at the bottom, and the background picture. This is the main shot and the video poster. | 16:9 or 16:10 landscape | 1600–1920px |
-| `folders.png` | Open folders, nesting and folder shapes: the Sample's **Folders** tab (every **Look**, tabs on the left, centre and right), and *Lab* opened where it sits inside *Projects*. | About 4:3 | 1400–1600px |
-| `edit-mode.png` | A dashboard in edit mode: the **Editing** badge in the top bar, the toolbar at the bottom (**Save**, **Discard**, **Undo**, **Redo**, **Add tile**, **Add folder**, **Add tab**, **Dashboard**), and two or more tiles ticked, with the ticked row (*3 ticked: 3 tiles* and its actions) showing in that toolbar, above its usual buttons. | 16:9 landscape | 1400–1600px |
-| `edit-tile.png` | The tile dialog open over the dashboard: **Tile type**, **Address**, **Away address (optional)**, **Name**, **Description**, **Icon** and **Size** visible. | Portrait-ish (dialog) | 600–900px |
-| `icon-picker.png` | **Choose an icon** (from a tile's **Edit icon** › **Browse**): the Settings › Icons list, with a search typed (e.g. "prox"), *Found n of m* and the matches. | About 3:2 | 900–1200px |
-| `mobile.png` | The Sample on a phone (≤ 480px wide): use browser DevTools device emulation (iPhone 12 Pro or Pixel 5). | 9:19 portrait | 390–600px |
-| `settings.png` | The Settings page, **Dashboards** open, showing the dashboard list with its buttons and the settings menu (Dashboards with Add to HOPS bookmark, Dead links, Duplicates and Blocked status checks; Icons, Backgrounds, Global settings, Discovery, HOPS helpers, Backups, Database, Logs, Password, Factory reset, Sign out), and each dashboard row's buttons, including Tab order and Duplicate. | 16:9 landscape | 1400–1600px |
-| `qr.png` | The QR code dialog for the Sample (**Settings › Dashboards**, the dashboard's QR button), with the dashboard name above the code and **Copy address**. | About 4:3 | 900–1200px |
-| `discovery.png` | **New discovery scan**: the addresses to scan (only the example `192.168.1.0/24`) and **Before you scan**, naming the example address `192.168.1.10`. The page normally shows this computer's own network and address: never publish those (the script gives the page the example ones). No scan is started, so nothing on any network is probed. | 16:9 landscape | 1400–1600px |
+| `dashboard-hero.png` | The Sample's **Home** tab on a desktop, in view mode: its six folders of well-known sites, the note at the bottom, and the background picture. This is the main shot and the video poster. | 16:9 landscape | 1920×1080 |
+| `folders.png` | Open folders, nesting and folder shapes: the Sample's **Folders** tab (every **Look**, tabs on the left, centre and right), and *Lab* opened where it sits inside *Projects*. | About 4:3 | 1600×1190 |
+| `edit-mode.png` | A dashboard in edit mode: the **Editing** badge in the top bar, the toolbar at the bottom (**Save**, **Discard**, **Undo**, **Redo**, **Add tile**, **Add folder**, **Add tab**, **Dashboard**), and two or more tiles ticked, with the ticked row (*3 ticked: 3 tiles* and its actions) showing in that toolbar, above its usual buttons. | 16:9 landscape | 1920×1080 |
+| `edit-tile.png` | The tile dialog alone: **Tile type**, **Address**, **Away address (optional)**, **Name**, **Description**, **Icon** and **Size** visible. | Portrait (the dialog) | About 560px wide |
+| `icon-picker.png` | **Choose an icon** (from a tile's **Edit icon** › **Browse**): the Settings › Icons list, with a search typed (e.g. "prox"), *Found n of m* and the matches. | Portrait (the dialog) | About 1000px wide |
+| `mobile.png` | The Sample on a phone (≤ 480px wide): use browser DevTools device emulation (iPhone 12 Pro or Pixel 5). | 9:19 portrait | 780×1688 (390×844 at double sharpness) |
+| `settings.png` | The Settings page, **Dashboards** open, showing the dashboard list with its buttons and the settings menu (Dashboards with Add to HOPS bookmark, Dead links, Duplicates and Blocked status checks; Icons, Backgrounds, Global settings, Discovery, HOPS helpers, Backups, Database, Logs, Password, Factory reset, Sign out), and each dashboard row's buttons, including Tab order and Duplicate. | 16:10 landscape | 1440×900 |
+| `qr.png` | The QR code dialog for the Sample (**Settings › Dashboards**, the dashboard's QR button), with the dashboard name above the code and **Copy address**. | About 4:3 | 1280×900 |
+| `discovery.png` | **New discovery scan**: the addresses to scan (only the example `192.168.1.0/24`) and **Before you scan**, naming the example address `192.168.1.10`. The page normally shows this computer's own network and address: never publish those (the script gives the page the example ones). No scan is started, so nothing on any network is probed. | 16:10 landscape | 1440×900 |
 
 ## How to capture
 
 `scripts/demo-record/run.sh screenshots` (and `run.sh record` for the video)
-captures every file below from a throwaway HOPS on the shipped Sample. To
-capture by hand instead:
+captures every file above from a throwaway HOPS on the shipped Sample. To
+capture by hand instead, at about the same sizes:
 
 ### Desktop shots
 
 1. Open HOPS in a browser.
-2. Resize the window to the target width (e.g. 1600px).
+2. Resize the window to the size in the table.
 3. Capture just the page, not the browser frame:
    - **macOS**: `Cmd+Shift+4`, then Space, then click the window.
    - **Linux GNOME**: `Shift+PrtScn` and drag, or use Flameshot.
@@ -61,8 +61,8 @@ GIF; the site uses the MP4 (with `dashboard-hero.png` as its poster).
 
 | File | Format | Duration | Size |
 |------|--------|----------|------|
-| `demo.gif` | GIF, no audio | 30–45s | 800–1200px wide, under 5 MB |
-| `demo.mp4` | MP4 (H.264), no audio | 30–45s | 1280×720 or 1920×1080 |
+| `demo.gif` | GIF, no audio | 30–45s | 720px wide, under about 5 MB |
+| `demo.mp4` | MP4 (H.264), no audio | 30–45s | 1280×720 |
 
 Both are the same recording, from the Sample.
 
