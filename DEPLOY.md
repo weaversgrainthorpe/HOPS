@@ -532,6 +532,9 @@ mkdir data
 .\hops-windows-amd64.exe --data .\data
 ```
 
+If Windows asks about its firewall, allow **private networks**, so your other computers and phones
+can open HOPS.
+
 HOPS prints a line like
 `msg="server starting" version="HOPS v3.2.0" addr=[::]:8080 data_dir=...` when
 it is ready. Open **http://localhost:8080**, sign in with the password `admin`,
@@ -809,7 +812,8 @@ For the lines below, open **Terminal**: press **Cmd+Space**, type `terminal` and
 **Return**. If a line asks for a password, type your Mac's; nothing shows as you type it.
 
 Check the service. It shows a long list: with `state = running` in it, HOPS is on. If it says
-*Could not find service*, HOPS is off:
+*Could not find service*, HOPS is off. With any other `state`, such as `state = spawn scheduled`,
+HOPS can't start: see [HOPS won't start](#hops-wont-start).
 
 ```bash
 sudo launchctl print system/lan.hops.server
@@ -1733,6 +1737,15 @@ backup](#go-back-with-hopss-own-backup) instead.
      ```
 
    - **You started it yourself.** Start it the way you did before.
+   - **Did the command's last screen say that a copy of your data is in
+     `C:\ProgramData\HOPS.previous`?** It says that when you had gone back [with HOPS's own
+     backup](#go-back-with-hopss-own-backup) before, and then upgraded again. Start the 3.1.0 that
+     you downloaded then, with that copy, and leave the window open for as long as you use HOPS.
+     Other computers can open it once Windows's firewall lets it through, as step 3 there says:
+
+     ```powershell
+     & 'C:\Program Files\HOPS\hops-3.1.0.exe' --data C:\ProgramData\HOPS.previous
+     ```
 
 **Not sure how it was started, or where it is?** The install command said so at its end, in the part
 that begins with *Your HOPS 3.1.0 is off now*. This shows it again:
@@ -1800,6 +1813,26 @@ backup](#go-back-with-hopss-own-backup) instead.
      ```
 
      Then sign out of the Mac (Apple menu › **Log Out**), and sign in again.
+   - **Did the command's last screen say that a copy of your data is in
+     `/Library/Application Support/HOPS/data.previous`?** It says that when you had gone back [with
+     HOPS's own backup](#go-back-with-hopss-own-backup) before, and then upgraded again. This puts
+     that copy and your 3.1.0 back, and starts it. What you changed since the upgrade is kept in
+     `data.3.2.0`, in the same folder:
+
+     ```bash
+     cd "/Library/Application Support/HOPS" &&
+     sudo ls data.previous/hops.db previous/hops &&
+     sudo mv data data.3.2.0 &&
+     sudo mv data.previous data &&
+     sudo mv hops hops-3.2.0 &&
+     sudo mv previous/hops hops &&
+     sudo chown -R _hops:_hops data &&
+     sudo chmod 750 data &&
+     sudo launchctl enable system/lan.hops.server &&
+     sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist
+     ```
+
+     If it says `No such file or directory`, there is no such copy, and nothing was changed.
 
 **Not sure how it was started, or where it is?** The install command said so at its end, in the part
 that begins with *Your HOPS 3.1.0 is off now*. This shows it again:
@@ -1838,7 +1871,8 @@ added: 3.1.0 shows an empty frame for each, and you add them again.
      curl -fL -o hops-old https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.1.0/hops-linux-<chip> &&
      chmod +x hops-old &&
      sudo mv <program> <program>-3.2.0 &&
-     sudo mv hops-old <program>
+     sudo mv hops-old <program> &&
+     sudo chown root:root <program>
      ```
 
      In a Proxmox container, leave out the word `sudo`.
@@ -1859,7 +1893,8 @@ added: 3.1.0 shows an empty frame for each, and you add them again.
      curl -fL -o hops-old https://github.com/weaversgrainthorpe/HOPS/releases/download/v3.1.0/hops-darwin-<chip> &&
      chmod +x hops-old &&
      sudo mv "/Library/Application Support/HOPS/hops" "/Library/Application Support/HOPS/hops-3.2.0" &&
-     sudo mv hops-old "/Library/Application Support/HOPS/hops"
+     sudo mv hops-old "/Library/Application Support/HOPS/hops" &&
+     sudo chown root:wheel "/Library/Application Support/HOPS/hops"
      ```
 
    - **Docker.** In `docker-compose.yml`, change HOPS's `image:` line to
@@ -1870,6 +1905,10 @@ added: 3.1.0 shows an empty frame for each, and you add them again.
    ```powershell
    & 'C:\Program Files\HOPS\hops-3.1.0.exe' --data C:\ProgramData\HOPS
    ```
+
+   The install command let only 3.2.0 through Windows's firewall, so other computers can't open
+   3.1.0 until you allow it too. If Windows asks about its firewall, allow **private networks**, so
+   your other computers and phones can open HOPS.
 
    Sign in with the user name and password you wrote down, and choose a new password.
 
@@ -1968,9 +2007,9 @@ see [Keep a copy somewhere safe](#keep-a-copy-somewhere-safe).
 
 It makes a backup when it starts, before each change to your dashboards, icons, backgrounds,
 detectors or categories (saving a Global setting doesn't make one), and before an upgrade, a restore
-or a factory reset. It keeps your newest 100 and deletes older ones. To change that
-number, use **Settings › Global settings › Backups**. A backup you **pin** is never
-deleted.
+or a factory reset. It keeps your newest ones and deletes older ones. To see how many it
+keeps, or to change that, use **Settings › Global settings › Backups › Number of backups
+kept**. A backup you **pin** is never deleted.
 
 A backup holds your dashboards, settings, icons and backgrounds. It never holds your
 HOPS password. If one can't be made, Settings shows a warning until one can. The User
@@ -2052,10 +2091,14 @@ name you gave the copy. What HOPS has now is kept, with `replaced` in its name:
 
 ```bash
 sudo systemctl stop hops
+sudo ls <data_folder>-<copy_name>/hops.db &&
 sudo mv <data_folder> <data_folder>-replaced-<copy_name> &&
 sudo cp -a <data_folder>-<copy_name> <data_folder>
 sudo systemctl start hops
 ```
+
+If it says `No such file or directory`, there is no HOPS data in a copy with that name, and
+nothing was changed.
 
 **Docker.** In the folder that holds `docker-compose.yml` (`docker compose ls -a`
 shows it). The second command lists what it copies: check that `./hops.db` is there.
@@ -2096,14 +2139,18 @@ Start-Service HOPSServer
 It ends with a table: the numbers below **FAILED** must all be 0. If it says that the folder
 already exists, nothing was copied: use another name.
 
-To put it back, **change `<copy_name>`** to the name you gave the copy, all 4 times. What HOPS has
-now is kept, with `replaced` in its name:
+To put it back, **change `<copy_name>`** to the name you gave the copy, all 5 times. What HOPS has
+now is kept, with `replaced` in its name. The second line is long: copy all of it.
 
 ```powershell
 Stop-Service HOPSServer
-New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS.replaced-<copy_name>' -ErrorAction Stop; icacls 'C:\ProgramData\HOPS.replaced-<copy_name>' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Get-ChildItem -LiteralPath 'C:\ProgramData\HOPS' -Force | Move-Item -Destination 'C:\ProgramData\HOPS.replaced-<copy_name>' -ErrorAction Stop; robocopy 'C:\ProgramData\HOPS.<copy_name>' 'C:\ProgramData\HOPS' /E /R:2 /W:2
+if (Test-Path -LiteralPath 'C:\ProgramData\HOPS.<copy_name>\hops.db') { New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS.replaced-<copy_name>' -ErrorAction Stop; icacls 'C:\ProgramData\HOPS.replaced-<copy_name>' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; Get-ChildItem -LiteralPath 'C:\ProgramData\HOPS' -Force | Move-Item -Destination 'C:\ProgramData\HOPS.replaced-<copy_name>' -ErrorAction Stop; robocopy 'C:\ProgramData\HOPS.<copy_name>' 'C:\ProgramData\HOPS' /E /R:2 /W:2 } else { 'There is no HOPS data in a copy with that name, so nothing was changed.' }
 Start-Service HOPSServer
 ```
+
+It ends with the same table: the numbers below **FAILED** must all be 0. If it says that the folder
+already exists, you have put this copy back before, and nothing was changed: use another name in
+place of `HOPS.replaced-<copy_name>`, all 3 times.
 
 **A Mac, installed with the install script.** Open **Terminal**: press **Cmd+Space**, type
 `terminal` and press **Return**. Stop HOPS. If it asks for a password, type your Mac's; nothing
@@ -2131,11 +2178,12 @@ To put it back, stop HOPS:
 sudo launchctl bootout system/lan.hops.server
 ```
 
-Then **change `<copy_name>`** to the name you gave the copy, all 3 times. What HOPS has now is
+Then **change `<copy_name>`** to the name you gave the copy, all 4 times. What HOPS has now is
 kept, with `replaced` in its name:
 
 ```bash
 cd "/Library/Application Support/HOPS" &&
+sudo ls data.<copy_name>/hops.db &&
 sudo mkdir -m 700 data.replaced-<copy_name> &&
 sudo find data/ -mindepth 1 -maxdepth 1 -exec mv {} data.replaced-<copy_name>/ \; &&
 sudo cp -a data.<copy_name>/. data/ &&
@@ -2143,6 +2191,10 @@ sudo chown -R _hops:_hops data/ &&
 sudo chmod 750 data
 sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist
 ```
+
+If it says `No such file or directory`, there is no HOPS data in a copy with that name, and nothing
+was changed. If it says `File exists`, you have put this copy back before, and nothing was changed:
+use another name in place of `data.replaced-<copy_name>`, both times.
 
 **A program you start yourself, in a window,** on any computer:
 
@@ -2228,6 +2280,9 @@ get a temporary password, and start HOPS. Follow the set for your computer:
    /opt/hops/hops reset-password --data /var/lib/hops
    ```
 
+   If it says that there is no HOPS database, don't go on to step 5: HOPS would start empty. Type
+   the last line of step 3 again, with the right name, and then this step again.
+
 5. Start HOPS, open it in your browser, and sign in with the temporary password:
 
    ```bash
@@ -2292,6 +2347,9 @@ first after `ExecStart=` when you run `systemctl cat hops`.
    ```bash
    sudo <program> reset-password --data <data_folder>
    ```
+
+   If it says that there is no HOPS database, don't go on to step 5: HOPS would start empty. Type
+   the last 2 lines of step 3 again, with the right name, and then this step again.
 
 5. Start HOPS the way you always do, or with `sudo systemctl start hops` if it is a service.
    Open it in your browser, and sign in with the temporary password.
@@ -2403,6 +2461,9 @@ first after `ExecStart=` when you run `systemctl cat hops`.
    & 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS
    ```
 
+   If it says that there is no HOPS database, don't go on to step 5: HOPS would start empty. Type
+   the last line of step 3 again, with the right name, and then this step again.
+
 5. Start HOPS, open it in your browser, and sign in with the temporary password:
 
    ```powershell
@@ -2464,6 +2525,9 @@ first after `ExecStart=` when you run `systemctl cat hops`.
    sudo ./hops reset-password --data "/Library/Application Support/HOPS/data"
    ```
 
+   If it says that there is no HOPS database, don't go on to step 5: HOPS would start empty. Type
+   the last 2 lines of step 3 again, with the right name, and then this step again.
+
 5. Start HOPS, open it in your browser, and sign in with the temporary password:
 
    ```bash
@@ -2505,8 +2569,8 @@ want.
 
 ## Uninstalling
 
-Copy anything you want to keep first (a backup **Download**, an export, or
-the data folder).
+Copy anything you want to keep first: a backup **Download**, an export, or
+[the data folder](#copy-the-whole-data-folder).
 
 **Linux install script:**
 
@@ -2612,26 +2676,52 @@ sc.exe delete HOPS
 ```
 
 **Mac install script:** open **Terminal** (press **Cmd+Space**, type `terminal` and press
-**Return**). **The lines below delete your data as well,** with every copy of it in HOPS's folder.
+**Return**), and stop HOPS. If it asks for a password, type your Mac's; nothing shows as you type
+it. If it says *No such process*, HOPS is off already: go on.
 
-To keep it, copy it somewhere else first. **Change `<new_folder>`** to a folder that isn't there yet,
-such as `/Users/sam/hops-data`, both times:
+```bash
+sudo launchctl bootout system/lan.hops.server
+```
+
+**Uninstalling deletes your data as well,** with every copy of it in HOPS's folder. To keep it,
+copy it somewhere else first. **Change `<new_folder>`** to a folder that isn't there yet, such as
+`/Users/sam/hops-data`, both times:
 
 ```bash
 sudo cp -a '/Library/Application Support/HOPS/data' <new_folder>
 sudo chown -R "$(whoami)" <new_folder>
 ```
 
-Then type these, one by one. If the first one says *No such process*, HOPS is off already: go on.
-The last 2 take away the account that HOPS ran as, and the very last one shows what it deleted:
+To use that copy later, install HOPS with it. **Change `<new_folder>`** to the same folder:
 
 ```bash
-sudo launchctl bootout system/lan.hops.server
+curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from '<new_folder>'
+```
+
+To uninstall, type these, one by one. The last 2 take away the account that HOPS ran as, and the
+very last one shows what it deleted:
+
+```bash
 sudo rm /Library/LaunchDaemons/lan.hops.server.plist
 sudo rm -rf "/Library/Application Support/HOPS"
 sudo rm -rf /Library/Logs/HOPS
 sudo dscl . -delete /Users/_hops
 sudo dseditgroup -o delete _hops
+```
+
+If the window was ever closed in the middle of an install, its download may be left over. This
+deletes it. If it says *no matches found*, there is none:
+
+```bash
+sudo rm -rf "/Library/Application Support/.hops-download."*
+```
+
+If you upgraded again after going back, or brought older dashboards in, the install command may have
+had you move the file of HOPS's service aside. HOPS doesn't use that file. This deletes it. If it
+says *No such file or directory*, there is none:
+
+```bash
+sudo rm /Library/LaunchDaemons/lan.hops.server.plist.old
 ```
 
 If the install command moved your HOPS from another folder, the old one is still there: delete its
@@ -2790,14 +2880,22 @@ choose a new one.
 | Linux install script | `sudo /opt/hops/hops reset-password` |
 | Proxmox container, on the Proxmox host | `pct exec <container_number> -- /opt/hops/hops reset-password`. **Change `<container_number>`** to its number, such as `105` |
 | Docker | `docker exec hops ./hops reset-password` |
-| Windows install script, in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**) | `& 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS` |
-| Mac install script, in Terminal (press **Cmd+Space**, type `terminal` and press **Return**) | `sudo "/Library/Application Support/HOPS/hops" reset-password --data "/Library/Application Support/HOPS/data"` |
+| Windows install script, in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**) | `& 'C:\Program Files\HOPS\hops.exe' reset-password` |
+| Mac install script, in Terminal (press **Cmd+Space**, type `terminal` and press **Return**) | `sudo "/Library/Application Support/HOPS/hops" reset-password` |
 | A program you start yourself, on Linux or a Mac, in its folder | `./<program_name> reset-password`. **Change `<program_name>`** to your program's name, such as `hops-linux-amd64` |
 | A program you start yourself, on Windows, in PowerShell, in its folder | `.\hops-windows-amd64.exe reset-password` |
 
-It prints the folder of the data it used. Without `--data`, it looks for your data by itself. If it
-finds more than one, or none, it changes nothing and lists what it found: run it again with `--data`
-and the right folder at the end.
+It looks for your data by itself, and prints the folder of the data it used. If it finds none,
+it changes nothing and says where it looked. If it finds the data of more than one HOPS, such as
+after an upgrade that moved HOPS:
+
+- **Linux and Windows:** it uses that of the installed HOPS (the service `hops`, or **HOPS server**
+  on Windows), and lists the others, which it doesn't change. If that service doesn't start with the
+  computer, it changes nothing and lists them all.
+- **Mac:** it changes nothing and lists them all.
+
+**To choose the folder yourself,** type the same line with ` --data '<data_folder>'` at its end.
+**Change `<data_folder>`** to one that it listed, such as `/home/sam/hops/data`.
 
 ### Logs
 
