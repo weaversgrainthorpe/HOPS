@@ -155,7 +155,10 @@ describe('HelpModal', () => {
     expect(link).toContain("Some sites don't let other pages show them, so Inside HOPS shows a blank window for them. HOPS tells you which:");
     expect(link).toMatch(/For a site that won't open inside HOPS, set When clicked, open to In a new tab or In this tab\.$/);
     expect(link).not.toContain('Some sites refuse');
-    expect(bullets(entry(body, 'How thorough a scan should be'))).toHaveLength(3);
+    const thorough = bullets(entry(body, 'How thorough a scan should be'));
+    expect(thorough).toHaveLength(3);
+    // Task 7.27: Listen only does send something (a name lookup, one SNMP question to each address), just no web port check.
+    expect(thorough[2]).toBe('Listen only listens for devices that announce themselves, looks up names and asks each address one simple question. It tries no web ports, so it finds the least.');
     expect(bullets(entry(body, 'Bring in dashboards from elsewhere'))).toEqual(['Replace', 'Keep both', 'Skip']);
     expect(textOf(entry(body, 'Your own icons'))).toMatch(/choose from the about [\d,]+ built-in ones or your own/);
   });
@@ -167,9 +170,11 @@ describe('HelpModal', () => {
     const again = bullets(entry(body, 'Scan again later'));
     expect(again[0]).toBe('Settings › Discovery keeps your latest scan or file check, so you can pick from it later. A new scan or check replaces it, and Clear at the top of the page empties it.');
     expect(again[1]).toBe('Click Re-scan, beside the scan\'s line on Settings › Discovery, to run the same scan again, or Edit & re-scan to change it first.');
-    expect(again[2]).toMatch(/^A result whose address, as HOPS found it, a tile already has \(capitals, the usual port, a final \/ and the part after \? don't count\) is marked Added and can't be added again\./);
+    expect(again[2]).toMatch(/^A result whose address, as HOPS found it, a tile already has \(capitals in the site's name, the usual port, a final \/ and the part after \? don't count\) is marked Added and can't be added again\./);
+    // Capitals after the site's name do count (linkKey compares the path as written), and another page of the site
+    // matches only when it is one of the row's Other addresses (rowLinks; Task 7.27).
     // An address typed as its Tile address that a tile has is Already a tile, never a read-only Added (controller, 2026-12-12).
-    expect(again[2]).toContain('such as the address you typed as its Tile address, another page of the site or a tile\'s away link, stays in the list, unticked, marked Already a tile, and can still be changed.');
+    expect(again[2]).toContain('such as the address you typed as its Tile address, one of its Other addresses or a tile\'s away link, stays in the list, unticked, marked Already a tile, and can still be changed.');
     // An internet site whose certificate isn't valid gives nothing from its page (owner ruling N1).
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain("except from an internet site whose security certificate isn't valid");
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('checks every address in a file you already have');

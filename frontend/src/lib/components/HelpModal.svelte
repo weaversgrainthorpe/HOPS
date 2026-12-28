@@ -402,7 +402,7 @@
                 <ul>
                   <li><strong>Light</strong> (the default) is fast and finds most things.</li>
                   <li><strong>Thorough</strong> also finds services on unusual ports, but is slower and can upset some smart-home devices.</li>
-                  <li><strong>Listen only</strong> touches nothing and finds only devices that announce themselves.</li>
+                  <li><strong>Listen only</strong> listens for devices that announce themselves, looks up names and asks each address one simple question. It tries no web ports, so it finds the least.</li>
                 </ul>
                 <p>If HOPS runs in Docker, Listen only finds almost nothing unless HOPS's container uses the host's network (on Linux); the Installation &amp; Deployment Guide shows the setting. Light and Thorough still find most web services either way, but miss devices that only announce themselves.</p>
               </div>
@@ -424,7 +424,7 @@
                 <ul>
                   <li>Settings › Discovery keeps your latest scan or file check, so you can pick from it later. A new scan or check replaces it, and <strong>Clear</strong> at the top of the page empties it.</li>
                   <li>Click <strong>Re-scan</strong>, beside the scan's line on Settings › Discovery, to run the same scan again, or <strong>Edit &amp; re-scan</strong> to change it first.</li>
-                  <li>A result whose address, as HOPS found it, a tile already has (capitals, the usual port, a final / and the part after ? don't count) is marked <strong>Added</strong> and can't be added again. One already on your dashboards in another way, such as the address you typed as its Tile address, another page of the site or a tile's away link, stays in the list, unticked, marked <strong>Already a tile</strong>, and can still be changed.</li>
+                  <li>A result whose address, as HOPS found it, a tile already has (capitals in the site's name, the usual port, a final / and the part after ? don't count) is marked <strong>Added</strong> and can't be added again. One already on your dashboards in another way, such as the address you typed as its Tile address, one of its <strong>Other addresses</strong> or a tile's away link, stays in the list, unticked, marked <strong>Already a tile</strong>, and can still be changed.</li>
                   <li>If HOPS doesn't recognise something of yours, Settings › Discovery › <strong>Diagnostics</strong> lists what it couldn't name, and <strong>Create detector</strong> teaches it.</li>
                 </ul>
               </div>
