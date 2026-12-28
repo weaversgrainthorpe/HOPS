@@ -22,7 +22,7 @@ import (
 // Task 116: a Light or Thorough scan also checks this computer's default
 // gateway (usually the home router) for its web page, on the ports routers
 // use, even when the gateway is outside the scanned range. A Listen only scan
-// (which sends nothing) and a scan of this computer only (loopback) don't. Finding it never fails a scan: what
+// (which tries no web ports) and a scan of this computer only (loopback) don't. Finding it never fails a scan: what
 // happened is recorded per scan (scan_gateway) and Settings › Discovery ›
 // Diagnostics says it, with the ports that answered or why none did.
 
@@ -418,7 +418,7 @@ func targetsExclude(input, ip string) bool {
 func (o *Orchestrator) planGateway(scanID, targets, intensity string, hosts []string) (*scanfacts.Gateway, []string) {
 	g := &scanfacts.Gateway{State: GatewayNotChecked, Kind: GatewayRouter}
 	// Not checked at all (no lookup, no connection) when the scan covers
-	// only this computer, or is Listen only, which sends nothing. A test
+	// only this computer, or is Listen only, which tries no web ports. A test
 	// suite scanning loopback therefore never contacts the real router.
 	switch {
 	case coversOnlyThisComputer(hosts):

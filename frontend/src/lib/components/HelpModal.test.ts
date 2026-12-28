@@ -51,6 +51,13 @@ describe('HelpModal', () => {
     expect(textOf(body)).toContain('A slideshow changes background as often as you choose, with the transition effect you pick.');
     expect(textOf(body)).not.toContain('changes picture');
   });
+  // Task 7.26: a Listen only scan does ask each address a question, so Help never says it touches nothing.
+  it('says what a Listen only scan does', async () => {
+    const said = textOf(await features());
+    expect(said).toContain('Listen only listens for devices that announce themselves, and asks each address one simple question, which many ' +
+      'printers and switches answer. It tries no web ports, so it misses most web apps.');
+    expect(said).not.toContain('touches nothing');
+  });
   const entry = (body: HTMLElement, title: string) => {
     const strong = [...body.querySelectorAll('.feature strong')].find((s) => textOf(s) === title);
     expect(strong, title).toBeDefined();

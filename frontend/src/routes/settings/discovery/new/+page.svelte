@@ -389,8 +389,9 @@
           <input type="radio" bind:group={intensity} value="passive" />
           <div class="card-title"><Icon icon="mdi:ear-hearing" width="18" /> Listen only</div>
           <div class="card-body">
-            Finds devices that announce themselves on the network; misses
-            everything else.
+            Listens for devices that announce themselves, and asks each address one
+            simple question, which many printers and switches answer. Tries no web
+            ports, so it misses most web apps.
           </div>
         </label>
         <label class="intensity-card" class:active={intensity === 'light'}>

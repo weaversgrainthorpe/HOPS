@@ -223,6 +223,18 @@ describe('New discovery scan: Your domain', () => {
   });
 });
 
+// Task 7.26: a Listen only scan asks each address a question too, so its card says it, and that it tries no web ports.
+describe('New discovery scan: what Listen only does', () => {
+  it('says it listens, asks each address one question, and tries no web ports', async () => {
+    render(Page);
+    const card = (await screen.findByRole('radio', { name: /Listen only/ })).closest('label')!;
+    expect(card.querySelector('.card-body')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'Listens for devices that announce themselves, and asks each address one simple question, which many printers and switches ' +
+        'answer. Tries no web ports, so it misses most web apps.'
+    );
+  });
+});
+
 // Task 116: the count includes this computer's gateway when the scan adds it (outside the range),
 // never for Listen only, a range that already has it, one that skips it with !, or one that covers
 // only this computer.

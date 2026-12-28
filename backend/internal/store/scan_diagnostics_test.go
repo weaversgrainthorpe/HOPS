@@ -180,7 +180,7 @@ func TestTheDiagnosticsWordTheGatewayAndTheSlowMachines(t *testing.T) {
 		Problem: scanfacts.GatewayListenOnly}))
 	d, err = ReadDiagnostics(ctx, db)
 	must(t, err)
-	if !slices.Equal(d.GatewayLines, []string{"A Listen only scan sends nothing to any address, so the router wasn't checked."}) {
+	if !slices.Equal(d.GatewayLines, []string{"A Listen only scan tries no web ports, so HOPS didn't check the router for a web page."}) {
 		t.Fatalf("skipped: %q", d.GatewayLines)
 	}
 	// Not found: the problem's words between today's lines.

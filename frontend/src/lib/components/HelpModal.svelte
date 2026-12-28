@@ -402,7 +402,7 @@
                 <ul>
                   <li><strong>Light</strong> (the default) is fast and finds most things.</li>
                   <li><strong>Thorough</strong> also finds services on unusual ports, but is slower and can upset some smart-home devices.</li>
-                  <li><strong>Listen only</strong> touches nothing and finds only devices that announce themselves.</li>
+                  <li><strong>Listen only</strong> listens for devices that announce themselves, and asks each address one simple question, which many printers and switches answer. It tries no web ports, so it misses most web apps.</li>
                 </ul>
                 <p>If HOPS runs in Docker, Listen only finds almost nothing unless HOPS's container uses the host's network (on Linux); the Installation &amp; Deployment Guide shows the setting. Light and Thorough still find most web services either way, but miss devices that only announce themselves.</p>
               </div>
