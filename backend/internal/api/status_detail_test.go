@@ -116,8 +116,8 @@ func TestGetStatus_OffSaysWhatDecided(t *testing.T) {
 }
 
 // Each reader's words from the fact: the admin's in full, with what to check or do (b4w B2), a signed-out viewer's
-// the cause alone, without any address or rule; the
-// wait in the words is the tile's own (5 s).
+// the cause alone, without any address or rule; the wait in the admin's words is the tile's own (5 s), which a viewer
+// isn't told.
 func TestGetStatus_WordsForEachReader(t *testing.T) {
 	for _, tc := range []struct {
 		outcome       string
@@ -126,7 +126,7 @@ func TestGetStatus_WordsForEachReader(t *testing.T) {
 		admin, viewer string
 	}{
 		{store.OutcomeTimeout, 0, "down", "no answer in 5 s; check that the service is running, or give it longer (edit the tile › " +
-			"Status check › Wait for an answer for)", "no answer in 5 s"},
+			"Status check › Wait for an answer for)", "no answer in time"},
 		{store.OutcomeCode, 404, "error", "page not found (404); edit the tile and check its address", "page not found (404)"},
 		{store.OutcomeCode, 503, "down", "the service says it's unavailable (503); check that the service is working",
 			"the service says it's unavailable (503)"},
@@ -156,6 +156,46 @@ func TestGetStatus_WordsForEachReader(t *testing.T) {
 		got, has := viewer["detail"]
 		if viewer["status"] != tc.status || (tc.viewer == "" && has) || (tc.viewer != "" && got != tc.viewer) {
 			t.Errorf("%s %d signed out: %v, want %q", tc.outcome, tc.code, viewer, tc.viewer)
+		}
+	}
+}
+
+// Task 7.27: someone who isn't signed in can't tell that a tile has status rules of its own. For the same check result,
+// a tile with its own wait and its own list of codes gives them the words a tile with neither gives; where only the
+// tile's list makes the answer a failure, there are no words (as for a page without the text it must contain). The
+// admin's words still name the wait and the list.
+func TestGetStatus_SignedOutNeverToldTheTilesOwnRules(t *testing.T) {
+	const list = `, which isn't in this tile's "Only these answer codes" list`
+	for _, tc := range []struct {
+		outcome       string
+		code          int
+		status        string
+		admin, viewer any
+	}{
+		{store.OutcomeCode, 404, "error", "it answered 404" + list, "page not found (404)"},
+		{store.OutcomeCode, 503, "down", "it answered 503" + list, "the service says it's unavailable (503)"},
+		{store.OutcomeCode, 200, "down", "it answered 200" + list, nil},
+		{store.OutcomeCode, 401, "error", "it answered 401" + list, nil},
+		{store.OutcomeTimeout, 0, "down", "no answer in 5 s; check that the service is running, or give it longer (edit the tile › " +
+			"Status check › Wait for an answer for)", "no answer in time"},
+	} {
+		_, h, storeDB := statusRouter(t) // e1 has its own wait, 5 s
+		mustExecSQL(t, storeDB, `INSERT INTO link_tile_up_codes (item_id, from_code, to_code) VALUES ('e1', 204, 204)`)
+		putResult(t, storeDB, "e1", tc.outcome, tc.code, nil)
+		if got := statusAs(t, h, "e1", false); got["status"] != tc.status || got["detail"] != tc.admin {
+			t.Errorf("%s %d admin: %v, want %q", tc.outcome, tc.code, got, tc.admin)
+		}
+		got := statusAs(t, h, "e1", true)
+		if got["status"] != tc.status || got["detail"] != tc.viewer {
+			t.Errorf("%s %d signed out: %v, want %v", tc.outcome, tc.code, got, tc.viewer)
+		}
+		if tc.viewer == nil {
+			continue
+		}
+		mustExecSQL(t, storeDB, `DELETE FROM link_tile_up_codes`)
+		mustExecSQL(t, storeDB, `UPDATE link_tiles SET check_timeout_seconds = NULL`)
+		if plain := statusAs(t, h, "e1", true); fmt.Sprint(plain) != fmt.Sprint(got) {
+			t.Errorf("%s %d: signed out, %v with its own rules but %v without", tc.outcome, tc.code, got, plain)
 		}
 	}
 }

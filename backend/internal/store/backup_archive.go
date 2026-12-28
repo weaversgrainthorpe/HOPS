@@ -1072,7 +1072,28 @@ func archiveEntryKind(f *zip.File) (string, error) {
 	return "picture", nil
 }
 
-func readManifest(f *zip.File) (*ArchiveManifest, error) {
+// IsBackupArchive reports whether data is a backup downloaded from HOPS (Settings › Backups), of any version of HOPS: a
+// .zip whose manifest.json says so. Import asks it, to say what the file is; nothing else in the file is read, and a
+// file it can't tell (a damaged .zip, say) isn't called a backup.
+func IsBackupArchive(data []byte) bool {
+	if !bytes.HasPrefix(data, zipMagic) {
+		return false
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return false
+	}
+	for _, f := range zr.File {
+		if f.Name == archiveManifest {
+			man, err := decodeManifest(f)
+			return err == nil && man.Format == archiveFormat
+		}
+	}
+	return false
+}
+
+// decodeManifest reads manifest.json as it is, at most maxManifestBytes of it; what it says is not checked.
+func decodeManifest(f *zip.File) (*ArchiveManifest, error) {
 	if f.UncompressedSize64 > maxManifestBytes {
 		return nil, changedArchive("the archive's manifest is too large")
 	}
@@ -1089,6 +1110,15 @@ func readManifest(f *zip.File) (*ArchiveManifest, error) {
 	if err := json.Unmarshal(raw, &man); err != nil {
 		return nil, changedArchiveErr("the archive's manifest is damaged", err)
 	}
+	return &man, nil
+}
+
+// readManifest is the manifest of a backup archive this HOPS can read; any other is refused, saying why.
+func readManifest(f *zip.File) (*ArchiveManifest, error) {
+	man, err := decodeManifest(f)
+	if err != nil {
+		return nil, err
+	}
 	switch {
 	case man.Format != archiveFormat:
 		return nil, &NotUsableBackup{Why: notAHOPSBackup, Err: errors.New("the manifest isn't a HOPS backup manifest")}
@@ -1097,7 +1127,7 @@ func readManifest(f *zip.File) (*ArchiveManifest, error) {
 	case man.FormatVersion < archiveFormatOld:
 		return nil, changedArchive("the archive's manifest has no valid format version")
 	}
-	return &man, nil
+	return man, nil
 }
 
 // extractChecked unpacks one entry to dst, checking its size and fingerprint against the manifest.

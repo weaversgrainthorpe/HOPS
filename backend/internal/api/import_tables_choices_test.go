@@ -1,6 +1,7 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -424,5 +425,54 @@ func TestImportTablesSkippedDashboardsPicturesAreLeftAlone(t *testing.T) {
 		if strings.Contains(string(said), left) {
 			t.Errorf("a skipped dashboard's picture was tried (%s): %s", left, said)
 		}
+	}
+}
+
+// Task 7.27: the .zip that Download on Settings › Backups gives, chosen in Import, is called a HOPS backup, with where
+// to restore it, in the words its database alone gets; nothing changes. Any other .zip is still only a zip archive.
+func TestImportSaysADownloadedBackupIsABackup(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	code, made := c.do(http.MethodPost, "/api/backups", nil)
+	if code != http.StatusOK {
+		t.Fatalf("make a backup: %d %v", code, made)
+	}
+	code, archive := c.raw(http.MethodGet, "/api/backups/"+made["name"].(string), nil, "")
+	if code != http.StatusOK || !bytes.HasPrefix(archive, []byte("PK\x03\x04")) {
+		t.Fatalf("download: %d", code)
+	}
+	var other bytes.Buffer
+	zw := zip.NewWriter(&other)
+	for name, text := range map[string]string{"manifest.json": `{"format":"another-app"}`, "hops.db": "x"} {
+		w, err := zw.Create(name)
+		if err == nil {
+			_, err = w.Write([]byte(text))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const reads = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file. Nothing was imported."
+	before, backups := tablesDump(t, db), backupsMade(t, r)
+	for _, tc := range []struct {
+		name string
+		file []byte
+		want string
+	}{
+		{"the download", archive, "Not imported: this file is a HOPS backup (the whole app), not a dashboard export. " +
+			"Restore it in Settings › Backups." + reads},
+		{"another app's zip", other.Bytes(), "Not imported: this file is a zip archive, not a dashboard export." + reads},
+	} {
+		for _, fields := range []map[string]string{{"preview": "true"}, nil} {
+			if code, resp := c.importFileWith(tc.file, fields); code != http.StatusBadRequest || errText(resp) != tc.want {
+				t.Errorf("%s %v: %d %q, want 400 %q", tc.name, fields, code, errText(resp), tc.want)
+			}
+		}
+	}
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Fatal("a refused import changed something or kept its backup")
 	}
 }

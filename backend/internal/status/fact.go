@@ -214,7 +214,8 @@ func (f Fact) sentOnCause() plainerr.SentOnCause {
 // without the address (Task 5.A8b, W2).
 const shownViewerSentTo = "the site sends visitors to another address, which didn't answer"
 
-// causeWords is the cause alone, as a signed-out viewer may see it: what the check found, with nothing to do.
+// causeWords is the cause alone, what the check found, with nothing to do. It names the tile's own wait and list of
+// codes, so a signed-out viewer's words are made from it only where it can't (ViewerWords).
 func (f Fact) causeWords(tile store.CheckedTile) string {
 	custom := len(tile.Rules.UpCodes) > 0
 	switch f.Outcome {
@@ -299,10 +300,15 @@ const shownPublicFailed = "couldn't connect"
 // "Answering with an error: couldn't connect", though nothing was contacted).
 const shownViewerNotChecked = NotCheckedLead + " HOPS doesn't check this tile's address."
 
-// ViewerWords is the badge's words for a signed-out viewer: the admin's words when they carry no address or rule
-// (an answer's code, no answer in time, a failed connection's plain cause, a redirect HOPS stopped at, a page that
-// broke off partway: phase 3.10 b4b, HOPS did connect, so "couldn't connect" wasn't true); none for a "Page must
-// contain" miss (the tile's rule isn't hinted at); "Not checked: …" for a tile HOPS didn't contact; "couldn't
+// shownViewerTimedOut is a signed-out viewer's words for a check that ran out of time: never how long the wait was, as
+// it may be the tile's own.
+const shownViewerTimedOut = "no answer in time"
+
+// ViewerWords is the badge's words for a signed-out viewer, never a status rule of the tile's own (R17; Task 7.27): the
+// admin's words when they carry no address or rule (a failed connection's plain cause, a redirect HOPS stopped at, a page that
+// broke off partway: phase 3.10 b4b, HOPS did connect, so "couldn't connect" wasn't true); what an answer's code means
+// on a tile with no list of its own; "no answer in time" with no number; none for a "Page must contain" miss, or for a
+// code only the tile's own list makes a failure (the tile's rule isn't hinted at); "Not checked: …" for a tile HOPS didn't contact; "couldn't
 // connect" for a failure whose cause is only in Settings › Logs.
 func (f Fact) ViewerWords(tile store.CheckedTile) string {
 	if f.SentTo != "" {
@@ -311,9 +317,16 @@ func (f Fact) ViewerWords(tile store.CheckedTile) string {
 	switch f.Outcome {
 	case store.OutcomeTextMissing:
 		return ""
-	case store.OutcomeOK, store.OutcomeCode, store.OutcomeTimeout, store.OutcomeRefused, store.OutcomeReset,
-		store.OutcomeUnreachable, store.OutcomeName, store.OutcomeNameLookup, store.OutcomeTooManyRedirects,
-		store.OutcomeRedirectNotWeb, store.OutcomeRedirectBlocked, store.OutcomeReadFailed:
+	case store.OutcomeCode:
+		if status, _ := judgeHTTP(f.HTTPCode); status == "up" {
+			return ""
+		}
+		return codeWords(f.HTTPCode, false)
+	case store.OutcomeTimeout:
+		return shownViewerTimedOut
+	case store.OutcomeOK, store.OutcomeRefused, store.OutcomeReset, store.OutcomeUnreachable, store.OutcomeName,
+		store.OutcomeNameLookup, store.OutcomeTooManyRedirects, store.OutcomeRedirectNotWeb, store.OutcomeRedirectBlocked,
+		store.OutcomeReadFailed:
 		return f.causeWords(tile)
 	case store.OutcomeNotWeb, store.OutcomeBadAddress, store.OutcomeBlocked:
 		return shownViewerNotChecked

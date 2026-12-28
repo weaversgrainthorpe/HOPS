@@ -9,7 +9,14 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
+
+// importExpects is what Import reads, said after what the file given to it is.
+const importExpects = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file."
+
+// isHOPSBackup is what Import says of a HOPS backup, whichever form it is in (the .zip Download makes, or its database).
+const isHOPSBackup = "this file is a HOPS backup (the whole app), not a dashboard export. Restore it in Settings › Backups." + importExpects
 
 // notADashboardFile names a file that is plainly something else (a backup),
 // so the refusal says what it is and what was expected. "" when it is not
@@ -17,10 +24,12 @@ import (
 // A SQLite file is not refused here: it may be Heimdall's database, and its reader says whether it
 // is a HOPS backup (heimdallDatabaseProblem).
 func notADashboardFile(data []byte) string {
-	const expected = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file."
+	const expected = importExpects
 	switch {
 	case bytes.HasPrefix(data, []byte{0x1f, 0x8b}):
 		return "this file is a compressed archive, such as a HOPS backup download, not a dashboard export. Restore a backup in Settings › Backups." + expected
+	case store.IsBackupArchive(data):
+		return isHOPSBackup
 	case bytes.HasPrefix(data, []byte("PK\x03\x04")):
 		return "this file is a zip archive, not a dashboard export." + expected
 	}
@@ -95,14 +104,14 @@ func quoted(ss []string) []string {
 // heimdallDatabaseProblem says why a SQLite file couldn't be read as Heimdall's database. A database over the import's
 // limits is refused by tooBigRefusal before this, with the ending for that limit (review 3.6c list r17, R17-1).
 func heimdallDatabaseProblem(err error) string {
-	const expected = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file."
+	const expected = importExpects
 	var fe *converters.FormatError
 	var unknownColumn *converters.UnknownColumnError
 	switch {
 	case errors.As(err, &fe):
 		return fe.Error()
 	case errors.Is(err, converters.ErrHOPSDatabase):
-		return "this file is a HOPS backup (the whole app), not a dashboard export. Restore it in Settings › Backups." + expected
+		return isHOPSBackup
 	case errors.Is(err, converters.ErrNotHeimdallDatabase):
 		return "this file is a database, but not Heimdall's app.sqlite (it has no Heimdall apps in it), so there is nothing HOPS can import from it. A HOPS backup is restored in Settings › Backups." + expected
 	case errors.As(err, &unknownColumn):

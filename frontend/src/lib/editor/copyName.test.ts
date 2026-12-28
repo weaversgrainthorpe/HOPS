@@ -1,6 +1,7 @@
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
-import { copyBase, copyName, copyNames } from './copyName';
+import { copyBase, copyName, copyNameFitting, copyNames } from './copyName';
+import { MAX_DASHBOARD_NAME } from '../generated/limits';
 import { copyNodes, duplicateNode, duplicateTab, moveNodes, pasteSnapshot } from './treeOps';
 import type { TreeDashboard, TreeItem } from '../types/layout';
 import copyNameCases from '../../../../backend/internal/api/testdata/copy_name_cases.json';
@@ -127,6 +128,18 @@ describe('the naming rule in the editor', () => {
     const r3 = duplicateTab(r2.dashboard, r1.tabId, ids(r2.dashboard));
     expect(r3.dashboard.tabs.at(-1)!.name).toBe('One (Copy 3)');
   });
+
+  // Task 7.27: a dashboard's copy name was shortened to fit, a tab's wasn't, so Save refused the copy.
+  it('tab Duplicate of a long name: shortened so the ending fits, as a dashboard\'s is', () => {
+    const d = dash();
+    d.tabs[0].name = 'n'.repeat(MAX_DASHBOARD_NAME);
+    const r1 = duplicateTab(d, 't1', ids(d));
+    expect(r1.dashboard.tabs.at(-1)!.name).toBe(`${'n'.repeat(MAX_DASHBOARD_NAME - 7)} (Copy)`);
+    const r2 = duplicateTab(r1.dashboard, 't1', ids(r1.dashboard));
+    // A second copy: still within the limit, and not the first one's name.
+    expect(r2.dashboard.tabs.at(-1)!.name).toBe(`${'n'.repeat(MAX_DASHBOARD_NAME - 9)} (Copy)`);
+    expect(r2.dashboard.tabs[0].name).toHaveLength(MAX_DASHBOARD_NAME); // the original keeps its name
+  });
 });
 
 describe('showSafely (Task 31 fix round 1)', () => {
@@ -150,6 +163,13 @@ describe('copyName: the shared cases (copy_name_cases.json)', () => {
     expect(copyNameCases.cases.length).toBeGreaterThan(0);
     for (const c of copyNameCases.cases) {
       expect(copyName(c.name, c.taken, c.always), `${JSON.stringify(c.name)} in ${JSON.stringify(c.taken)}`).toBe(c.want);
+    }
+  });
+
+  it("keeps a dashboard's or a tab's copy name within the limit as the server does, for every case", () => {
+    expect(copyNameCases.fitting.length).toBeGreaterThan(0);
+    for (const c of copyNameCases.fitting) {
+      expect(copyNameFitting(c.name, c.taken, c.always), `${JSON.stringify(c.name)} in ${JSON.stringify(c.taken)}`).toBe(c.want);
     }
   });
 });

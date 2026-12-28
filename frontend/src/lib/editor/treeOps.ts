@@ -16,7 +16,7 @@ import {
 } from '../layout/geometry';
 import { itemSizingOf } from '../layout/inPlace';
 import { landingProblem } from './bounds';
-import { copyName, copyNames } from './copyName';
+import { copyNameFitting, copyNames } from './copyName';
 import { ITEM_KINDS } from '$lib/generated/lists';
 import { named } from '$lib/utils/untitled';
 
@@ -887,7 +887,7 @@ export function duplicateTab(
   const copy: TreeTab = {
     ...structuredClone(src),
     id: newId,
-    name: copyName(src.name, d.tabs.map((t) => t.name), true),
+    name: copyNameFitting(src.name, d.tabs.map((t) => t.name), true),
     items: tabItems(src).map((n) => cloneWithNewIds(n, used))
   };
   // Its folders on the tab are new copies: one stored below its minimum is grown to it (growNewFolders).
