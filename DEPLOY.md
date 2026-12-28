@@ -89,8 +89,9 @@ You then have:
 
 **Upgrading?** Follow [Steps for Linux](#steps-for-linux).
 
-**To use another port,** change it in HOPS: **Settings › Global settings › Server ›
-Port HOPS answers on**, then click **Restart HOPS** on that page.
+**To use another port,** change it in HOPS: in **Settings › Global settings › Server ›
+Port HOPS answers on**, type the new port and click **Save**. Then click **Restart HOPS** near
+the top of the page.
 
 #### What you'll see: a new install
 
@@ -157,8 +158,14 @@ sudo systemctl edit hops
 ```
 
 To let only programs on this computer reach HOPS, such as a reverse proxy, you
-don't need to change the service: choose **This computer only** in **Settings › Global
-settings › Server › Listen on**.
+don't need to change the service:
+
+1. Set up the [reverse proxy](#reverse-proxy), and open HOPS through it. If you open HOPS
+   straight from another device, HOPS refuses step 2, since that device couldn't reach HOPS
+   after the restart.
+2. Choose **This computer only** in **Settings › Global settings › Server › Listen on**, and
+   click **Save** beside it.
+3. Click **Restart HOPS** near the top of the page. The choice applies after the restart.
 
 **Did you write the service of your old HOPS yourself?** The command turns it off and makes
 its own, `hops`. If yours has lines that aren't carried over, it lists them before it asks.
@@ -211,8 +218,9 @@ folder in it, type its path in the address bar of any folder window.
 
 **Upgrading?** Follow [Steps for Windows](#steps-for-windows).
 
-**To use another port,** change it in HOPS: **Settings › Global settings › Server ›
-Port HOPS answers on**, then click **Restart HOPS** on that page.
+**To use another port,** change it in HOPS: in **Settings › Global settings › Server ›
+Port HOPS answers on**, type the new port and click **Save**. Then click **Restart HOPS** near
+the top of the page.
 
 #### What you'll see: a new install on Windows
 
@@ -289,8 +297,14 @@ needs `-Yes`.
 
 There is nothing in the service that you need to change, and each install sets it up again.
 
-To let only programs on this computer reach HOPS, such as a reverse proxy, choose **This
-computer only** in **Settings › Global settings › Server › Listen on**.
+To let only programs on this computer reach HOPS, such as a reverse proxy:
+
+1. Set up the [reverse proxy](#reverse-proxy), and open HOPS through it. If you open HOPS
+   straight from another device, HOPS refuses step 2, since that device couldn't reach HOPS
+   after the restart.
+2. Choose **This computer only** in **Settings › Global settings › Server › Listen on**, and
+   click **Save** beside it.
+3. Click **Restart HOPS** near the top of the page. The choice applies after the restart.
 
 **Did you make the service of your old HOPS yourself?** The command turns it off and makes its
 own, **HOPS server**. It says what isn't carried over before it asks.
@@ -344,8 +358,9 @@ on there: turned off, HOPS can't start.
 
 **Upgrading?** Follow [Steps for a Mac](#steps-for-a-mac).
 
-**To use another port,** change it in HOPS: **Settings › Global settings › Server ›
-Port HOPS answers on**, then click **Restart HOPS** on that page.
+**To use another port,** change it in HOPS: in **Settings › Global settings › Server ›
+Port HOPS answers on**, type the new port and click **Save**. Then click **Restart HOPS** near
+the top of the page.
 
 #### What you'll see: a new install on a Mac
 
@@ -419,8 +434,14 @@ it needs `--yes`.
 Don't edit `/Library/LaunchDaemons/lan.hops.server.plist`: each install writes that file again,
 and there is nothing in it that you need to change.
 
-To let only programs on this Mac reach HOPS, such as a reverse proxy, choose **This computer
-only** in **Settings › Global settings › Server › Listen on**.
+To let only programs on this Mac reach HOPS, such as a reverse proxy:
+
+1. Set up the [reverse proxy](#reverse-proxy), and open HOPS through it. If you open HOPS
+   straight from another device, HOPS refuses step 2, since that device couldn't reach HOPS
+   after the restart.
+2. Choose **This computer only** in **Settings › Global settings › Server › Listen on**, and
+   click **Save** beside it.
+3. Click **Restart HOPS** near the top of the page. The choice applies after the restart.
 
 **Did you write the service of your old HOPS yourself?** The command turns it off and makes its
 own, `lan.hops.server`. It says what isn't carried over before it asks. If yours runs only while
@@ -486,8 +507,9 @@ from the host. It prints that address and the container ID.
 - Inside the container HOPS is an ordinary install.sh install: the program
   is `/opt/hops/hops`, the data `/var/lib/hops`.
 - **Upgrading:** see [Steps for Linux](#steps-for-linux).
-- HOPS starts on port 8080. To change it, use **Settings › Global settings ›
-  Server › Port HOPS answers on**, then click **Restart HOPS** on that page.
+- HOPS starts on port 8080. To use another, type it in **Settings › Global settings ›
+  Server › Port HOPS answers on** and click **Save**. Then click **Restart HOPS** near the top
+  of the page.
 
 ### Binary download
 
@@ -730,10 +752,11 @@ Leave the files in it to HOPS. To take your icons and backgrounds to another HOP
 use [an export or a backup](#backup--restore): the files in `pictures/` are named
 with codes, not the names you gave them.
 
-**Choosing another folder.** Start HOPS with `--data` and the folder. It can be on a
-network share (`\\server\share\…`); on some shares HOPS is slower, and a notice in
-Settings says so. On Windows, don't end a path in quotes with a backslash: type
-`--data "C:\HOPS Data"`, not `--data "C:\HOPS Data\"`.
+**Choosing another folder.** Start HOPS with `--data` and the folder. Keep it on a local
+disk if you can. It can be on a network share (`\\server\share\…`), but on some shares HOPS
+is slower and can pause while it saves, and a notice in Settings says so. On Windows, don't
+end a path in quotes with a backslash: type `--data "C:\HOPS Data"`, not
+`--data "C:\HOPS Data\"`.
 
 ---
 
@@ -900,10 +923,11 @@ name you open HOPS by](#the-name-you-open-hops-by).
 ### Step 3: Tell HOPS to trust the proxy
 
 1. Go to **Settings › Global settings › Sign-in & security › Trusted proxy
-   addresses** and add the proxy's address: `127.0.0.1/32` if it runs on the same
-   computer, or its own, such as `192.168.1.5/32`. If the proxy or HOPS runs in Docker,
+   addresses**, type the proxy's address and click **Add**: `127.0.0.1/32` if it runs on the
+   same computer, or its own, such as `192.168.1.5/32`. If the proxy or HOPS runs in Docker,
    add `172.16.0.0/12` instead: the addresses Docker normally gives out.
-2. Click **Restart HOPS** on that page.
+2. Click **Save** beside it.
+3. Click **Restart HOPS** near the top of the page.
 
 HOPS then knows who is really connecting, and that you use HTTPS. Until you do this,
 it treats everyone who comes through the proxy as one person, so one of them typing
@@ -911,8 +935,9 @@ a wrong password too often blocks the others for a minute.
 
 **Want HOPS to answer only through the proxy?** If both are on the same computer,
 open HOPS through the proxy, choose **This computer only** in **Settings › Global
-settings › Server › Listen on**, and click **Restart HOPS**. Don't do this if the
-proxy runs in a Docker container: it usually can't reach HOPS that way.
+settings › Server › Listen on**, and click **Save** beside it. Then click **Restart HOPS** near
+the top of the page. Don't do this if the proxy runs in a Docker container: it usually can't
+reach HOPS that way.
 
 ### The name you open HOPS by
 
@@ -2020,14 +2045,15 @@ see [Keep a copy somewhere safe](#keep-a-copy-somewhere-safe).
 
 ### What HOPS does by itself
 
-It makes a backup when it starts, before each change to your dashboards, icons, backgrounds,
-detectors or categories (saving a Global setting doesn't make one), and before an upgrade, a restore
-or a factory reset. It keeps your newest ones and deletes older ones. To see how many it
-keeps, or to change that, use **Settings › Global settings › Backups › Number of backups
-kept**. A backup you **pin** is never deleted.
+It makes a backup when it starts (not after **Restart HOPS**, which changes no data), before
+each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global
+setting doesn't make one), and before an upgrade, a restore or a factory reset. It keeps your
+newest ones and deletes older ones. To see how many it keeps, or to change that, use **Settings
+› Global settings › Backups › Number of backups kept**. A backup you **pin** is never deleted.
 
-A backup holds your dashboards, settings, icons and backgrounds. It never holds your
-HOPS password. If one can't be made, Settings shows a warning until one can. The User
+A backup holds your dashboards, settings, icons and backgrounds, the computers paired with the
+HOPS helper, and Discovery's detectors, categories and latest scan or file check. It never holds
+your HOPS password. If one can't be made, Settings shows a warning until one can. The User
 Guide's [Backups](USER_GUIDE.md#backups) has the rest.
 
 ### Keep a copy somewhere safe
@@ -2122,14 +2148,16 @@ now goes inside it, and nothing tells you so. If it says `Directory not empty`, 
 before as well, and nothing was changed: rename or delete the folder, and start again.
 
 **Docker.** In the folder that holds `docker-compose.yml` (`docker compose ls -a`
-shows it). The second command lists what it copies: check that `./hops.db` is there.
+shows it). The second command lists what it copies: check that `./hops.db` is there. If it lists
+nothing, a copy with that name is there from an earlier time, and nothing was copied: use another
+name in place of `<copy_name>`, such as `2026-12-27-b`.
 
 **Change `<copy_name>`** to a name you haven't used before, such as today's date,
 `2026-12-27`:
 
 ```bash
 docker compose stop
-docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine tar czvf /backup/hops-<copy_name>.tar.gz -C /app/data .
+docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "test ! -e /backup/hops-<copy_name>.tar.gz && tar czvf /backup/hops-<copy_name>.tar.gz -C /app/data ."
 docker compose start
 ```
 
@@ -2810,8 +2838,8 @@ you don't want them.
   only**, or HOPS was started with `--host 127.0.0.1`, it only answers on
   that machine.
 - If the saved port couldn't be used when HOPS started, HOPS went back to
-  the last port that worked and says so at the top of Global settings; its
-  log says `could not listen on the saved address`.
+  the last port that worked. It says so at the top of Global settings and in a
+  notice on every Settings page; its log says `could not listen on the saved address`.
 
 ### HOPS won't start
 
@@ -2934,8 +2962,10 @@ or where it is?* in [Go back: Windows](#go-back-windows) or [Go back: Mac](#go-b
 **Settings › Logs** shows what HOPS has been doing since it last started,
 with **Copy**, **Download text** and **Download JSON** for when you ask for
 help. It keeps the lines only until HOPS next restarts, and it can't be
-opened when HOPS can't start. HOPS's log is also kept outside HOPS, where
-you started it:
+opened when HOPS can't start. It shows each line's time in the HOPS time zone.
+
+HOPS's log is also kept outside HOPS, where you started it. The same lines there carry UTC,
+marked with a *Z* (`time=2026-11-25T04:20:57.123Z`):
 
 - **Linux install script, Proxmox container, or your own systemd unit:**
   on the computer that runs HOPS, open a terminal and run
@@ -2992,8 +3022,10 @@ HOPS 2.1 and older: remove it from your start command or service file.
 
 ## Security
 
-HOPS has one admin password. Anyone who can reach HOPS can view every
-dashboard; signing in is only needed to change things. So:
+HOPS has one admin password. Anyone who can reach HOPS can view your dashboards,
+except those marked **Admin only**. Changing anything, and running an SSH script
+tile (unless its admin chose **Anyone who can see this dashboard**), needs the
+password. So:
 
 - **Use HTTPS** through a reverse proxy if HOPS is reachable from outside
   your home network, and set **Trusted proxy addresses**.
