@@ -1022,7 +1022,10 @@ Click **Add a computer**. It goes step by step:
   command again. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
   which most distributions have. On a computer without `sudo`, the command
   says how to run it as root instead (the scripts then run as root, and
-  you add `--as-root` to say that's what you want). The helper's log is
+  to say that's what you want you add a space and `-s -- --as-root` to the end
+  of the command, so that it ends in `| sh -s -- --as-root`; if you chose a
+  folder under **Options**, the command already has `-s --`, so add only a
+  space and `--as-root`). The helper's log is
   `/var/lib/hops-helper/helper.log` (also in `journalctl -u hops-helper`).
 - **macOS.** Paste the command in Terminal, signed in as the account the
   scripts should run as. It asks for your password (the account must be
@@ -1233,7 +1236,9 @@ account's files, SSH keys and settings, and with nobody signed in.
   change the HOPS actions folder …, so the helper won't run anything from
   it*, and such a script is listed as ignored with *other users can change
   it, so the helper won't run it*. Make it yours alone (for example
-  `chmod go-w` on the folder or the script), then press **Refresh**. The
+  `chmod go-w` on the folder or the script). Then run the script, open the
+  tile's **Edit…** again, or reload **Settings › HOPS helpers**: HOPS looks at
+  the folder again each time. The
   folders above it count too: if the message stays, do the same for the
   folder the HOPS actions folder is in, such as your home folder.
 - **At most 16 scripts at once** on each computer. A 17th ends as
