@@ -257,7 +257,7 @@ func TestStillRunning_EachSystem(t *testing.T) {
 	}
 	var p page
 	p.steps(turnOff(Windows, &byHand, oldOne)...)
-	if text := oneLine(p.done()); text != "1. Stop your old HOPS. C"+strings.TrimPrefix(close, "c") {
+	if text := oneLine(p.done()); text != "Stop your old HOPS. C"+strings.TrimPrefix(close, "c") {
 		t.Errorf("got %s", text)
 	}
 }
@@ -379,5 +379,30 @@ func TestSharedTextNamesNoSystem(t *testing.T) {
 	}
 	if seen < 500 || !own.MatchString("type: sudo kill 1") {
 		t.Errorf("only %d texts were looked at", seen)
+	}
+}
+
+// A list of 1 step has no number, and 1 line isn't "these lines, one at a time".
+func TestPage_OneStep(t *testing.T) {
+	again := step{prose("Run this command again:"), typed("hops")}
+	var one, two page
+	one.steps(again)
+	two.steps(step{prose("Stop it:"), typed("stop")}, again)
+	if want := "  Run this command again:\n    hops\n"; one.done() != want {
+		t.Errorf("1 step is %q, want %q", one.done(), want)
+	}
+	if want := "  1. Stop it:\n       stop\n  2. Run this command again:\n       hops\n"; two.done() != want {
+		t.Errorf("2 steps are %q, want %q", two.done(), want)
+	}
+	for _, c := range []struct {
+		on    System
+		lines int
+		says  string
+	}{{Linux, 2, "Type these lines, one at a time:"}, {Mac, 1, "Type this line:"}, {Windows, 1, "Type this line:"}} {
+		in := installed()
+		s := (&decider{Facts: Facts{Layout: Layout{On: c.on}}}).putServiceAway(&in, "the HOPS")
+		if text := string(s[0].(prose)); len(s)-1 != c.lines || !strings.HasSuffix(text, c.says) {
+			t.Errorf("system %d has %d lines after %q", c.on, len(s)-1, text)
+		}
 	}
 }

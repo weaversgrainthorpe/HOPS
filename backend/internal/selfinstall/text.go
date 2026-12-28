@@ -153,21 +153,28 @@ type step []any
 
 type typed string
 
-// steps numbers the steps.
+// steps numbers the steps. A single one has no number.
 func (p *page) steps(steps ...step) {
+	text, line := "     ", "       "
+	if len(steps) == 1 {
+		text, line = "  ", "    "
+	}
 	for i, s := range steps {
-		first := fmt.Sprintf("  %d. ", i+1)
+		first := text
+		if len(steps) > 1 {
+			first = fmt.Sprintf("  %d. ", i+1)
+		}
 		for n, part := range s {
 			switch part := part.(type) {
 			case prose:
 				p.put(first, part)
 			case typed:
 				if n > 0 {
-					first = "       "
+					first = line
 				}
 				p.WriteString(first + string(part) + "\n")
 			}
-			first = "     "
+			first = text
 		}
 	}
 }
@@ -1024,8 +1031,12 @@ func (d *decider) putServiceAway(other *hopsfind.Install, which prose) step {
 	if other.Program == d.Layout.Program() {
 		replaced = ", and its program is replaced"
 	}
-	s := step{words("Put the service of %s away. That one then no longer starts%s, but its data stays.%s Type these lines, one at a time:", which, replaced, closeFirst(d.sys(), "."))}
-	for _, line := range d.sys().putAway(d.Layout, other, d.Units[other.Service]) {
+	lines, typeThem := d.sys().putAway(d.Layout, other, d.Units[other.Service]), prose("Type these lines, one at a time:")
+	if len(lines) == 1 {
+		typeThem = "Type this line:"
+	}
+	s := step{words("Put the service of %s away. That one then no longer starts%s, but its data stays.%s %s", which, replaced, closeFirst(d.sys(), "."), typeThem)}
+	for _, line := range lines {
 		s = append(s, line)
 	}
 	return s
