@@ -1,6 +1,9 @@
 package settings
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Task 7.30: no port number "always works": another program may use it, and Windows keeps some for itself. Port's own
 // lines say what is true, and what to pick; word for word.
@@ -12,5 +15,14 @@ func TestPortSaysWhichNumbersToPick(t *testing.T) {
 		"If HOPS still can't use it when it starts, it goes back to the last port that worked and says so at the top of this page."
 	if d, ok := Lookup(KeyServerPort); !ok || d.Description != want {
 		t.Errorf("Port:\ngot  %s\nwant %s", d.Description, want)
+	}
+}
+
+// HOPS hides only the secrets it recognises (internal/logbuf), so this never says that none is sent (Task 8.24).
+// SECURITY.md, Logs, and Settings › Logs say the same.
+func TestSyslogSaysThatAPasswordCanSlipThrough(t *testing.T) {
+	const want = " HOPS hides the passwords and keys it recognises before it sends a line, but one in an unusual place can slip through. "
+	if d, ok := Lookup(KeySyslogEnabled); !ok || !strings.Contains(d.Description, want) || strings.Contains(d.Description, "never sent") {
+		t.Errorf("Send logs to a syslog server:\ngot  %s\nwant %s", d.Description, want)
 	}
 }
