@@ -1,0 +1,38 @@
+Found HOPS 3.1.0 in C:\Program Files\HOPS
+  It runs as the service HOPSServer, and its data is in C:\ProgramData\HOPS
+
+This will:
+  1. Stop HOPS. Your dashboards can't be opened until step 5 is done.
+  2. Copy your data to C:\ProgramData\HOPS.previous (1 MB)
+  3. Put HOPS 3.2.0 in C:\Program Files\HOPS
+  4. Start HOPS, now and whenever this computer starts
+  5. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] y
+
+The work begins. Keep this window open until the end. If it is closed, or this computer
+goes off or restarts before the end, HOPS may be left stopped: type the same command again
+then, and it carries on from what it finds. If you start HOPS yourself, start it first, so
+that it is found. To stop it and have everything put back, press Ctrl+C. All that is shown
+here is also written in C:\ProgramData\HOPS logs\install.log
+
+Getting HOPS 3.2.0 ready.
+Stopping your HOPS 3.1.0.
+Copying your data (1 MB).
+Your data is copied, and the copy is the same as the original.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+
+Stopping. Everything is put back first, and pressing Ctrl+C again doesn't cut that short.
+Putting everything back as it was.
+Waiting until your HOPS 3.1.0 opens again.
+
+Stopped, as you asked. HOPS 3.2.0 isn't installed.
+
+Your HOPS 3.1.0 is back as it was, with all your data, and it is running.
+
+To try again, type:
+  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

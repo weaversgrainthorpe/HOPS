@@ -4,9 +4,11 @@ package selfinstall
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +129,71 @@ func TestWinSys_StoppedIsNotRunning(t *testing.T) {
 		still := (*StillRunning)(nil)
 		if err := s.Stop(old); !errors.As(err, &still) || still.HOPS.PID != old.PID || !strings.Contains(err.Error(), "it is still running: process 4242") {
 			t.Errorf("%s: it still runs, and yet: %v", before, err)
+		}
+	}
+}
+
+// Windows takes no stop from a service that is still starting. Only the program that this run put in place is ended for that: anybody else's
+// gets its time, and the screen says what is waited for.
+func TestWinSys_StopsOneThatStillStarts(t *testing.T) {
+	const waiting = "Waiting until HOPS has started: Windows can't stop it before that. This can take up to 5 minutes."
+	ours := func(r *winRun, putInPlace bool) (*winSys, *[]string, hopsfind.Install) {
+		s := r.sys()
+		said := []string{}
+		s.tell = func(p prose) { said = append(said, string(p)) }
+		put(r.t, r.layout.ProgramDir(), "hops.exe", "HOPS 3.2.0", 0o755, longAgo)
+		if putInPlace {
+			must(r.t, s.Label(r.layout.Program()))
+		}
+		r.turnedOff("HOPSServer")
+		r.hangs = true
+		must(r.t, s.Start("HOPSServer"))
+		if at := r.services["HOPSServer"]; at.state != svcStarting {
+			r.t.Fatalf("it is %+v", at)
+		}
+		return s, &said, hopsfind.Install{Program: r.layout.Program(), DataDir: r.layout.Data(), Service: "HOPSServer", Kind: hopsfind.SystemService}
+	}
+
+	r := newWinRun(t, "installed")
+	s, said, new := ours(r, true)
+	began := r.clock
+	if err := s.Stop(new); err != nil || r.services["HOPSServer"].state != svcStopped || r.clock.Sub(began) > winWatch+5*time.Second {
+		t.Errorf("the new one: %v after %v, %+v", err, r.clock.Sub(began), r.services["HOPSServer"])
+	}
+	if len(*said) != 0 {
+		t.Errorf("nothing was waited for, and yet: %q", *said)
+	}
+
+	r = newWinRun(t, "installed")
+	s, _, new = ours(r, true)
+	r.fail = failing("End", denied)
+	pid := r.services["HOPSServer"].pid
+	err := s.Stop(new)
+	if err == nil {
+		t.Fatal("it couldn't be ended, and nothing is said")
+	}
+	saysAll(t, "not ended", err.Error(), fmt.Sprintf("couldn't end the new HOPS, which is still starting (process %d): this computer doesn't allow it. To end it, type Stop-Process -Id %[1]d -Force", pid))
+
+	r = newWinRun(t, "installed")
+	s, said, new = ours(r, false)
+	pid = r.services["HOPSServer"].pid
+	still := (*StillRunning)(nil)
+	if err := s.Stop(new); !errors.As(err, &still) || still.HOPS.PID != pid {
+		t.Errorf("one that was there before: %v", err)
+	}
+	if !slices.Equal(*said, []string{waiting}) || slices.ContainsFunc(r.calls, func(c string) bool { return strings.HasPrefix(c, "End") }) {
+		t.Errorf("one that was there before: said %q, calls %q", *said, r.calls)
+	}
+}
+
+// A process number is only shown when there is one.
+func TestStillRunning_WithoutItsNumber(t *testing.T) {
+	for _, on := range []System{Linux, Mac, Windows} {
+		for _, again := range []bool{false, true} {
+			still := &StillRunning{On: on, HOPS: hopsfind.Install{Program: "/opt/hops/hops", Service: "hops", Kind: hopsfind.SystemService}, Again: again}
+			if text := still.Error() + still.again(); strings.Contains(text, "process") || !strings.Contains(text, `: "/opt/hops/hops"`) {
+				t.Errorf("%v: %s", on, text)
+			}
 		}
 	}
 }

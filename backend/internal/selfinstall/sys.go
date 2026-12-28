@@ -141,8 +141,16 @@ type StillRunning struct {
 	Ended  bool             // it came again, and has ended since
 }
 
+// who is its process, when that has a number, and its program.
+func (s *StillRunning) who() string {
+	if s.HOPS.PID == 0 {
+		return named(s.HOPS.Program)
+	}
+	return "process " + strconv.Itoa(s.HOPS.PID) + " (" + named(s.HOPS.Program) + ")"
+}
+
 func (s *StillRunning) Error() string {
-	who := "process " + strconv.Itoa(s.HOPS.PID) + " (" + named(s.HOPS.Program) + ")"
+	who := s.who()
 	switch {
 	case s.Other && s.Unsure:
 		return "HOPS wasn't stopped, because another HOPS may be using the same data: " + who + ". Its data folder couldn't be told. " + howToStop(s.On, &s.HOPS)
@@ -160,7 +168,7 @@ func (s *StillRunning) Error() string {
 
 // again is what happened, for a text that says how to put it right itself.
 func (s *StillRunning) again() string {
-	who := "process " + strconv.Itoa(s.HOPS.PID) + " (" + named(s.HOPS.Program) + ")"
+	who := s.who()
 	if s.HOPS.StartedBy != "" {
 		who += ", started by " + starter(s.HOPS.StartedBy)
 	}

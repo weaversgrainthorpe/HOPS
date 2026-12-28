@@ -181,6 +181,17 @@ func winScreens() []winScreen {
 			w.turnedOff("HOPSServer")
 			w.fail = failing("create "+w.layout.Data()+".previous.incoming.new/hops.db", noRoom)
 		}, []string{"It wasn't running before, so it isn't running now. To start it, type: Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer"}},
+		{"hangs-while-starting", "installed", exitNot, false, func(w *winWindow) {
+			w.hangs = true
+			w.after = func(call string) {
+				if call == "StartService HOPSServer" {
+					w.ctrlC = "Health"
+				}
+			}
+		}, and("Stopping. Everything is put back first", "Stopped, as you asked.", "NOT process 0")},
+		{"hangs-and-isnt-ended", "installed", exitNot, true, func(w *winWindow) {
+			w.hangs, w.fail = true, failing("End", denied)
+		}, []string{"Couldn't end the new HOPS, which is still starting (process 5001): this computer doesn't allow it. To end it, type Stop-Process -Id 5001 -Force", "NOT process 0"}},
 		{"window-not-closed", "in a window, and other data in place", exitNot, false, func(w *winWindow) { w.onSleep = nil },
 			[]string{"HOPS was asked to stop, but it is still running: process 4242", "Stop-Process -Id 4242 -Force"}},
 		{"copy-fails", nssm, exitNot, false, func(w *winWindow) { w.fail = failing("create "+Incoming(w.layout.Data())+".new/hops.db", noRoom) }, and("the disk is full", "Make room on the disk first.", "Get-Volume")},

@@ -2,6 +2,7 @@ package selfinstall
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -46,6 +47,7 @@ type winCalls interface {
 // heldProgram is a running program that is held on to, so that another one that gets its number isn't taken for it.
 type heldProgram interface {
 	Wait(limit time.Duration) (ended bool, err error)
+	End() error // at once: it can't finish what it does
 	Release()
 }
 
@@ -59,11 +61,16 @@ type winSys struct {
 	sleep   func(time.Duration)
 	unfiled *winUnit // HOPS's service as it was, when there was no service.txt that says it
 	logAt   int64    // how long HOPS's log was when it was started
+	placed  bool     // this run put the program in its place
+	tell    func(prose)
 }
 
 func newWinSys(l Layout, win winCalls, note func(string)) *winSys {
-	return &winSys{layout: l, win: win, note: note, health: askHealth, now: time.Now, sleep: time.Sleep}
+	return &winSys{layout: l, win: win, note: note, health: askHealth, now: time.Now, sleep: time.Sleep, tell: func(prose) {}}
 }
+
+// sayOn is where the screen is told what a step waits for.
+func (s *winSys) sayOn(tell func(prose)) { s.tell = tell }
 
 // takeOver has every step make and rename files as Windows needs it. A folder is closed to ordinary accounts from its first moment: what is
 // made in C:\ProgramData can otherwise be read by all of them, and this fills it with a copy of the data.
@@ -339,7 +346,10 @@ func (s *winSys) changedBy(path string) ([]string, error) {
 }
 
 // Label: a program that is put in place keeps the rights that it had where it was.
-func (s *winSys) Label(path string) error { return s.ofPrograms(path, programRights().file) }
+func (s *winSys) Label(path string) error {
+	s.placed = s.placed || path == s.layout.Program()
+	return s.ofPrograms(path, programRights().file)
+}
 
 // closeLogs makes the folder of the logs, or closes the one that is there: they can say what is on a dashboard. HOPS's service writes its log
 // there.
@@ -590,6 +600,7 @@ const (
 	winEnd    = time.Minute      // to end after its service said that it has stopped
 	winAsk    = 2 * time.Minute  // for somebody to close HOPS's window
 	winChange = 5 * time.Minute  // for a service to stop: HOPS may be finishing a backup
+	winSay    = 5 * time.Second  // after which the screen says what is waited for
 )
 
 // lookOnce looks for every HOPS that runs. When Windows doesn't give its list of programs, there is no telling, and that isn't none. A
@@ -644,8 +655,9 @@ func (s *winSys) stopService(old hopsfind.Install) error {
 			return winFailed(what, err)
 		}
 	}
-	asked := false
-	for until := s.now().Add(winChange); ; s.sleep(time.Second) {
+	asked, ended := false, false
+	began, said := s.now(), prose("")
+	for until := began.Add(winChange); ; s.sleep(time.Second) {
 		is, err := s.win.Service(old.Service)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -664,10 +676,51 @@ func (s *winSys) stopService(old hopsfind.Install) error {
 			asked = true
 			continue
 		}
+		if is.State == svcStarting && !ended && s.own(old.Service) && s.placed && is.PID != 0 && startsProgram(is.Line, s.layout.Program()) {
+			if ended, err = s.endStarting(is.PID); err != nil {
+				return err
+			}
+			continue
+		}
 		if !s.now().Before(until) {
+			if old.PID == 0 {
+				old.PID = is.PID
+			}
 			return &StillRunning{On: Windows, HOPS: old}
 		}
+		waits := words("Waiting until HOPS has stopped: it may be finishing a backup. This can take up to %d minutes.", int(winChange.Minutes()))
+		if is.State == svcStarting {
+			waits = words("Waiting until HOPS has started: Windows can't stop it before that. This can take up to %d minutes.", int(winChange.Minutes()))
+		}
+		if s.now().Sub(began) >= winSay && said != waits {
+			s.tell(waits)
+			said = waits
+		}
 	}
+}
+
+// endStarting ends the program that this run put in place, when its service is still starting: Windows takes no stop from that, and nobody has
+// used it yet. ended is false when it isn't starting any more.
+func (s *winSys) endStarting(pid int) (ended bool, err error) {
+	failed := func(err error) error {
+		return &problem{winFailed(fmt.Sprintf("end the new HOPS, which is still starting (process %d)", pid), err).Error() + ". To end it, type " + string(winWords{}.kill(pid)), err}
+	}
+	p, err := s.win.Hold(pid)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil // it has ended already
+	}
+	if err != nil {
+		return false, failed(err)
+	}
+	defer p.Release()
+	if is, err := s.win.Service(s.layout.Service()); err != nil || is.State != svcStarting || is.PID != pid { // held, its number can't become another's
+		return false, nil // the next look says how it is
+	}
+	if err := p.End(); err != nil {
+		return false, failed(err)
+	}
+	s.note(fmt.Sprintf("the new HOPS was still starting, so its program was ended (process %d)", pid))
+	return true, nil
 }
 
 // windowClosed waits until whoever sits here has closed the window of a HOPS that was started by hand. The screen has asked for that

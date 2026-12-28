@@ -244,6 +244,9 @@ func (w *work) keepsCopy() bool { return w.p.Action == UpgradeInPlace || w.p.Act
 // is cancelled, everything is put back as it was. say gets a line for each thing that is done.
 func Run(ctx context.Context, sys Sys, l Layout, p Plan, with With, say func(string)) Outcome {
 	w := &work{sys: sys, l: l, p: p, with: with, say: say, at: sys.Now(), data: l.Data()}
+	if waits, ok := sys.(interface{ sayOn(tell func(prose)) }); ok { // Windows's, whose services can take minutes to stop
+		waits.sayOn(w.tell)
+	}
 	if p.Action == FinishCopy {
 		return w.finishCopy()
 	}

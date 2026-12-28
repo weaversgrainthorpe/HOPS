@@ -44,6 +44,7 @@ type pretendWindows struct {
 	ports    []listener
 	nextPID  int
 	works    bool // HOPS 3.2.0, when it runs
+	hangs    bool // HOPS 3.2.0 goes on starting for ever
 	restarts int  // how often Windows started a service again by itself
 	notes    []string
 	onSleep  func()
@@ -382,12 +383,17 @@ func (w *pretendWindows) begin(s *pretendService) error {
 		}
 	}
 	s.state, s.pid, s.exit = svcRunning, w.nextPID, 0
+	if version == "HOPS 3.2.0" && w.hangs {
+		s.state = svcStarting
+	}
 	if s.nssm != nil {
 		w.programs[s.pid] = &pretendProgram{name: "nssm.exe"}
 		w.nextPID++
 	}
 	w.programs[w.nextPID] = &pretendProgram{name: filepath.Base(in.Program), in: in}
-	w.ports = []listener{{8080, w.nextPID}}
+	if s.state == svcRunning {
+		w.ports = []listener{{8080, w.nextPID}}
+	}
 	return nil
 }
 
@@ -406,6 +412,8 @@ func (w *pretendWindows) StopService(name string) error {
 		return err
 	case s.state == svcStopped:
 		return syscall.Errno(1062)
+	case s.state == svcStarting:
+		return syscall.Errno(1061) // Windows takes no stop from it
 	}
 	s.state, s.pid = svcStopped, 0
 	for _, p := range w.programs {
@@ -478,6 +486,21 @@ type pretendHeld struct {
 }
 
 func (h *pretendHeld) Release() {}
+
+// End: Windows then says that the program's service has stopped.
+func (h *pretendHeld) End() error {
+	if err := h.w.call(fmt.Sprint("End ", h.pid)); err != nil {
+		return err
+	}
+	delete(h.w.programs, h.pid)
+	for _, s := range h.w.services {
+		if s.pid == h.pid {
+			s.state, s.pid, s.exit = svcStopped, 0, 1067
+		}
+	}
+	return nil
+}
+
 func (h *pretendHeld) Wait(limit time.Duration) (bool, error) {
 	if err := h.w.call("Wait"); err != nil {
 		return false, err

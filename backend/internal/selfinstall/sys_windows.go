@@ -129,14 +129,27 @@ func openProgram(pid int, rights uint32) (windows.Handle, error) {
 	return h, err
 }
 
-type heldProcess struct{ windows.Handle }
+type heldProcess struct {
+	windows.Handle
+	pid int
+}
 
 func (windowsCalls) Hold(pid int) (heldProgram, error) {
 	h, err := openProgram(pid, windows.SYNCHRONIZE)
 	if err != nil {
 		return nil, err
 	}
-	return heldProcess{h}, nil
+	return heldProcess{h, pid}, nil
+}
+
+// End opens it once more for that: while the first is open, its number can't become another program's.
+func (p heldProcess) End() error {
+	h, err := openProgram(p.pid, windows.PROCESS_TERMINATE)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(h)
+	return windows.TerminateProcess(h, 1)
 }
 
 func (p heldProcess) Release() { _ = windows.CloseHandle(p.Handle) }

@@ -99,6 +99,7 @@ func (winWords) service(do serviceVerb, s aService) typed {
 	}
 	return ps("Set-Service %s -StartupType Disabled; Stop-Service %[1]s", name)
 }
+
 // kill has -Force: Windows asks first about a program of another account, and the next line that is pasted would be the answer.
 func (winWords) kill(pid int) typed { return ps("Stop-Process -Id %d -Force", pid) }
 func (w winWords) stopByHand(stop prose, pid int) step {
