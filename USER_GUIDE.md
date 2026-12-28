@@ -3582,11 +3582,12 @@ Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 ## Backups
 
 HOPS backs itself up, and you can go back to any backup it lists. **Settings ›
-Backups** is where you make one, keep a copy, and put one back.
+Backups** is where you make one, keep a copy, and put one back, and this chapter says how.
 
-To [move HOPS to another computer](DEPLOY.md#move-hops-to-another-computer), or to put a
-backup back [when HOPS won't start](DEPLOY.md#put-a-backup-back-by-hand), see the
-Installation & Deployment Guide.
+What you do on the computer that runs HOPS is in the Installation & Deployment Guide: [move
+HOPS to another computer](DEPLOY.md#move-hops-to-another-computer), [copy the whole data
+folder](DEPLOY.md#copy-the-whole-data-folder), or put a backup back [when HOPS won't
+start](DEPLOY.md#put-a-backup-back-by-hand).
 
 | I want to know... | Go to |
 |-------------------|-------|
@@ -4753,8 +4754,8 @@ its new place (see [The data folder](DEPLOY.md#the-data-folder) and
 Installation & Deployment Guide).
 
 **The data folder path has odd characters.**
-A `?` or `#` in the path is fine. For a network share, and for how to end a path in quotes on
-Windows, see [The data folder](DEPLOY.md#the-data-folder) in the Installation & Deployment Guide.
+[The data folder](DEPLOY.md#the-data-folder) in the Installation & Deployment Guide says which
+characters are fine, and how to end a path in quotes on Windows.
 
 **Discovery finds little or nothing.**
 See [What to expect first](#what-to-expect-first) and [Running HOPS in
