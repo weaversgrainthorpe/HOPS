@@ -9,11 +9,14 @@ import (
 	"slices"
 	"strconv"
 	"syscall"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 )
 
 // defaultAccountOps are the real user lookups and switch for Linux and macOS.
 func defaultAccountOps() accountOps {
 	return accountOps{
+		on:         selfinstall.ThisSystem(),
 		euid:       os.Geteuid,
 		stat:       statFile,
 		lookupUser: lookupUser,

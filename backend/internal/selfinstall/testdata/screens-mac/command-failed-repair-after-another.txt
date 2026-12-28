@@ -1,0 +1,47 @@
+Found HOPS 3.2.0 in /Library/Application Support/HOPS
+  It is the service lan.hops.server, which isn't running, and its data is in
+  /Library/Application Support/HOPS/data
+
+That is the version this command installs, but it isn't running.
+
+This will:
+  1. Put HOPS 3.2.0 and its service in place again
+  2. Start HOPS, now and whenever this computer starts
+  3. Check that it opens
+Your data isn't changed.
+
+Also found, and left alone: HOPS in /Users/sam/hops.
+
+Go ahead? [y/N] y
+
+The work begins. If this window is closed or the connection is lost, it goes on to its
+end. To stop it and have everything put back, press Ctrl+C. If this computer goes off or
+restarts before the end, type the same command again. All that is shown here is also
+written in /Library/Logs/HOPS/install.log
+
+Getting HOPS 3.2.0 ready.
+Putting HOPS 3.2.0 in place.
+Starting HOPS 3.2.0.
+Checking that it opens.
+macOS can keep the port of your old HOPS from the new one for a while, so this can take up
+to 2 minutes 30 seconds, and there is nothing you have to do.
+Putting everything back as it was.
+
+HOPS 3.2.0 was put in place again, but it didn't work.
+  HOPS didn't answer at http://127.0.0.1:8080 for 2 minutes 30 seconds (connection
+  refused). Its service isn't running.
+
+Your HOPS 3.2.0 is as it was, with all your data. It wasn't running before, so it isn't
+running now. To start it, type:
+  sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server && sudo launchctl disable system/lan.hops.server || { sudo launchctl disable system/lan.hops.server; false; }
+It doesn't start with this computer. If you want it to, type:
+  sudo launchctl enable system/lan.hops.server
+
+What HOPS 3.2.0 wrote while it started is kept, and may say why it didn't work. To read
+it, type:
+  sudo cat '/Library/Application Support/HOPS/failed-start.log'
+If you can't tell from that what to do, ask at
+https://github.com/weaversgrainthorpe/HOPS/issues and add what it wrote.
+
+To try again, type:
+  curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from '/Library/Application Support/HOPS/data'

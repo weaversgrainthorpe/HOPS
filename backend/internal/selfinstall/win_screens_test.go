@@ -161,6 +161,12 @@ func winScreens() []winScreen {
 		{"move-window", "in a window, and other data in place", exitOK, true, nil, []string{"1. Ask you to close the window that HOPS runs in.", "Now close the window that your HOPS 3.1.0 runs in"}},
 		{"upgrade", "installed", exitOK, true, nil, []string{"HOPS 3.2.0 is installed and running, with all your data."}},
 		{"data-in-place", "data without a HOPS", exitOK, true, nil, []string{"Found your HOPS data in C:\\ProgramData\\HOPS"}},
+		{"data-and-program", "installed", exitOK, true, func(w *winWindow) { // as after Stop-Service and sc.exe delete, which the screen of what is in the way gives
+			w.turnedOff("HOPSServer")
+			delete(w.services, "HOPSServer")
+		}, []string{`Found your HOPS data in C:\ProgramData\HOPS, last changed on 4 March 2026, and a HOPS program in C:\Program Files\HOPS, but no service that starts it. This installs`,
+			`The HOPS program that is in C:\Program Files\HOPS now is kept in C:\Program Files\HOPS\previous.`, `C:\Program Files\HOPS\service.txt is left from a HOPS that was here before.`, "NOT no HOPS program",
+			"HOPS 3.2.0 is installed and running, with all your data.", `The program that was in C:\Program Files\HOPS\hops.exe before is now C:\Program Files\HOPS\previous\hops.exe.`}},
 		{"already-installed", "installed", exitOK, false, func(w *winWindow) {
 			put(w.t, w.layout.ProgramDir(), "hops.exe", "HOPS 3.2.0", 0o755, longAgo)
 		}, []string{"HOPS 3.2.0 is already installed and running, so nothing was changed."}},

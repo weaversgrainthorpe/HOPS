@@ -161,6 +161,10 @@ func (s System) bareService(in *hopsfind.Install) aService {
 	return it
 }
 
+// leftOff: the line for startNow starts it, and leaves it off for the next start of the computer. Windows's line for one that is disabled turns
+// that on too.
+func (s aService) leftOff() bool { return s.off && !s.disabled }
+
 // bareName is a service's name as it is typed.
 func (s System) bareName(service string) string {
 	if s != Linux {
@@ -206,7 +210,10 @@ func (l line) options(quote func(string) string, mark string) string {
 	return all
 }
 
-// ---- for `hops install` in the hops program ----
+// ---- for `hops install` and `hops reset-password` in the hops program ----
+
+// OpenWindow is how to open a window to type a line in, as the start of a sentence: on Windows, PowerShell as administrator.
+func (s System) OpenWindow() string { return string(capital(s.words().window())) }
 
 // Typed is the line that runs a program that is on this computer, with the rights of an administrator.
 func (s System) Typed(program string, args ...string) string {

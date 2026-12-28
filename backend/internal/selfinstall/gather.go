@@ -35,6 +35,9 @@ func Gather(sys Sys, s hopsfind.Search, l Layout, o Options, self string) (Facts
 	f.Found = s.Installs(o.From)
 	g.folders(o.From)
 	g.homes()
+	if f.ProgramThere, err = exists(l.Program()); err != nil {
+		return f, err
+	}
 	if err := g.services(); err != nil {
 		return f, err
 	}

@@ -38,6 +38,11 @@ type Search struct {
 	Running func() ([]Proc, []string, error) // every running program, this one too; not the parts of the system without a file
 	Jobs    func() ([]Job, []string, error)  // everything that starts a program by itself, turned on or not
 
+	// StandardService and StandardDir are the service and the program folder that `hops install` gives HOPS on Windows. With them
+	// DataFolders can tell which of several folders is the installed HOPS's. "" is a system where it knows them, or needs no such
+	// thing. Installs doesn't use them.
+	StandardService, StandardDir string
+
 	programDirs []string // where systemd looks for a program given with no folder; nil is systemd's own list
 }
 

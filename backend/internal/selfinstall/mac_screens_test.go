@@ -19,6 +19,32 @@ import (
 // `hops install` as it is typed in Terminal on a Mac, from its first line to its last. Each of these screens is in testdata/screens-mac, to
 // be read as the person does.
 
+// The service was taken away by hand, and its program wasn't: that isn't "no HOPS program", and the program is kept, as the screen says.
+func TestCommand_ProgramWithoutService(t *testing.T) {
+	for _, c := range []struct{ kind, place, name string }{
+		{"mac: upgrade", "/Library/Application Support/HOPS", "data-and-program"},
+		{"upgrade", "/opt/hops", ""},
+	} {
+		w := newWindow(t, c.kind, "y")
+		if w.mac != nil {
+			w.mac.types("sudo launchctl disable system/lan.hops.server && sudo launchctl bootout system/lan.hops.server")
+		} else {
+			clear(w.runs)
+			clear(w.ports)
+		}
+		must(t, os.Remove(w.layout.Unit()))
+		w.ends(c.kind, exitOK, true, "and a HOPS program in "+c.place+", but no service that starts it. This installs HOPS 3.2.0 and uses that data.",
+			"The HOPS program that is in "+c.place+" now is kept in "+c.place+"/previous.", "HOPS 3.2.0 is installed and running, with all your data.",
+			"The program that was in "+c.place+"/hops before is now "+c.place+"/previous/hops.")
+		if b, err := os.ReadFile(w.path(c.place + "/previous/hops")); err != nil || !strings.HasPrefix(string(b), "HOPS 3.1.0") {
+			t.Errorf("%s: the program that is kept is %q, %v", c.kind, b, err)
+		}
+		if c.name != "" {
+			w.shownAs("command-"+c.name+".txt", w.clean(w.screen.String()))
+		}
+	}
+}
+
 // types has the Mac do a line that the last screen gives to type.
 func (w *window) types(line string) {
 	w.t.Helper()
@@ -329,6 +355,47 @@ func TestCommand_MacPortKept(t *testing.T) {
 		w := newWindow(t, kind, "y")
 		w.mac.keeps = 90 * time.Second
 		w.ends(kind, exitOK, true, "Checking that it opens. HOPS 3.2.0 ")
+	}
+}
+
+// The HOPS in the standard place is put right after another one was stopped by hand, as the screen says: that one's port is kept as long.
+func TestCommand_MacPortKeptOfAnother(t *testing.T) {
+	stopped := func() *window {
+		w := newWindow(t, "mac: job", "y")
+		old := *w.p.Old
+		w.ends("the upgrade", exitOK, true, "HOPS 3.2.0 is installed and running, with all your data.")
+		w.goBack(old)
+		w.with.Options.From = w.layout.Data()
+		w.ends("in the way", exitNot, false, "Another HOPS is in the way: HOPS 3.1.0 in /Users/sam/hops", "--from '/Library/Application Support/HOPS/data'")
+		w.mac.keeps = 90 * time.Second
+		w.types("sudo launchctl disable system/com.example.dash && sudo launchctl bootout system/com.example.dash")
+		w.answers = []string{"y"}
+		return w
+	}
+	w := stopped()
+	began := w.clock
+	w.ends("right after it", exitOK, true, "Checking that it opens. macOS can keep the port of your old HOPS from the new one for a while, so this can take up to 2 minutes 30 seconds, and "+
+		"there is nothing you have to do.", "HOPS 3.2.0 works again, with all your data.")
+	if took := w.clock.Sub(began); took < 80*time.Second {
+		t.Errorf("it took %v, so nothing was kept", took)
+	}
+
+	w = stopped()
+	w.bad["3.2.0"] = "dies"
+	w.ends("failed-repair-after-another", exitNot, true)
+	w.mac.keeps, w.bad["3.2.0"] = 0, ""
+	w.types("sudo launchctl enable system/lan.hops.server && { sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && " +
+		"sudo launchctl kickstart system/lan.hops.server && sudo launchctl disable system/lan.hops.server || { sudo launchctl disable system/lan.hops.server; false; }")
+	if w.runs[oursJob] == nil || !w.mac.off[oursJob] {
+		t.Error("the line doesn't start it, or it isn't off as before")
+	}
+	const on = "sudo launchctl enable system/lan.hops.server"
+	if text := flat(w.screen.String()); !strings.Contains(text, "; false; } It doesn't start with this computer. If you want it to, type: "+on+" ") {
+		t.Errorf("it isn't said that it stays off:\n%s", text)
+	}
+	w.types(on)
+	if w.runs[oursJob] == nil || w.mac.off[oursJob] {
+		t.Error("the line after it doesn't have it start with the Mac")
 	}
 }
 

@@ -944,9 +944,10 @@ func (w *work) stopNew() error {
 }
 
 // mayTake is how long the new HOPS may go without a good answer. macOS keeps a port from another account while connections of the
-// program that had it are still being closed; launchd starts the new HOPS again until it gets through.
+// program that had it are still being closed; launchd starts the new HOPS again until it gets through. That program is the old HOPS, or another
+// one that the admin has just stopped, as the screen of what is in the way says.
 func (w *work) mayTake() time.Duration {
-	if w.l.On == Mac && w.hadOld() && w.old.User != w.l.Account() {
+	if w.l.On == Mac && (w.p.Another || w.hadOld() && w.old.User != w.l.Account()) {
 		return portLimit
 	}
 	return quietLimit

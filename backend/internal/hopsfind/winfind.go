@@ -36,6 +36,9 @@ type nssmSettings struct {
 // errServiceGone: a service that was in the list is there no more.
 var errServiceGone = errors.New("this service was removed")
 
+// SettingsUnread is in the line about a service that wasn't read.
+const SettingsUnread = "couldn't read its settings"
+
 // jobsOf is what these services start, and what of them couldn't be read. read asks Windows about one, and nssm what NSSM has of it.
 func jobsOf(names []string, systemDir string, isFile func(string) bool, read func(string) (winService, error), nssm func(string) (*nssmSettings, error)) (jobs []Job, unread []string) {
 	for _, name := range names {
@@ -51,7 +54,7 @@ func jobsOf(names []string, systemDir string, isFile func(string) bool, read fun
 			s.nssm, err = nssm(name)
 		}
 		if err != nil {
-			unread = append(unread, Textf("service %s: couldn't read its settings (%s)", name, ErrReason(err)))
+			unread = append(unread, Textf("service %s: "+SettingsUnread+" (%s)", name, ErrReason(err)))
 		}
 		if known {
 			jobs = append(jobs, s.job(systemDir, isFile))
