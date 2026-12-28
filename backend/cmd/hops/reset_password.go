@@ -127,17 +127,26 @@ func programTyped(exe string) string {
 }
 
 func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, search hopsfind.Search, acct accountOps) int {
-	flags := flag.NewFlagSet("hops "+resetPasswordCommand, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	data := flags.String("data", "", "Data folder holding hops.db (default: found automatically)")
+	program := programTyped(search.Exe)
+	howTo := func() {
+		hopsfind.Say(stderr, "To get a temporary password, type:\n  %s\nTo choose the data folder yourself, type this with that folder "+inPlace+":\n  %s\n",
+			acct.again(program), acct.againWith(program))
+	}
+	flags := flag.NewFlagSet(resetPasswordCommand, flag.ContinueOnError)
+	flags.SetOutput(io.Discard) // it is said here, with lines that work as typed
+	data := flags.String("data", "", "")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			howTo()
 			return 0
 		}
+		hopsfind.Say(stderr, "%s. Nothing was changed.\n", err)
+		howTo()
 		return 2
 	}
 	if flags.NArg() > 0 {
-		fmt.Fprintf(stderr, "unexpected argument %q\nusage: hops %s [--data <folder>]\n", flags.Arg(0), resetPasswordCommand)
+		hopsfind.Say(stderr, "%s isn't an option. Nothing was changed.\n", strconv.Quote(flags.Arg(0)))
+		howTo()
 		return 2
 	}
 	if *data != "" {
@@ -147,7 +156,6 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	program := programTyped(search.Exe)
 	given := dataDir != ""
 
 	if dataDir == "" {

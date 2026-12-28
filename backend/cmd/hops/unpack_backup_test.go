@@ -128,6 +128,42 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 	}
 }
 
+// With no file, or a name with a space that wasn't in quotes, it gives the line that works as typed. For an installed HOPS that
+// is the line of DEPLOY.md › Put a backup back by hand, with the whole path of the program; the file it makes there has to
+// belong to the account HOPS runs as.
+func TestUnpackBackup_SaysTheLineAfterAMistake(t *testing.T) {
+	yes, no := func() bool { return true }, func() bool { return false }
+	root, sam, none := func() int { return 0 }, func() int { return 1000 }, func() int { return -1 }
+	theGuideHas(t, "### By hand: install script or Proxmox container", "runuser -u hops -- /opt/hops/hops unpack-backup /var/lib/hops/backups/<backup_name>.db.gz")
+	theGuideHas(t, "### By hand: Windows", `& 'C:\Program Files\HOPS\hops.exe' unpack-backup 'C:\ProgramData\HOPS\backups\<backup_name>.db.gz'`)
+	theGuideHas(t, "### By hand: Mac", "sudo ./hops unpack-backup data/backups/<backup_name>.db.gz")
+	const own = "/home/sam/hops/hops-linux-amd64"
+	for what, c := range map[string]struct {
+		acct          accountOps
+		program, line string // program "" is the installed one
+	}{
+		"Linux":                           {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, "", "sudo runuser -u hops -- /opt/hops/hops unpack-backup '<backup_file>'"},
+		"a container without sudo":        {accountOps{on: selfinstall.Linux, euid: root, sudo: no}, "", "runuser -u hops -- /opt/hops/hops unpack-backup '<backup_file>'"},
+		"Linux, somebody's own HOPS":      {accountOps{on: selfinstall.Linux, euid: sam, sudo: yes}, own, own + " unpack-backup '<backup_file>'"},
+		"Linux, a program with sudo":      {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, own, "sudo " + own + " unpack-backup '<backup_file>'"},
+		"Windows":                         {accountOps{on: selfinstall.Windows, euid: none}, "", `& 'C:\Program Files\HOPS\hops.exe' unpack-backup '<backup_file>'`},
+		"a Mac, where sudo was forgotten": {accountOps{on: selfinstall.Mac, euid: sam, sudo: yes}, "", "sudo '/Library/Application Support/HOPS/hops' unpack-backup '<backup_file>'"},
+		"a Mac, somebody's own HOPS":      {accountOps{on: selfinstall.Mac, euid: sam, sudo: yes}, "/Users/sam/my hops/hops", "'/Users/sam/my hops/hops' unpack-backup '<backup_file>'"},
+	} {
+		if c.program == "" {
+			c.program = selfinstall.Layout{On: c.acct.on}.Program()
+		}
+		for _, args := range [][]string{nil, {"/Users/sam/my", "backups/hops-backup.db.gz"}} {
+			var out, errOut bytes.Buffer
+			code := unpackBackup(args, &out, &errOut, c.program, c.acct)
+			want := "This unpacks 1 backup, and needs its file. Nothing was changed. Type this with that file, its folder included, in place of <backup_file>, and keep the quotes (its name ends in .db.gz):\n  " + c.line + "\n"
+			if code != 2 || out.Len() != 0 || errOut.String() != want {
+				t.Errorf("%s, %q: exit %d\n got %s\nwant %s", what, args, code, errOut.String(), want)
+			}
+		}
+	}
+}
+
 // Task 187: a backup holds no admin (store.Scrub), so the hand-restore steps (unpack it, put it in place as hops.db;
 // DEPLOY.md › Database problems) end with `hops reset-password`, which must give a temporary password that signs in
 // on that file and asks for a new one.

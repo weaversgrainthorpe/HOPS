@@ -94,3 +94,17 @@ func TestResetPasswordRefusesTrailingQuote(t *testing.T) {
 		t.Fatalf("code %d, stderr %q", code, errb.String())
 	}
 }
+
+// HOPS 2 data in its old place: how to have HOPS use it. Only a service somebody made by hand is ever started without --data
+// (`hops install` always gives it), and each system keeps what such a service starts in a place of its own.
+func TestStartOnHOPS2Data_OnEachSystem(t *testing.T) {
+	for goos, c := range map[string]struct{ data, want string }{
+		"linux":   {"/srv/data", "start it with --data /srv/data (for a service, add it to the command line in the service file)"},
+		"windows": {`"C:\HOPS 2\data"`, `start it with --data "C:\HOPS 2\data" (for a service you set up with NSSM, add it to the service's arguments in NSSM)`},
+		"darwin":  {"'/Users/sam/my hops/data'", "start it with --data '/Users/sam/my hops/data' (for a service that you wrote yourself, add it to the command in its .plist file)"},
+	} {
+		if got := startOnData(goos, c.data); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", goos, got, c.want)
+		}
+	}
+}

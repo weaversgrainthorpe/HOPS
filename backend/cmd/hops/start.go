@@ -225,7 +225,7 @@ func howByHand(goos string) byHand {
 			terminal: window,
 		}
 	case "windows":
-		const window = "open PowerShell as administrator (click Start, type powershell, then click \"Run as administrator\" on the right)"
+		const window = `open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes)`
 		return byHand{
 			stop:     "Stop HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Stop-Service " + serviceName + ")",
 			restart:  "Restart HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Restart-Service " + serviceName + ")",

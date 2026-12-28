@@ -76,3 +76,17 @@ func checkDataDirArgOS(path, goos string) error {
 	}
 	return nil
 }
+
+// startOnData is how to have HOPS use the data folder typed (quoted where a line needs it), when it was started without
+// --data. What `hops install` made always has it, so a service without it is one that somebody set up by hand, and each
+// system keeps the command of such a service in a place of its own.
+func startOnData(goos, typed string) string {
+	service := "a service, add it to the command line in the service file"
+	switch goos {
+	case "windows":
+		service = "a service you set up with NSSM, add it to the service's arguments in NSSM"
+	case "darwin":
+		service = "a service that you wrote yourself, add it to the command in its .plist file"
+	}
+	return "start it with --data " + typed + " (for " + service + ")"
+}
