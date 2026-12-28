@@ -220,8 +220,10 @@ const (
 	unAdminText    = "This needs administrator rights (it removes the HOPS helper's startup task). " + adminHowText
 	// adminHowText says how to open an administrator PowerShell (Windows 10 and 11), in one sentence.
 	// A standard account is asked for an administrator's name and password instead of Yes.
-	adminHowText    = `Open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the command again.`
-	rootText        = "There is no sudo user, so scripts would run as root. To allow that, run the install command again with --as-root at its end; otherwise sign in to your own account and run the command from there (sudo asks for your password)."
+	adminHowText = `Open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the command again.`
+	// rootText is followed by what to type (asRootTyped) and rootElseText.
+	rootText        = "There is no sudo user, so scripts would run as root. To allow that, run the install command again with a space and "
+	rootElseText    = "; otherwise sign in to your own account and run the command from there (sudo asks for your password)."
 	noCodeText      = "This install command has no pairing code, and the HOPS helper on this computer isn't linked to a HOPS yet. Get a command in HOPS: Settings › HOPS helpers › Add a computer."
 	otherHOPSText   = "This HOPS helper is linked to HOPS at %s, not %s. If HOPS has moved to %[2]s: in HOPS, open Settings › HOPS helpers, click Manage › HOPS has a new address on this computer, and run the command it gives; it keeps the computer and its tiles. For another HOPS, use a command from its Add a computer."
 	pairedLeftText  = " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new command."
@@ -471,7 +473,7 @@ func installAccount(o Options, sys Sys) (Account, error) {
 		name = sys.SudoUser()
 		if name == "" || name == "root" {
 			if !o.AsRoot {
-				return Account{}, errors.New(rootText)
+				return Account{}, errors.New(rootText + asRootTyped(o) + rootElseText)
 			}
 			name = "root"
 		}
@@ -481,6 +483,18 @@ func installAccount(o Options, sys Sys) (Account, error) {
 		return Account{}, fmt.Errorf("%sthe account %q: %w", installFailedText, name, err)
 	}
 	return a, nil
+}
+
+// asRootTyped is what to type at the end of the line HOPS gave so --as-root
+// reaches the install. The line ends in "| sh", which needs "-s --" before
+// any option for the script; with a folder chosen it already ends in
+// "| sh -s -- --folder '…'". The install script says the same (it knows its
+// options).
+func asRootTyped(o Options) string {
+	if o.Folder != "" {
+		return "--as-root at its end"
+	}
+	return "-s -- --as-root at its end (it then ends in: | sh -s -- --as-root)"
 }
 
 // sameAccount (Windows) refuses an install approved by an administrator

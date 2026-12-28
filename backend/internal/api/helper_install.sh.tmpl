@@ -174,7 +174,11 @@ main() {
 	elif command -v sudo >/dev/null 2>&1; then
 		sudo=sudo
 	else
-		say "This command needs sudo, and sudo isn't on this computer. Install sudo, or run the command as root (scripts then run as root: add --as-root)."
+		# What to type depends on how the line ends: "| sh" needs "-s --"
+		# before an option, and a line with options has it already.
+		typed="-s -- --as-root at its end (it then ends in: | sh -s -- --as-root)"
+		[ $# -gt 0 ] && typed="--as-root at its end"
+		say "This command needs sudo, and sudo isn't on this computer. Install sudo, or run the command as root with a space and $typed; scripts then run as root."
 		return 1
 	fi
 
