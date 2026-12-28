@@ -42,10 +42,10 @@ stick with it. Seriously.
 I created HOPS because none of them matched what I wanted:
 
 - **100% GUI editing.** Click, drag, and configure everything in the
-  browser. No YAML. No JSON. No "simple" config files that inevitably become
-  not-so-simple. Even the server settings (port, log level, backups, rate
-  limits) are set on the Settings page. If you enjoy hand-crafting config
-  files, HOPS isn't for you.
+  browser. No YAML. No JSON. No HTML. No "simple" config files that
+  inevitably become not-so-simple. Even the server settings (port, log
+  level, backups, rate limits) are set on the Settings page. If you enjoy
+  hand-crafting config files, HOPS isn't for you.
 - **One file.** A single binary plus a SQLite database. No runtime, no
   dependencies. Docker works too if that's your thing.
 - **Power without complexity.** Multiple dashboards, tabs, folders inside
