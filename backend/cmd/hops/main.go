@@ -565,11 +565,19 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 func settingsSteps(goos, dataDir, program string) []string {
 	how := howByHand(goos)
 	inQuotes := ""
+	installed := func(on selfinstall.System) bool {
+		l := selfinstall.Layout{On: on}
+		return program == l.Program() && dataDir == l.Data()
+	}
 	switch goos {
 	case "windows":
 		program = selfinstall.Windows.Typed(program)
+	case "linux":
+		if installed(selfinstall.Linux) {
+			return installedLinuxSteps()
+		}
 	case "darwin":
-		if l := (selfinstall.Layout{On: selfinstall.Mac}); program == l.Program() && dataDir == l.Data() {
+		if installed(selfinstall.Mac) {
 			return installedMacSteps(how)
 		}
 		program, inQuotes = hopsfind.ShellQuote(program), ", in quotes"
@@ -588,13 +596,49 @@ func settingsSteps(goos, dataDir, program string) []string {
 // installedMacSteps are the same steps for the HOPS that the install command put on a Mac, with the lines of DEPLOY.md ›
 // By hand: Mac. Its data folder opens only with sudo, and what is put in it has to be given to the account HOPS runs as.
 func installedMacSteps(how byHand) []string {
+	return installedSteps(installedLines{
+		restart: how.restart,
+		stop:    "in the same Terminal, type " + macStopLine + ". Then go to HOPS's folder: type cd \"/Library/Application Support/HOPS\"",
+		list:    "sudo ls -ltr data/backups",
+		unpack:  "sudo ./hops " + unpackBackupCommand + " data/backups/<backup_name>.db.gz",
+		keep:    "sudo mkdir -m 700 data.before, then sudo sh -c 'mv data/hops.db* data.before/'",
+		put:     "sudo mv data/backups/unpacked-<backup_name>.db data/hops.db, then sudo chown _hops:_hops data/hops.db",
+		reset:   "sudo ./hops " + resetPasswordCommand + " --data \"/Library/Application Support/HOPS/data\"",
+		start:   macStartLine,
+	})
+}
+
+// installedLinuxSteps are the same steps for the HOPS that the install command or the Proxmox script put on Linux, with the
+// lines of DEPLOY.md › By hand: install script or Proxmox container. Its data folder opens only with full rights, and a
+// container may have no sudo, so the reader gets those rights first, in either way.
+func installedLinuxSteps() []string {
+	const stop, start = "systemctl stop hops", "systemctl start hops"
+	return installedSteps(installedLines{
+		restart: "Restart HOPS. First get a terminal with full rights: on a Linux computer or virtual machine, open a terminal and type sudo -i; " +
+			"for a Proxmox container, open the Proxmox server's Shell and type pct enter <container_number>, with the container's number, such as 105, " +
+			"in place of <container_number>. Then type " + stop + ", then " + start,
+		stop:   "in the same terminal, type " + stop,
+		list:   "ls -ltr /var/lib/hops/backups",
+		unpack: "runuser -u hops -- /opt/hops/hops " + unpackBackupCommand + " /var/lib/hops/backups/<backup_name>.db.gz",
+		keep:   "mkdir /var/lib/hops-before, then mv /var/lib/hops/hops.db* /var/lib/hops-before/",
+		put:    "mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db",
+		reset:  "/opt/hops/hops " + resetPasswordCommand + " --data /var/lib/hops",
+		start:  start,
+	})
+}
+
+// installedLines are the lines to type in installedSteps. restart is a whole sentence, and stop says where to type too.
+type installedLines struct{ restart, stop, list, unpack, keep, put, reset, start string }
+
+// installedSteps are the steps of settingsSteps for a HOPS in the standard places, where each has a line to type.
+func installedSteps(l installedLines) []string {
 	return []string{
-		"1. " + how.restart + ". A database that was busy for a moment reads fine at the next start.",
-		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same Terminal, type " + macStopLine + ". Then go to HOPS's folder: type cd \"/Library/Application Support/HOPS\".",
-		"3. Type sudo ls -ltr data/backups to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type sudo ./hops " + unpackBackupCommand + " data/backups/<backup_name>.db.gz, with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as your dashboards and pictures are still in it: type sudo mkdir -m 700 data.before, then sudo sh -c 'mv data/hops.db* data.before/'. Then put the unpacked backup in its place, with the same name in place of <backup_name>: type sudo mv data/backups/unpacked-<backup_name>.db data/hops.db, then sudo chown _hops:_hops data/hops.db.",
-		"5. A backup holds no admin password. Type sudo ./hops " + resetPasswordCommand + " --data \"/Library/Application Support/HOPS/data\" and note the temporary password it prints.",
-		"6. Start HOPS: type " + macStartLine + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
+		"1. " + l.restart + ". A database that was busy for a moment reads fine at the next start.",
+		"2. If this page comes back, put back a backup by hand. First stop HOPS: " + l.stop + ".",
+		"3. Type " + l.list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + l.unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
+		"4. Keep the data HOPS can't read, as your dashboards and pictures are still in it: type " + l.keep + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + l.put + ".",
+		"5. A backup holds no admin password. Type " + l.reset + " and note the temporary password it prints.",
+		"6. Start HOPS: type " + l.start + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}
 }
 

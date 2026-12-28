@@ -15,7 +15,7 @@ import (
 func TestCantStart_WindowsWords(t *testing.T) {
 	win := howByHand("windows")
 	for what, c := range map[string]struct{ got, line string }{"stop": {win.stop, "Stop-Service HOPSServer"}, "restart": {win.restart, "Restart-Service HOPSServer"}} {
-		for _, want := range []string{"HOPS the way you installed it (for the Windows service HOPS server: open PowerShell as administrator (click Start, type powershell, ", c.line} {
+		for _, want := range []string{"HOPS the way you installed it (for the Windows service HOPS server: " + winOpen + ", and type ", c.line} {
 			if !strings.Contains(c.got, want) {
 				t.Errorf("%s: %q isn't in %q", what, want, c.got)
 			}
@@ -23,7 +23,7 @@ func TestCantStart_WindowsWords(t *testing.T) {
 	}
 	steps := settingsSteps("windows", `C:\ProgramData\HOPS`, `C:\Program Files\HOPS\hops.exe`)
 	all := strings.Join(steps, "\n")
-	for _, want := range []string{"1. " + win.restart + ". ", "stop HOPS (Stop-Service HOPSServer)", "open PowerShell as administrator", `run & 'C:\Program Files\HOPS\hops.exe' unpack-backup followed by`,
+	for _, want := range []string{"1. " + win.restart + ". ", "stop HOPS (Stop-Service HOPSServer)", "On the computer that runs HOPS, " + winOpen + " and unpack", `run & 'C:\Program Files\HOPS\hops.exe' unpack-backup followed by`,
 		`run & 'C:\Program Files\HOPS\hops.exe' reset-password and`, "6. Start HOPS (Start-Service HOPSServer) and sign in"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("%q isn't in\n%s", want, all)
@@ -65,6 +65,7 @@ func theGuideHas(t *testing.T, section string, lines ...string) {
 }
 
 const (
+	winOpen     = `open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes)`
 	macOpen     = "open Terminal (press Cmd+Space, type terminal and press Return)"
 	macStop     = "sudo launchctl bootout system/lan.hops.server"
 	macStart    = "sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist"
@@ -117,6 +118,46 @@ func TestSettingsSteps_InstalledOnAMac(t *testing.T) {
 	for i := range max(len(got), len(want)) {
 		if i >= len(got) || i >= len(want) || got[i] != want[i] {
 			t.Fatalf("step %d:\n got %q\nwant %q", i+1, got, want)
+		}
+	}
+}
+
+// The steps for the HOPS that the install command, or the Proxmox script, put on Linux: every line is in DEPLOY.md › By hand:
+// install script or Proxmox container. Its data folder opens only with full rights, and a container may have no sudo, so those
+// come first, and the unpacked backup is made by the account HOPS runs as.
+func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
+	const (
+		rights    = "sudo -i"
+		container = "pct enter <container_number>"
+		stop      = "systemctl stop hops"
+		start     = "systemctl start hops"
+		list      = "ls -ltr /var/lib/hops/backups"
+		unpack    = "runuser -u hops -- /opt/hops/hops unpack-backup /var/lib/hops/backups/<backup_name>.db.gz"
+		aside     = "mkdir /var/lib/hops-before"
+		old       = "mv /var/lib/hops/hops.db* /var/lib/hops-before/"
+		put       = "mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db"
+		reset     = "/opt/hops/hops reset-password --data /var/lib/hops"
+	)
+	theGuideHas(t, "### By hand: install script or Proxmox container", rights, container, stop, start, list, unpack, aside, old, put, reset)
+	l := selfinstall.Layout{}
+	got := settingsSteps("linux", l.Data(), l.Program())
+	want := []string{
+		"1. Restart HOPS. First get a terminal with full rights: on a Linux computer or virtual machine, open a terminal and type " + rights +
+			"; for a Proxmox container, open the Proxmox server's Shell and type " + container + ", with the container's number, such as 105, in place of <container_number>. " +
+			"Then type " + stop + ", then " + start + ". A database that was busy for a moment reads fine at the next start.",
+		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same terminal, type " + stop + ".",
+		"3. Type " + list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
+		"4. Keep the data HOPS can't read, as your dashboards and pictures are still in it: type " + aside + ", then " + old + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ".",
+		"5. A backup holds no admin password. Type " + reset + " and note the temporary password it prints.",
+		"6. Start HOPS: type " + start + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("\n got %q\nwant %q", got, want)
+	}
+	// Another data folder, or a program somewhere else, isn't that HOPS: it has its own places in the steps.
+	for _, other := range [][2]string{{"/srv/hops", l.Program()}, {l.Data(), "/home/sam/hops-linux-amd64"}} {
+		if all := strings.Join(settingsSteps("linux", other[0], other[1]), "\n"); strings.Contains(all, "runuser") || !strings.Contains(all, other[0]+"/hops.db") || !strings.Contains(all, other[1]+" reset-password") {
+			t.Errorf("%q:\n%s", other, all)
 		}
 	}
 }
