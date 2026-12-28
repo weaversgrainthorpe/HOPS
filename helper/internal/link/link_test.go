@@ -587,6 +587,52 @@ func TestRunOfUntrustedScriptOrFolderEndsCouldNotStart(t *testing.T) {
 	}
 }
 
+// Task 7.25: the folder sentence says what makes HOPS look again, and names
+// no button that isn't there. It is true: once the folder is put right, the
+// next list (the tile's dialog, Settings › HOPS helpers) and the next run both
+// read the folder again, with nothing pressed in between.
+func TestAFolderPutRightIsReadAgain(t *testing.T) {
+	needSh(t)
+	f, h := linked(t)
+	h.script(t, "fine.sh", "echo ran\n")
+	ask := func(id string) actions.Listing {
+		t.Helper()
+		var l actions.Listing
+		f.send(`{"type":"list","id":"` + id + `"}`)
+		waitFor(t, "the listing "+id, 5*time.Second, func() bool {
+			_, reps := f.snapshot()
+			for _, r := range reps {
+				if r.Actions != nil && r.Actions.ID == id {
+					l = r.Actions.Listing
+					return true
+				}
+			}
+			return false
+		})
+		return l
+	}
+	if err := os.Chmod(h.folder, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(h.folder, 0o700) })
+	l := ask("f1")
+	if len(l.Actions) != 0 || strings.Contains(l.FolderError, "Refresh") ||
+		!strings.HasSuffix(l.FolderError, " Then run the script, open the tile's Edit… again, or reload Settings › HOPS helpers: HOPS looks at the folder again each time.") {
+		t.Errorf("listing %+v", l)
+	}
+	if err := os.Chmod(h.folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if l := ask("f2"); l.FolderError != "" || len(l.Actions) != 1 {
+		t.Errorf("after the folder was put right: %+v", l)
+	}
+	f.send(`{"type":"run","runId":"run-f","action":"fine"}`)
+	waitFor(t, "the end", 5*time.Second, func() bool { return f.ended("run-f") != nil })
+	if end := f.ended("run-f"); end.Status != runner.StatusFinished {
+		t.Errorf("end %+v", end)
+	}
+}
+
 func TestStopCommandStops(t *testing.T) {
 	needSh(t)
 	f, h := linked(t)
