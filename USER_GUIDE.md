@@ -5041,7 +5041,7 @@ address. More: [Dead links and duplicates](#dead-links-and-duplicates).
 *About 3 minutes. You get: a copy of everything, kept off the HOPS
 machine.*
 
-HOPS backs itself up already: when it starts, before every save, before a
+HOPS backs itself up already: when it starts, before each change to your dashboards, before a
 restore and before a factory reset.
 
 1. Go to **Settings › Backups**. The list shows the backups HOPS has made.
