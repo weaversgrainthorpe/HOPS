@@ -4369,11 +4369,12 @@ program with `reset-password`:
 | Linux install script, Raspberry Pi | `sudo /opt/hops/hops reset-password` |
 | Proxmox container | inside the container: `/opt/hops/hops reset-password`; or from the Proxmox host shell: `pct exec <container_number> -- /opt/hops/hops reset-password`. **Change `<container_number>`** to the container's number, such as `105` |
 | Docker | `docker exec <container_name> ./hops reset-password`. **Change `<container_name>`** to your container's name, normally `hops` |
-| Windows | `.\hops-windows-amd64.exe reset-password` in the HOPS folder, from an Administrator PowerShell |
-| macOS, or a program you started yourself | `./<program_name> reset-password`, in the folder HOPS is in. **Change `<program_name>`** to your program's name, such as `hops-darwin-arm64` |
+| Windows install script | in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**): `& 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS` |
+| Mac install script | in Terminal (press **Cmd+Space**, type `terminal` and press **Return**): `sudo "/Library/Application Support/HOPS/hops" reset-password --data "/Library/Application Support/HOPS/data"` |
+| A program you start yourself, on Linux or a Mac | `./<program_name> reset-password`, in the folder HOPS is in. **Change `<program_name>`** to your program's name, such as `hops-linux-amd64` |
+| A program you start yourself, on Windows | `.\hops-windows-amd64.exe reset-password`, in PowerShell, in the folder HOPS is in |
 
-It finds the data folder itself (next to the program, a running HOPS, a
-service, or where the installer puts it), prints `Data folder:` and the
+Without `--data`, it looks for the data folder itself. It prints `Data folder:` and the
 folder, then a temporary password, and signs out every browser. On data an
 older version left (2.2.1, 3.0.0, 3.0.1 or 3.1.0, such as a copy put back to go back
 to that version), it also prints the user name that version asks for, and
