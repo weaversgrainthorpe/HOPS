@@ -2746,18 +2746,23 @@ from a file**, **Detectors** and **Diagnostics**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
-Discovery only lists things you can open in a browser: a web page, or a
-sign-in page. Anything else that answers, such as an error, a device's data
-port or a port that isn't a web server, isn't listed. Each of those shows in
-**Diagnostics** under **Not listed**, with why. Discovery is a head start,
-not magic.
+When it checks ports, Discovery lists only things you can open in a browser: a
+web page, or a sign-in page. Anything else that answers, such as an error, a
+device's data port or a port that isn't a web server, isn't listed. Each of
+those shows in **Diagnostics** under **Not listed**, with why.
+
+Devices that announce themselves, or answer HOPS's SNMP question (a printer, a
+TV, a NAS's shared folders), are listed too. HOPS doesn't check that they have a
+page to open, so check their **Tile address** before you add them. Discovery is
+a head start, not magic.
 
 A Light or Thorough scan also checks your router's own page, even when the
 router isn't in the range you scan: HOPS asks the computer it runs on for its
 gateway (such as `192.168.1.1`) and tries the ports routers use, starting with
 80 and 443. The **Start scan** count includes it. Its rows say *Your router
 (this computer's gateway)*, and **Diagnostics** says which of its ports
-answered, or why none did. A Listen only scan, and a scan of this computer
+answered, or why none did. To leave your router out, add its address with `!` in
+front. A Listen only scan, and a scan of this computer
 only (`127.0.0.1`), don't check it.
 
 ### What to expect first
@@ -2785,8 +2790,8 @@ You will likely see:
   with a similar answer);
 - a few **missed services** (unusual ports, apps that don't speak HTTP,
   apps that rate-limit anything that pokes them);
-- a few generic **"Web service on …"** rows (a web page HOPS can't name
-  yet).
+- a few rows HOPS **couldn't recognise**, named after the page's own title, or
+  after the machine and port (*nas (port 8080)*).
 
 That's why you review every scan's results: nothing is added to a
 dashboard until you choose it. The **Diagnostics** page helps you turn
@@ -2808,10 +2813,11 @@ Docker works, not something HOPS can change.
 | SNMP (printers, switches, UPSes) | Yes | Normal connection. |
 | **mDNS** (AirPlay, Chromecast, HomeKit) | No | Broadcasts don't cross Docker's network boundary. |
 | **UPnP / SSDP** (smart TVs, Sonos, Roku, routers) | No | Same broadcast limit. |
-| **Neighbour-table sweep** | No (empty) | The container's address book is its own private network. |
 
-When a passive source comes back empty, **Settings › Discovery** shows a
-warning above the scan's results, so you can see what fell short.
+HOPS can't tell "there are no such devices" from "their broadcasts don't reach
+me", so a default container usually shows no warning about this. When HOPS
+couldn't listen for devices or ask them, a warning above the results on
+**Settings › Discovery** says so.
 
 In a default container, the gateway HOPS sees is the computer Docker runs on,
 not your router: its rows say *This computer (Docker host)*, and
@@ -2859,8 +2865,9 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
   starts filled with the domain your last scan used; leave it empty for no
   links by name.
 - **Scan intensity**:
-  - **Listen only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
-    query. No web-port probes. Finds things that announce themselves.
+  - **Listen only**: listens for devices that announce themselves (mDNS and
+    UPnP), looks up names in DNS, and asks each address one simple question
+    (SNMP). Tries no web ports.
   - **Light (default)**: passive plus a check of about 65 ports
     (well-known homelab ports plus every port a detector knows). Fast, and
     finds most things.
@@ -2868,7 +2875,8 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
     and it can upset some IoT devices. Use it when you suspect something is
     on an unusual port.
 
-**Before you scan**, at the top of the page, names the HOPS server's address.
+**Before you scan**, at the top of the page, names the HOPS server's address, or
+says how to find it (in Docker, it's the address of the computer Docker runs on).
 Security software on a computer in the range may take a Light or Thorough scan
 for an attack and block that address: that computer then can't reach HOPS,
 while your other devices still can. Allow the address in that computer's
@@ -2906,10 +2914,12 @@ name: for a machine named `proxmox.internal`, it tries `https://proxmox.example.
 uses that link only when it answers, and it is the same app as on the machine's address.
 Otherwise the row keeps its address.
 
-- **A line under each row's address** says what happened, for example *proxmox.example.com:
-  same app, using it*, or *no answer (your DNS server says the name doesn't exist), using the
-  address*. A note above the list counts them.
-- **To switch a row yourself,** click **Use the address instead**, or **Use *name* instead**.
+- **A line under the row's Tile address** says what happened, when its machine has a name: for
+  example *proxmox.example.com: same app, using it*, or *no answer (your DNS server says the name
+  doesn't exist), using the address*. A note above the list counts them.
+- **Only 1 row of a machine gets the link by name.** Its other rows keep their address and say so.
+- **To switch a row that uses the link by name,** click **Use the address instead**. **Use *name*
+  instead** switches it back.
 - **"sends visitors to auth.example.com, which HOPS doesn't follow"** is usual when your proxy
   asks you to sign in first.
 - **Not tried:** a machine whose app HOPS doesn't recognise, or a device that only announced
@@ -2953,16 +2963,17 @@ pointing at it says *Cancel the scan first, then clear it.*
 
 The results are on **Settings › Discovery**, under the latest scan's line.
 While a scan runs, the page shows what HOPS is doing and which addresses it
-is checking. If a passive source failed (mDNS blocked by a managed switch,
-or SSDP filtered by a Wi-Fi access point), the page lists the warnings. The
-active part still ran.
+is checking. If HOPS couldn't listen for devices or ask them, the page lists
+the warnings, and the rest of the scan still ran. Broadcasts blocked by a managed
+switch or a Wi-Fi access point give no warning: HOPS hears nothing, so those
+devices are missing from the results.
 
 Each row shows its **Address** (with the machine's name under it), **Port**,
-**How sure** (*High* or *Medium*), **Category**, **Name** and **Tile
+**How sure** (*High*, *Medium* or *Low*), **Category**, **Name** and **Tile
 address**, with the service's own icon where it has one. A site HOPS
-doesn't recognise, or one behind a sign-in or error page, is named after
-its machine and port (*192.168.1.11 (port 8000)*), never after the error. You
-can change any name, Tile address or category before adding it.
+doesn't recognise is named after its page's title. With no useful title, it is
+named after its machine and port (*192.168.1.11 (port 8000)*), never after an
+error. You can change any name, Tile address or category before adding it.
 
 - **Search** (above the list): name, address or category. Beside it,
   **Found n of m** says how many rows are left.
@@ -2974,7 +2985,8 @@ can change any name, Tile address or category before adding it.
   many there are and that they won't be added, with **Show all**.
 - **Sites you already have** are marked, so you don't add them twice: **Added** or **Already a
   tile** (see [Sites already on your dashboards](#sites-already-on-your-dashboards)).
-- Each row can copy its address or open it in a new tab.
+- Beside each **Tile address** is a button that opens it in a new tab, or copies
+  it when a browser can't open it (such as `smb://192.168.1.20/`).
 - **Edit…** on a row opens **Edit the tile to add**: the same dialog as
   editing a tile on a dashboard, with all its settings (away address,
   description, icon, colours, size, how it opens, status check and the
@@ -2982,16 +2994,16 @@ can change any name, Tile address or category before adding it.
   **Edited**. When the site has its own icon and you choose another, **Use
   the page's own icon** (beside **No icon**, under **Icon**) puts the site's
   icon back.
-- **Create detector**, on a row HOPS didn't recognise, starts a detector
-  from what HOPS saw there (see [Detectors](#detectors)).
+- **Create detector**, on a row of a network scan that HOPS didn't recognise,
+  starts a detector from what HOPS saw there (see [Detectors](#detectors)).
 
 Click **Add *n* to dashboard**. **Where should the tiles go?**
 
 - **A tab or folder**: pick it under **Destination**;
 - **A new tab on an existing dashboard**: pick the **Dashboard** and type a
   **New tab name**;
-- **A new dashboard**: type a **New dashboard name** (the path is made from
-  it). Like any new dashboard, it starts with one tab called **Home**; rename
+- **A new dashboard**: type a **New dashboard name** (its **Address** is made
+  from it; change it if you like). Like any new dashboard, it starts with one tab called **Home**; rename
   it later if you like.
 
 Into a tab, each category becomes a folder (an existing top-level folder
@@ -3002,15 +3014,15 @@ another place (see [While a dashboard is being edited](#while-a-dashboard-is-bei
 
 #### Sites already on your dashboards
 
-HOPS compares the web address in each row with the addresses of your tiles. Capitals, the
-usual port (80 for `http://`, 443 for `https://`), a final `/` and anything after `?` don't
-count.
+HOPS compares the web address in each row with the addresses of your tiles. Capitals in
+the site's name, the usual port (80 for `http://`, 443 for `https://`), a final `/` and anything
+after `?` don't count. Capitals after the site's name do: `/Grafana` and `/grafana` are 2 addresses.
 
 - **Added**: a tile has the address HOPS found. The row has a tick mark instead of a tick box
   and can't be added again.
-- **Already a tile (n)**: *n* tiles match in another way: by another page of the same site, by
-  their away address, or by an address you typed as the row's **Tile address**. Click the mark
-  to see those tiles, how each matched, and **Locate** to go to one.
+- **Already a tile (n)**: *n* tiles match in another way: by one of the row's **Other
+  addresses** (other pages HOPS found on that site from your file), by their away address, or by
+  an address you typed as the row's **Tile address**. Click the mark to see those tiles, how each matched, and **Locate** to go to one.
 
 An **Already a tile** row isn't ticked, and **Tick all** leaves it out. Tick it by hand if you
 want a second tile. If its **Tile address** is exactly a tile's address, give it another one
@@ -3083,7 +3095,8 @@ Anything that went wrong is in the warnings above the results, as on a scan.
 #### What HOPS reads from your file
 
 - **From bookmarks,** only each address, never its name, folder or notes.
-- **From a DHCP list,** only the IP addresses, each tried on ports 80 and 443.
+- **From a DHCP list,** the IP addresses, and names with a dot in them (`printer.lan`, not
+  `Johns-iPhone`), each tried on ports 80 and 443.
 - **From an nmap file,** only web ports. The note says how many other open ports there were.
 - **From `pihole.toml`,** only its local DNS records and DHCP hosts.
 - **Not words that only look like a site's name:** a setting such as `server.port`, a name an
@@ -3125,8 +3138,8 @@ Discovery is off, and pointing at it says why. It has these parts:
 - **Detection summary**: for each detector that matched in the latest
   scan or check, how many times it matched (**Detections**) and on how many devices
   (**Devices**).
-- **Unrecognised services**: every web service in the latest scan or
-  check that no detector recognised, one row per host and port, with its title,
+- **Unrecognised services**: every web service in the latest network scan
+  that no detector recognised, one row per host and port, with its title,
   web server, answer code and site icon (the small picture a site shows
   in the browser tab). Many sites have no icon: their row shows a plain
   placeholder, which says "This site has no icon" when you point at it.
@@ -3139,24 +3152,27 @@ Discovery is off, and pointing at it says why. It has these parts:
   (qnap.lan): HOPS ran out of time before every app check had run, so an
   app here may be listed under a general name.* and *Port 8080 stopped
   answering, so HOPS stopped asking it for more pages, and an app on it may
-  be listed under a general name.* The warnings on Settings › Discovery
-  name the same machines, with a link to this part.
+  be listed under a general name.* A warning on Settings › Discovery
+  names the machines HOPS ran out of time on (the first 5, then how many more), with a
+  link to this part.
 - **Addresses from your file**: for a check of your file, a link to its
   results on Settings › Discovery, which list every address of the file and
   where it went.
-- **Not listed (n)**: every address that answered but not with a web page
+- **Not listed (n)**: for a network scan, every address that answered but not with a web page
   you can open, one row per address, port and path, with why: for example
   "Answered, but not with a web page (405 Method Not Allowed)" or
   "Answered with data, not a web page". It starts folded: click it to open
   it. Settings › Discovery says how many answers weren't web pages, with a
   link to this list. The list goes when you click **Clear** or start
-  another scan or check.
+  another scan or check. For a check of a file, these addresses are under
+  **Answered, but not with a page you can open**, above its results on
+  Settings › Discovery.
 
 Click **Create detector** on a row: the detector form opens filled in with
-the port, title (when the page has one) and server, and the site icon as
-the detector's icon.
-Adjust the things to match and click **Create**: your next scan or file check
-uses it.
+the port, the title and `server` (under **Response headers present**) when the
+page has them, and the site icon as the detector's icon.
+Most sites send a `server` header, so take that line out and match on something
+only this site has. Then click **Create**: your next scan or file check uses it.
 
 ### Detectors
 
@@ -3206,8 +3222,9 @@ other long lists, with **Rows per page**.
 
 Patterns are checked when you save, and a refused one tells you why. A
 pattern is refused if it isn't a valid regular expression, if it would
-match an empty piece of text, if it is shorter than 4 characters or longer
-than 200, or if a list has more than 20.
+match an empty piece of text, if it is too complicated for HOPS to check
+quickly, if it is shorter than 4 characters or longer than 200, if a header
+pattern isn't written as `name: pattern`, or if a list has more than 20.
 
 **Updated in this version since you customised it.** If a new version of
 HOPS changes a built-in detector you had customised, the row says so. Your
