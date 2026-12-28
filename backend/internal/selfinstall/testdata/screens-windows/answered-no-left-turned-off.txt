@@ -1,0 +1,19 @@
+Found HOPS in C:\Program Files\HOPS. Its version can't be read until it runs.
+  It is the service "HOPS server" (HOPSServer), which isn't running, and its data is in
+  C:\ProgramData\HOPS
+
+This will:
+  1. Copy your data to C:\ProgramData\HOPS.previous (1 MB)
+  2. Put HOPS 3.2.0 in C:\Program Files\HOPS
+  3. Start HOPS, now and whenever this computer starts
+  4. Check that it opens
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
+
+Go ahead? [y/N] n
+
+Nothing was changed. Your HOPS was off already, and it won't start with this computer
+either. To start it, now and whenever this computer starts, type:
+  Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer
+To run this command again, type:
+  irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex

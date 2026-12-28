@@ -207,7 +207,7 @@ func (c *Command) settleOn() (p *Plan, facts Facts, exit int) {
 		answer = strings.ToLower(strings.TrimSpace(answer))
 		switch n, notNumber := strconv.Atoi(answer); {
 		case err != nil:
-			c.screen(c.notChanged("There was no answer. Nothing was changed."))
+			c.screen(c.notChanged("There was no answer. Nothing was changed.", plan.Old))
 			return nil, facts, exitNot
 		case plan.Action == Choose && answer != "" && answer != "q":
 			if c.Options.Pick = n; notNumber != nil || n == 0 {
@@ -215,7 +215,7 @@ func (c *Command) settleOn() (p *Plan, facts Facts, exit int) {
 			}
 			continue
 		case answer != "y" && answer != "yes":
-			c.screen(c.notChanged("Nothing was changed."))
+			c.screen(c.notChanged("Nothing was changed.", plan.Old))
 			return nil, facts, exitNot
 		}
 		return &plan, facts, exitOK
@@ -443,9 +443,18 @@ func cantLook(err error, again line) string {
 	return p.done()
 }
 
-func (c *Command) notChanged(first prose) string {
+// notChanged also says it when HOPS's own service is off for good, as a window that was closed in the middle leaves it: old is the HOPS that
+// was found, nil if none.
+func (c *Command) notChanged(first prose, old *hopsfind.Install) string {
 	var p page
-	p.put("", first+" To run this command again, type:")
+	again := prose("To run this command again, type:")
+	if old != nil && c.Layout.isService(old) && old.PID == 0 && !old.Enabled {
+		p.put("", first+" Your HOPS was off already, and it won't start with this computer either. To start it, now and whenever this computer starts, type:")
+		p.runLines(c.Layout.On.words().service(bootOnNow, c.Layout.On.bareService(old)))
+		p.put("", again)
+	} else {
+		p.put("", first+" "+again)
+	}
 	p.run(c.again().String())
 	return p.done()
 }

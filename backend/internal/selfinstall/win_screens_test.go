@@ -220,6 +220,10 @@ func winScreens() []winScreen {
 			w.turnedOff("HOPSServer")
 			w.fail = failing("create "+w.layout.Data()+".previous.incoming.new/hops.db", noRoom)
 		}, []string{"It wasn't running before, so it isn't running now. To start it, type: Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer"}},
+		{"answered-no-left-turned-off", "installed", exitNot, false, func(w *winWindow) {
+			w.turnedOff("HOPSServer")
+			w.answer = "n"
+		}, []string{"Your HOPS was off already, and it won't start with this computer either.", "type: Set-Service HOPSServer -StartupType Automatic; Start-Service HOPSServer To run this command again, type: irm"}},
 		{"hangs-while-starting", "installed", exitNot, false, func(w *winWindow) {
 			w.hangs = true
 			w.after = func(call string) {

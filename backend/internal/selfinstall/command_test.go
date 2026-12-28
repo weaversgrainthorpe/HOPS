@@ -147,6 +147,30 @@ func TestCommand_Answers(t *testing.T) {
 	w.ends("no number", exitNot, false, "or q to stop. q Nothing was changed.")
 }
 
+// A HOPS that a window closed in the middle left off stays off when the answer is no: that is said, with the line that starts it again.
+func TestCommand_AnswersWithHOPSOff(t *testing.T) {
+	off := func(kind string) *window {
+		w := newWindow(t, kind, "n")
+		if delete(w.runs, w.layout.Service()); w.mac != nil {
+			delete(w.mac.loaded, oursJob)
+			w.mac.off[oursJob] = true
+			return w
+		}
+		w.service(ourService).Boot = false
+		return w
+	}
+	const says = "Nothing was changed. Your HOPS was off already, and it won't start with this computer either. To start it, now and whenever this computer starts, type: "
+	off("upgrade").ends("off", exitNot, false, says+"sudo systemctl enable --now hops To run this command again, type: "+theLine)
+	off("mac: upgrade").ends("off on a Mac", exitNot, false, says+"sudo launchctl enable system/lan.hops.server && sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist")
+
+	const asEver = "[y/N] n Nothing was changed. To run this command again, type: "
+	newWindow(t, "upgrade", "n").ends("it runs", exitNot, false, asEver+theLine)
+	newWindow(t, "mac: upgrade", "n").ends("it runs on a Mac", exitNot, false, asEver)
+	w := off("upgrade")
+	w.service(ourService).Boot = true
+	w.ends("off until the computer starts", exitNot, false, asEver+theLine)
+}
+
 // samsOther is one more HOPS, that runs and isn't in the way of the first.
 func (w *window) samsOther() {
 	data := w.data("/srv/hops/data", "3.1.0", samID)
