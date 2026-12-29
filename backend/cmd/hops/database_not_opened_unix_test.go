@@ -233,6 +233,9 @@ func TestADatabaseHOPSCantOpen(t *testing.T) {
 				t.Fatal(err)
 			}
 			db := store.LiveDBPath(dir)
+			if c.todo == nil { // the steps to put a backup back are for a folder that has one (Task 8.74)
+				putBackupsFolder(t, dir, "hops-backup-2026-12-20_09-00-00Z_startup.db.gz")
+			}
 			c.harm(t, dir, db)
 			before := everything(t, dir)
 			log := refusedStartServed(t, dir, port, func(address string) {
@@ -361,7 +364,7 @@ func TestADamagedDatabasesStepsFitTheBackupsThereAre(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, want: none},
-		{name: "no backups folder", backups: func(*testing.T, string) {}, want: byHand, couldnt: true},
+		{name: "no backups folder", backups: func(*testing.T, string) {}, want: none},
 		{name: "a backups folder HOPS may not look in", backups: func(t *testing.T, dir string) {
 			putBackupsFolder(t, dir, plain)
 			if err := os.Chmod(filepath.Join(dir, "backups"), 0); err != nil {

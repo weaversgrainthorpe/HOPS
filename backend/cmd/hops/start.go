@@ -354,11 +354,12 @@ func databaseNotOpened(dir string, err error) *safemode.UnsafeStartError {
 
 // damagedWithNoBackupToUnpack is what to do about the damaged database in dir when its backups folder has nothing that the steps
 // to put a backup back by hand can unpack: a file ending in .db.gz, as HOPS makes them since 3.2.0. The older HOPS's backups (.db)
-// are for the HOPS before, or there are none at all. "": there is one, or HOPS couldn't look, so those steps are shown.
+// are for the HOPS before, or there are none at all, or no backups folder yet. "": there is one, or HOPS couldn't look, so those
+// steps are shown.
 func damagedWithNoBackupToUnpack(dir string) string {
 	folder := filepath.Join(dir, store.BackupsFolder)
 	entries, err := os.ReadDir(folder)
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		slog.Warn("couldn't look in the backups folder, so the 'can't start' page shows the steps to put a backup back", "component", "database", "error", err)
 		return ""
 	}
