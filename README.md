@@ -85,7 +85,7 @@ import your existing setup, so trying it doesn't mean starting over.
     </td>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/qr.png"><img src="docs/screenshots/qr.png" alt="A dashboard's QR code" /></a>
-      <p align="center"><sub><b>QR codes</b>: open any dashboard on a phone, no typing</sub></p>
+      <p align="center"><sub><b>QR codes</b>: open a dashboard on a phone, no typing</sub></p>
     </td>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/discovery.png"><img src="docs/screenshots/discovery.png" alt="Starting a Network Discovery scan" /></a>
@@ -246,7 +246,7 @@ In short:
 
 - **Build by clicking and dragging** in [the editor](USER_GUIDE.md#the-editor).
   Several dashboards, each with its own tabs, tiles, notes, and folders inside
-  folders. Undo and redo as you go; nothing is kept until you save.
+  folders. Undo and redo as you go, and click Save when you are done.
 - **Make it yours.** Themes, colours, [backgrounds](USER_GUIDE.md#backgrounds) and
   slideshows, and thousands of built-in [icons](USER_GUIDE.md#icons) that work with no
   internet, or pictures of your own.

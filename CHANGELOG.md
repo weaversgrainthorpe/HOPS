@@ -21,7 +21,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
   many tiles, folders or tabs in one step, with one **Undo**. [More](USER_GUIDE.md#selection)
 - **5 sizes, and notes with shapes:** Small to Large on one slider, and
   notes shaped as a speech bubble, sticky note, pinned note and more.
-  [More](USER_GUIDE.md#note-tiles)
+  [More on sizes](USER_GUIDE.md#sizes-and-the-grid), [more on notes](USER_GUIDE.md#note-tiles)
 - **Sites from a file:** give HOPS your bookmarks or your proxy's settings,
   and it checks every site in them, ready to add as tiles. [More](USER_GUIDE.md#sites-from-a-file)
 - **Search every dashboard** for tabs, folders and tiles. [More](USER_GUIDE.md#search)
@@ -52,8 +52,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Status checks say why** a tile is down, a tile can have its own rules,
   and **Check all links now** finds dead links straight away. [More](USER_GUIDE.md#status-checks)
 - **Backups:** one number to set, pins for the ones you want to keep,
-  about a sixth of the room, and each one checked. Restoring now works on
-  Windows, and HOPS stays on the port it is on. [More](USER_GUIDE.md#backups)
+  and each one checked. Restoring now works on Windows, and HOPS stays on
+  the port it is on. [More](USER_GUIDE.md#backups)
 - **Exports carry their pictures,** and an import says what to look at
   first. [More](USER_GUIDE.md#import-and-export)
 - **Only one browser edits a dashboard at a time;** another can take over
@@ -66,12 +66,17 @@ The [User Guide](USER_GUIDE.md) explains each one.
   copy from 14:05, and may be out of date*, when HOPS can't be reached.
 - **On Windows, HOPS is a service of Windows itself,** with nothing else to
   install. [More](DEPLOY.md#what-the-install-does-to-your-computer)
-- **On a Mac, HOPS starts with the Mac,** under an account of its own.
+- **On a Mac, HOPS starts with the Mac,** under an account of its own, as
+  it does on Linux.
   [More](DEPLOY.md#what-the-install-does-to-your-computer)
 - **54 of the 96 built-in backgrounds have a new picture:** 28 are new photos, and
   26 are drawn by HOPS. 40 have a new name that says what the picture shows, such
   as *Dark server racks* (was *Network grid*).
   [Where each photo comes from](THIRD_PARTY_NOTICES.md#background-photos)
+- **HOPS opens only by names it knows,** so a website you visit can't use
+  your browser to reach it. Its IP address, `localhost` and the name of the
+  computer it runs on work as before; any other name you add once.
+  [More](USER_GUIDE.md#other-names-for-hops)
 - **Security fixes** from a full security review: a size limit on every
   request, less shown to people not signed in, a HOPS helper that is harder
   to tamper with, and Go 1.27.5. Upgrading is recommended.
