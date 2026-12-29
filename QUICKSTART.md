@@ -62,7 +62,8 @@ Do the same for `wikipedia.org`. The new tile goes on the end of the row.
   The **Name** is only a suggestion: type over it before you click
   **Create**.
 - Nothing is kept yet. Until you click **Save** in the toolbar (Step 7),
-  you are changing a draft that nobody else sees.
+  you are changing a draft ([Saving and drafts](USER_GUIDE.md#saving-and-drafts)
+  says how it works).
 
 ## Step 3: Add one of your own
 
@@ -76,6 +77,8 @@ where HOPS earns its place.
    can't, the line under the **Address** says so, for example *Couldn't
    reach 192.168.1.1 — fill in the name and icon yourself*. That's fine:
    HOPS looks from the computer it runs on, and you can still add the tile.
+   ([The tile dialog](USER_GUIDE.md#the-tile-dialog) says how HOPS chooses
+   a name and an icon.)
 3. If the **Name** is empty, type `Router`. Click **Create**.
 
 Swap in any other service you run (a NAS, Plex, Home Assistant): the steps
@@ -115,8 +118,8 @@ become a folder.
 
 1. Press on the *YouTube* tile and drag it onto the middle of the
    *Wikipedia* tile. Keep the mouse button down.
-2. Hold it there for half a second. The cue under the pointer changes from
-   *Hold to make a folder* to *Make a folder*. Let go.
+2. Hold it there until the cue under the pointer changes from *Hold to make
+   a folder* to *Make a folder*. Let go.
 3. The folder's dialog opens with the name *New folder*. Type `Watch and
    read` and click **Save**.
 
@@ -146,13 +149,12 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
    dashboard opens on your phone, with your tiles at their sizes in fewer
    columns.
 
-The code holds the address you are using HOPS on right now. If you opened
-HOPS as `localhost`, open it once by its computer's network address (for
-example `http://192.168.1.10:8080`: [Open
-it](DEPLOY.md#3-open-it) says how to find yours) and show the QR code
-from there, so your phone can reach it. If it still doesn't open, see [The browser can't open
-HOPS](DEPLOY.md#the-browser-cant-open-hops). A phone shows
-your dashboards only: to change them, use a tablet or computer.
+If you opened HOPS as `localhost`, the code can't work on your phone. Open
+HOPS by its computer's network address ([Open it](DEPLOY.md#3-open-it) says
+how to find yours) and show the QR code from there. [QR
+codes](USER_GUIDE.md#qr-codes) says which addresses a phone can reach. If it
+still doesn't open, see [The browser can't open
+HOPS](DEPLOY.md#the-browser-cant-open-hops).
 
 That's it: a live dashboard in about 15 minutes.
 

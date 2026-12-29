@@ -6,8 +6,8 @@ the exact file names below.
 
 ## Capture from the Sample only
 
-Every capture uses the **Sample** dashboard that a fresh install creates
-(**Settings › Factory reset** brings it back). Its addresses are
+Every capture uses the **Sample** dashboard that a fresh install creates ([The
+Sample](../../USER_GUIDE.md#the-sample) says what is on it, and how to get it back). Its addresses are
 made-up (such as `nas.lan`) or well-known public sites, so there is nothing private to hide. Don't capture a real
 dashboard.
 
@@ -22,12 +22,12 @@ Before capturing:
 
 | File | What to capture | Shape | Size the script makes |
 |------|-----------------|-------|----------------|
-| `dashboard-hero.png` | The Sample's **Home** tab on a desktop, in view mode: its six folders of well-known sites, the note at the bottom, and the background picture. This is the main shot and the video poster. | 16:9 landscape | 1920×1080 |
+| `dashboard-hero.png` | The Sample's **Home** tab on a desktop, in view mode, with its folders, the note at the bottom, and the background picture. This is the main shot and the video poster. | 16:9 landscape | 1920×1080 |
 | `folders.png` | Open folders, nesting and folder shapes: the Sample's **Folders** tab (every **Look**, tabs on the left, centre and right), and *Lab* opened where it sits inside *Projects*. | About 4:3 | 1600×1190 |
 | `edit-mode.png` | A dashboard in edit mode: the **Editing** badge in the top bar, the toolbar at the bottom (**Save**, **Discard**, **Undo**, **Redo**, **Add tile**, **Add folder**, **Add tab**, **Dashboard**), and two or more tiles ticked, with the ticked row (*3 ticked: 3 tiles* and its actions) showing in that toolbar, above its usual buttons. | 16:9 landscape | 1920×1080 |
 | `edit-tile.png` | The tile dialog alone: **Tile type**, **Address**, **Away address (optional)**, **Name**, **Description**, **Icon** and **Size** visible. | Portrait (the dialog) | About 560px wide |
 | `icon-picker.png` | **Choose an icon** (from a tile's **Edit icon** › **Browse**): the Settings › Icons list, with a search typed (e.g. "prox"), *Found n of m* and the matches. | Portrait (the dialog) | About 1000px wide |
-| `mobile.png` | The Sample on a phone (≤ 480px wide): use browser DevTools device emulation (iPhone 12 Pro or Pixel 5). | 9:19 portrait | 780×1688 (390×844 at double sharpness) |
+| `mobile.png` | The Sample on a phone: use browser DevTools device emulation (iPhone 12 Pro or Pixel 5). | 9:19 portrait | 780×1688 (390×844 at double sharpness) |
 | `settings.png` | The Settings page, **Dashboards** open, showing the dashboard list with its buttons and the settings menu (Dashboards with Add to HOPS bookmark, Dead links, Duplicates and Blocked status checks; Icons, Backgrounds, Global settings, Discovery, HOPS helpers, Backups, Database, Logs, Password, Factory reset, Sign out), and each dashboard row's buttons, including Tab order and Duplicate. | 16:10 landscape | 1440×900 |
 | `qr.png` | The QR code dialog for the Sample (**Settings › Dashboards**, the dashboard's QR button), with the dashboard name above the code and **Copy address**. | About 4:3 | 1280×900 |
 | `discovery.png` | **New discovery scan**: the addresses to scan (only the example `192.168.1.0/24`) and **Before you scan**, naming the example address `192.168.1.10`. The page normally shows this computer's own network and address: never publish those (the script gives the page the example ones). No scan is started, so nothing on any network is probed. | 16:10 landscape | 1440×900 |

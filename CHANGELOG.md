@@ -103,8 +103,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
   **Number of backups kept** others (see [Upgrading](#upgrading)).
 - **Browsers remembering folders:** each folder starts as its **Starts**
   setting says, in every browser.
-- **Editing and Settings on a phone,** or in a window under 720 px wide:
-  use a tablet or computer.
+- **Editing and Settings on a phone,** or in a narrow window: use a tablet
+  or computer. [More](USER_GUIDE.md#layouts)
 - **The offline copy in a signed-in browser,** so it holds nothing private.
 - **Icons from sets HOPS doesn't include:** they show the plain icon;
   choose another on Settings › Icons.
@@ -161,7 +161,8 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
   moves down.
 - **Pictures from other websites** are copied into HOPS. One it couldn't copy is
   removed, and a notice links to the list.
-- **A dashboard or tab name over 200 characters** is kept, but you can't save changes to
+- **A dashboard or tab name that is too long** ([how long it can
+  be](USER_GUIDE.md#a-dashboards-own-settings)) is kept, but you can't save changes to
   that dashboard until you shorten it. **Save** says where.
 
 **You don't need to do anything about these:**
