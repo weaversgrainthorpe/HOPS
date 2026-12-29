@@ -3343,7 +3343,7 @@ An export is a HOPS JSON file holding the dashboards with their tabs,
 folders and tiles, and the icons and backgrounds of yours they use, with
 their categories, so it can be imported into another HOPS. If a picture of
 yours can't go in the file, the export still downloads, and HOPS says how
-many are missing, names up to 5 of them and says what to do. A built-in icon or
+many are missing, names the first of them and says what to do. A built-in icon or
 background is named in the file, not included, as every HOPS has it.
 
 **What an export leaves out:**
@@ -3449,8 +3449,8 @@ Good to know:
   - **A dashboard from HOPS 2** comes in at the address it opened at there: `/` and its id.
 - **What couldn't come across** is listed when the import finishes, so
   nothing is lost silently. Most lines start *Not brought in:* and name
-  the tiles, folders or apps they are about (the first 8, then how many
-  more). For example:
+  the tiles, folders or apps they are about (when there are many, the first
+  of them and how many more). For example:
   - Font Awesome icons come across as the same icons, as Font Awesome Free is
     built into HOPS. Old Font Awesome names
     are read as their new ones. A regular-style icon that Font Awesome Free
@@ -3460,18 +3460,14 @@ Good to know:
     server) get the plain icon (or a matched one);
   - a Heimdall icon you uploaded to Heimdall (its file is beside the
     database, not in it), and an app HOPS has no built-in icon for;
-  - tags (Homer and Dashy: HOPS has no tags; to keep a tag's tiles
-    together, make a folder for each tag in edit mode), Homer's smart
-    cards, Dashy's status check settings other than On or Off (each tile's
-    status check is **On** or **Off** as Dashy had it, and **Off** where
-    Dashy didn't say), a tile colour HOPS can't read, and Dashy's text
-    colours (HOPS picks a tile's text colour itself, so it reads well on
-    the tile's colour). A tile colour written as a code such as `#1e90ff`
-    (Homer's *background*, Dashy's *backgroundColor*, Heimdall's colour)
-    comes in as the tile's **Colour**; one written another way, such as a
-    colour name, a gradient or a see-through colour, is listed. A Heimdall
-    tag's colour, from Heimdall's database, comes in as its folder's
-    **Colour** by the same rule, and one HOPS can't read is listed with the
+  - tags (Homer and Dashy: HOPS has no tags; to keep a tag's tiles together, make a folder for
+    each tag in edit mode), Homer's smart cards, Dashy's status check settings other than On or
+    Off, a tile colour HOPS can't read, and Dashy's text colours (HOPS picks a tile's text
+    colour itself, so it reads well on the tile's colour). A tile colour written as a code such
+    as `#1e90ff` (Homer's *background*, Dashy's *backgroundColor*, Heimdall's colour) comes in
+    as the tile's **Colour**; one written another way, such as a colour name, a gradient or a
+    see-through colour, is listed. A Heimdall tag's colour, from Heimdall's database, comes in
+    as its folder's **Colour** by the same rule, and one HOPS can't read is listed with the
     folder's name (a Heimdall export doesn't hold tag colours);
   - folder icons HOPS can't draw (those it can draw are brought in), and
     Dashy's section display settings other than *collapsed*;
@@ -3486,18 +3482,16 @@ Good to know:
   - Dashy pages kept in other files must be imported one by one;
   - Heimdall "enhanced app" settings (which can hold API keys) are never
     imported;
-  - a password or key in a tile's or picture's address. HOPS takes out the same
-    parts as it leaves out of [the addresses it asks by
-    itself](SECURITY.md#the-security-model-in-brief), and
-    keeps the rest of the address. The result names the tiles (the first 8,
-    then how many more), so you can put the key back by hand if an app needs it. HOPS can't spot a key
-    written into the address's path itself (such as
-    `/api/webhook/<key>`), and doesn't look in the text of notes: check those
+  - a password or key in a tile's or picture's address. HOPS takes out the same parts as it
+    leaves out of [the addresses it asks by itself](SECURITY.md#the-security-model-in-brief),
+    and keeps the rest of the address. The result names the tiles, so you can put the key back
+    by hand if an app needs it. HOPS can't spot a key written into the address's path itself
+    (such as `/api/webhook/<key>`), and doesn't look in the text of notes: check those
     yourself;
   - HOPS 2 settings with no HOPS 3 equivalent (see [Upgrading from
     2.x](DEPLOY-DETAILS.md#upgrading-from-2x)).
-  - an icon or background at a web address on another site that HOPS
-    couldn't copy in (see [Pictures HOPS removed](#pictures-hops-removed)).
+  - some icons and backgrounds at web addresses: see [Pictures HOPS
+    removed](#pictures-hops-removed).
 - **The result.** When the import finishes, HOPS says what it did with each dashboard (*From a
   HOPS 3.2.0 export: added 1 dashboard, "Garage"; skipped 1 dashboard, "Home".*), then lists
   the rest:
@@ -3690,8 +3684,8 @@ What HOPS may say:
 - **It is too big.** The limit is **Largest backup you can upload** in [Global
   settings](#global-settings), and it also covers what a `.db.gz` unpacks to. No picture inside a backup is refused for its own size.
 - **A picture in it is missing or damaged.** The backup is added without that picture. If
-  you restore it, a tile that used it shows HOPS's plain icon, a folder or tab has no
-  icon, and a background shows what is behind it. The restore's report names each one.
+  you restore it, the restore's report names each place that used it. [Pictures HOPS
+  removed](#pictures-hops-removed) says what shows there instead.
 - **It can't be used.** If its data is missing or damaged, or it can't be unpacked, nothing
   is added. Use an undamaged copy: for example, download it again from the HOPS it came
   from.
@@ -3724,7 +3718,7 @@ edited](#while-a-dashboard-is-being-edited).
    seconds aren't in it.
 2. HOPS restarts. The page says **Restoring…** and waits for it. Any browser that opens
    HOPS meanwhile sees **HOPS is updating**, which reloads by itself. A backup from an
-   older HOPS can take a few minutes, and the page says how long so far.
+   older HOPS takes longer, and the page says how long so far.
 3. Everyone is signed out. Sign in with the password you typed, and **Settings › Backups**
    opens again.
 4. A notice at the top of every Settings page says how it went (see [The restore's
@@ -3788,8 +3782,8 @@ same way as its own. What is different about them:
 - **They don't hold the list of backgrounds.** **Settings › Backgrounds** keeps today's
   list, and any background the backup's dashboards use that isn't in it is added to
   **Uploads**.
-- **They may use pictures at web addresses.** HOPS copies them in, and removes any it can't
-  (see [Pictures HOPS removed](#pictures-hops-removed)).
+- **They may use pictures at web addresses:** [Pictures HOPS removed](#pictures-hops-removed)
+  says what becomes of those.
 - **An upgrade's backup made by 3.0.0, 3.0.1 or 3.1.0** reads *Before an upgrade*, with no
   version.
 - **Their file names** end in `.db`, and say the time in another way: see [Other files on the
@@ -3969,9 +3963,12 @@ listed on **Settings › Database › Removed pictures** (in the Settings menu,
 under **Database**). HOPS doesn't try them again by itself, with 1 exception: if an update
 stops before it is finished, the next start tries once more, and no start after that does.
 
-**What shows instead of a removed one:** a tile shows HOPS's plain icon, and a folder, tab or
-category has none. A single background goes back to what's behind it, and a slideshow plays
-the rest.
+**What shows instead of a picture that is gone,** whatever the reason:
+
+- **An icon:** a tile shows HOPS's plain icon. A folder, tab, category or detector has none.
+- **A background:** a dashboard shows its theme's plain background, a tab its dashboard's
+  background, and a folder what is behind it. A slideshow plays its other backgrounds; with
+  none left, what is behind it shows.
 
 - **After an update or a restore**, its report names each picture HOPS
   couldn't keep and each place that used it, and says that the picture's
@@ -4008,8 +4005,7 @@ website*, *what the website sent isn't a picture HOPS can use*, *it is bigger
 than HOPS takes* or *HOPS ran out of time copying pictures in*.
 
 - **Download text** and **Download CSV** save every list as a file
-  (`hops-removed-pictures-<date>.txt` or `.csv`). The times in it aren't in the HOPS time zone:
-  see [Where you will still see UTC](#change-the-time-zone).
+  (`hops-removed-pictures-<date>.txt` or `.csv`), with its times in the HOPS time zone.
 - **Delete** on a list asks first, then deletes that list (it changes
   nothing else). HOPS never deletes one by itself, and a newer list never
   replaces an older one.
@@ -4070,8 +4066,7 @@ checks](#blocked-status-checks).
 ### Global settings
 
 Every server setting, on one page, in groups. The settings sidebar
-jumps to each group. A setting saved in another
-browser shows here when you come back to this browser tab. Each setting shows its default and
+jumps to each group. Each setting shows its default and
 its allowed range, with units. Most apply as soon as you save; the few
 marked **Applies after restart** apply the next time HOPS starts. A few
 settings are only what each dashboard starts from; their description says
@@ -4102,30 +4097,30 @@ on, with the name of its service.
 |-------|---------|---------|-------|
 | **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
 | | **Listen on** | Every network connection | Or **This computer only**. **Applies after restart.** [Listen on](#listen-on) says when to choose it. |
-| | **How much HOPS writes to its log** | Normal | Everything, Normal, Warnings and errors, Errors only. Choose **Everything** for a while when tracking down a problem (it writes much more). |
+| | **How much HOPS writes to its log** | Normal | Everything, Normal, Warnings and errors, Errors only. [Logs](#logs) says when to choose **Everything**. |
 | **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in; browsers already signed in keep the time they had. |
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. It signs out a browser that you haven't used for that long. Only things you do count, such as saving; viewing pages and status dots don't. |
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Slows down password guessing. Wrong passwords only, counted for each network address. Behind a reverse proxy, fill in **Trusted proxy addresses** too. |
 | | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS. **Applies after restart.** [Tell HOPS to trust the proxy](DEPLOY-DETAILS.md#step-3-tell-hops-to-trust-the-proxy) says what to type. |
 | | **Other names for HOPS** | none | More names to open HOPS by, such as a reverse proxy's. Applies at once. [Other names for HOPS](#other-names-for-hops) lists the ones it always knows. |
 | **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
-| | **Moving folder backgrounds** | On | A dashboard can choose differently in its settings. See [Folder backgrounds](#folder-backgrounds). |
+| | **Moving folder backgrounds** | On | A dashboard can [choose differently in its settings](#a-dashboards-own-settings). See [Folder backgrounds](#folder-backgrounds). |
 | | **Show the edit and Settings buttons to visitors** | On | See [Hiding the buttons from visitors](#addresses-and-signing-in). |
 | | **Keep the tabs and Recently used at the top while scrolling** | On | See [Tabs](#tabs) for what stays in view, on a short screen too. |
 | | **Date and time style** | 18 Nov 2026, 14:02 | Or one of 3 others. See [Change how dates look](#change-how-dates-look). |
-| **Time zone** | **Time zone** | The time zone of the computer HOPS runs on (UTC if it can't be read) | Click your time zone on the map under the row (or its hour along the bottom; in a narrow window, choose it in the drop-down there), set **Change the clock for summer time** under the map if it is offered, then click **Save**. Every date and time HOPS shows is in it, for everyone. See [Dates and times](#dates-and-times). |
+| **Time zone** | **Time zone** | The time zone of the computer HOPS runs on (UTC if it can't be read) | Every date and time HOPS shows is in it, for everyone. [Change the time zone](#change-the-time-zone) has the steps. |
 | **Uploads** | **Largest background** | 25 MB | 1 to 100 MB. Backgrounds inside an import or a backup aren't limited by this. |
 | | **Largest icon** | 2 MB | 1 to 10 MB. Icons inside an import or a backup aren't limited by this. |
 | | **Largest import file** | 50 MB | 1 to 200 MB. Also the largest file **Sites from a file** reads (Settings › Discovery › Sites from a file). |
 | | **Largest backup you can upload** | 500 MB | 1 to 1,024 MB. Backups with icons and backgrounds are often over 50 MB; if one of yours is refused as too big, raise this. |
 | **Editing** | **Leave edit mode after** | 15 minutes | A tick box; untick it to stay in edit mode until you leave it. [Saving and drafts](#saving-and-drafts) says what happens to unsaved changes. A dashboard can choose differently in its settings. |
-| **Status checks** | **Check whether tiles are up** | On | Off: nothing is checked, whatever the dashboards, tabs, folders and tiles say. |
+| **Status checks** | **Check whether tiles are up** | On | See [Tiles and gates](#tiles-and-gates). |
 | | **Check every** | 5 minutes | A tile that keeps failing is checked less often, but never waits more than an hour between checks (or this long, if longer), so a service you fix shows as up again by then. A dashboard can choose differently in its settings. |
 | | **Wait for an answer for** | 10 seconds | A dashboard can choose differently in its settings, and a tile can set its own wait when you edit it. |
 | | **Treat a link as dead after** | 7 days | Hours or days. See [Dead links](#dead-links). |
 | **Discovery** | **Devices scanned at once** | 128 devices | 64–256 suits most home networks. |
 | | **Time per port** | 1 second | How long a scan waits for each service on each device. Try 2 or 3 on slow Wi-Fi. |
-| | **Longest scan** | 30 minutes | A scan, or a check of a file, stops there and keeps what it found. |
+| | **Longest scan** | 30 minutes | For a scan, or a check of a file. See [Starting a scan](#starting-a-scan). |
 | **Backups** | **Number of backups kept** | 100 backups | 3 to 1,000. See [How many are kept](#how-many-are-kept). |
 | **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start sending** | 10 seconds | **Applies after restart.** You shouldn't need to change these 4. |
 | | **Longest time for a browser to send** | 1 minute | **Applies after restart.** Uploads of backups, imports, icons and backgrounds get the time their size needs instead. |
@@ -4173,7 +4168,7 @@ change the port then, and when you change both here.
 **Settings › Global settings › Server › Listen on** decides who can reach
 HOPS directly:
 
-- **Every network connection** (the default): any device that can reach
+- **Every network connection**: any device that can reach
   this computer can open HOPS.
 - **This computer only**: only programs on
   this computer, such as a reverse proxy running here, can. [Set up the
@@ -4234,7 +4229,7 @@ many **Lines** and the lowest **Level** to show, then **Refresh**, or tick
 **Auto-refresh every 5 seconds** (paused while the page is hidden). **Copy** and
 **Download text** are for when you ask for help. For more detail, set
 **Settings › Global settings › Server › How much HOPS writes to its log**
-to *Everything* for a while, then back to *Normal*.
+to *Everything* for a while (it writes much more), then back to *Normal*.
 
 **Download JSON** saves the same lines (the **Lines** and **Level** you
 chose) as one JSON file, for a log tool or any JSON viewer. Its `notes`
@@ -4304,7 +4299,7 @@ while a server is saved, and the **Server** row says which.
    line to the saved server and says what happened: *Sent a test line to
    192.168.1.5:514 (TCP)*, or exactly why not, for example *Couldn't connect
    to 192.168.1.5:514: nothing is listening at that address.* (in the same
-   words a tile's status badge uses for the same cause), and what to check. Look for "HOPS
+   words a tile's status dot uses for the same cause), and what to check. Look for "HOPS
    test line" on
    your syslog server.
 6. Changes apply at once; there is no need to restart HOPS. To stop
@@ -4373,8 +4368,7 @@ GitHub sees this server's IP address, as with any website it visits.
 
 **Settings › Factory reset** deletes every dashboard, tab, folder and tile,
 and puts the [Sample 3.2](#the-sample) and **Admin tools 3.2** dashboards back. It asks first (**Reset
-all dashboards**; its *Also affected* line says who else is signed in, what
-is being edited and which scripts are running). To get
+all dashboards**; its [*Also affected*](#to-restart-hops) line says what else it touches). To get
 your dashboards back, [restore](#restoring-a-backup) the [safety backup](#when-hops-makes-one)
 that HOPS makes first: it is *Before a factory reset* on **Settings › Backups**. Your password, settings, icons and
 backgrounds (with their categories), detectors, scans and backups are not
@@ -4455,8 +4449,8 @@ home), that browser still opens your dashboards as last seen, with a banner
 saying so: *Can't reach the HOPS server*, or *This is a saved copy from
 14:05, and may be out of date*, with the time the copy was taken (in the HOPS
 time zone). **Retry** looks again at once. Tiles show their last known status. When HOPS is back, the page
-updates by itself, unless you are editing. The status tick in the header
-agrees with the banner.
+updates by itself, unless you are editing. The [connection dot](#header) in the
+header agrees with the banner.
 
 - **Not while you're signed in.** This keeps your admin settings off the
   device: while you are signed in, the browser keeps no offline copy of
@@ -4529,9 +4523,8 @@ window must be to edit.
   your changes (**Keep editing** keeps them until the window is wide
   enough again).
 - On a phone you look at your dashboards and open your tiles. To change them,
-  use a tablet or computer. The top bar keeps Search and a
-  **☰** button: tap **☰** for **Text size**, **Theme**, **Help** and
-  **About HOPS**. Settings shows
+  use a tablet or computer. [Header](#header) says which buttons stay in the top bar, and
+  which are in its **☰** menu. Settings shows
   *Settings needs a bigger screen*, and there is no editing or signing in.
   A phone that was signed in is signed out automatically, with a message
   saying why. A phone never shows a dashboard marked **Admin only** (see [A dashboard's own
@@ -4551,10 +4544,11 @@ home screen:
 What you get depends on the address:
 
 - Over `https://` (for example behind a reverse proxy with a certificate),
-  HOPS installs as a full-screen app with its own icon, and keeps an
-  [offline copy](#when-hops-cant-be-reached).
+  HOPS installs as a full-screen app with its own icon.
 - Over plain `http://`, it's a home-screen shortcut that opens in a normal
-  browser window, with no offline copy.
+  browser window.
+
+[When HOPS can't be reached](#when-hops-cant-be-reached) says when it keeps an offline copy.
 
 ### Touch editing
 
@@ -4638,20 +4632,15 @@ tabs, tiles and folders it can hold.
 Check the **Address**. If the tile opens **Inside HOPS**, the site may not allow that: see
 [When clicked, open](#when-clicked-open). If you're away from home, check the **Home** / **Away** button.
 
-**A status badge says "Offline" or "Answering with an error", but the service works.**
-The words after it say why, and what to check.
-*Answering with an error: page not found (404); edit the tile and check its address* means the address answers with 404: check the path.
-*Offline* usually means the HOPS server couldn't reach it: HOPS checks from the
-server, using the home address, so the server must be able to reach that
-address. It also shows when the service answers that it has a problem (500 or
-503, for example), or when the page lacks the text in **Page must contain**. For a slow service, raise **Wait for an answer for** in the
+**A status dot says "Offline" or "Answering with an error", but the service works.**
+The words after it say why, and what to check. [Status checks](#status-checks) says what each
+one means, and where HOPS checks from. For a slow service, raise **Wait for an answer for** in the
 tile's dialog (under **Status check**), or for the whole dashboard.
 
 **Status checks stopped.**
-Check that the tile's **Status check** is **On**, that **Settings › Global
-settings › Status checks › Check whether tiles are up** is **On**, and that
-the dashboard, tab and folders are **On**. **Settings › Dashboards ›
-Blocked status checks** lists tiles that are On but blocked.
+The tile, or something above it, may be **Off**: [Tiles and gates](#tiles-and-gates) says what
+stops a check. **Settings › Dashboards › Blocked status checks** lists the tiles that are On
+but stopped.
 
 **A background doesn't show.**
 Edit mode says when one can't be loaded, and [A word of caution](#a-word-of-caution) says
@@ -4670,8 +4659,8 @@ about each message under *Good to know*. If part of a file was imported, HOPS li
 left out.
 
 **HOPS can't be reached, and the page won't open at all.**
-Only a browser on an `https://` address or `localhost` keeps an offline
-copy; see [When HOPS can't be reached](#when-hops-cant-be-reached).
+This browser has no offline copy of HOPS: [When HOPS can't be
+reached](#when-hops-cant-be-reached) says when it keeps one.
 
 **A notice says HOPS is running slower than it should.**
 The data folder is probably on a network share. HOPS still works, but more
@@ -4685,8 +4674,8 @@ folder](DEPLOY-DETAILS.md#the-data-folder) in Installation & Deployment: the det
 
 **Discovery finds little or nothing.**
 See [What to expect first](#what-to-expect-first) and [Running HOPS in
-Docker?](#running-hops-in-docker). Try **Thorough**, raise **Time per
-port** on Wi-Fi, and use **Diagnostics** to create detectors for
+Docker?](#running-hops-in-docker). Try **Thorough**, raise [**Time per
+port**](#global-settings) on Wi-Fi, and use **Diagnostics** to create detectors for
 what it missed.
 
 **After a scan, one computer can't reach HOPS any more.**
@@ -4726,11 +4715,10 @@ See [If something goes wrong](DEPLOY.md#6-if-something-goes-wrong) in the Instal
 
 *Appendix. About 75–90 minutes in all, in 12 short parts.*
 
-This tour picks up where [Zero to Dashboard Hero](QUICKSTART.md) stops,
-with *My start page* (a Large *Router* tile and a *Watch and read*
-folder). Each part says what you'll get, takes 3 to 20 minutes, and
-stands on its own, so do them in any order and stop whenever you like.
-Each one links to the full reference above.
+This tour picks up where [Zero to Dashboard Hero](QUICKSTART.md) stops, with *My start page* (a
+Large *Router* tile and a *Watch and read* folder). Each part says what you'll get, and stands
+on its own, so do them in any order and stop whenever you like. Each one links to the full
+reference above.
 
 | Part | What you get | Minutes |
 |---|---|---|
@@ -4753,7 +4741,7 @@ mode, finish with **Save** in the toolbar unless a part says otherwise
 
 ### Tour 1: The Sample
 
-*About 5–8 minutes. You get: a feel for what HOPS can do.*
+*You get: a feel for what HOPS can do.*
 
 Open **Sample 3.2** (the dashboard name in the middle of the top bar is a
 menu of your dashboards). [The Sample](#the-sample) lists what is on each tab.
@@ -4780,7 +4768,7 @@ Dashboards**, or keep them to look back at. More: [The Sample](#the-sample).
 
 ### Tour 2: Tabs
 
-*About 4 minutes. You get: a second tab, and a tile moved onto it.*
+*You get: a second tab, and a tile moved onto it.*
 
 1. Open *My start page* and click the **pencil** to edit.
 2. Click **Add tab** in the toolbar. Type the **Name** `Home lab`, pick a
@@ -4794,7 +4782,7 @@ More: [Tabs](#tabs).
 
 ### Tour 3: Tick many tiles at once
 
-*About 6–8 minutes. You get: several tiles changed in one step, and undone.*
+*You get: several tiles changed in one step, and undone.*
 
 Add 2 or 3 more tiles first (any sites you like, as in the quick
 start), so there is something to tick.
@@ -4817,7 +4805,7 @@ row](#the-ticked-row).
 
 ### Tour 4: All 5 sizes
 
-*About 5–6 minutes. You get: all 5 sizes side by side, and new tiles at
+*You get: all 5 sizes side by side, and new tiles at
 the size you want.*
 
 1. In edit mode, open a tile (its **pencil**, or right-click › **Edit…**).
@@ -4836,7 +4824,7 @@ settings](#a-dashboards-own-settings).
 
 ### Tour 5: Themes and backgrounds
 
-*About 6 minutes. You get: your own colours and a background.*
+*You get: your own colours and a background.*
 
 1. Click **Theme settings** in the top bar. Choose a **Brightness mode**
    and one of the looks under **Theme preset**, then click **Save**. The two
@@ -4857,7 +4845,7 @@ folder its own, or a slideshow.
 
 ### Tour 6: Network Discovery
 
-*About 10–15 minutes, most of it waiting. You get: HOPS finding the services
+*You wait most of the time. You get: HOPS finding the services
 on your network, ready to add as tiles.*
 
 1. Go to **Settings › Discovery** and click **New scan**.
@@ -4869,8 +4857,8 @@ on your network, ready to add as tiles.*
 3. HOPS opens **Settings › Discovery**. A home network usually takes a few
    minutes; the page shows what HOPS is doing while it runs, and the results
    fill in under the scan's line. You can carry on with something else.
-4. When it's done, click **Tick all likely matches**. Change any name or
-   category you don't like.
+4. When it's done, the likely matches are ticked already. Tick any others you want, and
+   change any name or category you don't like.
 5. Click **Add *n* to dashboard**. Under **Where should the tiles go?**
    choose **A new tab on an existing dashboard**, pick *My start page*, type
    the **New tab name** `Found`, and click **Add**.
@@ -4882,7 +4870,7 @@ Discovery](#network-discovery).
 
 ### Tour 7: Import
 
-*About 5 minutes. You get: a dashboard brought in from a file, without
+*You get: a dashboard brought in from a file, without
 losing the one you have.*
 
 Coming from Homer, Dashy or Heimdall? Use your own file (Homer's
@@ -4903,16 +4891,16 @@ More: [Import and export](#import-and-export).
 
 ### Tour 8: SSH script tiles
 
-*About 15–20 minutes. You get: a tile that runs a script on another
+*You get: a tile that runs a script on another
 computer and shows you what it prints.*
 
 You need a second computer (Linux, Windows or macOS) where you can run a
-command as an administrator. The scripts run as the account that runs it.
+command as an administrator. [Who the scripts run as](#who-the-scripts-run-as) helps you choose
+the account to do that with.
 
-1. Go to **Settings › HOPS helpers** and click **Add a computer**.
-2. HOPS picks the kind of computer you're browsing from; click another if
-   the script computer is different. Click **Copy** to copy the command.
-3. On the script computer, signed in as the account the scripts should run
+1. Go to **Settings › HOPS helpers** and click **Add a computer**. Click the script
+   computer's system, then **Copy**.
+2. On the script computer, signed in as the account the scripts should run
    as, paste the command and press Enter: in a terminal, or Terminal on a
    Mac, where it asks for your password; or on Windows in PowerShell opened
    as administrator (click **Start**, type *powershell*, click **Run as
@@ -4920,29 +4908,27 @@ command as an administrator. The scripts run as the account that runs it.
    name and password instead of **Yes**, the account isn't an administrator:
    click **No**, or the scripts would run as the account whose password you
    type. The command installs the **HOPS helper**.
-4. Back in HOPS, wait until it says the computer *is connected*, then close
-   that note with the **×** at its top right. The install has put some example scripts in the computer's
-   **HOPS actions** folder.
-5. Edit *My start page*. Click **Add tile** and set **Tile type** to **SSH
+3. Back in HOPS, wait until it says the computer *is connected*, then close
+   that note with the **×** at its top right. The install has put [some example
+   scripts](#the-folder-is-the-list) on the computer.
+4. Edit *My start page*. Click **Add tile** and set **Tile type** to **SSH
    script — runs a script on a computer with the HOPS helper**. Choose the
    **Computer**, then the **Script** *example-say-hello*. The **Name** fills
    itself in. Leave **Who can run it** as it is ([Making a
    tile](#making-a-tile) says what the choices mean). Click
    **Create**, then **Save** in the toolbar.
-6. The tile's dot turns green when its computer is connected. Leave edit
+5. The tile's dot turns green when its computer is connected. Leave edit
    mode and click the tile. A window opens and shows what the script
    prints: a greeting naming the computer and the account.
-7. Try *example-slow-count* to see the timer and **Stop**, and
+6. Try *example-slow-count* to see the timer and **Stop**, and
    *example-fails* to see a failed run.
 
-Your own scripts go in the same folder (`~/HOPS actions` on Linux and
-macOS, `Documents\HOPS actions` on Windows): add a file and it's a script
-you can pick. HOPS never holds an SSH key. More: [SSH script
-tiles](#ssh-script-tiles).
+[The folder is the list](#the-folder-is-the-list) says where to put scripts of your own. More:
+[SSH script tiles](#ssh-script-tiles).
 
 ### Tour 9: Dead links
 
-*About 3 minutes. You get: every link on every dashboard tested in one
+*You get: every link on every dashboard tested in one
 click.*
 
 1. Go to **Settings › Dashboards › Dead links** (in the Settings sidebar).
@@ -4956,7 +4942,7 @@ address. More: [Dead links and duplicates](#dead-links-and-duplicates).
 
 ### Tour 10: Backups
 
-*About 3 minutes. You get: a backup of your HOPS, kept off the HOPS
+*You get: a backup of your HOPS, kept off the HOPS
 machine.*
 
 HOPS backs itself up already (see [When HOPS makes one](#when-hops-makes-one)).
@@ -4974,7 +4960,7 @@ lists it all. More: [Backups](#backups).
 
 ### Tour 11: On your phone
 
-*About 5 minutes. You get: HOPS on your phone's home screen, one tap away.*
+*You get: HOPS on your phone's home screen, one tap away.*
 
 1. On **Settings › Dashboards**, click the QR button in *My start page*'s
    row (its tooltip says *Show QR code (scan with phone)*) and scan it with the phone's camera.
@@ -4993,7 +4979,7 @@ do there.
 
 ### Tour 12: Dates, lists and your own sites
 
-*About 5 minutes. You get: dates in the style you like, a look at how HOPS's lists work, and
+*You get: dates in the style you like, a look at how HOPS's lists work, and
 your own sites found from a file.*
 
 1. Open **Settings › Global settings** and go to **Look & motion**. Under
