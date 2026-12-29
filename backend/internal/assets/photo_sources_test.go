@@ -5,23 +5,42 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // Every built-in background photo has its source on record: one row in the "Background photos" table of
-// THIRD_PARTY_NOTICES.md, with the address the picture came from. A photo added without one fails here.
+// THIRD_PARTY_NOTICES.md, with the photographer's name, the photo's own page and the address the picture came
+// from. A photo added without one of them fails here.
 
 const (
 	photoOriginals     = "../../../scripts/presets/jpeg-originals"
 	photoNotices       = "../../../THIRD_PARTY_NOTICES.md"
 	photoSection       = "## Background photos"
+	photoPagePrefix    = "https://unsplash.com/photos/"
 	photoAddressPrefix = "https://images.unsplash.com/photo-"
 )
 
-// photoRows reads the section's table: each row's text by the file it names (more than one when a file is
-// named twice).
-func photoRows(t *testing.T, notices string) map[string][]string {
+// photoRow is one row of the table: who took the photo, and where it came from.
+type photoRow struct{ photographer, source string }
+
+// hasAddress says whether the row's source gives an address, written <like this>, that starts with prefix and
+// goes on after it.
+func (r photoRow) hasAddress(prefix string) bool {
+	_, rest, found := strings.Cut(r.source, "<"+prefix)
+	address, _, closed := strings.Cut(rest, ">")
+	return found && closed && address != ""
+}
+
+// namesPhotographer says whether the row gives a name: not empty, not a dash, not "Not recorded".
+func (r photoRow) namesPhotographer() bool {
+	return strings.ContainsFunc(r.photographer, unicode.IsLetter) && !strings.EqualFold(r.photographer, "Not recorded")
+}
+
+// photoRows reads the section's table: its rows by the file they name (more than one when a file is named
+// twice).
+func photoRows(t *testing.T, notices string) map[string][]photoRow {
 	t.Helper()
-	rows := map[string][]string{}
+	rows := map[string][]photoRow{}
 	inSection := false
 	for _, line := range strings.Split(notices, "\n") {
 		line = strings.TrimSpace(line)
@@ -42,7 +61,7 @@ func photoRows(t *testing.T, notices string) map[string][]string {
 			continue
 		}
 		file := strings.Trim(strings.TrimSpace(cells[1]), "`")
-		rows[file] = append(rows[file], line)
+		rows[file] = append(rows[file], photoRow{photographer: strings.TrimSpace(cells[2]), source: cells[3]})
 	}
 	return rows
 }
@@ -69,13 +88,23 @@ func TestEveryBackgroundPhotoHasItsSourceOnRecord(t *testing.T) {
 	}
 
 	for file := range photos {
-		switch found := rows[file]; {
-		case len(found) == 0:
+		found := rows[file]
+		if len(found) == 0 {
 			t.Errorf("add a row for %s to the Background photos table in THIRD_PARTY_NOTICES.md: where the photo came from and its licence", file)
-		case len(found) > 1:
+			continue
+		}
+		if len(found) > 1 {
 			t.Errorf("%s has %d rows in the Background photos table in THIRD_PARTY_NOTICES.md: keep 1", file, len(found))
-		case !strings.Contains(found[0], photoAddressPrefix):
-			t.Errorf("the row for %s in the Background photos table in THIRD_PARTY_NOTICES.md has no picture address (one that starts %s)", file, photoAddressPrefix)
+			continue
+		}
+		if !found[0].namesPhotographer() {
+			t.Errorf("the row for %s in the Background photos table in THIRD_PARTY_NOTICES.md names no photographer (it says %q): give the name from the photo's own page, or use a photo that has one", file, found[0].photographer)
+		}
+		if !found[0].hasAddress(photoPagePrefix) {
+			t.Errorf("the row for %s in the Background photos table in THIRD_PARTY_NOTICES.md has no page address: add the photo's own page (one that starts %s), or use a photo that has one", file, photoPagePrefix)
+		}
+		if !found[0].hasAddress(photoAddressPrefix) {
+			t.Errorf("the row for %s in the Background photos table in THIRD_PARTY_NOTICES.md has no picture address: add the one the picture was downloaded from (it starts %s)", file, photoAddressPrefix)
 		}
 	}
 	for file := range rows {

@@ -32,7 +32,7 @@ export const BACKGROUND_PRESETS: BuiltInBackground[] = [
   { id: "server-2", name: "Soldering at the bench", category: "homelab", url: "/presets/data-center-aisle.jpg", source: 'preset' },
   { id: "server-3", name: "Cloud infrastructure", category: "servers", url: "/presets/cloud-infrastructure.jpg", source: 'preset' },
   { id: "server-4", name: "Fiber optics", category: "network", url: "/presets/rack-servers.jpg", source: 'preset' },
-  { id: "server-5", name: "Processor in its socket", category: "tech", url: "/presets/server-hardware.jpg", source: 'preset' },
+  { id: "server-5", name: "Computer processor", category: "tech", url: "/presets/server-hardware.jpg", source: 'preset' },
   { id: "server-6", name: "Blue server lights", category: "servers", url: "/presets/blue-server-lights.jpg", source: 'preset' },
   { id: "server-7", name: "Modern data center", category: "servers", url: "/presets/modern-data-center.jpg", source: 'preset' },
   { id: "server-8", name: "Red circuit board", category: "tech", url: "/presets/server-closeup.jpg", source: 'preset' },
