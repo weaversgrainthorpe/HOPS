@@ -39,7 +39,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **A new Sample** to explore. [More](USER_GUIDE.md#the-sample)
 - **One command installs and upgrades HOPS on Linux, Windows and a Mac:** it
   finds your HOPS wherever it is, moves it to the standard place, keeps the
-  old one, and puts it back if anything fails. [More](DEPLOY.md#which-computer-will-hops-run-on)
+  old one, and puts it back if anything fails. [More](DEPLOY.md#2-install-or-upgrade)
 
 ### What's better
 
@@ -65,9 +65,9 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **The saved copy says when it was taken,** for example *This is a saved
   copy from 14:05, and may be out of date*, when HOPS can't be reached.
 - **On Windows, HOPS is a service of Windows itself,** with nothing else to
-  install. [More](DEPLOY.md#windows)
+  install. [More](DEPLOY.md#what-the-install-does-to-your-computer)
 - **On a Mac, HOPS starts with the Mac,** under an account of its own.
-  [More](DEPLOY.md#mac)
+  [More](DEPLOY.md#what-the-install-does-to-your-computer)
 - **54 of the 96 built-in backgrounds have a new picture:** 28 are new photos, and
   26 are drawn by HOPS. 40 have a new name that says what the picture shows, such
   as *Dark server racks* (was *Network grid*).
@@ -108,7 +108,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
   (nothing overlaps now).
 - **`scripts/install-service.sh`:** the install command makes the service, so
   HOPS starts with the computer without a second step.
-  [More](DEPLOY.md#linux-computer-or-raspberry-pi)
+  [More](DEPLOY.md#2-install-or-upgrade)
 - **Setting up the service by hand on Windows and a Mac,** with NSSM or a
   launchd file: the install command does it.
 - **For scripts that call HOPS's server addresses:** a dashboard is saved
@@ -120,7 +120,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
 
 ### Upgrading
 
-The [Installation & Deployment Guide](DEPLOY.md#which-computer-will-hops-run-on) has the
+The [Installation & Deployment Guide](DEPLOY.md#2-install-or-upgrade) has the
 steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3.1.0.
 
 **The first time you open it:**

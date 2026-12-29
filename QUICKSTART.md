@@ -4,10 +4,9 @@ Build your first working HOPS dashboard in about 15 minutes. By the end you
 will have a start page with your own tiles, live green "it's up" dots, a
 folder, one big tile, and the same page open on your phone.
 
-**HOPS not installed yet?** Install it first: [Which computer will HOPS run
-on?](DEPLOY.md#which-computer-will-hops-run-on) in the Installation & Deployment Guide has the steps for yours. Then
-come back. This guide starts with HOPS running and open in your browser; [Open it
-and sign in](DEPLOY.md#open-it-and-sign-in) says which address to type.
+**HOPS not installed yet?** Install it first: the [Installation & Deployment Guide](DEPLOY.md) has the steps for
+your computer. Then come back. This guide starts with HOPS running and open in your browser; [Open
+it](DEPLOY.md#3-open-it) says which address to type.
 
 | Step | What you get | Minutes |
 |---|---|---|
@@ -149,10 +148,10 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
 
 The code holds the address you are using HOPS on right now. If you opened
 HOPS as `localhost`, open it once by its computer's network address (for
-example `http://192.168.1.10:8080`: [Open it and sign
-in](DEPLOY.md#open-it-and-sign-in) says how to find yours) and show the QR code
-from there, so your phone can reach it. If it still doesn't open, see [Can't reach
-the web interface](DEPLOY-DETAILS.md#cant-reach-the-web-interface). A phone shows
+example `http://192.168.1.10:8080`: [Open
+it](DEPLOY.md#3-open-it) says how to find yours) and show the QR code
+from there, so your phone can reach it. If it still doesn't open, see [The browser can't open
+HOPS](DEPLOY.md#the-browser-cant-open-hops). A phone shows
 your dashboards only: to change them, use a tablet or computer.
 
 That's it: a live dashboard in about 15 minutes.

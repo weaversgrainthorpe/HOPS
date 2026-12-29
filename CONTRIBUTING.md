@@ -97,7 +97,7 @@ counterpart, the way `backend/cmd/hops/dev_flags.go` and
 ### Building a release binary
 
 Most people don't need to: [the install command and the
-downloads](DEPLOY.md#which-computer-will-hops-run-on) give you the same program, already
+downloads](DEPLOY.md#2-install-or-upgrade) give you the same program, already
 built. Build it yourself if you want to:
 
 - **run unreleased changes**, such as a fix that hasn't shipped in a release yet;

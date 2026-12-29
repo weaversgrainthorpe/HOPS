@@ -172,7 +172,7 @@ describe('LoginDialog', () => {
 			"A program you start yourself, in its folder: ./<program_name> reset-password on Linux or a Mac, with your program's name in place of <program_name>, such as hops-linux-amd64; " +
 				'.\\hops-windows-amd64.exe reset-password in PowerShell on Windows'
 		]);
-		const guide = readFileSync(resolve(process.cwd(), '../DEPLOY.md'), 'utf8').split('\n## Forgotten password\n')[1].split('\n## ')[0];
+		const guide = readFileSync(resolve(process.cwd(), '../DEPLOY.md'), 'utf8').split('\n### Forgotten password\n')[1].split('\n### ')[0];
 		const lines = Array.from(details.querySelectorAll('code')).map(said).filter((l) => l.includes('reset-password'));
 		expect(lines).toHaveLength(6);
 		for (const line of lines) expect(guide).toContain('`' + line + '`');

@@ -124,7 +124,7 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 			t.Errorf("%s:\n got %s\nwant %s", what, out.String(), want)
 		}
 		if c.guide != "" {
-			theGuideHas(t, "DEPLOY.md", "## Forgotten password", c.guide)
+			theGuideHas(t, "DEPLOY.md", "### Forgotten password", c.guide)
 		}
 	}
 }

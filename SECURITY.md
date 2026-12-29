@@ -349,7 +349,7 @@ Reports of anything it missed are very welcome; see
   proxy that asks for a sign-in of its own.
 - **Choose a strong admin password.**
 - **Keep HOPS updated** to the latest release: the [Installation & Deployment
-  Guide](DEPLOY.md#which-computer-will-hops-run-on) says how.
+  Guide](DEPLOY.md#2-install-or-upgrade) says how.
   Fixes ship through [GitHub
   Releases](https://github.com/weaversgrainthorpe/HOPS/releases).
 - **[Keep a copy of your backups somewhere
