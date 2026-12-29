@@ -91,8 +91,7 @@ In the HOPS helper:
 
 Font Awesome Free credit, as CC BY 4.0 asks: *Icons from Font Awesome Free
 by Fonticons, Inc., CC BY 4.0* (<https://creativecommons.org/licenses/by/4.0/>).
-HOPS shows this credit in **About**: *Font Awesome icons: Font Awesome Free by
-Fonticons, Inc., CC BY 4.0*. The icons are used unchanged.
+**About HOPS** gives this credit too. The icons are used unchanged.
 
 Dashboard Icons are changed in one way: HOPS makes the icons' files smaller,
 where it can, without changing how they look. Apache License 2.0 asks that
