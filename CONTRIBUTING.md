@@ -342,14 +342,18 @@ That points git at `scripts/hooks`:
   seconds), so the built-UI check reads the current code. A red guard stops
   the commit; fix what it says. Don't bypass it with `--no-verify`. The
   guards read the working tree, so commit whole files (`git commit --
-  <paths>`), not part-staged ones.
+  <paths>`), not part-staged ones. When the commit changes a developer
+  script, it also runs those scripts' own test
+  (`scripts/test/dev-scripts.sh`, about 20 seconds); otherwise it says
+  **NOT RUN** for that test, which is never shown as a pass.
 - **commit-msg** refuses a robot or "Generated with …" attribution line, a
   waiver added or widened without the owner's approval, and a private name
   or home-network address. That last check needs the
   maintainers' own list of private names, which isn't in the repository:
   without it, the hook can't check, and stops the commit as "couldn't check".
 - **pre-push** needs a clean checkout of the commit being pushed. It runs
-  every guard again, checks the commits being pushed (and shows any waiver
+  every guard and the developer scripts' test again, checks the commits
+  being pushed (and shows any waiver
   approval in them for confirmation), the version numbers, the Go build and
   the CSS lint (`npm install` in the repo root first: a missing stylelint
   stops the push instead of skipping the lint), and refuses `main` or a tag

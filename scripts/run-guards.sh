@@ -1,16 +1,10 @@
 #!/usr/bin/env bash
-# Every guard, the way the git hooks run them: HOPS's own (scripts/check-tenets.sh, the tenets and the
-# Rulings) and the family's shared checks (its `family-guards` guard), rebuilding the UI first if its build
-# is missing or older than the source, so the built-UI guard always reads the current code.
+# Every guard, the way the git hooks run them, then the developer scripts' own test.
 #
-#   ./scripts/run-guards.sh             # what the pre-commit hook runs (it adds --staged)
+#   ./scripts/run-guards.sh             # everything (the pre-push hook runs this)
+#   ./scripts/run-guards.sh --staged    # what the pre-commit hook runs
 #
-# Every guard runs: a guard whose local files are missing can't check, and that is exit 2, never a pass
-# (only CI runs with --public). Exit 0 pass, 1 breach, 2 couldn't check.
-#
-# Then the developer scripts' own test (scripts/test/dev-scripts.sh, about 20 seconds; owner, 2026-12-29). With
-# --staged (the pre-commit hook) it runs only when the staged change touches what it tests; without --staged (the
-# pre-push hook, or by hand) it always runs. When it doesn't run, that is said: NOT RUN is never shown as a pass.
+# Exit 0 pass, 1 breach, 2 couldn't check (never a pass). CONTRIBUTING.md › Git hooks says what runs when.
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 "$REPO_DIR/scripts/check-tenets.sh" --build "$@"

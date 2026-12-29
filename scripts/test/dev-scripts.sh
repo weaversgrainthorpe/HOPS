@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests for 5 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
-# tests/prerelease/start-test-server.sh and scripts/install-hooks.sh. From any folder, in about 20 seconds:
+# Tests for 6 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
+# tests/prerelease/start-test-server.sh, scripts/install-hooks.sh and scripts/check-versions.sh. From any folder, in
+# about 20 seconds:
 #
 #   scripts/test/dev-scripts.sh
 #
@@ -264,6 +265,36 @@ hooks_tree; all_there; run 20 ./scripts/install-hooks.sh
 check "everything is there: it ends with 0" test "$rc" = 0
 check "everything is there: it says the hooks are set up" says "hooks set up"
 check "everything is there: git uses scripts/hooks" hooks_set
+
+echo "== check-versions.sh fails when any place that states the version disagrees, or no longer states it"
+STATES=(VERSION backend/internal/version/version.go frontend/package.json README.md DEPLOY.md DEPLOY-DETAILS.md
+        USER_GUIDE.md QUICKSTART.md docs/index.html docs/compare.html)
+versions_tree() { # this repository's own files that state the version, and the script
+  new_tree scripts/check-versions.sh
+  local f; for f in "${STATES[@]}"; do mkdir -p "$TREE/$(dirname "$f")"; cp "$REPO/$f" "$TREE/$f"; done
+}
+# other <file> <the words just before the version>: that one place says 0.0.1
+other() { sed -i -E "0,/($2)[0-9]+\\.[0-9]+\\.[0-9]+/s//\\10.0.1/" "$TREE/$1"; }
+
+versions_tree; run 20 ./scripts/check-versions.sh
+check "every place agrees: it ends with 0" test "$rc" = 0
+check "every place agrees: it says so" says "Versions aligned"
+
+versions_tree; other docs/index.html '"softwareVersion": *"'; run 20 ./scripts/check-versions.sh
+check "the website's own data has another version: it ends with 1" test "$rc" = 1
+check "the website's own data has another version: it names the place" says "docs/index.html softwareVersion = 0.0.1"
+
+versions_tree; other docs/compare.html 'class="badge">v'; run 20 ./scripts/check-versions.sh
+check "the badge on the page about other dashboards has another version: it ends with 1" test "$rc" = 1
+check "the badge on the page about other dashboards has another version: it names the place" says "docs/compare.html = 0.0.1"
+
+versions_tree; other docs/index.html 'class="badge">v'; run 20 ./scripts/check-versions.sh
+check "the website's badge has another version: it ends with 1" test "$rc" = 1
+check "the website's badge has another version: it names the place" says "docs/index.html = 0.0.1"
+
+versions_tree; sed -i '/"softwareVersion"/d' "$TREE/docs/index.html"; run 20 ./scripts/check-versions.sh
+check "the website's own data no longer states a version: it ends with 1" test "$rc" = 1
+check "the website's own data no longer states a version: it says MISSING" says "docs/index.html softwareVersion = MISSING"
 
 echo
 echo "$pass passed, $failn failed"

@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
-# Sets up this clone's git hooks (scripts/hooks): every guard before each commit, the commit-message
-# check (attribution, and waivers only with the owner's approval), and the pre-push gate (every guard
-# again, the pushed commits, and no open waiver on main or a tag). Run once per clone:
+# Sets up this clone's git hooks (scripts/hooks). Run once per clone:
 #
 #   scripts/install-hooks.sh
 #
-# 4 checks need files that are never in the public repo: the family's shared guard runner (next to
-# this repo, ../family-guards/run.py), the maintainers' list of private names, the maintainers' own
-# rulebook (2 files at the top of this repo) and 2 folders of other projects' files that tests read.
-# Without them the hooks can't check everything, and a hook that can't check stops the commit
-# (exit 2): it is never a pass. So a clone without them isn't set up: the hooks are for the
-# maintainers' clones, and such a clone is checked with ./scripts/check-tenets.sh --public.
+# CONTRIBUTING.md › Git hooks says what each hook checks, and which files the checks need that are never
+# in the public repo. This script looks for each of those files below. A clone without them isn't set up
+# (exit 2), because a hook that can't check stops the commit and is never a pass: such a clone is checked
+# with ./scripts/check-tenets.sh --public.
 set -uo pipefail
 REPO_DIR="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "✗ run this inside the HOPS clone" >&2; exit 2; }
 cd "$REPO_DIR" || exit 2
