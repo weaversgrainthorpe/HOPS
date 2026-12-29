@@ -188,7 +188,7 @@ func TestTablesTransferBigMoveIsBounded(t *testing.T) {
 	if code != http.StatusOK && code != http.StatusBadRequest { // 400 only if a dashboard's bounds trip
 		t.Fatalf("%d %.300v", code, resp)
 	}
-	if took := time.Since(start); took > 10*time.Second {
+	if took := time.Since(start); took > 10*time.Second*raceSlowdown {
 		t.Fatalf("the move took %v", took)
 	}
 }
