@@ -50,7 +50,7 @@ generated files below.
 - `npm run icons:bundle` writes what HOPS keeps about its built-in icon sets, in 2 places. In `src/lib/icons`: the icons
   HOPS's own pages use, the list of icon names, and the counts. In `backend/internal` (`iconsets/sets` and `iconnames`):
   the whole icon sets the server sends from, their categories, and the server's list of names. The build runs it first.
-  After adding an icon, commit what changed in both places.
+  After adding an icon, run it and commit what changed in both places.
 - `npm run icons:variants` and `npm run zonemap` write the light and dark icon list and the time zone map.
 - `scripts/build-icons.sh`, from the top of the repository (it needs `rsvg-convert`), writes every size of the HOPS icon
   from the two that are drawn by hand, `static/hops-icon.svg` (48 px and up) and `static/hops-icon-small.svg` (16 to 32

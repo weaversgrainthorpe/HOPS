@@ -1,14 +1,15 @@
 # Stress test (manual)
 
-Synthetic data and scripts used to stress HOPS 3.0.0 at its limits
-(5,000 items per dashboard, folders 12 deep, 200 tabs). Not part of the
+Synthetic data and scripts used to stress HOPS 3.0.0 at the
+[limits](../../../USER_GUIDE.md#limits) of a dashboard. Not part of the
 Playwright suite; run by hand against a **throwaway** HOPS on its own
 empty data directory — never dev or prod.
 
 The scripts expect a throwaway on `http://127.0.0.1:18200` whose admin
 password is `stress-test-pw-3000` (`client.py` sets it on first sign-in,
-in place of the first password, `admin`). Change `BASE` in `client.py` and the
-`baseURL` in the `.cjs` scripts to point elsewhere.
+in place of the first password). To point elsewhere, change `BASE` in `client.py`
+and `browser.cjs`, and `baseURL` in `edit.cjs` and `edit2.cjs`. `reports.cjs` takes
+the address when you start it.
 
 | File | What it does |
 |------|--------------|
@@ -19,6 +20,7 @@ in place of the first password, `admin`). Change `BASE` in `client.py` and the
 | `step3.py` | Save, stale-revision save, export, re-import, reports, backup and restore on the big dashboard |
 | `browser.cjs SHOTS` | Opens every tab, the 200-tab and deep dashboards, edit mode, save, and the Settings reports |
 | `edit.cjs SHOTS`, `edit2.cjs SHOTS` | Heavy editing: multi-select, delete, undo/redo, 150 duplicates |
+| `reports.cjs ADDRESS SLOWDOWN` | Times the **Duplicates** and **Blocked status checks** pages of Settings. Without an address it uses `http://127.0.0.1:18210`; the slowdown (such as `4`, for a processor 4 times slower) can be left out |
 
 Import the generated files with **Settings › Dashboards › Import**, or
 `POST /api/config/import` (multipart field `file`, with a real
