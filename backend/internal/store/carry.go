@@ -106,8 +106,9 @@ var carryClears = []string{"sessions", "server_secrets", "tile_status"}
 
 // restoreReplaces are install notices about the restored data's own state: this restore raises its own (the
 // missing pictures here), so an earlier one is never carried (R3; review S14). What the check at the start that
-// applies it finds is the database check's (phase 3.6d), never a stored notice.
-var restoreReplaces = []string{"pictures-missing"}
+// applies it finds is the database check's (phase 3.6d), never a stored notice. That HOPS started as new beside backups
+// from before was about the data this restore replaces (Task 8.39).
+var restoreReplaces = []string{"pictures-missing", StartedAsNewKind}
 
 // restoreRefused is a carry that couldn't go on: the staged file is the problem (cause, one restoreCauseWords knows);
 // nothing was changed.
@@ -674,9 +675,9 @@ func checkStaged(ctx context.Context, q querier) error {
 // place, worded by WordsFor), answered here. One that can't be looked for is a line too, left as it is (couldn't check
 // is never missing).
 func makeMissingPlain(ctx context.Context, q querier, dir string, res *CarryResult) ([]Change, []NoticeItem, error) {
-	// An earlier notice of missing pictures, or of the restored data's check, was about other data (R3).
+	// An earlier notice of missing pictures, or of a start as new, was about other data (R3).
 	if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind IN (`+sqlList(restoreReplaces)+`)`); err != nil {
-		return nil, nil, failure(carryFailed, "clearing an earlier notice of missing pictures", err)
+		return nil, nil, failure(carryFailed, "clearing the notices about the data the restore replaces", err)
 	}
 	type pic struct{ sha, media string }
 	var pics []pic

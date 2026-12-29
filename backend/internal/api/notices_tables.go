@@ -161,6 +161,8 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 func (r *Router) wireStored(n store.ShownNotice, now time.Time) notice {
 	w := storedNotice(n)
 	switch n.Kind {
+	case store.StartedAsNewKind:
+		w.Link = backupsPageLink // where its backups are listed and restored
 	case store.UpgradeNoticeKind:
 		// The worked-out line is a line of the list like the others, so the report's count includes it (review B15),
 		// in its group: with the lines to look at when it asks something of the reader (R29).
