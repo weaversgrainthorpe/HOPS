@@ -1,0 +1,1579 @@
+HOPS is MIT licensed. It includes the third-party software, icons, photos and data listed below, each under
+its own licence.
+
+MIT License
+
+Copyright (c) 2026 weaversgrainthorpe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+# Third-party notices
+
+HOPS is MIT licensed (see [LICENSE](LICENSE)). It ships with the following
+third-party software, icon sets, background photos and data, each under its own
+licence.
+
+<!-- software: start (written by scripts/build-licences.sh; don't change it by hand) -->
+## Software built into HOPS
+
+HOPS and the HOPS helper are built from the open-source software below. A few
+pieces are only in HOPS for some systems (Linux, macOS or Windows). Each piece's
+own licence text is in the licence texts HOPS carries: the Dashboard Icons
+paragraph, under the icon sets below, says where to find them.
+
+In HOPS:
+
+| Software | Version | Licence | Copyright |
+|----------|---------|---------|-----------|
+| Go | 1.27.5 | BSD 3-Clause License | Copyright 2009 The Go Authors. |
+| github.com/dustin/go-humanize | v1.0.1 | MIT License | Copyright (c) 2005-2008  Dustin Sallings <dustin@spy.net> |
+| github.com/google/uuid | v1.6.0 | BSD 3-Clause License | Copyright (c) 2009,2014 Google Inc. All rights reserved. |
+| github.com/mattn/go-isatty | v0.0.20 | MIT License | Copyright (c) Yasuhiro MATSUMOTO <mattn.jp@gmail.com> |
+| github.com/ncruces/go-strftime | v1.0.0 | MIT License | Copyright (c) 2022 Nuno Cruces |
+| github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD 3-Clause License | Copyright (c) 2012 The Go Authors. All rights reserved. |
+| golang.org/x/crypto | v0.60.0 | BSD 3-Clause License | Copyright 2009 The Go Authors. |
+| golang.org/x/exp | v0.0.0-20251023183803-a4bb9ffd2546 | BSD 3-Clause License | Copyright 2009 The Go Authors. |
+| golang.org/x/image | v0.47.0 | BSD 3-Clause License | Copyright 2009 The Go Authors. |
+| golang.org/x/net | v0.64.0 | BSD 3-Clause License | Copyright 2009 The Go Authors. |
+| golang.org/x/sys | v0.50.0 | BSD 3-Clause License | Copyright 2009 The Go Authors. |
+| gopkg.in/yaml.v3 | v3.0.1 | MIT License, Apache License 2.0 | Copyright (c) 2006-2010 Kirill Simonov; Copyright (c) 2006-2011 Kirill Simonov; Copyright (c) 2011-2019 Canonical Ltd |
+| modernc.org/libc | v1.67.6 | BSD 3-Clause License, MIT License | Copyright (c) 2017 The Libc Authors. All rights reserved. |
+| modernc.org/mathutil | v1.7.1 | BSD 3-Clause License | Copyright (c) 2014 The mathutil Authors. All rights reserved. |
+| modernc.org/memory | v1.11.0 | BSD 3-Clause License | Copyright (c) 2017 The Memory Authors. All rights reserved. |
+| modernc.org/sqlite | v1.46.1 | BSD 3-Clause License, public domain | Copyright (c) 2017 The Sqlite Authors. All rights reserved. |
+| @iconify/svelte | 5.1.0 | MIT License | Copyright (c) 2020-PRESENT Vjacheslav Trushkin |
+| @sveltejs/kit | 2.70.4 | MIT License | Copyright (c) 2020 [these people](https://github.com/sveltejs/kit/graphs/contributors) |
+| clsx | 2.1.1 | MIT License | Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com) |
+| dijkstrajs | 1.0.3 | MIT License | Copyright (C) 2008 Wyatt Baldwin <self@wyattbaldwin.com> |
+| esm-env | 1.2.2 | MIT License | Copyright 2022 Benjamin McCann |
+| qrcode | 1.5.4 | MIT License | Copyright (c) 2012 Ryan Day |
+| svelte | 5.57.3 | MIT License | Copyright (c) 2016-2025 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors) |
+| vite | 7.3.8 | MIT License | Copyright (c) 2019-present, VoidZero Inc. and Vite contributors |
+
+golang.org/x/net carries the **Public Suffix List** (<https://publicsuffix.org/>),
+which is under the Mozilla Public License 2.0
+(<https://www.mozilla.org/MPL/2.0/>). HOPS uses it unchanged. The copy in HOPS is
+publicsuffix.org's public_suffix_list.dat, git revision d6c92f1bbb7433e5db7b8405c25d4035fb8ff376 (2026-02-06T07:36:33Z).
+
+In the HOPS helper:
+
+| Software | Version | Licence | Copyright |
+|----------|---------|---------|-----------|
+| Go | 1.27.5 | BSD 3-Clause License | Copyright 2009 The Go Authors. |
+| golang.org/x/sys | v0.49.0 | BSD 3-Clause License | Copyright 2009 The Go Authors. |
+<!-- software: end -->
+
+## Icon sets built into HOPS
+
+| Set | Where it is used | Licence | Source |
+|-----|------------------|---------|--------|
+| **Material Design Icons** (Pictogrammers) | HOPS's own symbols, and icons you choose by name (`mdi:…`); the whole set (7,447 icons) is built into HOPS | Apache License 2.0 | <https://github.com/Templarian/MaterialDesign> (via the `@iconify-json/mdi` package, 1.2.3) |
+| **Simple Icons** (Simple Icons Collaborators) | Brand icons you choose by name (`simple-icons:…`); the whole set (3,467 icons, Simple Icons 16.36.0) is built into HOPS | CC0 1.0 Universal | <https://github.com/simple-icons/simple-icons> (via `@iconify-json/simple-icons`, 1.2.101) |
+| **Dashboard Icons** (homarr-labs) | App and service icons (`/api/icons/dashboard/…`) | Apache License 2.0 | <https://github.com/homarr-labs/dashboard-icons> |
+| **Font Awesome Free 6** (Fonticons, Inc.) | Icons you choose by name (`fa6-solid:…`, `fa6-regular:…`, `fa6-brands:…`), and the icons imports from Homer, Dashy and Heimdall bring in | Icons: CC BY 4.0 | <https://fontawesome.com/license/free> (via `@iconify-json/fa6-solid`, `fa6-regular` and `fa6-brands`) |
+| **Iconoir** (Luca Burgio) | Icons you choose by name (`iconoir:…`); the whole set (1,671 icons, Iconoir 7.12.1) is built into HOPS | MIT License (its text below) | <https://github.com/iconoir-icons/iconoir> (via `@iconify-json/iconoir`, 1.2.12) |
+
+Font Awesome Free credit, as CC BY 4.0 asks: *Icons from Font Awesome Free
+by Fonticons, Inc., CC BY 4.0* (<https://creativecommons.org/licenses/by/4.0/>).
+HOPS shows this credit in **About**: *Font Awesome icons: Font Awesome Free by
+Fonticons, Inc., CC BY 4.0*. The icons are used unchanged.
+
+Dashboard Icons are changed in one way: HOPS makes the icons' files smaller,
+where it can, without changing how they look. Apache License 2.0 asks that
+changes are stated. The text of Apache License 2.0 is in the licence texts HOPS
+carries: in HOPS, open **About HOPS** (the ⓘ in the top bar, or in its ☰ menu)
+and click **download the licence texts**.
+
+Simple Icons' brand logos: the icons themselves are CC0, but each logo is a
+trademark of its owner. HOPS shows a logo only to name the service a tile
+opens; that doesn't mean the owner endorses HOPS or you. Before using a logo
+anywhere else, check that brand's own guidelines (Simple Icons' disclaimer:
+<https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md>).
+
+Iconoir's licence (MIT), for the Iconoir icons built into HOPS:
+
+> MIT License
+>
+> Copyright (c) 2021 Luca Burgio
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
+## Background photos
+
+70 of HOPS's 96 built-in backgrounds are photos. The other 26 are pictures HOPS
+draws itself: they are HOPS's own, under HOPS's MIT licence.
+
+All 70 photos come from Unsplash and are used under the **Unsplash License**
+(<https://unsplash.com/license>), not under HOPS's MIT licence. The Unsplash
+License allows free use, commercial or not, with no permission or credit
+needed. In that page's own words:
+
+> All images can be downloaded and used for free
+
+> Commercial and non-commercial purposes
+
+> No permission needed (though attribution is appreciated!)
+
+It also sets limits, among them: "Images cannot be sold without significant
+modification." Read the licence before you use the photos outside HOPS.
+
+HOPS's copies are resized to 1,920 pixels wide and stored as WebP.
+
+| Background | File | Photographer | Source |
+|------------|------|--------------|--------|
+| Dark server racks | `network-grid.jpg` | Taylor Vick | Page: <https://unsplash.com/photos/cable-network-M5tzZtFCOfs>; picture: <https://images.unsplash.com/photo-1558494949-ef010cbdcc31> |
+| Patch panel cables | `data-center.jpg` | Jordan Harrison | Page: <https://unsplash.com/photos/blue-utp-cord-40XgDxBfYXM>; picture: <https://images.unsplash.com/photo-1544197150-b99a580bb7a8> |
+| City lights from orbit | `fiber-optics.jpg` | NASA | Page: <https://unsplash.com/photos/photo-of-outer-space-Q1p7bh3SHj8>; picture: <https://images.unsplash.com/photo-1451187580459-43490279c0fa> |
+| Wi-Fi router | `network-cables.jpg` | Compare Fibre | Page: <https://unsplash.com/photos/white-router-on-white-table-hXVVNB6Qctg>; picture: <https://images.unsplash.com/photo-1606904825846-647eb07f5be2> |
+| Blue mesh wave | `switch-panel.jpg` | Uriel SC | Page: <https://unsplash.com/photos/white-mesh-fabric-under-blue-light-11KDtiUWRq4>; picture: <https://images.unsplash.com/photo-1590859808308-3d2d9c515b1a> |
+| Wiring a circuit board | `abstract-network.jpg` | Victor Aznabaev | Page: <https://unsplash.com/photos/breadboard-wiring-pjTU9Edzc1g>; picture: <https://images.unsplash.com/photo-1527356900876-cae61d8d8462> |
+| Code on a monitor | `tech-lines.jpg` | Fotis Fotopoulos | Page: <https://unsplash.com/photos/black-computer-keyboard-DuHKoV44prg>; picture: <https://images.unsplash.com/photo-1571171637578-41bc2dd41cd2> |
+| Soldering at the bench | `data-center-aisle.jpg` | Svitlanka Dlinnaya | Page: <https://unsplash.com/photos/a-person-is-working-on-some-electrical-equipment-Ou6MDRwsFOY>; picture: <https://images.unsplash.com/photo-1727377255383-fb304fb08262> |
+| Fiber optics | `rack-servers.jpg` | JJ Ying | Page: <https://unsplash.com/photos/purple-and-blue-light-digital-wallpaper-8bghKxNU1j0>; picture: <https://images.unsplash.com/photo-1597733336794-12d05021d510> |
+| Computer processor | `server-hardware.jpg` | Stan Hutter | Page: <https://unsplash.com/photos/a-close-up-of-a-cpu-chip-on-a-table-2W_xwTDeSmM>; picture: <https://images.unsplash.com/photo-1682068548081-50aa8b92c8c1> |
+| Red circuit board | `server-closeup.jpg` | Michael Dziedzic | Page: <https://unsplash.com/photos/red-and-black-circuit-board-aQYgUYwnCsM>; picture: <https://images.unsplash.com/photo-1580584126903-c17d41830450> |
+| Container terminal from above | `container-ship.jpg` | CHUTTERSNAP | Page: <https://unsplash.com/photos/aerial-photo-of-cargo-crates-fN603qcEA7g>; picture: <https://images.unsplash.com/photo-1494412651409-8963ce7935a7> |
+| Shipping containers | `shipping-containers.jpg` | Andy Li | Page: <https://unsplash.com/photos/cargo-ships-docked-at-the-pier-during-day-CpsTAUPoScw>; picture: <https://images.unsplash.com/photo-1578575437130-527eed3abbec> |
+| Container ship | `blue-containers.jpg` | Ian Taylor | Page: <https://unsplash.com/photos/blue-and-red-cargo-ship-on-sea-during-daytime-jOqJbvo1P9g>; picture: <https://images.unsplash.com/photo-1605745341112-85968b19335b> |
+| Warehouse shelves | `container-port.jpg` | Adrian Sulyok | Page: <https://unsplash.com/photos/yellow-and-white-plastic-box-lot-sczNLg6rrhQ>; picture: <https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d> |
+| Engineering workshop | `electronics-workbench.jpg` | Artem Beliaikin | Page: <https://unsplash.com/photos/lathe-machine-SiA697XF2ds>; picture: <https://images.unsplash.com/photo-1579107821380-a2f5df32d67f> |
+| PC hardware | `pc-hardware.jpg` | Christian Wiediger | Page: <https://unsplash.com/photos/white-and-black-round-light-KV2vFOYItcY>; picture: <https://images.unsplash.com/photo-1587202372775-e229f172b9d7> |
+| LED gaming setup | `led-gaming.jpg` | amjed omaf | Page: <https://unsplash.com/photos/two-computer-monitors-sitting-on-top-of-a-desk-xkG_QtMhTbo>; picture: <https://images.unsplash.com/photo-1632603093711-0d93a0bcc6cc> |
+| Bright kitchen | `home-automation.jpg` | roam in color | Page: <https://unsplash.com/photos/two-cooking-pots-on-kitchen-island-zzMb7jacyBc>; picture: <https://images.unsplash.com/photo-1556912173-46c336c7fd55> |
+| Light bulbs | `smart-lighting.jpg` | Lucas Santos | Page: <https://unsplash.com/photos/a-couple-of-light-bulbs-hanging-from-a-ceiling-8PK8WYVxWZo>; picture: <https://images.unsplash.com/photo-1623192094462-f2456bdb1544> |
+| Modern interior | `modern-interior.jpg` | dada design | Page: <https://unsplash.com/photos/a-living-room-with-a-couch-and-a-table-9KGB4HspwsM>; picture: <https://images.unsplash.com/photo-1653972233229-1b8c042d6d8e> |
+| Open-plan living room | `cozy-home.jpg` | Spacejoy | Page: <https://unsplash.com/photos/white-and-brown-living-room-set-9M66C_w_ToM>; picture: <https://images.unsplash.com/photo-1618221195710-dd6b41faaea6> |
+| Smart device | `smart-device.jpg` | HUUM | Page: <https://unsplash.com/photos/a-modern-black-thermostat-mounted-on-a-wall-j5UKEK7w8DQ>; picture: <https://images.unsplash.com/photo-1774876549476-254b00a5d648> |
+| Circuit board | `circuit-board.jpg` | Alexandre Debiève | Page: <https://unsplash.com/photos/macro-photography-of-black-circuit-board-FO7JIlwjOtU>; picture: <https://images.unsplash.com/photo-1518770660439-4636190af475> |
+| Digital matrix | `digital-matrix.jpg` | Moritz Erken | Page: <https://unsplash.com/photos/black-laptop-computer-turned-on-with-green-screen-QHDVlXhIacg>; picture: <https://images.unsplash.com/photo-1595928796398-1d0ac507eed0> |
+| Code background | `code-background.jpg` | Florian Olivo | Page: <https://unsplash.com/photos/lines-of-html-codes-4hbJ-eymZ1o>; picture: <https://images.unsplash.com/photo-1542831371-29b0f74f9713> |
+| Glowing circuit drawing | `green-circuit.jpg` | Adi Goldstein | Page: <https://unsplash.com/photos/teal-led-panel-EUsVwEOsblE>; picture: <https://images.unsplash.com/photo-1550751827-4bd374c3f58b> |
+| Digital code | `digital-code.jpg` | Shahadat Rahman | Page: <https://unsplash.com/photos/shallow-focus-photography-of-computer-codes-BfrQnKBulYQ>; picture: <https://images.unsplash.com/photo-1555949963-ff9fe0c870eb> |
+| Desk in the dark | `binary-code.jpg` | Nikita Kachanovsky | Page: <https://unsplash.com/photos/a-desk-with-a-computer-monitor-and-keyboard-on-it-OVbeSXRk_9E>; picture: <https://images.unsplash.com/photo-1510519138101-570d1dca3d66> |
+| VR headset | `tech-abstract.jpg` | Vinicius "amnx" Amano | Page: <https://unsplash.com/photos/white-ceramic-teacup-on-saucer-on-table-qckXUZefhoU>; picture: <https://images.unsplash.com/photo-1617802690658-1173a812650d> |
+| Night sky over hills | `starfield.jpg` | Vincentiu Solomon | Page: <https://unsplash.com/photos/silhouette-photo-of-mountain-during-night-time-ln5drpv_ImI>; picture: <https://images.unsplash.com/photo-1419242902214-272b3f66ee7a> |
+| Bubble nebula | `galaxy.jpg` | NASA | Page: <https://unsplash.com/photos/nebula-rTZW4f02zY8>; picture: <https://images.unsplash.com/photo-1462331940025-496dfbfc7564> |
+| Milky Way core | `nebula.jpg` | Shot by Cerqueira | Page: <https://unsplash.com/photos/galaxy-0o_GEzyargo>; picture: <https://images.unsplash.com/photo-1502134249126-9f3755a50d78> |
+| Solar eclipse | `milky-way.jpg` | Mathew Schwartz | Page: <https://unsplash.com/photos/solar-eclipse-7YiZKj9A3DM>; picture: <https://images.unsplash.com/photo-1506443432602-ac2fcd6f54e0> |
+| Andromeda galaxy | `purple-nebula.jpg` | Guillermo Ferla | Page: <https://unsplash.com/photos/black-hole-galaxy-illustration-Oze6U2m1oYU>; picture: <https://images.unsplash.com/photo-1543722530-d2c3201371e7> |
+| Earth from space | `earth-from-space.jpg` | NASA | Page: <https://unsplash.com/photos/view-of-planet-earth-from-space-with-clouds-JZz2UYtHo1s>; picture: <https://images.unsplash.com/photo-1777047023536-8e47688b77f9> |
+| Milky Way in blue | `cosmic-clouds.jpg` | Jeremy Thomas | Page: <https://unsplash.com/photos/blue-and-purple-galaxy-digital-wallpaper-E0AHdsENmDg>; picture: <https://images.unsplash.com/photo-1464802686167-b939a6910659> |
+| Pink nebula | `deep-space.jpg` | Aldebaran S | Page: <https://unsplash.com/photos/orion-nebula-photograph-in-pink-purple-uXchDIKs4qI>; picture: <https://images.unsplash.com/photo-1608178398319-48f814d0750c> |
+| Teal to navy | `dark-gradient.jpg` | Luke Chesser | Page: <https://unsplash.com/photos/light-blue-to-dark-blue-gradient-pJadQetzTkI>; picture: <https://images.unsplash.com/photo-1557683316-973673baf926> |
+| Pink to orange | `blue-abstract.jpg` | Luke Chesser | Page: <https://unsplash.com/photos/dark-purple-to-red-to-orange-gradient-CxBx_J3yp9g>; picture: <https://images.unsplash.com/photo-1557682224-5b8590cd9ec5> |
+| Indigo to pink | `purple-waves.jpg` | Luke Chesser | Page: <https://unsplash.com/photos/blue-to-purple-gradient-eICUFSeirc0>; picture: <https://images.unsplash.com/photo-1557682250-33bd709cbe85> |
+| Pastel blend | `soft-gradient.jpg` | MagicPattern | Page: <https://unsplash.com/photos/yellow-pink-and-blue-gradient-oPH_5xuMgQw>; picture: <https://images.unsplash.com/photo-1635776062043-223faf322554> |
+| Pink fluid paint | `pink-gradient.jpg` | Pawel Czerwinski | Page: <https://unsplash.com/photos/pink-and-green-abstract-art-ruJm3dBXCqw>; picture: <https://images.unsplash.com/photo-1557672172-298e090bd0f1> |
+| Cyan to violet | `teal-flow.jpg` | Luke Chesser | Page: <https://unsplash.com/photos/light-blue-to-purple-gradient-IGtutkXikuc>; picture: <https://images.unsplash.com/photo-1557683311-eac922347aa1> |
+| Amber to red | `smooth-blue.jpg` | Luke Chesser | Page: <https://unsplash.com/photos/bright-orange-to-dark-red-gradient-tgrBcf7S_dY>; picture: <https://images.unsplash.com/photo-1557682260-96773eb01377> |
+| Smartphone | `apps-mobile.jpg` | Jakub Żerdzicki | Page: <https://unsplash.com/photos/a-pink-and-white-cell-phone-sitting-on-top-of-a-table-wCD8sW9hFAs>; picture: <https://images.unsplash.com/photo-1722834228772-01d16b9bf83b> |
+| Dashboard | `apps-dashboard.jpg` | Stephen Dawson | Page: <https://unsplash.com/photos/turned-on-monitoring-screen-qwtCeJ5cLYs>; picture: <https://images.unsplash.com/photo-1526628953301-3e589a6a8b74> |
+| Coding | `apps-coding.jpg` | Jakub Żerdzicki | Page: <https://unsplash.com/photos/computer-screen-displaying-lines-of-code-vEmtcGx5nyQ>; picture: <https://images.unsplash.com/photo-1760548425298-22aa4b60fc16> |
+| Web code badge | `apps-devops.jpg` | Jackson Sophat | Page: <https://unsplash.com/photos/a-computer-screen-with-the-word-html-on-it-wUbNvDTsOIc>; picture: <https://images.unsplash.com/photo-1632882765546-1ee75f53becb> |
+| Terminal | `apps-terminal.jpg` | Gabriel Heinzer | Page: <https://unsplash.com/photos/command-line-interface-with-sudo-prompt-4Mw7nkQDByk>; picture: <https://images.unsplash.com/photo-1629654297299-c8506221ca97> |
+| Vinyl records | `media-vinyl.jpg` | Andrea Cipriani | Page: <https://unsplash.com/photos/vinyl-record-spinning-on-turntable-GTIutdltrkA>; picture: <https://images.unsplash.com/photo-1603048588665-791ca8aea617> |
+| Speakers | `media-speakers.jpg` | Zach M | Page: <https://unsplash.com/photos/wall-of-speakers-with-blue-lighting-BTxrgAoebTw>; picture: <https://images.unsplash.com/photo-1769461929909-90ad81432709> |
+| Headphones | `media-headphones.jpg` | Ervo Rocks | Page: <https://unsplash.com/photos/pink-and-white-wireless-headphones-Zam8TvEgN5o>; picture: <https://images.unsplash.com/photo-1613040809024-b4ef7ba99bc3> |
+| Cinema | `media-cinema.jpg` | Gabriela | Page: <https://unsplash.com/photos/rows-of-empty-theater-seats-with-colored-lighting-pvy8SCq5O1w>; picture: <https://images.unsplash.com/photo-1761344580244-767bc4e2e8c8> |
+| Streaming | `media-streaming.jpg` | Glenn Carstens-Peters | Page: <https://unsplash.com/photos/turned-on-flat-screen-television-EOQhsfFBhRk>; picture: <https://images.unsplash.com/photo-1560169897-fc0cdbdfa4d5> |
+| DJ mixer | `media-audio-waves.jpg` | Panagiotis Falcos | Page: <https://unsplash.com/photos/a-close-up-of-a-djs-control-board-akguWjJ1oR8>; picture: <https://images.unsplash.com/photo-1642784353725-5a79aaaaecab> |
+| Studio | `media-studio.jpg` | Jacob Hodgson | Page: <https://unsplash.com/photos/black-and-gray-microphone-with-stand-5ULLwpOS5V8>; picture: <https://images.unsplash.com/photo-1627667049482-dd134b1f6366> |
+| TV screen | `media-tv.jpg` | Zulfugar Karimov | Page: <https://unsplash.com/photos/an-old-television-set-sits-on-a-wooden-shelf-NGuLnUBFMbc>; picture: <https://images.unsplash.com/photo-1762329854982-9bb811c3be64> |
+| Clouds | `weather-clouds.jpg` | engin akyurt | Page: <https://unsplash.com/photos/white-clouds-under-blue-sky-during-daytime-gJILnne_HFg>; picture: <https://images.unsplash.com/photo-1603437873662-dc1f44901825> |
+| Storm | `weather-storm.jpg` | Daniel Lerman | Page: <https://unsplash.com/photos/a-large-storm-moving-across-the-sky-over-a-body-of-water-GBkssTODNT0>; picture: <https://images.unsplash.com/photo-1584820537082-8e19daff36bd> |
+| Sunset | `weather-sunset.jpg` | Dave Hoefler | Page: <https://unsplash.com/photos/the-sun-is-setting-over-a-calm-lake-5C0X9h3UiuI>; picture: <https://images.unsplash.com/photo-1563306712-558ad59a1a01> |
+| Rain | `weather-rain.jpg` | Max van den Oetelaar | Page: <https://unsplash.com/photos/a-window-with-rain-drops-on-it-at-night-1e60bqR1Ar0>; picture: <https://images.unsplash.com/photo-1643287146701-93c795880dda> |
+| Lightning | `weather-lightning.jpg` | Michał Mancewicz | Page: <https://unsplash.com/photos/a-lightning-bolt-is-seen-in-the-sky-R9L7ukhBSgs>; picture: <https://images.unsplash.com/photo-1559087867-ce4c91325525> |
+| Snow | `weather-snow.jpg` | detait | Page: <https://unsplash.com/photos/green-pine-trees-covered-with-snow-IPbClYwlSEA>; picture: <https://images.unsplash.com/photo-1609942898661-df968ca69709> |
+| Fog | `weather-fog.jpg` | Thomas Griesbeck | Page: <https://unsplash.com/photos/evergreen-trees-in-dense-mountain-fog-BS-Uxe8wU5Y>; picture: <https://images.unsplash.com/photo-1476362555312-ab9e108a0b7e> |
+| Aurora | `weather-aurora.jpg` | Vincent Guth | Page: <https://unsplash.com/photos/silhouette-of-trees-near-aurora-borealis-at-night-62V7ntlKgL8>; picture: <https://images.unsplash.com/photo-1483347756197-71ef80e95f73> |
+| Hard drives | `storage-hard-drives.jpg` | William Warby | Page: <https://unsplash.com/photos/a-close-up-of-a-hard-drive-with-a-pair-of-scissors-ykyUSsbDviA>; picture: <https://images.unsplash.com/photo-1703319952940-ec62d23def39> |
+| RGB PC fans | `storage-ssd.jpg` | Timothy Dykes | Page: <https://unsplash.com/photos/green-and-red-light-digital-wallpaper-81TdYe3YGaA>; picture: <https://images.unsplash.com/photo-1606414759315-51d7de3c6db9> |
+| Blue-lit motherboard | `storage-data-center.jpg` | 卡晨 | Page: <https://unsplash.com/photos/black-and-white-computer-part-nCgosM9lsTE>; picture: <https://images.unsplash.com/photo-1608560610603-c7ebd7b0fc05> |
+| Backup systems | `storage-backup.jpg` | Domaintechnik | Page: <https://unsplash.com/photos/server-rack-with-blinking-green-lights-VHmBX7FnXw0>; picture: <https://images.unsplash.com/photo-1762163516269-3c143e04175c> |
+
+## Data
+
+| Data | Where it is used | Licence | Source |
+|------|------------------|---------|--------|
+| Font Awesome's renamed-icon list (v4 and v5 names to v6) | Imports: an old Font Awesome name in a Homer or Dashy file is read as its v6 name (`backend/internal/converters/fa_renames.tsv`) | MIT (Font Awesome Free's code licence; its licence file is in the licence texts HOPS carries) | `js/v4-shims.js` (every v4 name) and the `aliases` of `metadata/icons.yml` (v5 names) in the `@fortawesome/fontawesome-free` 6.7.2 package, written by `backend/tools/farenames` |
+| Material Design Icons', Font Awesome Free's and Iconoir's own icon categories (category names and the icon names in each, no pictures) | Settings › Icons and the icon picker: the **Category** list when one of these sets is chosen in **Source** (`backend/internal/iconsets/sets/categories.txt.gz`) | Material Design Icons: Apache License 2.0; Font Awesome Free: MIT (its code licence, which covers its category list; its licence file is in the licence texts HOPS carries), and the `@iconify-json/fa6-*` data it comes in is CC BY 4.0 (credited above); Iconoir: MIT (its text above) | The `metadata.json` of the `@iconify-json/mdi`, `fa6-solid`, `fa6-regular`, `fa6-brands` and `iconoir` packages, written by `frontend/scripts/generate-icon-bundle.mjs` |
+| The Dashboard Icons project's icon categories (category names, tidied, and the names of the shipped icons in each; nothing else from the file) | Settings › Icons and the icon picker: the server uses them to put each app icon in a HOPS category (`backend/internal/builtinicons/dashboard_icon_categories.json`) | Apache License 2.0 | `metadata.json` of <https://github.com/homarr-labs/dashboard-icons>, commit 8c99982c59c1a2dd75b5353f92f115bc4131f30d (2026-11-23), written by `frontend/scripts/generate-dashboard-icon-categories.mjs` |
+| Heimdall's app list, trimmed to each app's id, name and icon file | Imports: a Heimdall app is matched to a built-in Dashboard Icon by the app it is (`backend/internal/converters/heimdall_apps.tsv`) | MIT License (the project's licence file, as published, is in the licence texts HOPS carries) | <https://appslist.heimdall.site/list.json>, built from <https://github.com/linuxserver/Heimdall-Apps> |
+| Time zone borders: every time zone's area, thinned to the map's size and each named as tzdata's `zone1970.tab` names it | Settings › Global settings › Time zone, the map under the row: each time zone's area, used to tell which time zone a click is in and to shade the land of the hour chosen or pointed at (no border is drawn). Two files in HOPS hold this data and are under the ODbL: HOPS's copy `frontend/scripts/zone-map/zone-shapes-2026f.json` and the map's own `frontend/src/lib/settings/zoneMap/zone-shapes.json` built from it | Open Database License (ODbL) 1.0, <https://opendatacommons.org/licenses/odbl/1-0/>: © OpenStreetMap contributors. Both files stay under the ODbL. HOPS shows the credit under the map: *Map: © OpenStreetMap contributors (ODbL)*. In a window too narrow for the map, a drop-down of the hours takes its place: no map data is drawn and only the hours file is loaded, so no credit is shown | timezone-boundary-builder release 2026f, `timezones.geojson.zip`, <https://github.com/evansiroky/timezone-boundary-builder>, written by `frontend/scripts/zone-map/refresh-zone-shapes.mjs` (run by hand once) and `frontend/scripts/generate-zone-map.mjs` |
+| Natural Earth 1:110m land (`land-110m.json` from world-atlas 2.0.2) | Settings › Global settings › Time zone, the map under the row: the land the map draws (one simple outline of the world's land); HOPS's copy is `frontend/scripts/zone-map/land-110m.json`, built into `frontend/src/lib/settings/zoneMap/zone-shapes.json` | Public domain (Natural Earth); the world-atlas package under ISC (its licence below) | Natural Earth, <https://www.naturalearthdata.com/>, from world-atlas 2.0.2, <https://github.com/topojson/world-atlas> |
+| Natural Earth 1:50m land, south of 60°S, with every time zone's area cut away | Not shown: Antarctica's land that no time zone covers (Marie Byrd Land and nearby islands) is kept, as land with no time zone, in HOPS's copy of the time zone borders (`frontend/scripts/zone-map/zone-shapes-2026f.json`), which the refresh writes; the map stops at 58°S, so the map's own file (`frontend/src/lib/settings/zoneMap/zone-shapes.json`) no longer carries it | Public domain (Natural Earth); the world-atlas package it comes in: ISC License, Copyright 2013-2019 Michael Bostock (below) | <https://www.naturalearthdata.com/>, as `land-50m.json` of the `world-atlas` package, 2.0.2, used only by `frontend/scripts/zone-map/refresh-zone-shapes.mjs` (run by hand once; installed in that folder only, never in a normal build) |
+| tzdata's list of time zones (`zone1970.tab`) | Settings › Global settings › Time zone, the map under the row: the time zones on the map, in the list's order (an hour chosen from the sea, the hours along the bottom or the keyboard stands for the first one listed of its most common rules) (`frontend/src/lib/settings/zoneMap/zone-hours.json`, from HOPS's copy in `frontend/scripts/zone-map/zone1970.tab`) | Public domain | The tz database (tzdata 2026f), <https://www.iana.org/time-zones> |
+| tzdata's time zone rules, in zic's one-file form (`tzdata.zi`, main form) | Settings › Global settings › Time zone: each time zone's hours (its standard offset from UTC, and its summer time and the dates it starts and ends), by which the map's hours are grouped, the summer-time tick box is set and the row is worded (`frontend/src/lib/settings/zoneMap/zone-hours.json`, worked out by `frontend/scripts/zone-map/zone-hours.mjs` from HOPS's copy in `frontend/scripts/zone-map/tzdata.zi`) | Public domain | The tz database (tzdata 2026f), <https://www.iana.org/time-zones>: built from the official `tzdata2026f.tar.gz` (SHA-256 01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d) by the two steps of its own Makefile's `tzdata.zi` rule, run by `frontend/scripts/zone-map/refresh-tzdata.mjs` |
+| tzdata's list of which old or merged time zone name stands for which zone now (`backward`) | Settings › Global settings › Time zone, the map under the row: a saved time zone of an old or merged name (Europe/Amsterdam, for example) counts as the zone `zone1970.tab` lists for it (Europe/Brussels), so the map shades its hour and the row says it (the links are kept in `frontend/src/lib/settings/zoneMap/zone-hours.json`); HOPS's copy is `frontend/scripts/zone-map/backward` | Public domain | The tz database (tzdata 2026f), <https://www.iana.org/time-zones> |
+
+The world-atlas package's licence (ISC), for Natural Earth's land on the world map (1:110m) and in HOPS's copy of the time zone borders (1:50m):
+
+> Copyright 2013-2019 Michael Bostock
+>
+> Permission to use, copy, modify, and/or distribute this software for any purpose
+> with or without fee is hereby granted, provided that the above copyright notice
+> and this permission notice appear in all copies.
+>
+> THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+> REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+> FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+> INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+> OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+> TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+> THIS SOFTWARE.
+
+Licence texts
+
+==============================================================================
+Go 1.27.5
+golang.org/x/crypto v0.60.0
+golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546
+golang.org/x/image v0.47.0
+golang.org/x/net v0.64.0
+golang.org/x/sys v0.50.0
+golang.org/x/sys v0.49.0
+==============================================================================
+
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+github.com/dustin/go-humanize v1.0.1
+==============================================================================
+
+Copyright (c) 2005-2008  Dustin Sallings <dustin@spy.net>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+<http://www.opensource.org/licenses/mit-license.php>
+
+==============================================================================
+github.com/google/uuid v1.6.0
+==============================================================================
+
+Copyright (c) 2009,2014 Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+github.com/mattn/go-isatty v0.0.20
+==============================================================================
+
+Copyright (c) Yasuhiro MATSUMOTO <mattn.jp@gmail.com>
+
+MIT License (Expat)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+github.com/ncruces/go-strftime v1.0.0
+==============================================================================
+
+MIT License
+
+Copyright (c) 2022 Nuno Cruces
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
+==============================================================================
+
+Copyright (c) 2012 The Go Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+gopkg.in/yaml.v3 v3.0.1 (LICENSE)
+==============================================================================
+
+This project is covered by two different licenses: MIT and Apache.
+
+#### MIT License ####
+
+The following files were ported to Go from C files of libyaml, and thus
+are still covered by their original MIT license, with the additional
+copyright staring in 2011 when the project was ported over:
+
+    apic.go emitterc.go parserc.go readerc.go scannerc.go
+    writerc.go yamlh.go yamlprivateh.go
+
+Copyright (c) 2006-2010 Kirill Simonov
+Copyright (c) 2006-2011 Kirill Simonov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+### Apache License ###
+
+All the remaining project files are covered by the Apache license:
+
+Copyright (c) 2011-2019 Canonical Ltd
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+==============================================================================
+gopkg.in/yaml.v3 v3.0.1 (NOTICE)
+==============================================================================
+
+Copyright 2011-2016 Canonical Ltd.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+==============================================================================
+modernc.org/libc v1.67.6 (LICENSE)
+==============================================================================
+
+Copyright (c) 2017 The Libc Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the names of the authors nor the names of the
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+modernc.org/libc v1.67.6 (LICENSE-3RD-PARTY.md)
+==============================================================================
+
+# Third-Party Software Notices
+
+This repository contains code and assets acquired from third-party sources.
+While the main project is licensed under the BSD-3 License, the components
+listed below are subject to their own specific license terms and copyright
+notices.
+
+The following is a list of third-party software included in this repository,
+their locations, and their respective licenses.
+
+
+----
+
+## Go
+
+* **URL:** https://github.com/golang/go
+----
+
+Copyright (c) 2009 The Go Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----
+
+## musl libc
+
+* **URL:** https://musl.libc.org/
+
+----
+
+musl as a whole is licensed under the following standard MIT license:
+
+----------------------------------------------------------------------
+Copyright © 2005-2020 Rich Felker, et al.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+----------------------------------------------------------------------
+
+Authors/contributors include:
+
+A. Wilcox
+Ada Worcester
+Alex Dowad
+Alex Suykov
+Alexander Monakov
+Andre McCurdy
+Andrew Kelley
+Anthony G. Basile
+Aric Belsito
+Arvid Picciani
+Bartosz Brachaczek
+Benjamin Peterson
+Bobby Bingham
+Boris Brezillon
+Brent Cook
+Chris Spiegel
+Clément Vasseur
+Daniel Micay
+Daniel Sabogal
+Daurnimator
+David Carlier
+David Edelsohn
+Denys Vlasenko
+Dmitry Ivanov
+Dmitry V. Levin
+Drew DeVault
+Emil Renner Berthing
+Fangrui Song
+Felix Fietkau
+Felix Janda
+Gianluca Anzolin
+Hauke Mehrtens
+He X
+Hiltjo Posthuma
+Isaac Dunham
+Jaydeep Patil
+Jens Gustedt
+Jeremy Huntwork
+Jo-Philipp Wich
+Joakim Sindholt
+John Spencer
+Julien Ramseier
+Justin Cormack
+Kaarle Ritvanen
+Khem Raj
+Kylie McClain
+Leah Neukirchen
+Luca Barbato
+Luka Perkov
+M Farkas-Dyck (Strake)
+Mahesh Bodapati
+Markus Wichmann
+Masanori Ogino
+Michael Clark
+Michael Forney
+Mikhail Kremnyov
+Natanael Copa
+Nicholas J. Kain
+orc
+Pascal Cuoq
+Patrick Oppenlander
+Petr Hosek
+Petr Skocik
+Pierre Carrier
+Reini Urban
+Rich Felker
+Richard Pennington
+Ryan Fairfax
+Samuel Holland
+Segev Finer
+Shiz
+sin
+Solar Designer
+Stefan Kristiansson
+Stefan O'Rear
+Szabolcs Nagy
+Timo Teräs
+Trutz Behn
+Valentin Ochs
+Will Dietz
+William Haddon
+William Pitcock
+
+Portions of this software are derived from third-party works licensed
+under terms compatible with the above MIT license:
+
+The TRE regular expression implementation (src/regex/reg* and
+src/regex/tre*) is Copyright © 2001-2008 Ville Laurikari and licensed
+under a 2-clause BSD license (license text in the source files). The
+included version has been heavily modified by Rich Felker in 2012, in
+the interests of size, simplicity, and namespace cleanliness.
+
+Much of the math library code (src/math/* and src/complex/*) is
+Copyright © 1993,2004 Sun Microsystems or
+Copyright © 2003-2011 David Schultz or
+Copyright © 2003-2009 Steven G. Kargl or
+Copyright © 2003-2009 Bruce D. Evans or
+Copyright © 2008 Stephen L. Moshier or
+Copyright © 2017-2018 Arm Limited
+and labelled as such in comments in the individual source files. All
+have been licensed under extremely permissive terms.
+
+The ARM memcpy code (src/string/arm/memcpy.S) is Copyright © 2008
+The Android Open Source Project and is licensed under a two-clause BSD
+license. It was taken from Bionic libc, used on Android.
+
+The AArch64 memcpy and memset code (src/string/aarch64/*) are
+Copyright © 1999-2019, Arm Limited.
+
+The implementation of DES for crypt (src/crypt/crypt_des.c) is
+Copyright © 1994 David Burren. It is licensed under a BSD license.
+
+The implementation of blowfish crypt (src/crypt/crypt_blowfish.c) was
+originally written by Solar Designer and placed into the public
+domain. The code also comes with a fallback permissive license for use
+in jurisdictions that may not recognize the public domain.
+
+The smoothsort implementation (src/stdlib/qsort.c) is Copyright © 2011
+Valentin Ochs and is licensed under an MIT-style license.
+
+The x86_64 port was written by Nicholas J. Kain and is licensed under
+the standard MIT terms.
+
+The mips and microblaze ports were originally written by Richard
+Pennington for use in the ellcc project. The original code was adapted
+by Rich Felker for build system and code conventions during upstream
+integration. It is licensed under the standard MIT terms.
+
+The mips64 port was contributed by Imagination Technologies and is
+licensed under the standard MIT terms.
+
+The powerpc port was also originally written by Richard Pennington,
+and later supplemented and integrated by John Spencer. It is licensed
+under the standard MIT terms.
+
+All other files which have no copyright comments are original works
+produced specifically for use as part of this library, written either
+by Rich Felker, the main author of the library, or by one or more
+contibutors listed above. Details on authorship of individual files
+can be found in the git version control history of the project. The
+omission of copyright and license comments in each file is in the
+interest of source tree size.
+
+In addition, permission is hereby granted for all public header files
+(include/* and arch/*/bits/*) and crt files intended to be linked into
+applications (crt/*, ldso/dlstart.c, and arch/*/crt_arch.h) to omit
+the copyright notice and permission notice otherwise required by the
+license, and to use these files without any requirement of
+attribution. These files include substantial contributions from:
+
+Bobby Bingham
+John Spencer
+Nicholas J. Kain
+Rich Felker
+Richard Pennington
+Stefan Kristiansson
+Szabolcs Nagy
+
+all of whom have explicitly granted such permission.
+
+This file previously contained text expressing a belief that most of
+the files covered by the above exception were sufficiently trivial not
+to be subject to copyright, resulting in confusion over whether it
+negated the permissions granted in the license. In the spirit of
+permissive licensing, and of not having licensing issues being an
+obstacle to adoption, that text has been removed.
+
+----
+
+## go-netdb
+
+* **URL:** https://github.com/dominikh/go-netdb
+
+----
+
+Copyright (c) 2012 Dominik Honnef
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+----
+
+## NixOS/nixpkgs
+
+* **URL:** https://github.com/NixOS/nixpkgs
+
+----
+
+Copyright (c) 2003-2025 Eelco Dolstra and the Nixpkgs/NixOS contributors
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+modernc.org/mathutil v1.7.1
+==============================================================================
+
+Copyright (c) 2014 The mathutil Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the names of the authors nor the names of the
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+modernc.org/memory v1.11.0 (LICENSE)
+==============================================================================
+
+Copyright (c) 2017 The Memory Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the names of the authors nor the names of the
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+modernc.org/memory v1.11.0 (LICENSE-GO)
+==============================================================================
+
+Copyright (c) 2009 The Go Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+modernc.org/memory v1.11.0 (LICENSE-LOGO)
+==============================================================================
+
+https://commons.wikimedia.org/wiki/File:Memory_infra_logo.png
+
+==============================================================================
+modernc.org/memory v1.11.0 (LICENSE-MMAP-GO)
+==============================================================================
+
+Copyright (c) 2011, Evan Shaw <edsrzf@gmail.com>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the copyright holder nor the
+      names of its contributors may be used to endorse or promote products
+      derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+modernc.org/sqlite v1.46.1 (LICENSE)
+==============================================================================
+
+Copyright (c) 2017 The Sqlite Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+may be used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+modernc.org/sqlite v1.46.1 (SQLITE-LICENSE)
+==============================================================================
+
+SQLite Is Public Domain
+
+All of the code and documentation in SQLite has been dedicated to the public
+domain by the authors. All code authors, and representatives of the companies
+they work for, have signed affidavits dedicating their contributions to the
+public domain and originals of those signed affidavits are stored in a firesafe
+at the main offices of Hwaci. Anyone is free to copy, modify, publish, use,
+compile, sell, or distribute the original SQLite code, either in source code
+form or as a compiled binary, for any purpose, commercial or non-commercial,
+and by any means.
+
+The previous paragraph applies to the deliverable code and documentation in
+SQLite - those parts of the SQLite library that you actually bundle and ship
+with a larger application. Some scripts used as part of the build process (for
+example the "configure" scripts generated by autoconf) might fall under other
+open-source licenses. Nothing from these build scripts ever reaches the final
+deliverable SQLite library, however, and so the licenses associated with those
+scripts should not be a factor in assessing your rights to copy and use the
+SQLite library.
+
+All of the deliverable code in SQLite has been written from scratch. No code
+has been taken from other projects or from the open internet. Every line of
+code can be traced back to its original author, and all of those authors have
+public domain dedications on file. So the SQLite code base is clean and is
+uncontaminated with licensed code from other projects.
+
+==============================================================================
+@iconify/svelte 5.1.0
+==============================================================================
+
+MIT License
+
+Copyright (c) 2020-PRESENT Vjacheslav Trushkin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+@sveltejs/kit 2.70.4
+==============================================================================
+
+Copyright (c) 2020 [these people](https://github.com/sveltejs/kit/graphs/contributors)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+clsx 2.1.1
+==============================================================================
+
+MIT License
+
+Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+dijkstrajs 1.0.3
+==============================================================================
+
+```
+Dijkstra path-finding functions. Adapted from the Dijkstar Python project.
+
+Copyright (C) 2008
+  Wyatt Baldwin <self@wyattbaldwin.com>
+  All rights reserved
+
+Licensed under the MIT license.
+
+  http://www.opensource.org/licenses/mit-license.php
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+==============================================================================
+esm-env 1.2.2
+==============================================================================
+
+Copyright 2022 Benjamin McCann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+qrcode 1.5.4
+==============================================================================
+
+The MIT License (MIT)
+
+Copyright (c) 2012 Ryan Day
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+svelte 5.57.3
+==============================================================================
+
+Copyright (c) 2016-2025 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+vite 7.3.8
+==============================================================================
+
+# Vite core license
+Vite is released under the MIT license:
+
+MIT License
+
+Copyright (c) 2019-present, VoidZero Inc. and Vite contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+Heimdall-Apps
+==============================================================================
+
+The MIT License
+
+Copyright (c) 2010-2019 Google, Inc. http://angularjs.org
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+==============================================================================
+Font Awesome Free 6.7.2
+==============================================================================
+
+Fonticons, Inc. (https://fontawesome.com)
+
+--------------------------------------------------------------------------------
+
+Font Awesome Free License
+
+Font Awesome Free is free, open source, and GPL friendly. You can use it for
+commercial projects, open source projects, or really almost whatever you want.
+Full Font Awesome Free license: https://fontawesome.com/license/free.
+
+--------------------------------------------------------------------------------
+
+# Icons: CC BY 4.0 License (https://creativecommons.org/licenses/by/4.0/)
+
+The Font Awesome Free download is licensed under a Creative Commons
+Attribution 4.0 International License and applies to all icons packaged
+as SVG and JS file types.
+
+--------------------------------------------------------------------------------
+
+# Fonts: SIL OFL 1.1 License
+
+In the Font Awesome Free download, the SIL OFL license applies to all icons
+packaged as web and desktop font files.
+
+Copyright (c) 2024 Fonticons, Inc. (https://fontawesome.com)
+with Reserved Font Name: "Font Awesome".
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+SIL OPEN FONT LICENSE
+Version 1.1 - 26 February 2007
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting — in part or in whole — any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+# Code: MIT License (https://opensource.org/licenses/MIT)
+
+In the Font Awesome Free download, the MIT license applies to all non-font and
+non-icon files.
+
+Copyright 2024 Fonticons, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in the
+Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software,
+and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+# Attribution
+
+Attribution is required by MIT, SIL OFL, and CC BY licenses. Downloaded Font
+Awesome Free files already contain embedded comments with sufficient
+attribution, so you shouldn't need to do anything additional when using these
+files normally.
+
+We've kept attribution comments terse, so we ask that you do not actively work
+to remove them from files, especially code. They're a great way for folks to
+learn about Font Awesome.
+
+--------------------------------------------------------------------------------
+
+# Brand Icons
+
+All brand icons are trademarks of their respective owners. The use of these
+trademarks does not indicate endorsement of the trademark holder by Font
+Awesome, nor vice versa. **Please do not use brand logos for any purpose except
+to represent the company, product, or service to which they refer.**
+
+==============================================================================
+Material Design Icons (Apache License 2.0)
+Dashboard Icons (Apache License 2.0)
+gopkg.in/yaml.v3 v3.0.1 (Apache License 2.0)
+==============================================================================
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.

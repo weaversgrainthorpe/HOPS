@@ -227,11 +227,12 @@
     <div class="credits">
       <p class="authors">Created by Jonathan Brown with Claude (Anthropic)</p>
       <p>Built with SvelteKit 2, Svelte 5, Go, and SQLite</p>
-      <!-- Icons come from several open sets, each under its own licence (THIRD_PARTY_NOTICES.md). Font Awesome
-           Free's CC BY 4.0 requires its credit to be shown, so it is named; the rest are in the notices.
-           Outside links, so they open as the links above do (owner 2026-11-24: not as if Font Awesome were
-           the only source). -->
-      <p data-testid="icon-credits">Icons come from several open-source sets, each under its own licence (<a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">third-party notices</a>).</p>
+      <!-- What HOPS is built from, each under its own licence: the link downloads THIRD_PARTY_NOTICES.md and
+           every licence's text from this HOPS itself (GET /api/licences), so it is no outside link and opens no
+           tab. Font Awesome Free's CC BY 4.0 requires its credit to be shown, so it is named under it, with an
+           outside link that opens as the links above do (owner 2026-11-24: not as if Font Awesome were the only
+           source). -->
+      <p data-testid="licence-credits">HOPS includes open-source software, icons and photos, each under its own licence (<a href="/api/licences" download>download the licence texts</a>).</p>
       <p data-testid="fa-credit">Font Awesome icons: <a href="https://fontawesome.com/license/free" target="_blank" rel="noopener noreferrer">Font Awesome Free</a> by Fonticons, Inc., CC BY 4.0</p>
       <p class="heart-text">Made with <Icon icon="mdi:heart" width="14" class="heart" /> for the self-hosted community</p>
     </div>

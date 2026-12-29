@@ -49,6 +49,7 @@ RUN adduser -D -h /app hops
 WORKDIR /app
 
 COPY --from=backend-builder /app/backend/hops ./hops
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 
 RUN mkdir -p /app/data && chown -R hops:hops /app
 USER hops

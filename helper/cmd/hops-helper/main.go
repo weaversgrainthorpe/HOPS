@@ -8,6 +8,7 @@
 //	hops-helper install ...  install on this computer (from HOPS's install line)
 //	hops-helper uninstall    remove it (the HOPS actions folder is kept)
 //	hops-helper --version
+//	hops-helper licences     print the licences of the software it is built from
 package main
 
 import (
@@ -28,6 +29,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/install"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/instance"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/licences"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/logfile"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
@@ -44,6 +46,7 @@ const usage = `Usage:
   hops-helper run           run the HOPS helper (its service does this)
   hops-helper install ...   install it on this computer as a service (use the command from HOPS: Settings › HOPS helpers › Add a computer)
   hops-helper uninstall     remove it from this computer (the HOPS actions folder is kept)
+  hops-helper licences      print the licences of the software built into the HOPS helper
   hops-helper --version     print the version`
 
 // notLinkedText: the service started, but no install has paired it.
@@ -87,6 +90,11 @@ func run(args []string) int {
 	switch args[0] {
 	case "--version", "-version", "version":
 		fmt.Println(version)
+		return 0
+	case "licences":
+		if _, err := io.WriteString(os.Stdout, licences.Text(version)); err != nil {
+			return fail("Couldn't print all of the licences: %v", err)
+		}
 		return 0
 	case "--default-folder", "-default-folder":
 		dir, err := settings.DefaultFolder()

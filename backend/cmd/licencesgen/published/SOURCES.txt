@@ -1,0 +1,8 @@
+# The licence files of projects whose lists HOPS copies, for which there is no Go module or browser package to take them
+# from. Each is as its project publishes it, byte for byte, fetched on 2026-12-29: never edit one. The Heimdall-Apps file's
+# copyright line names Google and angularjs.org: that is what the project publishes.
+# licencesgen reads this list, and stops for a file that isn't as its SHA-256 says.
+#
+# name<TAB>file<TAB>SHA-256<TAB>where it came from
+Heimdall-Apps	heimdall-apps/LICENSE	f4fdecb45a48f627ba1134542bb14309fc868e64b14a0d1343d75f6e7d8ad444	https://raw.githubusercontent.com/linuxserver/Heimdall-Apps/master/LICENSE
+Font Awesome Free 6.7.2	fontawesome-free-6.7.2/LICENSE.txt	9b914eae88817d63b576eab5aafde7068c7a1abae125d7cdfb034f1da43a9afc	package/LICENSE.txt in https://registry.npmjs.org/@fortawesome/fontawesome-free/-/fontawesome-free-6.7.2.tgz
