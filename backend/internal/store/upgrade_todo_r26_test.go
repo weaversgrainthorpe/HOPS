@@ -181,3 +181,30 @@ func TestAnUpgradeOfADamagedDatabaseSaysItIsDamaged(t *testing.T) {
 		}
 	}
 }
+
+// Task 8.62, fix round 1: a damaged database's step names the guide of the HOPS that made the data. HOPS 2's guide has
+// no "Database problems": its by-hand steps are under Database issues, and nothing there says where Restore is, so the
+// step does. A form HOPS doesn't know gets HOPS 3's words, never an empty step.
+func TestTheDamagedDatabaseStepNamesTheGuideOfTheHOPSBefore(t *testing.T) {
+	const (
+		what  = "Your HOPS database is damaged, so HOPS couldn't make the backup before the upgrade and didn't change your data"
+		hops2 = "Start the HOPS you had before again, and restore a recent backup in it. To do that, click Backups in its Admin Panel. If " +
+			"that HOPS doesn't start or can't restore one, put a backup back by hand: the steps are under Database issues in " +
+			"its guide (https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again"
+		hops3 = "Start the HOPS you had before again, and restore a recent backup in it. If that HOPS doesn't start or refuses " +
+			"to restore, put a backup back by hand. The steps for both are under Database problems in its guide " +
+			"(https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems). Then upgrade again"
+		otherToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put that right, then start HOPS again"
+	)
+	for form, todo := range map[OldForm]string{OldHOPS2: hops2, OldHOPS3: hops3, "": hops3, "4.x": hops3} {
+		u := &upgrade{release: "3.2.0", form: form}
+		f := u.fail(UpgradeFailBackup, fmt.Errorf("before the upgrade: %w", &OldDataDamaged{Reason: "x"}))
+		if f.What != what || f.ToDo != todo {
+			t.Errorf("form %q:\n got %q\n     %q\nwant %q\n     %q", form, f.What, f.ToDo, what, todo)
+		}
+		// Any other cause keeps its words, whichever HOPS made the data.
+		if f := u.fail(UpgradeFailBackup, errors.New("disk I/O error")); f.ToDo != otherToDo {
+			t.Errorf("form %q, another cause: %q", form, f.ToDo)
+		}
+	}
+}
