@@ -4490,9 +4490,8 @@ anyone else sees:
 Clearing the browser's site data resets them. In a private window they
 last only until it is closed.
 
-Folders are not on this list: every folder starts as its **Starts** setting
-says, for everyone (see [Open and minimised](#open-and-minimised)). Opening,
-minimising or paging one while you look lasts only for that visit.
+Folders are not on this list: [Open and minimised](#open-and-minimised) says how long a
+folder stays as you left it.
 
 ---
 
@@ -4540,8 +4539,8 @@ agrees with the banner.
 
 ![HOPS on a phone](docs/screenshots/mobile.png)
 
-HOPS works on any screen. On a phone you look at your dashboards and open your tiles; to
-change them, use a tablet or computer.
+HOPS works on any screen. [Layouts](#layouts) says what you can do on a phone, and how wide a
+window must be to edit.
 
 ### Layouts
 
@@ -4577,8 +4576,8 @@ change them, use a tablet or computer.
   editing when the window got too narrow, HOPS asks once whether to save
   your changes (**Keep editing** keeps them until the window is wide
   enough again).
-- On a phone, HOPS shows your dashboards. To change them, use a tablet or
-  computer. The top bar keeps Search and a
+- On a phone you look at your dashboards and open your tiles. To change them,
+  use a tablet or computer. The top bar keeps Search and a
   **☰** button: tap **☰** for **Text size**, **Theme**, **Help** and
   **About HOPS**. Settings shows
   *Settings needs a bigger screen*, and there is no editing or signing in.
@@ -4619,10 +4618,9 @@ recommended.
 - Each tile's and folder's pencil and tick box are always shown on touch screens. Tap
   a tick box to tick the tile or folder; press and hold a ticked tile or folder, then move, to
   drag all the ticked tiles and folders.
-- Tabs have a tick box too, at the left of the name. Press and hold a tab,
-  then let go without moving, to open its menu (**Edit…**, **Tick**, **Select everything on …**,
-  **Move or copy to…**, **Duplicate**, **Delete** …); hold and move to drag
-  it to a new place in the row.
+- Press and hold a tab, then let go without moving, to open its menu ([Context
+  menus](#context-menus) lists what is in it); hold and move to drag it to a new place in the
+  row. To tick tabs, see [Ticking tabs](#ticking-tabs).
 - In a narrow window, resizing isn't available (see [Resizing](#resizing)).
 
 ---
@@ -4681,8 +4679,8 @@ and makes a safety backup first. How to do it, how to go back, and what to do if
 - **Settings with no HOPS 3 equivalent** (a light/dark mode, custom CSS,
   search shortcut or default dashboard you had changed) can't come across.
   The same list names each one and what to do instead: the light/dark mode
-  and colours are chosen in each browser, in **Theme settings** (the sun,
-  moon or half-and-half button in the top bar), and your custom CSS is still
+  and colours are chosen in **Theme settings** (see [Header](#header)), and
+  your custom CSS is still
   in the safety backup HOPS made before the upgrade. Importing a HOPS 2 file lists them too.
 - **The admin pages** moved into **Settings** (the gear). Discovery is at
   **Settings › Discovery**, and your old `/admin/discovery` bookmarks still open it.
@@ -4698,10 +4696,9 @@ enough and there's still no pencil, the buttons are [hidden from
 visitors](#addresses-and-signing-in): type `/settings` after your HOPS address to sign in.
 
 **My changes disappeared.**
-Changes are a draft until you click **Save** in the toolbar. A dialog's
-**Save** or **Create** only puts the change into your draft. If edit mode
-timed out, HOPS asked before leaving and kept your changes until you
-chose.
+Did you click **Save** in the toolbar? A dialog's own **Save** or **Create** isn't enough:
+[Saving and drafts](#saving-and-drafts) says why, and what happens to your changes when edit
+mode ends.
 
 **"This dashboard was changed somewhere else".**
 It was saved from another browser or tab while you edited. Your changes are still there:
@@ -4842,32 +4839,26 @@ Each one links to the full reference above.
 | [11](#tour-11-on-your-phone) | HOPS on your phone's home screen | 5 |
 | [12](#tour-12-dates-lists-and-your-own-sites) | Dates in the style you like, how every list works, and your sites from a file | 5 |
 
-Sign in first (the **gear**, or the **pencil** on a dashboard). Unless a
-part says otherwise, remember that in edit mode nothing is kept until you
-click **Save** in the toolbar, and **Undo** (Ctrl+Z) takes back one step at
-a time.
+Sign in first (the **gear**, or the **pencil** on a dashboard). In edit
+mode, finish with **Save** in the toolbar unless a part says otherwise
+([Saving and drafts](#saving-and-drafts) says why).
 
 ### Tour 1: The Sample
 
 *About 5–8 minutes. You get: a feel for what HOPS can do.*
 
 Open **Sample 3.2** (the dashboard name in the middle of the top bar is a
-menu of your dashboards).
+menu of your dashboards). [The Sample](#the-sample) lists what is on each tab.
 
-1. **Home** tab: well-known public sites in tidy folders, and a *My
-   homelab* folder of made-up examples. The note says how to find your own
-   sites.
-2. **Homelab** tab: what a fuller homelab looks like. Its addresses are made
-   up, so these tiles don't go anywhere; just look.
-3. **Tiles** tab: all 5 sizes, and tiles that open in different ways.
-   Click *Inside HOPS* to open a map in a window over the dashboard. The
-   Sample's status checks are off. To see the dots in *Status dots*, follow the steps in
+1. **Home** tab: read the note. It says how to find your own sites.
+2. **Homelab** tab: just look, as these tiles don't go anywhere.
+3. **Tiles** tab: click *Inside HOPS* to open a map in a window over the
+   dashboard. To see the dots in *Status dots*, follow the steps in
    [The Sample](#the-sample).
-4. **Folders** tab: every folder **Look**. *Starts minimised* is a single
-   folder tile: click it and it opens in place. In *Projects*, open *Lab*
-   and then *Old kit*: folders inside folders. *Bookmarks* has more tiles
-   than fit: use its page arrows.
-5. **Look** tab: its own background and warm colours.
+4. **Folders** tab: *Starts minimised* is a single folder tile: click it and
+   it opens in place. In *Projects*, open *Lab* and then *Old kit*: folders
+   inside folders. *Bookmarks* has more tiles than fit: use its page arrows.
+5. **Look** tab: see how different one tab can look.
 6. Point at any tile to see its name and description in a larger popup.
 7. Click **Search** (or press `/`) and type part of a name: it finds
    tiles and folders at any depth on this dashboard. Press **Enter** to
@@ -4877,9 +4868,7 @@ menu of your dashboards).
    [A dashboard's own settings](#a-dashboards-own-settings)).
 
 Done with them? Delete Sample 3.2 and Admin tools 3.2 on **Settings ›
-Dashboards**, or keep them to look back at. A [factory reset](#factory-reset)
-brings them back. More: [The
-Sample](#the-sample).
+Dashboards**, or keep them to look back at. More: [The Sample](#the-sample).
 
 ### Tour 2: Tabs
 
@@ -4893,8 +4882,7 @@ Sample](#the-sample).
 4. Drag a tab by its name to change the order of the tabs.
 5. Click **Save**.
 
-Some people give each area its own tab; others keep one tab and use
-folders; many mix both. More: [Tabs](#tabs).
+More: [Tabs](#tabs).
 
 ### Tour 3: Tick many tiles at once
 
@@ -4903,8 +4891,8 @@ folders; many mix both. More: [Tabs](#tabs).
 Add 2 or 3 more tiles first (any sites you like, as in the quick
 start), so there is something to tick.
 
-1. In edit mode, point at a tile: a round **tick box** appears at
-   the top left of its icon. Click it. Tick 2 more tiles.
+1. In edit mode, point at a tile and click the round **tick box** that
+   appears. Tick 2 more tiles.
 2. A row appears in the editing bar at the bottom, above its usual buttons,
    saying how many are ticked. Click **Size ▾** and choose
    **Small**: every ticked tile shrinks in one step.
@@ -4925,9 +4913,8 @@ row](#the-ticked-row).
 the size you want.*
 
 1. In edit mode, open a tile (its **pencil**, or right-click › **Edit…**).
-2. Move the **Size** slider (under **Icon**) through its stops:
-   *Small*, *Small+*, *Medium*, *Medium+* and *Large*. Each step is a
-   little bigger. Click **Save**.
+2. Move the **Size** slider (under **Icon**) through its stops, leave it on
+   one, and click **Save**.
 3. Do the same for 4 more tiles, so you have one of each.
 4. Folders have a size too: open a folder's dialog and try **Size when
    minimised**.
@@ -4944,23 +4931,21 @@ settings](#a-dashboards-own-settings).
 *About 6 minutes. You get: your own colours and a background.*
 
 1. Click **Theme settings** in the top bar. Choose a **Brightness mode**
-   (*Dark*, *Light* or *Auto*) and one of the looks under **Theme preset**
-   (the page shows each one as you click it), then click **Save**. The two **A** buttons make the text smaller
-   or larger. Both are kept in this browser only, so each person and device
-   chooses their own.
+   and one of the looks under **Theme preset**, then click **Save**. The two
+   **A** buttons make the text smaller or larger. [Header](#header) says more
+   about both, and [Per-browser preferences](#per-browser-preferences) who
+   sees what you choose.
 2. Edit *My start page*, click **Dashboard** in the toolbar and open
    **Background**. Turn on **Show background**, set **Background
    type** to **Image**, and click **Choose** on a background in the list (or
    **Upload backgrounds** your own). Try **Overlay darkness** if the tiles get hard to
    read.
 3. Click **Save** in the dialog, then **Save** in the toolbar.
-4. Give a tile a **Colour** in its dialog. **Text colour** stays on *Auto*,
-   which picks black or white, whichever is easier to read.
+4. Give a tile a **Colour** in its dialog, and leave **Text colour** on
+   *Auto*. [Text colour](#text-colour) says what that does.
 
-A tab can have its own background (**Background…** in its
-dialog), and so can a folder (**Background…**). A **Slideshow** cycles
-through several. More: [Backgrounds](#backgrounds) and [Text
-colour](#text-colour).
+More: [Backgrounds](#backgrounds), which also says how to give a tab or a
+folder its own, or a slideshow.
 
 ### Tour 6: Network Discovery
 
@@ -4969,9 +4954,10 @@ on your network, ready to add as tiles.*
 
 1. Go to **Settings › Discovery** and click **New scan**.
 2. **Addresses to scan** suggests your own network, for example
-   `192.168.1.0/24`. With HOPS in Docker it starts empty: type your home
-   network's addresses there. Leave **Scan intensity** on **Light
-   (default)**. Click **Start scan**.
+   `192.168.1.0/24`. If it is empty, type your home network's addresses
+   there ([Running HOPS in Docker?](#running-hops-in-docker) says when that
+   happens). Leave **Scan intensity** on **Light (default)**. Click **Start
+   scan**.
 3. HOPS opens **Settings › Discovery**. A home network usually takes a few
    minutes; the page shows what HOPS is doing while it runs, and the results
    fill in under the scan's line. You can carry on with something else.
@@ -5001,10 +4987,8 @@ Coming from Homer, Dashy or Heimdall? Use your own file (Homer's
    HOPS downloads it as a file.
 2. Click **Import**, then **Select file**, and choose that file (or your
    Homer, Dashy or Heimdall file). Leave **Auto-match icons** ticked.
-3. HOPS reads the file at once: what kind of file it is, what it will
-   bring in and what it will leave out, then the dashboards in it.
-   **Nothing is imported yet.** *My start page* is already there, so
-   choose **Keep both**.
+3. HOPS shows what it found in the file ([Import](#import) says what each
+   part means). *My start page* is already there, so choose **Keep both**.
 4. Click **Import**. The copy arrives as *My start page (2)*.
 5. Delete the copy when you're done.
 
@@ -5054,10 +5038,9 @@ tiles](#ssh-script-tiles).
 click.*
 
 1. Go to **Settings › Dashboards › Dead links** (in the Settings sidebar).
-2. Click **Check all links now**. A bar shows how far it has got.
-3. The summary says what was and wasn't tested. Each tile that didn't
-   answer shows where it lives, its address, and why and what to check, for
-   example *Offline: the site didn't answer, as nothing is listening at that address; …*.
+2. Click **Check all links now** and wait for the summary.
+3. Read the summary, then the list of tiles that didn't answer. [Dead
+   links](#dead-links) says what each part tells you.
 4. Click **Locate** on one: HOPS takes you to the tile.
 
 The **Duplicates** page next to it finds tiles that point at the same
@@ -5073,33 +5056,30 @@ HOPS backs itself up already (see [When HOPS makes one](#when-hops-makes-one)).
 1. Go to **Settings › Backups**. The list shows the backups HOPS has made.
 2. Click **Create backup** to make one now.
 3. Click **Download** on it and keep the file somewhere other than the HOPS
-   machine. It includes the icons and backgrounds you added that it uses.
-4. Its row says **Pinned**: a backup you make is kept until you delete it. The
-   pin on the right of each row pins or unpins a backup.
+   machine.
+4. Its row says **Pinned**: [How many are kept](#how-many-are-kept) says what a pin does.
 
-**Restore** puts a backup back, after taking a safety backup of what you
-have now (see [Restoring a backup](#restoring-a-backup)). Unlike an export, a backup holds
-the whole app, not only your dashboards. More: [Backups](#backups).
+[Restoring a backup](#restoring-a-backup) says how to put one back, and [When HOPS makes
+one](#when-hops-makes-one) what a backup holds. More: [Backups](#backups).
 
 ### Tour 11: On your phone
 
 *About 5 minutes. You get: HOPS on your phone's home screen, one tap away.*
 
 1. On **Settings › Dashboards**, click the QR button in *My start page*'s
-   row (its tooltip says *Show QR code (scan with phone)*) and scan it with the phone's camera. (Make the code from an
-   address your phone can reach, not `localhost`.)
+   row (its tooltip says *Show QR code (scan with phone)*) and scan it with the phone's camera.
+   [QR codes](#qr-codes) says which address to make the code from, so that your phone can
+   reach it.
 2. Put it on the home screen:
    - **Android**: in Chrome, tap the **⋮** menu, then **Add to Home
      screen** (or **Install app**).
    - **iPhone or iPad**: in Safari (it must be Safari), tap **Share**, then
      **Add to Home Screen**.
-3. Open it from the home screen. Your tiles keep their sizes in fewer
-   columns, and an open folder takes the whole width.
+3. Open it from the home screen and tap a tile.
 
-On a phone, HOPS shows your dashboards. To change them, use a tablet or computer. What you
-get from the home screen depends on whether your address starts with `https://`: see [Open
-HOPS like an app](#open-hops-like-an-app). More: [Phones, tablets and
-touch](#phones-tablets-and-touch).
+[Open HOPS like an app](#open-hops-like-an-app) says what you get with an `https://` address,
+and without one. [Layouts](#layouts) says how a phone shows your dashboards, and what you can
+do there.
 
 ### Tour 12: Dates, lists and your own sites
 
@@ -5109,22 +5089,19 @@ your own sites found from a file.*
 1. Open **Settings › Global settings** and go to **Look & motion**. Under
    **Date and time style**, pick another style (each choice shows the time
    now in that style) and click **Save** on its row. Open **Settings ›
-   Backups**: every date there now uses it, for everyone who opens HOPS.
+   Backups**: every date there now uses it.
 2. Open **Settings › Icons** and type `prox` in **Search**. Beside
-   **Search**, *Found n of m* says how many icons match. Every list with a
-   search in HOPS says the same.
+   **Search**, *Found n of m* says how many icons match. [Long
+   lists](#long-lists) says what else HOPS's lists share.
 3. Edit *My start page*, click a tile's small **pencil**, and click **Edit
    icon** in its dialog, then **Browse**. It is the same list as Settings ›
-   Icons, with the same **Search**, **Category** and **Sort by**, and **From
-   address** adds an icon by its web address. Close the list with its
-   **×**, click **Cancel** in the Edit icon dialog, then **Cancel** in the
-   tile dialog, and leave edit mode.
+   Icons ([Choose an icon](#choose-an-icon) says how to use it). Close the
+   list with its **×**, click **Cancel** in the Edit icon dialog, then
+   **Cancel** in the tile dialog, and leave edit mode.
 4. Open **Settings › Discovery › Sites from a file**. If you have your
    browser's bookmarks saved as a file (or your reverse proxy's settings
-   file), click **Upload a file**, choose it, then click **Check file**. HOPS
-   checks the addresses in it and shows what it found on **Settings › Discovery** (in place of
-   your latest scan). Tick the ones you want and click **Add *n* to dashboard**. Sites you
-   already have are marked and not ticked.
+   file), click **Upload a file**, choose it, then click **Check file**. The results are on
+   **Settings › Discovery**: tick the ones you want and click **Add *n* to dashboard**.
 
 More: [Dates and times](#dates-and-times), [Icons](#icons) and [Sites from
 a file](#sites-from-a-file).
