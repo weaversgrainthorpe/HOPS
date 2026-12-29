@@ -96,6 +96,17 @@ describe('endText: each end status has its own words', () => {
 		expect(endText(e, ctx)).toBe(want);
 	});
 
+	it('Task 8.40: a viewer reads HOPS\'s sentence after a stop that left something running, in the toast and the run bar', () => {
+		const left = 'Some of what the script started may still be running. The admin of this HOPS sees why on this tile when signed in.';
+		const stopped: EndInfo = { status: 'stopped', durationMs: 65_000, reason: left };
+		const timedOut: EndInfo = { status: 'timed-out', durationMs: 300_000, reason: left };
+		expect(endText(stopped, ctx)).toBe(`Stopped by you. ${left}`);
+		expect(endText(timedOut, ctx)).toBe(`Stopped after its time limit (5 minutes). ${left}`);
+		const bar = (end: EndInfo) => runStatus({ phase: 'ended', lines: [], ...ctx, end });
+		expect(bar(stopped)).toEqual({ tone: 'warn', word: 'Stopped', rest: `by you after 1 minute 5 seconds. ${left}` });
+		expect(bar(timedOut)).toEqual({ tone: 'warn', word: 'Stopped', rest: `after its time limit (5 minutes). ${left}` });
+	});
+
 	it('lost and offline without HOPS\'s words still say what happened', () => {
 		expect(endText({ status: 'lost', durationMs: 0 }, ctx)).toBe("The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.");
 		expect(endText({ status: 'offline', durationMs: 0 }, ctx)).toBe(
