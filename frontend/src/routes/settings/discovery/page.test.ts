@@ -431,7 +431,7 @@ describe('discovery row icons', () => {
   });
 
   it("no Recognise this icon… or icon-match note", async () => {
-    serve(latestScan({ results: [result(1, 'http://192.0.2.6/', { detector: 'core/http-fallback', confidence: 'low' })] }));
+    serve(latestScan({ results: [result(1, 'http://192.0.2.6/', { detector: 'core/http-fallback', notRecognised: true, confidence: 'low' })] }));
     const { container } = render(Page);
     await waitFor(() => expect(container.querySelectorAll('[data-testid="row-icon"]')).toHaveLength(1));
     expect(screen.queryByRole('button', { name: /Recognise this icon/ })).toBeNull();
@@ -439,11 +439,24 @@ describe('discovery row icons', () => {
   });
 
   it('Create detector on an unrecognised row opens the form filled in from it', async () => {
-    serve(latestScan({ results: [result(1, 'http://192.0.2.6/', { detector: 'core/http-fallback', confidence: 'low', name: 'Paperless', port: 8000 })] }));
+    serve(latestScan({ results: [result(1, 'http://192.0.2.6/', { detector: 'core/http-fallback', notRecognised: true, confidence: 'low', name: 'Paperless', port: 8000 })] }));
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: 'Create detector from Paperless' }));
     const dlg = await screen.findByRole('dialog');
     expect((within(dlg).getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Paperless');
+  });
+
+  // Task 8.50: the server says which rows no app's detector recognised; the page never goes by a detector's key.
+  it('Create detector follows the row, not its detector', async () => {
+    serve(latestScan({
+      results: [
+        result(1, 'http://192.0.2.6/', { name: 'Unfamiliar', detector: 'core/some-new-fallback', notRecognised: true }),
+        result(2, 'http://192.0.2.7/', { name: 'Known', detector: 'core/http-fallback', notRecognised: false }),
+      ],
+    }));
+    render(Page);
+    await screen.findByRole('button', { name: 'Create detector from Unfamiliar' });
+    expect(screen.queryByRole('button', { name: 'Create detector from Known' })).toBeNull();
   });
 
   // Task 8.38 (owner, 2026-12-29): a file check's sites no detector recognised, as Diagnostics offers it for them.
@@ -451,7 +464,7 @@ describe('discovery row icons', () => {
     serve(fileScan({
       results: [
         fileRow(1, 'wiki.lan:8000', 'http://wiki.lan:8000/', { name: 'Wiki', nameSource: 'title', port: 8000, server: 'nginx' }),
-        fileRow(2, 'plex.lan:32400', 'http://plex.lan:32400/', { name: 'Plex', detector: 'core/plex' }),
+        fileRow(2, 'plex.lan:32400', 'http://plex.lan:32400/', { name: 'Plex', detector: 'core/plex', notRecognised: false }),
       ],
     }));
     render(Page);
@@ -798,7 +811,7 @@ describe('the search never hides ticked rows quietly', () => {
 const fileScan = (over: Partial<LatestScan> = {}) =>
   latestScan({ source: 'file', ranges: undefined, intensity: undefined, startedAt: '2026-11-20T10:00:00Z', ...over });
 function fileRow(id: number, address: string, url: string, over: Partial<ShownResult> = {}): ShownResult {
-  return result(id, url, { host: 'wiki.lan', hostName: 'wiki.lan', detector: 'file/site', fileAddress: address, ...over });
+  return result(id, url, { host: 'wiki.lan', hostName: 'wiki.lan', detector: 'file/site', notRecognised: true, fileAddress: address, ...over });
 }
 
 describe('a check of the addresses in your file', () => {
@@ -1390,7 +1403,7 @@ describe('discovery results: links on your domain', () => {
     domain: { outcome: 'same', name: 'proxmox.example.com', url: 'https://proxmox.example.com/', addressUrl: 'https://192.0.2.3:8006/', words: 'proxmox.example.com: same app, using it' } });
   const none = result(2, 'http://192.0.2.4:5432/', { host: '192.0.2.4',
     domain: { outcome: 'no-answer', name: 'postgres.example.com', url: 'https://postgres.example.com/', addressUrl: 'http://192.0.2.4:5432/', why: 'no such name', words: 'postgres.example.com: no answer (no such name), using the address' } });
-  const fallback = result(4, 'http://192.0.2.6/', { host: '192.0.2.6', detector: 'core/http-fallback',
+  const fallback = result(4, 'http://192.0.2.6/', { host: '192.0.2.6', detector: 'core/http-fallback', notRecognised: true,
     domain: { outcome: 'not-tried', name: 'photos.example.com', url: 'https://photos.example.com/', addressUrl: 'http://192.0.2.6/', words: "not tried: HOPS can't tell which app this is, so it can't check photos.example.com" } });
 
   it('says each outcome under the link, and counts them', async () => {

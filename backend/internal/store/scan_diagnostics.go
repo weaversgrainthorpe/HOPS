@@ -111,7 +111,7 @@ func ReadDiagnostics(ctx context.Context, db *sql.DB) (*DiagnosticsAnswer, error
 		}
 		c.Count++
 		hosts[r.Detector][r.Host] = true
-		if fallbackKeys[r.Detector] {
+		if r.NotRecognised {
 			d.Unidentified = append(d.Unidentified, r)
 		}
 	}

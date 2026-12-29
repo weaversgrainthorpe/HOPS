@@ -16,7 +16,7 @@ export function shownResult(id: number, over: Partial<ShownResult> = {}): ShownR
     id, host: '10.0.0.5', hostName: '', port: 80, url: `http://10.0.0.5:80/r${id}`, detector: 'core/plex', confidence: 'high',
     category: 'other', name: `svc-${id}`, description: '', icon: '', pageIconUrl: '', httpCode: 200, server: '',
     nameSource: '', fileAddress: '', noSiteName: '', pathWord: false, paths: [], behind: [], choice: 'none',
-    edits: noEdits(), added: false, pageIconHeld: false, certNotValid: false, ...over
+    edits: noEdits(), added: false, pageIconHeld: false, certNotValid: false, notRecognised: false, ...over
   };
 }
 

@@ -324,11 +324,6 @@
     return !lower.startsWith('http://') && !lower.startsWith('https://');
   }
 
-  // Rows no app's detector recognised (the fallback detectors', and a file's unrecognised sites): Create detector is
-  // most useful there, since the admin can make an unrecognised web service a recognised one with a couple of clicks.
-  const FALLBACK_DETECTORS = ['core/http-fallback', 'core/http-80', 'core/http-443', 'file/site'];
-  const canBootstrapDetector = (r: ShownResult) => FALLBACK_DETECTORS.includes(r.detector);
-
   let bootstrapSeed = $state<DetectorSeed | null>(null);
   /** Create detector: the form filled in from the row (Diagnostics opens it the same way). */
   async function createFromResult(r: ShownResult) {
@@ -836,9 +831,11 @@
                   </div>
                 {/if}
                 <!-- Create detector, then Edit…; left-aligned, wrapping. (Open and Copy sit inside the Tile address box.)
-                     Names say which result each button belongs to. -->
+                     Names say which result each button belongs to. Create detector is on the rows no app's detector
+                     recognised (the server says which): it is most useful there, since the admin can make an
+                     unrecognised web service a recognised one with a couple of clicks. -->
                 <div class="row-actions" role="group" aria-label={`Actions for ${rowName}`}>
-                  {#if canBootstrapDetector(r)}
+                  {#if r.notRecognised}
                     <ActionButton
                       action="create"
                       small
