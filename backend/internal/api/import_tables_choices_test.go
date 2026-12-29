@@ -343,8 +343,8 @@ func TestImportTablesV3ExportOfAngleBracketsBounded(t *testing.T) {
 		if code != http.StatusBadRequest {
 			t.Errorf("a YAML export with no dashboards: %d %v", code, resp)
 		}
-		if grew > limit {
-			t.Errorf("peak memory grew by %d MB for a %d MB file (limit %d MB)", grew>>20, len(file)>>20, limit>>20)
+		if grew > limit*raceMemory {
+			t.Errorf("peak memory grew by %d MB for a %d MB file (limit %d MB)", grew>>20, len(file)>>20, limit*raceMemory>>20)
 		}
 	})
 	t.Run("json", func(t *testing.T) {

@@ -315,10 +315,10 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 		}
 		// Memory (fix round): what reading allocates stays in step with the
 		// file, never its square (a Pi Zero has 512 MB in all).
-		if limit := uint64(size>>20) * maxCraftedAllocPerMB; alloc > limit {
+		if limit := uint64(size>>20) * maxCraftedAllocPerMB * raceAllocation; alloc > limit {
 			t.Errorf("%s: %d MB allocated reading a %d MB file, over %d MB", name, alloc>>20, size>>20, limit>>20)
 		}
-		if big > 16*small/2+200*time.Millisecond || big > 10*time.Second { // a few seconds here; a Pi Zero is about 10 times slower
+		if big > 16*small/2+200*time.Millisecond || big > 10*time.Second*raceSlowdown { // a few seconds here; a Pi Zero is about 10 times slower
 			t.Errorf("%s: %v for 5 MB, %v for a quarter of it: more than in step with the size", name, big, small)
 		}
 	}
