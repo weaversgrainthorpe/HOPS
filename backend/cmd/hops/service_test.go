@@ -276,10 +276,14 @@ func TestAnOldLogThatCantBePutAsideIsKept(t *testing.T) {
 func TestTheEventForALogFileThatCantBeOpened(t *testing.T) {
 	got := logFileProblem(errors.New("Access is denied."))
 	for _, want := range []string{serviceLogPath, "HOPS runs as usual", "Settings › Logs", "Restart-Service " + serviceName,
-		`NT SERVICE\` + serviceName, "Access is denied."} {
+		`NT SERVICE\` + serviceName, "Access is denied.",
+		"Then " + winOpen + ", and type: Restart-Service " + serviceName + "\r\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the event doesn't say %q:\n%s", want, got)
 		}
+	}
+	if strings.Contains(got, "(Admin)") { // names that differ between versions of Windows
+		t.Errorf("another way to open PowerShell:\n%s", got)
 	}
 }
 

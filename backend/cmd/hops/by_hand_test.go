@@ -110,7 +110,7 @@ func TestSettingsSteps_InstalledOnAMac(t *testing.T) {
 		"1. " + howByHand("darwin").restart + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same Terminal, type " + macStop + ". Then go to HOPS's folder: type " + folder + ".",
 		"3. Type " + list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as your dashboards and pictures are still in it: type " + aside + ", then " + old + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ", then " + own + ".",
+		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup: type " + aside + ", then " + old + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ", then " + own + ".",
 		"5. A backup holds no admin password. Type " + reset + " and note the temporary password it prints.",
 		"6. Start HOPS: type " + macStart + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}
@@ -144,7 +144,7 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 			"Then type " + stop + ", then " + start + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same terminal, type " + stop + ".",
 		"3. Type " + list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as your dashboards and pictures are still in it: type " + aside + ", then " + old + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ".",
+		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup: type " + aside + ", then " + old + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ".",
 		"5. A backup holds no admin password. Type " + reset + " and note the temporary password it prints.",
 		"6. Start HOPS: type " + start + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}
@@ -153,7 +153,8 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 	}
 	// Another data folder, or a program somewhere else, isn't that HOPS: it has its own places in the steps.
 	for _, other := range [][2]string{{"/srv/hops", l.Program()}, {l.Data(), "/home/sam/hops-linux-amd64"}} {
-		if all := strings.Join(settingsSteps("linux", other[0], other[1]), "\n"); strings.Contains(all, "runuser") || !strings.Contains(all, other[0]+"/hops.db") || !strings.Contains(all, other[1]+" reset-password") {
+		if all := strings.Join(settingsSteps("linux", other[0], other[1]), "\n"); strings.Contains(all, "runuser") || !strings.Contains(all, other[0]+"/hops.db") || !strings.Contains(all, other[1]+" reset-password") ||
+			!strings.Contains(all, "If a line is refused for lack of rights, type sudo and a space before it.") {
 			t.Errorf("%q:\n%s", other, all)
 		}
 	}
@@ -169,7 +170,7 @@ func TestSettingsSteps_StartedByHandOnAMac(t *testing.T) {
 			t.Errorf("%q isn't in\n%s", want, all)
 		}
 	}
-	for _, never := range []string{"Linux", "systemctl", "PowerShell", "sudo '", macStop, macStart} {
+	for _, never := range []string{"Linux", "systemctl", "PowerShell", "sudo '", "type sudo and a space", macStop, macStart} {
 		if strings.Contains(all, never) {
 			t.Errorf("%q is in\n%s", never, all)
 		}

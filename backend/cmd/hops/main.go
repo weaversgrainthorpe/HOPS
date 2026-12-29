@@ -547,28 +547,44 @@ func openSettingsAtStart(dataDir string, storeDB *sql.DB) (*store.LiveSettings, 
 	return nil, settingsUnreadableAtStart(dataDir, program)
 }
 
+// inContainer reports whether HOPS runs in Docker (or Podman). A variable so that tests can say so.
+var inContainer = func() bool { return discovery.DetectContainerIn("/") }
+
 // settingsUnreadableAtStart is the can't-start page for a settings row HOPS couldn't read (the why is the
 // signed-in admin's alone). Its steps are the one by-hand restore HOPS documents for a database that can't
 // be used: a backup is a compressed file with no admin password in it, so it is unpacked with
 // `hops unpack-backup`, moved in as hops.db, and given a password with `hops reset-password`. hops.db is
-// kept first: only its settings couldn't be read, and everything else is still in it. program is the HOPS
+// kept first: it may still hold what was changed since the backup. In Docker those lines don't work, so the steps are
+// Docker's (dockerSteps). program is the HOPS
 // program's own path ("" when it can't be told: the steps then say "hops").
 func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartError {
 	if program == "" {
 		program = "hops"
 	}
-	db := filepath.Join(dataDir, "hops.db")
+	db, steps := filepath.Join(dataDir, "hops.db"), settingsSteps(runtime.GOOS, dataDir, program)
+	if inContainer() {
+		steps = dockerSteps()
+	}
 	return &safemode.UnsafeStartError{
 		Msg:   "HOPS couldn't read its settings from its database, so it has not started",
 		Lead:  "HOPS couldn't read its settings from its database, so it has not started: running on its defaults would ignore the port, the sign-in limits and everything else you set. HOPS's log says what couldn't be read.",
 		Files: []string{db},
-		Steps: settingsSteps(runtime.GOOS, dataDir, program),
+		Steps: steps,
+	}
+}
+
+// dockerSteps are the steps for a HOPS in Docker: Docker's own line to restart it (DEPLOY.md › Running as a system service ›
+// Docker), and where the guide has the steps to put a backup back, which are typed outside HOPS's container.
+func dockerSteps() []string {
+	return []string{
+		"1. Restart HOPS: in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml, type docker compose restart. A database that was busy for a moment reads fine at the next start.",
+		"2. If this page comes back, put back a backup by hand. The steps are under Put a backup back by hand, in Installation & Deployment: the details, at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand",
 	}
 }
 
 func settingsSteps(goos, dataDir, program string) []string {
 	how := howByHand(goos)
-	inQuotes := ""
+	inQuotes, refused := "", ""
 	installed := func(on selfinstall.System) bool {
 		l := selfinstall.Layout{On: on}
 		return program == l.Program() && dataDir == l.Data()
@@ -580,6 +596,7 @@ func settingsSteps(goos, dataDir, program string) []string {
 		if installed(selfinstall.Linux) {
 			return installedLinuxSteps()
 		}
+		refused = " If a line is refused for lack of rights, type sudo and a space before it." // it depends on whose folder it is
 	case "darwin":
 		if installed(selfinstall.Mac) {
 			return installedMacSteps(how)
@@ -589,8 +606,8 @@ func settingsSteps(goos, dataDir, program string) []string {
 	db, backups := filepath.Join(dataDir, "hops.db"), filepath.Join(dataDir, "backups")
 	return []string{
 		"1. " + how.restart + ". A database that was busy for a moment reads fine at the next start.",
-		"2. If this page comes back, put back a backup by hand. First stop HOPS" + how.thenStop + ", and copy " + db + " somewhere safe: your dashboards and pictures are still in it.",
-		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name" + inQuotes + ". It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
+		"2. If this page comes back, put back a backup by hand. First stop HOPS" + how.thenStop + ", and copy " + db + " somewhere safe: it may still hold what you changed since the backup.",
+		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name" + inQuotes + ". It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else." + refused,
 		"4. In " + dataDir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dataDir + " and rename it hops.db.",
 		"5. A backup holds no admin password. In the same terminal, run " + program + " " + resetPasswordCommand + " and note the temporary password it prints.",
 		"6. Start HOPS" + how.thenStart + " and sign in with it. HOPS asks you to choose a new password.",
@@ -640,7 +657,7 @@ func installedSteps(l installedLines) []string {
 		"1. " + l.restart + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS: " + l.stop + ".",
 		"3. Type " + l.list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + l.unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as your dashboards and pictures are still in it: type " + l.keep + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + l.put + ".",
+		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup: type " + l.keep + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + l.put + ".",
 		"5. A backup holds no admin password. Type " + l.reset + " and note the temporary password it prints.",
 		"6. Start HOPS: type " + l.start + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}

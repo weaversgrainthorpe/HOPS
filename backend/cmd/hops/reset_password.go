@@ -224,7 +224,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	// The database that holds the admin's sign-in: hops.db's admin row.
 	dbPath := filepath.Join(dataDir, "hops.db")
 	if st, err := os.Stat(dbPath); errors.Is(err, fs.ErrNotExist) || (err == nil && !st.Mode().IsRegular()) {
-		hopsfind.Say(stderr, "no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, run it again with --data <folder>.\n", dataDir)
+		hopsfind.Say(stderr, "no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, type this with that folder "+inPlace+":\n  %s\n", dataDir, acct.againWith(program))
 		return 1
 	} else if err != nil {
 		hopsfind.Say(stderr, "cannot look inside %s (%s), so nothing was changed.\n", dataDir, hopsfind.ErrReason(err))

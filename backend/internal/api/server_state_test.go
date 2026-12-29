@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"syscall"
@@ -99,6 +100,31 @@ func TestPortIsCheckedBeforeSaving(t *testing.T) {
 	*tried = nil
 	if w := putValue(c, settings.KeyServerPort, "8080"); w.Code != http.StatusOK || len(*tried) != 0 {
 		t.Fatalf("the port in use now: %d, tried %v", w.Code, *tried)
+	}
+}
+
+// Task 8.35: HOPS was started with --host, and this computer no longer has that address (or can't find that name): no other
+// number helps, so the answer says what is wrong and where --host is put right. A port that is taken still asks for another number.
+func TestPortWithAHostThisComputerDoesntHave(t *testing.T) {
+	const another = "Choose another number"
+	fakeListen(t, map[int]error{
+		9090: &net.OpError{Op: "listen", Err: os.NewSyscallError("bind", syscall.EADDRNOTAVAIL)},
+		9091: &net.OpError{Op: "listen", Err: &net.DNSError{Err: "no such host", Name: "hops.example.lan", IsNotFound: true}},
+		3000: syscall.EADDRINUSE,
+	})
+	rt, router, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	c := newClient(t, router)
+	rt.SetServing(Serving{Port: 8080, Listen: settings.ListenAll, HostOverride: "hops.example.lan"})
+	for _, port := range []string{"9090", "9091"} {
+		w := putValue(c, settings.KeyServerPort, port)
+		if text := w.Body.String(); w.Code != http.StatusConflict || strings.Contains(text, another) ||
+			!strings.Contains(text, "Can't use this port: HOPS was started with --host hops.example.lan, and this computer can't use that address, whatever the port. "+
+				"The note under Listen on, on this page (Settings › Global settings), says how to change that. Nothing was changed.") {
+			t.Errorf("PUT %s: %d %s", port, w.Code, text)
+		}
+	}
+	if w := putValue(c, settings.KeyServerPort, "3000"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), another) {
+		t.Errorf("a port that is taken: %d %s", w.Code, w.Body.String())
 	}
 }
 

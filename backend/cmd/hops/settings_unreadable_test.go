@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -11,6 +12,7 @@ import (
 // for a database that can't be used (keep a copy, unpack the backup, move it in, reset the password), with
 // the real paths. It never tells anyone to copy a compressed backup over hops.db.
 func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
+	aContainer(t, false)
 	dir := filepath.Join("srv", "hops-data")
 	db := filepath.Join(dir, "hops.db")
 	backups := filepath.Join(dir, "backups")
@@ -18,8 +20,8 @@ func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
 	hops := filepath.Join("opt", "hops", "hops")
 	want := []string{
 		"1. Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops). A database that was busy for a moment reads fine at the next start.",
-		"2. If this page comes back, put back a backup by hand. First stop HOPS, and copy " + db + " somewhere safe: your dashboards and pictures are still in it.",
-		"3. On the computer that runs HOPS, open a terminal (on Windows: PowerShell) and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + hops + " unpack-backup followed by that file's full name. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
+		"2. If this page comes back, put back a backup by hand. First stop HOPS, and copy " + db + " somewhere safe: it may still hold what you changed since the backup.",
+		"3. On the computer that runs HOPS, open a terminal (on Windows: PowerShell) and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + hops + " unpack-backup followed by that file's full name. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else. If a line is refused for lack of rights, type sudo and a space before it.",
 		"4. In " + dir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dir + " and rename it hops.db.",
 		"5. A backup holds no admin password. In the same terminal, run " + hops + " reset-password and note the temporary password it prints.",
 		"6. Start HOPS and sign in with it. HOPS asks you to choose a new password.",
@@ -47,6 +49,30 @@ func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
 	// With no known program path the steps name the program plainly.
 	if s := settingsUnreadableAtStart(dir, "").Steps[4]; !strings.Contains(s, "run hops reset-password") {
 		t.Errorf("no program path: %s", s)
+	}
+}
+
+// aContainer makes HOPS see that it runs in Docker, or that it doesn't, whatever this computer is.
+func aContainer(t *testing.T, yes bool) {
+	t.Helper()
+	was := inContainer
+	inContainer = func() bool { return yes }
+	t.Cleanup(func() { inContainer = was })
+}
+
+// Task 8.35: in Docker the program and its folders are inside HOPS's container, where none of the other steps work. So the
+// page has Docker's own line to restart HOPS, and the place in the guide that has the rest.
+func TestSettingsUnreadableAtStart_InDocker(t *testing.T) {
+	aContainer(t, true)
+	theGuideHas(t, "DEPLOY.md", "#### Docker", "docker compose restart")
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### Put a backup back by hand",
+		`docker run --rm --volumes-from hops alpine sh -c "cd /app/data && mkdir before && mv hops.db* before/"`)
+	want := []string{
+		"1. Restart HOPS: in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml, type docker compose restart. A database that was busy for a moment reads fine at the next start.",
+		"2. If this page comes back, put back a backup by hand. The steps are under Put a backup back by hand, in Installation & Deployment: the details, at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand",
+	}
+	if got := settingsUnreadableAtStart("/app/data", "/app/hops").Steps; !slices.Equal(got, want) {
+		t.Errorf("\n got %q\nwant %q", got, want)
 	}
 }
 
