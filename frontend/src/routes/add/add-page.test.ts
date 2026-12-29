@@ -278,6 +278,15 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
     resetEditSessionForTests();
   });
 
+  // Task 8.62 (owner, 2026-12-29): nothing need be changed yet on the dashboard being edited, so the note names no unsaved changes.
+  it('says beforehand that it adds to the dashboard you are editing, and what keeps the tile', async () => {
+    config.set(whole());
+    begin('a');
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    expect(screen.getByRole('note').textContent).toBe('Adds to Home, which you are editing. Click Save there to keep it.');
+  });
+
   it('asks the dashboard it goes back to to show the new tile, named as a new tile', async () => {
     config.set(whole());
     begin('a');
