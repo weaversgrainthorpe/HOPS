@@ -519,7 +519,7 @@ any depth, and opens the folders and pages that hold what you picked.
 **A folder on a tab** is the size you give it. In edit mode, open it and drag
 its right edge, its bottom edge or its corner, or select it and press
 **Shift**+arrow keys to grow or shrink it one step at a time. A minimised
-folder has no handles. [Resizing](#resizing) says how wide the window must be.
+folder has no handles. [Layouts](#layouts) says how wide the window must be.
 Opening a folder inside it never makes it bigger and never moves what is
 around it.
 
@@ -1548,8 +1548,8 @@ size or status checks, or drag them together.
   a tile's text, it is smaller or at the bottom left. Nothing moves to make room for it (on a
   note it may sit over the start of the heading). Click it to add the tile or folder to the selection, or take
   it out, without losing the others. Once something is ticked, every
-  tile's and folder's tick box shows, so you can go on ticking. On a touch screen the
-  tick boxes are always shown: tap one to tick it.
+  tile's and folder's tick box shows, so you can go on ticking. [Touch
+  editing](#touch-editing) says how they work on a touch screen.
 - Ctrl-click (Cmd-click on a Mac) adds a tile or folder to the selection, or takes
   it out, the same as its tick box.
 - **Select everything.** Right-click a folder, a tab's name, or empty space on a
@@ -1628,7 +1628,7 @@ went), so the bar is always about one kind.
 
 - A tab's tick box is at the left of its name, and works as a tile's does: see
   [Selection](#selection). So does Ctrl-click on the tab's name, without switching to that
-  tab. On a touch screen you can also press and hold a tab and choose **Tick**.
+  tab. [Touch editing](#touch-editing) says how to tick one on a touch screen.
 - Ticked tabs have the same accent outline as ticked tiles. Switching the
   tab you are looking at keeps them ticked.
 - The ticked row says *2 ticked: 2 tabs* and offers the same as the right-click menu on a
@@ -4502,12 +4502,12 @@ recommended.
 - Press and hold, then let go without moving, to open its menu.
 - Press and hold empty space on a tab or in a folder to open its menu ([Context
   menus](#context-menus) lists what is in it).
-- Each tile's and folder's pencil and tick box are always shown on touch screens. Tap
-  a tick box to tick the tile or folder; press and hold a ticked tile or folder, then move, to
-  drag all the ticked tiles and folders.
+- The pencil and tick box of each tile, folder and tab are always shown on touch screens. Tap
+  a tick box to tick the tile, folder or tab; press and hold a ticked tile or folder, then move,
+  to drag all the ticked tiles and folders.
 - Press and hold a tab, then let go without moving, to open its menu ([Context
-  menus](#context-menus) lists what is in it); hold and move to drag it to a new place in the
-  row. To tick tabs, see [Ticking tabs](#ticking-tabs).
+  menus](#context-menus) lists what is in it, **Tick** included); hold and move to drag it to a
+  new place in the row. [Ticking tabs](#ticking-tabs) says what you can do with ticked ones.
 - In a narrow window, resizing isn't available (see [Resizing](#resizing)).
 
 ---
