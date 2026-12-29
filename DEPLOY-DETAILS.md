@@ -188,11 +188,8 @@ port](#customising-the-port).
 With Docker, the folder's place is in HOPS's line under `volumes:` in `docker-compose.yml`: change it there, and type
 `docker compose up -d` in the folder of that file.
 
-**Did the install command put your HOPS in?** The command has no option for another folder. On Windows and a Mac, HOPS then
-always keeps its data in the folder the guide names. On Linux, the service can use another one if you [change the
-service](#changing-the-service), and upgrades keep that change. This is not proven, but expected to work: the service needs
-the new place after `--data`, a `ReadWritePaths=` line with that place, and a folder that belongs to the account `hops`
-and isn't inside a home folder.
+**Did the install command put your HOPS in?** The command has no option for another folder, so that HOPS keeps its data
+in the folder the guide names.
 
 - **Keep it on a disk of that computer.** On a network share, HOPS can be slow and pause while it saves. A notice in
   Settings says so.
