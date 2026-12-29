@@ -40,7 +40,7 @@ var BuiltInBackgrounds = []BuiltInBackground{
 	{ID: "server-2", Name: "Soldering at the bench", Category: "homelab", File: "data-center-aisle.jpg"},
 	{ID: "server-3", Name: "Cloud infrastructure", Category: "servers", File: "cloud-infrastructure.jpg"},
 	{ID: "server-4", Name: "Fiber optics", Category: "network", File: "rack-servers.jpg"},
-	{ID: "server-5", Name: "Processor in its socket", Category: "tech", File: "server-hardware.jpg"},
+	{ID: "server-5", Name: "Computer processor", Category: "tech", File: "server-hardware.jpg"},
 	{ID: "server-6", Name: "Blue server lights", Category: "servers", File: "blue-server-lights.jpg"},
 	{ID: "server-7", Name: "Modern data center", Category: "servers", File: "modern-data-center.jpg"},
 	{ID: "server-8", Name: "Red circuit board", Category: "tech", File: "server-closeup.jpg"},
