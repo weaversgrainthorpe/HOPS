@@ -67,7 +67,7 @@ describe('Removed pictures', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
 		const calls = vi.mocked(downloadBlob).mock.calls;
 		expect(calls.map((c) => c[1])).toEqual([expect.stringMatching(/^hops-removed-pictures-\d{4}-\d{2}-\d{2}\.txt$/), expect.stringMatching(/^hops-removed-pictures-\d{4}-\d{2}-\d{2}\.csv$/)]);
-		expect(await (calls[1][0] as Blob).text()).toContain('2026-11-27T14:02:00Z,When HOPS was updated,Icon,https://192.0.2.10/logo.png');
+		expect(await (calls[1][0] as Blob).text()).toContain('2026-11-27T14:02:00.000+00:00,When HOPS was updated,Icon,https://192.0.2.10/logo.png');
 	});
 
 	// Owner, 2026-12-10: on the new tables' lists, a place still there has Locate (and Edit… on a
