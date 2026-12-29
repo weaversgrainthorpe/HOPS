@@ -6,7 +6,8 @@
 # install.sh is never run on this computer itself. Each group runs in a container of its own that is thrown away, as root,
 # without a network, and with nothing of this computer but the folder packaging/, read-only (in-container.sh). What the
 # HOPS program does with the options is tested in backend/internal/selfinstall and backend/cmd/hops.
-# install.ps1 is only read (check-install-ps1.py): running it takes a Windows computer.
+# install.ps1 is only read here (check-install-ps1.py): running it takes a Windows computer, where
+# run-install-ps1.ps1 does it.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
