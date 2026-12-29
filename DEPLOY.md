@@ -545,8 +545,8 @@ the page is *HOPS can't start safely* or *HOPS couldn't update your saved dashbo
    why, and what to do.
    - **It says that HOPS isn't allowed to open its database, or couldn't open it:** check that the disk isn't full,
      and that the account HOPS runs as may read and change [its data folder](#the-data-folder). Then restart HOPS.
-   - **It says that the database is damaged:** the lines below it say what to do. Where they are the steps to put a
-     backup back, follow them; with Docker, follow [Put a backup back by
+   - **It says that the database is damaged:** that line, or the lines below it, say what to do. Where they are the
+     steps to put a backup back, follow them; with Docker, follow [Put a backup back by
      hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand) instead.
 3. **Does it say to start the HOPS you had before?** [Rolling back](#rolling-back-to-the-version-you-had) has the steps.
    With Docker, [Go back: Docker](DEPLOY-DETAILS.md#go-back-docker) says which of its steps you need.
