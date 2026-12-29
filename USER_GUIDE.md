@@ -1529,10 +1529,10 @@ Pinned to the bottom of the screen while you edit, from left to right:
 
 | Button | What it does |
 |--------|--------------|
-| **Add tile**, **Add folder**, **Add tab** | Adds to the tab you're looking at, at the dashboard's **Size for new tiles and folders** (see [A dashboard's own settings](#a-dashboards-own-settings)). To add into an open folder, right-click empty space in it and choose **Add tile here** or **Add folder here**: if it doesn't fit on the folder's page, it goes on the next page, and that page is shown. |
-| **Dashboard** | **Edit dashboard**: the dashboard's **Name** (and address), **Header**, **Background** and **Settings**. |
+| **Add tile**, **Add folder**, **Add tab** | Adds to the tab you're looking at, at the dashboard's **Size for new tiles and folders** (see [A dashboard's own settings](#a-dashboards-own-settings)). To add into an open folder, right-click empty space in it ([Context menus](#context-menus) lists what is in its menu). What doesn't fit on the folder's page goes on the next page, and that page is shown. |
+| **Dashboard** | Opens **Edit dashboard**: see [A dashboard's own settings](#a-dashboards-own-settings). |
 | *Unsaved changes* | Shows while your draft differs from what is saved. |
-| **Undo** (Ctrl+Z) / **Redo** (Ctrl+Shift+Z or Ctrl+Y) | One step at a time: a drag, a resize, a delete, or everything changed in one dialog. |
+| **Undo** / **Redo** | One step at a time: a drag, a resize, a delete, or everything changed in one dialog. [Keyboard shortcuts](#keyboard-shortcuts) lists their keys. |
 | **Discard** | Throws away everything since the last save. Asks first (*Discard changes?*); **Keep editing** backs out. |
 | **Save** (Ctrl+S) | Stores your draft. A *Saved "…"* message, with the dashboard's name, confirms it. |
 
@@ -1588,8 +1588,8 @@ things inside it, their own ticks go: they are now included with the
 folder, and HOPS says so. Actions take the tiles and folders in reading
 order: tab by tab, then row by row, left to right.
 
-[The ticked row](#the-ticked-row) lists what you can do with a selection, with the keys that do
-the same. **Shift**+arrow keys resize it when it is just one open folder or one note.
+[The ticked row](#the-ticked-row) lists what you can do with a selection, and [Keyboard
+shortcuts](#keyboard-shortcuts) lists the keys for it.
 
 ### The ticked row
 
@@ -1610,7 +1610,7 @@ the same order, so what you can do never depends on where you ask.
 | **Make a folder** | Puts the ticked tiles and folders in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **Size for new tiles and folders**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
 | **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the 5 sizes. The folders keep their own size, and tiles in a folder whose tiles are all the same size stay as they are; the message says how many were left and why. Tiles and folders next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
 | **Fit to contents** | Shown when a folder is ticked. Fits each ticked open folder on a tab: [Size and pages](#size-and-pages) says what that does. Greyed out, saying why, when it would change none of them. |
-| **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Notes, SSH script tiles, tiles without a link and empty folders are skipped, and the message counts them; with nothing else ticked, it isn't offered. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
+| **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Tiles that can't have a status check ([Status checks](#status-checks) says which) and empty folders are skipped, and the message counts them; with nothing else ticked, it isn't offered. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
 | **Delete** | Deletes them. [Deleting](#deleting) says what HOPS asks first, and how to get them back. The **Delete** key does the same. With several ticked the button says what goes, for example **Delete 2 tiles** or **Delete 1 tile and 1 folder**. |
 | **Untick all (Esc)** | Unticks everything. Your changes stay: it is not **Discard**, which throws away unsaved changes. |
 
@@ -1625,8 +1625,7 @@ narrow screen the ticked row stays one row: the count always shows in full,
 and the buttons after it scroll sideways; small arrows show which side has
 more buttons. On a touch screen its buttons are a little taller, for a
 finger. With the keyboard, Tab reaches the ticked row first (once), then the
-usual row; in the ticked row the arrow keys move along it, and
-**Home**/**End** jump to the ends.
+usual row; [Keyboard shortcuts](#keyboard-shortcuts) lists the keys that move along it.
 
 After an **Undo** of a group delete or of **Make a folder**, the tiles and folders come
 back ticked (as after an **Undo** of a move to another dashboard), ready for
@@ -1639,11 +1638,9 @@ once. Tabs are ticked on their own: ticking a tab unticks any tiles and
 folders, and ticking a tile or folder unticks any tabs (HOPS says which
 went), so the bar is always about one kind.
 
-- Point at a tab: a round tick box appears at the left of its name. Click
-  it to tick the tab, or untick it. Ctrl-click (Cmd-click on a Mac) on the
-  tab's name does the same, without switching to that tab. On a touch
-  screen the tick boxes are always shown; or press and hold a tab and choose
-  **Tick**.
+- A tab's tick box is at the left of its name, and works as a tile's does: see
+  [Selection](#selection). So does Ctrl-click on the tab's name, without switching to that
+  tab. On a touch screen you can also press and hold a tab and choose **Tick**.
 - Ticked tabs have the same accent outline as ticked tiles. Switching the
   tab you are looking at keeps them ticked.
 - The ticked row says *2 ticked: 2 tabs* and offers the same as the right-click menu on a
@@ -1668,8 +1665,8 @@ folder's edge. Widen the folder, or the window, to see them all.
 
 ### Drag and drop
 
-- Drag a tile or folder to move it around the grid. Others move aside to
-  make room.
+- Drag a tile or folder to move it around the grid. [Sizes and the
+  grid](#sizes-and-the-grid) says where the ones it covers go.
 - The others keep their places when one leaves: after you move a tile or
   folder away (into a folder, or to another tab) or delete it, its space
   stays empty, and nothing slides up to fill it. Empty spaces are fine;
@@ -1806,9 +1803,8 @@ destination and click **Copy** or **Move**.
   tab or folder and is saved straight away, so HOPS asks you to save or discard your changes
   first.
 - A place the tiles and folders can't go is marked, for example *Already here (copy
-  only)*. A place that would break a dashboard's limits (too many tiles and folders, or
-  folders too deep) says so as soon as you pick it, before anything is
-  sent.
+  only)*. A place that would break a dashboard's [limits](#limits) says so as soon as you
+  pick it, before anything is sent.
 - A dashboard that is being edited takes nothing ([While a dashboard is being
   edited](#while-a-dashboard-is-being-edited) says what to do). It is marked *Being edited*
   when that is in another tab of this browser, or in a draft kept from earlier. One being
@@ -1822,11 +1818,8 @@ tabs go to the end of the chosen dashboard's tab row.
 
 - **Copy** to this dashboard is the same as **Duplicate**. **Move** to it
   is greyed out (*Already here (copy only)*).
-- To another dashboard, it is saved straight away on both, like tiles and folders: it
-  needs your changes saved first (**Save** is offered), a dashboard being
-  edited elsewhere is marked *Being edited*, and one that would go over its
-  [limits](#limits) says so before anything is sent.
-  Copies are new tabs, with new tiles and folders.
+- To another dashboard, the same rules hold for tabs as for tiles and folders. Copies are new
+  tabs, with new tiles and folders.
 - A dashboard needs at least one tab, so moving every one of its tabs away
   is refused, saying why; copying them is fine.
 - The message says where the tabs went, for example *Moved the 2 tabs to
@@ -1838,8 +1831,7 @@ tabs go to the end of the chosen dashboard's tab row.
 A move to another dashboard (**Move** in the **Move or copy** dialog; [Cut, copy and
 paste](#cut-copy-and-paste) says why a cut can't do it) saves both
 dashboards in one go: the tiles and folders are never in both
-places, or in neither. If they don't fit the other dashboard's limits,
-nothing moves and HOPS says why.
+places, or in neither.
 
 While the move (or a copy) is on its way, the toolbar says, for example,
 *Moving to "Lab › Main"…* and editing waits for it. If HOPS gets no answer
@@ -1888,8 +1880,8 @@ over a closed folder doesn't open it.
 
 ### Deleting
 
-**Delete** in a menu, a dialog or the ticked row, or press **Delete**
-(or Backspace) with tiles, folders or tabs selected. HOPS asks once:
+**Delete** in a menu, a dialog or the ticked row, or press the **Delete** key
+with tiles, folders or tabs selected. HOPS asks once:
 
 - **For tiles and folders,** it names what goes, for example *Delete these 4 tiles?* with their
   names (when there are many, the first of them, then *and N more*), and says how many tiles
@@ -1922,8 +1914,7 @@ sees it, and nothing is stored until you click **Save**.
   **Keep editing**. Closing or reloading the page makes the browser ask
   before you lose them.
 - **Idle timeout.** Edit mode switches itself off after a while without
-  activity (**Leave edit mode after** in [Global settings](#global-settings), a tick box you
-  can untick to turn it off; a dashboard can override it). With
+  activity: **Leave edit mode after** in [Global settings](#global-settings) says how long. With
   unsaved changes it never throws them away: it asks **Save**, **Discard**
   or **Keep editing**, and waits.
 - **Changed elsewhere.** If the dashboard was saved from another browser or
@@ -2056,7 +2047,7 @@ HOPS keeps trying every minute.
 | Shift+arrow keys | editing | Resize the selected open folder by one step, or make a selected note wider or narrower (left and right). |
 | ← / → / Home / End | on the row of tabs | Move between the tabs. |
 | Alt+← / Alt+→ | editing | Move the focused tab left or right. |
-| ← / → / Home / End | in [the ticked row](#the-ticked-row) | Move along its buttons. |
+| ← / → / Home / End | in [the ticked row](#the-ticked-row) | Move along its buttons (Home and End jump to the ends). |
 | ↑ / ↓ | in [Search](#search) | Move through the results. |
 | Enter | in [Search](#search) | Opens the result, as clicking it on its dashboard would. |
 | Shift+Enter | in [Search](#search) | Shows where the result is. |
@@ -2078,9 +2069,9 @@ To change this, open **Settings › Global settings › Look & motion › Animat
 - **Always**: plays them whatever your device asks for;
 - **Off**: changes just appear.
 
-**Moving backgrounds** follow the device, not this setting. On a device that asks for reduced
-motion they stay still, even with **Always**. With **Off**, a slideshow still changes, but
-without its transition.
+**Moving backgrounds** follow the device, not this setting. On a device that asks for
+reduced motion they stay still, a slideshow on its first background, even with **Always**.
+With **Off**, a slideshow still changes, but without its transition.
 
 After **Undo** or **Redo**, each tile or folder that changed glows briefly where it is.
 
@@ -2102,8 +2093,8 @@ HOPS takes its time zone from the computer it runs on, so there is usually nothi
    own area sets it for you.
 4. Click **Save** on the row.
 
-**Discard** goes back to the saved zone. **Reset to default** goes back to the time zone of
-the computer HOPS runs on.
+[Global settings](#global-settings) says what **Discard** and **Reset to default** do, and what
+the default is.
 
 - **Finding your hour.** Point at the map, and a label says the time there now.
 - **Why the tick box matters.** France and Nigeria are both UTC+1, but only France changes
@@ -2123,8 +2114,7 @@ the computer HOPS runs on.
 read its time zone, as in some containers. HOPS uses UTC until you do. Choose yours, or
 click **Save** to keep UTC, and the notice goes.
 
-A change shows on every page opened or reloaded after it, and on pages already open the
-next time they read from HOPS.
+[Settings](#settings) says when a page that is already open shows the change.
 
 **Where you will still see UTC,** in 3 places:
 
@@ -2180,8 +2170,8 @@ backgrounds](#tour-5-themes-and-backgrounds) in the Guided tour.
 
 - **None**: no background of its own (dashboard and tab). On a tab, the
   dashboard's background then shows.
-- **Colour**: one plain colour (dashboard and tab; a folder's colour is
-  set in the folder dialog).
+- **Colour**: one plain colour (dashboard and tab; [Folder backgrounds](#folder-backgrounds)
+  says where a folder's is set).
 - **Image**: one background.
 - **Slideshow**: several backgrounds in turn.
 
@@ -2258,20 +2248,18 @@ different for backgrounds:
 
 ### Folder backgrounds
 
-A folder's colour and opacity are set in the folder dialog under **Colour**; **Background…** is
-for backgrounds only. A folder slideshow plays only while **Moving folder backgrounds** is on:
-[A dashboard's own settings](#a-dashboards-own-settings) says where to set it. At most 4
-folders animate at once, the ones taking up most of the screen. On a device that asks for
-reduced motion, slideshows show their first background, still, whatever
-[Animations](#animations) is set to.
+A folder's colour and opacity are set in the folder dialog under **Colour**; **Background…**
+is for backgrounds only. A folder slideshow plays only while **Moving folder backgrounds**
+is on: [A dashboard's own settings](#a-dashboards-own-settings) says where to set it. At
+most 4 folders animate at once, the ones taking up most of the screen.
+[Animations](#animations) says when moving backgrounds stay still.
 
 ### A word of caution
 
-Backgrounds can go on the dashboard, every tab and every folder, each with its
-own opacity (and, on a dashboard or a tab, its own darkness and blur), and
-slideshows can play in several places at once. It's easy to end up with a busy, hard-to-read screen. A good start
-is one background behind the dashboard, plain colours on tabs and folders, and
-backgrounds only where they help you find things.
+Backgrounds can go on the dashboard, every tab and every folder, each with its own look, and
+slideshows can play in several places at once. It's easy to end up with a busy, hard-to-read
+screen. A good start is one background behind the dashboard, plain colours on tabs and
+folders, and backgrounds only where they help you find things.
 
 If a background can't be loaded (for example because its file is
 missing or damaged), edit mode says *Background couldn't be
@@ -2309,7 +2297,7 @@ touch](#phones-tablets-and-touch)):
 | **Export dashboards** | while editing, in a window [wide enough](#layouts) | See [Export](#export). |
 | **Help** | always (in ☰ on a phone, or when the top bar runs out of room) | Keyboard shortcuts and features. |
 | **About HOPS** | always (in ☰ on a phone, or when the top bar runs out of room) | The version; signed in, also whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is) and the data folder; whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
-| **pencil** / **Editing** | on dashboards (signed out, unless [hidden from visitors](#addresses-and-signing-in)), not on phones; signed in, only in a window [wide enough](#layouts) (narrower, a greyed-out button in its place says so when you click, tap or point at it) | Sign in, or enter and leave edit mode. |
+| **pencil** / **Editing** | on dashboards (signed out, unless [hidden from visitors](#addresses-and-signing-in)), not on phones; signed in, only in a window [wide enough](#layouts) | Sign in, or enter and leave edit mode. |
 | **Settings** (gear) | always, unless [hidden from visitors](#addresses-and-signing-in); only in a window [wide enough](#layouts) | Opens Settings, once you [sign in](#addresses-and-signing-in). |
 | **Sign out** | signed in, not on phones | Signs this browser out. |
 
@@ -2365,7 +2353,7 @@ to see why, in plain words: [Rules for one tile](#rules-for-one-tile) lists what
   tile's address out of its checks, so the site may have asked it to sign
   in.*
 - **SSH tiles** get a connection check on their host and port.
-- **Note tiles** and **SSH script tiles** have no status checks.
+- **Note tiles**, **SSH script tiles** and tiles without a link have no status checks.
 - Checks run from the computer HOPS runs on, and always use the tile's home address. So that
   computer must be able to reach it.
 - A tile that keeps failing is checked less often, so it doesn't slow the
@@ -2384,11 +2372,11 @@ alone and the tile is checked exactly as described above.
   answer. Enter 1 to 120. Empty uses the dashboard's **Wait for an answer for**
   value. Example: a NAS that wakes its disks on first contact can be given
   30.
-- **Counts as up.** **Normal** means any working answer counts, including a
-  answer that asks for a sign-in. **Only these answer codes** lets you list the codes that
-  count, for example `200-299, 404`. That list replaces the default
-  entirely: 401 and 403 count as up only if you list them, and anything
-  not listed shows as down, or as an error for a 4xx code. An empty list is the same as **Normal**.
+- **Counts as up.** **Normal** uses the rules under [Status checks](#status-checks). **Only
+  these answer codes** lets you list the codes that count, for example `200-299, 404`. That
+  list replaces the default entirely: a login prompt counts as up only if you list its code,
+  and anything not listed shows as down, or as an error for a 4xx code. An empty list is the
+  same as **Normal**.
 - **Page must contain.** Text the page has to include, for example
   `Welcome`. Capitals don't matter. Setting it makes HOPS fetch the page
   itself rather than just ask for its headers, and it looks only at the
@@ -2459,8 +2447,7 @@ different.
 **Settings › Dashboards › Blocked status checks** lists tiles that are **On**
 but stopped by a gate set to **Off**: the tile, where it lives (dashboard ›
 tab › folder), what blocks it (the outermost gate set to Off, with *+n more*
-if there are others) and the [row actions](#row-actions) (**Locate**,
-**Edit…**, **Open address**, **Delete**), with a link to open that dashboard.
+if there are others) and the [row actions](#row-actions), with a link to open that dashboard.
 Fix a tile by enabling the gate in its dashboard, tab or folder, or turn the
 tile's own check Off with **Edit…** (its row then goes). If **Check whether
 tiles are up** is Off, the page says only *Status checks are Off in
@@ -2512,10 +2499,10 @@ Find a tab, folder or tile by its name or address, on this dashboard or all of t
   HOPS switches to its tab, opens the folders around it and marks it (see
   [Locate](#locate)); for a tab, it switches to it and marks the tab
   briefly. A click never opens the tile, so this works the same on a phone.
-- ↑ and ↓ move through the results. **Enter** opens the tile (as clicking
-  it on the dashboard would, including [Home/Away](#home-and-away)), or
-  switches to the tab (on another dashboard, HOPS goes there and opens that
-  tab).
+- **Enter** opens the tile (as clicking it on the dashboard would, including
+  [Home/Away](#home-and-away)), or switches to the tab (on another dashboard, HOPS goes there
+  and opens that tab). [Keyboard shortcuts](#keyboard-shortcuts) lists the keys that move
+  through the results.
 - **Esc** closes search wherever you are in it, and so does the **×** at its
   top right, the same close button every dialog has.
 - While the other dashboards are still loading, or couldn't load (see [Switching
@@ -2559,7 +2546,7 @@ A bookmark that adds the page you're on to HOPS as a tile.
    HOPS** page with the page's **Name**, **Address** and **Icon** filled in,
    the same name and icon the tile dialog suggests for that address. To
    choose another, click **Edit icon**: the same icon editor as the tile
-   dialog (type a name, **Upload**, or **Browse**, which also has **From address**).
+   dialog ([Icons](#icons) says how to use it).
 3. Under **Where it goes**, open a dashboard (click its arrow, or press the
    right arrow key) and click a tab, or open the tab and click a folder in
    it. This is the same list as **Move or copy**. It opens on the dashboard
@@ -2603,10 +2590,8 @@ Lists tiles whose status check has failed without a break for longer than
 **Treat a link as dead after** (**Settings › Global settings › Status
 checks**; see [Global settings](#global-settings)). Each row says since when it has failed, and why
 in the same words as its status dot ([Rules for one tile](#rules-for-one-tile) lists them), with
-what to check. Each has the
-[row actions](#row-actions):
-**Locate**, **Edit…** (fix its address, or turn its status check off),
-**Open address** and **Delete**. A tile whose address you change stays
+what to check. Each has the [row actions](#row-actions): with **Edit…** you can fix its
+address, or turn its status check off. A tile whose address you change stays
 listed until its next status check answers, and its row says so.
 
 It only watches tiles that have status checks on, and says so when none
@@ -2640,9 +2625,8 @@ and so does leaving the page.
   502…)*, *Other*; each row still shows its exact reason), with **Only tiles
   that can be turned on**, or by searching names and addresses.
   **Sort by** *Where it is* (dashboards, tabs and folders in reading order,
-  the default), *Name*, *Address* or *Reason*. Beside **Search**,
-  **Found 40 of 743** says how many are left, and **Clear filters** shows
-  them all again.
+  the default), *Name*, *Address* or *Reason*. **Clear filters** shows them all again.
+  [Long lists](#long-lists) says what the count beside **Search** means.
   Your filters and sort are remembered in this browser only.
 - Tick the ones you want HOPS to keep an eye on and click **Turn on status
   checks**: their status checks are turned on (saved like any dashboard
@@ -2680,8 +2664,7 @@ What is different here: anything after `?` or `#` counts, and away addresses are
 
 - **Show**: *All* (across all dashboards), *Dashboard*, *Tab* or *Folder*
   (within the same one).
-- Each copy has the [row actions](#row-actions) (**Locate**, **Edit…**,
-  **Open address**, **Delete**).
+- Each copy has the [row actions](#row-actions).
 - Pick the tile to keep and click **Merge, keeping the selected tile…**. It
   shows exactly what it would keep and delete before you confirm.
 
@@ -2702,22 +2685,14 @@ and **Delete** for the ticked tiles on Check all links now):
 
 **Edit…**, **Delete** (one tile or the ticked ones) and **Merge** save straight away,
 as a normal edit of the dashboard. **There is no Undo.** The way back is the
-backup HOPS takes of all your dashboards just before every save:
+backup HOPS takes of all your dashboards just before every save. The message after the save
+says which one to restore, for example *Restore the first backup from 14:05*. [Restoring a
+backup](#restoring-a-backup) has the steps, and says what goes back and what doesn't. Any
+other changes made to your dashboards since are lost too.
 
-1. Open **Settings** (the gear) › **Backups**.
-2. Find the first backup taken at the time of the change (the message after
-   the save gives the time, for example *Restore the first backup from
-   14:05*).
-3. Restore it: [Restoring a backup](#restoring-a-backup) has the steps, and says what goes
-   back and what doesn't.
-
-That puts back **every** dashboard, and your settings, as they were then, so
-any other changes made to them since are lost too.
-
-Restore soon if you need to, as older backups are deleted as more changes are saved. Or pin
-that backup: click its pin, on the right of its row, on **Settings › Backups**. [How many are
-kept](#how-many-are-kept) says which ones stay. (**Which backups HOPS keeps**, in the Delete
-question, opens the setting.)
+Restore soon if you need to, or pin that backup so that it stays: [How many are
+kept](#how-many-are-kept) says how, and which ones HOPS deletes. (**Which backups HOPS
+keeps**, in the Delete question, opens the setting.)
 
 They are refused [while the dashboard is being edited](#while-a-dashboard-is-being-edited).
 
@@ -2736,9 +2711,8 @@ dashboard) is named, with where it went.
 
 ### Locate
 
-**Locate** (in Dead links, Check all links now, Duplicates and Blocked status
-checks, and a click or **Shift**+**Enter** on a result in search: Help lists it
-too) takes you to a tile or folder: HOPS opens its
+**Locate** takes you to a tile or folder, from its row in a list (such as the
+[row actions](#row-actions)) or from a result in [Search](#search): HOPS opens its
 dashboard and tab, opens the folders around it in place and marks it so you
 can spot it on a busy dashboard. The mark is an accent ring that pulses twice
 while the tile grows a little and settles, about 2 seconds. When [animations are
@@ -2749,9 +2723,7 @@ off](#animations), it is a thick, still outline for 3 seconds instead.
 ## Network Discovery
 
 HOPS can scan your network for services with a web page and add the ones
-you pick as tiles. Open **Settings › Discovery**. It has 4 pages:
-**Discovery** (your latest scan or file check, and its results), **Sites
-from a file**, **Detectors** and **Diagnostics**.
+you pick as tiles. Open **Settings › Discovery**: [Settings](#settings) lists its pages.
 
 It recognises 90+ common homelab services with nothing to set up: Pi-hole,
 Plex, Proxmox, Home Assistant, the \*arr apps, UniFi, OPNsense and pfSense,
@@ -2830,9 +2802,8 @@ Docker works, not something HOPS can change.
 | **UPnP / SSDP** (smart TVs, Sonos, Roku, routers) | No | Same broadcast limit. |
 
 HOPS can't tell "there are no such devices" from "their broadcasts don't reach
-me", so a default container usually shows no warning about this. When HOPS
-couldn't listen for devices or ask them, a warning above the results on
-**Settings › Discovery** says so.
+me", so a default container usually shows no warning about this. [Reviewing a scan's
+results](#reviewing-a-scans-results) says when there is one.
 
 In a default container, the gateway HOPS sees is the computer Docker runs on,
 not your router: its rows say *This computer (Docker host)*, and
@@ -2845,9 +2816,9 @@ type your home network's addresses, such as `192.168.1.0/24`.
 
 For full coverage, either:
 
-1. **Use host networking** (on a Linux computer). The container then sits directly on your home
-   network. [Network Discovery on Docker](DEPLOY-DETAILS.md#network-discovery-on-docker--important)
-   has the steps.
+1. **Use host networking.** The container then sits directly on your home network. [Network
+   Discovery on Docker](DEPLOY-DETAILS.md#network-discovery-on-docker--important) says which
+   computers can do that, and has the steps.
 2. **Run HOPS without Docker**: it's a single file with no dependencies. See [Install or
    upgrade](DEPLOY.md#2-install-or-upgrade) in the Installation & Deployment Guide.
 
@@ -2920,8 +2891,7 @@ address of the computer HOPS runs on.
   range. **Before you scan**, at the top of **Settings › Discovery › New
   scan**, shows the address to allow, or says how to find it. (In Docker, it's the
   address of the computer Docker runs on.)
-- Leave those computers out: under **Addresses to scan**, add each one with `!`
-  in front, such as `!192.168.1.50`.
+- Leave those computers out: see **exclusions** under [Starting a scan](#starting-a-scan).
 
 **If a computer has already blocked HOPS:**
 
@@ -2994,8 +2964,7 @@ above its results, with why and what to do.
 **Clear** empties the latest scan or check: click it, then **Clear** in
 the question (*Clear the latest scan?*). Its results go, and nothing else
 changes: your tiles stay as they are. This can't be undone. The page then
-says *No scan yet, or you cleared the last one*, and **Diagnostics** is off
-until there is a scan again. While a scan or check runs, **Clear** is off:
+says *No scan yet, or you cleared the last one*. While a scan or check runs, **Clear** is off:
 pointing at it says *Cancel the scan first, then clear it.*
 
 <a id="reviewing-a-draft"></a>
@@ -3013,12 +2982,13 @@ Each row shows its **Address** (with the machine's name under it), **Port**, **H
 own icon where it has one. [The tile dialog](#the-tile-dialog) says how HOPS names a site it
 doesn't recognise. You can change any name, Tile address or category before adding it.
 
-- **Search** (above the list): name, address or category. Beside it,
-  **Found n of m** says how many rows are left.
+- **Search** (above the list): name, address or category. [Long lists](#long-lists) says what
+  the count beside it means.
 - **The *High* rows are ticked already,** except [sites you already
   have](#sites-already-on-your-dashboards); *Medium* and *Low* ones aren't. Tick or untick
   any you like. **Tick all likely matches** goes back to only the *High* ones.
-- **Tick all** (a tick box) ticks or unticks every row shown; while the
+- **Tick all** (a tick box) ticks or unticks the rows shown; [Sites already on your
+  dashboards](#sites-already-on-your-dashboards) says which it doesn't tick. While the
   search hides rows it reads **Tick all shown**.
 - The ticked count and **Add** only take in the rows you can see. Ticks on
   rows the search hides are kept, and a line beside **Tick all** says how
@@ -3035,8 +3005,8 @@ doesn't recognise. You can change any name, Tile address or category before addi
   the page's own icon** (beside **No icon**, under **Icon**) puts the site's
   icon back.
 - **Create detector**, on a row that HOPS didn't recognise (from a network
-  scan or from a file), starts a detector from what HOPS saw there (see
-  [Detectors](#detectors)).
+  scan or from a file), starts a detector from what HOPS saw there:
+  [Diagnostics](#diagnostics) says what is filled in.
 
 Click **Add *n* to dashboard**. **Where should the tiles go?**
 
