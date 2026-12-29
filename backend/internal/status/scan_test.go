@@ -8,6 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -402,6 +406,33 @@ func TestScanReasonUsesTheBadgeWords(t *testing.T) {
 		}
 		if got := scanKind(c.res); got != c.kind {
 			t.Errorf("scanKind(%+v) = %q, want %q", c.res, got, c.kind)
+		}
+	}
+}
+
+// Task 8.74: the Dead links page's Reason filter names 2 answers as examples of each kind of error (linkCheck.ts). Each is one
+// that HOPS puts in that group: a 403, which it used to name, counts as up, as a page that asks for a sign-in is there.
+func TestTheReasonFiltersExamplesAreInTheirGroup(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", "frontend", "src", "lib", "utils", "linkCheck.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := regexp.MustCompile(`\['(http[45])', '[^'(]+\((\d{3}), (\d{3})…\)'\]`).FindAllStringSubmatch(string(src), -1)
+	if len(labels) != 2 {
+		t.Fatalf("%d labels with 2 examples found, want 2: %q", len(labels), labels)
+	}
+	for _, l := range labels {
+		for _, example := range l[2:] {
+			code, err := strconv.Atoi(example)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status, _ := judgeHTTP(code); status == "up" {
+				t.Errorf("%s names %d, which counts as up, so it is never in that group", l[0], code)
+			}
+			if got := scanKind(statusCheckResult{httpCode: code}); got != l[1] {
+				t.Errorf("%s names %d, which is in %s", l[0], code, got)
+			}
 		}
 	}
 }
