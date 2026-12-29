@@ -566,7 +566,7 @@
                   <li><strong>Offline</strong></li>
                   <li><strong>Answering with an error</strong></li>
                 </ul>
-                <p>Point at the badge to see why.</p>
+                <p>Point at the dot to see why.</p>
                 <p>New tiles start Off:</p>
                 <ul>
                   <li>Turn it on for services you care about, and HOPS checks them every few minutes (Settings › Global settings › Status checks › <strong>Check every</strong>). One that keeps failing is checked less often, so it can take up to an hour to show Online after you fix it.</li>
