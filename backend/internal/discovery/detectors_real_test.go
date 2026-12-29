@@ -3,7 +3,9 @@ package discovery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,7 +27,14 @@ import (
 // capture records every path any detector on that port requests, so a
 // missing one means a detector changed and the capture needs a refresh.
 
+// The folder holds other projects' own pages, so it is kept out of the repository (owner, 2026-12-29): a
+// maintainer's tree has it (a link, which git ignores), and there the `local-test-data` guard fails when it is
+// missing. Anywhere else these tests say NOT RUN and are skipped.
 const realFixtureDir = "testdata/real"
+
+// realAppsNotRun is what a test that needs the folder says where the folder isn't.
+const realAppsNotRun = "NOT RUN: " + realFixtureDir + " (what real apps answer to a scan) is kept out of the repository. " +
+	"A maintainer's tree has it; there the local-test-data guard fails when it is missing."
 
 type realResponse struct {
 	Status  int               `json:"status,omitempty"`
@@ -52,6 +61,9 @@ type realCapture struct {
 
 func loadRealCaptures(t *testing.T) []realCapture {
 	t.Helper()
+	if _, err := os.Stat(realFixtureDir); errors.Is(err, fs.ErrNotExist) {
+		t.Skip(realAppsNotRun) // weakened-test: allow other projects' pages stay on the maintainers' computer (owner, 2026-12-29); the local-test-data guard fails there when the folder is missing
+	}
 	dirs, err := os.ReadDir(realFixtureDir)
 	if err != nil {
 		t.Fatalf("read %s: %v", realFixtureDir, err)

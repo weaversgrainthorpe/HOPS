@@ -361,12 +361,21 @@ A breach that a later, named piece of work owns is listed in
 `scripts/guard-waivers.txt` and printed on every run; a waiver that no longer
 matches exactly fails, so none can go stale.
 
-3 checks need files the maintainers keep outside the repository (the family's
-shared guard runner, a list of private names, and the maintainers' own
-rulebook), so the hooks are for maintainers' clones. On GitHub, CI runs
-`./scripts/check-tenets.sh --public`: the checks that need those files
-print **NOT RUN** there. `--public` is refused in a clone that has them. Run
-`./scripts/check-tenets.sh --list` to see every guard and what it reads.
+4 checks need files the maintainers keep outside the repository (the family's
+shared guard runner, a list of private names, the maintainers' own rulebook,
+and 2 folders of other projects' files that tests read), so the hooks are for
+maintainers' clones. On GitHub, CI runs `./scripts/check-tenets.sh --public`:
+the checks that need those files print **NOT RUN** there. `--public` is
+refused in a clone that has them. Run `./scripts/check-tenets.sh --list` to
+see every guard and what it reads.
+
+4 Go tests read those 2 folders: what real apps answer to a scan
+(`TestRealAppCapturesIdentified`, `TestRealAppTwoPortsOneResult` and
+`TestCertRulesAreVerifiedOrMarked` in `backend/internal/discovery`) and real
+sites' own icons (`TestRealSiteIcons` in `backend/internal/icodecode`). In
+your clone and on GitHub the folders aren't there, so `go test` shows these 4
+as skipped, each with a line that starts **NOT RUN**. That is expected:
+every other test runs.
 
 ## Code Style
 

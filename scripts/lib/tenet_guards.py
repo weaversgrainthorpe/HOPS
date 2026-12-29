@@ -57,6 +57,14 @@ PRIVATE_PATTERNS_FILE = REPO / ".superpowers" / "private-patterns.txt"
 # repository (owner, 2026-12-29: "tenets and rules-for-agents are not public"), like design/ and .superpowers/.
 # A maintainer's tree holds the two files (or links to them) at its top; a public clone has neither.
 RULEBOOK = ("TENETS.md", "RULES-FOR-AGENTS.md")
+# Test data that is other projects' own: what real apps answer to a scan, and real site icons. The tests that read
+# them run only where the maintainers keep them (owner, 2026-12-29: on the maintainers' computer only); a public
+# clone has neither folder, and those tests say so and are skipped there. folder -> (what it holds, the files that
+# count, how many there must be at least).
+LOCAL_TEST_DATA = {
+    "backend/internal/discovery/testdata/real": ("the real apps' saved answers", "*/capture.json", 26),
+    "backend/internal/icodecode/testdata/fav": ("the real site icons", "*", 39),
+}
 
 TEXT_SKIP_DIRS = {"node_modules", ".git", ".svelte-kit", "build", "dist", "__pycache__", "test-results",
                   "census-out", "playwright-report", "design", ".superpowers", "local"}
@@ -1232,27 +1240,53 @@ def scan_one_edit_width(root: Path, opts) -> Outcome:
 # Process guards (W5, W8, W12, W13, W19, and RULES-FOR-AGENTS §6's commit messages)
 # ---------------------------------------------------------------------------------------------
 
+# The .gitignore lines the local test data needs: with no slash at the end, so a link to the folder is ignored too.
+IGNORED_TEST_DATA = "".join(f"/{d}\n" for d in LOCAL_TEST_DATA)
+
+
+def scan_local_test_data(root: Path, opts) -> Outcome:
+    """The maintainers' tree holds both folders, each with at least what it had when it left the repository. A
+    folder that is missing here is a FAILURE (the tests that read it would be skipped unseen); with --public this
+    guard is NOT RUN and the tests skip, said in their own output."""
+    f, counted = [], []
+    for rel, (what, pattern, at_least) in LOCAL_TEST_DATA.items():
+        folder = root / rel
+        if not folder.is_dir():
+            f.append(Finding(rel, 0, "local-test-data-missing",
+                             f"{what} aren't in this tree, so the tests that read them would be skipped"))
+            continue
+        try:
+            n = sum(1 for p in folder.glob(pattern) if p.is_file())
+        except OSError as e:
+            return Outcome(couldnt=f"{rel} couldn't be read: {e}")
+        counted.append(f"{n} in {rel}")
+        if n < at_least:
+            f.append(Finding(rel, 0, "local-test-data-short", f"{what}: {n} here, at least {at_least} expected"))
+    return Outcome(f, "; ".join(counted) or "neither folder")
+
+
 def scan_local_only(root: Path, opts) -> Outcome:
     files = repo_files(root) if is_git(root) else []
     if not opts.canary and not is_git(root):
         return Outcome(couldnt="not a git checkout")
     tracked = []
     if is_git(root):
-        r = subprocess.run(["git", "-C", str(root), "ls-files", "--", "design", ".superpowers", *RULEBOOK],
+        r = subprocess.run(["git", "-C", str(root), "ls-files", "--", "design", ".superpowers", *RULEBOOK, *LOCAL_TEST_DATA],
                            capture_output=True, text=True, env=git_env(root))
         if r.returncode != 0:
             return Outcome(couldnt=f"git ls-files failed: {r.stderr.strip()}")
         tracked = [p for p in r.stdout.split("\n") if p]
         r = subprocess.run(["git", "-C", str(root), "diff", "--cached", "--name-only", "--diff-filter=d", "--",
-                            "design", ".superpowers", *RULEBOOK], capture_output=True, text=True, env=git_env(root))
+                            "design", ".superpowers", *RULEBOOK, *LOCAL_TEST_DATA], capture_output=True, text=True, env=git_env(root))
         if r.returncode != 0:
             return Outcome(couldnt=f"git diff --cached failed: {r.stderr.strip()}")
         tracked += [p for p in r.stdout.split("\n") if p and p not in tracked]
     f = [Finding(p, 0, "local-file-tracked",
-                 "design/, .superpowers/ and the rulebook (TENETS.md, RULES-FOR-AGENTS.md) never go in the repo")
+                 "design/, .superpowers/, the rulebook (TENETS.md, RULES-FOR-AGENTS.md) and the local test data "
+                 "never go in the repo")
          for p in tracked]
     gi = (root / ".gitignore").read_text() if (root / ".gitignore").is_file() else ""
-    for need in ["/design/", "/.superpowers/", *("/" + p for p in RULEBOOK)]:
+    for need in ["/design/", "/.superpowers/", *("/" + p for p in RULEBOOK), *("/" + d for d in LOCAL_TEST_DATA)]:
         if need not in gi.split("\n"):
             f.append(Finding(".gitignore", 0, "local-dir-not-ignored", f"{need} is not in .gitignore"))
     return Outcome(f, f"{len(files)} tracked files, .gitignore")
@@ -2218,11 +2252,33 @@ GUARDS: list[Guard] = [
           "Use EDIT_QUERY / PHONE_QUERY from lib/stores/phoneScreen.ts."),
     Guard("local-only-dirs", "RULES-FOR-AGENTS §6, §8", "tracked and staged files; .gitignore", "copies under other names",
           scan_local_only,
-          [("design/ not ignored", {".gitignore": "/.superpowers/\n/TENETS.md\n/RULES-FOR-AGENTS.md\n"}, None),
-           ("the rulebook not ignored", {".gitignore": "/design/\n/.superpowers/\n"}, None),
-           ("one rulebook file not ignored", {".gitignore": "/design/\n/.superpowers/\n/TENETS.md\n"}, None)],
-          [("all four ignored", {".gitignore": "/design/\n/.superpowers/\n/TENETS.md\n/RULES-FOR-AGENTS.md\n"}, None)],
-          "design/, .superpowers/ and the rulebook (TENETS.md, RULES-FOR-AGENTS.md) stay local: `git rm --cached` them."),
+          [("design/ not ignored", {".gitignore": "/.superpowers/\n/TENETS.md\n/RULES-FOR-AGENTS.md\n" + IGNORED_TEST_DATA}, None),
+           ("the rulebook not ignored", {".gitignore": "/design/\n/.superpowers/\n" + IGNORED_TEST_DATA}, None),
+           ("one rulebook file not ignored", {".gitignore": "/design/\n/.superpowers/\n/TENETS.md\n" + IGNORED_TEST_DATA}, None),
+           ("the local test data not ignored", {".gitignore": "/design/\n/.superpowers/\n/TENETS.md\n/RULES-FOR-AGENTS.md\n"}, None),
+           ("ignored only as a folder, so a link to it isn't",
+            {".gitignore": "/design/\n/.superpowers/\n/TENETS.md\n/RULES-FOR-AGENTS.md\n"
+                           + "".join(f"/{d}/\n" for d in LOCAL_TEST_DATA)}, None)],
+          [("all of them ignored", {".gitignore": "/design/\n/.superpowers/\n/TENETS.md\n/RULES-FOR-AGENTS.md\n" + IGNORED_TEST_DATA}, None)],
+          "design/, .superpowers/, the rulebook (TENETS.md, RULES-FOR-AGENTS.md) and the local test data stay local: "
+          "`git rm --cached` them."),
+    Guard("local-test-data", "RULES-FOR-AGENTS §8 (owner, 2026-12-29)",
+          "the 2 folders of other projects' files that tests read (real apps' saved answers, real site icons)",
+          "whether each file is whole (the tests that read them say); with --public the tests that need them are "
+          "skipped and say NOT RUN: internal/discovery's TestRealAppCapturesIdentified, TestRealAppTwoPortsOneResult "
+          "and TestCertRulesAreVerifiedOrMarked, and internal/icodecode's TestRealSiteIcons (its other test and its "
+          "fuzzer run on the made-up icons only)",
+          scan_local_test_data,
+          [("the real apps' answers missing", {f"backend/internal/icodecode/testdata/fav/{i}.ico": "x" for i in range(39)}, None),
+           ("the site icons missing", {f"backend/internal/discovery/testdata/real/app{i}/capture.json": "{}" for i in range(26)}, None),
+           ("fewer icons than there must be",
+            {**{f"backend/internal/discovery/testdata/real/app{i}/capture.json": "{}" for i in range(26)},
+             **{f"backend/internal/icodecode/testdata/fav/{i}.ico": "x" for i in range(38)}}, None)],
+          [("both folders whole",
+            {**{f"backend/internal/discovery/testdata/real/app{i}/capture.json": "{}" for i in range(26)},
+             **{f"backend/internal/icodecode/testdata/fav/{i}.ico": "x" for i in range(39)}}, None)],
+          "Link the maintainers' copy into this tree (the local rules say where it is kept), or restore what is missing "
+          "from it.", local_only=True),
     Guard("no-binaries", "RULES-FOR-AGENTS §8 (owner, 2026-12-01)", "tracked and new (not ignored) files",
           "a non-program binary inside an allowed folder that isn't a shipped file; a text file that is a build output; "
           "the pushed commits are checked by --history (pre-push)",
@@ -2882,6 +2938,7 @@ def main(argv=None) -> int:
         # so it is refused. (No environment variable is read to decide this: the files are the fact.)
         present = [p for p in [PRIVATE_PATTERNS_FILE, family_runner(), *(REPO / r for r in RULEBOOK)]
                    if p is not None and Path(p).is_file()]
+        present += [REPO / d for d in LOCAL_TEST_DATA if (REPO / d).is_dir()]
         if present:
             print(f"✗ PUBLIC MODE refused: this clone has the maintainers' local files "
                   f"({', '.join(os.path.relpath(str(p), REPO) for p in present)}), so --public would leave "
@@ -2984,8 +3041,8 @@ def main(argv=None) -> int:
     for g in run:
         print(f"▸ {g.name} ({g.rules}) — {g.scans}")
         if g.local_only and a.public:  # CI only (checked above)
-            print("    ! NOT RUN: --public (this clone has no local private files / rulebook / family runner). "
-                  "This is not a pass.")
+            print("    ! NOT RUN: --public (this clone has no local private files / rulebook / test data / family "
+                  "runner). This is not a pass.")
             summary.append((g.name, "NOT RUN"))
             continue
         broken = self_check(g)
