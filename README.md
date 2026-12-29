@@ -24,7 +24,7 @@ where you are:
 |------------|----------|
 | Looking round, and wondering if HOPS is for you | [1. Is HOPS for you?](#1-is-hops-for-you) |
 | Ready to try it | [2. Install it](#2-install-it), a few minutes |
-| Looking at a new HOPS, wondering what now | [3. Fill your first dashboard](#3-fill-your-first-dashboard), about 15 minutes |
+| Looking at a new HOPS, wondering what now | [3. Fill your first dashboard](#3-fill-your-first-dashboard) |
 | Happy with it, and want it to stay that way | [4. Keep it running](#4-keep-it-running) |
 | Thinking of running scripts from tiles | [Running scripts from a tile](#running-scripts-from-a-tile) |
 | Using an older version | [Already using HOPS?](#already-using-hops) |
