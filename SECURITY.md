@@ -182,8 +182,8 @@ What protects the network HOPS sits on:
 - **HOPS leaves a password or key out of the addresses it asks by itself.**
   Status checks, the check of all links for
   [dead ones](USER_GUIDE.md#dead-links), the question HOPS asks when a tile is
-  set to open **Inside HOPS**, the fill-in of a tile's Name and Icon, and
-  Sites from a file ask for an address without its login part
+  set to open **Inside HOPS**, and the fill-in of a tile's Name and Icon
+  ask for an address without its login part
   (`name:password@`) and without any setting after "?" that holds a key,
   token or password (such as `?apikey=`). The tile keeps the address as you
   typed it, and your browser sends all of it when you click the tile.
