@@ -215,8 +215,10 @@ func (c *Checker) buildClient() *http.Client {
 			// A status check asks "is it reachable and answering", not "is
 			// its certificate trusted": self-signed HTTPS (Proxmox, UniFi,
 			// TrueNAS, OPNsense…) is the homelab norm. Discovery does the same.
+			// A password or key in a tile's address is left out before it is asked
+			// for (checkEntryCtx).
 			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true, // #nosec G402 -- homelab self-signed certs are the norm; status checks only read and send no credentials
+				InsecureSkipVerify: true, // #nosec G402 -- homelab self-signed certs are the norm; status checks only read, and leave a password or key in the address out
 			},
 		},
 	}
@@ -644,6 +646,10 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		return result
 	}
 
+	// The address asked for is the tile's without a password or key typed into it (R17; THE rule, which imports use
+	// too). The tile's own address, entry.URL, is what everything else keeps using.
+	ask, _ := configdoc.StripURLSecrets(entry.URL)
+
 	start := time.Now()
 
 	timeout := time.Duration(entry.TimeoutSeconds) * time.Second
@@ -664,9 +670,9 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		// One GET: the body is needed, so HEAD would only waste a request; or
 		// the frame question, whose headers are a GET's (a browser's window
 		// asks with GET). Without "page must contain" its body is never read.
-		resp, err = c.do(ctx, http.MethodGet, entry.URL)
+		resp, err = c.do(ctx, http.MethodGet, ask)
 	} else {
-		resp, err = c.do(ctx, http.MethodHead, entry.URL)
+		resp, err = c.do(ctx, http.MethodHead, ask)
 		if headNeedsGet(ctx, resp, err, entry.Rules.UpCodes) {
 			// Many devices and apps mishandle HEAD (refuse it, drop the
 			// connection, answer 400/404) while a browser's GET works: any
@@ -674,7 +680,7 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 			if err == nil {
 				resp.Body.Close() // #nosec G104 -- Close on a HEAD response with no body; nothing was written
 			}
-			resp, err = c.do(ctx, http.MethodGet, entry.URL)
+			resp, err = c.do(ctx, http.MethodGet, ask)
 			if err == nil {
 				_, _ = io.CopyN(io.Discard, resp.Body, maxFallbackBody)
 			}

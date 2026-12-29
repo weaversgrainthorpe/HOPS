@@ -34,6 +34,9 @@ const (
 	shownRefused     = "the site didn't answer, as " + plainerr.NetNothingListening
 	shownReset       = "the site " + plainerr.NetCutOff
 	shownUnreachable = plainerr.NetCantReach
+	// shownSecretLeftOut ends a signed-in admin's words when the site answered and the answer isn't up, for a tile whose
+	// address holds a password or key, which the check leaves out (Fact.AdminWords; Task 8.47): that can be why.
+	shownSecretLeftOut = "HOPS leaves a password or key in a tile's address out of its checks, so the site may have asked it to sign in."
 	// ShownMustContainMiss is the badge text when a page lacks the text the
 	// tile looks for; a signed-out viewer sees a plain "Offline" instead.
 	ShownMustContainMiss = "the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)"

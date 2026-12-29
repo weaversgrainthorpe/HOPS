@@ -173,8 +173,35 @@ func (f Fact) adminNext(tile store.CheckedTile) string {
 
 // AdminWords is the badge's words for a signed-in admin, after the badge's own word ("Offline: <words>"), or a
 // "Not checked: …" sentence of its own; "" when it is up with nothing to say. tile is the tile as it is now: its
-// wait in effect gives "no answer in N s", and its own up codes change what an answer's code means.
+// wait in effect gives "no answer in N s", its own up codes change what an answer's code means, and a password or key
+// in its address, which the check left out, is said last when the site answered and the answer isn't up (secretLeftOut).
 func (f Fact) AdminWords(tile store.CheckedTile) string {
+	w := f.adminCauseWords(tile)
+	if f.secretLeftOut(tile) {
+		return w + ". " + shownSecretLeftOut
+	}
+	return w
+}
+
+// secretLeftOut: the check asked for the tile's address without the password or key it holds, the site answered and the
+// answer isn't up, so leaving it out can be why. Any other outcome gets no sentence: where nothing answered, or the
+// place the site sent HOPS on to failed (SentTo), the site can't have asked for a sign-in. Nor does an SSH address,
+// whose check only connects and sends nothing.
+func (f Fact) secretLeftOut(tile store.CheckedTile) bool {
+	if f.SentTo != "" || isSSH(tile.URL) {
+		return false
+	}
+	switch f.Outcome {
+	case store.OutcomeCode, store.OutcomeTextMissing, store.OutcomeTooManyRedirects, store.OutcomeRedirectBlocked,
+		store.OutcomeRedirectNotWeb:
+		_, removed := configdoc.StripURLSecrets(tile.URL)
+		return removed
+	}
+	return false
+}
+
+// adminCauseWords is the cause and what an admin could check or do about it.
+func (f Fact) adminCauseWords(tile store.CheckedTile) string {
 	if f.SentTo != "" {
 		return "the site " + plainerr.SentOnWords(f.SentTo, f.sentOnCause(), f.causeWords(tile))
 	}

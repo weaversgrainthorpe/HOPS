@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -196,6 +197,45 @@ func TestGetStatus_SignedOutNeverToldTheTilesOwnRules(t *testing.T) {
 		mustExecSQL(t, storeDB, `UPDATE link_tiles SET check_timeout_seconds = NULL`)
 		if plain := statusAs(t, h, "e1", true); fmt.Sprint(plain) != fmt.Sprint(got) {
 			t.Errorf("%s %d: signed out, %v with its own rules but %v without", tc.outcome, tc.code, got, plain)
+		}
+	}
+}
+
+// Task 8.47: the checks leave a password or key in a tile's address out. When such a tile isn't up, the signed-in admin's
+// words end by saying so, on the badge and in Dead links; someone who isn't signed in is told what they were told
+// without it, never that the address holds a key. The tile's own address is still what Dead links lists.
+func TestStatusWords_ThePasswordOrKeyLeftOutIsTheAdminsAlone(t *testing.T) {
+	const address = "http://nas.example.lan/admin?apikey=abc123"
+	const sentence = ". HOPS leaves a password or key in a tile's address out of its checks, so the site may have asked it to sign in."
+	for _, tc := range []struct {
+		outcome       string
+		code          int
+		admin, viewer any
+		dead          string
+	}{
+		{store.OutcomeCode, 404, "page not found (404); edit the tile and check its address" + sentence, "page not found (404)",
+			"Answering with an error: page not found (404); edit the tile and check its address" + sentence},
+		{store.OutcomeTextMissing, 0, status.ShownMustContainMiss + sentence, nil, "Offline: " + status.ShownMustContainMiss + sentence},
+		{store.OutcomeOK, 401, "asks for a sign-in (401)", "asks for a sign-in (401)", ""},
+	} {
+		_, h, storeDB := statusRouter(t)
+		mustExecSQL(t, storeDB, `UPDATE link_tiles SET url = ? WHERE item_id = 'e1'`, address)
+		putFailing(t, storeDB, "e1", tc.outcome, tc.code, time.Time{}, time.Now())
+		if got := statusAs(t, h, "e1", false); got["detail"] != tc.admin {
+			t.Errorf("%s %d admin: %v, want %q", tc.outcome, tc.code, got, tc.admin)
+		}
+		if got := statusAs(t, h, "e1", true); got["detail"] != tc.viewer {
+			t.Errorf("%s %d signed out: %v, want %v", tc.outcome, tc.code, got, tc.viewer)
+		}
+		links := getDeadLinks(t, h).Links
+		if tc.dead == "" {
+			if len(links) != 0 {
+				t.Errorf("%s %d: an up tile is in Dead links: %+v", tc.outcome, tc.code, links)
+			}
+			continue
+		}
+		if len(links) != 1 || links[0].LastError != tc.dead || links[0].URL != address {
+			t.Errorf("%s %d Dead links: %+v, want %q at %s", tc.outcome, tc.code, links, tc.dead, address)
 		}
 	}
 }
