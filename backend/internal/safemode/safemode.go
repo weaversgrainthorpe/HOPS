@@ -244,7 +244,7 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'self'")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		if err := page.Execute(w, map[string]interface{}{"Admin": admin, "CanSignIn": e.DB != "", "Problem": problem, "CSRF": token,
+		if err := page.Execute(w, map[string]interface{}{"Admin": admin, "CanSignIn": e.DB != "" && !e.NoSignIn, "Problem": problem, "CSRF": token,
 			"AdminName": auth.FreshAdminName, // for password managers only: the sign-in reads just the password
 			"Lead":      e.Lead, "What": e.What, "Files": e.Files, "Steps": steps}); err != nil {
 			slog.Warn("safe-mode: cannot render the help page", "component", "safemode", "error", err)
@@ -458,6 +458,15 @@ func readAdminHash(path string) (string, error) {
 		return "", err
 	}
 	return hash, nil
+}
+
+// SignInProblem is why the page can't check the admin's password in the database at path, nil when it can.
+func SignInProblem(path string) error {
+	hash, err := readAdminHash(path)
+	if err == nil && hash == "" {
+		err = errors.New("there is no admin in the database")
+	}
+	return err
 }
 
 // ReadSetting is one saved setting in an old-form database at path (app_settings: data the upgrade hasn't

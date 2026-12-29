@@ -4,15 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
+	"modernc.org/sqlite"
+
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
@@ -27,8 +32,9 @@ import (
 // given only a few settings before its first start, as the test harness writes the port) becomes a new install
 // (store.FreshInstall); data an older HOPS left is upgraded (upgradeAtStart: the safety backup, then the conversion, all
 // or nothing); data already in this HOPS's form has its version checked (newFormVersionCheck) and its start-up tidy
-// (store.Upgrade's tidyAtStart). Data HOPS can't read, data a newer HOPS wrote and a build with no release number are
-// refused on the "can't start" page, nothing changed. hops.db is the one database: nothing else is copied or opened.
+// (store.Upgrade's tidyAtStart). A database HOPS can't open, data it can't read, data a newer HOPS wrote and a build with no
+// release number are refused on the "can't start" page, nothing changed. hops.db is the one database: nothing else is
+// copied or opened.
 
 // startData runs the start for cfg's data folder: the open database, and what the upgrade left to say. ok false: HOPS
 // can't start safely and has served the page that says why until it was stopped.
@@ -42,8 +48,15 @@ func startData(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, res
 	}
 	st, err := startIn(ctx, cfg.DataDir, version.String(), hopstime.NowMillis(), fetchOutsidePicture)
 	if err != nil {
-		slog.Error("failed to initialize database", "error", err)
-		os.Exit(1)
+		unsafe := databaseNotOpened(cfg.DataDir, err)
+		slog.Error("refusing to start", "component", "database", "error", unsafe.Msg, "technical", err)
+		if len(unsafe.Steps) > 1 {
+			// With a damaged database nobody can sign in on the page, so the log is where the admin reads the steps: as they are
+			// typed, since a log line puts a \ before each " and \ in it.
+			fmt.Fprintln(os.Stderr, strings.Join(unsafe.Steps, "\n"))
+		}
+		runSafeMode(cfg, unsafe)
+		return nil, out, restored, false
 	}
 	if st.Unsafe != nil {
 		slog.Error("refusing to start", "component", "upgrade", "error", st.Unsafe.Msg)
@@ -133,8 +146,8 @@ type started struct {
 // openLiveDB opens hops.db and says whether SQLite took WAL (sqlitefile.OpenNoting); a test fakes its answer.
 var openLiveDB = sqlitefile.OpenNoting
 
-// startIn is the start in dir, for running at now. err: hops.db can't be opened (main stops, as for any database that
-// can't be opened).
+// startIn is the start in dir, for running at now. err: hops.db can't be opened (databaseNotOpened is then what
+// the admin is told).
 func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fetch) (started, error) {
 	path := store.LiveDBPath(dir)
 	var st started
@@ -272,6 +285,58 @@ func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStar
 		Files: []string{path},
 		Steps: steps,
 	}
+}
+
+// databaseNotOpened is the "can't start" page for a database in dir that can't be opened, for err: damaged, not allowed, or
+// anything else, each said as what it is. Its Msg is for HOPS's log, which is all the admin can read when the database can't
+// be read: what is wrong, that nothing was deleted, and what to do first.
+func databaseNotOpened(dir string, err error) *safemode.UnsafeStartError {
+	path := store.LiveDBPath(dir)
+	f := &store.UpgradeFailure{Kind: store.UpgradeFailUnreadable, What: "it couldn't open its database",
+		ToDo: "Start HOPS again to try once more. If it happens again, " + plainerr.DataFolderCheckAtStartFor(err)}
+	damaged := dbcheck.MeansDamage(err)
+	switch {
+	case damaged:
+		f.What = "its database is damaged"
+	case notAllowed(path, err):
+		f.What = "it isn't allowed to open its database"
+		f.ToDo = "Check that the account HOPS runs as is allowed to read and change the folder " + dir +
+			" and every file in it, " + plainerr.ThenStartAgain
+	}
+	u := refusedStart(dir, path, api.UpgradeOutcome{Failure: f})
+	first := strings.TrimPrefix(u.Steps[0], "1. ")
+	if damaged {
+		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
+		u.Steps = settingsUnreadableAtStart(dir, program).Steps
+		first = "Put a backup back to see your dashboards again: the steps are on the lines below."
+	}
+	u.Msg = u.Lead + " Nothing was deleted: HOPS keeps its database in " + path + ". " + first
+	if exists(path) {
+		if serr := safemode.SignInProblem(path); serr != nil {
+			slog.Warn("nobody can sign in on the 'can't start' page: the password can't be read from the database", "component", "safemode", "error", serr)
+			u.NoSignIn = true
+		}
+	}
+	return u
+}
+
+// notAllowed: err, from opening the database at path, is that HOPS may not read or change it. SQLite says only that it
+// "can't open" a file it has no rights to, as it says of a file it can't open for another reason, so the system is asked.
+func notAllowed(path string, err error) bool {
+	var se *sqlite.Error
+	if errors.As(err, &se) && se.Code()&0xff == 8 { // SQLITE_READONLY
+		return true
+	}
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		f, err := os.OpenFile(p, os.O_RDWR, 0) // #nosec G304 -- the data folder's own database, named by HOPS
+		if errors.Is(err, fs.ErrPermission) {
+			return true
+		}
+		if err == nil {
+			_ = f.Close() // nothing was written
+		}
+	}
+	return false
 }
 
 func exists(path string) bool {

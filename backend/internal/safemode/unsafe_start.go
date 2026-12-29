@@ -13,6 +13,8 @@ type UnsafeStartError struct {
 	// DB is the database safe mode checks the admin's password in, read-only (savedSignIn); empty:
 	// there is none, so no one can sign in and only HOPS's log says why.
 	DB string
+	// NoSignIn: the password in DB can't be read (SignInProblem), so the page asks for none and says that the log says why.
+	NoSignIn bool
 }
 
 func (e *UnsafeStartError) Error() string { return e.Msg }
