@@ -218,7 +218,7 @@ func (c *Checker) buildClient() *http.Client {
 			// A password or key in a tile's address is left out before it is asked
 			// for (checkEntryCtx).
 			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true, // #nosec G402 -- homelab self-signed certs are the norm; status checks only read and send no credentials
+				InsecureSkipVerify: true, // #nosec G402 -- homelab self-signed certs are the norm; status checks only read, and leave a password or key in the address out
 			},
 		},
 	}

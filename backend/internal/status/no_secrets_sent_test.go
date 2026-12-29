@@ -150,8 +150,8 @@ func TestCheckAllEntries_KeepsTheResultOfATileWithAKey(t *testing.T) {
 	}
 }
 
-// The sentence for the signed-in admin, from real checks: only where the check isn't up and the address held a
-// password or key.
+// The sentence for the signed-in admin, from real checks: only where the site answered, the answer isn't up and the
+// address held a password or key.
 func TestAdminWords_SayThePasswordOrKeyWasLeftOut(t *testing.T) {
 	const sentence = "HOPS leaves a password or key in a tile's address out of its checks, so the site may have asked it to sign in."
 	only200 := []configdoc.CodeRange{{Lo: 200, Hi: 200}}
@@ -195,11 +195,14 @@ func TestAdminWords_SayThePasswordOrKeyWasLeftOut(t *testing.T) {
 	}
 }
 
-// Every outcome there is: the sentence ends the admin's words when something was asked and it isn't up, never on a
-// "Not checked: …" sentence, never for a signed-out viewer, and never for an SSH address (nothing is sent to it, so
-// it can't have asked for a sign-in).
+// Every outcome there is: the sentence ends the admin's words only for the 5 where the tile's own site answered and the
+// answer isn't up. Where nothing answered, or where the place the site sent HOPS on to failed (SentTo), the site can't
+// have asked HOPS to sign in. Never for a signed-out viewer, and never for an SSH address (nothing is sent to it).
 func TestAdminWords_SecretSentenceByOutcome(t *testing.T) {
 	const withKey, plain = "http://192.168.1.20/admin?apikey=abc123", "http://192.168.1.20/admin"
+	siteAnswered := map[string]bool{store.OutcomeCode: true, store.OutcomeTextMissing: true, store.OutcomeTooManyRedirects: true,
+		store.OutcomeRedirectBlocked: true, store.OutcomeRedirectNotWeb: true}
+	said := 0
 	facts := []Fact{{Outcome: store.OutcomeRefused, SentTo: "http://192.168.1.21:81"}}
 	for _, o := range store.StatusOutcomes {
 		f := Fact{Outcome: o}
@@ -211,7 +214,8 @@ func TestAdminWords_SecretSentenceByOutcome(t *testing.T) {
 	for _, f := range facts {
 		without := f.AdminWords(store.CheckedTile{URL: plain})
 		want := without
-		if f.Status() != "up" && !strings.HasPrefix(without, NotCheckedLead) {
+		if siteAnswered[f.Outcome] {
+			said++
 			want += ". " + shownSecretLeftOut
 		}
 		if got := f.AdminWords(store.CheckedTile{URL: withKey}); got != want {
@@ -224,15 +228,21 @@ func TestAdminWords_SecretSentenceByOutcome(t *testing.T) {
 			t.Errorf("%+v: SSH words %q, want %q", f, got, without)
 		}
 	}
+	if said != len(siteAnswered) {
+		t.Errorf("%d of the %d outcomes with the sentence were looked at", said, len(siteAnswered))
+	}
 }
 
-// A tile that is switched off (nothing answers) with a key in its address, as Dead links and the badge say it.
+// A site that is switched off (nothing answers) can't have asked for a sign-in: the words are the same with a key in
+// the address as without one.
 func TestAdminWords_CantReachWithAKey(t *testing.T) {
-	e := Entry{ID: "k", URL: closedAddress(t) + "/admin?apikey=abc123", TimeoutSeconds: 2}
-	got := factOf(newBareChecker(t).checkEntry(e)).DeadLinksWords(tileOf(e))
-	want := "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, " +
-		"and the port in the tile's address. " + shownSecretLeftOut
-	if got != want {
-		t.Errorf("words\n got %q\nwant %q", got, want)
+	const want = "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, " +
+		"and the port in the tile's address"
+	down := closedAddress(t)
+	for _, page := range []string{"/admin", "/admin?apikey=abc123"} {
+		e := Entry{ID: "k", URL: down + page, TimeoutSeconds: 2}
+		if got := factOf(newBareChecker(t).checkEntry(e)).DeadLinksWords(tileOf(e)); got != want {
+			t.Errorf("%s: words\n got %q\nwant %q", page, got, want)
+		}
 	}
 }
