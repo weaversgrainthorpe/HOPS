@@ -818,6 +818,7 @@ export interface ShownResult {
   edits: Edits;
   domain?: DomainCheck;
   categoryNote?: string;
+  notRecognised: boolean;
   gatewayNote?: string;
   added: boolean;
   pageIconHeld: boolean;

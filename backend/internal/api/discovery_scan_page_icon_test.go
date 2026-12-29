@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"image/color"
 	"maps"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -162,6 +164,62 @@ func TestEveryRowSaysWhetherHOPSHoldsItsPageIcon(t *testing.T) {
 		map[string]any{"choice": "ticked"}, session, csrf)
 	if code != http.StatusOK || objOf(body["result"])["pageIconHeld"] != true {
 		t.Fatalf("a ticked row's answer: %d %v", code, body)
+	}
+}
+
+// Task 8.50: every route that sends a row says on it whether no app's detector recognised it.
+func TestEveryRouteSaysWhetherARowsAppWasRecognised(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	mine, err := store.SaveDetector(context.Background(), r.storeDB, store.Detector{Name: "My app", Confidence: "high",
+		Enabled: true, Ports: []int{9000}, Rules: map[string][]string{scanfacts.RuleTitleContains: {"My app"}}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := latestRows(t, r,
+		store.NewResult{Name: "Fallback", URL: "http://192.0.2.5/", Detector: "core/http-fallback", Confidence: "medium"},
+		store.NewResult{Name: "File site", URL: "http://192.0.2.6/", Detector: discovery.FileSiteDetectorID, Confidence: "medium"},
+		store.NewResult{Name: "Plex", URL: "http://192.0.2.7/", Detector: "core/plex", Confidence: "high"},
+		store.NewResult{Name: "Yours", URL: "http://192.0.2.8/", Detector: store.YoursDetectorRef(mine), Confidence: "high"},
+		store.NewResult{Name: "Announced", URL: "http://192.0.2.9/", Detector: discovery.MDNSDetectorID, Confidence: "medium"})
+	names := []string{"Fallback", "File site", "Plex", "Yours", "Announced"}
+	want := map[string]bool{"Fallback": true, "File site": true, "Plex": false, "Yours": false, "Announced": false}
+	session, csrf := loginTestUserWithCSRF(t, h)
+	check := func(where string, v any, want map[string]bool) {
+		t.Helper()
+		rows, _ := v.([]any)
+		got := map[string]bool{}
+		for _, row := range rows {
+			m := objOf(row)
+			b, ok := m["notRecognised"].(bool)
+			if !ok {
+				t.Fatalf("%s: a row without notRecognised: %v", where, m)
+			}
+			got[m["name"].(string)] = b
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", where, got, want)
+		}
+	}
+	code, body := send(t, h, http.MethodGet, "/api/discovery/scan", nil, session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("the latest scan: %d %v", code, body)
+	}
+	check("the latest scan", objOf(body["scan"])["results"], want)
+	code, body = send(t, h, http.MethodGet, diagnosticsPath, nil, session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("diagnostics: %d %v", code, body)
+	}
+	check("the diagnostics' scan", objOf(body["scan"])["results"], want)
+	check("the diagnostics' unrecognised services", body["unidentified"], map[string]bool{"Fallback": true, "File site": true})
+	for i, id := range ids {
+		for _, change := range []map[string]any{{"choice": "ticked"}, {"edits": map[string]any{"name": "Renamed", "edited": true}}} {
+			code, body = send(t, h, http.MethodPatch, "/api/discovery/scan/results/"+strconv.FormatInt(id, 10), change, session, csrf)
+			if code != http.StatusOK {
+				t.Fatalf("%s, %v: %d %v", names[i], change, code, body)
+			}
+			check("a changed row", []any{body["result"]}, map[string]bool{names[i]: want[names[i]]})
+		}
 	}
 }
 

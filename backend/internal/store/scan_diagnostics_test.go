@@ -276,3 +276,51 @@ func TestDiagnosticsThatCantBeReadFailWhole(t *testing.T) {
 		}
 	}
 }
+
+// Task 8.50: every row read says whether no app's detector recognised it, by the one list the diagnostics use: the scan
+// read whole, the diagnostics' own list, and one row read after a change to it.
+func TestEveryRowSaysWhetherAnAppWasRecognised(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	mine, err := SaveDetector(ctx, db, Detector{Name: "My app", Confidence: "high", Enabled: true, Ports: []int{9000},
+		Rules: map[string][]string{scanfacts.RuleTitleContains: {"My app"}}}, 1)
+	must(t, err)
+	want := map[string]bool{"core/plex": false, YoursDetectorRef(mine): false, discovery.MDNSDetectorID: false,
+		discovery.SSDPDetectorID: false, discovery.SNMPDetectorID: false, discovery.FileSiteDetectorID: true}
+	fallbacks := discovery.NewRegistry(nil).Fallback()
+	if len(fallbacks) == 0 {
+		t.Fatal("no fallback detector to look at")
+	}
+	for _, d := range fallbacks {
+		want[d.ID()] = true
+	}
+	run := startNetwork(t, db)
+	ids, port := map[string]int64{}, 8000
+	for det := range want {
+		port++
+		ids[det], err = AddResult(ctx, db, run, NewResult{Host: "192.168.1.10", Port: port,
+			URL: fmt.Sprintf("http://192.168.1.10:%d/", port), Detector: det, Confidence: "medium", Name: "Row"})
+		must(t, err)
+	}
+	check := func(where string, rows []ShownResult, rowsWanted int) {
+		t.Helper()
+		if len(rows) != rowsWanted {
+			t.Fatalf("%s: %d rows, want %d", where, len(rows), rowsWanted)
+		}
+		for _, r := range rows {
+			if r.NotRecognised != want[r.Detector] {
+				t.Errorf("%s: %s: notRecognised %v, want %v", where, r.Detector, r.NotRecognised, want[r.Detector])
+			}
+		}
+	}
+	d, err := ReadDiagnostics(ctx, db)
+	must(t, err)
+	check("the scan", d.Scan.Results, len(want))
+	check("the diagnostics' list", d.Unidentified, 1+len(fallbacks))
+	ticked := "ticked"
+	for det, id := range ids {
+		row, err := ChangeResult(ctx, db, id, ResultChange{Choice: &ticked}, nil)
+		must(t, err)
+		check("a changed row, "+det, []ShownResult{*row}, 1)
+	}
+}

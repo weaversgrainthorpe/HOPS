@@ -44,7 +44,7 @@ function row(id: number, name: string, over: Partial<ShownResult> = {}): ShownRe
     id, host: '192.0.2.5', hostName: '', port: 2283, url: 'http://192.0.2.5:2283', detector: 'core/http-fallback',
     confidence: 'low', category: '', name, description: '', icon: '', pageIconUrl: '', httpCode: 200, server: '',
     nameSource: '', fileAddress: '', noSiteName: '', pathWord: false, paths: [], behind: [], choice: 'none',
-    edits: {} as ShownResult['edits'], added: false, pageIconHeld: false, certNotValid: false, ...over,
+    edits: {} as ShownResult['edits'], added: false, pageIconHeld: false, certNotValid: false, notRecognised: true, ...over,
   };
 }
 

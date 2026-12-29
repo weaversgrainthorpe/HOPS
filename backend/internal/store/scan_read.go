@@ -112,6 +112,10 @@ type ShownResult struct {
 	Domain      *DomainCheck `json:"domain,omitempty"`
 	// CategoryNote: its category was deleted while the scan ran, so it is in Other (today's note); "" otherwise.
 	CategoryNote string `json:"categoryNote,omitempty"`
+	// NotRecognised: no app's detector recognised this result (a fallback detector's row, or a file's site no detector
+	// knew), so its row offers Create detector and Diagnostics lists it (fallbackKeys, the one list). Worked out when
+	// the row is read, not stored.
+	NotRecognised bool `json:"notRecognised"`
 	// GatewayNote: this row is on this computer's gateway and the scan checked it: the gateway's words ("Your
 	// router (this computer's gateway)"); "" otherwise (labelGatewayRows).
 	GatewayNote string `json:"gatewayNote,omitempty"`
@@ -342,6 +346,7 @@ func readResults(ctx context.Context, q querier, s *LatestScan) error {
 // change to one row reads that row, not the whole scan; review 3.7b N7).
 func readResultsOf(ctx context.Context, q querier, s *LatestScan, only int64) error {
 	at := map[int64]int{}
+	loadBuiltInNames() // fallbackKeys, for NotRecognised
 	// Added: a tile has the row's own address (never one typed in Edit…), by the one rule (linkkey.Key).
 	tiles, err := tileLinkKeys(ctx, q)
 	if err != nil {
@@ -391,6 +396,7 @@ FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON 
 		if detKey == "" {
 			r.Detector = YoursDetectorRef(detID)
 		}
+		r.NotRecognised = fallbackKeys[r.Detector]
 		if catID.Valid {
 			r.Category = pointerOf("icon", catKey, catID)
 		}

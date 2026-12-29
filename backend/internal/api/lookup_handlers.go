@@ -17,7 +17,7 @@ import (
 // asks for a name and icon for the address just typed. Admin-only (protected:
 // session + CSRF). Bounded like the other outbound probes: the shared SSRF
 // policy and limits live in discovery.LookupURL (5 s, 512 KB, 3 redirects, no
-// credentials); here a small request body, a per-client rate and a cap on
+// credentials, and no key typed into the address); here a small request body, a per-client rate and a cap on
 // lookups running at once.
 
 const (
