@@ -1,17 +1,5 @@
 #!/usr/bin/env bash
-# Prepare the old HOPS binaries the upgrade proof (upgrade.spec.ts) runs against.
-#
-#   - v3.0.1 and v3.1.0 are built from their git tags in worktrees under
-#     ~/dev/hops-upgrade-wt/<tag> (never /tmp: a reboot empties it),
-#     with -tags dev so they accept --no-lan-multicast (Discovery sends nothing
-#     onto the LAN). The UI is embedded exactly as that tag's build.sh did.
-#   - v2.2.1 is the linux-amd64 asset of our own public GitHub release, downloaded
-#     into ~/dev/hops-upgrade-cache/v2.2.1 and checked against the
-#     release's SHA256SUMS.txt. 2.2.1 has no multicast switch: the spec only ever
-#     runs it inside a Docker container started with --network none (loopback only),
-#     so this script makes sure Docker works and the seeding image is present.
-#
-# Any failing step stops the script with an error. Nothing here is committed.
+# Gets the old HOPS programs the upgrade proof runs against. README.md here (What it does) says where each comes from.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"

@@ -6,8 +6,8 @@ Playwright suite; run by hand against a **throwaway** HOPS on its own
 empty data directory — never dev or prod.
 
 The scripts expect a throwaway on `http://127.0.0.1:18200` whose admin
-password is `stress-test-pw-3000` (`client.py` sets it on first sign-in
-from the default `admin`/`admin`). Change `BASE` in `client.py` and the
+password is `stress-test-pw-3000` (`client.py` sets it on first sign-in,
+in place of the first password, `admin`). Change `BASE` in `client.py` and the
 `baseURL` in the `.cjs` scripts to point elsewhere.
 
 | File | What it does |
@@ -20,7 +20,7 @@ from the default `admin`/`admin`). Change `BASE` in `client.py` and the
 | `browser.cjs SHOTS` | Opens every tab, the 200-tab and deep dashboards, edit mode, save, and the Settings reports |
 | `edit.cjs SHOTS`, `edit2.cjs SHOTS` | Heavy editing: multi-select, delete, undo/redo, 150 duplicates |
 
-Import the generated files through Settings → Import, or
+Import the generated files with **Settings › Dashboards › Import**, or
 `POST /api/config/import` (multipart field `file`, with a real
 Content-Type). Run the `.cjs` scripts from this directory so they find
 Playwright in `../node_modules`.

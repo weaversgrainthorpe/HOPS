@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# Build the candidate (this working tree) for the upgrade proof: scripts/build.sh --offline
-# (frontend build + UI embedded + backend, with no network: the frontend's node_modules must already
-# match package-lock.json, and Go uses only its local module cache; either missing stops it), then the same embedded tree once more
-# with -tags dev so the candidate, like the old 3.x builds, runs with
-# --no-lan-multicast. Written outside the repo, next to the old binaries.
+# Builds the candidate (this working tree) for the upgrade proof. README.md here says how it is built and what it needs.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 OUT="$HOME"/dev/hops-upgrade-wt/bin/hops-new

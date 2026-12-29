@@ -24,14 +24,13 @@ Run it before tagging a release.
 ## Run
 
 [The Playwright suite](../../CONTRIBUTING.md#the-playwright-suite) in
-CONTRIBUTING.md has the commands: what to install first, everything in one go
-(which stops at the first failure), or only this suite.
+CONTRIBUTING.md has the commands: what to install first, the main tests in one
+go, only this suite, or one file of it.
 
 Useful flags of `npx playwright test`:
 
 - `--ui` — opens Playwright's UI Mode, to run and look into tests one by one
 - `--headed` — runs in a visible browser window
-- `e2e/dashboards.spec.ts` — narrow to a single file
 - `--grep "regression class"` — narrow by test name
 
 After a failed run, traces and screenshots are in `test-results/`.
@@ -42,9 +41,10 @@ View with `npx playwright show-trace test-results/.../trace.zip`.
 `playwright.config.ts` declares a `webServer` block that runs
 `start-test-server.sh` before tests start. That script:
 
-1. Builds the Go program and the HOPS helper if they are older than their
-   source, and the web pages only if there are none. After changing the web
-   pages, build them yourself, or the old ones are tested.
+1. Builds what is missing or older than its source: the HOPS program (a
+   `dev` build, `backend/hops-testdev`, when a `.go` file is newer), the web
+   pages (`frontend/build`) and the HOPS helper. After a change to Go code or
+   the web pages there is nothing to build yourself.
 2. Creates a fresh tempdir for the data directory.
 3. Pre-seeds the port (18080), the HOPS time zone and a raised sign-in
    limit with `seed-settings.py`, the one settings-first seed (port is
@@ -88,4 +88,4 @@ what unit tests can't catch.
 
 ## Running against the real release build
 
-`HOPS_TEST_BUILD=release` (the command is in [The Playwright suite](../../CONTRIBUTING.md#the-playwright-suite)) builds the shipped artifact (`scripts/build.sh`: UI embedded, no `-tags dev`, no `--frontend`) and runs the whole suite against it, including the specs that spawn their own HOPS. Harness-only switch, not an app setting. Specs that need the dev build skip visibly with a reason (see `hops-bin.ts`).
+`HOPS_TEST_BUILD=release` (the command is in [The Playwright suite](../../CONTRIBUTING.md#the-playwright-suite)) builds the shipped artifact (`scripts/build.sh`: UI embedded, no `-tags dev`, no `--frontend`), when `backend/hops` is missing or older than the Go code or the web pages' source, and runs the whole suite against it, including the specs that spawn their own HOPS. Harness-only switch, not an app setting. Specs that need the dev build skip visibly with a reason (see `hops-bin.ts`).
