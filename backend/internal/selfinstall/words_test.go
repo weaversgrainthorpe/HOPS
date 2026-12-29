@@ -351,8 +351,8 @@ func TestSharedTextNamesNoSystem(t *testing.T) {
 		" and type, without sudo: ":                                                      "the same",
 		"It was started by cron":                                                         "only Linux's finder knows cron",
 		"this computer doesn't use systemd, which is what starts HOPS with the computer": "about a Linux computer",
-		"This computer doesn't use systemd, which is what starts HOPS with the computer, so HOPS can't be installed here by this command. Nothing was changed.":                               "the same",
-		"To install HOPS here, follow those under Binary download or under Docker. To upgrade a HOPS that you start yourself, follow those under Upgrading, Steps for Linux without systemd.": "the same",
+		"This computer doesn't use systemd, which is what starts HOPS with the computer, so HOPS can't be installed here by this command. Nothing was changed.":                         "the same",
+		"To install HOPS here, follow those under Binary download or under Docker. To upgrade a HOPS that you start yourself, follow Steps for Linux without systemd, under Upgrading.": "the same",
 		"hops.service":     "the name on Linux, which a Layout gives",
 		"unneeded.service": "the name of a file that Linux alone has",
 	}
@@ -404,5 +404,33 @@ func TestPage_OneStep(t *testing.T) {
 		if text := string(s[0].(prose)); len(s)-1 != c.lines || !strings.HasSuffix(text, c.says) {
 			t.Errorf("system %d has %d lines after %q", c.on, len(s)-1, text)
 		}
+	}
+}
+
+// Task 8.35: a computer without systemd is sent to the document that has the steps, by that document's title, and each part that
+// is named is a heading of it.
+func TestNoComputer_WithoutSystemdNamesWhatTheGuideHas(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "DEPLOY-DETAILS.md"))
+	must(t, err)
+	doc := string(b)
+	if !strings.HasPrefix(doc, "# HOPS Installation & Deployment: the details\n") {
+		t.Errorf("another title: %.80s", doc)
+	}
+	for _, heading := range []string{"## Binary download", "## Docker", "## Upgrading", "### Steps for Linux without systemd"} {
+		if !strings.Contains(doc, "\n"+heading+"\n") {
+			t.Errorf("DEPLOY-DETAILS.md has no %q", heading)
+		}
+	}
+	_, upgrading, _ := strings.Cut(doc, "\n## Upgrading\n")
+	if upgrading, _, _ = strings.Cut(upgrading, "\n## "); !strings.Contains(upgrading, "\n### Steps for Linux without systemd\n") {
+		t.Error("the steps for Linux without systemd aren't under Upgrading")
+	}
+	text := strings.Join(strings.Fields(NoComputer(ErrNoSystemd)), " ")
+	const want = "You can still run HOPS by hand, or in Docker. Installation & Deployment: the details has the steps: " +
+		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md " +
+		"To install HOPS here, follow those under Binary download or under Docker. " +
+		"To upgrade a HOPS that you start yourself, follow Steps for Linux without systemd, under Upgrading."
+	if !strings.Contains(text, want) {
+		t.Errorf("got %s\nwant %s", text, want)
 	}
 }

@@ -174,7 +174,7 @@ func TestInstall_NoComputer(t *testing.T) {
 		t.Errorf("exit code %d:\n%s", code, out.String())
 	}
 	text := strings.Join(strings.Fields(out.String()), " ")
-	for _, s := range []string{"To install HOPS here, ", "under Binary download or under Docker.", "To upgrade a HOPS that you start yourself, ", "under Upgrading, Steps for Linux without systemd"} {
+	for _, s := range []string{"To install HOPS here, ", "under Binary download or under Docker.", "To upgrade a HOPS that you start yourself, ", "follow Steps for Linux without systemd, under Upgrading."} {
 		if !strings.Contains(text, s) {
 			t.Errorf("%q isn't in:\n%s", s, out.String())
 		}

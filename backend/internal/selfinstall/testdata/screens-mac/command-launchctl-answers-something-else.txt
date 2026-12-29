@@ -25,8 +25,8 @@ Putting everything back as it was.
 This couldn't be put back: couldn't find out whether the service "com.example.dash" is
 turned off: this computer's reason is "Not privileged to print service list."
 
-HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 was started again, but not everything is
-as it was before.
+HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 is running, but not everything is as it
+was before.
   What went wrong first: Couldn't find out whether the service "com.example.dash" is
   turned off: this computer's reason is "Not privileged to print service list.".
   What couldn't be put back: Couldn't find out whether the service "com.example.dash" is

@@ -1,5 +1,5 @@
-HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 was started again, but not everything is
-as it was before.
+HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 is running, but not everything is as it
+was before.
   What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
   (connection refused). Its service isn't running.
   What couldn't be put back: The disk didn't answer.

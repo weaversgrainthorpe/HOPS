@@ -408,9 +408,9 @@ func NoComputer(err error) string {
 	case errors.Is(err, ErrNoSystemd):
 		p.say("This computer doesn't use systemd, which is what starts HOPS with the computer, so HOPS can't be installed here by this command. Nothing was changed.")
 		p.gap()
-		p.say("You can still run HOPS by hand, or in Docker. The guide has the steps:")
-		p.run(guide)
-		p.say("To install HOPS here, follow those under Binary download or under Docker. To upgrade a HOPS that you start yourself, follow those under Upgrading, Steps for Linux without systemd.")
+		p.say("You can still run HOPS by hand, or in Docker. Installation & Deployment: the details has the steps:")
+		p.run(guideDetails)
+		p.say("To install HOPS here, follow those under Binary download or under Docker. To upgrade a HOPS that you start yourself, follow Steps for Linux without systemd, under Upgrading.")
 	default:
 		p.say("This command couldn't find out what it needs to know of this computer. Nothing was changed.")
 		p.under("%s", reason(err))

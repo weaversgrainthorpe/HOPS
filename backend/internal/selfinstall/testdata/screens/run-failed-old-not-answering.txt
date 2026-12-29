@@ -2,8 +2,7 @@ HOPS 3.2.0 was put in place, but it didn't work, so it was taken out again.
   HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (connection refused). Its
   service isn't running.
 
-Your HOPS 3.1.0 is back as it was, with all your data. It was started again, but it isn't
-answering yet.
+Your HOPS 3.1.0 is back as it was, with all your data, but it isn't answering yet.
   HOPS didn't answer at http://127.0.0.1:8080 for 1 minute (connection refused).
 Wait a few minutes, and then open it as you always do. If it doesn't open, type this to
 see why:

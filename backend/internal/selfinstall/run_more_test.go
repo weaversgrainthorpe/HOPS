@@ -785,3 +785,33 @@ func TestRun_WhatIsKeptNeedNotBeDeleted(t *testing.T) {
 		})
 	}
 }
+
+// Task 8.35: what went wrong may have come before the old HOPS was stopped, and then it was never started again either. So
+// what is said of it is how it is now: running, or not answering.
+func TestWork_SaysHowTheOldHOPSIsNow(t *testing.T) {
+	l := Layout{Root: t.TempDir(), On: Linux}
+	old := hopsfind.Install{Program: l.Program(), DataDir: l.Data(), Service: l.Service(), File: l.Unit(), Kind: hopsfind.SystemService, Enabled: true}
+	silent, broken := errors.New("it doesn't answer"), errors.New("it is broken")
+	for _, c := range []struct {
+		name, from  string
+		silent      error
+		back, notBk string // everything is back, and not everything is
+	}{
+		{"it runs", "3.1.0", nil, "Your HOPS 3.1.0 is back as it was, with all your data, and it is running.",
+			"HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 is running, but not everything is as it was before."},
+		{"it doesn't answer", "3.1.0", silent, "Your HOPS 3.1.0 is back as it was, with all your data, but it isn't answering yet.",
+			"HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 isn't answering, and not everything is as it was before."},
+		{"it never answered", "", silent, "Your HOPS is back as it was, with all your data, but it isn't answering, just as before this command. To see why, type:",
+			"HOPS 3.2.0 didn't get in place. Your HOPS isn't answering, and not everything is as it was before."},
+	} {
+		w := &work{sys: &trialClock{}, l: l, p: Plan{Action: UpgradeInPlace, Old: &old}, with: With{Version: "3.2.0", FromVersion: c.from}, old: old, data: l.Data(), wasRunning: true, wasEnabled: true}
+		var now page
+		w.howItIsNow(&now, &undone{silent: c.silent})
+		if got := flat(now.done()); !strings.Contains(got, c.back) || strings.Contains(got, "started again") {
+			t.Errorf("%s, all is back:\n%s", c.name, got)
+		}
+		if got := flat(w.notUndone(broken, &undone{failed: map[string]error{stepUnit: broken}, silent: c.silent})); !strings.Contains(got, c.notBk) || strings.Contains(got, "started again") {
+			t.Errorf("%s, not all is back:\n%s", c.name, got)
+		}
+	}
+}
