@@ -87,7 +87,8 @@ the option, the command shows all it has, and does nothing else.
 Installing and upgrading are the same steps with the same command. Where an upgrade differs, it is marked
 **Upgrading:**.
 
-**Docker is the exception:** it has no install command. [Its lines are at the end of this step](#docker).
+**Docker is the exception:** it has no install command. You install and upgrade HOPS with Docker's own lines, which
+are in the second document: [Docker](DEPLOY-DETAILS.md#docker). Then come back here for [3. Open it](#3-open-it).
 
 ### Step 1: open a window for typing commands
 
@@ -258,74 +259,6 @@ change nothing, type this in the Proxmox server's **Shell**, once the first line
 bash hops-proxmox.sh --help
 ```
 
-### Docker
-
-Docker has no install command: you start HOPS with Docker's own lines, and upgrading is a different set of lines.
-
-**The first time.** In a terminal on the computer Docker runs on, type these. They make a folder called `hops`,
-download HOPS's `docker-compose.yml` into it, and start HOPS. (In Windows PowerShell, type `curl.exe` in place of
-`curl`.)
-
-```bash
-mkdir hops
-cd hops
-curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/docker-compose.yml
-docker compose up -d
-```
-
-HOPS is then on port 8080 of that computer, and starts whenever Docker does. Go on to [3. Open it](#3-open-it).
-
-**Network Discovery** in Docker misses devices such as smart TVs and speakers, unless you set it up for them:
-[Network Discovery on Docker](DEPLOY-DETAILS.md#network-discovery-on-docker--important) shows the setting.
-
-<a id="steps-for-docker"></a>
-#### Upgrade with Docker
-
-1. Open a terminal on the computer Docker runs on, and find HOPS's folder:
-
-   ```bash
-   docker compose ls -a
-   ```
-
-   On HOPS's line, **CONFIG FILES** shows its `docker-compose.yml` with its folder, such as
-   `/home/sam/hops/docker-compose.yml`.
-2. Go to that folder. The other steps only work there.
-
-   **Change `<compose_folder>`** to the folder the file is in, such as `/home/sam/hops`:
-
-   ```bash
-   cd <compose_folder>
-   ```
-3. Stop HOPS, and copy its data into a file in that folder.
-
-   **Change `<old_version>`** to the version you have, such as `3.1.0`, both times:
-
-   ```bash
-   docker compose stop
-   docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "test ! -e /backup/hops-<old_version>.tar.gz && tar czvf /backup/hops-<old_version>.tar.gz -C /app/data ."
-   ```
-
-   It lists what it copies: check that `./hops.db` is there. **If it isn't, or you see an error,** don't go on.
-   Type `docker compose start`, which starts your HOPS again, and see [When the Docker upgrade can't copy your
-   data](DEPLOY-DETAILS.md#when-the-docker-upgrade-cant-copy-your-data).
-4. See which version Docker is set to get:
-
-   ```bash
-   docker compose config --images
-   ```
-
-   If HOPS's line ends in `:latest`, there is nothing to change. If it ends in a version, such as `:3.1.0`, put
-   the new version in its place, on the `image:` line of `docker-compose.yml`.
-5. Get the new version and start it. Then open HOPS at the same address as before:
-
-   ```bash
-   docker compose pull
-   docker compose up -d
-   ```
-
-It keeps your dashboards, settings, icons, backgrounds and password. With the file from step 3 you can [go
-back](#rolling-back-to-the-version-you-had).
-
 ## 3. Open it
 
 HOPS has no window of its own on the computer it runs on. You open it in a web browser, from any computer, phone
@@ -374,7 +307,7 @@ things you do yourself.
 ### Upgrade to a newer version
 
 Do [2. Install or upgrade](#2-install-or-upgrade) again: the same command upgrades the HOPS you have. With Docker,
-follow [Upgrade with Docker](#upgrade-with-docker). Afterwards:
+follow [Upgrade with Docker](DEPLOY-DETAILS.md#upgrade-with-docker). Afterwards:
 
 1. **Sign in and open Settings.** If the upgrade changed anything of yours, a notice at the top says so: see [how to
    read its report](USER_GUIDE.md#upgrading-from-300-301-or-310). The [Changelog](CHANGELOG.md) says what is
@@ -442,7 +375,7 @@ A sleeping Mac can't show HOPS: see [how to keep it awake](DEPLOY-DETAILS.md#a-s
 #### Docker
 
 In a terminal, in the folder with HOPS's `docker-compose.yml`: steps 1 and 2 of [Upgrade with
-Docker](#upgrade-with-docker) say how to get there. The first line says **Up** when HOPS is on.
+Docker](DEPLOY-DETAILS.md#upgrade-with-docker) say how to get there. The first line says **Up** when HOPS is on.
 
 ```bash
 docker compose ps
@@ -653,13 +586,13 @@ saw, and which system HOPS runs on. Add the lines of [the log](#logs) from aroun
 
 ## The rare cases
 
-Most people never need these. They are in a second document, [Installation & Deployment: the
-details](DEPLOY-DETAILS.md).
+Docker's steps, and the cases that most people never meet, are in a second document, [Installation & Deployment:
+the details](DEPLOY-DETAILS.md).
 
 | I want to | Go to |
 |-----------|-------|
 | Run HOPS without installing it, or on a Linux without systemd | [Binary download](DEPLOY-DETAILS.md#binary-download) |
-| Change the port or Network Discovery in Docker | [Docker](DEPLOY-DETAILS.md#docker) |
+| Install or upgrade with Docker, or change its port or Network Discovery | [Docker](DEPLOY-DETAILS.md#docker) |
 | Put the data in another folder, or close it to other people | [The data folder](DEPLOY-DETAILS.md#the-data-folder) |
 | Change the service, or keep a Mac awake | [Running as a system service](DEPLOY-DETAILS.md#running-as-a-system-service) |
 | Open HOPS by a name, or from outside my home | [Reverse proxy](DEPLOY-DETAILS.md#reverse-proxy) |
