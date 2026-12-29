@@ -11,7 +11,7 @@ frontend/build/
 .env
 .env.local
 *.md
-LICENSE
+!THIRD_PARTY_NOTICES.md
 dist/
 design/
 docs/
