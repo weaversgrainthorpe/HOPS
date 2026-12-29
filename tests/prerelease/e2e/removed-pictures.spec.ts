@@ -79,7 +79,7 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 		const rec = page.locator('section.record', { hasText: `When "${file}" was imported` });
 		await expect(rec).toBeVisible();
 		await expect(rec.locator('[data-removed-row]')).toHaveCount(2);
-		await expect(rec).toContainText("Icon removed: HOPS couldn't copy it. It shows HOPS's plain icon now.");
+		await expect(rec).toContainText("Icon removed: HOPS couldn't copy it. Tiles that used it show HOPS's plain icon now, and anything else that did has no icon.");
 		await expect(rec).toContainText("Background removed: HOPS couldn't reach the website. It shows what's behind it now.");
 		await expect(rec.getByRole('button', { name: /^Locate / }).first()).toBeVisible();
 		if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `task-195-list-${theme}.png`), fullPage: true });
