@@ -89,8 +89,8 @@ the option, the command shows all it has, and does nothing else.
 again, type the command with `--host 0.0.0.0` (`-Host 0.0.0.0` on Windows). While HOPS is started with `--host`,
 [Listen on](USER_GUIDE.md#listen-on) in its Settings can't be changed. If you start HOPS yourself, take `--host` out of
 the line that starts it, to change **Listen on** again. On Windows and a Mac, the service that the command makes keeps the
-option. On Linux, the note on the **Listen on** row says how to open the service for changes of your own. **Listen on**
-can't choose one of the computer's addresses: only `--host` does that.
+option. On Linux, the note on the **Listen on** row says how to take it out of the service. **Listen on** can't choose one
+of the computer's addresses: only `--host` does that.
 
 ## 2. Install or upgrade
 

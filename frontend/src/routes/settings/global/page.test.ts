@@ -1011,13 +1011,15 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(rowOf2(screen.getByLabelText(/Port HOPS answers on/)).querySelector('.unavailable-why')).toBeNull();
 	});
 
-	// The page's own restart starts HOPS with the same command, --host included, so no text here sends the admin to it. What is
-	// typed is DEPLOY-DETAILS.md's "Changing the service", and for Windows and a Mac, whose service has nothing to change, the install
-	// command with an option, which is DEPLOY.md's.
+	// The page's own restart starts HOPS with the same command, --host included, so no text here sends the admin to it. On Linux
+	// the steps are only here, and DEPLOY.md points to them: --host is in the service itself, so it is opened with --full ("systemctl
+	// edit" alone opens an empty file for additions; Task 8.74). For Windows and a Mac, whose service has nothing to change, what is
+	// typed is the install command with an option, which is DEPLOY.md's.
 	it.each([
-		['linux', 'To choose here, remove --host 127.0.0.1 from the command that starts HOPS, then stop HOPS and start it again (for a service on Linux, in a terminal on the computer HOPS runs on: ' +
-			'sudo systemctl edit hops, then sudo systemctl restart hops).',
-			'DEPLOY-DETAILS.md', 'Changing the service', 'sudo systemctl edit hops'],
+		['linux', 'To choose here, remove --host 127.0.0.1 from the command that starts HOPS, then stop HOPS and start it again. ' +
+			'For a service on Linux: in a terminal on the computer HOPS runs on, type sudo systemctl edit --full hops. In the line that starts with ExecStart, delete --host 127.0.0.1. ' +
+			'Save and close the file, then type sudo systemctl restart hops.',
+			'DEPLOY.md', 'Options: decide before you type the command', 'On Linux, the note on the **Listen on** row says how to take it out of the service.'],
 		['windows', 'If you start HOPS yourself: stop it, remove --host 127.0.0.1 from the command that starts it, and start it again. Then you can choose here. ' +
 			'If the install command made the service HOPS server, that service keeps the address. To change it, open PowerShell as administrator on the computer HOPS runs on ' +
 			'(click Start, type powershell, click Run as administrator on the right, then click Yes), and type the install command with -Host and another address at its end, such as 0.0.0.0 for every network connection. ' +
@@ -1034,8 +1036,8 @@ describe('/settings/global restart, badges and Advanced', () => {
 		render(Page);
 		const note = (await screen.findByTestId('read-only-server.listen')).textContent!.replace(/\s+/g, ' ').trim();
 		expect(note).toBe(`HOPS was started with --host 127.0.0.1, which decides where it listens, so this has no effect. ${how}`);
-		const guide = readFileSync(resolve(process.cwd(), `../${file}`), 'utf8').split(`\n#### ${section}\n`)[1].split('\n#### ')[0];
-		expect(guide).toContain(inGuide);
+		const guide = readFileSync(resolve(process.cwd(), `../${file}`), 'utf8').split(`# ${section}\n`)[1].split(/\n#{2,4} /)[0];
+		expect(guide.replace(/\s+/g, ' ')).toContain(inGuide);
 	});
 
 	it('in a container Listen on is unavailable too, its name saying why', async () => {

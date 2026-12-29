@@ -372,7 +372,7 @@
    */
   function chooseAgain(os: string, host: string): string {
     if (os !== 'windows' && os !== 'darwin')
-      return `To choose here, remove --host ${host} from the command that starts HOPS, then stop HOPS and start it again (for a service on Linux, in a terminal on the computer HOPS runs on: sudo systemctl edit hops, then sudo systemctl restart hops).`;
+      return `To choose here, remove --host ${host} from the command that starts HOPS, then stop HOPS and start it again. For a service on Linux: in a terminal on the computer HOPS runs on, type sudo systemctl edit --full hops. In the line that starts with ExecStart, delete --host ${host}. Save and close the file, then type sudo systemctl restart hops.`;
     const [service, open, option, section] =
       os === 'windows'
         ? ['HOPS server', 'open PowerShell as administrator on the computer HOPS runs on (click Start, type powershell, click Run as administrator on the right, then click Yes)', '-Host', 'Options on Windows']
