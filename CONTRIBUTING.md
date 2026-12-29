@@ -4,7 +4,7 @@ Thanks for your interest in HOPS! Thoughts, suggestions and bug reports are welc
 
 ## Ways to Contribute
 
-- **Bug Reports** — Found something broken? [Open an issue](https://github.com/weaversgrainthorpe/HOPS/issues/new) with steps to reproduce.
+- **Bug Reports** — Found something broken? [Open an issue](https://github.com/weaversgrainthorpe/HOPS/issues/new/choose): its bug report form asks for what helps.
 - **Thoughts and suggestions** — Have an idea, or something you'd like HOPS to do differently? Open an issue describing what you'd like and why.
 - **Code** — HOPS's code is written by its maintainers, so pull requests aren't taken. If you have a fix in mind, open an issue that describes it.
 
@@ -12,12 +12,12 @@ Thanks for your interest in HOPS! Thoughts, suggestions and bug reports are welc
 
 ### Prerequisites
 
-- Go 1.27.5+ (the `go` line in `backend/go.mod`)
-- Node.js 24+ with npm
+- Go: the version on the `go` line of `backend/go.mod`, or newer
+- Node.js, with npm: the version under `engines` in `frontend/package.json`, or newer
 
-SQLite is built into HOPS (pure Go, `CGO_ENABLED=0`); there is nothing else
-to install to build and run it. The Playwright suite, the guards and
-`serve-rc.sh` also need Python 3. Then get the code:
+There is nothing else to install to build and run HOPS. The Playwright suite, the guards,
+`serve-rc.sh` and the tests of `install.sh` and `install.ps1` also need Python 3. Then get
+the code:
 
 ```bash
 git clone https://github.com/weaversgrainthorpe/HOPS.git
@@ -47,15 +47,10 @@ the password `admin` (you'll be asked to set a new password). Both ports can be
 opened from other computers on your network, so set that password straight away.
 Ctrl+C stops both.
 
-The script says *HOPS Development Servers Running* even when the Vite server
-couldn't start. If http://localhost:5173 doesn't open, look for npm's error in that
-terminal.
-
 To run the two halves yourself:
 
 ```bash
 # Backend (dev build; serves the UI from frontend/build on disk)
-cd frontend && npm install && npm run build && cd ..
 cd backend
 go build -tags dev -o hops ./cmd/hops
 ./hops --data ../data --frontend ../frontend/build
@@ -65,8 +60,11 @@ cd frontend
 npm run dev
 ```
 
-To work on the frontend only, the second part is enough (after `npm install`) while
-a HOPS runs on port 8080: `npm run dev` passes the API and the pictures on to it.
+Open http://localhost:5173 here too. The backend's own address, http://localhost:8080, shows
+the pages in `frontend/build`: to use it, [build the web pages](#building-a-release-binary) first.
+
+To work on the frontend only, the second part is enough while a HOPS runs on port 8080:
+`npm run dev` passes the API and the pictures on to it.
 
 Use a data folder of its own for development, never the data of a HOPS you
 actually use.
@@ -119,20 +117,12 @@ all HOPS needs; run it with:
 ./backend/hops --data ./data
 ```
 
-The build also removes `backend/internal/web/build/.gitkeep`, a file git tracks. Put it
-back before you commit:
-
-```bash
-git restore backend/internal/web/build/.gitkeep
-```
-
 `go build ./cmd/hops` on its own builds neither the web pages nor the helper
 downloads. To build only the web pages, run `npm run build` in `frontend/`: they go
 to `frontend/build/`.
 
-If you add an icon to the UI, regenerate the offline icon bundle with
-`npm run icons:bundle` in `frontend/` (the build does this too) and commit
-the result. `npm run icons:check` fails if the bundle is out of date.
+If you add an icon to the UI, run `npm run icons:bundle` in `frontend/` and commit what
+it changes: [Generated files](frontend/README.md#generated-files) says which files it writes.
 
 ### Trying a release candidate on other machines
 
@@ -161,6 +151,7 @@ hops/
 ├── packaging/                 # install.sh, install.ps1 and the Proxmox script
 ├── scripts/                   # Build, dev, test and check scripts
 ├── tests/prerelease/          # Playwright end-to-end and API suite
+├── VERSION                    # HOPS's version (scripts/check-versions.sh checks the places that repeat it)
 ├── Dockerfile
 └── docker-compose.yml
 ```
@@ -171,10 +162,11 @@ These are the maintainers' own guidelines; they are here for anyone who changes 
 
 1. **One concern per change.** Keep changes focused. A bug fix and a new feature are separate changes.
 2. **Test your changes.** Run the tests below, and try the change in a running HOPS.
-3. **Run the project's own checks.** `./scripts/check-tenets.sh --public --build` runs the checks that keep HOPS to its principles, and rebuilds the web pages first if they are older than the source (after `npm install` in `frontend/`). Maintainers leave out `--public`: see [Git hooks](#git-hooks).
+3. **Run the project's own checks.** `./scripts/check-tenets.sh --public --build`, after `npm install` in `frontend/`: [Git hooks](#git-hooks) says what it checks, and who leaves out `--public`.
 4. **Follow existing patterns.** Match the code style and conventions already in the project.
-5. **Update documentation.** If your change affects user-facing behaviour, update the relevant docs (README, QUICKSTART, USER_GUIDE, DEPLOY, etc.).
-6. **Write clear commit messages.** Describe *what* changed and *why*.
+5. **Write plain messages.** Every message a person sees says, in plain words, what happened and what to do.
+6. **Update documentation.** If your change affects user-facing behaviour, update CHANGELOG and the relevant docs (README, QUICKSTART, USER_GUIDE, DEPLOY, etc.).
+7. **Write clear commit messages.** Describe *what* changed and *why*.
 
 ### Running Tests
 
@@ -200,9 +192,12 @@ npm test
 
 # Generated files: up to date with what they are made from
 npm run twins:check    # the lists made from the server's Go code
-npm run icons:check    # the icon bundle
+npm run icons:check    # the built-in icons, and the light and dark icon list
 npm run zonemap:check  # the time zone map
 ```
+
+[Generated files](frontend/README.md#generated-files) says which files these are, and the
+command that writes each.
 
 The HOPS helper:
 
@@ -230,33 +225,29 @@ each job).
 
 CI runs these on every push, with one exception: of the backend's `-tags dev`
 tests, it runs only those in `internal/api` with `Race` in their names, so run the
-rest yourself. It also runs the icon-bundle, map-data, generated-list,
-install-script and tenet checks.
+rest yourself. It also runs the project's own checks, all but the ones that [can't run
+there](#git-hooks).
 
 #### The Playwright suite
 
-`tests/prerelease` holds the end-to-end and API tests. They start a fresh
-HOPS (a throwaway data folder, port 18080, listening on 127.0.0.1 only) and
-drive it in Chromium. The first time, install what they need:
+`tests/prerelease` holds the end-to-end and API tests. They start a throwaway HOPS of
+their own and drive it in Chromium. The first time, after `npm install` in `frontend/`,
+install what they need:
 
 ```bash
-(cd frontend && npm install)
 (cd tests/prerelease && npm install && npx playwright install chromium)
 ```
 
-After a change to the web pages, build them: the suite tests the pages in
-`frontend/build` as they are, and doesn't say when they are older than the source.
-
-```bash
-(cd frontend && npm run build)
-```
-
-To run everything, from version checks through Go, svelte-check and vitest to
-Playwright:
+To run the main tests in one go, up to the first that fails:
 
 ```bash
 ./scripts/test-prerelease.sh
 ```
+
+That checks the version numbers, then runs the backend's Go tests (of the `-tags dev` ones,
+only those that CI runs), the frontend's type check and unit tests, and the Playwright suite. It
+leaves out `go vet`, the generated files, the HOPS helper, the install scripts and the
+project's own checks: run those yourself, as above.
 
 Or just the Playwright suite:
 
@@ -265,21 +256,19 @@ cd tests/prerelease
 npx playwright test               # add e.g. e2e/tiles.spec.ts to run one file
 ```
 
-By default the suite uses a `dev` build (`backend/hops-testdev`), which it builds
-again when the Go code has changed. To run it against the real release binary, which it
-builds again with `scripts/build.sh` when the Go code or the web pages have changed:
+By default the suite uses a `dev` build. To run it against the real release binary:
 
 ```bash
 HOPS_TEST_BUILD=release npx playwright test
 ```
 
 [tests/prerelease/README.md](tests/prerelease/README.md) says what the suite covers,
-how it works and how to add a test.
+how it works, what it builds for itself and how to add a test.
 
 #### Screen census
 
-To find visual inconsistencies by machine, rebuild the frontend (`cd frontend && npm run build`), then run
-`cd tests/prerelease && npm run census`. It starts its own throwaway HOPS (port 18090, the seeded Sample
+To find visual inconsistencies by machine, run `cd tests/prerelease && npm run census`
+(it needs what [the Playwright suite](#the-playwright-suite) needs). It starts its own throwaway HOPS (port 18090, the seeded Sample
 dashboard plus a few fixtures it seeds through that server's API, its own signed-in session in `census-out/`;
 nothing else contacted: outside addresses are refused or answered in the browser), visits every state listed in `tests/prerelease/census/states.ts` (pages,
 edit mode, dialogs, questions, menus, pop-ups, toasts, empty, no-match and couldn't-load states) at two sizes
@@ -317,8 +306,9 @@ throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
   *example-fails* shows **Failed**, with *the script ended with error code 3*);
   **Stop**; **Stop it if it's still running after** (*Stopped after its time limit*); a `.ps1`;
   an `.exe`; a folder path with spaces; a `.bat` with `%` in its name; on
-  the Mac a `.command`. Stop and the time limit leave no processes behind,
-  and so does the update command run while a script is still going. On the
+  the Mac a `.command`. Stop and the time limit leave nothing of these scripts
+  running ([Running a script](USER_GUIDE.md#running-a-script) says which scripts can leave something), and
+  neither does the update command run while a script is still going. On the
   Mac, `sudo launchctl kill SIGKILL system/lan.hops.helper` while a script
   runs: the script is gone within about 10 seconds, and helper.log says so.
 - A tile set to **Only people signed in to HOPS**, opened while signed out, is refused
@@ -367,10 +357,11 @@ matches exactly fails, so none can go stale.
 
 4 checks need files the maintainers keep outside the repository (the family's
 shared guard runner, a list of private names, the maintainers' own rulebook,
-and 2 folders of other projects' files that tests read), so the hooks are for
+and 2 folders of other projects' files), so the hooks are for
 maintainers' clones. On GitHub, CI runs `./scripts/check-tenets.sh --public`:
 the checks that need those files print **NOT RUN** there. `--public` is
-refused in a clone that has them. Run `./scripts/check-tenets.sh --list` to
+refused in a clone that has them. Add `--build` to rebuild the web pages first
+when they are older than the source. Run `./scripts/check-tenets.sh --list` to
 see every guard and what it reads.
 
 4 Go tests read those 2 folders: what real apps answer to a scan

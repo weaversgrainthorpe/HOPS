@@ -4,9 +4,7 @@ Proves that data made by HOPS 2.2.1, 3.0.1 and 3.1.0, upgraded by this tree (the
 48-column tabs) in place, by import and by a restore, draws **pixel-identically** to what HOPS 3.1.0
 draws for the same data, except for the listed, accepted differences (see "Accepted differences"
 below). 3.1.0 is the baseline: it is the last release before 3.2.0. It also proves what the upgrade
-stores and says: the database is exactly a fresh install's schema, Check database finds nothing in it,
-the old release's files are gone and each picture is kept once, the upgrade's list is exactly what the
-data causes, in place equals by import, and a backup each release made restores through the dialog.
+stores and says, and that each release's own backup restores ([What it does](#what-it-does) has each check).
 
 ## How each build is read
 
@@ -31,7 +29,7 @@ only). The candidate's export is its own `"hops"` file, version 1 (`?scope=dashb
 ## Run
 
 ```sh
-export PATH="$HOME/.local/hops-node/bin:$PATH"
+source scripts/lib/node.sh                       # in bash: finds the Node HOPS needs, or says what is missing
 tests/prerelease/upgrade/prepare-old.sh          # once: builds/downloads the old binaries
 cd tests/prerelease && npm run test:upgrade      # builds the candidate, then runs upgrade.spec.ts
 ```
@@ -44,24 +42,27 @@ this folder except `track-spike.spec.ts`.
 The candidate build uses no network: `--offline` skips `npm install`, so `frontend/node_modules` must
 already match `frontend/package-lock.json` (the build stops and says what differs, or that it was never
 installed: run `npm ci` in `frontend/` first), and Go builds with `GOPROXY=off` (a module missing from the
-local cache stops the build). The 2.2.1 container runs with `--pull never`: the `node:24-alpine` image must
-already be on this computer.
+local cache stops the build). The old releases that run in a container use no network either: see
+[Safety](#safety).
 
-The candidate it tests is therefore a `-tags dev` build, not the release binary: the tag is
-needed only for `--no-lan-multicast` and `--status-loopback-only`. The upgrade code itself (`configdoc`'s layout upgrade, the
+The candidate it tests is therefore a `-tags dev` build, not the release binary: the tag is needed only
+for 2 [developer-only flags](../../../CONTRIBUTING.md#the-dev-build-tag), `--no-lan-multicast` and
+`--status-loopback-only`. The upgrade code itself (`configdoc`'s layout upgrade, the
 start-up conversion and the import upgrade) has no `dev` tag, so it is the same code the release
 binary runs.
 
 ## What it does
 
 - `prepare-old.sh` builds v3.0.1 and v3.1.0 from their tags in worktrees under
-  `~/dev/hops-upgrade-wt/<tag>` with `-tags dev`, so they accept
-  `--no-lan-multicast`. The binaries go in `~/dev/hops-upgrade-wt/bin`. It also
+  `~/dev/hops-upgrade-wt/<tag>` (never in /tmp, which a reboot empties), with the UI built in as that
+  tag's own build did it, and with `-tags dev` for the flag [Safety](#safety) names. The binaries go in
+  `~/dev/hops-upgrade-wt/bin`, where `build-new.sh` puts the candidate too. It also
   downloads the v2.2.1 `hops-linux-amd64` release asset into
   `~/dev/hops-upgrade-cache/v2.2.1`, checks it against the release's
   `SHA256SUMS.txt` and prints each binary's build info. These builds have no `--version` flag,
-  so the spec checks `/api/version` of every process it starts. If any step fails, the script
-  stops.
+  so the spec checks `/api/version` of every process it starts. Last, it checks that Docker works and
+  that a container without a network has none, and downloads the container's image if it isn't on this
+  computer. If any step fails, the script stops.
 - For each source X (2.2.1, 3.0.1, 3.1.0), the spec seeds a data folder: a fresh install of X
   (the Sample for 3.x) plus a synthetic fixture (`fixtures/v3-layouts.json` for 3.x,
   `fixtures/v2-layouts.json` for 2.2.1). Those two files are made by `fixtures/generate.py`:
@@ -101,7 +102,7 @@ binary runs.
     are deleted first, so an imported Sample lands at the same address in both builds (the candidate's
     own Sample is at /sample-3-2). The candidate's import gives every dashboard and item an id of its
     own; the two builds' imported trees are paired by place, kind and name.
-  - **In place equals by import:** the candidate's own export (its `"hops"` file) of what it imported
+  - **In place equals by import:** the candidate's own export of what it imported
     must hold the same dashboards as its export after the in-place upgrade of the same data, but for
     what is local to each install: ids, revisions, the place in the dashboards list and the number in
     a picture of yours' pointer.
@@ -130,7 +131,7 @@ binary runs.
   fixtures hold a tab icon at another website that answers (the spec serves it on 127.0.0.1:18381
   only, and the upgrade must fetch it exactly once), one at an address nothing answers, a colour in
   capitals (which changes nothing to look at, so no line lists it) and, for 3.x, a folder whose colour background becomes its colour and one whose colour
-  background is dropped. X runs only in its container (as 2.2.1 does, below). Upgraded in place, the
+  background is dropped. X runs only in its container ([Safety](#safety) says how). Upgraded in place, the
   list must be exactly `LISTING_WANT`'s lines; Check database, the schema, the old files and the
   pictures are checked as above (at least one picture is kept); and X's export imported into a fresh
   candidate must equal the in-place upgrade. No screenshots: this seed proves the list and what is
@@ -265,7 +266,7 @@ binary runs.
   it must still be alive and must own the listening socket.
   - Old builds must report their exact version.
   - The candidate must serve the store's own wire form (`GET /api/config` carries its format number and no
-    layout version) and export its own `"hops"` file.
+    layout version) and export [its own file](#how-each-build-is-read).
   - The candidate binary must be built from `HEAD`, with no source newer than it. The summary
     records the commit and whether the working tree had uncommitted changes.
 
@@ -287,7 +288,8 @@ field by field, and every difference is a line of the list. They need no old bin
 - 2.2.1 has no multicast switch, so it runs only inside a Docker container started with
   `--network none`, `--rm` and `--user <you>`, using the `node:24-alpine` image. So do the listing
   seeds of every release (a Discovery scan there sees only the container's own loopback), and 2.2.1's
-  backup for the restore test.
+  backup for the restore test. The container is started with `--pull never`, so the image must already
+  be on this computer: `prepare-old.sh` sees to that.
   - The verified binary is bind-mounted read-only, and the fresh data folder read-write.
   - Before the release starts, the spec asserts that the container has only `lo` and no routes.
   - The release binds 127.0.0.1 inside the container, and the spec waits until it answers there.

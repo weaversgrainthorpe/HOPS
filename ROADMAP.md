@@ -1,16 +1,19 @@
 # HOPS Roadmap
 
-A wishlist of what might come next. **Nothing here is promised.** HOPS
-is a side project, so nothing on the list has a date, and anything could
-get bumped by a real-world bug or a change of mind.
+A wishlist of what might come next. **Nothing here is promised, and
+nothing has a date.** HOPS is maintained in spare time, and anything could
+get bumped by a real-world bug or a change of mind. One item, *HOPS in
+your language*, names the version it is planned for: that says what the
+version is meant to bring, not when it comes out, and it can change too.
 
 Items are grouped by rough size, not by importance. A small item near
 the top might matter more to you than a sprawling one near the bottom.
 What has already shipped is in the [CHANGELOG](CHANGELOG.md).
 
-> Bug reports and feature suggestions are welcome via
-> [GitHub Issues](https://github.com/weaversgrainthorpe/HOPS/issues).
-> Security issues go through [SECURITY.md](SECURITY.md) instead.
+> Found a bug, or have an idea? [Ways to
+> Contribute](CONTRIBUTING.md#ways-to-contribute) says how to send it.
+> [SECURITY.md](SECURITY.md#reporting-a-vulnerability) says how to report
+> a security problem.
 
 ---
 
@@ -38,8 +41,8 @@ what HOPS is.
 Bigger, but each one is self-contained.
 
 - **Scheduled and off-site backups.** HOPS already [backs itself
-  up](USER_GUIDE.md#backups), and lets you download the backups. Next: a
-  schedule, and an automatic off-site copy (S3-compatible, SFTP), so a dead SD
+  up](USER_GUIDE.md#backups), and lets you download the backups. This would
+  add a schedule, and an automatic off-site copy (S3-compatible, SFTP), so a dead SD
   card doesn't take everything with it.
 - **A second sign-in factor** (authenticator app), with recovery codes.
   The admin sign-in is the highest-value target, and this is the
@@ -82,11 +85,3 @@ fast and safe.
 - **Embedding tools inside HOPS** (a web SSH terminal, for example).
   These need stored credentials and heavy dependencies, which goes
   against HOPS's small, safe footprint.
-
----
-
-## Why no dates?
-
-HOPS is maintained in spare time. The roadmap is a way to think out
-loud about what's worth doing next, not a schedule. The CHANGELOG
-is what's actually shipped.

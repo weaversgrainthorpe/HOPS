@@ -4,7 +4,7 @@ set -e
 source "$(dirname "$0")/lib/node.sh" || exit 1
 source "$(dirname "$0")/lib/ui-build.sh" || exit 1
 
-# --offline (the upgrade proof's candidate build, tests/prerelease/upgrade/build-new.sh): build with no network.
+# --offline: build with no network (the upgrade proof uses it: tests/prerelease/upgrade/README.md › Run).
 # npm install is skipped and the frontend's node_modules must already match package-lock.json exactly (it stops,
 # saying so, if they don't); Go uses only its local module cache (GOPROXY=off: a missing module stops the build).
 # Without it (every release build), nothing changes: npm install runs as before.
