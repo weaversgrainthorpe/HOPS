@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { eventWords, summaryLine, nowShows, placesOf, removedText, removedCsv, removedFileName } from './removedPictures';
 import type { RemovedRecord } from '$lib/utils/api';
+import { setHopsTimeZone } from '$lib/utils/dateTime';
 
-// Task 195: the list of pictures HOPS removed, its words and its downloads (UTC with a Z, tenet 13).
+// Task 195: the list of pictures HOPS removed, its words and its downloads (times in the HOPS time zone, written as
+// the downloaded log writes them, tenet 13; Task 8.63, owner 2026-12-29).
 const rec: RemovedRecord = {
 	id: 3,
 	at: '2026-11-27T14:02:00Z',
@@ -30,6 +32,8 @@ const rec: RemovedRecord = {
 };
 
 describe('removed pictures', () => {
+	afterEach(() => setHopsTimeZone('UTC'));
+
 	it('names what brought each pass', () => {
 		expect(eventWords(rec)).toBe('When "home.json" was imported');
 		expect(eventWords({ event: 'upgrade' })).toBe('When HOPS was updated');
@@ -103,10 +107,11 @@ describe('removed pictures', () => {
 		expect(bg[0]).toMatchObject({ name: 'Home › Main', path: 'Tab', locate: { kind: 'tab', id: 't1' }, background: { kind: 'tab', id: 't1' } });
 	});
 
-	it('the text file: when (UTC, Z), why and where for each', () => {
+	it('the text file: when, why and where for each', () => {
 		const t = removedText([rec], '2026-11-27T15:00:00Z');
-		expect(t).toContain('Fetched at 2026-11-27T15:00:00Z (UTC)');
-		expect(t).toContain('When "home.json" was imported, 2026-11-27T14:02:00Z (UTC)');
+		expect(t).toContain('Fetched at 2026-11-27T15:00:00.000+00:00.');
+		expect(t.split('\n')).toContain('When "home.json" was imported, 2026-11-27T14:02:00.000+00:00');
+		expect(t).not.toContain('(UTC)');
 		expect(t).toContain('1. Icon: https://192.0.2.10/logo.png');
 		expect(t).toContain("   Why: The site said this picture isn't there");
 		expect(t).toContain('   Where it was used: "Plex" (Home › Media)');
@@ -116,11 +121,33 @@ describe('removed pictures', () => {
 
 	it('the CSV: the same rows, quoted safely, a formula never run by a spreadsheet', () => {
 		const lines = removedCsv([rec]).trimEnd().split('\r\n');
-		expect(lines[0]).toBe('When (UTC),What happened,Picture,Address,Why,Where it was used');
+		expect(lines[0]).toBe('When,What happened,Picture,Address,Why,Where it was used');
 		expect(lines).toHaveLength(3);
-		expect(lines[1]).toBe(`2026-11-27T14:02:00Z,"When ""home.json"" was imported",Icon,https://192.0.2.10/logo.png,The site said this picture isn't there,"""Plex"" (Home › Media)"`);
+		expect(lines[1]).toBe(`2026-11-27T14:02:00.000+00:00,"When ""home.json"" was imported",Icon,https://192.0.2.10/logo.png,The site said this picture isn't there,"""Plex"" (Home › Media)"`);
 		expect(lines[2]).toContain(`"'=HYPERLINK(""x"")"`);
 		expect(lines[2]).toContain('"Couldn\'t reach the site, ""really"""');
+	});
+
+	// Task 8.63: near midnight the day is the HOPS time zone's, in both files; a damaged list's time too.
+	it('both files give every time in the HOPS time zone, with its offset, and the day it is there', () => {
+		const late = { ...rec, at: '2026-11-27T23:30:00Z' };
+		const damaged = { ...rec, id: 4, at: '2026-07-01T03:15:00Z', damaged: true };
+		setHopsTimeZone('Asia/Kolkata');
+		const t = removedText([late, damaged], '2026-11-27T23:45:00Z').split('\n');
+		expect(t[0]).toBe("HOPS: pictures removed because HOPS couldn't copy them in. Fetched at 2026-11-28T05:15:00.000+05:30.");
+		expect(t).toContain('When "home.json" was imported, 2026-11-28T05:00:00.000+05:30');
+		setHopsTimeZone('America/New_York');
+		const again = removedText([damaged], '2026-11-28T00:30:00Z').split('\n');
+		expect(again[0]).toContain('Fetched at 2026-11-27T19:30:00.000-05:00.');
+		expect(again).toContain('When "home.json" was imported, 2026-06-30T23:15:00.000-04:00');
+		const csv = removedCsv([{ ...rec, at: '2026-11-28T00:30:00Z' }, damaged]).trimEnd().split('\r\n');
+		expect(csv.map((l) => l.split(',')[0])).toEqual(['When', '2026-11-27T19:30:00.000-05:00', '2026-11-27T19:30:00.000-05:00', '2026-06-30T23:15:00.000-04:00']);
+	});
+
+	it("a time that can't be read is written as HOPS sent it, never as another time", () => {
+		expect(removedText([{ ...rec, at: 'not a time' }], 'X')).toContain('Fetched at X.');
+		expect(removedText([{ ...rec, at: 'not a time' }], 'X').split('\n')).toContain('When "home.json" was imported, not a time');
+		expect(removedCsv([{ ...rec, at: 'not a time' }]).split('\r\n')[1]).toMatch(/^not a time,/);
 	});
 
 	it('file names follow the one download rule', () => {

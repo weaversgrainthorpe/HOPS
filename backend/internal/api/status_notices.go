@@ -62,7 +62,7 @@ func (r *Router) statusNotices(now time.Time) []notice {
 			what = fmt.Sprintf("Checking %s has taken %s so far (%s done), longer than the check interval (%s). Tiles not checked yet show as unknown.",
 				counted.Words(h.Total, "tile", "tiles"), hopstime.DurationWords(now.Sub(h.Started)), counted.Text(h.Done), hopstime.DurationWords(h.Interval))
 		} else {
-			what = fmt.Sprintf("The last round of status checks took %s for %s, longer than the check interval (%s), so badges update less often than set.",
+			what = fmt.Sprintf("The last round of status checks took %s for %s, longer than the check interval (%s), so the dots on your tiles update less often than set.",
 				hopstime.DurationWords(h.Took), counted.Words(h.Total, "tile", "tiles"), hopstime.DurationWords(h.Interval))
 		}
 		out = append(out, notice{

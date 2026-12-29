@@ -85,7 +85,7 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 		if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `task-195-list-${theme}.png`), fullPage: true });
 	}
 
-	// Downloads: the text file and the CSV, each with the rows and UTC times with a Z.
+	// Downloads: the text file and the CSV, each with the rows, and times as the downloaded log has them (the HOPS time zone's offset).
 	for (const [button, ext] of [['Download text', 'txt'], ['Download CSV', 'csv']] as const) {
 		const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button }).click()]);
 		expect(dl.suggestedFilename()).toMatch(new RegExp(`^hops-removed-pictures-\\d{4}-\\d{2}-\\d{2}\\.${ext}$`));
@@ -94,7 +94,7 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 		const text = await readFile(saved, 'utf8');
 		expect(text).toContain('/icons/no-such-picture-195.png');
 		expect(text).toContain('http://127.0.0.1:1/sky.jpg');
-		expect(text).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/);
+		expect(text).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}/);
 		if (SHOTS) await copyFile(saved, path.join(SHOTS, `task-195-download-sample.${ext}`));
 	}
 

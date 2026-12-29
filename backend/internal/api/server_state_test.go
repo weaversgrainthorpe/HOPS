@@ -200,8 +200,11 @@ func TestListenOnLockOutCare(t *testing.T) {
 
 	rt.SetServing(Serving{Port: 8080, Listen: settings.ListenAll, HostOverride: "127.0.0.1"})
 	w = putValue(c, settings.KeyServerListen, settings.ListenAll)
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "--host 127.0.0.1") ||
-		!strings.Contains(w.Body.String(), "then restart HOPS (Settings › Global settings › Restart HOPS).") {
+	// Task 8.62: the steps have one home, the note on the row, and the service that HOPS installs is never edited by hand.
+	// The row is disabled while --host decides, so only a page opened before that start gets here: it is reloaded first.
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "HOPS was started with --host 127.0.0.1, which decides where it listens. "+
+		"Reload the page: the note under Listen on (Settings › Global settings) then says how to choose here. Nothing was changed.") ||
+		strings.Contains(w.Body.String(), "service file") {
 		t.Fatalf("with --host: %d %s", w.Code, w.Body.String())
 	}
 	_, runtime := settingsRuntime(t, c)

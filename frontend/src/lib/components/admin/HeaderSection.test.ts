@@ -50,6 +50,15 @@ describe('HeaderSection', () => {
     expect(value()).toEqual({ title: 'none', titleText: 'Home lab' });
   });
 
+  // Task 8.62: the dot shows for all 3 (BackendStatus.svelte), in the dot's own words for each (BackendStatus.test.ts has them).
+  it('the hint names each case in which the connection dot still appears', () => {
+    form();
+    const hint = screen.getByRole('checkbox', { name: 'Show left section' }).closest('.form-group')!.querySelector('small')!;
+    expect(hint.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      "Without the HOPS logo (section hidden or custom text), the connection dot only appears if your browser can't reach HOPS, or HOPS is slow to answer or having problems."
+    );
+  });
+
   it('nothing changed: the stored header, untouched', () => {
     const stored: Header = { left: 'own', leftText: 'Our flat' };
     expect(form(stored)()).toBe(stored);

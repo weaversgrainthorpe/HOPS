@@ -294,6 +294,31 @@ def the_words(ps1, files):
             yield f"it doesn't say that nothing was changed: {call[:80]}"
 
 
+def an_older_windows(ps1, _):
+    """what it says of a HOPS that can't be started goes by the version of Windows"""
+    # Older than 10: that HOPS needs 10 or 11. Otherwise, and when the version can't be read: that security software may
+    # have stopped it.
+    said = ("The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed.",
+            "HOPS needs Windows 10 or Windows 11. To see which one this computer has, press the Windows key and R together, type "
+            "winver and press Enter. If it is older, install HOPS on another computer.",
+            "If it is Windows 10 or Windows 11, please tell us, with what that shows:", "  $issues")
+    usual = ("The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed. This computer's "
+             "security software may have stopped it: its notifications say so.",
+             "If they say nothing, please tell us, with what this computer shows under Start, Settings, System, About as "
+             '"System type", "Edition" and "Version":', "  $issues")
+    m = re.search(r"\n( +)\$cantStart = (.*?)\n\1\$windows = \$null\n\1try \{ \$windows = \[Environment\]::OSVersion\.Version \} "
+                  r"catch \{ \$windows = \$null \}[^\n]*\n\1if \(\$windows -and \$windows\.Major -lt 10\) \{\n +\$cantStart = (.*?)\n\1\}\n",
+                  ps1, re.S)
+    if not m:
+        yield "it doesn't choose what it says by the version of Windows, with the usual words first"
+        return
+    if ps1.count("$cantStart = ") != 2 or ps1.count("Stop-Hops $cantStart") != 2 or m.end() > ps1.index("Stop-Hops $cantStart"):
+        yield "what it says is set elsewhere too, or after it was said"
+    for what, got, want in (("on Windows 10 and 11", m[2], usual), ("on an older Windows", m[3], said)):
+        if tuple(said_by(got)) != want:
+            yield f"{what} it says: {said_by(got)}"
+
+
 def same_options(ps1, files):
     """it has every option of install.sh, and explains each"""
     options = re.findall(r"^  --([a-z]+) ", files[SH], re.M)
@@ -326,7 +351,7 @@ def in_the_release(_, files):
 
 
 CHECKS = (plain_text, all_or_nothing, nothing_hidden, for_5_1, the_window_stays, straight_in_the_window, in_order,
-          private_folder, same_versions, the_words, same_options, same_program, in_the_release)
+          private_folder, same_versions, the_words, an_older_windows, same_options, same_program, in_the_release)
 
 # A mistake for each check: what is replaced in install.ps1 (or in the file that is named), and by what.
 MISTAKES = (
@@ -346,6 +371,9 @@ MISTAKES = (
     (same_versions, "[int]$Matches[2] -lt 2", "[int]$Matches[2] -lt 1"),
     (the_words, "arrived damaged", "is damaged"),
     (the_words, "for this HOPS. Nothing was changed.", "for this HOPS."),
+    (an_older_windows, "$windows.Major -lt 10", "$windows.Major -lt 11"),
+    (an_older_windows, "if ($windows -and $windows.Major", "if ($windows.Major"),
+    (an_older_windows, "type winver", "type ver"),
     (same_options, "port = 'a number'", "ports = 'a number'"),
     (same_program, "'hops install [options]'", "'hops install'"),
     (in_the_release, ".github/workflows/release.yml", "install.sh install.ps1 >", "install.sh >"),

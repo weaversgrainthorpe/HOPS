@@ -78,6 +78,13 @@ describe('HelpModal', () => {
       'printers and switches answer. It tries no web ports, so it misses most web apps.');
     expect(said).not.toContain('touches nothing');
   });
+  // Task 8.62 (owner, 2026-12-29: "use "dot" everywhere"): the mark on a tile that shows whether its site is up is a dot, as
+  // the Sample dashboard calls it.
+  it('calls the status mark on a tile a dot', async () => {
+    const said = textOf(entry(await features(), 'Status checks'));
+    expect(said).toContain('Point at the dot to see why.');
+    expect(said).not.toMatch(/badge/i);
+  });
   const entry = (body: HTMLElement, title: string) => {
     const strong = [...body.querySelectorAll('.feature strong')].find((s) => textOf(s) === title);
     expect(strong, title).toBeDefined();

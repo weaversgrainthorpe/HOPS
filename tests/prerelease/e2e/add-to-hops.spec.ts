@@ -239,7 +239,7 @@ test('while editing: /add proposes that dashboard and tab, adds INTO the draft (
   await expect(chosenRow(f)).toContainText('Second');
   await expect(f.locator('#add-where-hint')).toContainText(d.name);
   await expect(page.getByTestId('add-target')).toHaveText(`Adding to ${d.name}`);
-  await expect(page.getByText(`Adds to your unsaved changes on ${d.name}.`)).toBeVisible();
+  await expect(page.getByText(`Adds to ${d.name}, which you are editing. Click Save there to keep it.`)).toBeVisible();
   await f.getByRole('button', { name: 'Add' }).click();
 
   // Back in the editor on that dashboard and tab, the tile part of the unsaved changes.
@@ -277,7 +277,7 @@ test('not editing: /add proposes the dashboard last viewed in this browser', asy
   await expect(chosenRow(f)).toContainText('Second');
   await expect(f.locator('#add-where-hint')).toContainText(d.name);
   await expect(page.getByTestId('add-target')).toHaveText(`Adding to ${d.name}`);
-  await expect(page.getByText(/Adds to your unsaved changes/)).toHaveCount(0);
+  await expect(page.getByText(/which you are editing/)).toHaveCount(0);
 });
 
 test('opened by the bookmark in a new tab (no history): Cancel closes it or says you can', async ({ context }) => {

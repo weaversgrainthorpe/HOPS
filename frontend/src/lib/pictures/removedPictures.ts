@@ -3,13 +3,14 @@
  * pictures). When old data arrives (the first start after an update or a restore, or an import), HOPS
  * tries once to copy each icon or background picture at a web address on another site into HOPS; those
  * it couldn't copy were removed. This module words the list and builds its downloads (a text file and a
- * CSV). Every time in a file is the server's own UTC moment, marked with a Z (tenet 13); on screen the
- * page shows it through the shared formatter.
+ * CSV). Every time in a file is written as the downloaded log writes it (isoStamp): in the HOPS time zone,
+ * with that zone's offset (tenet 13).
  */
 import type { RemovedPicture, RemovedRecord } from '$lib/utils/api';
 import { iconPlace, pictureBackgroundPlace, type UsagePlace } from '$lib/usage/places';
 import { formatCount } from '$lib/utils/formatCount';
 import { downloadName } from '$lib/utils/download';
+import { isKnownTime, isoStamp } from '$lib/utils/dateTime';
 import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '$lib/icons/iconManage';
 
 /** The page, for links and words. */
@@ -97,16 +98,19 @@ export function whereText(p: UsagePlace): string {
 /** The kind of picture, in words. */
 const pictureWord = (row: RemovedPicture) => (row.picture === 'background' ? 'Background' : 'Icon');
 
+/** A moment in a file, as the downloaded log writes it; one that can't be read stays as HOPS sent it. */
+const fileTime = (at: string) => (isKnownTime(at) ? isoStamp(at) : at);
+
 /** The text file: one block per pass, newest first, each picture with why and where. */
 export function removedText(records: readonly RemovedRecord[], fetchedAt: string): string {
-	const lines = [`HOPS: pictures removed because HOPS couldn't copy them in. Fetched at ${fetchedAt} (UTC).`, ''];
+	const lines = [`HOPS: pictures removed because HOPS couldn't copy them in. Fetched at ${fileTime(fetchedAt)}.`, ''];
 	if (records.length === 0) lines.push('No removed pictures.', '');
 	for (const rec of records) {
 		if (rec.damaged) {
-			lines.push(`${eventWords(rec)}, ${rec.at} (UTC)`, DAMAGED_LIST, '');
+			lines.push(`${eventWords(rec)}, ${fileTime(rec.at)}`, DAMAGED_LIST, '');
 			continue;
 		}
-		lines.push(`${eventWords(rec)}, ${rec.at} (UTC)`, summaryLine(rec), ...(rec.notes ?? []), '');
+		lines.push(`${eventWords(rec)}, ${fileTime(rec.at)}`, summaryLine(rec), ...(rec.notes ?? []), '');
 		rec.rows.forEach((row, i) => {
 			lines.push(`${i + 1}. ${pictureWord(row)}: ${row.address}`);
 			lines.push(`   Why: ${row.why ?? ''}`);
@@ -125,17 +129,17 @@ function csvField(v: string): string {
 	return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-/** The CSV: one row per picture, with when (UTC, Z) and what brought the pass. */
+/** The CSV: one row per picture, with when (in the HOPS time zone) and what brought the pass. */
 export function removedCsv(records: readonly RemovedRecord[]): string {
-	const rows = [['When (UTC)', 'What happened', 'Picture', 'Address', 'Why', 'Where it was used'].map(csvField).join(',')];
+	const rows = [['When', 'What happened', 'Picture', 'Address', 'Why', 'Where it was used'].map(csvField).join(',')];
 	for (const rec of records) {
 		if (rec.damaged) {
-			rows.push([rec.at, eventWords(rec), '', '', DAMAGED_LIST, ''].map(csvField).join(','));
+			rows.push([fileTime(rec.at), eventWords(rec), '', '', DAMAGED_LIST, ''].map(csvField).join(','));
 			continue;
 		}
 		for (const row of rec.rows) {
 			rows.push(
-				[rec.at, eventWords(rec), pictureWord(row), row.address, row.why ?? '', placesOf(row).map(whereText).join('; ')].map(csvField).join(',')
+				[fileTime(rec.at), eventWords(rec), pictureWord(row), row.address, row.why ?? '', placesOf(row).map(whereText).join('; ')].map(csvField).join(',')
 			);
 		}
 	}

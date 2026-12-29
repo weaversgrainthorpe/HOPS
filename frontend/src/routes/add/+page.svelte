@@ -524,7 +524,7 @@
     <h1 id="add-title">Add to HOPS</h1>
     {#if ready && stored && !added}
       <p class="target" data-testid="add-target">Adding to <strong>{stored.name}</strong></p>
-      {#if intoDraft}<p class="draft-note" role="note">Adds to your unsaved changes on {stored.name}.</p>
+      {#if intoDraft}<p class="draft-note" role="note">Adds to {stored.name}, which you are editing. Click Save there to keep it.</p>
       {:else if !presenceChecked}<p class="muted presence" role="status">Checking whether another tab is editing {stored.name}…</p>
       {:else if presence === null}<p class="draft-note" role="note" data-testid="presence-note">The tile is saved to {stored.name} straight away. If {stored.name} is open for editing in another tab, that tab will ask you to reload before it saves.</p>
       {:else if route.kind === 'handoff'}<p class="draft-note" role="note" data-testid="presence-note">{stored.name} is open for editing in another tab — the tile will be added to that edit.</p>
