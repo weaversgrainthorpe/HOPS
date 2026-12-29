@@ -944,8 +944,8 @@
   </p>
   <p>HOPS takes a backup when it starts, before each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global setting doesn't make one), and before an upgrade, a restore or a factory reset.</p>
   <p>
-    Clicking {DOWNLOAD_BUTTON} on a backup's row gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you
-    typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer.
+    Clicking {DOWNLOAD_BUTTON} on a backup's row gives one file with the backup and every icon and background you added, whether or not a tile uses it. It holds any
+    password or key you typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer.
   </p>
   {#if retention}
     <p data-testid="backup-retention">
@@ -1193,7 +1193,7 @@
               {:else}
                 <a
                   class="btn btn-secondary btn-icon"
-                  title="Download, with the icons and backgrounds you added that it uses"
+                  title="Download, with every icon and background you added"
                   aria-label={`Download ${label}`}
                   href={backupDownloadUrl(backup.name)}
                   download={backupDownloadName(backup.createdAt)}

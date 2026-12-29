@@ -262,11 +262,13 @@ describe('BackupsPanel', () => {
     );
     expect(intro).toHaveTextContent("HOPS takes a backup when it starts, before each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global setting doesn't make one), and before an upgrade, a restore or a factory reset.");
     expect(intro).toHaveTextContent(
-      "Clicking the down-arrow button (Download) on a backup's row gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer."
+      "Clicking the down-arrow button (Download) on a backup's row gives one file with the backup and every icon and background you added, whether or not a tile uses it. It holds any password or key you typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer."
     );
     // What went (Task 187): none of the old, confusing words.
     expect(document.body.textContent).not.toMatch(/scrambled|never holds a sign-in|kept until you delete it"|alone fill|pictures you deleted \(/);
     expect(screen.getByRole('link', { name: /^Download the backup from / })).toHaveAttribute('href', `/api/backups/${backup.name}`);
+    // Task 8.74: every picture you added is in the file, not only the ones a tile uses.
+    expect(screen.getByRole('link', { name: /^Download the backup from / })).toHaveAttribute('title', 'Download, with every icon and background you added');
   });
 
   it('each row: its date, what made it, its size, and a pin that says what it does', async () => {
