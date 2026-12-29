@@ -63,7 +63,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Phones show your dashboards** at your tiles' sizes. [More](USER_GUIDE.md#phones-tablets-and-touch)
 - **The same look and words everywhere.**
 - **Signing in asks only for the password.** HOPS has one admin, so there is
-  no user name to type, whatever your admin was called before.
+  no user name to type.
 - **The saved copy says when it was taken,** for example *This is a saved
   copy from 14:05, and may be out of date*, when HOPS can't be reached.
 - **On Windows, HOPS is a service of Windows itself,** with nothing else to
@@ -76,9 +76,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
   as *Dark server racks* (was *Network grid*).
   [Where each photo comes from](THIRD_PARTY_NOTICES.md#background-photos)
 - **HOPS opens only by names it knows,** so a website you visit can't use
-  your browser to reach it. Its IP address, `localhost` and the name of the
-  computer it runs on work as before; any other name you add once.
-  [More](USER_GUIDE.md#other-names-for-hops)
+  your browser to reach it. [More](USER_GUIDE.md#other-names-for-hops)
 - **Security fixes** from a full security review: a size limit on every
   request, less shown to people not signed in, a HOPS helper that is harder
   to tamper with, and Go 1.27.5. Upgrading is recommended.
@@ -137,16 +135,12 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
 
 **The first time you open it:**
 
-- **It may say *HOPS didn't open*.** HOPS now opens only by names it knows. Its IP
-  address, `localhost` and the name of the computer it runs on work as before. By
-  another name (a reverse proxy's, one from your router, or in Docker the name of the
-  computer Docker runs on), type your HOPS password on that page and click **Add
-  *name* and open HOPS**, once.
-- **Everyone is signed out, once.** Sign in with the same password. If your old HOPS
-  had 2 user names, only one of their passwords still works. If it had none HOPS could
-  keep, the password is `admin`, and HOPS asks you to choose your own.
+- **It may say *HOPS didn't open*,** if you open it by a name, such as a reverse
+  proxy's. You add the name on that page, once. [More](USER_GUIDE.md#other-names-for-hops)
+- **Everyone is signed out, once.** Sign in with the same password.
 - **A report says what the upgrade did.** It is in a notice at the top of Settings,
   with what to look at first and where to click. Most lines need nothing from you.
+  [More](USER_GUIDE.md#upgrading-from-300-301-or-310)
 
 **Check these:**
 
@@ -160,7 +154,7 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
   to open inside it. If it was too small, it is made bigger and what is next to it
   moves down.
 - **Pictures from other websites** are copied into HOPS. One it couldn't copy is
-  removed, and a notice links to the list.
+  removed, and a notice links to the list. [More](USER_GUIDE.md#pictures-hops-removed)
 - **A dashboard or tab name over 200 characters** is kept, but you can't save changes to
   that dashboard until you shorten it. **Save** says where.
 
@@ -184,9 +178,9 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
   checked its own copy of each picture. A file it isn't sure about is kept and listed
   on **Settings › Backups**.
 
-**If you might go back:** export from your old version first. An export from 3.2.0
-can't be imported into 3.0.0, 3.0.1 or 3.1.0, and changes made in 3.2.0 aren't carried
-back.
+**If you might go back:** the upgrade leaves you a way back, so you don't need to export
+first. [Rolling back](DEPLOY-DETAILS.md#rolling-back-from-320-to-310) has the steps, and
+says what doesn't come back with you.
 
 **Docker, if you copied your data by hand:** the guide's old command, with
 `-v hops-data:/data`, could make a file with nothing in it. Make a new copy with the
