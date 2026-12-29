@@ -25,7 +25,7 @@ did_not()  { ! grep -qF -- "$1" "$TREE/did"; }
 # new_tree <script>...: a folder with a copy of those scripts and nothing else of HOPS but the shared ones they use.
 new_tree() {
   TREE="$(mktemp -d "$WORK/tree.XXXXXX")" OUT="$TREE/out"
-  mkdir -p "$TREE"/{bin,home,tmp,scripts/lib,frontend/{src,static},backend/{cmd,internal/web/build},helper,tests/prerelease}
+  mkdir -p "$TREE"/{bin,home,tmp,scripts/lib,frontend/{src,static,scripts},backend/{cmd,internal/web/build},helper,tests/prerelease}
   : > "$TREE/did"
   cp "$REPO"/scripts/lib/{node,ui-build}.sh "$TREE/scripts/lib/"
   local f
@@ -155,8 +155,8 @@ USES="Using the frontend build already there (no source is newer)"
 server_tree; built; run 20 ./tests/prerelease/start-test-server.sh
 check "nothing is newer: it says it uses the build there" says "$USES"
 check "nothing is newer: no build" did_not "npm run build"
-for f in src/app.html static/new.png package.json package-lock.json svelte.config.js vite.config.ts; do
-  server_tree; built; touch "$TREE/frontend/$f"; run 20 ./tests/prerelease/start-test-server.sh
+for f in src/app.html static/new.png scripts/pack-gzip.mjs package.json package-lock.json svelte.config.js vite.config.ts; do
+  server_tree; built; mkdir -p "$(dirname "$TREE/frontend/$f")"; touch "$TREE/frontend/$f"; run 20 ./tests/prerelease/start-test-server.sh
   check "$f is newer: it says it builds" says "$BUILDS"
   check "$f is newer: it builds" did "npm run build"
 done
