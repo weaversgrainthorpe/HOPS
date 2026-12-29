@@ -17,8 +17,5 @@
 
 ## Checklist
 
-- [ ] Backend builds (`go build ./cmd/hops`)
-- [ ] Frontend builds (`npm run build`)
-- [ ] Backend tests pass (`go test ./...`)
-- [ ] Frontend tests pass (`npm test`)
-- [ ] Tested manually in the browser
+- [ ] The checks and tests in [CONTRIBUTING.md](https://github.com/weaversgrainthorpe/HOPS/blob/main/CONTRIBUTING.md#guidelines-for-a-change), under "Guidelines for a change" and "Running Tests", pass
+- [ ] Tried in a running HOPS, in a browser

@@ -26,17 +26,21 @@ body:
     id: version
     attributes:
       label: HOPS version
-      placeholder: e.g. 1.0.1
+      description: About HOPS (the ⓘ in the top bar, or in its ☰ menu) shows it.
+      placeholder: e.g. 3.2.0
     validations:
       required: true
 
   - type: dropdown
     id: deployment
     attributes:
-      label: Deployment method
+      label: Where HOPS runs
       options:
-        - Native (binary)
+        - Linux
+        - Windows
+        - Mac
         - Docker
+        - Proxmox container
         - Other
     validations:
       required: true
