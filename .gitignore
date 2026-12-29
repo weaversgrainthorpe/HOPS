@@ -98,6 +98,8 @@ data.moved-*/
 /backend/internal/discovery/testdata/real
 /backend/internal/icodecode/testdata/fav
 dist/
+# The same folder when it is a link, as in a second worktree (dist/ matches folders only).
+/helper/dist
 # Windows resources go-winres makes during helper/scripts/build-release.sh (never committed).
 /helper/cmd/hops-helper/*.syso
 # Private, local only (no real hosts, IPs or user ids in the public repo; 2026-10-29):

@@ -11,7 +11,7 @@ echo "Directory: $HOPS_DIR"
 # Ensure data directory exists
 mkdir -p "$HOPS_DIR/data"
 
-# Cleanup function
+# Cleanup function: stops both servers and ends this script, with 0 or the exit code it is given
 cleanup() {
     echo ""
     echo "Shutting down..."
@@ -24,7 +24,7 @@ cleanup() {
     # Also kill orphaned processes of THIS script only (its own binary path).
     # Never a broad pattern: it once matched the dev box's own service too.
     pkill -f "^\./hops --data $HOPS_DIR/data " 2>/dev/null
-    exit 0
+    exit "${1:-0}"
 }
 
 trap cleanup SIGINT SIGTERM
@@ -50,6 +50,22 @@ echo "Starting frontend on :5173..."
 cd "$HOPS_DIR/frontend"
 npm run dev -- --host --port 5173 &
 FRONTEND_PID=$!
+
+# Wait until it answers on its port, up to this many seconds. If its process ends first, it failed.
+WEB_WAIT=30
+WEB_ANSWERS=0
+for _ in $(seq "$WEB_WAIT"); do
+    kill -0 $FRONTEND_PID 2>/dev/null || break
+    if (exec 3<>/dev/tcp/localhost/5173) 2>/dev/null; then
+        WEB_ANSWERS=1
+        break
+    fi
+    sleep 1
+done
+if [ "$WEB_ANSWERS" != 1 ]; then
+    echo "ERROR: the web page server (frontend) failed to start; its output is above."
+    cleanup 1
+fi
 
 echo ""
 echo "=========================================="

@@ -21,7 +21,7 @@ export default defineConfig({
   testIgnore: [/upgrade[\\/](?!track-spike\.spec\.ts$)[^\\/]+$/],
   // Serial execution — HOPS has shared SQLite state per process, and
   // parallel tests fighting over the same dashboards yield flakes that
-  // are not real bugs. The whole suite still finishes in 3–5 minutes.
+  // are not real bugs.
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,

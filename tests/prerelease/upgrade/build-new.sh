@@ -9,9 +9,6 @@ REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 OUT="$HOME"/dev/hops-upgrade-wt/bin/hops-new
 mkdir -p "$(dirname "$OUT")"
 (cd "$REPO" && ./scripts/build.sh --offline) >&2
-# build.sh removes the tracked web/build/.gitkeep placeholder; put it back (so the build info
-# below says vcs.modified=false for a clean tree).
-git -C "$REPO" checkout -- backend/internal/web/build/.gitkeep
 (cd "$REPO/backend" && GOPROXY=off CGO_ENABLED=0 go build -tags dev -o "$OUT" ./cmd/hops)
 git -C "$REPO" rev-parse HEAD > "$OUT.commit"
 echo "[build-new] $OUT built from $(cat "$OUT.commit")$( [[ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]] && echo ' (with uncommitted changes)')" >&2

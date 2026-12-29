@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Start a fresh HOPS process for the pre-release test suite.
 # Picks a clean tempdir for --data so the user's real homelab DB is never
-# touched. Builds the backend on demand if frontend/build or the binary
-# don't exist yet. Cleans up on exit: its data folder, its fake helper bundle folder and its two info
+# touched. Builds the backend and the frontend on demand: when there is no build
+# yet, or a source is newer than it. Cleans up on exit: its data folder, its fake helper bundle folder and its two info
 # files (Playwright stops it with SIGTERM, playwright.config.ts gracefulShutdown, so the trap below runs).
 #
 # HOPS reads its port from the app_settings table (port is a runtime
@@ -42,13 +42,27 @@ if [[ ! -x "$BIN" ]] || [[ -n "$(find "$REPO_DIR/backend/cmd" "$REPO_DIR/backend
   (cd "$REPO_DIR/backend" && CGO_ENABLED=0 go build -tags dev -o hops-testdev ./cmd/hops) >&2
 fi
 
-# Ensure frontend build exists
+# Ensure the frontend build exists, and that no source is newer than it. In a subshell, which holds the lock of the UI
+# builds (2 at once break frontend/build) only until this is done, and not for as long as HOPS runs.
 FRONTEND_BUILD="$REPO_DIR/frontend/build"
-if [[ ! -f "$FRONTEND_BUILD/index.html" ]]; then
-  log "Building frontend"
+(
+  cd "$REPO_DIR"
+  source scripts/lib/ui-build.sh
+  ui_build_lock
+  cd frontend
+  if [[ ! -f build/index.html ]]; then
+    log "Building frontend"
+  else
+    newer="$(find src static package.json package-lock.json svelte.config.js vite.config.ts -type f -newer build/index.html -print -quit)"
+    if [[ -z "$newer" ]]; then
+      log "Using the frontend build already there (no source is newer)"
+      exit 0
+    fi
+    log "Building frontend (sources are newer than the build)"
+  fi
   source "$REPO_DIR/scripts/lib/node.sh" || exit 1
-  (cd "$REPO_DIR/frontend" && npm run build) >&2
-fi
+  npm run build
+) >&2
 FRONTEND_ARGS=(--frontend "$FRONTEND_BUILD" --no-lan-multicast --status-loopback-only)  # dev build: Discovery sends nothing onto the real LAN; status checks look up no public site (the Sample has some)
 fi
 

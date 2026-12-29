@@ -54,7 +54,26 @@ if [[ ! -d "$REPO_DIR/tests/prerelease/node_modules" ]]; then
   echo "  (first run — installing test dependencies)"
   (cd tests/prerelease && npm install)
 fi
-if ! (cd tests/prerelease && npx playwright --version) &>/dev/null; then
+# chromium_is_there: prints yes or no, and fails if it can't tell. Playwright says where each part of its Chromium
+# belongs (this needs no network), and puts a file INSTALLATION_COMPLETE in each part it has finished installing.
+chromium_is_there() {
+  local plan places place
+  plan="$(npx playwright install --dry-run chromium)" || return 1
+  places="$(sed -n 's/^ *Install location: *//p' <<<"$plan")"
+  if [[ -z "$places" ]]; then
+    echo "  ✗ Couldn't tell whether Chromium is on this computer: npx playwright install --dry-run chromium named no folder for it." >&2
+    return 1
+  fi
+  while IFS= read -r place; do
+    [[ -f "$place/INSTALLATION_COMPLETE" ]] || { echo no; return 0; }
+  done <<<"$places"
+  echo yes
+}
+chromium="$(cd tests/prerelease && chromium_is_there)"
+if [[ "$chromium" == yes ]]; then
+  echo "  (Chromium for the tests is already on this computer)"
+else
+  echo "  (Chromium for the tests is not on this computer: downloading it)"
   (cd tests/prerelease && npx playwright install chromium)
 fi
 (cd tests/prerelease && npx playwright test)
