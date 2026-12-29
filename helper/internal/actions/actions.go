@@ -40,13 +40,6 @@ const (
 	ReasonOthersCanChange = "other users can change it, so the helper won't run it"
 )
 
-// The sentences for a folder or script other users can change. Each takes
-// the path twice (the second in the chmod example).
-const (
-	folderUntrusted = "Other users can change the HOPS actions folder %s, so the helper won't run anything from it. Make it yours alone (for example: chmod go-w %s). Then run the script, open the tile's Edit… again, or reload Settings › HOPS helpers: HOPS looks at the folder again each time."
-	fileUntrusted   = "Other users can change %s, so the helper won't run it. Make it yours alone (for example: chmod go-w %s)."
-)
-
 // Action is one runnable script in the folder.
 type Action struct {
 	Name string `json:"name"`

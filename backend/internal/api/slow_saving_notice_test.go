@@ -1,6 +1,9 @@
 package api
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -29,9 +32,32 @@ func TestASlowSavingDataFolderIsANotice(t *testing.T) {
 	want := "HOPS is running slower than it should: its data folder (" + r.config.DataDir + ") doesn't let it save the " +
 		"quick way it normally does, which usually means the folder is on a network share, so pages can wait while HOPS " +
 		"saves. Nothing is lost. To fix it: stop HOPS, move the data folder to a disk in this computer, and start HOPS " +
-		"with --data and the folder's new place (for a service, in its service file; for Docker, as its volume): the " +
-		"Installation & Deployment Guide's \"The data folder\" and \"Running as a system service\" sections say how."
+		"with --data and the folder's new place, on the line you start HOPS with, or in the service if you wrote one " +
+		"yourself. See The data folder in Installation & Deployment: the details, on HOPS's GitHub page (About HOPS links " +
+		"to it). In Docker, change the folder's place in HOPS's line under volumes: in docker-compose.yml instead, and " +
+		"then type docker compose up -d in the folder of that file."
 	if !n.Sticky || n.Level != "warning" || n.Text != want {
 		t.Fatalf("%+v\nwant text %q", n, want)
+	}
+}
+
+// Task 8.35: the guide that the notice names has that title, and in the section that it names, the step it is named for.
+func TestTheSlowSavingNoticeNamesASectionThatSaysHow(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "DEPLOY-DETAILS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	guide := string(b)
+	if !strings.HasPrefix(guide, "# HOPS Installation & Deployment: the details\n") {
+		t.Errorf("another title: %.80s", guide)
+	}
+	_, section, found := strings.Cut(guide, "\n## The data folder\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	if section = strings.Join(strings.Fields(section), " "); !found || !strings.Contains(section, "start HOPS with `--data` and its new place") ||
+		!strings.Contains(section, "on the line you start HOPS with, or in the service if you wrote one yourself") {
+		t.Errorf("the section doesn't say how:\n%s", section)
+	}
+	if text := slowSavingWords("/mnt/nas/hops"); !strings.Contains(text, "The data folder in Installation & Deployment: the details") {
+		t.Errorf("the notice names another place: %s", text)
 	}
 }

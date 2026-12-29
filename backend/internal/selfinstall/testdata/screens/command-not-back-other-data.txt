@@ -38,8 +38,8 @@ This couldn't be put back: couldn't rename "/var/lib/hops" to "/var/lib/hops.inc
 this computer doesn't allow it
 Waiting until your HOPS 3.1.0 opens again.
 
-HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 was started again, but not everything is
-as it was before.
+HOPS 3.2.0 didn't get in place. Your HOPS 3.1.0 is running, but not everything is as it
+was before.
   What went wrong first: HOPS didn't answer at http://127.0.0.1:8080 for 1 minute
   (connection refused).
   What couldn't be put back: Couldn't rename "/var/lib/hops" to "/var/lib/hops.incoming":

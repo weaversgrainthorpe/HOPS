@@ -7,10 +7,11 @@
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
   import { dashboardHref } from '$lib/stores/config';
+  import { opensOnlyOnThisComputer } from '$lib/utils/thisComputer';
 
   interface Props {
     /** The dashboard to generate a QR code for */
-    dashboard: { id: string; name: string; path: string };
+    dashboard: { id: string; name: string; path: string; adminOnly?: boolean };
     onClose: () => void;
   }
 
@@ -22,6 +23,20 @@
   const fullUrl = $derived(
     typeof window !== 'undefined' ? window.location.origin + dashboardHref(dashboard.path) : dashboardHref(dashboard.path)
   );
+
+  // Who can't open the code: said in place of "Scan with a phone camera" (Task 8.35).
+  const here = typeof window !== 'undefined' ? window.location.hostname : '';
+  const warnings = $derived([
+    ...(opensOnlyOnThisComputer(here)
+      ? [
+          `Only this computer can open this code: HOPS is open here at ${here}, which on a phone means the phone itself. ` +
+            'Open HOPS by the address other computers use, such as http://192.168.1.10:8080, and show the QR code there.'
+        ]
+      : []),
+    ...(dashboard.adminOnly === true
+      ? ["This dashboard is Admin only: a phone doesn't show it, and a tablet or computer does only once you are signed in there."]
+      : [])
+  ]);
 
   let qrSvg = $state('');
   let qrError = $state('');
@@ -77,11 +92,19 @@
         Couldn't make the QR code: {qrError}
       </div>
     {:else if qrSvg}
+      {#each warnings as warning (warning)}
+        <div class="alert-warning qr-warning" role="status" data-testid="qr-warning">
+          <Icon icon="mdi:alert-outline" width="20" />
+          <p>{warning}</p>
+        </div>
+      {/each}
       <!-- The qrcode library's SVG plus the bundled HOPS logo (no user input); safe to render -->
       <div class="qr-frame">
         {@html qrSvg}
       </div>
-      <p class="qr-hint">Scan with a phone camera to open this dashboard.</p>
+      {#if warnings.length === 0}
+        <p class="qr-hint">Scan with a phone camera to open this dashboard.</p>
+      {/if}
       <div class="url-row">
         <code class="url-text" title={fullUrl}>{fullUrl}</code>
         <CopyButton text={fullUrl} what="address" label="Copy address" iconOnly />
@@ -122,6 +145,23 @@
     text-align: center;
     overflow-wrap: anywhere;
     color: var(--text-primary);
+  }
+
+  /* The look is app.css .alert-warning; this only lays it out, as the Export dialog's unsaved note. */
+  .qr-warning {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .qr-warning :global(svg) {
+    flex: none;
+  }
+  .qr-warning p {
+    flex: 1;
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .qr-frame {

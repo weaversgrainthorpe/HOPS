@@ -4,6 +4,7 @@ package actions
 
 import (
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -84,15 +85,15 @@ func TestListRefusesGroupWritableScript(t *testing.T) {
 func TestFileTrustGroupRules(t *testing.T) {
 	dir, file := trustScript(t, 0o775)
 	p := filepath.Join(dir, file)
-	if fileTrusted(p, sharedGroupOwner()) {
+	if fileOpenTo(p, sharedGroupOwner()) == nil {
 		t.Error("group-writable with a shared group was trusted")
 	}
-	if !fileTrusted(p, privateGroupOwner()) {
+	if fileOpenTo(p, privateGroupOwner()) != nil {
 		t.Error("group-writable with the user's private group was refused")
 	}
 	other := privateGroupOwner()
 	other.gid++
-	if fileTrusted(p, other) {
+	if fileOpenTo(p, other) == nil {
 		t.Error("group-writable with someone else's group was trusted")
 	}
 }
@@ -160,5 +161,80 @@ func TestFolderTrustStickyAncestorOK(t *testing.T) {
 	}
 	if got := FolderTrust(folder, "windows"); got != "" {
 		t.Errorf("windows: %q", got)
+	}
+}
+
+const againLater = " Then run the script, open the tile's Edit… again, or reload Settings › HOPS helpers: HOPS looks at the folder again each time."
+
+// Task 8.35: the advice is for what is really in the way. A folder above the HOPS actions folder that others can change is named,
+// and the line to type is for that folder.
+func TestFolderTrustNamesTheFolderAbove(t *testing.T) {
+	top := filepath.Join(t.TempDir(), "my scripts")
+	folder := filepath.Join(top, "actions")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(top, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	real, err := filepath.EvalSymlinks(top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Other users can change the HOPS actions folder " + folder + ", so the helper won't run anything from it: others can change " + real +
+		", a folder above it. Stop that (for example: chmod go-w '" + real + "')." + againLater
+	if got := FolderTrust(folder, "linux"); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	// A link to a script there: the same folder is the cause.
+	target := filepath.Join(folder, "real.sh")
+	if err := os.WriteFile(target, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link.sh")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	want = "Other users can change " + link + ", so the helper won't run it: others can change " + real +
+		", a folder above it. Stop that (for example: chmod go-w '" + real + "')."
+	if got := FileTrust(link, "linux"); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+// What belongs to another user stays theirs to change whatever chmod go-w does, so that line isn't given: it says whose it is.
+func TestFileTrustSaysWhoseItIs(t *testing.T) {
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, file := trustScript(t, 0o777) // and others may change it too
+	setOwner(t, owner{uid: os.Getuid() + 1, gid: os.Getgid(), name: "jo", groupName: "jo"})
+	p := filepath.Join(dir, file)
+	want := "Other users can change " + p + ", so the helper won't run it: it belongs to " + me.Username +
+		". Make it yours (for example: sudo chown jo " + p + ")."
+	if got := FileTrust(p, "linux"); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+// Each cause, in words. A test can't make a folder that belongs to someone else.
+func TestTheWordsForEachCause(t *testing.T) {
+	const f = "/srv/hops actions"
+	folder := "Other users can change the HOPS actions folder " + f + ", so the helper won't run anything from it"
+	for _, c := range []struct {
+		why  openTo
+		want string
+	}{
+		{openTo{path: f, itself: true}, folder + ". Make it yours alone (for example: chmod go-w '" + f + "')."},
+		{openTo{path: f, itself: true, rootOwned: true}, folder + ". Make it yours alone (for example: sudo chmod go-w '" + f + "')."},
+		{openTo{path: "/srv", rootOwned: true}, folder + ": others can change /srv, a folder above it. Stop that (for example: sudo chmod go-w /srv)."},
+		{openTo{path: f, itself: true, whose: "sam", me: "jo"}, folder + ": it belongs to sam. Make it yours (for example: sudo chown jo '" + f + "')."},
+		{openTo{path: "/srv", whose: "sam", me: "jo"}, folder + ": /srv, a folder above it, belongs to sam. Make that folder yours (for example: sudo chown jo /srv)."},
+		{openTo{path: f, itself: true, unknown: true}, "The HOPS helper can't find out who can change the HOPS actions folder " + f + ", so it won't run anything from it. Check that the account the helper runs as can open it, and every folder above it."},
+	} {
+		if got := c.why.words("the HOPS actions folder "+f, "anything from it"); got != c.want {
+			t.Errorf("%+v:\n got %q\nwant %q", c.why, got, c.want)
+		}
 	}
 }

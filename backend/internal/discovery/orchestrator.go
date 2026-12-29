@@ -571,7 +571,7 @@ func (o *Orchestrator) runJob(job scanJob) {
 	// + (for hosts not in the active port list) standalone Results for
 	// broadcast-only services. Errors are logged and ignored — passive
 	// is enrichment, never a hard requirement.
-	o.setPhase(scanID, "Listening for devices that announce themselves…")
+	o.setPhase(scanID, "Listening for devices that announce themselves, and asking each address one simple question…")
 	hints := o.runPassivePrelude(ctx, scanID, allow)
 
 	// Your domain (Task 138): each named machine's link on it is tried, and

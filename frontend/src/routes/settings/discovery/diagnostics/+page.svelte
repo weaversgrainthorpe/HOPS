@@ -101,6 +101,8 @@
   }
 
   const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
+  /** A Listen only scan opens no web page, so nothing here says that it found none. */
+  const listenOnly = $derived(scan?.intensity === 'passive');
   const scanWord = $derived(fileCheck ? 'check' : 'scan');
   /** The scan's state (review 3.7b M1): what a scan that didn't finish found is never said as all there is. */
   const running = $derived(scan?.state === 'running');
@@ -120,13 +122,14 @@
   /** Unrecognised services, when there are none: by the scan's state and whether a detector matched any web page at all
    *  (a device that announced itself is no web page HOPS opened). */
   const noneUnrecognised = $derived(
-    running
+    listenOnly ? "A Listen only scan doesn't look for web pages, so there is nothing to recognise. To find web pages, click New scan on Settings › Discovery and choose Light or Thorough."
+    : running
       ? matched.length === 0 ? `The ${scanWord} hasn't found any web pages yet. Reload the page in a moment to see what it has found.`
         : `So far, every web page the ${scanWord} has found matched a detector. Reload the page in a moment to see more.`
       : stopped
         ? matched.length === 0 ? `The ${scanWord} stopped before it found any web pages, so there is nothing to recognise.`
           : `Every web page the ${scanWord} found before it stopped matched a detector. It didn't finish, so it may have missed some.`
-        : matched.length === 0 ? `Your latest ${scanWord} found no web pages, so there is nothing to recognise.`
+        : matched.length === 0 ? `Your latest ${scanWord} has no web pages in its results, so there is nothing to recognise.`
           : `Every web page in your latest ${scanWord} matched a detector. If a scan finds an app HOPS doesn't recognise yet, it is listed here, where you can turn it into a new detector.`
   );
 </script>
@@ -187,10 +190,15 @@
           <EmptyState icon="mdi:alert-circle-outline" data-testid="no-results" text={`The ${scanWord} stopped before it found anything.`} />
         {:else}
         <EmptyState icon="mdi:radar" data-testid="no-results">
-          {#if scan.state === 'running'}
+          {#if listenOnly && scan.state === 'running'}
+            The scan hasn't found anything yet. Reload the page in a moment to see what it has found.
+          {:else if listenOnly}
+            A Listen only scan doesn't look for web pages, so no detector matched anything. To find web pages, click
+            <b>New scan</b> on <a href="/settings/discovery">Settings › Discovery</a> and choose Light or Thorough.
+          {:else if scan.state === 'running'}
             The {fileCheck ? 'check' : 'scan'} hasn't found any web pages yet. Reload the page in a moment to see what it has found.
           {:else}
-            Your latest {fileCheck ? 'check' : 'scan'} found no web pages, so no detector matched anything. If you expected
+            Your latest {fileCheck ? 'check' : 'scan'} has no web pages in its results, so no detector matched anything. If you expected
             some, see what it found on <a href={LATEST_SCAN_PAGE}>Settings › Discovery</a>.
           {/if}
         </EmptyState>

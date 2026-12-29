@@ -543,7 +543,7 @@
                 <strong>On a phone</strong>
                 <p>Phones show your dashboards; to change them, use a tablet or computer. To open a dashboard on a phone without typing:</p>
                 <ul>
-                  <li>Click its <strong>Show QR code</strong> button on Settings › Dashboards.</li>
+                  <li>Click its <strong>Show QR code</strong> button on Settings › Dashboards. Do this with HOPS open by the address other computers use: a code made at localhost opens only on that computer.</li>
                   <li>Scan the code with the phone's camera.</li>
                   <li>Use your browser's <strong>Add to Home Screen</strong> to open it from an icon.</li>
                 </ul>

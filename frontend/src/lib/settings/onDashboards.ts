@@ -23,7 +23,7 @@ import { named } from '$lib/utils/untitled';
  * a file and on the results page.
  */
 export const ALREADY_RULE =
-	'A site is already on your dashboards when a tile there has the address HOPS found for it (its row is marked Added), or has the address you typed as its Tile address, another page of the site or the same address as its away link (its row is marked Already a tile).';
+	'A site is already on your dashboards when a tile there has the address HOPS found for it (its row is marked Added), or when a tile there has the address you typed as its Tile address, one of the row\'s Other addresses, or any of these as its away link (its row is marked Already a tile).';
 
 const USUAL_PORT: Record<string, string> = { 'http:': '80', 'https:': '443' };
 
@@ -157,9 +157,9 @@ const BY_TEXT: Record<MatchBy, string> = {
 	path: ''
 };
 
-/** How a tile matched, in plain words: "same address", "its away link", "another page of the site (/admin)". */
+/** How a tile matched, in plain words: "same address", "its away link", "one of the row's Other addresses (/admin)". */
 export function matchText(p: TilePlace): string {
-	const notes = [p.away ? 'its away link' : BY_TEXT[p.by ?? 'address'], p.path ? `another page of the site (${p.path})` : ''].filter(Boolean);
+	const notes = [p.away ? 'its away link' : BY_TEXT[p.by ?? 'address'], p.path ? `one of the row's Other addresses (${p.path})` : ''].filter(Boolean);
 	return notes.join(', ');
 }
 

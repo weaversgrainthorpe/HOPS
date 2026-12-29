@@ -59,13 +59,13 @@ test.describe('Sites from a file', () => {
 		// the file; no list is remembered between checks. The about line: up to Largest import file (50 MB by
 		// default), and every address is checked, at home or on the internet.
 		const lede = page.getByTestId('file-sites-lede');
-		await expect(lede).toContainText('it checks every address in it, the same way a scan does.');
+		await expect(lede).toContainText('it checks up to 1,000 addresses from it (any more are listed under Not checked), the same way a scan does.');
 		await expect(lede).toContainText('A new check replaces your latest scan or check; its results show on Settings › Discovery.');
 		await expect(lede).toContainText('HOPS never keeps the file itself: to check again later, give it the file again.');
 		await expect(page.getByTestId('file-sources')).toContainText('Reverse proxy settings:');
 		const about = page.getByTestId('file-sites-about');
 		await expect(about).toContainText('Any text file up to 50 MB (the Largest import file setting, on Settings › Global settings › Uploads).');
-		await expect(about).toContainText('HOPS checks every web address in it, on your home network or on the internet: it opens each page to read its name and copies its icon into HOPS.');
+		await expect(about).toContainText('HOPS checks the web addresses in it, on your home network or on the internet: it opens each page to read its name and icon (the icon is saved in HOPS only when you add the site).');
 		await expect(about).toContainText('It checks up to 1,000 addresses from one file and lists the rest as not checked. Each address that answers with a page is a result of its own; addresses that open the same page share one.');
 		await expect(page.getByTestId('remembered')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /Check (now|again)|Forget/ })).toHaveCount(0);

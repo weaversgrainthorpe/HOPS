@@ -622,7 +622,7 @@ A tile sits on a tab or in a folder.
 | **Link — opens a web address when clicked** | Opens the **Address** (see [When clicked, open](#open-modes)). | **Name**, **Address** |
 | **SSH — opens your computer's SSH app** | Opens an `ssh://` link, which your computer hands to its SSH app. | **Name**, **Host** |
 | **SSH script — runs a script on a computer with the HOPS helper** | Runs a script on another computer and shows what it prints. See [SSH script tiles](#ssh-script-tiles). | **Computer**, **Script**, **Name** |
-| **Note — text only, no link** | Nothing. A heading and some **Body text**. | **Name** |
+| **Note — only shows text, with an icon if you like** | Nothing. A heading and some **Body text**. | **Name** |
 
 On Windows you may need to set up an SSH app first (for example PuTTY or
 Windows Terminal) before SSH tiles open anything.
@@ -918,9 +918,10 @@ HOPS removed](#pictures-hops-removed)).
 
 This page lists your own icons and every built-in icon together.
 
-- **Search** finds an icon by its name, its category's name, or the name of a tile,
-  dashboard, tab or folder that uses it. Type *Media* to find the icons used on your Media
-  tab. You can also type a built-in icon's full name, such as *mdi:server*.
+- **Search** finds an icon by its name, its category's name, or the name of a tile, tab
+  or folder that uses it, or of the dashboard they are on. Type *Media* to find the icons
+  used on your Media tab. You can also type a built-in icon's full name, such as
+  *mdi:server*.
 - **Source** chooses whose icons are listed: **All icons**, **Yours**, **All built-in**, or
   one built-in set. Each says how many it holds.
 - **Category** narrows the list to one category, for example *Media & Streaming (14)*.

@@ -37,6 +37,8 @@ describe('Discovery places that show an icon (Task 80 C6)', () => {
 		expect(usedByLine([use('detector-category', 'Lab', '')])).toBe('used by 1 detector category');
 		expect(usePlace(use('detector-category', 'Lab', ''))).toBe('Detector category "Lab" in Settings › Discovery › Detectors');
 		expect(usePlace(use('detector', 'Lab app', ''))).toBe('Detector "Lab app" in Settings › Discovery › Detectors');
+		// A scan's results are on Settings › Discovery itself (Task 8.35), as the usage list says (lib/usage/places.ts).
+		expect(usePlace(use('scan-result', 'Router', ''))).toBe('Scan result "Router" in Settings › Discovery');
 	});
 });
 

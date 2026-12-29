@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import QRCodeModal from './QRCodeModal.svelte';
 import { toast } from '$lib/stores/toast';
@@ -6,7 +6,8 @@ import { toast } from '$lib/stores/toast';
 const dashboard = {
 	id: 'sample',
 	name: 'Sample',
-	path: '/sample-1'
+	path: '/sample-1',
+	adminOnly: false
 };
 
 describe('QRCodeModal', () => {
@@ -50,11 +51,42 @@ describe('QRCodeModal', () => {
 		);
 	});
 
-	it('shows the scan hint text', async () => {
-		render(QRCodeModal, { props: { dashboard, onClose: () => {} } });
+	// Task 8.35: "Scan with a phone camera" is said only of a code that a phone can open.
+	describe('a code a phone cannot open says so', () => {
+		const said = () => screen.queryAllByTestId('qr-warning').map((w) => w.textContent!.replace(/\s+/g, ' ').trim());
+		const openAt = async (hostname: string, over: { adminOnly?: boolean } = {}) => {
+			vi.stubGlobal('location', { hostname, origin: `http://${hostname}:8080` });
+			render(QRCodeModal, { props: { dashboard: { ...dashboard, ...over }, onClose: () => {} } });
+			await waitFor(() => expect(document.querySelector('.qr-frame svg')).not.toBeNull());
+		};
+		const local = (host: string) =>
+			`Only this computer can open this code: HOPS is open here at ${host}, which on a phone means the phone itself. ` +
+			'Open HOPS by the address other computers use, such as http://192.168.1.10:8080, and show the QR code there.';
+		const ADMIN_ONLY =
+			"This dashboard is Admin only: a phone doesn't show it, and a tablet or computer does only once you are signed in there.";
+		afterEach(() => vi.unstubAllGlobals());
 
-		await waitFor(() => {
-			expect(screen.getByText(/scan with a phone camera/i)).toBeInTheDocument();
+		it.each(['localhost', '127.0.0.1', '127.0.1.1', '[::1]'])('HOPS open at %s: only this computer can open the code, and what to do', async (host) => {
+			await openAt(host);
+			expect(said()).toEqual([local(host)]);
+			expect(screen.queryByText(/scan with a phone camera/i)).toBeNull();
+		});
+
+		it.each(['hops.example.lan', '192.168.1.10', '127.example.lan'])('HOPS open at %s: the scan hint, no warning', async (host) => {
+			await openAt(host);
+			expect(said()).toEqual([]);
+			expect(screen.getByText('Scan with a phone camera to open this dashboard.')).toBeInTheDocument();
+		});
+
+		it('an Admin only dashboard: who can open it, not the scan hint', async () => {
+			await openAt('192.168.1.10', { adminOnly: true });
+			expect(said()).toEqual([ADMIN_ONLY]);
+			expect(screen.queryByText(/scan with a phone camera/i)).toBeNull();
+		});
+
+		it('both at once: both are said', async () => {
+			await openAt('localhost', { adminOnly: true });
+			expect(said()).toEqual([local('localhost'), ADMIN_ONLY]);
 		});
 	});
 

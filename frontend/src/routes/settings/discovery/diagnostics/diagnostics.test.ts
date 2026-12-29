@@ -149,14 +149,14 @@ describe('Diagnostics › Detection summary', () => {
     render(Page);
     await screen.findByText(announced.name);
     expect(said()).toMatch(/^From the scan of .+\)\. 1 result has no detector\.$/);
-    expect(screen.getByTestId('none-unrecognised').textContent).toContain('Your latest scan found no web pages, so there is nothing to recognise.');
+    expect(screen.getByTestId('none-unrecognised').textContent).toContain('Your latest scan has no web pages in its results, so there is nothing to recognise.');
   });
 
   it('a finished scan with no web pages says so, and where to look; a running one says not yet', async () => {
     m.getDiagnostics.mockResolvedValue(answer());
     const r = render(Page);
     const none = await screen.findByTestId('no-results');
-    expect(none.textContent!.replace(/\s+/g, ' ').trim()).toBe('Your latest scan found no web pages, so no detector matched ' +
+    expect(none.textContent!.replace(/\s+/g, ' ').trim()).toBe('Your latest scan has no web pages in its results, so no detector matched ' +
       'anything. If you expected some, see what it found on Settings › Discovery.');
     expect(within(none).getByRole('link', { name: 'Settings › Discovery' }).getAttribute('href')).toBe('/settings/discovery');
     expect(screen.queryByText(/No scan yet/)).toBeNull();
@@ -165,13 +165,39 @@ describe('Diagnostics › Detection summary', () => {
     render(Page);
     expect((await screen.findByTestId('no-results')).textContent).toContain("The scan hasn't found any web pages yet.");
   });
+
+  // Task 8.35: a Listen only scan opens no web page, so nothing here says that it found none, whatever its state.
+  it('a Listen only scan: it does not look for web pages, and how to do a scan that does', async () => {
+    const said = (id: string) => screen.getByTestId(id).textContent!.replace(/\s+/g, ' ').trim();
+    const none = "A Listen only scan doesn't look for web pages, so there is nothing to recognise. To find web pages, click New scan on Settings › Discovery and choose Light or Thorough.";
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ intensity: 'passive' }) }));
+    let r = render(Page);
+    await screen.findByTestId('no-results');
+    expect(said('no-results')).toBe("A Listen only scan doesn't look for web pages, so no detector matched anything. To find web pages, click New scan on Settings › Discovery and choose Light or Thorough.");
+    expect(said('none-unrecognised')).toBe(none);
+    r.unmount();
+    for (const state of ['running', 'cancelled', 'failed'] as const) {
+      m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ intensity: 'passive', state }) }));
+      r = render(Page);
+      await screen.findByTestId('no-results');
+      expect(said('none-unrecognised')).toBe(none);
+      expect(said('no-results')).not.toContain('web pages');
+      r.unmount();
+    }
+  });
+
+  it('a kind of scan this page does not know: a sentence that is true of every kind', async () => {
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ intensity: 'deep' as never }) }));
+    render(Page);
+    expect((await screen.findByTestId('none-unrecognised')).textContent).toContain('Your latest scan has no web pages in its results, so there is nothing to recognise.');
+  });
 });
 
 describe("Diagnostics reads the scan's state (review 3.7b M1)", () => {
   const immich = { detector: 'apps/immich', name: 'Immich', count: 2, hosts: 1 };
   const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 
-  it('a failed scan with nothing found says why it stopped, never "found no web pages" or "every web page matched"', async () => {
+  it('a failed scan with nothing found says why it stopped, never "no web pages" or "every web page matched"', async () => {
     const why = 'The scan stopped because HOPS shut down, so it didn\'t finish. To scan again, click New scan on Settings › Discovery';
     m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'failed', failure: 'shutdown', failureWords: why }),
       gatewayMissing: "This scan stopped before HOPS saved what it found on this computer's gateway." }));
@@ -181,7 +207,7 @@ describe("Diagnostics reads the scan's state (review 3.7b M1)", () => {
     expect(screen.getByTestId('none-unrecognised').textContent).toContain('The scan stopped before it found any web pages');
     expect(screen.getByTestId('nothing-left-out').textContent!.trim()).toBe('Nothing that answered before it stopped was left out.');
     expect(screen.getByTestId('not-listed').querySelector('.count')!.textContent).toContain("The scan didn't finish");
-    expect(text()).not.toMatch(/found no web pages|Every web page|Nothing was left out of this scan/);
+    expect(text()).not.toMatch(/no web pages|Every web page|Nothing was left out of this scan/);
   });
 
   it("a scan that ran out of time marks its counts as partway, under the scan's own words", async () => {
@@ -203,7 +229,7 @@ describe("Diagnostics reads the scan's state (review 3.7b M1)", () => {
     expect((await screen.findByTestId('no-results')).textContent!.replace(/\s+/g, ' ').trim()).toBe(
       'Scan cancelled before any services were found. To scan again, click New scan on Settings › Discovery.');
     expect(screen.queryByTestId('scan-failed')).toBeNull();
-    expect(text()).not.toMatch(/found no web pages|Every web page|Nothing was left out of this scan/);
+    expect(text()).not.toMatch(/no web pages|Every web page|Nothing was left out of this scan/);
     r.unmount();
 
     m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'cancelled' }), summary: [immich],

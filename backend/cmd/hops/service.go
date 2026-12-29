@@ -269,7 +269,6 @@ func logFileProblem(err error) string {
 	return fmt.Sprintf("HOPS couldn't open its log file, %s. HOPS runs as usual, but nothing is written to that file "+
 		"until HOPS is started again and can open it. Until then, read HOPS's log in HOPS itself, on Settings › Logs.\r\n\r\n"+
 		"To have the file back: check that the folder %s is there, and that the account NT SERVICE\\%s may change files "+
-		"in it (right-click the folder, then Properties › Security). Then right-click the Start button, choose Terminal "+
-		"(Admin) or Windows PowerShell (Admin), and type: Restart-Service %s\r\n\r\nDetails: %v",
-		serviceLogPath, serviceLogFolder, serviceName, serviceName, err)
+		"in it (right-click the folder, then Properties › Security). Then %s, and type: Restart-Service %s\r\n\r\nDetails: %v",
+		serviceLogPath, serviceLogFolder, serviceName, howByHand("windows").terminal, serviceName, err)
 }

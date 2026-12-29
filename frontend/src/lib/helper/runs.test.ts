@@ -1030,6 +1030,14 @@ describe('clarity: the status bar, the computer\'s name, Run again', () => {
 		expect(bar({ end: { status: 'failed', exitCode: 3, durationMs: 400 } }).rest).toBe('within a second: the script ended with error code 3.');
 		expect(bar({ end: { status: 'stopped', durationMs: 65_000 } }).rest).toBe('by you after 1 minute 5 seconds.');
 		expect(bar({ end: { status: 'could-not-start', durationMs: 0, reason: 'permission denied' } }).rest).toBe('Permission denied.');
+		// A reason that begins with a file's name or a path keeps its own first letter (Task 8.35).
+		for (const [reason, rest] of [
+			["backup.sh isn't executable and doesn't end in .sh", "backup.sh isn't executable and doesn't end in .sh."],
+			["restart-plex isn't executable and doesn't end in .sh", "restart-plex isn't executable and doesn't end in .sh."],
+			["scripts/go isn't a regular file", "scripts/go isn't a regular file."],
+			['c:\\scripts\\go.bat is missing', 'c:\\scripts\\go.bat is missing.']
+		])
+			expect(bar({ end: { status: 'could-not-start', durationMs: 0, reason } }).rest).toBe(rest);
 		expect(bar({ end: { status: 'lost', durationMs: 0, reason: "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." } }))
 			.toEqual({ tone: 'warn', word: 'Ended early.', rest: "The helper on \"pgdev\" restarted, which stops a running script." });
 		expect(bar({ phase: 'running', end: undefined }).word).toBe('Running');

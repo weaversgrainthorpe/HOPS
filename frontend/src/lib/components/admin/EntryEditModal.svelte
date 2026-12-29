@@ -884,7 +884,7 @@
           <option value="ssh">SSH — opens your computer's SSH app</option>
           {#if !forRow}
             <option value="script">SSH script — runs a script on a computer with the HOPS helper</option>
-            <option value="note">Note — text only, no link</option>
+            <option value="note">Note — only shows text, with an icon if you like</option>
           {/if}
         </select>
         {#if isSsh}

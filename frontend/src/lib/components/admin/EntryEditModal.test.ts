@@ -305,6 +305,13 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect((onSave.mock.calls[0][0] as TileItem).icon ?? '').toBe('');
   });
 
+  // Task 8.35: a note can have an icon, so its kind isn't "text only"; the words of Help.
+  it('the Note kind says that it shows text, with an icon if you like', () => {
+    open({ ...entry });
+    const note = [...(screen.getByLabelText('Tile type') as HTMLSelectElement).options].find((o) => o.value === 'note')!;
+    expect(note.textContent).toBe('Note — only shows text, with an icon if you like');
+  });
+
   it('a note: No icon removes its icon (a note without one is text only anyway)', async () => {
     const { onSave } = open({ ...entry, kind: 'note', icon: 'mdi:note' });
     await tick();

@@ -486,10 +486,10 @@ func (w *work) howItIsNow(p *page, u *undone) {
 		p.say("%s is as it was, with all your data. It wasn't stopped, but it isn't answering yet. To see why, type:", old)
 		p.runLines(log)
 	case w.with.FromVersion == "":
-		p.say("%s is back as it was, with all your data. It was started again, but it isn't answering, just as before this command. To see why, type:", old)
+		p.say("%s is back as it was, with all your data, but it isn't answering, just as before this command. To see why, type:", old)
 		p.runLines(log)
 	default:
-		p.say("%s is back as it was, with all your data. It was started again, but it isn't answering yet.", old)
+		p.say("%s is back as it was, with all your data, but it isn't answering yet.", old)
 		p.under("%s", reason(u.silent))
 		p.say("Wait a few minutes, and then open it as you always do. If it doesn't open, type this to see why:")
 		p.runLines(log)
@@ -577,9 +577,9 @@ func (w *work) notUndone(why error, u *undone) string {
 		p.say("HOPS %s isn't installed, and what it put on this computer couldn't all be taken away again.", w.with.Version)
 	case u.failed[stepStart] != nil:
 		p.say("HOPS %s doesn't work, and it couldn't be turned off. So %s couldn't be put back yet.", w.with.Version, w.oldName())
-	case w.wasRunning && u.failed[stepStop] == nil && w.old.Kind == hopsfind.SystemService:
-		p.say("HOPS %s didn't get in place. %s was started again, but not everything is as it was before.", w.with.Version, capital(w.oldName()))
-	case w.busy != nil:
+	case u.silent != nil:
+		p.say("HOPS %s didn't get in place. %s isn't answering, and not everything is as it was before.", w.with.Version, capital(w.oldName()))
+	case w.busy != nil, w.wasRunning && u.failed[stepStop] == nil && w.old.Kind == hopsfind.SystemService: // whether it was ever stopped or not
 		p.say("HOPS %s didn't get in place. %s is running, but not everything is as it was before.", w.with.Version, capital(w.oldName()))
 	case w.wasRunning:
 		p.say("Your dashboards can't be opened now. HOPS %s didn't get in place, and %s couldn't be put back.", w.with.Version, w.oldName())

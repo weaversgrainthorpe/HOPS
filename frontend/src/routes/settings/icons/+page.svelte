@@ -57,7 +57,7 @@
   </div>
 </header>
 <p class="lede">
-  Every icon HOPS has, built-in and yours, in one list. Under each icon are the tiles, folders, tabs and dashboards that use it,
+  Every icon HOPS has, built-in and yours, in one list. Under each icon are the tiles, folders and tabs that use it,
   each with Locate (and Edit… for a tile), so you can change them or delete one of your icons safely.
 </p>
 

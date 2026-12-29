@@ -68,7 +68,7 @@ describe('already on your dashboards', () => {
 		expect(where(row('https://jellyfin.example.com/'))).toEqual(['Media › Main › Jellyfin – same address', 'Media › Main › Boxes › Jellyfin copy – same address']);
 		expect(where(row('http://192.0.2.5:5000'))).toEqual(['Home › Main › NAS – same address']);
 		expect(rowPlaces(row('http://192.0.2.6:5000'), places)).toEqual([]);
-		expect(where(row('http://192.0.2.5:5000/x', { paths: [{ url: 'http://192.0.2.5:5000/' }] }))).toEqual(['Home › Main › NAS – another page of the site (/)']);
+		expect(where(row('http://192.0.2.5:5000/x', { paths: [{ url: 'http://192.0.2.5:5000/' }] }))).toEqual(['Home › Main › NAS – one of the row\'s Other addresses (/)']);
 		expect(where(row('https://wiki.example.com/'))).toEqual(["Media › Main › Wiki – its away link"]);
 	});
 
@@ -127,13 +127,13 @@ describe('already on your dashboards', () => {
 		});
 		it('the one rule, in plain words', () => {
 			expect(ALREADY_RULE).toBe(
-				'A site is already on your dashboards when a tile there has the address HOPS found for it (its row is marked Added), or has the address you typed as its Tile address, another page of the site or the same address as its away link (its row is marked Already a tile).'
+				'A site is already on your dashboards when a tile there has the address HOPS found for it (its row is marked Added), or when a tile there has the address you typed as its Tile address, one of the row\'s Other addresses, or any of these as its away link (its row is marked Already a tile).'
 			);
 		});
 	});
 	it("a match on one of the row's other paths says which path", () => {
 		const r = { url: 'http://192.0.2.30/', paths: [{ url: 'http://192.0.2.30/admin' }] };
-		expect(where(r)).toEqual(['Media › Main › NAS admin – another page of the site (/admin)']);
+		expect(where(r)).toEqual(['Media › Main › NAS admin – one of the row\'s Other addresses (/admin)']);
 	});
 	it('two tiles of one name on one dashboard are two places', () => {
 		const twins = { dashboards: [{ id: 'd', name: 'Home', path: '/', position: 0, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [

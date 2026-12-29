@@ -232,6 +232,22 @@ func TestResetPasswordRejectsExtraArgs(t *testing.T) {
 	}
 }
 
+// A folder with no HOPS database in it: the answer has the whole line to type for another folder, the one that every other
+// message here has (Task 8.35), and not half of it.
+func TestResetPassword_AFolderWithNoDatabase(t *testing.T) {
+	l := selfinstall.Layout{On: selfinstall.Linux}
+	acct := accountOps{on: l.On, euid: func() int { return 0 }, sudo: func() bool { return true }}
+	dir := t.TempDir()
+	var out, errb bytes.Buffer
+	code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{Exe: l.Program()}, acct)
+	want := "no HOPS database (hops.db) in " + dir + ", so nothing was changed.\n" +
+		"If your data is in another folder, type this with that folder in place of <folder>, and keep the quotes:\n" +
+		"  sudo /opt/hops/hops reset-password --data '<folder>'\n"
+	if code != 1 || out.Len() != 0 || errb.String() != want {
+		t.Errorf("exit %d, %q\n got %q\nwant %q", code, out.String(), errb.String(), want)
+	}
+}
+
 // After a mistake in the line (a folder with a space that wasn't in quotes, an option there isn't), and with --help, it gives
 // the 2 lines that work as typed. They are DEPLOY.md's, Forgotten password, and `hops` alone is a command nowhere.
 func TestResetPassword_SaysTheLinesAfterAMistake(t *testing.T) {

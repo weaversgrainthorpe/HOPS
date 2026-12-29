@@ -200,6 +200,14 @@ func ListenProblem(port int, err error) string {
 	return fmt.Sprintf("HOPS can't use port %d: %v", port, err)
 }
 
+// addressProblem reports whether a failed bind is about the address (this computer doesn't have it, or can't find that
+// name), so that no other port helps.
+func addressProblem(err error) bool {
+	_, _, winNoAddr := platformListenErrors(err)
+	var name *net.DNSError
+	return winNoAddr || errors.Is(err, syscall.EADDRNOTAVAIL) || errors.As(err, &name)
+}
+
 // tryListen checks that HOPS could listen on host:port now, by opening and
 // closing it. A variable so tests can stand in for the network.
 var tryListen = func(host string, port int) error {
@@ -251,6 +259,10 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 		}
 		if err := tryListen(host, port); err != nil {
 			slog.Info("refused a port HOPS can't use", "component", "settings", "port", port, "error", err)
+			if serving.HostOverride != "" && addressProblem(err) {
+				return fmt.Sprintf("Can't use this port: HOPS was started with --host %s, and this computer can't use that address, whatever the port. "+
+					"The note under Listen on, on this page (Settings › Global settings), says how to change that. Nothing was changed.", serving.HostOverride)
+			}
 			return "Can't use this port: " + ListenProblem(port, err) + ". Choose another number from 1024 to 65535 that nothing else on this computer uses. Nothing was changed."
 		}
 	}
