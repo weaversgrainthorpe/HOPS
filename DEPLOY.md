@@ -22,7 +22,7 @@ the [Changelog](CHANGELOG.md).
 | **Linux** | A 64-bit distribution that uses systemd, as nearly all do, on an Intel, AMD or ARM processor | Debian 13, Ubuntu 24.04, Rocky Linux 8.10 and 9.9, Raspberry Pi OS (64-bit) |
 | **macOS** | macOS 13 or newer | macOS 14, on a Mac with an Intel processor |
 | **Windows** | Windows 10 or 11, 64-bit | Windows 11 |
-| **Proxmox VE** | A Proxmox server. HOPS runs in a container on it, which HOPS's own script makes for you | Not tried yet on a real Proxmox server |
+| **Proxmox VE** | A Proxmox server. HOPS runs in a container on it, which HOPS's own script makes for you | Proxmox VE 9.3 |
 | **Docker** | Docker with Compose, for people who already run their programs in Docker | Docker on Linux |
 
 - **A virtual machine** counts as the system inside it: for a Linux virtual machine, read "Linux".
@@ -204,6 +204,11 @@ To open it, type this in a web browser:
 
 Write that address down: it is what you type in [3. Open it](#3-open-it).
 
+**Proxmox, the first time:** it shows many lines while it makes the container, and there can be warnings about
+`locale` among them. Those come from the new container setting itself up, and do no harm. What counts is the end:
+it says **Open HOPS**, with the address your router gave the new container, and the container's number after
+`pct enter`. Write both down: the address opens HOPS, and the number is what you type to upgrade or remove it later.
+
 **Upgrading:** it ends with *HOPS 3.2.0 is installed and running, with all your data*. Your dashboards, settings,
 icons, backgrounds and password are as they were, and HOPS opens at the same address as before. It also says where
 your old HOPS is kept, in case you want to [go back](#rolling-back-to-the-version-you-had).
@@ -301,8 +306,8 @@ HOPS is then on port 8080 of that computer, and starts whenever Docker does. Go 
    ```
 
    It lists what it copies: check that `./hops.db` is there. **If it isn't, or you see an error,** don't go on.
-   Type `docker compose start`, which starts your HOPS again, and see [Steps for
-   Docker](DEPLOY-DETAILS.md#steps-for-docker).
+   Type `docker compose start`, which starts your HOPS again, and see [When the Docker upgrade can't copy your
+   data](DEPLOY-DETAILS.md#when-the-docker-upgrade-cant-copy-your-data).
 4. See which version Docker is set to get:
 
    ```bash
@@ -662,9 +667,6 @@ Read the last lines of [its log](#logs): they say why it stopped.
 - **Another program has HOPS's port.** Stop that program, or give it another port. Then start HOPS.
 - **`flag provided but not defined`.** The line that starts HOPS has an option that HOPS doesn't know: take it out. If it
   is `--frontend`, see [Upgrading from 2.x](DEPLOY-DETAILS.md#upgrading-from-2x).
-- **It can't use its database.** Check that the disk isn't full, and that the user HOPS runs as may write in [its data
-  folder](#the-data-folder). Then start HOPS again. If that doesn't help, [put a backup back by
-  hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand).
 - **On a Mac,** check that **hops** is on in **System Settings › General › Login Items**. Turned off there, HOPS can't
   start.
 
@@ -677,13 +679,17 @@ Read the last lines of [its log](#logs): they say why it stopped.
 
 ### HOPS isn't available right now
 
-HOPS shows this page when it can't open your dashboards safely, for example after an upgrade that failed. Your data is
-still there: HOPS deleted nothing.
+HOPS shows this page when it can't open your dashboards safely, for example after an upgrade that failed, or when it
+can't open its database. HOPS deleted nothing.
 
 1. **Sign in on that page,** with the password you had. On a phone it may have no **Sign in**: use a computer or a tablet.
    HOPS then says what happened and what to do. Visitors never see that.
 2. **Is there no way to sign in?** Then look in [HOPS's log](#logs) for the line with *refusing to start*: it says
    why, and what to do.
+   - **It says that HOPS isn't allowed to open its database, or couldn't open it:** check that the disk isn't full,
+     and that the account HOPS runs as may read and change [its data folder](#the-data-folder). Then restart HOPS.
+   - **It says that the database is damaged:** the lines below it are the steps to put a backup back. With Docker,
+     follow [Put a backup back by hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand) instead.
 3. **Does it say to start the HOPS you had before?** [Rolling back](#rolling-back-to-the-version-you-had) has the steps.
    With Docker, it is enough to put your old version back on the `image:` line of `docker-compose.yml`, such as
    `image: ghcr.io/weaversgrainthorpe/hops:3.1.0`, and to type `docker compose up -d`.

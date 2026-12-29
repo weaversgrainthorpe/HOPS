@@ -20,7 +20,9 @@ Find yours in the table, and read only that part.
 ## Binary download
 
 This is for trying HOPS without installing it, or for a Linux that the install command says doesn't use systemd. HOPS
-is 1 file, and runs in a window until you close that window.
+is 1 file. You download it and start it in a window, and it runs until you press **Ctrl+C** there (**Control+C** on a
+Mac) or close that window. It keeps your dashboards in a folder `data` beside it, and changes nothing else on the
+computer.
 
 **On Linux or a Mac,** open a terminal (on a Mac, press **Cmd+Space**, type `terminal` and press **Return**).
 
@@ -49,16 +51,18 @@ mkdir data
 
 Then open **http://localhost:8080** on that computer, and [sign in](DEPLOY.md#3-open-it).
 
-**Do you want to keep it?** Leave it running, and type [the install command](DEPLOY.md#step-2-type-the-command-for-your-system) for your
-system. HOPS then starts with the computer,
-with the dashboards you made. **What else can the program do?** Type its name with `--help` after it. With `--version`,
+**Do you want to keep it?** Leave it running, and type [the install
+command](DEPLOY.md#step-2-type-the-command-for-your-system) for your system. HOPS then starts with the computer, with
+the dashboards you made. **What else can the program do?** Type its name with `--help` after it. With `--version`,
 it shows which version it is.
 
 ## Docker
 
 ### Customising the port
 
-This is for when another program has port 8080. Change the port in `docker-compose.yml`, not in HOPS's Settings.
+This is for when another program has port 8080 on the computer Docker runs on. With Docker you change the port in
+HOPS's `docker-compose.yml`, not in HOPS's Settings. Open that file in a text editor (steps 1 and 2 of [Upgrade with
+Docker](DEPLOY.md#upgrade-with-docker) say how to find its folder), and change the line under `ports:`.
 
 **Change `<port>`** to the port you want to open HOPS on, such as `3000`, and leave `8080` as it is:
 
@@ -67,7 +71,8 @@ ports:
   - "<port>:8080"
 ```
 
-Save the file, and type `docker compose up -d` in its folder.
+Save the file, and type `docker compose up -d` in its folder. HOPS then opens with that port at the end of its address,
+such as `http://192.168.1.10:3000`.
 
 ### Network Discovery on Docker — important
 
@@ -84,7 +89,7 @@ doesn't work well: [install HOPS](DEPLOY.md#2-install-or-upgrade) without Docker
 If HOPS doesn't open, `docker compose logs hops` says why. To use another port after that, change it [in
 HOPS](USER_GUIDE.md#changing-the-port).
 
-### Steps for Docker
+### When the Docker upgrade can't copy your data
 
 [Upgrade with Docker](DEPLOY.md#upgrade-with-docker) has the steps. This is for when its step 3 doesn't copy your
 data:
