@@ -2297,9 +2297,9 @@ The header is the bar across the top of every dashboard. In edit mode, **Dashboa
 [Switching dashboards](#switching-dashboards) says what a click on the title or the logo does.
 
 The right of the top bar is always there. From left to right it can hold
-(on a phone, **Home** / **Away** and **Search** stay there, the ones marked
-"in ☰ on a phone" are in the **☰** menu instead, and the rest aren't there; see
-[Phones, tablets and touch](#phones-tablets-and-touch)):
+(on a phone, only **Home** / **Away**, **Search** and **☰** stay there: **☰** is a menu of
+the ones marked "in ☰ on a phone", and the rest aren't there; see [Phones, tablets and
+touch](#phones-tablets-and-touch)):
 
 | Button | Shown | Does |
 |--------|-------|------|
@@ -2337,8 +2337,7 @@ tiles open.
   preferences](#per-browser-preferences)), so your phone can be on Away while
   your desktop stays on Home. It starts on Home.
 - On Away, a tile without an away address opens its home address.
-- [Status checks](#status-checks) always use the home address (HOPS runs
-  them from the server, which is at home).
+- [Status checks](#status-checks) says which of the 2 addresses HOPS checks.
 - [Search](#search) (**Enter** on a result) opens the same address a click would.
 
 ---
@@ -2346,27 +2345,30 @@ tiles open.
 ## Status checks
 
 A status check asks a tile's service, every few minutes, whether it is up,
-and shows a small badge on the tile: *Online* (with the response time),
-*Offline* or *Answering with an error*. Hover over the badge to see why, in
-plain words (for example *Offline: the site didn't answer, as nothing is listening at that address*).
+and shows a small dot on the tile: green for *Online* (with the response time), red for
+*Offline*, amber for *Answering with an error*, and grey when HOPS can't say. Point at the dot
+to see why, in plain words: [Rules for one tile](#rules-for-one-tile) lists what it may say.
 
 - **What counts as up.** The check asks whether the service is reachable
   and answering. A home-made (self-signed) HTTPS certificate is fine
-  ([why](SECURITY.md#the-security-model-in-brief)). A service that answers with a login prompt (HTTP 401
-  or 403) is *Online*. *Answering with an error* means another 4xx answer such as 404 (often
-  a wrong path). *Offline* means it couldn't be reached, or answered with a
-  5xx server error.
+  ([why](SECURITY.md#the-security-model-in-brief)).
+  - *Online*: it answered as it should. A login prompt (HTTP 401 or 403) counts too.
+  - *Answering with an error*: it gave another 4xx answer, such as 404 (often a wrong path).
+  - *Offline*: it couldn't be reached, or answered that it has a problem (a 5xx code, such as
+    500 or 503). With [rules of the tile's own](#rules-for-one-tile), it can also mean that the
+    page lacks the text you asked for, or that the answer's code isn't on your list.
 - **A password or key in the tile's address is left out of the check.**
   [SECURITY.md](SECURITY.md#the-security-model-in-brief) says which ones HOPS
   can tell, and what is still sent. The tile itself is not changed. A service
-  that insists on its key answers with a login prompt, which is *Online*. If the tile has its own
+  that insists on its key then asks HOPS to sign in. If the tile has its own
   **Counts as up** list or **Page must contain** text, it can show as down
-  instead, and the badge then ends with *HOPS leaves a password or key in a
+  for that reason, and what the dot says then ends with *HOPS leaves a password or key in a
   tile's address out of its checks, so the site may have asked it to sign
   in.*
 - **SSH tiles** get a connection check on their host and port.
 - **Note tiles** and **SSH script tiles** have no status checks.
-- Checks run from the HOPS server and always use the tile's home address.
+- Checks run from the computer HOPS runs on, and always use the tile's home address. So that
+  computer must be able to reach it.
 - A tile that keeps failing is checked less often, so it doesn't slow the
   others down (**Check every** in [Global settings](#global-settings) says how much less
   often). As soon as it answers again it goes back to normal.
@@ -2396,12 +2398,13 @@ alone and the tile is checked exactly as described above.
 
 SSH tiles only get the timeout.
 
-When a check fails, hover over the tile's badge to see why, and what you could check (when you are signed in), for
-example *Offline: no answer in 10 s; check that the service is running, or give it longer (edit the tile › Status
-check › Wait for an answer for)*:
+When a check fails, point at the tile's dot to see why, and what you could check (when you are
+signed in), for example *Offline: no answer in 10 s; check that the service is running, or give
+it longer (edit the tile › Status check › Wait for an answer for)*:
 
 | It says | It means |
 |---|---|
+| *Offline: the site didn't answer, as nothing is listening at that address* | The computer is there, but no service answers on that port: the service may be stopped, or the port in the tile's address wrong. |
 | *Offline: no answer in 10 s* | No answer within the timeout. |
 | *Offline: HOPS can't reach that address from the computer it runs on* | The computer HOPS runs on has no way through to that address: the computer there may be switched off, or on a network HOPS's computer can't reach. |
 | *Answering with an error: page not found (404)* | The service answered with a code that doesn't count as up. |
@@ -2439,7 +2442,7 @@ are checked, and everything above a tile is a gate:
   dashboard** (or tab, or folder): **On** or **Off**. New ones
   are On. The dashboard's is in **Dashboard › Settings**.
 - The global setting is **Settings › Global settings › Status checks ›
-  Check whether tiles are up** (**On** by default). Off means HOPS checks
+  Check whether tiles are up**. Off means HOPS checks
   nothing, on any dashboard.
 - A tile is checked only when it is **On** and every gate above it (global,
   dashboard, tab, then each folder) is **On**. One gate set to **Off**
@@ -2448,9 +2451,9 @@ are checked, and everything above a tile is a gate:
 An editor says so when a gate above blocks it, for example *Not checked:
 status checks are Off for tab Media*.
 
-Timing is under **Settings › Global settings › Status checks**: **Check
-every** and **Wait for an answer for** (see [Global settings](#global-settings)). A dashboard
-can override both.
+Timing is **Check every** and **Wait for an answer for**, in [Global
+settings](#global-settings). [A dashboard's own settings](#a-dashboards-own-settings) can be
+different.
 
 ### Blocked status checks
 
@@ -2600,9 +2603,8 @@ through your dashboards. Both pages are under **Settings › Dashboards**.
 Lists tiles whose status check has failed without a break for longer than
 **Treat a link as dead after** (**Settings › Global settings › Status
 checks**; see [Global settings](#global-settings)). Each row says since when it has failed, and why
-in the same words as its status badge, with what to check (*Last error: Offline: the site
-didn't answer, as nothing is listening at that address; check that the service is running, and the port in the
-tile's address*). Each has the
+in the same words as its status dot ([Rules for one tile](#rules-for-one-tile) lists them), with
+what to check. Each has the
 [row actions](#row-actions):
 **Locate**, **Edit…** (fix its address, or turn its status check off),
 **Open address** and **Delete**. A tile whose address you change stays
@@ -2620,18 +2622,16 @@ and so does leaving the page.
 
 - It uses the same rules as status checks: each dashboard's timeout and a
   tile's own status-check rules. SSH tiles (`ssh://`) are tested by
-  connecting to their port, as status checks do. It only tests the main
-  address, never the away address.
+  connecting to their port, as status checks do. It tests only
+  the home address.
 - The summary always says what was and wasn't tested, for example
   *Checked 118 tiles (4 of them SSH, tested by connecting to their port): 6
   didn't answer. Not checked: 3 SSH script tiles, 2 notes, 1 blocked.*
   **Blocked** means an address HOPS never contacts: a fixed safety rule, not a
   setting. [SECURITY.md](SECURITY.md#the-security-model-in-brief) lists those addresses.
 - Each tile that didn't answer shows where it lives, its address and why,
-  in the same words as its status badge, with what to check (*Offline: the site didn't answer,
-  as nothing is listening at that address; check that the service is running, and the port in the tile's
-  address*, *Answering with an error: page not found (404); edit the tile and check its address*…), with the
-  [row actions](#row-actions). A tile whose
+  in the same words as its status dot ([Rules for one tile](#rules-for-one-tile) lists them),
+  with what to check, and the [row actions](#row-actions). A tile whose
   address you change with **Edit…** says so (check again to test the new
   one); a deleted one leaves the list.
 - A long list can be narrowed and sorted. Filter by **Dashboard**, then
@@ -2656,7 +2656,7 @@ and so does leaving the page.
   **Turn on status checks** and **Delete** include them. **Delete** (it
   says **Delete 3 tiles** with several ticked, as the bar in edit mode does)
   deletes the ticked tiles instead, after one confirmation that names the
-  first 5 and where they are, and says how many more there are and how many
+  first of them and where they are, and says how many more there are and how many
   of them the filters hide.
 - It sends a request to every link tile, including ones whose status checks
   are off. If a tile's address *does* something when opened (a smart plug's
@@ -2675,9 +2675,9 @@ and so does leaving the page.
 
 ### Duplicates
 
-Lists tiles that point at the same address. Addresses are compared without
-case in the scheme and host, without a default port and without a trailing
-slash; away addresses are ignored.
+Lists tiles that point at the same address. [Sites already on your
+dashboards](#sites-already-on-your-dashboards) says when 2 addresses count as the same.
+What is different here: anything after `?` or `#` counts, and away addresses are ignored.
 
 - **Show**: *All* (across all dashboards), *Dashboard*, *Tab* or *Folder*
   (within the same one).
@@ -2768,16 +2768,17 @@ those shows in **Diagnostics** under **Not listed**, with why.
 
 Devices that announce themselves, or answer HOPS's SNMP question (a printer, a
 TV, a NAS's shared folders), are listed too. HOPS doesn't check that they have a
-page to open, so check their **Tile address** before you add them. Discovery is
-a head start, not magic.
+page to open, so check their **Tile address** before you add them.
+
+Discovery is a head start, not magic, and nothing goes on a dashboard until you choose it.
 
 A Light or Thorough scan also checks your router's own page, even when the
 router isn't in the range you scan: HOPS asks the computer it runs on for its
 gateway (such as `192.168.1.1`) and tries the ports routers use, starting with
 80 and 443. The **Start scan** count includes it. Its rows say *Your router
 (this computer's gateway)*, and **Diagnostics** says which of its ports
-answered, or why none did. To leave your router out, add its address with `!` in
-front. A Listen only scan, and a scan of this computer
+answered, or why none did. To leave your router out, see **exclusions** under [Starting a
+scan](#starting-a-scan). A Listen only scan, and a scan of this computer
 only (`127.0.0.1`), don't check it.
 
 ### What to expect first
@@ -2805,11 +2806,11 @@ You will likely see:
   with a similar answer);
 - a few **missed services** (unusual ports, apps that don't speak HTTP,
   apps that rate-limit anything that pokes them);
-- a few rows HOPS **couldn't recognise**, named after the page's own title, or
-  after the machine and port (*nas (port 8080)*).
+- a few rows HOPS **couldn't recognise**: [The tile dialog](#the-tile-dialog) says how it
+  names them.
 
-That's why you review every scan's results: nothing is added to a
-dashboard until you choose it. The **Diagnostics** page helps you turn
+That's why you [review every scan's results](#reviewing-a-scans-results). The
+**Diagnostics** page helps you turn
 "HOPS missed this" into a working detector.
 
 ### Running HOPS in Docker?
@@ -2879,9 +2880,7 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
   networks you own or have permission to scan. To add
   internet sites, use [Sites from a file](#sites-from-a-file).
 - **Your domain (optional)**: the domain your sites are also reached by,
-  for example `example.com` (see [Your domain](#your-domain) below). It
-  starts filled with the domain your last scan used; leave it empty for no
-  links by name.
+  for example `example.com`: see [Your domain](#your-domain).
 - **Scan intensity**:
   - **Listen only**: listens for devices that announce themselves (mDNS and
     UPnP), looks up names in DNS, and asks each address one simple question
@@ -2893,18 +2892,14 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
     and it can upset some IoT devices. Use it when you suspect something is
     on an unusual port.
 
-**Before you scan**, at the top of the page, names the HOPS server's address, or
-says how to find it (in Docker, it's the address of the computer Docker runs on).
-Security software on a computer in the range may take the scan for an attack:
-see [Network Discovery and security
-software](#network-discovery-and-security-software).
+**Before you scan**, at the top of the page, is about security software, which may take the
+scan for an attack: [Network Discovery and security
+software](#network-discovery-and-security-software) has the steps.
 
 Click **Start scan**. HOPS opens **Settings › Discovery**, where the scan's
 results fill in while it runs. HOPS runs the scan itself, so you can leave
-the page and come back. A new scan replaces your latest scan or file check:
-HOPS keeps only one. While a scan or a check runs, another can't start: wait
-for it to finish, or click **Cancel scan** (or **Cancel check**) on
-Settings › Discovery first.
+the page and come back. [Your latest scan](#your-latest-scan) says what a new scan
+replaces, and what to do when one is still running.
 
 Scan speed and limits are under **Settings › Global settings › Discovery**:
 **Devices scanned at once**, **Time per port** and **Longest scan** (see [Global
@@ -2924,7 +2919,8 @@ address of the computer HOPS runs on.
 
 - Allow the address of HOPS's computer in the firewall of each computer in the
   range. **Before you scan**, at the top of **Settings › Discovery › New
-  scan**, shows the address to allow, or says how to find it.
+  scan**, shows the address to allow, or says how to find it. (In Docker, it's the
+  address of the computer Docker runs on.)
 - Leave those computers out: under **Addresses to scan**, add each one with `!`
   in front, such as `!192.168.1.50`.
 
@@ -2975,7 +2971,8 @@ Otherwise the row keeps its address.
 **Settings › Discovery** shows your latest scan or file check, and its
 results, on the page itself. HOPS keeps only that one: it stays until you
 start another scan or check, or click **Clear**, so you can start one now
-and pick from it later.
+and pick from it later. Only one can run at a time: to start another, wait for
+this one to finish, or click **Cancel scan** (or **Cancel check**).
 
 At the top are **Sites from a file**, **Detectors**, **Diagnostics**,
 **Clear** and **New scan**. Under the page's introduction, a line says what
@@ -3012,18 +3009,18 @@ the warnings, and the rest of the scan still ran. Broadcasts blocked by a manage
 switch or a Wi-Fi access point give no warning: HOPS hears nothing, so those
 devices are missing from the results.
 
-Each row shows its **Address** (with the machine's name under it), **Port**,
-**How sure** (*High*, *Medium* or *Low*), **Category**, **Name** and **Tile
-address**, with the service's own icon where it has one. A site HOPS
-doesn't recognise is named after its page's title. With no useful title, it is
-named after its machine and port (*192.168.1.11 (port 8000)*), never after an
-error. You can change any name, Tile address or category before adding it.
+Each row shows its **Address** (with the machine's name under it), **Port**, **How sure**
+(*High*, *Medium* or *Low*), **Category**, **Name** and **Tile address**, with the service's
+own icon where it has one. [The tile dialog](#the-tile-dialog) says how HOPS names a site it
+doesn't recognise. You can change any name, Tile address or category before adding it.
 
 - **Search** (above the list): name, address or category. Beside it,
   **Found n of m** says how many rows are left.
+- **The *High* rows are ticked already,** except [sites you already
+  have](#sites-already-on-your-dashboards); *Medium* and *Low* ones aren't. Tick or untick
+  any you like. **Tick all likely matches** goes back to only the *High* ones.
 - **Tick all** (a tick box) ticks or unticks every row shown; while the
-  search hides rows it reads **Tick all shown**. **Tick all likely
-  matches** is a good start.
+  search hides rows it reads **Tick all shown**.
 - The ticked count and **Add** only take in the rows you can see. Ticks on
   rows the search hides are kept, and a line beside **Tick all** says how
   many there are and that they won't be added, with **Show all**.
@@ -3050,16 +3047,17 @@ Click **Add *n* to dashboard**. **Where should the tiles go?**
 - **A new dashboard**: type a **New dashboard name** (its **Address** is made
   from it; change it if you like).
 
-Into a tab, each category becomes a folder (an existing top-level folder
-with the same name is reused). Into a folder, all the tiles go into it.
+Into a tab, each category becomes a folder with the category's name (an existing top-level
+folder with that name is reused). Into a folder, all the tiles go into it.
 Click **Add**. It is refused [while that dashboard is being
 edited](#while-a-dashboard-is-being-edited): pick another place, or end that editing first.
 
 #### Sites already on your dashboards
 
-HOPS compares the web address in each row with the addresses of your tiles. Capitals in
-the site's name, the usual port (80 for `http://`, 443 for `https://`), a final `/` and anything
-after `?` don't count. Capitals after the site's name do: `/Grafana` and `/grafana` are 2 addresses.
+HOPS compares the web address in each row with the addresses of your tiles. Capitals in the
+site's name, the usual port (80 for `http://`, 443 for `https://`), a final `/` and anything
+after `?` or `#` don't count. Capitals after the site's name do: `/Grafana` and `/grafana` are
+2 addresses.
 
 - **Added**: a tile has the address HOPS found. The row has a tick mark instead of a tick box
   and can't be added again.
@@ -3107,9 +3105,8 @@ The largest it can be is **Largest import file** in [Global settings](#global-se
 5. When it ends, tick the sites you want and click **Add *n* to dashboard**. See [Reviewing a
    scan's results](#reviewing-a-scans-results).
 
-The check takes the place of your latest scan or check. If one is still running, wait for it to
-finish, or click **Cancel scan** or **Cancel check** on **Settings › Discovery**, then click
-**Check file** again.
+[Your latest scan](#your-latest-scan) says what the check replaces, and what to do when a scan
+or check is still running.
 
 #### Where each address went
 
@@ -3125,7 +3122,7 @@ address is accounted for. Click a group to open it:
 | **Names HOPS couldn't open** | No site has the name, or HOPS couldn't look it up. Each says why and what to do. If it's just a word in your file, there's nothing to do. |
 | **Didn't answer** | Nothing answered at that address. |
 | **Answered, but not with a page you can open** | Something answered, such as an error. Each says why. |
-| **Not checked** | For example a bookmark that isn't a website, a site turned off in your proxy, or an address past the first 1,000. |
+| **Not checked** | For example a bookmark that isn't a website, a site turned off in your proxy, or an address past the limit. |
 | **Not read** | Past the most HOPS reads from one file, such as 10,000 addresses. |
 
 An address that means the computer the file was written on (`localhost`, `127.0.0.1` or
@@ -3173,8 +3170,8 @@ SECURITY.md, says why HOPS treats internet sites this way, and what it can't rec
 
 ### Diagnostics
 
-**Settings › Discovery › Diagnostics** shows what your latest scan or file
-check found, the only one HOPS keeps. With no scan (none run yet, or you
+**Settings › Discovery › Diagnostics** shows what [your latest scan or file
+check](#your-latest-scan) found. With no scan (none run yet, or you
 cleared the last one), the **Diagnostics** button at the top of Settings ›
 Discovery is off, and pointing at it says why. It has these parts:
 
@@ -3199,7 +3196,7 @@ Discovery is off, and pointing at it says why. It has these parts:
   app here may be listed under a general name.* and *Port 8080 stopped
   answering, so HOPS stopped asking it for more pages, and an app on it may
   be listed under a general name.* A warning on Settings › Discovery
-  names the machines HOPS ran out of time on (the first 5, then how many more), with a
+  names machines HOPS ran out of time on, and says how many more there are, with a
   link to this part.
 - **Addresses from your file**: for a check of your file, a link to its
   results on Settings › Discovery, which list every address of the file and
@@ -3247,8 +3244,8 @@ other long lists, with **Rows per page**.
 - **Add detector** makes your own. A detector has a **Name**, an optional
   **Description**, a **Category**, an **Icon**, its **Ports**, a **Page
   to open**, optional **Extra pages to check (one per line)**, a **Confidence** (*High*
-  results are ticked for you in the scan results; *Medium* are not) and
-  **On**.
+  or *Medium*: [Reviewing a scan's results](#reviewing-a-scans-results) says what it
+  decides) and **On**.
 - It recognises a service by any one or more **Things to match**:
   - **Page text contains (one per line)**: text in the page that is unique to
     that service (case-sensitive);
@@ -3295,8 +3292,8 @@ Changes apply to the next scan or file check you start.
 
 #### Discovery categories
 
-Every result has a category, and **Add *n* to dashboard** puts the tiles in
-one folder per category, named from it. HOPS has 16 built-in categories (AI,
+Every result has a category, which decides [the folder its tile goes
+in](#reviewing-a-scans-results). HOPS has 16 built-in categories (AI,
 Media, Network and so on), each with its own icon. To add your own, click
 **Manage categories** at the top of **Settings › Discovery › Detectors**
 (beside **Add detector**). It opens **Discovery categories**, which works as it does for
