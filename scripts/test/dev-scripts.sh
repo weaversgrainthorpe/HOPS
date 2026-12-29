@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# Tests for 4 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh and
+# tests/prerelease/start-test-server.sh. From any folder, in about 20 seconds:
+#
+#   scripts/test/dev-scripts.sh
+#
+# Each script runs whole, as a copy in a throwaway folder, where go, npm, npx and node are the stand-ins below. So
+# nothing is built or downloaded, no HOPS is started, and ports 8080 and 5173 are never used.
+set -uo pipefail
+
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+BASH_BIN="$(command -v bash)"
+
+pass=0 failn=0
+ok()  { echo "PASS: $1"; pass=$((pass + 1)); }
+bad() { echo "FAIL: $1"; failn=$((failn + 1)); [[ -f "$OUT" ]] && sed 's/^/      | /' "$OUT"; }
+check() { local what=$1; shift; if "$@"; then ok "$what"; else bad "$what"; fi; }
+says()     { grep -qF -- "$1" "$OUT"; }
+says_not() { ! grep -qF -- "$1" "$OUT"; }
+did()      { grep -qF -- "$1" "$TREE/did"; }
+did_not()  { ! grep -qF -- "$1" "$TREE/did"; }
+
+# new_tree <script>...: a folder with a copy of those scripts and nothing else of HOPS but the shared ones they use.
+new_tree() {
+  TREE="$(mktemp -d "$WORK/tree.XXXXXX")" OUT="$TREE/out"
+  mkdir -p "$TREE"/{bin,home,tmp,scripts/lib,frontend/{src,static,scripts},backend/{cmd,internal/web/build},helper,tests/prerelease}
+  : > "$TREE/did"
+  cp "$REPO"/scripts/lib/{node,ui-build}.sh "$TREE/scripts/lib/"
+  local f
+  for f in "$@"; do cp "$REPO/$f" "$TREE/$f"; done
+  echo '{ "engines": { "node": ">=24" } }' > "$TREE/frontend/package.json"
+  touch "$TREE"/frontend/{package-lock.json,svelte.config.js,vite.config.ts,src/app.html}
+  echo 9.9.9 > "$TREE/VERSION"
+  stand_in node '[[ $1 != -p ]] || echo 24.0.0'
+}
+
+# stand_in <program> <what it does>: a program of that name for the script under test. Each writes what it did to "did".
+stand_in() {
+  printf '#!%s\nTREE=%q\ndid() { echo "$*" >> "$TREE/did"; }\n%s\n' "$BASH_BIN" "$TREE" "$2" > "$TREE/bin/$1"
+  chmod +x "$TREE/bin/$1"
+}
+
+# run <seconds> <script>...: runs it from the top of its folder; its exit code is in rc (124: still running then).
+run() {
+  local limit=$1; shift
+  (cd "$TREE" && env HOME="$TREE/home" TMPDIR="$TREE/tmp" PATH="$TREE/bin:$PATH" timeout -k 5 "$limit" "$@") > "$OUT" 2>&1
+  rc=$?
+}
+
+echo "== build.sh leaves the placeholder that git tracks, and never puts it in the program"
+KEEP=backend/internal/web/build/.gitkeep
+git -C "$REPO" show "HEAD:$KEEP" > "$WORK/gitkeep" || { echo "FAIL: couldn't read $KEEP from git"; exit 1; }
+as_git_has_it() { cmp -s "$WORK/gitkeep" "$TREE/$KEEP"; }
+build_tree() {
+  new_tree scripts/build.sh
+  cp "$WORK/gitkeep" "$TREE/$KEEP"
+  cat > "$TREE/scripts/build-helper-bundle.sh" <<SH
+#!$BASH_BIN
+echo "bundle \$1" >> "$TREE/did"
+[[ \$1 == --clean || ! -e "$TREE/bundle-fails" ]]
+SH
+  chmod +x "$TREE/scripts/build-helper-bundle.sh"
+  stand_in npm '[[ "$*" == "run build" ]] || exit 0
+[[ ! -e "$TREE/npm-fails" ]] || exit 1
+mkdir -p build/_app && echo "__sveltekit_abc123" | tee build/index.html > build/_app/a.js'
+  stand_in go 'if [[ -e "$TREE/backend/internal/web/build/.gitkeep" ]]; then did "built with the placeholder"; else did "built without the placeholder"; fi
+[[ -e "$TREE/backend/internal/web/build/index.html" ]] && did "built with the web pages"
+[[ ! -e "$TREE/go-fails" ]]'
+}
+build_tree; run 20 ./scripts/build.sh
+check "a build that works ends with 0" test "$rc" = 0
+check "a build that works: the placeholder is back as git has it" as_git_has_it
+check "a build that works: the program was built without the placeholder" did "built without the placeholder"
+check "a build that works: the program was built with the web pages" did "built with the web pages"
+for what in npm bundle go; do
+  build_tree; touch "$TREE/$what-fails"; run 20 ./scripts/build.sh
+  check "a build that fails ($what) ends with an error" test "$rc" != 0
+  check "a build that fails ($what): the placeholder is there as git has it" as_git_has_it
+  [[ $what == npm ]] || check "a build that fails ($what): the helper downloads are emptied" did "bundle --clean"
+done
+
+echo "== dev.sh says that the servers are running only when the web one is"
+PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+BANNER="HOPS Development Servers Running"
+ERROR="ERROR: the web page server (frontend) failed to start; its output is above."
+dev_tree() { # <what the web page server does>
+  new_tree scripts/dev.sh
+  # The copy uses a free port, and waits 3 seconds and not 30.
+  sed -i "s/5173/$PORT/g; s/^WEB_WAIT=30\$/WEB_WAIT=3/" "$TREE/scripts/dev.sh"
+  stand_in go 'printf "#!%s\necho \$\$ > %q\nexec sleep 60\n" "$BASH" "$TREE/backend-pid" > hops; chmod +x hops'
+  stand_in npm "$1"
+}
+backend_stopped() { [[ -s "$TREE/backend-pid" ]] && ! kill -0 "$(< "$TREE/backend-pid")" 2>/dev/null; }
+
+dev_tree 'echo "vite says why"; exit 1'; run 12 ./scripts/dev.sh
+check "the web page server exits: it says so" says "$ERROR"
+check "the web page server exits: its own output is there" says "vite says why"
+check "the web page server exits: no banner" says_not "$BANNER"
+check "the web page server exits: dev.sh ends with 1" test "$rc" = 1
+check "the web page server exits: the backend is stopped" backend_stopped
+
+dev_tree 'exec sleep 60'; run 12 ./scripts/dev.sh
+check "the web page server never answers: it says so" says "$ERROR"
+check "the web page server never answers: no banner" says_not "$BANNER"
+check "the web page server never answers: dev.sh ends with 1" test "$rc" = 1
+check "the web page server never answers: the backend is stopped" backend_stopped
+
+dev_tree "sleep 1; exec python3 -m http.server --bind 127.0.0.1 $PORT"; run 6 ./scripts/dev.sh
+check "the web page server answers: the banner is shown" says "$BANNER"
+check "the web page server answers: no error" says_not "$ERROR"
+check "the web page server answers: dev.sh runs until it is stopped" test "$rc" = 124
+check "the web page server answers: the backend is stopped with dev.sh" backend_stopped
+
+dev_tree 'did "npm $*"; exec sleep 60'
+exec 4< <(exec python3 -c 'import signal, socket, sys
+s = socket.create_server(("127.0.0.1", int(sys.argv[1]))); print("ready", flush=True); signal.pause()' "$PORT")
+other=$!
+read -r _ <&4 # it has the port now
+run 12 ./scripts/dev.sh
+check "another program has the port: it says so" says "ERROR: another program is already using port $PORT, so the web page server (frontend) can't start. Stop that program, then run this again."
+check "another program has the port: no banner" says_not "$BANNER"
+check "another program has the port: the web page server isn't started" did_not "npm run dev"
+check "another program has the port: dev.sh ends with 1" test "$rc" = 1
+check "another program has the port: the backend is stopped" backend_stopped
+check "another program has the port: that program still runs" kill -0 "$other"
+kill "$other"; exec 4<&-
+
+dev_tree 'did "npm $*"; exec sleep 60'
+stand_in go 'echo "go says why" >&2; exit 1'
+printf '#!%s\necho "an older backend ran" >> %q\nexec sleep 60\n' "$BASH_BIN" "$TREE/did" > "$TREE/backend/hops"; chmod +x "$TREE/backend/hops"
+run 12 ./scripts/dev.sh
+check "the backend fails to build: it says so" says "ERROR: the backend failed to build; the error is above."
+check "the backend fails to build: the error is there" says "go says why"
+check "the backend fails to build: an older one isn't started" did_not "an older backend ran"
+check "the backend fails to build: the web page server isn't started" did_not "npm run dev"
+check "the backend fails to build: dev.sh ends with 1" test "$rc" = 1
+
+echo "== start-test-server.sh uses a frontend build only when no source is newer"
+server_tree() {
+  new_tree tests/prerelease/start-test-server.sh
+  echo > "$TREE/tests/prerelease/seed-settings.py"
+  stand_in npm 'did "npm $*"; flock -n "$TREE/frontend" true && did "the build ran without the lock"
+mkdir -p build; echo new > build/index.html'
+  # What go "builds" is a HOPS that stops at once: by then the frontend has been dealt with.
+  stand_in go 'while [[ $1 != -o ]]; do shift; done
+printf "#!%s\nflock -n %q true && echo HOPS started without the lock >> %q\nexit 1\n" "$BASH" "$TREE/frontend" "$TREE/did" > "$2"; chmod +x "$2"'
+  find "$TREE/frontend" -exec touch -d '2 hours ago' {} +
+}
+built() { mkdir -p "$TREE/frontend/build"; echo old > "$TREE/frontend/build/index.html"; touch -d '1 hour ago' "$TREE/frontend/build/index.html"; }
+BUILDS="Building frontend (sources are newer than the build)"
+USES="Using the frontend build already there (no source is newer)"
+
+server_tree; built; run 20 ./tests/prerelease/start-test-server.sh
+check "nothing is newer: it says it uses the build there" says "$USES"
+check "nothing is newer: no build" did_not "npm run build"
+for f in src/app.html static/new.png scripts/pack-gzip.mjs package.json package-lock.json svelte.config.js vite.config.ts; do
+  server_tree; built; mkdir -p "$(dirname "$TREE/frontend/$f")"; touch "$TREE/frontend/$f"; run 20 ./tests/prerelease/start-test-server.sh
+  check "$f is newer: it says it builds" says "$BUILDS"
+  check "$f is newer: it builds" did "npm run build"
+done
+check "the build held the lock of the UI builds" did_not "the build ran without the lock"
+check "HOPS runs without that lock" did "HOPS started without the lock"
+server_tree; run 20 ./tests/prerelease/start-test-server.sh
+check "there is no build: it builds" did "npm run build"
+
+echo "== test-prerelease.sh downloads the browser only when it isn't there"
+DOWNLOADS="(Chromium for the tests is not on this computer: downloading it)"
+THERE="(Chromium for the tests is already on this computer)"
+browser_tree() {
+  new_tree scripts/test-prerelease.sh
+  mkdir -p "$TREE/tests/prerelease/node_modules" "$TREE/browsers"
+  printf '#!%s\n' "$BASH_BIN" > "$TREE/scripts/check-versions.sh"; chmod +x "$TREE/scripts/check-versions.sh"
+  stand_in go ''; stand_in npm ''
+  # As Playwright 1.60 answers: a list of the parts, each with the folder it belongs in.
+  stand_in npx 'did "npx $*"
+case "$*" in
+  "playwright --version") echo "Version 1.60.0" ;;
+  "playwright install --dry-run chromium")
+    [[ ! -e "$TREE/question-fails" ]] || { echo "playwright broke" >&2; exit 1; }
+    [[ ! -e "$TREE/answer-names-nothing" ]] || { echo "Something else"; exit 0; }
+    for part in chromium-1223 ffmpeg-1011 chromium_headless_shell-1223; do
+      printf "%s\n  Install location:    %s\n  Download url:        https://cdn.example.com/x.zip\n\n" "$part" "$TREE/browsers/$part"
+    done ;;
+  "playwright install chromium") [[ ! -e "$TREE/download-fails" ]] || { echo "no network" >&2; exit 1; } ;;
+esac'
+}
+installed() { local p; for p in "$@"; do mkdir -p "$TREE/browsers/$p"; touch "$TREE/browsers/$p/INSTALLATION_COMPLETE"; done; }
+
+browser_tree; run 20 ./scripts/test-prerelease.sh
+check "no browser: it says it downloads" says "$DOWNLOADS"
+check "no browser: it installs Chromium" did "npx playwright install chromium"
+check "no browser: then the tests run" did "npx playwright test"
+
+browser_tree; installed chromium-1223 ffmpeg-1011; mkdir "$TREE/browsers/chromium_headless_shell-1223"; run 20 ./scripts/test-prerelease.sh
+check "a part of the browser is only half there: it installs Chromium" did "npx playwright install chromium"
+
+browser_tree; installed chromium-1223 ffmpeg-1011 chromium_headless_shell-1223; run 20 ./scripts/test-prerelease.sh
+check "the browser is there: it says so" says "$THERE"
+check "the browser is there: no download" did_not "npx playwright install chromium"
+check "the browser is there: the tests run" did "npx playwright test"
+
+browser_tree; touch "$TREE/download-fails"; run 20 ./scripts/test-prerelease.sh
+check "the download fails: the script stops with that error" test "$rc" != 0
+check "the download fails: the error is shown" says "no network"
+check "the download fails: no test runs" did_not "npx playwright test"
+
+for what in question-fails answer-names-nothing; do
+  browser_tree; touch "$TREE/$what"; run 20 ./scripts/test-prerelease.sh
+  check "it can't tell ($what): the script stops with an error" test "$rc" != 0
+  check "it can't tell ($what): it never says the browser is there" says_not "$THERE"
+  check "it can't tell ($what): no test runs" did_not "npx playwright test"
+done
+
+echo
+echo "$pass passed, $failn failed"
+[[ $failn == 0 ]]

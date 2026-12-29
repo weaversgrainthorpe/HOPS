@@ -21,7 +21,7 @@ export default defineConfig({
   testIgnore: [/upgrade[\\/](?!track-spike\.spec\.ts$)[^\\/]+$/],
   // Serial execution — HOPS has shared SQLite state per process, and
   // parallel tests fighting over the same dashboards yield flakes that
-  // are not real bugs. The whole suite still finishes in 3–5 minutes.
+  // are not real bugs.
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
@@ -55,7 +55,8 @@ export default defineConfig({
   webServer: {
     command: './start-test-server.sh',
     url: `${BASE_URL}/api/health`,
-    timeout: 60_000,
+    // start-test-server.sh may build the web pages first (about 25 s on a fast computer), so this has room for that.
+    timeout: 180_000,
     reuseExistingServer: false,
     // Stopped with SIGTERM, so start-test-server.sh's clean-up runs and removes its data folder, its helper bundle
     // folder and its two info files (Playwright's own default is SIGKILL, which nothing can catch: every run left

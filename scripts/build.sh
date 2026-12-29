@@ -49,6 +49,20 @@ cd ..
 # up (//go:embed can't reach paths outside its own module). The binary ships
 # with the UI embedded — there is no separate frontend/build to deploy.
 echo "Embedding frontend..."
+# When this script ends, however it ends: the placeholder that git tracks in that folder is there again (it is removed
+# here and not kept, so it is never inside the program), and the HOPS helper downloads below are emptied.
+top="$PWD"
+put_back() {
+  cd "$top"
+  mkdir -p backend/internal/web/build
+  cat > backend/internal/web/build/.gitkeep <<'EOT'
+# This placeholder keeps the embedded-frontend package compiling on a fresh
+# checkout, before `npm run build` + copy populates this directory with the
+# real SvelteKit output. Do not delete. See backend/internal/web/web.go.
+EOT
+  ./scripts/build-helper-bundle.sh --clean
+}
+trap put_back EXIT
 rm -rf backend/internal/web/build
 mkdir -p backend/internal/web/build
 cp -r frontend/build/. backend/internal/web/build/
@@ -56,10 +70,9 @@ ui_build_matches backend/internal/web/build
 
 # The HOPS helper downloads, built with this HOPS's version and embedded too
 # (Settings › HOPS helpers serves them). A helper that fails to build fails
-# this build: there is never a half bundle. Emptied again afterwards, so a
-# later plain `go build` can't embed this one by accident.
+# this build: there is never a half bundle. Emptied again afterwards (put_back),
+# so a later plain `go build` can't embed this one by accident.
 echo "Building the HOPS helper downloads..."
-trap './scripts/build-helper-bundle.sh --clean' EXIT
 ./scripts/build-helper-bundle.sh "$(tr -d '[:space:]' < VERSION)"
 
 # Build backend

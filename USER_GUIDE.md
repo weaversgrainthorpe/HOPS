@@ -2419,6 +2419,16 @@ plain words (for example *Offline: the site didn't answer, as nothing is listeni
   or 403) is *Online*. *Answering with an error* means another 4xx answer such as 404 (often
   a wrong path). *Offline* means it couldn't be reached, or answered with a
   5xx server error.
+- **A password or key in the tile's address is left out of the check.** HOPS
+  asks for the address without its login part (`name:password@`) and without
+  any setting after "?" that holds a key, token or password (such as
+  `?apikey=` or `?X-Plex-Token=`). The tile itself is not changed: clicking it
+  opens the address as you typed it. A service that insists on its key
+  answers with a login prompt, which is *Online*. If the tile has its own
+  **Counts as up** list or **Page must contain** text, it can show as down
+  instead, and the badge then ends with *HOPS leaves a password or key in a
+  tile's address out of its checks, so the site may have asked it to sign
+  in.* [What is still sent](SECURITY.md#the-security-model-in-brief)
 - **SSH tiles** get a connection check on their host and port.
 - **Note tiles** and **SSH script tiles** have no status checks.
 - Checks run from the HOPS server and always use the tile's home address.

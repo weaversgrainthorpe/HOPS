@@ -21,8 +21,8 @@ import (
 // rules live: the web page only reads the built-in icon lists the server sends.
 
 // dashboardIconCategoriesJSON is the Dashboard Icons project's categories (names tidied), only for the
-// icons HOPS ships. Written by frontend/scripts/generate-dashboard-icon-categories.mjs together with
-// the web page's copy (frontend/src/lib/icons/set-categories-dashboard.ts); a test checks they agree.
+// icons HOPS ships. Written by frontend/scripts/generate-dashboard-icon-categories.mjs. This is the only
+// copy: the web page has none, and gets each app icon's category from the server.
 //
 //go:embed dashboard_icon_categories.json
 var dashboardIconCategoriesJSON []byte

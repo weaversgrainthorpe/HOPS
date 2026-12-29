@@ -106,7 +106,7 @@ func TestResetOnEachReleasedOlderFormSetsATemporaryPasswordAndNothingElse(t *tes
 }
 
 // The copy 3.2 makes of older data before upgrading it has the password emptied (scrubOldForm): the reset gives it
-// one, so the older HOPS can be put back on it (DEPLOY.md › Rolling back).
+// one, so the older HOPS can be put back on it (DEPLOY-DETAILS.md › Go back with HOPS's own backup).
 func TestResetGivesAPasswordToTheCopyMadeBeforeTheUpgrade(t *testing.T) {
 	ctx := context.Background()
 	for _, rel := range releases {

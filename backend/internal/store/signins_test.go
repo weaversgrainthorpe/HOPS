@@ -593,9 +593,9 @@ func TestSignIns_ResetNoAdmin(t *testing.T) {
 	}
 }
 
-// New-form data with no admin row is a backup put back by hand (a backup holds no admin: Scrub; DEPLOY.md ›
-// Database problems ends with hops reset-password): the reset makes the admin, named "admin", whose temporary
-// password signs in and asks for a new one.
+// New-form data with no admin row is a backup put back by hand (a backup holds no admin: Scrub; the steps of
+// settingsSteps in cmd/hops/main.go end with hops reset-password): the reset makes the admin, named "admin", whose
+// temporary password signs in and asks for a new one.
 func TestSignIns_ResetMakesTheAdminOfABackupPutBackByHand(t *testing.T) {
 	ctx := context.Background()
 	db := signInDB(t)

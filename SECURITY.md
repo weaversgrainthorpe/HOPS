@@ -179,12 +179,21 @@ What protects the network HOPS sits on:
   copied from an address don't check the other site's security certificate,
   for internet addresses too, because home services mostly have home-made
   ones. So HOPS can't tell whether the site that answers is the real one.
-- **Status checks send a tile's address exactly as you typed it,** so a
-  password or key in the address is sent with it. The check of all links for
-  [dead ones](USER_GUIDE.md#dead-links) does the same for every tile with a link,
-  and so does setting a tile to open **Inside HOPS**. Keep passwords
-  and keys out of the addresses of tiles on the internet, or leave their
-  status check off and don't use those 2.
+- **HOPS leaves a password or key out of the addresses it asks by itself.**
+  Status checks, the check of all links for
+  [dead ones](USER_GUIDE.md#dead-links), the question HOPS asks when a tile is
+  set to open **Inside HOPS**, and the fill-in of a tile's Name and Icon
+  ask for an address without its login part
+  (`name:password@`) and without any setting after "?" that holds a key,
+  token or password (such as `?apikey=`). The tile keeps the address as you
+  typed it, and your browser sends all of it when you click the tile.
+  3 kinds of key are still sent as typed, because HOPS can't tell them from
+  the rest of the address: a key written into the path (such as
+  `/api/webhook/<key>`), a key under a setting name HOPS doesn't know, and,
+  in status checks, a key typed as the name before `@` with no password.
+  Keep those out of the addresses of tiles on the internet, or leave such a
+  tile's status check off. A picture copied **From address** is asked for
+  exactly as you typed it, as that address is the picture's own.
 - **HOPS doesn't tell the next site where it came from.** When an address
   HOPS opens by itself (a status check, Name and Icon, Sites from a file,
   **Check now**) sends it on to another one, HOPS sends no Referer header, so
@@ -192,9 +201,8 @@ What protects the network HOPS sits on:
 - **Filling in a tile's Name and Icon asks the address you typed.** When you
   leave the tile dialog's **Address** field or press Enter in it, or use
   **Add to HOPS**, HOPS reads that page to suggest a name and an icon. It
-  leaves out a `user:password@` part, but sends the rest of the address, a
-  part such as `?apikey=` included. It can do this for the HOPS machine
-  itself too, and only for a signed-in admin, through the guard above.
+  can do this for the HOPS machine itself too, and only for a signed-in
+  admin, through the guard above.
 - **HOPS can't log in to your other computers.** An SSH script tile works through
   a helper on the computer it runs on: see [The HOPS helper's security
   model](#the-hops-helpers-security-model).

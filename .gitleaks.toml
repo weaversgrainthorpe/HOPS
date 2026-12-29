@@ -42,7 +42,7 @@ regexTarget = "line"
 regexes = ['''(?m)^[0-9a-f]{40}\t[^\t\n]+\t''']  # (?m): gitleaks's line starts with the newline before it
 
 [[allowlists]]
-description = "Dashboard Icons category list (now and in its earlier homes): the upstream git commit it was built from, whose 40-hex id looks like a Sourcegraph token; a public commit id, not a credential"
+description = "Dashboard Icons category list (now, and in its 2 earlier homes: history only, files since removed): the upstream git commit it was built from, whose 40-hex id looks like a Sourcegraph token; a public commit id, not a credential"
 targetRules = ["sourcegraph-access-token"]
 condition = "AND"
 paths = ['''^(backend/internal/(builtinicons|database)/dashboard_icon_categories\.json|frontend/src/lib/icons/set-categories-dashboard\.ts)$''']
