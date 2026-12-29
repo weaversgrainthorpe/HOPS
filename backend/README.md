@@ -173,7 +173,7 @@ released HOPS with the old tables in `internal/store/testdata/oldtables`.
 
 ## Contributing
 
-The [pull request guidelines](../CONTRIBUTING.md#pull-request-guidelines) apply. For the backend, also:
+The [guidelines for a change](../CONTRIBUTING.md#guidelines-for-a-change) apply. For the backend, also:
 
 1. Follow the [code style](../CONTRIBUTING.md#code-style), wrap errors with `%w`, and write table-driven tests.
 2. A new route that changes anything goes through `protected()`, which checks sign-in and CSRF.

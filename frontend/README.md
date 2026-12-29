@@ -63,7 +63,7 @@ in [backend/README.md](../backend/README.md#api).
 
 ## Contributing
 
-The [pull request guidelines](../CONTRIBUTING.md#pull-request-guidelines) and the [code
+The [guidelines for a change](../CONTRIBUTING.md#guidelines-for-a-change) and the [code
 style](../CONTRIBUTING.md#code-style) apply. For the frontend, also:
 
 1. A failure is always shown: that HOPS can't be reached, that it refused and that there is nothing to show are three

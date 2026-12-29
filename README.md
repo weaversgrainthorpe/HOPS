@@ -293,14 +293,16 @@ your way round the code.
 
 ## Contributing
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for
-development setup and guidelines.
+Thoughts, suggestions and bug reports are welcome!
 
 **Found a bug or have an idea?** Please report it via
 [GitHub Issues](https://github.com/weaversgrainthorpe/HOPS/issues). I
 maintain this project in my limited spare time, so while I'll do my best to
 review all feedback, I can't promise when (or if) I'll get to it. Your
 patience is appreciated!
+
+**Have a fix in mind?** HOPS's code is written by its maintainers, so
+please describe the fix in an issue instead of sending a pull request.
 
 **Security issues?** See [SECURITY.md](SECURITY.md) for responsible
 disclosure. Please don't open public issues for vulnerabilities.
