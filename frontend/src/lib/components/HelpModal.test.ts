@@ -101,26 +101,37 @@ describe('HelpModal', () => {
     const text = textOf(e);
     expect(text).toContain('You have nothing to set up. HOPS takes a backup:');
     expect(bullets(e)).toEqual([
-      'when it starts',
+      'when it starts (not after Restart HOPS)',
       // Task 7.30: exactly what the server backs up first (backend tables_writes.go, tablesChange), in the user guide's sense.
       "before each change to your dashboards, icons, backgrounds, detectors or categories (saving a Global setting doesn't make one)",
-      'before you install a new version, restore a backup or use Factory reset.',
-      "A backup's Restore button (the circular arrow) puts your dashboards and settings back as they were then, with the icons and backgrounds they used; the list of backups and their pins stay as they are. It asks you for a new admin password, since backups never hold one.",
+      // Task 8.33: the backup is made by the new version, at its first start (startup_upgrade.go), never before the install.
+      'when a new version first starts, before it changes anything, and before a restore or a Factory reset.',
+      "A backup's Restore button (the circular arrow) puts your dashboards and settings back as they were then, with the icons and backgrounds they used. The list of backups and their pins, Port HOPS answers on and Listen on stay as they are. It asks you for a new admin password, since backups never hold one; then HOPS restarts, and everyone is signed out.",
       // Round 29: the one report after a restore (or an upgrade), with Download.
       "Afterwards, one notice says what the restore did: Show the report lists anything to look at, such as a tile whose picture wasn't in the backup (it shows the plain icon), and Download saves the report. An upgrade to a new version gives one report the same way.",
-      'Before a big change, pin the newest backup (the pin on its row) to keep it until you delete it.'
+      'Before a big change, click Create backup. That backup starts pinned (the pin on its row), so HOPS keeps it until you unpin or delete it.'
     ]);
     expect(text).toContain(
       'HOPS keeps the newest others up to Number of backups kept (100 unless you change it in Settings › Global settings › Backups) and deletes older unpinned ones.'
     );
     // 3.6e: the old files list, and that HOPS never deletes them by itself.
     expect(text).toContain(
-      'At the end of Settings › Backups, Old files HOPS no longer uses lists files an older HOPS kept in its data folder. HOPS never deletes them by itself: to remove one, click Delete (the bin) on its row.'
+      'If an older HOPS left files in its data folder, Old files HOPS no longer uses, at the end of Settings › Backups, lists them. HOPS never deletes them by itself: to remove one, click Delete (the bin) on its row.'
     );
     const copy = entry(body, 'Keep a copy somewhere else');
     expect(textOf(copy)).toContain(
       "Keep the file somewhere private, away from the HOPS computer: it isn't encrypted and holds any password you typed into a tile's address."
     );
+  });
+
+  // Task 8.33: 3 sentences that weren't what HOPS does. The backup before an upgrade is made when the new version first
+  // starts; Check all links now contacts tiles whose check is Off too; a file check stops at 1,000 addresses.
+  it('never says these 3 false things', async () => {
+    const said = textOf(await features());
+    expect(said).toContain('Backups happen by themselves');
+    for (const gone of ['before you install a new version', 'HOPS contacts nothing', 'checks every address']) {
+      expect(said).not.toContain(gone);
+    }
   });
 
   // Review 3.6c list r11, R11-11 (R29 4): the Logs entry names the buttons Settings › Logs has.
@@ -186,7 +197,7 @@ describe('HelpModal', () => {
     expect(again[2]).toContain('such as the address you typed as its Tile address, one of its Other addresses or a tile\'s away link, stays in the list, unticked, marked Already a tile, and can still be changed.');
     // An internet site whose certificate isn't valid gives nothing from its page (owner ruling N1).
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain("except from an internet site whose security certificate isn't valid");
-    expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('checks every address in a file you already have');
+    expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('checks up to 1,000 addresses from a file you already have');
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('sites on your home network and on the internet');
     const text = textOf(body);
     expect(text).not.toMatch(/Open a scan|what's new or changed|backgrounds and scans stay/);
