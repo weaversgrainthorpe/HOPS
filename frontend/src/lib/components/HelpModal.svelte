@@ -135,7 +135,7 @@
               <div class="keys">
                 <kbd>Shift</kbd> + <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd>
               </div>
-              <div class="desc">Resize the selected open folder. <kbd>←</kbd> and <kbd>→</kbd> also make a selected note narrower or wider.</div>
+              <div class="desc">Resize the selected open folder. On a selected note, <kbd>←</kbd> and <kbd>→</kbd> make it narrower or wider.</div>
             </div>
             <div class="shortcut">
               <div class="keys">
@@ -161,7 +161,7 @@
       {:else if activeTab === 'editing'}
         <div class="help-section">
           <h3>Edit mode</h3>
-          <p class="section-desc">Click the pencil in the top bar to start editing; HOPS asks you to sign in if you aren't. The window must be at least 720 px wide. Your changes are a draft until you click Save in the toolbar at the bottom of the screen. Moving, copying or pasting to another dashboard is saved straight away, so save your other changes first.</p>
+          <p class="section-desc">Click the pencil in the top bar to start editing; HOPS asks you to sign in first if you haven't. The window must be at least 720 px wide. Your changes are a draft until you click Save in the toolbar at the bottom of the screen. Moving, copying or pasting to another dashboard is saved straight away, so save your other changes first.</p>
 
           <div class="feature-list">
             <div class="feature">
