@@ -284,7 +284,8 @@ var (
 
 // refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path): what
 // happened as its lead, and its step, then the request for a report when the outcome asks for one. Settings isn't open
-// on that page, so it names no Settings page, and the report says where HOPS's log is.
+// on that page, so it names no Settings page, and the report says where HOPS's log is. For this HOPS's own data in a damaged
+// database, the steps are those to put a backup back by hand, as when that database can't be opened (databaseNotOpened).
 func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStartError {
 	why, todo := out.Plain, ""
 	f := out.Failure
@@ -301,6 +302,10 @@ func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStar
 		step = "1. " + stopHOPS + ". " + strings.TrimSuffix(todo, ".") + "."
 	}
 	steps := []string{step}
+	if todo == store.DamagedToDoThisHOPS {
+		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
+		steps = settingsUnreadableAtStart(dir, program).Steps
+	}
 	if out.Report {
 		steps = append(steps, "2. "+plainerr.ReportOnStartPage+".")
 	}

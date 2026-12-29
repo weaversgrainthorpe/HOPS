@@ -19,6 +19,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
@@ -189,6 +190,14 @@ const (
 	// BackByHandUnder is where the guide has the steps to put a backup back when HOPS doesn't open, on every system.
 	BackByHandUnder = "under Put a backup back by hand, in Installation & Deployment: the details, at " +
 		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand"
+	// upgradeDamagedReadWhat: the old database, or this HOPS's own, is so damaged that it couldn't be read. What to do is
+	// DamagedToDoThisHOPS for this HOPS's own data: its own backups are the way back, never an older HOPS (the can't-start page
+	// has the steps themselves: refusedStart in cmd/hops); and upgradeDamagedToDoAnyHOPS where even the list of tables can't be
+	// read, so HOPS can't tell which HOPS made the data.
+	upgradeDamagedReadWhat    = "Your HOPS database is damaged, so HOPS couldn't read all of it and didn't change anything"
+	DamagedToDoThisHOPS       = "Put a backup back by hand: the steps are " + BackByHandUnder
+	upgradeDamagedToDoAnyHOPS = "Have you just upgraded HOPS? " + DamagedToDoOlderHOPS + ". If you haven't upgraded it, put a backup back " +
+		"by hand: the steps are " + BackByHandUnder
 	upgradeVersionWhat = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
 	upgradeVersionToDo = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
 	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't
@@ -197,7 +206,9 @@ const (
 	// upgradeOldUnreadableToDo: HOPS couldn't read part of the old data it was upgrading (review R24-3): nothing changed,
 	// so the HOPS the admin had before still opens it.
 	upgradeOldUnreadableToDo = upgradeUnreadableToDo + ". The HOPS you had before still opens your data"
-	upgradeBackupGoneToDo    = "Start HOPS again: it makes the backup again. If this keeps happening, " +
+	// dataFactsUnreadable: this HOPS's own data, whose record of the HOPS that last used it couldn't be read.
+	dataFactsUnreadable   = "HOPS couldn't read which HOPS last used this data"
+	upgradeBackupGoneToDo = "Start HOPS again: it makes the backup again. If this keeps happening, " +
 		plainerr.DataFolderCheckAtStart
 	// upgradeWriteFailed: the one transaction couldn't be started or committed.
 	upgradeWriteFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't " +
@@ -263,8 +274,7 @@ func Upgrade(ctx context.Context, db *sql.DB, dataDir, release string, backup Sa
 		// Newer data is checked first, before any file is touched: an older HOPS never tidies a newer one's folder.
 		f, err := ReadDataFacts(ctx, db)
 		if err != nil {
-			return res, &UpgradeFailure{Kind: UpgradeFailUnreadable, What: "HOPS couldn't read which HOPS last used this " +
-				"data, so it didn't change anything", ToDo: upgradeUnreadableToDo, Technical: technicalOf(err), Err: err}
+			return res, unreadableData(dataFactsUnreadable, DamagedToDoThisHOPS, err)
 		}
 		if c, err := version.CompareRelease(f.LastRunVersion, release); err == nil && c > 0 {
 			res.NewerData = true
@@ -321,18 +331,26 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 		f.What, f.ToDo = upgradeBackupWhat, upgradeBackupToDo
 		var damaged *OldDataDamaged
 		if errors.As(err, &damaged) {
-			f.What, f.ToDo = upgradeDamagedWhat, upgradeDamagedToDo
-			if u.form == OldHOPS2 {
-				f.ToDo = upgradeDamagedToDoHOPS2
-			}
+			f.What, f.ToDo = upgradeDamagedWhat, u.damagedToDo()
 		}
 		f.Technical = err.Error()
 	case UpgradeFailConvert:
 		f.ToDo = UpgradeRejectedToDo
 	case UpgradeFailUnreadable:
 		f.ToDo = upgradeOldUnreadableToDo
+		if dbcheck.MeansDamage(err) {
+			f.What, f.ToDo = upgradeDamagedReadWhat, u.damagedToDo()
+		}
 	}
 	return f
+}
+
+// damagedToDo is what to do when the old database is damaged, for the HOPS that made it.
+func (u *upgrade) damagedToDo() string {
+	if u.form == OldHOPS2 {
+		return upgradeDamagedToDoHOPS2
+	}
+	return upgradeDamagedToDo
 }
 
 // atStartWhat is a store failure met inside the upgrade, said for the can't-start page (review 3.6e F8, fixes G5): the
@@ -646,6 +664,17 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 
 // ---- 1. the form ---------------------------------------------------------------------------------------
 
+// unreadableData is the failure of reading the data for err: what HOPS couldn't read, or that the database is damaged when err
+// means that, with damagedToDo as what to do.
+func unreadableData(what, damagedToDo string, err error) *UpgradeFailure {
+	f := &UpgradeFailure{Kind: UpgradeFailUnreadable, What: what + ", so it didn't change anything", ToDo: upgradeUnreadableToDo,
+		Technical: technicalOf(err), Err: err}
+	if dbcheck.MeansDamage(err) {
+		f.What, f.ToDo = upgradeDamagedReadWhat, damagedToDo
+	}
+	return f
+}
+
 // FindForm is which data db holds (FormEmpty, FormNew, or an OldForm), read without changing anything: start-up
 // asks it first (cmd/hops start.go: a new install, the upgrade of older data, or the version check). A form HOPS
 // doesn't know is an *UpgradeFailure.
@@ -657,33 +686,30 @@ func FindForm(ctx context.Context, db *sql.DB) (string, error) {
 // findForm is which data db holds (design §5.1) and, for an old form, its dashboards document. Reading changes
 // nothing; a form HOPS doesn't know is refused.
 func findForm(ctx context.Context, db *sql.DB) (string, configdoc.Obj, error) {
-	unreadable := func(what string, err error) error {
-		return &UpgradeFailure{Kind: UpgradeFailUnreadable, What: "HOPS couldn't read " + what + ", so it didn't change " +
-			"anything", ToDo: upgradeUnreadableToDo, Technical: err.Error(), Err: err}
-	}
+	const itsDatabase = "HOPS couldn't read its database"
 	rows, err := db.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'`)
 	if err != nil {
-		return "", nil, unreadable("its database", err)
+		return "", nil, unreadableData(itsDatabase, upgradeDamagedToDoAnyHOPS, err)
 	}
 	tables := map[string]bool{}
 	for rows.Next() {
 		var n string
 		if err := rows.Scan(&n); err != nil {
 			_ = rows.Close() // already failing; the error returned says why
-			return "", nil, unreadable("its database", err)
+			return "", nil, unreadableData(itsDatabase, upgradeDamagedToDoAnyHOPS, err)
 		}
 		tables[n] = true
 	}
 	_ = rows.Close() // read-only; an error reading is returned by rows.Err below
 	if err := rows.Err(); err != nil {
-		return "", nil, unreadable("its database", err)
+		return "", nil, unreadableData(itsDatabase, upgradeDamagedToDoAnyHOPS, err)
 	}
 	switch {
 	case len(tables) == 0:
 		return FormEmpty, nil, nil
 	case tables["data_facts"]:
 		if _, err := ReadDataFacts(ctx, db); err != nil {
-			return "", nil, unreadable("which HOPS last used this data", err)
+			return "", nil, unreadableData(dataFactsUnreadable, DamagedToDoThisHOPS, err)
 		}
 		return FormNew, nil, nil
 	case tables["dashboards"]:
@@ -701,7 +727,7 @@ func findForm(ctx context.Context, db *sql.DB) (string, configdoc.Obj, error) {
 			Technical: "no config row", Err: err}
 	}
 	if err != nil {
-		return "", nil, unreadable("your saved dashboards", err)
+		return "", nil, unreadableData("HOPS couldn't read your saved dashboards", DamagedToDoOlderHOPS, err)
 	}
 	var doc configdoc.Obj
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil || doc == nil {
