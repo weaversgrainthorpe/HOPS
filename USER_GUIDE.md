@@ -25,7 +25,8 @@ the rest, in about an hour and a quarter.
 | Undo a mistake, or get something back | [Backups](#backups) |
 | Change a setting | [Settings](#settings) |
 | Fix something that isn't working | [Troubleshooting](#troubleshooting) |
-| Install or upgrade HOPS, or put it behind a reverse proxy | the [Installation & Deployment Guide](DEPLOY.md) |
+| Install or upgrade HOPS | the [Installation & Deployment Guide](DEPLOY.md) |
+| Put HOPS behind a reverse proxy | [Reverse proxy](DEPLOY-DETAILS.md#reverse-proxy) in Installation & Deployment: the details |
 | See what is new | the [Changelog](CHANGELOG.md) |
 
 ## Contents
@@ -63,8 +64,8 @@ the rest, in about an hour and a quarter.
 ## Addresses and signing in
 
 Open HOPS by typing its address in a browser. `<server>` is the name or IP address of the
-computer it runs on. The port is 8080 unless you changed it (see [Changing the
-port](#changing-the-port)).
+computer it runs on, and `8080` is [HOPS's port](#changing-the-port): type yours if you
+changed it.
 
 | Address | What it shows | Sign-in needed? |
 |---------|---------------|-----------------|
@@ -2907,8 +2908,8 @@ type your home network's addresses, such as `192.168.1.0/24`.
 For full coverage, either:
 
 1. **Use host networking** (on a Linux computer). The container then sits directly on your home
-   network. How to set it up, and what it does to the port, is in [Network Discovery on
-   Docker](DEPLOY-DETAILS.md#network-discovery-on-docker--important).
+   network. [Network Discovery on Docker](DEPLOY-DETAILS.md#network-discovery-on-docker--important)
+   has the steps.
 2. **Run HOPS without Docker**: it's a single file with no dependencies. See [Install or
    upgrade](DEPLOY.md#2-install-or-upgrade) in the Installation & Deployment Guide.
 
@@ -3437,7 +3438,7 @@ dialog reads:
 | Format | File | How it comes in |
 |--------|------|-----------------|
 | **HOPS export** (HOPS 3) | **Export all**, or a single-dashboard export | As it was. |
-| **HOPS export** (HOPS 2) | An export from HOPS 2 | Converted: each group becomes a folder (see [What changes](#what-changes)). |
+| **HOPS export** (HOPS 2) | An export from HOPS 2 | Converted: each group becomes a folder (see [Upgrading from 2.x](DEPLOY-DETAILS.md#upgrading-from-2x)). |
 | **Homer** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. Homer's message (with the subtitle as its first line) becomes a note at the top of the tab, in a *Message* folder, and the header links become tiles in a *Links* folder. |
 | **Dashy** | Dashy's `conf.yml` | One dashboard; each section becomes a folder, and a tile that groups links (sub-items) becomes a folder of those links, after its section. The page description becomes a note in a *Subtitle* folder at the top of the tab, then the header links become tiles in a *Links* folder. |
 | **Heimdall** | Heimdall's list of apps (Heimdall 2.5.4 or later: signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file), or Heimdall's database, `app.sqlite` (any version: stop Heimdall and copy the file from its `www` folder, for example `/config/www/app.sqlite` in the Docker image) | A dashboard called *Heimdall*, laid out as Heimdall shows it: pinned apps with no tag in a *Home* folder (from the database, also those with tags that Heimdall shows on its home dashboard), a folder for each tag (an app in several tags is in each), and apps that aren't pinned in a *Not pinned in Heimdall* folder, in Heimdall's order. Each app gets its built-in icon where HOPS has one. |
@@ -3559,8 +3560,8 @@ Good to know:
     written into the address's path itself (such as
     `/api/webhook/<key>`), and doesn't look in the text of notes: check those
     yourself;
-  - HOPS 2 settings with no HOPS 3 equivalent (see [What
-    changes](#what-changes)).
+  - HOPS 2 settings with no HOPS 3 equivalent (see [Upgrading from
+    2.x](DEPLOY-DETAILS.md#upgrading-from-2x)).
   - an icon or background at a web address on another site that HOPS
     couldn't copy in (see [Pictures HOPS removed](#pictures-hops-removed)).
 - **The result.** When the import finishes, HOPS says what it did with each dashboard (*From a
@@ -3634,9 +3635,8 @@ its own).
 
 **If a backup can't be made,** HOPS shows a warning in Settings until one succeeds. A
 save goes ahead without its backup, and says so. An upgrade, a restore and a factory
-reset **don't** go ahead: nothing is changed. After a failed upgrade backup, HOPS
-doesn't open your dashboards until the cause is put right, and tries again each time it
-starts: see [HOPS isn't available right
+reset **don't** go ahead: nothing is changed. After a failed upgrade backup, your
+dashboards don't open: see [HOPS isn't available right
 now](DEPLOY.md#hops-isnt-available-right-now).
 
 **A save never waits long for a backup.** If another one is still being made after about
@@ -3804,10 +3804,10 @@ The notice sums it up, for example *HOPS restored a backup (…): 2 things to lo
   clicks to choose another.
 - **Nothing to do** lists the rest, for your information.
 
-**Download** saves the report as a text file. HOPS also keeps a copy in the `reports`
-folder of its data folder (**About HOPS** shows where that is), named like
+**Download**, and the copy that HOPS saves, work as for [the upgrade's
+report](#upgrading-from-300-301-or-310). The copy is named like
 `hops-restore-report-2026-12-08_10-15-00Z.txt`. The notice gives its name, or says HOPS
-couldn't save it there. Backups don't hold these files.
+couldn't save it. Backups don't hold these files.
 
 #### If a restore doesn't finish
 
@@ -4125,6 +4125,7 @@ you can't change for now is dimmed, and a note on its row says what to do.
 name says which you have: **Default (…)** follows HOPS's own default, even if a later HOPS
 improves it. **Changed (default …)** is yours, and stays as you saved it.
 
+<a id="to-restart-hops"></a>
 **To restart HOPS,** for the settings marked **Applies after restart**:
 
 1. Click **Restart HOPS** near the top of the page. It lists each saved setting HOPS isn't using
@@ -4140,13 +4141,13 @@ on, with the name of its service.
 | Group | Setting | Default | Notes |
 |-------|---------|---------|-------|
 | **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
-| | **Listen on** | Every network connection | Or **This computer only**, for a reverse proxy on the same machine. **Applies after restart.** See [Listen on](#listen-on). |
+| | **Listen on** | Every network connection | Or **This computer only**. **Applies after restart.** [Listen on](#listen-on) says when to choose it. |
 | | **How much HOPS writes to its log** | Normal | Everything, Normal, Warnings and errors, Errors only. Choose **Everything** for a while when tracking down a problem (it writes much more). |
 | **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, counted for each network address. Behind a reverse proxy, fill in **Trusted proxy addresses** too. |
-| | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS, e.g. `192.168.1.5/32`. **Applies after restart.** See [Reverse Proxy](DEPLOY-DETAILS.md#reverse-proxy). |
-| | **Other names for HOPS** | none | Names you open HOPS by besides its addresses, `localhost` and its computer's name, e.g. `hops.example.lan`. Applies at once. See [Other names for HOPS](#other-names-for-hops). |
+| | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS. **Applies after restart.** [Tell HOPS to trust the proxy](DEPLOY-DETAILS.md#step-3-tell-hops-to-trust-the-proxy) says what to type. |
+| | **Other names for HOPS** | none | More names to open HOPS by, such as a reverse proxy's. Applies at once. [Other names for HOPS](#other-names-for-hops) lists the ones it always knows. |
 | **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
 | | **Moving folder backgrounds** | On | A dashboard can choose differently in its settings. See [Folder backgrounds](#folder-backgrounds). |
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
@@ -4177,11 +4178,12 @@ unused for**, **Leave edit mode after**) is a tick box: tick it to turn it on, a
 untick it to turn it off. The amount has to be more than 0.
 
 **Is HOPS's data folder on a network share?** On some shares, a notice says that HOPS is
-running slower than it should: [Troubleshooting](#troubleshooting) says what to do.
+running slower than it should. How to move the folder is under [The data
+folder](DEPLOY-DETAILS.md#the-data-folder) in Installation & Deployment: the details.
 
 ### Changing the port
 
-HOPS listens on port 8080. To use another port:
+To have HOPS answer on another port:
 
 1. **Settings › Global settings › Server › Port HOPS answers on**: type
    the new port and click **Save**. HOPS first checks the port is free and
@@ -4189,22 +4191,22 @@ HOPS listens on port 8080. To use another port:
    to 65535 normally works, though Windows keeps some of those for itself;
    lower numbers need special permission). The row
    is marked **Applies after restart**.
-2. Click **Restart HOPS** near the top of the page (or see **Other ways to
-   restart HOPS** there). The page gives you the new address. If HOPS
-   restarts there but can't start safely (a restore that was waiting
-   failed, say), the page says so: open the new address and sign in there
-   to see what happened and what to do.
+2. [Restart HOPS](#to-restart-hops). If HOPS restarts on the new port but
+   can't start safely (a restore that was waiting failed, say), the page
+   says so: open the new address and sign in there to see what happened and
+   what to do.
 3. Open HOPS on the new port, and update your bookmarks.
 
 If, when HOPS starts, the saved port still can't be used (another program
 took it meanwhile), HOPS goes back to the last port that worked, so you can
 still reach it, and says so at the top of Global settings and in a notice
-on every Settings page: which port it uses, and why.
+on every Settings page: which port it uses, and why. If it has no such port,
+or can't use that one either, HOPS stops: see [HOPS won't
+start](DEPLOY.md#hops-wont-start).
 
-In Docker or Podman the port and **Listen on** are read-only: change the
-`ports:` line in `docker-compose.yml` instead (see [Customising the
-port](DEPLOY-DETAILS.md#customising-the-port)). With host networking there is no
-`ports:` line, and you change both here.
+In Docker or Podman the port and **Listen on** are normally read-only here:
+[Customising the port](DEPLOY-DETAILS.md#customising-the-port) says how to
+change the port then, and when you change both here.
 
 ### Listen on
 
@@ -4214,8 +4216,9 @@ HOPS directly:
 - **Every network connection** (the default): any device that can reach
   this computer can open HOPS.
 - **This computer only**: only programs on
-  this computer, such as a reverse proxy running here, can. Point the proxy
-  at `http://127.0.0.1:8080` (your port). Choose it only once you open HOPS
+  this computer, such as a reverse proxy running here, can. [Set up the
+  proxy](DEPLOY-DETAILS.md#step-1-set-up-the-proxy) says which address the
+  proxy needs for HOPS. Choose it only once you open HOPS
   through that proxy: from another device, HOPS refuses this choice, since
   that device couldn't reach HOPS after the restart. A proxy running in a
   Docker container (Nginx Proxy Manager, for example) usually can't reach
@@ -4226,12 +4229,11 @@ To change it:
 
 1. If you want **This computer only**, first open HOPS through the proxy.
 2. On the **Listen on** row, choose it and click **Save** beside it.
-3. Click **Restart HOPS** near the top of the page, then **Restart HOPS** in the
-   question. It applies once HOPS is back.
+3. [Restart HOPS](#to-restart-hops). It applies once HOPS is back.
 
-If HOPS was started with `--host` (an older service file, or [an option of the
-install command](DEPLOY.md#options-decide-before-you-type-the-command)), that decides
-instead: the row says so and can't be changed until you remove `--host`.
+If HOPS was started with `--host`, that decides instead: the row says so and can't be
+changed. [Options](DEPLOY.md#options-decide-before-you-type-the-command) in the
+Installation & Deployment Guide says how to undo that.
 
 ### Other names for HOPS
 
@@ -4285,7 +4287,8 @@ each detail of the line as its own field. The file is named like
 HOPS time zone, as the screen shows them).
 
 **Read a log before you share it.** HOPS blanks the passwords and keys it recognises, on the
-page and in both files, but one in an unusual place can slip through.
+page, in both files and in what it [sends to a syslog server](#send-logs-to-a-syslog-server), but
+one in an unusual place can slip through.
 
 The page shows each line's time in the HOPS time zone. In HOPS's own service log, and in the
 HOPS helper's `helper.log` on each computer, times are in UTC. [Logs](DEPLOY.md#logs)
@@ -4352,9 +4355,8 @@ while a server is saved, and the **Server** row says which.
 Each line is standard syslog (RFC 5424) from the app `hops` with this
 computer's name, its level as the syslog severity, and the line's details
 as `key=value`, the same as Settings › Logs shows. TCP and TLS use the
-usual octet-counted framing. HOPS blanks the passwords and keys it
-recognises before it sends a line, but one in an unusual place can slip
-through.
+usual octet-counted framing. A password or key can slip through in a line
+(see [Logs](#logs)): with TLS, nobody can read it on the way.
 
 **Settings › Logs** says how sending is going, for example *Sending to
 192.168.1.5:514 (TLS). Last sent 05:52:24.* When HOPS can't send, it says
@@ -4516,7 +4518,7 @@ agrees with the banner.
 - **https or localhost only.** Browsers only allow the offline copy on
   `https://` addresses and on `localhost`. Over plain `http://` there is no
   copy, and HOPS simply won't open during an outage. See
-  [HTTPS](DEPLOY-DETAILS.md#https) in the deployment guide.
+  [HTTPS](DEPLOY-DETAILS.md#https) in Installation & Deployment: the details.
 - **Is it there?** **About HOPS** has an **Offline copy** line under the
   version. Signed out, it says *ready* once this browser has a copy. Signed
   in, it says *off while you're signed in*. If the copy can't work in this
@@ -4650,42 +4652,8 @@ tiles. A notice at the top of every Settings page (the gear) sums it up, for exa
 
 ## Upgrading from HOPS 2
 
-HOPS 3 moves your HOPS 2 dashboards over by itself, the first time it starts with your data,
-and makes a safety backup first. How to do it, how to go back, and what to do if it fails is in
-[Upgrading from 2.x](DEPLOY-DETAILS.md#upgrading-from-2x) in the Installation & Deployment Guide.
-
-### What changes
-
-- **Groups become folders.** Each HOPS 2 group becomes an open folder on
-  its tab, with its tiles in the same order. Groups that sat side by side
-  still do. A group drawn as a folder tab becomes a *Folder (flat)*; the
-  others become *Rounded*.
-- **Row widths** (Full, Half, Third) are gone: a folder's size on the grid
-  sets it.
-- **Tiles** keep their name, address, colour, size and open mode, and nearly
-  always their icon: one that was a picture on a website is copied into HOPS,
-  and one HOPS can't copy or doesn't have is replaced. A tile that opened in
-  a pop-up opens in a new tab. A tile size HOPS doesn't recognise becomes
-  *Medium*. The upgrade's report says which tiles.
-- **Status checks**: ticked tiles are set to **On** and unticked tiles to
-  **Off**, so exactly what 2.2.1 checked is still checked. The global
-  setting carries over.
-- **Settings** (port, log level, uploads and so on) carry over. Upload
-  limits still at the old HOPS 2 defaults move to the ones in [Global
-  settings](#global-settings); limits you had changed are kept, or brought
-  to the nearest HOPS 3 allows. The
-  upgrade's report, the one notice at the top of every Settings page (the gear)
-  once you sign in, lists each limit it moved, from what to what, and one line
-  says there were no other changes to your settings: click **Show the report**
-  in it.
-- **Settings with no HOPS 3 equivalent** (a light/dark mode, custom CSS,
-  search shortcut or default dashboard you had changed) can't come across.
-  The same list names each one and what to do instead: the light/dark mode
-  and colours are chosen in each browser, in **Theme settings** (the sun,
-  moon or half-and-half button in the top bar), and your custom CSS is still
-  in the safety backup HOPS made before the upgrade. Importing a HOPS 2 file lists them too.
-- **The admin pages** moved into **Settings** (the gear). Discovery is at
-  **Settings › Discovery**, and your old `/admin/discovery` bookmarks still open it.
+How to upgrade, what becomes of your dashboards and settings, and how to go back is under [Upgrading from
+2.x](DEPLOY-DETAILS.md#upgrading-from-2x) in Installation & Deployment: the details.
 
 ---
 
@@ -4768,14 +4736,13 @@ copy; see [When HOPS can't be reached](#when-hops-cant-be-reached).
 
 **A notice says HOPS is running slower than it should.**
 The data folder is probably on a network share. HOPS still works, but more
-slowly, and pages can wait while it saves. To fix it: stop HOPS, move the
-data folder to a disk in the computer that runs HOPS, and start HOPS with
-its new place: [The data folder](DEPLOY-DETAILS.md#the-data-folder) in the
-Installation & Deployment Guide says how.
+slowly, and pages can wait while it saves. How to move it to a disk in the
+computer that runs HOPS is under [The data folder](DEPLOY-DETAILS.md#the-data-folder)
+in Installation & Deployment: the details.
 
 **The data folder path has odd characters.**
-[The data folder](DEPLOY-DETAILS.md#the-data-folder) in the Installation & Deployment Guide says which
-characters are fine, and how to end a path in quotes on Windows.
+Which characters are fine, and how to end a path in quotes on Windows, is under [The data
+folder](DEPLOY-DETAILS.md#the-data-folder) in Installation & Deployment: the details.
 
 **Discovery finds little or nothing.**
 See [What to expect first](#what-to-expect-first) and [Running HOPS in
@@ -4789,13 +4756,13 @@ software](#network-discovery-and-security-software) says how to put that right.
 
 **A setting didn't take effect.**
 Settings marked **Applies after restart** apply the next time HOPS starts:
-click **Restart HOPS** in **Settings › Global settings**.
+[restart HOPS](#to-restart-hops).
 
 **"HOPS isn't available right now", "HOPS can't start safely" or "HOPS couldn't
 update your saved dashboards to this version".**
-Your data is still there. Sign in on that page to see what happened and what
-to do. If it has no way to sign in, HOPS's log says why. [HOPS isn't available right
-now](DEPLOY.md#hops-isnt-available-right-now) explains each case.
+These are titles of the page you see when HOPS can't open your dashboards safely. [HOPS
+isn't available right now](DEPLOY.md#hops-isnt-available-right-now) in the Installation &
+Deployment Guide says what to do.
 
 **I've lost the password.**
 Get a temporary one on the computer that runs HOPS: see [Forgotten
@@ -4809,8 +4776,7 @@ See [If something goes wrong](DEPLOY.md#6-if-something-goes-wrong) in the Instal
 
 - [Zero to Dashboard Hero](QUICKSTART.md): your first dashboard, step by step.
 - [Guided tour](#guided-tour): the rest of HOPS, step by step.
-- [Installation & Deployment Guide](DEPLOY.md): installing, upgrading, services,
-  reverse proxies, HTTPS, and moving HOPS to another computer.
+- [All the guides](README.md#all-the-guides): which one has what you are looking for.
 - [Issues on GitHub](https://github.com/weaversgrainthorpe/HOPS/issues):
   report a problem or ask a question. **Settings › Logs › Download text**
   helps.
@@ -4982,9 +4948,8 @@ on your network, ready to add as tiles.*
    the **New tab name** `Found`, and click **Add**.
 6. Open *My start page*: the new tab has a folder for each category.
 
-Expect a few misses and a few false finds. Running HOPS in Docker? It sees
-less of your network from there; see [Running HOPS in
-Docker?](#running-hops-in-docker). More: [Network
+Expect a few misses and a few false finds. With HOPS in Docker, see [Running HOPS in
+Docker?](#running-hops-in-docker) too. More: [Network
 Discovery](#network-discovery).
 
 ### Tour 7: Import
@@ -5025,8 +4990,10 @@ command as an administrator. The scripts run as the account that runs it.
    as, paste the command and press Enter: in a terminal, or Terminal on a
    Mac, where it asks for your password; or on Windows in PowerShell opened
    as administrator (click **Start**, type *powershell*, click **Run as
-   administrator** on the right, then click **Yes**). It installs the
-   **HOPS helper**.
+   administrator** on the right, then click **Yes**). If Windows asks for a
+   name and password instead of **Yes**, the account isn't an administrator:
+   click **No**, or the scripts would run as the account whose password you
+   type. The command installs the **HOPS helper**.
 4. Back in HOPS, wait until it says the computer *is connected*, then close
    that note with the **×** at its top right. The install has put some example scripts in the computer's
    **HOPS actions** folder.
