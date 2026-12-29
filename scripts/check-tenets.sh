@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # HOPS's own guards: the mechanical checks behind TENETS.md (tenets and Rulings) and
-# RULES-FOR-AGENTS.md. The guards, their canaries and the contract they keep are in
-# scripts/lib/tenet_guards.py; the known breaches a later task owns are in scripts/guard-waivers.txt.
+# RULES-FOR-AGENTS.md, the maintainers' rulebook, which is kept out of the repository. The guards,
+# their canaries and the contract they keep are in scripts/lib/tenet_guards.py; the known breaches a
+# later task owns are in scripts/guard-waivers.txt.
 #
 #   ./scripts/check-tenets.sh            # every guard (exit 0 pass, 1 breach, 2 couldn't check)
 #   ./scripts/check-tenets.sh --list     # what each guard checks
