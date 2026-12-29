@@ -402,8 +402,7 @@ This is what becomes of your things:
   HOPS 3 allows. The upgrade's report lists each limit it moved, from what to what.
 - **Settings with no HOPS 3 equivalent** (a light/dark mode, custom CSS, search shortcut or default dashboard you had
   changed) can't come across. The report names each one and what to do instead: the light/dark mode and colours are chosen
-  in each browser, in **Theme settings** (the sun, moon or half-and-half button in the top bar), and your custom CSS is
-  still in the safety backup. Importing a HOPS 2 file lists them too.
+  in **Theme settings** (see [Header](USER_GUIDE.md#header)), and your custom CSS is still in the safety backup. Importing a HOPS 2 file lists them too.
 - **Bookmarks** to `/admin/discovery` still work: they open **Settings › Discovery**.
 
 **On Linux, Windows or a Mac, and with Docker,** there is nothing special to do: follow [2. Install or

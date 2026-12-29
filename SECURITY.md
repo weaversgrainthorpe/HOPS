@@ -194,11 +194,10 @@ What protects the network HOPS sits on:
   HOPS opens by itself (a status check, Name and Icon, Sites from a file,
   **Check now**) sends it on to another one, HOPS sends no Referer header, so
   a key typed into a tile's address isn't passed on that way.
-- **Filling in a tile's Name and Icon asks the address you typed.** When you
-  leave the tile dialog's **Address** field or press Enter in it, or use
-  **Add to HOPS**, HOPS reads that page to suggest a name and an icon. It
-  can do this for the HOPS machine itself too, and only for a signed-in
-  admin, through the guard above.
+- **Filling in a tile's Name and Icon asks the address you typed,** through
+  the guard above, and only for a signed-in admin. It can ask the HOPS machine
+  itself too. [The tile dialog](USER_GUIDE.md#the-tile-dialog) says when HOPS
+  does this, and [Add to HOPS](USER_GUIDE.md#add-to-hops-bookmark) does the same.
 - **HOPS can't log in to your other computers.** An SSH script tile works through
   a helper on the computer it runs on: see [The HOPS helper's security
   model](#the-hops-helpers-security-model).
