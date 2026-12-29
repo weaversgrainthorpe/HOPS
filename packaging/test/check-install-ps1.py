@@ -1,5 +1,5 @@
 """Checks of packaging/install.ps1 that read its text. There is no PowerShell here, so nothing of it is run: that it works
-is only shown on a Windows computer. run-tests.sh starts this.
+is only shown on a Windows computer (run-install-ps1.ps1 runs it there). run-tests.sh starts this.
 
     check-install-ps1.py    prints PASS and FAIL lines, and ends with 0 when none failed
 

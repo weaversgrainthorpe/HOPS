@@ -85,6 +85,23 @@ jobs:
             grep -q -- "--- PASS: $t " restore.log || { echo "✗ $t didn't run"; exit 1; }
           done
 
+  install-windows:
+    name: Windows install script
+    # packaging/test/run-install-ps1.ps1 runs install.ps1 in the ways that change nothing: its help,
+    # options that aren't right, and downloads that must be refused, which come from a web server on
+    # this runner itself (127.0.0.1) with made-up files. No HOPS program is started and nothing is
+    # installed. It is tried in Windows PowerShell 5.1 and in PowerShell 7; it fails if any case fails.
+    runs-on: windows-latest
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Run install.ps1 where it changes nothing
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\test\run-install-ps1.ps1 -NeedPwsh
+
   helper:
     name: HOPS helper
     runs-on: ubuntu-latest
