@@ -10,4 +10,6 @@ To sign in the first time, click the gear at the top right and type the password
 HOPS then asks you to choose a password of your own.
 
 If it opens on this computer but not on another one, the firewall of this computer may be
-keeping the others out: let port 8080 through it.
+keeping the others out: let port 8080 through it. The guide has the line to type, under
+Linux's firewall:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#linuxs-firewall

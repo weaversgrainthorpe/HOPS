@@ -26,6 +26,9 @@ const releases = "https://github.com/weaversgrainthorpe/HOPS/releases/"
 // guide is the guide to installing and upgrading HOPS.
 const guide = "https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md"
 
+// guideLinuxFirewall is where it has the line that lets HOPS through the firewall of a Linux computer.
+const guideLinuxFirewall = guide + "#linuxs-firewall"
+
 // guideDetails is the second document, and guideDocker where it has the steps to upgrade a HOPS that runs in Docker.
 const (
 	guideDetails = "https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md"

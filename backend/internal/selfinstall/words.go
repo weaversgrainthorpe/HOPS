@@ -51,7 +51,8 @@ type systemWords interface {
 	addresses() (typed, prose)
 	// holder shows which program has a port.
 	holder(port int) typed
-	// firewall is what to do when HOPS opens on this computer only: text, and where it takes lines to type, those and what comes after.
+	// firewall is what to do when HOPS opens on this computer only: text, and where it takes lines to type, those (or the address of
+	// the guide's part that has them) and what comes after.
 	firewall(l Layout, port int) (first prose, lines []typed, then prose)
 
 	// oldService is what becomes of a service in that isn't the new HOPS's, and of what it is started with.
