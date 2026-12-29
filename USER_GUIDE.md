@@ -91,8 +91,8 @@ to visitors** (**Settings › Global settings › Look & motion**) is on by
 default. Turn it off and people who aren't signed in see neither the pencil
 nor the gear. To sign in while they're hidden, go to `/settings` on your
 HOPS address (for example `http://<server>:8080/settings`), so bookmark it:
-that address asks for the password unless you're already signed in. It needs a window [wide
-enough for Settings](#layouts). An installed HOPS app (see [Open HOPS like an
+that address asks for the password unless you're already signed in. You can sign in there in any
+window wider than a phone's; Settings itself opens in a window [at least 720 px wide](#layouts). An installed HOPS app (see [Open HOPS like an
 app](#open-hops-like-an-app)) keeps the gear in such a window whatever this setting says,
 since it has no address bar to type `/settings` into. If HOPS can't read the
 setting, the buttons show. This only hides buttons: who can sign in and
