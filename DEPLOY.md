@@ -191,7 +191,8 @@ This will:
   3. Put HOPS 3.2.0 in /opt/hops
   4. Start HOPS, now and whenever this computer starts
   5. Check that it opens
-The HOPS you have now is kept, with that copy of its data, so you can go back.
+The HOPS you have now is kept, with that copy of its data, so you can go back. If one is
+kept from an earlier upgrade, it is deleted once the new one works.
 ```
 
 Check that the HOPS it found is yours, then type `y` and press **Enter**. If it says that it found no HOPS, but you

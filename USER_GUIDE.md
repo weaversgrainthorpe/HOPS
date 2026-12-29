@@ -128,11 +128,11 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   only the order waits for **Save**):
   - **To the top**, **Up**, **Down** and **To the bottom**: move it in the
     order (see [Dashboard order](#dashboard-order)).
-  - **Edit dashboard** (the pencil): opens the same **Edit dashboard**
+  - **Edit dashboard…** (the pencil): opens the same **Edit dashboard**
     dialog as edit mode, at its **Name** part. [A dashboard's own
     settings](#a-dashboards-own-settings) says what is in it, and what its
     **Save** does here.
-  - **Tab order**: opens a dialog for reordering that dashboard's tabs; see [Tab order](#tab-order).
+  - **Tab order…**: opens a dialog for reordering that dashboard's tabs; see [Tab order](#tab-order).
   - **Duplicate**: makes a whole copy of the dashboard, right after the
     original ([How copies are named](#cut-copy-and-paste) says what it is called). It gets an address of its own,
     such as `/home-copy`, and a message has **Open** to go to it. HOPS copies the last *saved*
@@ -172,7 +172,7 @@ and works the same in both, and only **Save** differs:
   one change: **Undo** in the bottom toolbar puts the old order back, and
   **Redo** brings yours back. It is part of your draft (see [Saving and
   drafts](#saving-and-drafts)).
-- **On Settings › Dashboards**: click the **Tab order** button on the
+- **On Settings › Dashboards**: click the **Tab order…** button on the
   dashboard's row. Nothing changes on the dashboard until you click **Save**
   in the dialog, which saves the new order straight away and closes the
   dialog.
@@ -201,7 +201,7 @@ If the dashboard was changed somewhere else in the meantime, nothing is
 saved; the dialog stays open, keeps your order, applies it to the latest
 version (new tabs go at the end, tabs deleted elsewhere drop out, and both
 are named) and asks you to check it and Save again. A dashboard with one tab
-has nothing to reorder, so its **Tab order** button is off.
+has nothing to reorder, so its **Tab order…** button is off.
 
 ### Dashboard order
 
@@ -1957,7 +1957,7 @@ any device. While one is, these are refused from anywhere else, and nothing
 is changed:
 
 - on **Settings › Dashboards**: **Save** in the **Edit dashboard** dialog
-  (a new name, for example), **Tab order** and **Delete**. Delete several
+  (a new name, for example), **Tab order…** and **Delete**. Delete several
   dashboards together, and one being edited stops them all;
 - on **Settings › Backgrounds**: **Save** in the background picker you open with **Edit…** on
   a place's row;
@@ -2661,7 +2661,7 @@ What is different here: anything after `?` or `#` counts, and away addresses are
 Every row about a tile on these pages (Dead links, Check all links now,
 Duplicates and Blocked status checks) looks the same: the tile's icon, its
 name, where it is (dashboard › tab › folder), then that page's details. It
-has the same buttons, in the same order, followed by that page's own (**Merge** on Duplicates, **Turn on status checks**
+has the same buttons, in the same order, followed by that page's own (**Merge, keeping the selected tile…** on Duplicates, **Turn on status checks**
 and **Delete** for the ticked tiles on Check all links now):
 
 - **Locate** takes you to the tile (see [Locate](#locate)).
@@ -2671,7 +2671,7 @@ and **Delete** for the ticked tiles on Check all links now):
 - **Delete** asks first, naming the tile and where it is (dashboard › tab ›
   folder), then deletes it.
 
-**Edit…**, **Delete** (one tile or the ticked ones) and **Merge** save straight away,
+**Edit…**, **Delete** (one tile or the ticked ones) and a merge save straight away,
 as a normal edit of the dashboard. **There is no Undo.** The way back is the
 backup HOPS takes of all your dashboards just before every save. The message after the save
 says which one to restore, for example *Restore the first backup from 14:05*. [Restoring a
@@ -3627,18 +3627,18 @@ from the folder has [no pictures](#when-hops-makes-one).
 
 What HOPS may say:
 
-- **It is already in the list.** A file with the same data isn't added again, whatever its
+- **HOPS already has this backup.** A file with the same data isn't added again, whatever its
   name. HOPS says which one it is, for example *the one from 5 Dec 2026, 06:23:11 (You
   made it)*. If 2 were made in the same second, it says which (*1 of 2 made in that
   second*).
-- **It is too big.** The limit is **Largest backup you can upload** in [Global
-  settings](#global-settings), and it also covers what a `.db.gz` unpacks to.
-- **A picture in it is missing or damaged.** The backup is added without that picture. If
-  you restore it, the restore's report names each place that used it. [Pictures HOPS
-  removed](#pictures-hops-removed) says what shows there instead.
-- **It can't be used.** If its data is missing or damaged, or it can't be unpacked, nothing
-  is added. Use an undamaged copy: for example, download it again from the HOPS it came
-  from.
+- **1 picture it uses was missing or damaged in the file** (or more than 1). The backup is
+  added without that picture. If you restore it, the restore's report names each place that
+  used it. [Pictures HOPS removed](#pictures-hops-removed) says what shows there instead.
+- **This file can't be used as a backup**, and why. Nothing is added. If it is larger than
+  the most HOPS accepts, the limit is **Largest backup you can upload** in [Global
+  settings](#global-settings), and it also covers what a `.db.gz` unpacks to. If its data is
+  missing or damaged, or it can't be unpacked, use an undamaged copy: for example, download
+  it again from the HOPS it came from.
 
 Its row shows when the backup was made and when you added it. If HOPS can't tell when it
 was made, the row says so, and the clean-up counts it as the oldest.
@@ -3690,8 +3690,8 @@ joins that one.
 
 #### The restore's report
 
-The notice sums it up, for example *HOPS restored a backup (…): 2 things to look at.*, or
-*nothing for you to do*. Click **Show the report** in it.
+The notice sums it up, for example *HOPS restored the backup from 5 Dec 2026, 06:23:11 on 6 Dec
+2026, 09:15: 2 things to look at*, or *nothing for you to do*. Click **Show the report** in it.
 
 Its 2 headings, its **Download** and the copy that HOPS saves are as for [the upgrade's
 report](#upgrading-from-300-301-or-310). Under *You may want to look at* it names, for example,
@@ -3817,11 +3817,11 @@ page it names.
 | It says | What it means, and what to do |
 |---------|-------------------------------|
 | **No problems found** | Your data is sound. Nothing to do. |
-| **Things worth knowing** | Your data is sound. *Settings › Backups lists things for you to look at*, such as a backup with no file, or old files HOPS no longer uses. See [Other files on the page](#other-files-on-the-page). |
-| **A list of problems** | Something in your saved dashboards needs putting right. See [Problems in your dashboards](#problems-in-your-dashboards). |
-| **A backup is damaged** | Your data is sound, but that backup can't be restored. [The Backups page](#the-backups-page) says how it is marked there, and what to do with it. |
+| **HOPS's database is sound**, then *Settings › Backups lists things for you to look at* | Your data is sound. The things are such as a backup with no file, or old files HOPS no longer uses. See [Other files on the page](#other-files-on-the-page). |
+| **HOPS found 2 problems in your saved data**, and the list | Something in your saved dashboards needs putting right. See [Problems in your dashboards](#problems-in-your-dashboards). |
+| **HOPS's database is sound, but 1 backup is damaged and can't be restored** | Your data is sound, but that backup can't be restored. [The Backups page](#the-backups-page) says how it is marked there, and what to do with it. |
 | **HOPS's database is damaged** (a red notice) | Restore a backup soon. See [If the database is damaged](#if-the-database-is-damaged). |
-| **HOPS couldn't check its database** | This is never "no problems". It says why, for example that it was busy. Click **Check database** to try again. |
+| **HOPS couldn't finish checking its database** | This is never "no problems". It says why, for example that it was busy. Click **Check database** to try again. |
 
 If HOPS couldn't check the file itself, a backup made meanwhile may hold the same damage.
 Its row on **Settings › Backups** says so, and so does **Restore**. HOPS checks every
