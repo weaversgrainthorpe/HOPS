@@ -37,9 +37,10 @@ func usageText() string {
   hops %s [options]          install HOPS on %s, or upgrade it: hops %[1]s --help says more
   hops %[3]s [--data <folder>]   forgotten password: print a one-time temporary password
   hops %[4]s <file.db.gz>        unpack a backup beside it, to put it back by hand
+  hops %[5]s                   print the licences of the software, icons and photos built into HOPS
 
 Options:
-`, selfinstall.InstallCommand, selfinstall.ThisSystem().Computer(), resetPasswordCommand, unpackBackupCommand)
+`, selfinstall.InstallCommand, selfinstall.ThisSystem().Computer(), resetPasswordCommand, unpackBackupCommand, hopsfind.LicencesCommand)
 }
 
 // accountOps are the user lookups reset-password needs, so tests can stand

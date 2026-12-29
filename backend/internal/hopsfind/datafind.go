@@ -512,6 +512,9 @@ const ResetPasswordCommand = "reset-password"
 // UnpackBackupCommand is the word that makes it unpack a backup instead of starting.
 const UnpackBackupCommand = "unpack-backup"
 
+// LicencesCommand is the word that makes it print the licences of what HOPS is built from instead of starting.
+const LicencesCommand = "licences"
+
 // isResetRun reports whether a HOPS command line is a reset-password run
 // rather than a server.
 func isResetRun(args []string) bool {

@@ -560,6 +560,7 @@ func TestInstalls_NotServers(t *testing.T) {
 	run(7, "/opt/hops/hops", "--data", "/srv/data", "reset-password")
 	run(8, "/opt/hops/hops", "unpack-backup", "/tmp/a.db.gz")
 	run(9, "/opt/hops/hops", "--version")
+	run(12, "/opt/hops/hops", "licences")
 	run(99, "/opt/hops/hops", "--data", "/srv/data")                    // this program
 	run(10, "/opt/hops/hops (deleted)", "--data", "/srv/data")          // replaced while it ran: still HOPS
 	c.run(11, process{exe: "/usr/bin/x", cwd: "/", argv: []string{""}}) // nothing to go by but its file
