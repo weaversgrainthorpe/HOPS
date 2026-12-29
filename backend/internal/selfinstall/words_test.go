@@ -1,6 +1,7 @@
 package selfinstall
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
@@ -433,4 +435,67 @@ func TestNoComputer_WithoutSystemdNamesWhatTheGuideHas(t *testing.T) {
 	if !strings.Contains(text, want) {
 		t.Errorf("got %s\nwant %s", text, want)
 	}
+}
+
+// Task 8.54: the last screen of a new HOPS on Linux says where the guide has the line for the firewall. The line itself is only in
+// the guide.
+func TestLinuxFirewall_SaysWhereTheGuideHasIt(t *testing.T) {
+	first, lines, then := Linux.words().firewall(Layout{On: Linux}, 8123)
+	const want = "If it opens on this computer but not on another one, the firewall of this computer may be keeping the others out: " +
+		"let port 8123 through it. The guide has the line to type, under Linux's firewall:"
+	if got := strings.Join(strings.Fields(string(first)), " "); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	if len(lines) != 1 || string(lines[0]) != guideLinuxFirewall || then != "" {
+		t.Errorf("after it: %q, then %q", lines, then)
+	}
+	for _, own := range []string{"ufw", "firewall-cmd"} {
+		if strings.Contains(fmt.Sprint(first, lines, then), own) {
+			t.Errorf("%s belongs in the guide alone", own)
+		}
+	}
+}
+
+// Task 8.54: the address of a part of the guide leads to that part, so renaming the heading there fails here.
+func TestGuide_AddressesLeadToAHeading(t *testing.T) {
+	const documents = "https://github.com/weaversgrainthorpe/HOPS/blob/main/"
+	for _, c := range []struct{ address, heading string }{
+		{guideLinuxFirewall, "Linux's firewall"},
+		{guideDocker, "Upgrade with Docker"},
+	} {
+		name, part, _ := strings.Cut(strings.TrimPrefix(c.address, documents), "#")
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", name))
+		must(t, err)
+		if at := headings(string(b))[part]; at != c.heading {
+			t.Errorf("%s leads to the heading %q of %s, want %q", c.address, at, name, c.heading)
+		}
+	}
+}
+
+// headings are those of a document, by the part of an address that GitHub gives each: in lower case, with a hyphen for a space, and
+// without punctuation. The first of 2 that are alike has it. A # in a block of code is no heading.
+func headings(doc string) map[string]string {
+	all, code := map[string]string{}, false
+	for line := range strings.Lines(doc) {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			code = !code
+		}
+		marks, text, is := strings.Cut(strings.TrimSpace(line), " ")
+		if code || !is || strings.Trim(marks, "#") != "" {
+			continue
+		}
+		part := strings.Map(func(r rune) rune {
+			switch {
+			case r == ' ':
+				return '-'
+			case r == '-', r == '_', unicode.IsLetter(r), unicode.IsDigit(r):
+				return unicode.ToLower(r)
+			}
+			return -1
+		}, text)
+		if _, taken := all[part]; !taken {
+			all[part] = text
+		}
+	}
+	return all
 }
