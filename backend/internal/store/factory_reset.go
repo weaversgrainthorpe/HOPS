@@ -27,6 +27,7 @@ import (
 //     upgrade's one-time add never puts a second pair beside it. The records of removed pictures stay, but a place
 //     they name on a deleted dashboard (the dashboard, a tab, a tile or folder) loses its id: it is named as it was
 //     then, as after deleting a dashboard, and never matches the Sample's put back with the same ids (RemovalsNow).
+//     The notice that HOPS started as new beside backups from before goes (started_as_new.go).
 //
 // Not touched: the password and sign-ins, Global settings, icons and backgrounds of yours and their categories,
 // backups, HOPS helpers, and a removed picture's place on a Settings page.
@@ -161,6 +162,10 @@ WHERE dashboard_id IS NOT NULL OR tab_id IS NOT NULL OR item_id IS NOT NULL`); e
 	}
 	if _, err := MarkDoneOnce(ctx, tx, onceSampleAdded, now); err != nil {
 		return nil, err
+	}
+	// The admin has chosen to start again: the notice that HOPS started as new beside backups from before is over (Task 8.39).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM notices WHERE kind = ?`, StartedAsNewKind); err != nil {
+		return nil, failure(resetFailed, "clearing the notice that HOPS started as new", err)
 	}
 	// Every tile's status result went with its dashboard: tracking starts again now (R3).
 	if err := RestartStatusTracking(ctx, tx, now); err != nil {

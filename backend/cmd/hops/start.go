@@ -30,10 +30,11 @@ import (
 // HOPS's start, the same in every build: a restore staged on Settings › Backups is applied first,
 // before hops.db is opened (store.ApplyRestore); then the data's form decides the rest. An empty data folder (or one
 // given only a few settings before its first start, as the test harness writes the port) becomes a new install
-// (store.FreshInstall); data an older HOPS left is upgraded (upgradeAtStart: the safety backup, then the conversion, all
-// or nothing); data already in this HOPS's form has its version checked (newFormVersionCheck) and its start-up tidy
-// (store.Upgrade's tidyAtStart). A database HOPS can't open, data it can't read, data a newer HOPS wrote and a build with no
-// release number are refused on the "can't start" page, nothing changed. hops.db is the one database: nothing else is
+// (store.FreshInstall; the admin is told when backups from before are beside it: store.StartedAsNewNotice); data an
+// older HOPS left is upgraded (upgradeAtStart: the safety backup, then the conversion, all or nothing); data already in
+// this HOPS's form has its version checked (newFormVersionCheck) and its start-up tidy (store.Upgrade's tidyAtStart). A
+// database HOPS can't open, data it can't read, data a newer HOPS wrote and a build with no release number are refused on
+// the "can't start" page, nothing changed. hops.db is the one database: nothing else is
 // copied or opened.
 
 // startData runs the start for cfg's data folder: the open database, and what the upgrade left to say. ok false: HOPS
@@ -156,15 +157,22 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 		return st, err
 	}
 	st.Store = db
+	var startedAsNew []store.NewNotice
 	form, err := store.FindForm(ctx, db)
 	if (err == nil && form == store.FormEmpty) || (err != nil && store.SettingsFirst(ctx, db)) {
+		// Looked for before this start writes anything: a database emptied by accident looks the same as a first start,
+		// but it has backups from before beside it (Task 8.39).
+		found, lookErr := store.BackupsFromBefore(dir)
 		// A new install, with the settings written before the first start kept. One that can't be made changes
 		// nothing, and the page says why.
 		if ferr := store.FreshInstall(ctx, db, dir, running, now); ferr != nil {
 			st.Unsafe = refusedStart(dir, path, failedOutcome(ferr))
 			return st, nil
 		}
-		slog.Info("made a new install", "component", "upgrade", "release", version.Release(running))
+		logNewInstall(running, found, lookErr)
+		if n, ok := store.StartedAsNewNotice(found, lookErr, now); ok {
+			startedAsNew = append(startedAsNew, n)
+		}
 		form, err = store.FindForm(ctx, db)
 	}
 	if err != nil {
@@ -173,6 +181,7 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 		return st, nil
 	}
 	st.Outcome = upgradeAtStart(ctx, db, dir, running, safetyBackupFor(db, path, running), fetch, now)
+	st.Outcome.Notices = append(st.Outcome.Notices, startedAsNew...)
 	if !wal {
 		// A fact of this start (3.1 said it too): the admin is told while it lasts; a later start that gets WAL says nothing.
 		st.Outcome.SlowSavingFolder = filepath.Dir(path)
@@ -185,6 +194,22 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 		st.Unsafe = refusedStart(dir, path, st.Outcome)
 	}
 	return st, nil
+}
+
+// logNewInstall is the log's line for a new install: a warning when backups from before are beside it (found), or when
+// HOPS couldn't look for them (lookErr), as the admin's notice says.
+func logNewInstall(running string, found int, lookErr error) {
+	about := []any{"component", "upgrade", "release", version.Release(running)}
+	switch {
+	case lookErr != nil:
+		slog.Warn("made a new install: the data folder held no dashboards, and HOPS couldn't look in its backups folder for backups from before",
+			append(about, "error", lookErr)...)
+	case found > 0:
+		slog.Warn("made a new install: the data folder held no dashboards, but its backups folder holds backups from before",
+			append(about, "backups", found)...)
+	default:
+		slog.Info("made a new install", about...)
+	}
 }
 
 // safetyBackupFor is the upgrade's safety backup of older data in db (at path) before the upgrade to running: pinned,

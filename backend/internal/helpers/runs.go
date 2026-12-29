@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -87,10 +88,19 @@ type EndInfo struct {
 // admin alone (Task 5.A5b, pen test B6).
 const viewerCantStart = "Something on that computer kept the script from starting. The admin of this HOPS sees why on this tile when signed in."
 
+// viewerLeftRunning is a stopped run's reason for a signed-out viewer when the helper couldn't stop everything the
+// script started (Task 8.40; owner, 2026-12-29). The helper's own reason names its log file.
+const viewerLeftRunning = "Some of what the script started may still be running. The admin of this HOPS sees why on this tile when signed in."
+
+// leftRunningWords begin the helper's reason when a stop, by a click or by the time limit, couldn't end everything the
+// script started. A stop's other reasons are the helper's own housekeeping, and come after it or alone. The helper has
+// its own copy (helper/internal/runner/runner.go), as it is a program of its own; a test holds the two the same.
+const leftRunningWords = "Some of the script's processes couldn't be stopped"
+
 // shownTo is the end as by may see it: a signed-out viewer gets HOPS's own reasons (they name only the tile's
-// computer, which the viewer already sees) and, for a run that couldn't start, viewerCantStart; any other reason
-// the helper gave is left out (it is the admin's: it can hold the folder's or the log's path). A signed-in caller
-// gets it whole, and the page shows it for every end.
+// computer, which the viewer already sees), viewerCantStart for a run that couldn't start, and viewerLeftRunning for
+// a stop that left something running; any other reason the helper gave is left out (it is the admin's: it can hold the
+// folder's or the log's path). A signed-in caller gets it whole, and the page shows it for every end.
 func (e *EndInfo) shownTo(by Caller) *EndInfo {
 	if e == nil || by.SignedIn {
 		return e
@@ -100,6 +110,12 @@ func (e *EndInfo) shownTo(by Caller) *EndInfo {
 	case StatusLost, StatusNoAnswer, StatusOffline:
 	case "could-not-start":
 		c.Reason = viewerCantStart
+	case "stopped", "timed-out":
+		if strings.HasPrefix(c.Reason, leftRunningWords) {
+			c.Reason = viewerLeftRunning
+		} else {
+			c.Reason = ""
+		}
 	default:
 		c.Reason = ""
 	}

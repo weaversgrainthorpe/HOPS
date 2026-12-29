@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -410,27 +411,12 @@ func CompareBackupFiles(ctx context.Context, db *sql.DB, dir string) (*BackupFil
 	if err != nil {
 		return nil, err
 	}
-	out := &BackupFiles{}
-	entries, err := os.ReadDir(dir)
+	in, err := readBackupsFolder(dir)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return nil, failure(backupFolderUnreadable, "reading the backups folder", err)
-		}
-		out.FolderMissing = true
+		return nil, failure(backupFolderUnreadable, "reading the backups folder", err)
 	}
-	files, odd := map[string]bool{}, map[string]bool{}
-	for _, e := range entries {
-		if !isBackupFileName(e.Name()) {
-			continue
-		}
-		if e.Type().IsRegular() {
-			files[e.Name()] = true
-		} else {
-			odd[e.Name()] = true
-			out.NotBackupFiles = append(out.NotBackupFiles, e.Name())
-		}
-	}
-	slices.Sort(out.NotBackupFiles)
+	files, odd := in.files, in.odd
+	out := &BackupFiles{FolderMissing: in.missing, NotBackupFiles: slices.Sorted(maps.Keys(odd))}
 	known := map[string]bool{}
 	for _, b := range rows {
 		known[b.FileName] = true
@@ -445,6 +431,37 @@ func CompareBackupFiles(ctx context.Context, db *sql.DB, dir string) (*BackupFil
 	}
 	slices.Sort(out.FilesWithNoRow)
 	return out, nil
+}
+
+// backupsFolderRead is what is in a backups folder under a backup's name.
+type backupsFolderRead struct {
+	files   map[string]bool // plain files: the backup files
+	odd     map[string]bool // anything else (a folder, a symbolic link)
+	missing bool            // there is no such folder
+}
+
+// readBackupsFolder reads the backups folder dir: THE rule for what in it is a backup file. A folder that can't be read
+// is an error, never an empty answer.
+func readBackupsFolder(dir string) (backupsFolderRead, error) {
+	in := backupsFolderRead{files: map[string]bool{}, odd: map[string]bool{}}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		in.missing = true
+		return in, nil
+	}
+	if err != nil {
+		return in, err
+	}
+	for _, e := range entries {
+		switch {
+		case !isBackupFileName(e.Name()):
+		case e.Type().IsRegular():
+			in.files[e.Name()] = true
+		default:
+			in.odd[e.Name()] = true
+		}
+	}
+	return in, nil
 }
 
 // isBackupFileName: a name the backups table's rule takes (hops-backup-*.db.gz or hops-backup-*.db).

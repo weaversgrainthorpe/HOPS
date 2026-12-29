@@ -246,6 +246,9 @@ var noticeKinds = map[string]NoticeKind{
 			"settings › Server can't be used, HOPS can't go back to this address. " + plainerr.DataFolderCheckSentence +
 			"; HOPS notes the address again each time it starts"
 	}},
+	// Subject: how many backups from before a start that made a new HOPS found, or that it couldn't look
+	// (started_as_new.go; Task 8.39).
+	StartedAsNewKind: {About: AboutInstall, Words: startedAsNewWords},
 	// The 3.2 Sample's one-time add (sample_add.go); its list is the dashboards added, named in its words.
 	"sample-added": {About: AboutData, Words: sampleAddedWords, Items: map[string]func(NoticeItem) string{
 		itemSampleDashboard:   func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },

@@ -30,7 +30,8 @@ import (
 //     later is never taken for one);
 //   - data_facts: the release that ran, and status tracking from now.
 //
-// It raises no notice: a fresh install has nothing to tell. It takes no backup: there is no data to keep.
+// It raises no notice: a fresh install has nothing to tell (one made beside backups from before is said by the start:
+// started_as_new.go). It takes no backup: there is no data to keep.
 
 // freshInstallFailed is a fresh install that couldn't be made; it is said on the start-up page (Settings isn't open).
 const (

@@ -81,6 +81,12 @@ type Event struct {
 	End  *EndInfo `json:"end,omitempty"`
 }
 
+// leftRunningWords begin a stopped run's reason when some of its processes
+// couldn't be stopped. HOPS tells a signed-out viewer by them that something
+// may still be running, and has its own copy (backend/internal/helpers/runs.go),
+// which a test there holds to these: they come first in the reason.
+const leftRunningWords = "Some of the script's processes couldn't be stopped"
+
 // EndInfo is how a run ended.
 type EndInfo struct {
 	Status     string `json:"status"`
@@ -467,7 +473,7 @@ func (r *Runner) wait(ru *run, cmd *exec.Cmd, outW, errW *lineWriter) {
 		end.Status = stopReason
 		if killErr != nil {
 			r.logf("Couldn't stop all of run %s's processes (%q): %v", ru.id, ru.action, killErr)
-			end.Reason = "Some of the script's processes couldn't be stopped, so they may still be running on that computer. Check that computer and stop them there; " + r.LogWords() + " says why."
+			end.Reason = leftRunningWords + ", so they may still be running on that computer. Check that computer and stop them there; " + r.LogWords() + " says why."
 		}
 	case cmd.ProcessState == nil:
 		r.logf("Couldn't read how run %s (%q) ended: %v", ru.id, ru.action, werr)
