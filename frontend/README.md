@@ -1,8 +1,7 @@
 # HOPS Frontend
 
 The web pages of HOPS (Home Operations Portal System): a SvelteKit app built into plain files, which go inside the
-HOPS program. Its version is the one in the `VERSION` file at the top of the repository
-(`scripts/check-versions.sh` checks that `package.json` agrees).
+HOPS program.
 
 ## Tech stack
 
@@ -46,10 +45,12 @@ generated files below.
 
 ## Generated files
 
-- `npm run twins` writes `src/lib/generated` from the server's Go code. A list, a limit or an answer's fields are
-  changed there, never here.
-- `npm run icons:bundle` writes the icons HOPS's own pages use, and the whole icon sets the server sends from. The build
-  runs it.
+- `npm run twins` writes `src/lib/generated`, and `src/test/generated` for the lists that only tests use, from the
+  server's Go code. A list, a limit or an answer's fields are changed there, never here.
+- `npm run icons:bundle` writes what HOPS keeps about its built-in icon sets, in 2 places. In `src/lib/icons`: the icons
+  HOPS's own pages use, the list of icon names, and the counts. In `backend/internal` (`iconsets/sets` and `iconnames`):
+  the whole icon sets the server sends from, their categories, and the server's list of names. The build runs it first.
+  After adding an icon, commit what changed in both places.
 - `npm run icons:variants` and `npm run zonemap` write the light and dark icon list and the time zone map.
 - `scripts/build-icons.sh`, from the top of the repository (it needs `rsvg-convert`), writes every size of the HOPS icon
   from the two that are drawn by hand, `static/hops-icon.svg` (48 px and up) and `static/hops-icon-small.svg` (16 to 32
@@ -67,5 +68,5 @@ The [guidelines for a change](../CONTRIBUTING.md#guidelines-for-a-change) and th
 style](../CONTRIBUTING.md#code-style) apply. For the frontend, also:
 
 1. A failure is always shown: that HOPS can't be reached, that it refused and that there is nothing to show are three
-   different messages. Each says, in plain words, what happened and what to do.
+   different messages.
 2. Put a test beside the code (`*.test.ts`).

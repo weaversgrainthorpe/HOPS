@@ -1,26 +1,26 @@
 # HOPS Backend
 
 The backend for HOPS (Home Operations Portal System): one Go program that serves the REST API and the web
-UI, which is built into it. Its version is the one in the `VERSION` file at the top of the repository
-(`internal/version` carries the same number, and `scripts/check-versions.sh` checks they agree).
+UI, which is built into it.
 
 ## Tech stack
 
 - **Language**: Go (the version in `go.mod`)
 - **HTTP**: the standard library's `net/http`, no framework
-- **Database**: SQLite through `modernc.org/sqlite` (pure Go, no CGO), in WAL mode where the disk allows it, with foreign keys on
+- **Database**: SQLite through `modernc.org/sqlite`, in WAL mode where the disk allows it, with foreign keys on
 - **Sign-in**: one admin password; [the security model](../SECURITY.md#the-security-model-in-brief) says how the
   password, the session and every change are protected
 - **Logging**: `log/slog`; how much HOPS writes is a setting (Settings › Global settings, "How much HOPS writes to
   its log"), and the latest lines are on Settings › Logs
-- **Build**: `CGO_ENABLED=0`, so one static program for each platform, with no C toolchain
+- **Build**: `CGO_ENABLED=0`: all of it is Go, SQLite included, so it builds into one static program for each platform
+  with no C compiler
 
 ## Where things are
 
 | Folder | What it holds |
 |--------|---------------|
 | `cmd/hops` | The program: its start, the data folder, the upgrade of older data at start, `hops reset-password` |
-| `cmd/twinsgen` | A developer tool: writes the browser's copies of lists the server keeps (`frontend/src/lib/generated`) |
+| `cmd/twinsgen` | A developer tool: writes the browser's copies of lists the server keeps ([Generated files](../frontend/README.md#generated-files) says where) |
 | `internal/api` | The routes (`router.go`), sign-in and CSRF checks, the browser's content security policy (`csp.go`), and every handler |
 | `internal/store` | The database: its tables, saving and reading, backups, notices, import, export and the upgrade |
 | `internal/settings` | Every setting: its kind, default, limits, words and check |
@@ -179,5 +179,4 @@ The [guidelines for a change](../CONTRIBUTING.md#guidelines-for-a-change) apply.
 1. Follow the [code style](../CONTRIBUTING.md#code-style), wrap errors with `%w`, and write table-driven tests.
 2. A new route that changes anything goes through `protected()`, which checks sign-in and CSRF.
 3. Log with `slog`, with a `component` attribute.
-4. Every message a person sees says, in plain words, what happened and what to do.
-5. Update CHANGELOG.md, and this file when a route or the shape of the database changes.
+4. Update this file when a route or the shape of the database changes.
