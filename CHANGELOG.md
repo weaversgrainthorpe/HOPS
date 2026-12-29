@@ -5,6 +5,10 @@ All notable changes to HOPS (Home Operations Portal System) will be documented i
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+**To install or upgrade HOPS today,** follow the [Installation & Deployment
+Guide](DEPLOY.md#2-install-or-upgrade). The entries of older versions say how it was
+done then, with commands that may no longer be right.
+
 ## [3.2.0] - Unreleased — Run scripts from a tile, tick many at once, and folders that open where they are
 
 3.2.0 lets a tile run a script on one of your computers, lets you tick many
@@ -99,8 +103,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Use as folder colour:** set the folder's **Colour** instead.
 - **Settings HOPS kept but never showed** (such as a note's pin once it is
   no longer a pinned note): **Save** leaves them out and says so.
-- **Keeping backups by age:** HOPS keeps the backups you pin, plus
-  **Number of backups kept** others (see [Upgrading](#upgrading)).
+- **Keeping backups by age:** a number you set, and your pins, decide instead.
+  [More](USER_GUIDE.md#how-many-are-kept)
 - **Browsers remembering folders:** each folder starts as its **Starts**
   setting says, in every browser.
 - **Editing and Settings on a phone,** or in a window under 720 px wide:
@@ -153,7 +157,7 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
 - **Number of backups kept** (**Settings › Global settings › Backups**). The 3 old
   backup settings are now this one number, set to what your old HOPS kept. HOPS no
   longer keeps backups by their age. The first clean-up waits a day, so raise the
-  number, or pin any backup you want to keep, before then.
+  number, or pin any backup you want to keep, before then. [More](USER_GUIDE.md#how-many-are-kept)
 - **2 new dashboards,** *Sample 3.2* and *Admin tools 3.2*, are added beside yours.
   Delete them if you don't want them.
 - **Some folders may be bigger.** A folder that holds other folders needs room for one
@@ -179,7 +183,9 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
 - The same picture added twice is kept once, and used everywhere the others were.
 - HOPS has a new icon. If you put HOPS on your phone's home screen, take it off and add it
   again to see it.
-- Your older backups no longer hold the old password and sign-ins.
+- The old password and sign-ins are taken out of your older backups. If HOPS couldn't do that
+  for one, the report names it. [SECURITY.md](SECURITY.md#the-security-model-in-brief) says
+  which files can still hold them, and what to do about each.
 - HOPS removes the old picture folders, `icons/` and `backgrounds/`, once it has
   checked its own copy of each picture. A file it isn't sure about is kept and listed
   on **Settings › Backups**.
