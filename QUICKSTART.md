@@ -142,12 +142,10 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
    dashboard opens on your phone, with your tiles at their sizes in fewer
    columns.
 
-If you opened HOPS as `localhost`, the code can't work on your phone. Open
-HOPS by its computer's network address ([Open it](DEPLOY.md#3-open-it) says
-how to find yours) and show the QR code from there. [QR
-codes](USER_GUIDE.md#qr-codes) says which addresses a phone can reach. If it
-still doesn't open, see [The browser can't open
-HOPS](DEPLOY.md#the-browser-cant-open-hops).
+Can't your phone open it? [QR codes](USER_GUIDE.md#qr-codes) says which addresses
+a phone can reach, and [Open it](DEPLOY.md#3-open-it) how to find HOPS's. Open
+HOPS by that address, and show the QR code from there. If it still doesn't open,
+see [The browser can't open HOPS](DEPLOY.md#the-browser-cant-open-hops).
 
 That's it: your first dashboard is live.
 
