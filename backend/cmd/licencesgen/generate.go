@@ -83,6 +83,14 @@ func Generate(root string) (map[string]string, error) {
 		return nil, err
 	}
 
+	own, err := os.ReadFile(filepath.Join(root, "LICENSE")) // #nosec G304 -- the repository's own file
+	if err != nil {
+		return nil, fmt.Errorf("HOPS's own licence: %w", err)
+	}
+	if !strings.Contains(string(own), "Permission is hereby granted, free of charge") {
+		return nil, errors.New("HOPS's own LICENSE isn't the MIT License, which the texts say it is")
+	}
+
 	// Apache License 2.0 asks that a copy of the licence goes with the work: the icon sets under it, and each
 	// piece whose own file only names it.
 	under := []string{"Material Design Icons", "Dashboard Icons"}
@@ -94,9 +102,9 @@ func Generate(root string) (map[string]string, error) {
 	return map[string]string{
 		noticesFile: notices,
 		hopsFile: "HOPS is MIT licensed. It includes the third-party software, icons, photos and data listed below, each under\n" +
-			"its own licence.\n\n" + notices + "\n" + textsSection(slices.Concat(hops, helper), under, apache),
+			"its own licence.\n\n" + string(own) + "\n" + notices + "\n" + textsSection(slices.Concat(hops, helper), under, apache),
 		helperFile: "The HOPS helper is MIT licensed. It includes the third-party software listed below, each under its own\n" +
-			"licence.\n\n" + table(helper) + "\n" + textsSection(helper, nil, ""),
+			"licence.\n\n" + string(own) + "\n" + table(helper) + "\n" + textsSection(helper, nil, ""),
 	}, nil
 }
 

@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 
 // The browser packages THIRD_PARTY_NOTICES.md names are the ones the web pages are built from, at the versions
 // package-lock.json has. One added or updated without the notices fails here. (The Go software has its own test:
-// backend/cmd/licencesgen.)
+// backend/cmd/licencesgen.) It doesn't see a new package that a listed one brings in: only what HOPS's source imports.
 const RUN = 'run scripts/build-licences.sh and commit what it changes';
 const listed = readFileSync('../backend/cmd/licencesgen/browser_packages.txt', 'utf-8')
   .split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
@@ -20,11 +20,17 @@ describe('the software named in THIRD_PARTY_NOTICES.md', () => {
     expect(wrong).toEqual([]);
   });
 
-  // Go's own test of this (backend/internal/licences) can be answered from Go's cache when only the notices changed: they
-  // are outside its module. This one always looks.
+  // Go's own tests of this (backend/internal/licences, helper/cmd/hops-helper) can be answered from Go's cache when only
+  // the notices or LICENSE changed: they are outside its modules. This one always looks.
   it('is what every copy of HOPS carries', () => {
-    const carried = readFileSync('../backend/internal/licences/licences.txt', 'utf-8').includes(readFileSync('../THIRD_PARTY_NOTICES.md', 'utf-8'));
-    expect(carried ? '' : `THIRD_PARTY_NOTICES.md has changed since licences.txt was written: ${RUN}`).toBe('');
+    const read = (path: string) => readFileSync(`../${path}`, 'utf-8');
+    const missing = [
+      ['LICENSE', 'backend/internal/licences/licences.txt'],
+      ['THIRD_PARTY_NOTICES.md', 'backend/internal/licences/licences.txt'],
+      ['LICENSE', 'helper/internal/licences/licences.txt']
+    ].filter(([file, texts]) => !read(texts).includes(read(file)))
+      .map(([file, texts]) => `${file} has changed since ${texts} was written: ${RUN}`);
+    expect(missing).toEqual([]);
   });
 
   it('lists every package the source imports', () => {

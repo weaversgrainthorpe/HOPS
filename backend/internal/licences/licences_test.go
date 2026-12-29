@@ -9,17 +9,21 @@ import (
 
 const run = "run scripts/build-licences.sh and commit what it changes"
 
-// What every copy of HOPS carries: a heading with its version, THIRD_PARTY_NOTICES.md as it is now, and the licence
-// texts. A notices file changed without the texts written again fails here.
+// What every copy of HOPS carries: a heading with its version, HOPS's own licence and THIRD_PARTY_NOTICES.md as they are
+// now, and the licence texts. Either file changed without the texts written again fails here.
 func TestTextIsTheNoticesAndTheLicences(t *testing.T) {
 	notices, err := os.ReadFile("../../../THIRD_PARTY_NOTICES.md")
 	if err != nil {
 		t.Fatal(err)
 	}
+	own, err := os.ReadFile("../../../LICENSE")
+	if err != nil {
+		t.Fatal(err)
+	}
 	text := Text("9.8.7")
 	if !strings.HasPrefix(text, "HOPS 9.8.7: licences\nHOPS is MIT licensed. It includes the third-party software, icons, photos and data listed below, each under\n"+
-		"its own licence.\n\n# Third-party notices\n") {
-		t.Errorf("it starts %q", text[:min(len(text), 300)])
+		"its own licence.\n\n"+string(own)+"\n# Third-party notices\n") {
+		t.Errorf("it doesn't start with the heading, LICENSE as it is now, then the notices: %s. It starts %q", run, text[:min(len(text), 300)])
 	}
 	if !strings.Contains(text, string(notices)) {
 		t.Errorf("THIRD_PARTY_NOTICES.md has changed since licences.txt was written: %s", run)

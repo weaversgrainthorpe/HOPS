@@ -34,8 +34,14 @@ func TestLicencesCommandPrintsTheTexts(t *testing.T) {
 	if code != 0 || out != licences.Text(version) {
 		t.Errorf("exit %d, printed %d characters", code, len(out))
 	}
-	if !strings.HasPrefix(out, "HOPS helper "+version+": licences\nThe HOPS helper is MIT licensed. ") || !strings.Contains(out, "\nLicence texts\n") {
-		t.Errorf("it starts %q", out[:min(len(out), 200)])
+	// The heading, HOPS's own licence as it is now, then the software the helper is built from.
+	own, err := os.ReadFile("../../../LICENSE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out, "HOPS helper "+version+": licences\nThe HOPS helper is MIT licensed. ") ||
+		!strings.Contains(out, "licence.\n\n"+string(own)+"\n| Software | ") || !strings.Contains(out, "\nLicence texts\n") {
+		t.Errorf("it doesn't start with the heading, LICENSE as it is now, then the software: %s. It starts %q", runToFix, out[:min(len(out), 400)])
 	}
 	if !strings.Contains(usage, "\n  hops-helper licences      print the licences of the software built into the HOPS helper\n") {
 		t.Errorf("the usage is:\n%s", usage)
