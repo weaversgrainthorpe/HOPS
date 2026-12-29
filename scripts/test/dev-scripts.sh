@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Tests for 4 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh and
-# tests/prerelease/start-test-server.sh. From any folder, in about 20 seconds:
+# Tests for 5 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
+# tests/prerelease/start-test-server.sh and scripts/install-hooks.sh. From any folder, in about 20 seconds:
 #
 #   scripts/test/dev-scripts.sh
 #
 # Each script runs whole, as a copy in a throwaway folder, where go, npm, npx and node are the stand-ins below. So
 # nothing is built or downloaded, no HOPS is started, and ports 8080 and 5173 are never used.
 set -uo pipefail
+
+# A git hook hands its own repository to every git that runs under it (GIT_DIR and the like). Nothing below may act
+# on that one: a `git init` or `git config` in a throwaway folder would change the real repository. So forget it.
+unset $(git rev-parse --local-env-vars 2>/dev/null)
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
@@ -212,6 +216,54 @@ for what in question-fails answer-names-nothing; do
   check "it can't tell ($what): it never says the browser is there" says_not "$THERE"
   check "it can't tell ($what): no test runs" did_not "npx playwright test"
 done
+
+echo "== install-hooks.sh sets up only a clone that has all 4 kinds of the maintainers' files, and says which are missing"
+RULEBOOK=(TENETS.md RULES-FOR-AGENTS.md)
+TEST_DATA=(backend/internal/discovery/testdata/real backend/internal/icodecode/testdata/fav)
+hooks_tree() { # a clone of its own, one folder down, so that nothing of this computer's is beside it
+  new_tree; TREE="$TREE/clone/hops"; mkdir -p "$TREE"/{home,tmp,bin,scripts/hooks}; OUT="$TREE/out"
+  cp "$REPO/scripts/install-hooks.sh" "$TREE/scripts/"
+  touch "$TREE"/scripts/{check-tenets.sh,run-guards.sh} "$TREE"/scripts/hooks/{pre-commit,commit-msg,pre-push}
+  git -C "$TREE" init -q
+  # Stop here, loudly, if git would act on any repository but the throwaway one.
+  [[ "$(git -C "$TREE" rev-parse --absolute-git-dir 2>/dev/null)" == "$(cd "$TREE" && pwd -P)/.git" ]] ||
+    { echo "FAIL: the throwaway clone is not a repository of its own; nothing was run on it"; exit 1; }
+}
+hooks_set() { [[ "$(git -C "$TREE" config --local --get core.hooksPath)" == scripts/hooks ]]; }
+hooks_not_set() { [[ -z "$(git -C "$TREE" config --local --get core.hooksPath)" ]]; }
+all_there() {
+  mkdir -p "$TREE/../family-guards" "$TREE/.superpowers" "${TEST_DATA[@]/#/$TREE/}"
+  touch "$TREE/../family-guards/run.py" "$TREE/.superpowers/private-patterns.txt" "${RULEBOOK[@]/#/$TREE/}"
+  local d; for d in "${TEST_DATA[@]}"; do touch "$TREE/$d/a-file"; done
+}
+
+hooks_tree; run 20 ./scripts/install-hooks.sh
+check "a plain clone: it ends with 2" test "$rc" = 2
+check "a plain clone: the hooks are not set up" hooks_not_set
+check "a plain clone: it names the guard runner" says "the family's shared guard runner"
+check "a plain clone: it names the private-name list" says "the maintainers' private-name list"
+for f in "${RULEBOOK[@]}"; do check "a plain clone: it names the rulebook's $f" says "the maintainers' rulebook ($f)"; done
+for d in "${TEST_DATA[@]}"; do check "a plain clone: it names $d" says "the folder of other projects' files that tests read ($d)"; done
+check "a plain clone: it says how anyone else checks a change" says "./scripts/check-tenets.sh --public --build"
+check "a plain clone: it speaks of no pull request" says_not "pull request"
+
+for gone in "${RULEBOOK[@]}"; do
+  hooks_tree; all_there; rm "$TREE/$gone"; run 20 ./scripts/install-hooks.sh
+  check "only $gone is missing: it ends with 2" test "$rc" = 2
+  check "only $gone is missing: it names it" says "the maintainers' rulebook ($gone)"
+  check "only $gone is missing: the hooks are not set up" hooks_not_set
+done
+for empty in "${TEST_DATA[@]}"; do
+  hooks_tree; all_there; rm "$TREE/$empty/a-file"; run 20 ./scripts/install-hooks.sh
+  check "only $empty is empty: it ends with 2" test "$rc" = 2
+  check "only $empty is empty: it names it" says "that tests read ($empty)"
+  check "only $empty is empty: the hooks are not set up" hooks_not_set
+done
+
+hooks_tree; all_there; run 20 ./scripts/install-hooks.sh
+check "everything is there: it ends with 0" test "$rc" = 0
+check "everything is there: it says the hooks are set up" says "hooks set up"
+check "everything is there: git uses scripts/hooks" hooks_set
 
 echo
 echo "$pass passed, $failn failed"
