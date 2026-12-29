@@ -66,9 +66,7 @@ needed. In that page's own words:
 It also sets limits, among them: "Images cannot be sold without significant
 modification." Read the licence before you use the photos outside HOPS.
 
-HOPS's copies are resized to 1,920 pixels wide and stored as WebP. Where a
-photo's own page isn't on record (5 of the 70), its row gives the picture's
-address only.
+HOPS's copies are resized to 1,920 pixels wide and stored as WebP.
 
 | Background | File | Photographer | Source |
 |------------|------|--------------|--------|
@@ -77,37 +75,37 @@ address only.
 | City lights from orbit | `fiber-optics.jpg` | NASA | Page: <https://unsplash.com/photos/photo-of-outer-space-Q1p7bh3SHj8>; picture: <https://images.unsplash.com/photo-1451187580459-43490279c0fa> |
 | Wi-Fi router | `network-cables.jpg` | Compare Fibre | Page: <https://unsplash.com/photos/white-router-on-white-table-hXVVNB6Qctg>; picture: <https://images.unsplash.com/photo-1606904825846-647eb07f5be2> |
 | Blue mesh wave | `switch-panel.jpg` | Uriel SC | Page: <https://unsplash.com/photos/white-mesh-fabric-under-blue-light-11KDtiUWRq4>; picture: <https://images.unsplash.com/photo-1590859808308-3d2d9c515b1a> |
-| Wiring a circuit board | `abstract-network.jpg` | Not recorded | Picture: <https://images.unsplash.com/photo-1558346490-a72e53ae2d4f> |
-| Code on a monitor | `tech-lines.jpg` | Not recorded | Picture: <https://images.unsplash.com/photo-1563206767-5b18f218e8de> |
-| Soldering at the bench | `data-center-aisle.jpg` | Not recorded | Picture: <https://images.unsplash.com/photo-1558618666-fcd25c85cd64> |
+| Wiring a circuit board | `abstract-network.jpg` | Victor Aznabaev | Page: <https://unsplash.com/photos/breadboard-wiring-pjTU9Edzc1g>; picture: <https://images.unsplash.com/photo-1527356900876-cae61d8d8462> |
+| Code on a monitor | `tech-lines.jpg` | Fotis Fotopoulos | Page: <https://unsplash.com/photos/black-computer-keyboard-DuHKoV44prg>; picture: <https://images.unsplash.com/photo-1571171637578-41bc2dd41cd2> |
+| Soldering at the bench | `data-center-aisle.jpg` | Svitlanka Dlinnaya | Page: <https://unsplash.com/photos/a-person-is-working-on-some-electrical-equipment-Ou6MDRwsFOY>; picture: <https://images.unsplash.com/photo-1727377255383-fb304fb08262> |
 | Fiber optics | `rack-servers.jpg` | JJ Ying | Page: <https://unsplash.com/photos/purple-and-blue-light-digital-wallpaper-8bghKxNU1j0>; picture: <https://images.unsplash.com/photo-1597733336794-12d05021d510> |
-| Processor in its socket | `server-hardware.jpg` | Not recorded | Picture: <https://images.unsplash.com/photo-1591799265444-d66432b91588> |
+| Computer processor | `server-hardware.jpg` | Stan Hutter | Page: <https://unsplash.com/photos/a-close-up-of-a-cpu-chip-on-a-table-2W_xwTDeSmM>; picture: <https://images.unsplash.com/photo-1682068548081-50aa8b92c8c1> |
 | Red circuit board | `server-closeup.jpg` | Michael Dziedzic | Page: <https://unsplash.com/photos/red-and-black-circuit-board-aQYgUYwnCsM>; picture: <https://images.unsplash.com/photo-1580584126903-c17d41830450> |
 | Container terminal from above | `container-ship.jpg` | CHUTTERSNAP | Page: <https://unsplash.com/photos/aerial-photo-of-cargo-crates-fN603qcEA7g>; picture: <https://images.unsplash.com/photo-1494412651409-8963ce7935a7> |
 | Shipping containers | `shipping-containers.jpg` | Andy Li | Page: <https://unsplash.com/photos/cargo-ships-docked-at-the-pier-during-day-CpsTAUPoScw>; picture: <https://images.unsplash.com/photo-1578575437130-527eed3abbec> |
 | Container ship | `blue-containers.jpg` | Ian Taylor | Page: <https://unsplash.com/photos/blue-and-red-cargo-ship-on-sea-during-daytime-jOqJbvo1P9g>; picture: <https://images.unsplash.com/photo-1605745341112-85968b19335b> |
 | Warehouse shelves | `container-port.jpg` | Adrian Sulyok | Page: <https://unsplash.com/photos/yellow-and-white-plastic-box-lot-sczNLg6rrhQ>; picture: <https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d> |
-| Engineering workshop | `electronics-workbench.jpg` | ThisisEngineering | Page: <https://unsplash.com/photos/student-operating-machinery-in-engineering-workshop-omrpeqLz6Po>; picture: <https://images.unsplash.com/photo-1581092160607-ee22621dd758> |
+| Engineering workshop | `electronics-workbench.jpg` | Artem Beliaikin | Page: <https://unsplash.com/photos/lathe-machine-SiA697XF2ds>; picture: <https://images.unsplash.com/photo-1579107821380-a2f5df32d67f> |
 | PC hardware | `pc-hardware.jpg` | Christian Wiediger | Page: <https://unsplash.com/photos/white-and-black-round-light-KV2vFOYItcY>; picture: <https://images.unsplash.com/photo-1587202372775-e229f172b9d7> |
-| LED gaming setup | `led-gaming.jpg` | Alienware | Page: <https://unsplash.com/photos/black-flat-screen-computer-monitor-beside-white-computer-keyboard-Hpaq-kBcYHk>; picture: <https://images.unsplash.com/photo-1593640408182-31c70c8268f5> |
+| LED gaming setup | `led-gaming.jpg` | amjed omaf | Page: <https://unsplash.com/photos/two-computer-monitors-sitting-on-top-of-a-desk-xkG_QtMhTbo>; picture: <https://images.unsplash.com/photo-1632603093711-0d93a0bcc6cc> |
 | Bright kitchen | `home-automation.jpg` | roam in color | Page: <https://unsplash.com/photos/two-cooking-pots-on-kitchen-island-zzMb7jacyBc>; picture: <https://images.unsplash.com/photo-1556912173-46c336c7fd55> |
 | Light bulbs | `smart-lighting.jpg` | Lucas Santos | Page: <https://unsplash.com/photos/a-couple-of-light-bulbs-hanging-from-a-ceiling-8PK8WYVxWZo>; picture: <https://images.unsplash.com/photo-1623192094462-f2456bdb1544> |
 | Modern interior | `modern-interior.jpg` | dada design | Page: <https://unsplash.com/photos/a-living-room-with-a-couch-and-a-table-9KGB4HspwsM>; picture: <https://images.unsplash.com/photo-1653972233229-1b8c042d6d8e> |
 | Open-plan living room | `cozy-home.jpg` | Spacejoy | Page: <https://unsplash.com/photos/white-and-brown-living-room-set-9M66C_w_ToM>; picture: <https://images.unsplash.com/photo-1618221195710-dd6b41faaea6> |
 | Smart device | `smart-device.jpg` | HUUM | Page: <https://unsplash.com/photos/a-modern-black-thermostat-mounted-on-a-wall-j5UKEK7w8DQ>; picture: <https://images.unsplash.com/photo-1774876549476-254b00a5d648> |
 | Circuit board | `circuit-board.jpg` | Alexandre Debiève | Page: <https://unsplash.com/photos/macro-photography-of-black-circuit-board-FO7JIlwjOtU>; picture: <https://images.unsplash.com/photo-1518770660439-4636190af475> |
-| Digital matrix | `digital-matrix.jpg` | Markus Spiske | Page: <https://unsplash.com/photos/matrix-movie-still-iar-afB0QQw>; picture: <https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5> |
+| Digital matrix | `digital-matrix.jpg` | Moritz Erken | Page: <https://unsplash.com/photos/black-laptop-computer-turned-on-with-green-screen-QHDVlXhIacg>; picture: <https://images.unsplash.com/photo-1595928796398-1d0ac507eed0> |
 | Code background | `code-background.jpg` | Florian Olivo | Page: <https://unsplash.com/photos/lines-of-html-codes-4hbJ-eymZ1o>; picture: <https://images.unsplash.com/photo-1542831371-29b0f74f9713> |
 | Glowing circuit drawing | `green-circuit.jpg` | Adi Goldstein | Page: <https://unsplash.com/photos/teal-led-panel-EUsVwEOsblE>; picture: <https://images.unsplash.com/photo-1550751827-4bd374c3f58b> |
 | Digital code | `digital-code.jpg` | Shahadat Rahman | Page: <https://unsplash.com/photos/shallow-focus-photography-of-computer-codes-BfrQnKBulYQ>; picture: <https://images.unsplash.com/photo-1555949963-ff9fe0c870eb> |
 | Desk in the dark | `binary-code.jpg` | Nikita Kachanovsky | Page: <https://unsplash.com/photos/a-desk-with-a-computer-monitor-and-keyboard-on-it-OVbeSXRk_9E>; picture: <https://images.unsplash.com/photo-1510519138101-570d1dca3d66> |
-| VR headset | `tech-abstract.jpg` | Uriel Soberanes | Page: <https://unsplash.com/photos/man-wearing-sony-playstation-vr-MxVkWPiJALs>; picture: <https://images.unsplash.com/photo-1535223289827-42f1e9919769> |
+| VR headset | `tech-abstract.jpg` | Vinicius "amnx" Amano | Page: <https://unsplash.com/photos/white-ceramic-teacup-on-saucer-on-table-qckXUZefhoU>; picture: <https://images.unsplash.com/photo-1617802690658-1173a812650d> |
 | Night sky over hills | `starfield.jpg` | Vincentiu Solomon | Page: <https://unsplash.com/photos/silhouette-photo-of-mountain-during-night-time-ln5drpv_ImI>; picture: <https://images.unsplash.com/photo-1419242902214-272b3f66ee7a> |
 | Bubble nebula | `galaxy.jpg` | NASA | Page: <https://unsplash.com/photos/nebula-rTZW4f02zY8>; picture: <https://images.unsplash.com/photo-1462331940025-496dfbfc7564> |
 | Milky Way core | `nebula.jpg` | Shot by Cerqueira | Page: <https://unsplash.com/photos/galaxy-0o_GEzyargo>; picture: <https://images.unsplash.com/photo-1502134249126-9f3755a50d78> |
 | Solar eclipse | `milky-way.jpg` | Mathew Schwartz | Page: <https://unsplash.com/photos/solar-eclipse-7YiZKj9A3DM>; picture: <https://images.unsplash.com/photo-1506443432602-ac2fcd6f54e0> |
 | Andromeda galaxy | `purple-nebula.jpg` | Guillermo Ferla | Page: <https://unsplash.com/photos/black-hole-galaxy-illustration-Oze6U2m1oYU>; picture: <https://images.unsplash.com/photo-1543722530-d2c3201371e7> |
-| Earth from space | `earth-from-space.jpg` | Not recorded | Picture: <https://images.unsplash.com/photo-1446776653964-20c1d3a81b06> |
+| Earth from space | `earth-from-space.jpg` | NASA | Page: <https://unsplash.com/photos/view-of-planet-earth-from-space-with-clouds-JZz2UYtHo1s>; picture: <https://images.unsplash.com/photo-1777047023536-8e47688b77f9> |
 | Milky Way in blue | `cosmic-clouds.jpg` | Jeremy Thomas | Page: <https://unsplash.com/photos/blue-and-purple-galaxy-digital-wallpaper-E0AHdsENmDg>; picture: <https://images.unsplash.com/photo-1464802686167-b939a6910659> |
 | Pink nebula | `deep-space.jpg` | Aldebaran S | Page: <https://unsplash.com/photos/orion-nebula-photograph-in-pink-purple-uXchDIKs4qI>; picture: <https://images.unsplash.com/photo-1608178398319-48f814d0750c> |
 | Teal to navy | `dark-gradient.jpg` | Luke Chesser | Page: <https://unsplash.com/photos/light-blue-to-dark-blue-gradient-pJadQetzTkI>; picture: <https://images.unsplash.com/photo-1557683316-973673baf926> |
