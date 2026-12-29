@@ -77,8 +77,10 @@ The [User Guide](USER_GUIDE.md) explains each one.
   to tamper with, and Go 1.27.5. Upgrading is recommended.
 - **Fixes,** among them: imports from Homer, Dashy and Heimdall bring more
   across and list what they leave out, an edit left open in another browser
-  can't save over a restore, and a dialog no longer closes, losing what you
-  typed, when you let go of the mouse outside it.
+  can't save over a restore, a dialog no longer closes, losing what you
+  typed, when you let go of the mouse outside it, and when HOPS can't open
+  its database it says so on a page, where it used to stay off without a
+  word.
 
 ### What's gone
 
