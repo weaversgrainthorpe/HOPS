@@ -371,8 +371,7 @@ health_from_host() {
 
 done_banner() {
   echo
-  log "HOPS is installed and healthy in CT $id ($hostname)."
-  log "health: $health_body"
+  log "HOPS is installed and running in container $id ($hostname)."
   echo
   echo "  Open HOPS:  http://$1:$HOPS_PORT"
   echo
