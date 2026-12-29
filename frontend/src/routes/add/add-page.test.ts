@@ -308,7 +308,7 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
   const full = () => {
     const c = whole();
     const items = Array.from({ length: MAX_DASHBOARD_NODES }, (_, i) => ({ id: `n${i}`, kind: 'link', name: `Tile ${i}`, placement: { x: 0, y: i }, link: { statusCheck: false, url: 'http://192.168.1.10' } }));
-    (c.dashboards[0].tabs[0] as unknown as { items: unknown[] }).items = items;
+    (c.dashboards[0].tabs![0] as unknown as { items: unknown[] }).items = items;
     return c;
   };
   it.each([
