@@ -83,11 +83,11 @@ In the HOPS helper:
 
 | Set | Where it is used | Licence | Source |
 |-----|------------------|---------|--------|
-| **Material Design Icons** (Pictogrammers) | HOPS's own symbols, and icons you choose by name (`mdi:…`); the whole set (7,447 icons) is built into HOPS | Apache License 2.0 | <https://github.com/Templarian/MaterialDesign> (via the `@iconify-json/mdi` package, 1.2.3) |
-| **Simple Icons** (Simple Icons Collaborators) | Brand icons you choose by name (`simple-icons:…`); the whole set (3,467 icons, Simple Icons 16.36.0) is built into HOPS | CC0 1.0 Universal | <https://github.com/simple-icons/simple-icons> (via `@iconify-json/simple-icons`, 1.2.101) |
+| **Material Design Icons** (Pictogrammers) | HOPS's own symbols, and icons you choose by name (`mdi:…`); the whole set is built into HOPS | Apache License 2.0 | <https://github.com/Templarian/MaterialDesign> (via the `@iconify-json/mdi` package, 1.2.3) |
+| **Simple Icons** (Simple Icons Collaborators) | Brand icons you choose by name (`simple-icons:…`); the whole set (Simple Icons 16.36.0) is built into HOPS | CC0 1.0 Universal | <https://github.com/simple-icons/simple-icons> (via `@iconify-json/simple-icons`, 1.2.101) |
 | **Dashboard Icons** (homarr-labs) | App and service icons (`/api/icons/dashboard/…`) | Apache License 2.0 | <https://github.com/homarr-labs/dashboard-icons> |
 | **Font Awesome Free 6** (Fonticons, Inc.) | Icons you choose by name (`fa6-solid:…`, `fa6-regular:…`, `fa6-brands:…`), and the icons imports from Homer, Dashy and Heimdall bring in | Icons: CC BY 4.0 | <https://fontawesome.com/license/free> (via `@iconify-json/fa6-solid`, `fa6-regular` and `fa6-brands`) |
-| **Iconoir** (Luca Burgio) | Icons you choose by name (`iconoir:…`); the whole set (1,671 icons, Iconoir 7.12.1) is built into HOPS | MIT License (its text below) | <https://github.com/iconoir-icons/iconoir> (via `@iconify-json/iconoir`, 1.2.12) |
+| **Iconoir** (Luca Burgio) | Icons you choose by name (`iconoir:…`); the whole set (Iconoir 7.12.1) is built into HOPS | MIT License (its text below) | <https://github.com/iconoir-icons/iconoir> (via `@iconify-json/iconoir`, 1.2.12) |
 
 Font Awesome Free credit, as CC BY 4.0 asks: *Icons from Font Awesome Free
 by Fonticons, Inc., CC BY 4.0* (<https://creativecommons.org/licenses/by/4.0/>).

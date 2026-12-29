@@ -854,5 +854,4 @@ A line of HOPS's log looks like this. The times in it are in UTC, marked with a 
 time=2026-11-25T04:20:57.123Z level=INFO msg="server starting" version="HOPS v3.2.0" addr=[::]:8080 data_dir=/var/lib/hops
 ```
 
-When you [report a problem](https://github.com/weaversgrainthorpe/HOPS/issues), include the lines from around the time it
-happened.
+[Ask for help](DEPLOY.md#ask-for-help) says what to send when you report a problem.

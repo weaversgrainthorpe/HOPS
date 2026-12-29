@@ -544,8 +544,9 @@ the page is *HOPS can't start safely* or *HOPS couldn't update your saved dashbo
    why, and what to do.
    - **It says that HOPS isn't allowed to open its database, or couldn't open it:** check that the disk isn't full,
      and that the account HOPS runs as may read and change [its data folder](#the-data-folder). Then restart HOPS.
-   - **It says that the database is damaged:** the lines below it are the steps to put a backup back. With Docker,
-     follow [Put a backup back by hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand) instead.
+   - **It says that the database is damaged:** the lines below it say what to do. Where they are the steps to put a
+     backup back, follow them; with Docker, follow [Put a backup back by
+     hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand) instead.
 3. **Does it say to start the HOPS you had before?** [Rolling back](#rolling-back-to-the-version-you-had) has the steps.
    With Docker, it is enough to put your old version back on the `image:` line of `docker-compose.yml`, such as
    `image: ghcr.io/weaversgrainthorpe/hops:3.1.0`, and to type `docker compose up -d`.
@@ -597,7 +598,8 @@ document shows how to read a line of HOPS's log.
 ### Ask for help
 
 Didn't this help? [Open an issue](https://github.com/weaversgrainthorpe/HOPS/issues) and say what you did, what you
-saw, and which system HOPS runs on. Add the lines of [the log](#logs) from around the time it happened.
+saw, which version of HOPS you have (**ⓘ**, [About HOPS](USER_GUIDE.md#header), in the top bar or in its ☰ menu, shows
+it) and which system it runs on. Add the lines of [the log](#logs) from around the time it happened.
 
 ## The rare cases
 

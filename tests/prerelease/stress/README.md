@@ -1,7 +1,7 @@
 # Stress test (manual)
 
 Synthetic data and scripts used to stress HOPS 3.0.0 at its limits
-(5000 items per dashboard, folders 12 deep, 200 tabs). Not part of the
+(5,000 items per dashboard, folders 12 deep, 200 tabs). Not part of the
 Playwright suite; run by hand against a **throwaway** HOPS on its own
 empty data directory — never dev or prod.
 
@@ -12,8 +12,8 @@ in place of the first password, `admin`). Change `BASE` in `client.py` and the
 
 | File | What it does |
 |------|--------------|
-| `gen.py OUT` | The big set: Stress Test (≈4990 items, 40 tabs), Stress Tabs (200 tabs), Stress Deep (12 levels), as v3 export files |
-| `gen_many.py OUT N` | N dashboards of 1000 items each, one export file per dashboard |
+| `gen.py OUT` | The big set: Stress Test (≈4,990 items, 40 tabs), Stress Tabs (200 tabs), Stress Deep (12 levels), as v3 export files |
+| `gen_many.py OUT N` | N dashboards of 1,000 items each, one export file per dashboard |
 | `gen_v2.py OUT` | 20 v2-format dashboards (80,000 entries) for the v2 → v3 upgrade test |
 | `client.py` | Small API client (sign-in, CSRF, uploads) used by the Python steps |
 | `step3.py` | Save, stale-revision save, export, re-import, reports, backup and restore on the big dashboard |

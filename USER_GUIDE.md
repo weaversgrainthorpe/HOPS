@@ -2289,8 +2289,7 @@ The header is the bar across the top of every dashboard. In edit mode, **Dashboa
   answers, red when it can't be reached, and amber when it answered with an
   error or hasn't answered within 15 seconds (*HOPS is slow to answer*).
   Hover over or tap the dot for details and **Retry**. Without the logo (the
-  section hidden, or custom text), the dot stays out of the way while HOPS
-  can reach its server, and appears if it can't or isn't answering.
+  section hidden, or custom text), the dot shows only when it is red or amber.
 - **Show centre title**, with **Custom title (optional)**. Empty shows the
   dashboard's name.
 
@@ -4705,9 +4704,8 @@ See [If something goes wrong](DEPLOY.md#6-if-something-goes-wrong) in the Instal
 - [Zero to Dashboard Hero](QUICKSTART.md): your first dashboard, step by step.
 - [Guided tour](#guided-tour): the rest of HOPS, step by step.
 - [All the guides](README.md#all-the-guides): which one has what you are looking for.
-- [Issues on GitHub](https://github.com/weaversgrainthorpe/HOPS/issues):
-  report a problem or ask a question. **Settings › Logs › Download text**
-  helps.
+- [Ask for help](DEPLOY.md#ask-for-help): how to report a problem or ask a
+  question. **Settings › Logs › Download text** gives you the log.
 
 ---
 

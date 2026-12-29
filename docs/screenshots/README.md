@@ -20,6 +20,8 @@ Before capturing:
 
 ## Files needed
 
+A screenshot's caption is in both `README.md` and `docs/index.html`: change it in both, in the same words.
+
 | File | What to capture | Shape |
 |------|-----------------|-------|
 | `dashboard-hero.png` | The Sample's **Home** tab on a desktop, in view mode, with its folders, the note at the bottom, and the background picture. This is the main shot and the video poster. | 16:9 landscape |

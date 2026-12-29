@@ -281,7 +281,7 @@ The [User Guide](USER_GUIDE.md) explains each one in full, with every
 | [Installation & Deployment Guide](DEPLOY.md) | Installing and upgrading on your computer, stopping and starting, a forgotten password |
 | [Installation & Deployment: the details](DEPLOY-DETAILS.md) | Docker, and the cases most people never need: going back, HTTPS and reverse proxies, moving HOPS, uninstalling |
 | [Changelog](CHANGELOG.md) | What changed in each version |
-| [Roadmap](ROADMAP.md) | Ideas under consideration. Nothing on it is promised; HOPS is maintained in spare time |
+| [Roadmap](ROADMAP.md) | Ideas under consideration |
 
 ## For developers
 
