@@ -306,9 +306,8 @@ too.
 **Want a name in place of the numbers, or `https://`?** That takes one more program, a reverse proxy: see
 [Reverse proxy](DEPLOY-DETAILS.md#reverse-proxy). HOPS works well without it.
 
-**Next:** make a dashboard of your own with [Zero to Dashboard Hero](QUICKSTART.md), step by step. Or
-[import](USER_GUIDE.md#import) the one you have in Homer, Dashy or Heimdall, or let HOPS [look for the services
-on your network](USER_GUIDE.md#starting-a-scan).
+**Next:** make a dashboard of your own. [Fill your first dashboard](README.md#3-fill-your-first-dashboard) in the README
+has the ways to begin.
 
 ## 4. Look after it
 
@@ -529,8 +528,9 @@ Read the last lines of [its log](#logs): they say why it stopped.
 
 - **Did you install HOPS with the install command?** Type that command again. It changes nothing before you answer, and
   shows what to type to bring your old dashboards in.
-- **Do you start HOPS yourself?** It is probably using another data folder: click **ⓘ** (About HOPS) in the top bar to see
-  which. Start HOPS with `--data` and the folder that has your data.
+- **Do you start HOPS yourself?** It is probably using another data folder: sign in and click **ⓘ** ([About
+  HOPS](USER_GUIDE.md#header)) in the top bar, or in its ☰ menu, to see which. Start HOPS with `--data` and the folder
+  that has your data.
 
 ### HOPS isn't available right now
 
@@ -570,8 +570,9 @@ browser. Sign in with it, and HOPS asks you to choose a new one. HOPS can keep r
 **Did it find no HOPS data, or more than one HOPS?** Choose the data folder yourself: **change `<data_folder>`**
 to that folder, such as `/home/sam/hops/data`, and type the same line with ` --data '<data_folder>'` at its end.
 
-- **Which data folder is yours?** If a browser is still signed in, click **ⓘ** (About HOPS) in the top bar, or in its ☰
-  menu: it shows the folder. If not, the install command named the folder of your old HOPS at its end: see [Logs](#logs).
+- **Which data folder is yours?** If a browser is still signed in, click **ⓘ** ([About HOPS](USER_GUIDE.md#header)) in
+  the top bar, or in its ☰ menu: it shows the folder. If not, the install command named the folder of your old HOPS at
+  its end: see [Logs](#logs).
 - **It shows a user name too?** Then the data is as an older version left it, such as after going back to 3.1.0. That
   version asks for the user name as well as the password.
 

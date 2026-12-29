@@ -49,8 +49,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
 
 - **Folders open where they sit** and keep the size you gave them; what
   doesn't fit goes on the next page. [More](USER_GUIDE.md#folders-inside-folders)
-- **One way to choose an icon or a background,** and all 16,900+ built-in
-  icons, Iconoir's now included, work with no internet. [More](USER_GUIDE.md#icons)
+- **One way to choose an icon or a background,** and every built-in icon,
+  Iconoir's now included, works with no internet. [More](USER_GUIDE.md#icons)
 - **Discovery recognises more, quicker,** and keeps your latest scan.
   [More](USER_GUIDE.md#network-discovery)
 - **Status checks say why** a tile is down, a tile can have its own rules,

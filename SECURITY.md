@@ -218,9 +218,8 @@ What protects the network HOPS sits on:
   the guard above, and only for a signed-in admin. It can ask the HOPS machine
   itself too. [The tile dialog](USER_GUIDE.md#the-tile-dialog) says when HOPS
   does this, and [Add to HOPS](USER_GUIDE.md#add-to-hops-bookmark) does the same.
-- **HOPS can't log in to your other computers.** An SSH script tile works through
-  a helper on the computer it runs on: see [The HOPS helper's security
-  model](#the-hops-helpers-security-model).
+- **Scripts on your other computers** run through a helper: see [The HOPS helper's
+  security model](#the-hops-helpers-security-model).
 - **Sites from a file reads addresses only.** [What HOPS does with
   it](USER_GUIDE.md#what-hops-does-with-it) says what it keeps of the file and of each
   address, and what it opens. The file you chose is the list of places
@@ -266,12 +265,12 @@ only run the scripts in its HOPS actions folder:
 - **HOPS stores no SSH keys or passwords,** can't log in anywhere, and has no web
   terminal, so a break-in to HOPS gives nobody a way to log in to your other
   computers.
-- **Only the computer's owner puts scripts in the folder.** The folder is chosen
-  on that computer, never from HOPS, and HOPS can't add a script or change one. So
-  it can't make a tile run one of that computer's ordinary programs. The install
-  puts a few harmless examples in a new folder; the rest is up to you.
-- **Nothing on the computer listens on the network.** The helper connects out to
-  HOPS, never the other way round.
+- **Only the computer's owner puts scripts in the folder.** HOPS can't choose the
+  folder ([Adding a computer](USER_GUIDE.md#adding-a-computer) says who can), add a script
+  or change one. So it can't make a tile run one of that computer's ordinary programs.
+  The install puts a few harmless examples in a new folder; the rest is up to you.
+- **Nothing on the computer listens on the network:** the helper [connects out to
+  HOPS](USER_GUIDE.md#ssh-script-tiles).
 - **Scripts run as the account that installed the helper,** with its ordinary
   rights. [Who the scripts run as](USER_GUIDE.md#who-the-scripts-run-as) has the one
   exception.
@@ -280,37 +279,34 @@ These are the limits, and the trade-offs that were looked at and kept on
 purpose, so you know what you are trusting:
 
 - **Whoever can sign in to HOPS can run any script in that folder,** by making a
-  tile for it. So put only scripts there that you are happy for them to run. HOPS
-  doesn't check what a script does.
-- **Install and update lines, and on Windows the uninstall line too, run
-  code from HOPS as administrator.** Run them only from a HOPS you trust.
-  Over plain `http://` someone on the network could change what they run,
-  and read the key that lets the computer connect. The helper's link to HOPS
-  isn't encrypted then either. HOPS warns you about it, and [Plain
-  http](USER_GUIDE.md#plain-http) says what to do instead. The checksum guards
-  against a broken download, not against your HOPS. On Windows, the Yes/No
-  question when you open PowerShell as administrator stops someone else
-  installing as you, not a harmful program that already runs as you.
+  tile for it. [Why it works this way](USER_GUIDE.md#why-it-works-this-way) says which
+  scripts to put there.
+- **Install and update lines, and on Windows the uninstall line too, run code from HOPS as
+  administrator.** Run them only from a HOPS you trust. Over plain `http://` someone on
+  the network could change what they run, and read the key that lets the computer connect.
+  The helper's link to HOPS isn't encrypted then either, so they could read or change that
+  too. HOPS warns you about it, and [Plain http](USER_GUIDE.md#plain-http) says what to do
+  instead. The checksum guards against a broken download, not against your HOPS. On
+  Windows, the Yes/No question when you open PowerShell as administrator stops someone
+  else installing as you, not a harmful program that already runs as you.
 - **Scripts can read the helper's pairing.** They run as the helper's
   account. With the pairing a script could pose as this one computer to
   HOPS, but not as any other computer, and it can't move the computer
-  without a pairing code. Removing the computer in HOPS ends its pairing (HOPS
-  first has you change or delete the tiles that use it). Uninstalling the helper
-  alone doesn't, so do both. Restoring a backup from before you removed it brings
-  the pairing back.
+  without a pairing code. Uninstalling the helper doesn't end the pairing; removing
+  the computer in HOPS does. [Uninstall the helper](USER_GUIDE.md#uninstall-the-helper)
+  has the steps for both, and [Restoring a backup](USER_GUIDE.md#restoring-a-backup) says
+  when the computer comes back.
 - **Only people signed in can start or stop a script tile's run**, unless its
   admin opened it to everyone ([Making a tile](USER_GUIDE.md#making-a-tile) has the
   choice). A tile that doesn't say counts as signed-in only.
-- **Stop and the time limit can leave something running.** They end the script and
-  what it started, with 2 exceptions on Linux and macOS: see [Running a
-  script](USER_GUIDE.md#running-a-script).
+- **Stop and the time limit can leave something running** on Linux and macOS. [Running a
+  script](USER_GUIDE.md#running-a-script) says what, and when HOPS can tell.
 - **The helper's service has no extra sandboxing, on purpose.** Scripts may
   legitimately use `sudo`, and the service runs as your account, so sandboxing
   would protect nothing that account can't already reach.
 - **On Linux and macOS, the helper won't run scripts that other users can
-  change.** On Windows it doesn't check this before a run: at most, the install
-  warns you. [Who the scripts run as](USER_GUIDE.md#who-the-scripts-run-as) says
-  what is checked and what to do, and how many scripts can run at once.
+  change.** [Who the scripts run as](USER_GUIDE.md#who-the-scripts-run-as) says
+  what is checked, on Windows too, and what to do.
 - **Moving a computer to a new HOPS address needs two things:** a pairing
   code, and a proof that only that computer can make. A copy of HOPS's
   database doesn't contain the key for it.
