@@ -16,8 +16,8 @@ Thanks for your interest in HOPS! Thoughts, suggestions and bug reports are welc
 - Node.js, with npm: the version under `engines` in `frontend/package.json`, or newer
 
 There is nothing else to install to build and run HOPS. The Playwright suite, the guards,
-`serve-rc.sh` and the tests of `install.sh` and `install.ps1` also need Python 3. Then get
-the code:
+`serve-rc.sh`, `scripts/demo-record/run.sh` and the tests of `install.sh` and `install.ps1`
+also need Python 3. Then get the code:
 
 ```bash
 git clone https://github.com/weaversgrainthorpe/HOPS.git
@@ -42,10 +42,9 @@ Then, each time:
 
 This builds a `dev` backend, starts it on port 8080 with its data in `./data`
 (not checked in), and starts the Vite dev server on port 5173, which proxies
-the API to the backend. Open http://localhost:5173 and sign in with
-the password `admin` (you'll be asked to set a new password). Both ports can be
-opened from other computers on your network, so set that password straight away.
-Ctrl+C stops both.
+the API to the backend. Open http://localhost:5173 and [sign in as on any new
+HOPS](DEPLOY.md#3-open-it). Both ports can be opened from other computers on your
+network, so choose a password of your own straight away. Ctrl+C stops both.
 
 To run the two halves yourself:
 
@@ -121,8 +120,8 @@ all HOPS needs; run it with:
 downloads. To build only the web pages, run `npm run build` in `frontend/`: they go
 to `frontend/build/`.
 
-If you add an icon to the UI, run `npm run icons:bundle` in `frontend/` and commit what
-it changes: [Generated files](frontend/README.md#generated-files) says which files it writes.
+If you add an icon to the UI, [Generated files](frontend/README.md#generated-files) says
+what to run, and what to commit.
 
 ### Trying a release candidate on other machines
 
@@ -162,7 +161,7 @@ These are the maintainers' own guidelines; they are here for anyone who changes 
 
 1. **One concern per change.** Keep changes focused. A bug fix and a new feature are separate changes.
 2. **Test your changes.** Run the tests below, and try the change in a running HOPS.
-3. **Run the project's own checks.** `./scripts/check-tenets.sh --public --build`, after `npm install` in `frontend/`: [Git hooks](#git-hooks) says what it checks, and who leaves out `--public`.
+3. **Run the project's own checks.** [Git hooks](#git-hooks) has the command for your own copy, and says what it checks.
 4. **Follow existing patterns.** Match the code style and conventions already in the project.
 5. **Write plain messages.** Every message a person sees says, in plain words, what happened and what to do.
 6. **Update documentation.** If your change affects user-facing behaviour, update CHANGELOG and the relevant docs (README, QUICKSTART, USER_GUIDE, DEPLOY, etc.).
@@ -273,8 +272,8 @@ dashboard plus a few fixtures it seeds through that server's API, its own signed
 nothing else contacted: outside addresses are refused or answered in the browser), visits every state listed in `tests/prerelease/census/states.ts` (pages,
 edit mode, dialogs, questions, menus, pop-ups, toasts, empty, no-match and couldn't-load states) at two sizes
 in a dark and a light theme, and measures every element by role. The sizes are 1280×800 and 375×740, except
-that a state needing editing or Settings is shown at 720×740 instead of 375 (a narrower window can't edit or
-open Settings), a state that exists only on a tab's grid is shown at 1024×740, one that exists only in a
+that a state needing editing or Settings is shown at 720×740 instead of 375 ([Layouts](USER_GUIDE.md#layouts)
+says which windows can edit), a state that exists only on a tab's grid is shown at 1024×740, one that exists only in a
 stacked tab in edit mode at 720×740 and 744×1133 (an iPad mini held upright), and the "make this window
 wider" messages have states of their own at 600 and 375 px (`census/paths.ts`). Clipped text and icon-only
 buttons count as having a hover name when they carry a `title` or sit in an element marked `data-hover-popup`
@@ -359,9 +358,10 @@ matches exactly fails, so none can go stale.
 shared guard runner, a list of private names, the maintainers' own rulebook,
 and 2 folders of other projects' files), so the hooks are for
 maintainers' clones. On GitHub, CI runs `./scripts/check-tenets.sh --public`:
-the checks that need those files print **NOT RUN** there. `--public` is
-refused in a clone that has them. Add `--build` to rebuild the web pages first
-when they are older than the source. Run `./scripts/check-tenets.sh --list` to
+the checks that need those files print **NOT RUN** there. In your own copy, after
+`npm install` in `frontend/`, run `./scripts/check-tenets.sh --public --build`: `--build`
+rebuilds the web pages first when they are older than the source. `--public` is
+refused in a clone that has those files. Run `./scripts/check-tenets.sh --list` to
 see every guard and what it reads.
 
 4 Go tests read those 2 folders: what real apps answer to a scan

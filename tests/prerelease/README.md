@@ -21,6 +21,11 @@ Run it before tagging a release.
 | Auth boundaries | `api/boundaries.spec.ts` | Unauth getting in; CSRF middleware bypassed; rate limit not firing |
 | Upgrade safety | `backend/internal/store/oldtables_test.go`, `upgrade_test.go` (Go) | An upgrade from an older release losing data, or leaving it half converted |
 
+2 folders here hold tests that are run on their own:
+
+- `upgrade/`: [the upgrade proof](upgrade/README.md), that dashboards made by older releases come through an upgrade right.
+- `stress/`: [the stress test](stress/README.md), run by hand on very big dashboards.
+
 ## Run
 
 [The Playwright suite](../../CONTRIBUTING.md#the-playwright-suite) in

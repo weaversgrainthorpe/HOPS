@@ -1,8 +1,8 @@
 # Screenshots
 
-These images are used by the project [README.md](../../README.md) and the
-GitHub Pages site ([docs/index.html](../index.html)). Both reference them by
-the exact file names below.
+These images are used by the project [README.md](../../README.md), the [User
+Guide](../../USER_GUIDE.md) and the GitHub Pages site ([docs/index.html](../index.html) and
+[docs/compare.html](../compare.html)). All of them use the exact file names below.
 
 ## Capture from the Sample only
 

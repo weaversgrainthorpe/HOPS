@@ -42,7 +42,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
   what to do. [More](USER_GUIDE.md#checking-the-database)
 - **A new Sample** to explore. [More](USER_GUIDE.md#the-sample)
 - **One command installs and upgrades HOPS on Linux, Windows and a Mac:** it
-  finds your HOPS wherever it is, moves it to the standard place, keeps the
+  finds your HOPS ([leave it running](DEPLOY.md#step-1-open-a-window-for-typing-commands)
+  if you start it yourself), moves it to the standard place, keeps the
   old one, and puts it back if anything fails. [More](DEPLOY.md#2-install-or-upgrade)
 
 ### What's better
@@ -109,7 +110,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
   or computer. [More](USER_GUIDE.md#layouts)
 - **The offline copy in a signed-in browser,** so it holds nothing private.
 - **Icons from sets HOPS doesn't include:** they show the plain icon;
-  choose another on Settings › Icons.
+  choose another with **Edit icon** in the tile's dialog. [More](USER_GUIDE.md#choose-an-icon)
 - **An icon's own colour,** which 3.1.0 showed only in its icon picker:
   tiles look the same.
 - **Scans guessing names under your home domain:** use Sites from a file.
@@ -130,7 +131,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
   addresses are gone: `PUT /api/dashboards/{id}/settings` (send `settings`
   with the dashboard), `POST /api/icons` (use `POST /api/icons/upload`) and
   `GET /api/discovery/detectors/{id}` (the list has every detector).
-  [backend/README.md](backend/README.md#api) describes each address.
+  [backend/README.md](backend/README.md#api) lists the main addresses.
 
 ### Upgrading
 
@@ -140,7 +141,7 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
 **The first time you open it:**
 
 - **It may say *HOPS didn't open*,** if you open it by a name, such as a reverse
-  proxy's. You add the name on that page, once. [More](USER_GUIDE.md#other-names-for-hops)
+  proxy's. [What to do then](USER_GUIDE.md#other-names-for-hops)
 - **Everyone is signed out, once.** Sign in with the same password.
 - **A report says what the upgrade did.** It is in a notice at the top of Settings,
   with what to look at first and where to click. Most lines need nothing from you.
@@ -185,9 +186,10 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
   checked its own copy of each picture. A file it isn't sure about is kept and listed
   on **Settings › Backups**.
 
-**If you might go back:** the upgrade leaves you a way back, so you don't need to export
-first. [Rolling back](DEPLOY-DETAILS.md#rolling-back-from-320-to-310) has the steps, and
-says what doesn't come back with you.
+**If you might go back:** the guide's steps leave you [a way
+back](DEPLOY.md#rolling-back-to-the-version-you-had), with Docker too, so you don't need to
+export first. [Rolling back](DEPLOY-DETAILS.md#rolling-back-from-320-to-310) says what
+doesn't come back with you.
 
 **Docker, if you copied your data by hand:** the guide's old command, with
 `-v hops-data:/data`, could make a file with nothing in it. Make a new copy with the

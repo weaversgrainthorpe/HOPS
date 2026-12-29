@@ -120,8 +120,9 @@ binary runs.
   - 3.1.0 icon files with no library entry (used by a tile or not) are added to the candidate's Uploads at the
     upgrade, named after the tile that uses them or else their file's name, listed under "where used", with no
     line in the upgrade's report; a second start adds nothing.
-  - A 3.1.0 limit above today's ceiling (a largest import file of 1 GB, as a 2.2.1 save left it in 3.1.0's own
-    settings table) is lowered to 200 MB by the upgrade, which lists it in its report.
+  - A 3.1.0 limit above [today's ceiling](../../../USER_GUIDE.md#global-settings) (a largest import
+    file of 1 GB, as a 2.2.1 save left it in 3.1.0's own settings table) is lowered to that ceiling by
+    the upgrade, which lists it in its report.
 - **One of each group of the upgrade's list:** for each source X, a second seed holds what X's own
   data can hold of each group the main fixtures don't cause: `fixtures/v3-listing.json` (3.x) or
   `fixtures/v2-listing.json` (2.2.1) imported into a fresh install of X, then, through X's own API,
@@ -157,20 +158,17 @@ binary runs.
     logged in the summary. This only waits for the page to settle.
   - Shots compared with 3.1.0 must be byte-identical, or identical in decoded RGBA. When they
     are not, the spec writes `baseline-3.1.0`, `candidate` and `diff` PNGs (red marks the pixels
-    that differ) to `<run>/diffs/`. Nothing is masked but what an accepted rule below names (B3, B5,
-    B6, B8, B12), and each mask is exactly the named items, in both captures alike.
+    that differ) to `<run>/diffs/`. Nothing is masked but what an accepted rule below names, and
+    each mask is exactly the named items, in both captures alike.
   - **Accepted differences** (`ACCEPTED_RULES` in the spec, each with its reason and decision):
     a shot that differs passes only if it is fully explained by one of these rules.
     - The spec walks the candidate's stored config (its wire form, as served) and lists every item a rule changes, using the
       app's own rule (`frontend/src/lib/utils/colorContrast.ts`) against 3.1.0's, which is frozen
       in `rule-3.1.ts`.
     - It then captures the candidate again with a stylesheet that puts 3.1.0's look back on
-      exactly those items (selected by node or tab id): the text colour and fill (B1, B2), the
-      note text size (B10), the folder bar's spacer and left tab padding (B11), the note corner
-      (B13), a small note's More… (B14), a folder's text colour 3.1 never showed (B15) and an empty tab's
-      "No tiles yet." line (B16). That capture, with the masks below, must be
-      pixel-identical to 3.1.0. So a difference can only be one a rule names on a listed item;
-      anything else fails the test as "NOT EXPLAINED".
+      exactly those items (selected by node or tab id): each rule below says what it puts back.
+      That capture, with the masks below, must be pixel-identical to 3.1.0. So a difference can
+      only be one a rule names on a listed item; anything else fails the test as "NOT EXPLAINED".
     - A differing shot must also be on a tab where an item is listed. The summary lists every
       differing shot and every accepted item.
     - Current rules (`ACCEPTED_RULES` in the spec has each one's full wording, ruling and proof).
