@@ -67,9 +67,9 @@ systemd, follow [Binary download](DEPLOY-DETAILS.md#binary-download).
 It keeps your dashboards, settings, icons, backgrounds and password. Your old HOPS is kept too, so you can [go
 back](#rolling-back-to-the-version-you-had).
 
-**It couldn't upgrade HOPS?** It puts your old HOPS back, and says why and what to do. [Steps for
-Linux](DEPLOY-DETAILS.md#steps-for-linux) has more. If it says that this computer doesn't use systemd, follow
-[Steps for Linux without systemd](DEPLOY-DETAILS.md#steps-for-linux-without-systemd).
+**It couldn't upgrade HOPS?** It puts your old HOPS back, and says why and what to do. [If something
+goes wrong](DEPLOY-DETAILS.md#if-something-goes-wrong) has more. If it says that this computer doesn't use
+systemd, follow [Steps for Linux without systemd](DEPLOY-DETAILS.md#steps-for-linux-without-systemd).
 
 ### Options
 
@@ -153,7 +153,7 @@ back. [If something goes wrong](DEPLOY-DETAILS.md#if-something-goes-wrong) has m
    in](#open-it-and-sign-in). You can close the window.
 
 HOPS starts whenever the computer does. **It couldn't install HOPS?** It says why, and what to do. [If something
-goes wrong on Windows](DEPLOY-DETAILS.md#if-something-goes-wrong-on-windows) has more.
+goes wrong](DEPLOY-DETAILS.md#if-something-goes-wrong) has more.
 
 ### Upgrade on Windows
 
@@ -177,8 +177,8 @@ goes wrong on Windows](DEPLOY-DETAILS.md#if-something-goes-wrong-on-windows) has
 It keeps your dashboards, settings, icons, backgrounds and password. Your old HOPS is kept too, so you can [go
 back](#rolling-back-to-the-version-you-had).
 
-**It couldn't upgrade HOPS?** It puts your old HOPS back, and says why and what to do. [Steps for
-Windows](DEPLOY-DETAILS.md#steps-for-windows) has more.
+**It couldn't upgrade HOPS?** It puts your old HOPS back, and says why and what to do. [If something
+goes wrong](DEPLOY-DETAILS.md#if-something-goes-wrong) has more.
 
 ### Options on Windows
 
@@ -210,11 +210,11 @@ The Mac needs macOS 13 or newer.
    in](#open-it-and-sign-in).
 
 HOPS starts whenever the Mac does. A sleeping Mac can't show HOPS: see [how to keep it
-awake](DEPLOY-DETAILS.md#mac).
+awake](DEPLOY-DETAILS.md#a-sleeping-mac).
 
 **It opens on the Mac, but not on another computer?** See [The Mac's
 firewall](DEPLOY-DETAILS.md#the-macs-firewall). **It couldn't install HOPS?** It says why, and what to do. [If
-something goes wrong on a Mac](DEPLOY-DETAILS.md#if-something-goes-wrong-on-a-mac) has more.
+something goes wrong](DEPLOY-DETAILS.md#if-something-goes-wrong) has more.
 
 ### Upgrade on a Mac
 
@@ -235,8 +235,8 @@ something goes wrong on a Mac](DEPLOY-DETAILS.md#if-something-goes-wrong-on-a-ma
 It keeps your dashboards, settings, icons, backgrounds and password. Your old HOPS is kept too, so you can [go
 back](#rolling-back-to-the-version-you-had).
 
-**It couldn't upgrade HOPS?** It puts your old HOPS back, and says why and what to do. [Steps for a
-Mac](DEPLOY-DETAILS.md#steps-for-a-mac) has more.
+**It couldn't upgrade HOPS?** It puts your old HOPS back, and says why and what to do. [If something
+goes wrong](DEPLOY-DETAILS.md#if-something-goes-wrong) has more.
 
 ### Options on a Mac
 
@@ -475,7 +475,13 @@ details](DEPLOY-DETAILS.md).
 |--------------|-------|
 | Open HOPS by a name, or from outside my home | [Reverse proxy](DEPLOY-DETAILS.md#reverse-proxy) |
 | Open HOPS on another port | [Changing the port](USER_GUIDE.md#changing-the-port) in the User Guide. With Docker: [Customising the port](DEPLOY-DETAILS.md#customising-the-port) |
-| Use other options of the command | [Options](DEPLOY-DETAILS.md#options), or [Options on Windows](DEPLOY-DETAILS.md#options-on-windows) |
+| Know what to do when an install or an upgrade stopped | [If something goes wrong](DEPLOY-DETAILS.md#if-something-goes-wrong) |
+| Upgrade an old HOPS that doesn't start any more | [Your old HOPS doesn't start any more](DEPLOY-DETAILS.md#your-old-hops-doesnt-start-any-more) |
+| Use other options of the command | [Options](DEPLOY-DETAILS.md#options), [on Windows](DEPLOY-DETAILS.md#options-on-windows) or [on a Mac](DEPLOY-DETAILS.md#options-on-a-mac) |
+| Choose the settings of a new Proxmox container | [Proxmox container](DEPLOY-DETAILS.md#proxmox-container-hops-proxmoxsh) |
+| Use Network Discovery with Docker | [Network Discovery on Docker](DEPLOY-DETAILS.md#network-discovery-on-docker--important) |
+| Put the data in another folder, or close it to other people | [The data folder](DEPLOY-DETAILS.md#the-data-folder) |
+| Change the service, or keep a Mac awake | [Running as a system service](DEPLOY-DETAILS.md#running-as-a-system-service) |
 | Make a backup, or go back to one | [Backups](USER_GUIDE.md#backups) in the User Guide |
 | Put a backup back when HOPS doesn't open | [Put a backup back by hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand) |
 | Move HOPS to another computer | [Move HOPS to another computer](DEPLOY-DETAILS.md#move-hops-to-another-computer) |

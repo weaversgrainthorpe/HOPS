@@ -1104,9 +1104,11 @@ that entry if the same computer is listed twice.
 - **Computers reach HOPS at …** is the address the helper uses to reach
   HOPS. It starts as the address you're browsing HOPS on. If the other
   computer reaches HOPS by another one, click **Change** and type that in
-  **Address computers use for HOPS**. Use HOPS's own address, not one
-  through a sign-in proxy (see [SSH script tiles behind a
-  proxy](DEPLOY-DETAILS.md#ssh-script-tiles-behind-a-proxy)).
+  **Address computers use for HOPS**. Use HOPS's own address, such as
+  `http://192.168.1.10:8080`, not one through a proxy. An address through a
+  proxy doesn't work if the proxy asks for a password of its own, or if the
+  other computer doesn't trust its certificate, as with Caddy's
+  `tls internal` line.
 
 With no computers yet, **Your computers** says so, with one **Add a
 computer** button.
@@ -4205,8 +4207,8 @@ To change it:
 3. Click **Restart HOPS** near the top of the page, then **Restart HOPS** in the
    question. It applies once HOPS is back.
 
-If HOPS was started with `--host` (an older
-service file, see [Command-line options](DEPLOY-DETAILS.md#command-line-options)), that decides
+If HOPS was started with `--host` (an older service file, or [an option of the
+install command](DEPLOY-DETAILS.md#options)), that decides
 instead: the row says so and can't be changed until you remove `--host`.
 
 ### Other names for HOPS
