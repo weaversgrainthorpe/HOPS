@@ -42,11 +42,11 @@ The rest are smaller packages.
 ## Getting started
 
 [CONTRIBUTING.md](../CONTRIBUTING.md#development-setup) says what to install, how to run HOPS while you work,
-and what the developer-only flags do. The flags every HOPS has are in [Command-line
-options](../DEPLOY-DETAILS.md#command-line-options).
+and what the developer-only flags do. The flags every HOPS has are shown by `hops --help`; [Binary
+download](../DEPLOY-DETAILS.md#binary-download) says how to use the 2 that people need.
 
-Everything else, the port included, is a setting, kept in the database: see [Runtime
-configuration](../DEPLOY-DETAILS.md#runtime-configuration). HOPS reads no environment variables for its settings.
+Everything else, the port included, is a setting, kept in the database: see [Global
+settings](../USER_GUIDE.md#global-settings) in the User Guide. HOPS reads no environment variables for its settings.
 
 ### Building
 

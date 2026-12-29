@@ -33,7 +33,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Check now** tells you when a newer HOPS is out; HOPS never checks by
   itself. [More](USER_GUIDE.md#newer-versions)
 - **`--version`** on the command line shows which version a HOPS program is,
-  without starting it. [More](DEPLOY-DETAILS.md#command-line-options)
+  without starting it. [More](DEPLOY-DETAILS.md#binary-download)
 - **Check database** says what is wrong with your saved data, where, and
   what to do. [More](USER_GUIDE.md#checking-the-database)
 - **A new Sample** to explore. [More](USER_GUIDE.md#the-sample)
@@ -178,7 +178,7 @@ back.
 
 **Docker, if you copied your data by hand:** the guide's old command, with
 `-v hops-data:/data`, could make a file with nothing in it. Make a new copy with the
-[new one](DEPLOY-DETAILS.md#copy-the-whole-data-folder).
+[new one](DEPLOY.md#upgrade-with-docker).
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
 
@@ -694,7 +694,7 @@ v2 database first, and refuses to convert anything if that backup fails. See
   start with it.
 - **Installed 2.x as a service yourself?** `install.sh` won't take over a unit
   it didn't write. Upgrade in place first; see
-  [Upgrading from v2 with install.sh](DEPLOY-DETAILS.md#upgrading-from-v2-with-installsh).
+  [Upgrading from v2 with install.sh](DEPLOY-DETAILS.md#upgrading-from-2x).
 - **Export/import is not the upgrade path**, and a 3.x export can't be
   imported into 2.x. To go back to 2.2.1, see
   [Rolling back from 3.x to 2.2.1](DEPLOY-DETAILS.md#rolling-back-from-3x-to-221).
