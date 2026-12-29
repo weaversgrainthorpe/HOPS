@@ -2891,6 +2891,9 @@ not your router: its rows say *This computer (Docker host)*, and
 the scan range to include it. With host networking (below), HOPS finds your
 router as usual.
 
+In a default container, **New scan** starts with **Addresses to scan** empty:
+type your home network's addresses, such as `192.168.1.0/24`.
+
 For full coverage, either:
 
 1. **Use host networking** (on a Linux computer). The container then sits directly on your home

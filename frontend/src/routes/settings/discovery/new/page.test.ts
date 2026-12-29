@@ -324,6 +324,31 @@ describe('New discovery scan: no guess is said, never made up', () => {
     render(Page);
     expect((await screen.findByTestId('cidr-problem')).textContent).toBe("HOPS couldn't guess your home network's addresses. Type them in, e.g. 192.168.1.0/24.");
   });
+  // Task 8.38: in a container on Docker's own network the server suggests nothing and says why (its words are in
+  // suggest_cidr_test.go).
+  it("in Docker the box starts empty and says why; a home range typed in is counted, and nothing false is said of it", async () => {
+    const why = "HOPS runs in Docker, so it can't see your home network. Type the addresses to scan, e.g. 192.168.1.0/24.";
+    m.suggestDiscoveryCIDR.mockResolvedValue({
+      cidr: '', cidrProblem: why, inDocker: true, gateway: '172.18.0.1', gatewayKind: 'docker-host', ownNetworks: ['127.0.0.0/8', '172.18.0.0/16'],
+    });
+    render(Page);
+    expect((await screen.findByTestId('cidr-problem')).textContent).toBe(why);
+    expect(document.querySelector('.chip')).toBeNull();
+    const before = () => (screen.getByTestId('before-you-scan').textContent ?? '').replace(/\s+/g, ' ');
+    const dockerNote = "HOPS runs in Docker, so it can't see the HOPS server's address. Use the address of the computer Docker runs on.";
+    expect(before()).toContain(dockerNote);
+
+    await fireEvent.input(document.getElementById('target-input')!, { target: { value: '192.168.1.0/24' } });
+    await fireEvent.click(screen.getByRole('button', { name: /^Add/ }));
+    expect(document.querySelector('.chip code')?.textContent).toBe('192.168.1.0/24');
+    expect(screen.queryByTestId('cidr-problem')).toBeNull();
+    expect(screen.queryByTestId('targets-problem')).toBeNull();
+    expect(document.querySelector('.count-good')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      "255 addresses will be scanned, including this computer's gateway, 172.18.0.1 (the computer Docker runs on), which is outside the range.");
+    expect(before()).toContain(dockerNote);
+    await fireEvent.click(start());
+    await waitFor(() => expect(m.startScan).toHaveBeenCalledWith({ ranges: '192.168.1.0/24', intensity: 'light', domain: '' }));
+  });
   it('a suggestion fills the box and says nothing', async () => {
     m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24' });
     render(Page);

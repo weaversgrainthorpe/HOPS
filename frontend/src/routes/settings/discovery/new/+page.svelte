@@ -89,7 +89,7 @@
       ownAsked = true;
       if (!seeded) {
         if (suggested) targets = seed.targets = [suggested];
-        // Empty `suggested`: no home network found on this computer, or its addresses couldn't be read.
+        // Empty `suggested`: no home network found on this computer, its addresses couldn't be read, or HOPS runs in Docker.
         // The box stays empty and the server's words say why, under it (Task 161), never a made-up range.
         else cidrProblem = r.cidrProblem || NO_GUESS;
       }
@@ -165,7 +165,7 @@
   // This computer's gateway couldn't be found out (routes unreadable, or the ask failed): the count
   // may be one short, and says so.
   let gatewayUnknown = $state(false);
-  // Why the Addresses box starts empty (Task 161): no home network found here, or its addresses unreadable.
+  // Why the Addresses box starts empty (Task 161): no home network found here, its addresses unreadable, or HOPS runs in Docker.
   let cidrProblem = $state('');
   // Said when HOPS has no suggestion and the server gave no reason (the ask failed): one wording.
   const NO_GUESS = "HOPS couldn't guess your home network's addresses. Type them in, e.g. 192.168.1.0/24.";

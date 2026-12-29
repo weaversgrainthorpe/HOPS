@@ -445,6 +445,23 @@ describe('discovery row icons', () => {
     const dlg = await screen.findByRole('dialog');
     expect((within(dlg).getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Paperless');
   });
+
+  // Task 8.38 (owner, 2026-12-29): a file check's sites no detector recognised, as Diagnostics offers it for them.
+  it("Create detector is on a file's unrecognised site too, filled in from it; never on a recognised one", async () => {
+    serve(fileScan({
+      results: [
+        fileRow(1, 'wiki.lan:8000', 'http://wiki.lan:8000/', { name: 'Wiki', nameSource: 'title', port: 8000, server: 'nginx' }),
+        fileRow(2, 'plex.lan:32400', 'http://plex.lan:32400/', { name: 'Plex', detector: 'core/plex' }),
+      ],
+    }));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Create detector from Wiki' }));
+    expect(screen.queryByRole('button', { name: 'Create detector from Plex' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit Plex' })).toBeInTheDocument();
+    const dlg = await screen.findByRole('dialog');
+    expect((within(dlg).getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Wiki');
+    expect([...dlg.querySelectorAll('input')].map((i) => i.value)).toContain('8000');
+  });
 });
 
 // Answers that weren't web pages are counted on the scan's page, in one calm information line (never a warning)
