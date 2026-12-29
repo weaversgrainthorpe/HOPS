@@ -120,26 +120,25 @@ home (computers, phones, tablets) opens it in a web browser, with nothing to
 install on them.
 
 Any computer with a 64-bit system will do, as almost every one has. An early
-Raspberry Pi may be too old: [Which computer will HOPS run
-on?](DEPLOY.md#which-computer-will-hops-run-on) in the Installation & Deployment
-Guide says which ones will do.
+Raspberry Pi may be too old: [Where HOPS runs](DEPLOY.md#where-hops-runs) in the
+Installation & Deployment Guide says which ones will do.
 
 ### Which computer will HOPS run on?
 
 They all give you the same HOPS, so go with what you have, or what you like
-best. Each link takes you to the steps for that computer in the Installation &
-Deployment Guide:
+best:
 
-- [**A Linux computer or Raspberry Pi**](DEPLOY.md#linux-computer-or-raspberry-pi),
-  or a Linux virtual machine
-- [**A Proxmox server**](DEPLOY.md#proxmox): in a new container made for you, or in
-  one you already have
-- [**A Windows computer**](DEPLOY.md#windows)
-- [**A Mac**](DEPLOY.md#mac)
-- [**Docker**](DEPLOY.md#docker), if you already use it
+- **A Linux computer or Raspberry Pi**, or a Linux virtual machine
+- **A Proxmox server**: in a new container made for you, or in one you already
+  have
+- **A Windows computer**
+- **A Mac**
+- **Docker**, if you already use it
 
-Then [open it and sign in](DEPLOY.md#open-it-and-sign-in), which the same guide
-takes you through.
+The [Installation & Deployment Guide](DEPLOY.md) takes you through it in order,
+with the systems side by side: [what you need](DEPLOY.md#1-before-you-start),
+[the install command](DEPLOY.md#2-install-or-upgrade), and how to [open HOPS and
+sign in](DEPLOY.md#3-open-it).
 
 **Next:** you have HOPS, showing its Sample dashboard. Now make one of your
 own: [Fill your first dashboard](#3-fill-your-first-dashboard) →
@@ -212,7 +211,7 @@ takes you through your first one.
 
 ## Already using HOPS?
 
-- **How do I upgrade?** [Which computer will HOPS run on?](DEPLOY.md#which-computer-will-hops-run-on) in the Installation &
+- **How do I upgrade?** [Install or upgrade](DEPLOY.md#2-install-or-upgrade) in the Installation &
   Deployment Guide has the steps for your computer, and the way back if you need
   it. Your dashboards, settings, pictures and password come with you. HOPS lists any
   picture from another website that it couldn't copy.
@@ -222,8 +221,8 @@ takes you through your first one.
 ## If something goes wrong
 
 - **HOPS doesn't open, or a page says why it can't:**
-  [Troubleshooting](DEPLOY-DETAILS.md#troubleshooting) in the Installation & Deployment
-  Guide goes by what you see.
+  [If something goes wrong](DEPLOY.md#6-if-something-goes-wrong) in the Installation &
+  Deployment Guide goes by what you see.
 - **I've forgotten the password:** [Forgotten
   password](DEPLOY.md#forgotten-password) has the line to type for each system.
 

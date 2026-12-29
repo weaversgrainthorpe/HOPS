@@ -1,16 +1,12 @@
 # HOPS Installation & Deployment: the details
 
-Most people never need this document. To install, open or upgrade HOPS, follow the short [Installation &
-Deployment Guide](DEPLOY.md). This one is for the rare cases behind it. Find yours in the table, and read only
-that part.
+Most people never need this document. To install, open, upgrade or remove HOPS, and for what to do when something
+goes wrong, follow the [Installation & Deployment Guide](DEPLOY.md). This one is for the rare cases behind it.
+Find yours in the table, and read only that part.
 
 | I want to... | Go to |
 |--------------|-------|
-| Know what to do when an install or an upgrade stopped | [If something goes wrong](#if-something-goes-wrong) |
-| Upgrade an old HOPS that doesn't start any more | [Your old HOPS doesn't start any more](#your-old-hops-doesnt-start-any-more) |
-| Give the install command an option | [Options](#options), or [on Windows](#options-on-windows) or [on a Mac](#options-on-a-mac) |
-| Choose the settings of a new Proxmox container | [Proxmox container](#proxmox-container-hops-proxmoxsh) |
-| Run HOPS without installing it | [Binary download](#binary-download) |
+| Run HOPS without installing it, or on a Linux without systemd | [Binary download](#binary-download) |
 | Change the port or Network Discovery in Docker | [Docker](#docker) |
 | Put the data in another folder, or close it to other people | [The data folder](#the-data-folder) |
 | Change the service, or keep a Mac awake | [Running as a system service](#running-as-a-system-service) |
@@ -19,88 +15,9 @@ that part.
 | Go back to the version I had | [Rolling back from 3.2.0 to 3.1.0](#rolling-back-from-320-to-310) |
 | Put a backup back when HOPS doesn't open | [Put a backup back by hand](#put-a-backup-back-by-hand) |
 | Move HOPS to another computer | [Move HOPS to another computer](#move-hops-to-another-computer) |
-| Take HOPS off a computer | [Uninstalling](#uninstalling) |
-| Fix something that isn't working | [Troubleshooting](#troubleshooting) |
+| Follow HOPS's log, or read a line of it | [Logs](#logs) |
 
-## Installing: the details
-
-### If something goes wrong
-
-This is for an install or an upgrade that stopped, or whose window is closed.
-
-**Type the install command again:** the one for [Linux](DEPLOY.md#upgrade-on-linux), [a Proxmox
-container](DEPLOY.md#hops-in-a-container-you-already-have), [Windows](DEPLOY.md#upgrade-on-windows) or [a
-Mac](DEPLOY.md#upgrade-on-a-mac). It says that it is still running, or that HOPS is installed, or it shows what it
-found and asks again. Nothing changes until you answer `y`.
-
-**Do you start your old HOPS yourself?** Then the command finds it only while it runs:
-
-- **The computer went off or restarted before the end.** On Windows, start your old HOPS, then type the command
-  again. On Linux or a Mac, type the line that the command showed below *The work begins* instead: it says which
-  data folder is yours.
-- **The command put your old HOPS back.** Start it yourself: the command shows the line to type.
-
-What the command showed is also in a file: see [Logs](#logs).
-
-### Your old HOPS doesn't start any more
-
-The install command can still upgrade it, if you say where its data is: the folder with the file `hops.db` in it.
-[The data folder](DEPLOY.md#the-data-folder) says where that normally is. If you started HOPS yourself, it is
-normally the folder `data` beside the program.
-
-**On Linux or a Mac, change `<data_folder>`** to that folder, such as `/home/sam/hops/data`, and keep the quotes:
-
-```bash
-curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from '<data_folder>'
-```
-
-**On Windows, change `<data_folder>`** to that folder, such as `C:\hops\data`, and keep the quotes. Type this in
-PowerShell opened as administrator: click **Start**, type `powershell`, click **Run as administrator** on the
-right, then click **Yes**:
-
-```powershell
-& ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) --from '<data_folder>'
-```
-
-### Options of the install command
-
-Most people need none. The [short guide](DEPLOY.md#options) shows where they go in the command.
-
-#### Options
-
-This shows them all, and does nothing else:
-
-```bash
-curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --help
-```
-
-The one people use most is `--host <address>`: HOPS then answers on that address of the computer only, or on every
-address with `0.0.0.0`. Without it, an upgrade keeps the one that your old HOPS was started with, and otherwise
-**Settings** in HOPS decides.
-
-#### Options on Windows
-
-They do the same as on [Linux](#options). They go at the end of a [longer form of the
-command](DEPLOY.md#options-on-windows), in place of `-Host <address>` there:
-
-| Option | What it does |
-|--------|--------------|
-| `-Host <address>` | HOPS answers on that address of the computer only, or on every address with `0.0.0.0` |
-| `-Help` | Shows all the options, and does nothing else |
-
-#### Options on a Mac
-
-They are the same as on [Linux](#options), and go in the same place: after `bash -s --`. The line there that shows them
-all works in **Terminal** too.
-
-### Proxmox container (hops-proxmox.sh)
-
-[A new container with HOPS in it](DEPLOY.md#a-new-container-with-hops-in-it) has the steps. If you change nothing,
-the container is called `hops`, and has 1 processor core, 256 MB of memory, a 2 GB disk and an address from your
-router. To see what each setting is, and change nothing, type `bash hops-proxmox.sh --help` in the Proxmox server's
-**Shell**, once step 2 there has downloaded the file.
-
-### Binary download
+## Binary download
 
 This is for trying HOPS without installing it, or for a Linux that the install command says doesn't use systemd. HOPS
 is 1 file, and runs in a window until you close that window.
@@ -130,10 +47,10 @@ mkdir data
 .\hops-windows-amd64.exe --data .\data
 ```
 
-Then open **http://localhost:8080** on that computer, and [sign in](DEPLOY.md#open-it-and-sign-in).
+Then open **http://localhost:8080** on that computer, and [sign in](DEPLOY.md#3-open-it).
 
-**Do you want to keep it?** Leave it running, and type the install command for [Linux](DEPLOY.md#upgrade-on-linux),
-[Windows](DEPLOY.md#upgrade-on-windows) or [a Mac](DEPLOY.md#upgrade-on-a-mac). HOPS then starts with the computer,
+**Do you want to keep it?** Leave it running, and type [the install command](DEPLOY.md#step-2-type-the-command-for-your-system) for your
+system. HOPS then starts with the computer,
 with the dashboards you made. **What else can the program do?** Type its name with `--help` after it. With `--version`,
 it shows which version it is.
 
@@ -157,7 +74,7 @@ Save the file, and type `docker compose up -d` in its folder.
 In Docker, a scan finds most home-lab services, but not smart TVs, speakers and other devices that announce
 themselves on your network. [Running HOPS in Docker?](USER_GUIDE.md#running-hops-in-docker) says why. To find those too,
 give HOPS the network of the computer itself. This is for Docker on Linux. With Docker Desktop, on Windows or a Mac, it
-doesn't work well: [install HOPS](DEPLOY.md#which-computer-will-hops-run-on) without Docker there instead.
+doesn't work well: [install HOPS](DEPLOY.md#2-install-or-upgrade) without Docker there instead.
 
 1. See that no other program uses port 8080 on that computer. HOPS answers there, whatever port you had before.
 2. In `docker-compose.yml`, take out HOPS's line `ports:` and the line under it. In their place, type
@@ -180,7 +97,7 @@ data:
 
 ## The data folder
 
-[The data folder](DEPLOY.md#the-data-folder) in the short guide says where it is. In it are the database with your
+[The data folder](DEPLOY.md#the-data-folder) in the guide says where it is. In it are the database with your
 dashboards and settings (`hops.db`), your icons and backgrounds (`pictures`), the backups, and the reports of upgrades
 and restores.
 
@@ -200,7 +117,7 @@ HOPS that you set up by hand, or that the command moved, can be open to them. To
 ## Running as a system service
 
 The install command makes the service, and there is nothing in it that you have to change. [Running as a system
-service](DEPLOY.md#running-as-a-system-service) in the short guide has the lines to check, stop and start it.
+service](DEPLOY.md#running-as-a-system-service) in the guide has the lines to check, stop and start it.
 
 ### Linux
 
@@ -244,7 +161,7 @@ proxy does. It takes 3 steps.
 Open HOPS by the new name. You see a page titled **HOPS didn't open**, because HOPS only opens by names it knows. [Other
 names for HOPS](USER_GUIDE.md#other-names-for-hops) in the User Guide says how to add the name there. You do this once.
 
-**Is this HOPS new?** [Open it and sign in](DEPLOY.md#open-it-and-sign-in) by its address first, and choose your own
+**Is this HOPS new?** [Open it](DEPLOY.md#3-open-it) by its address first, and choose your own
 password. Until then, that page can't add a name.
 
 ### Step 3: Tell HOPS to trust the proxy
@@ -335,15 +252,8 @@ and Traefik need a certificate set up. A browser can then also show your dashboa
 
 ## Upgrading
 
-The steps are in the short guide, in the part for [your computer](DEPLOY.md#which-computer-will-hops-run-on).
-
-### What you'll see
-
-1. **Sign in and open Settings.** If the upgrade changed anything of yours, a notice at the top says so: see [how to read
-   its report](USER_GUIDE.md#upgrading-from-300-301-or-310). The [Changelog](CHANGELOG.md) says what is different.
-2. **Keep the copies of your old HOPS for a while.** They are your way back. The install command says at its end where
-   they are, and what you can delete. With Docker, and on Linux without systemd, you made them yourself: delete them once
-   you are happy with the new version.
+The steps are in the guide: [2. Install or upgrade](DEPLOY.md#2-install-or-upgrade). This chapter is for the 2 cases
+that differ, and for going back.
 
 ### Steps for Linux without systemd
 
@@ -384,8 +294,8 @@ HOPS 3 moves your HOPS 2 dashboards and settings over by itself. [Upgrading from
 2](USER_GUIDE.md#upgrading-from-hops-2) says what becomes of them. If that fails, nothing is changed, and HOPS 2 still
 opens your data.
 
-**On Linux, Windows or a Mac, and with Docker,** there is nothing special to do: follow the part for [your
-computer](DEPLOY.md#which-computer-will-hops-run-on).
+**On Linux, Windows or a Mac, and with Docker,** there is nothing special to do: follow [2. Install or
+upgrade](DEPLOY.md#2-install-or-upgrade).
 
 **On Linux without systemd,** look at the line you start HOPS with before you follow [the
 steps](#steps-for-linux-without-systemd):
@@ -530,7 +440,7 @@ The install command turned your old HOPS off, and kept it and its data where the
    ```
 
 **Not sure how it was started, or where it is?** The install command said so at its end, in the part that begins with
-*Your HOPS 3.1.0 is*. [Logs](#logs) has the line that shows it again. What you changed since the upgrade stays in
+*Your HOPS 3.1.0 is*. [Logs](DEPLOY.md#logs) in the guide has the line that shows it again. What you changed since the upgrade stays in
 `C:\ProgramData\HOPS`.
 
 ---
@@ -561,7 +471,7 @@ If it says that the port or the address is already in use, wait a minute and try
 while.
 
 **Not sure how it was started, or where it is?** The install command said so at its end, in the part that begins with
-*Your HOPS 3.1.0 is*. [Logs](#logs) has the line that shows it again. What you changed since the upgrade stays in
+*Your HOPS 3.1.0 is*. [Logs](DEPLOY.md#logs) in the guide has the line that shows it again. What you changed since the upgrade stays in
 `/Library/Application Support/HOPS/data`.
 
 ---
@@ -697,10 +607,10 @@ what you moved in step 2:
 ### Move HOPS to another computer
 
 1. On the old computer, [make a backup and download it](USER_GUIDE.md#keep-a-copy-somewhere-safe).
-2. [Install HOPS](DEPLOY.md#which-computer-will-hops-run-on) on the new one, sign in, and choose a password.
+2. [Install HOPS](DEPLOY.md#2-install-or-upgrade) on the new one, sign in, and choose a password.
 3. On the new one, [add that backup from its file](USER_GUIDE.md#add-a-backup-from-a-file), and [restore
    it](USER_GUIDE.md#restoring-a-backup).
-4. Check your dashboards, then [take HOPS off](#uninstalling) the old computer.
+4. Check your dashboards, then [take HOPS off](DEPLOY.md#5-remove-it) the old computer.
 
 Bookmarks, and anything else that points at the old computer's address, need the new one. **If you use SSH script tiles,**
 your other computers need it too: see *HOPS has a new address* in [Your computers](USER_GUIDE.md#your-computers).
@@ -712,200 +622,17 @@ signed in. To have a full copy as well, [stop HOPS](DEPLOY.md#running-as-a-syste
 folder](DEPLOY.md#the-data-folder) to another place, and start HOPS again. With Docker, steps 1 to 3 of [Upgrade with
 Docker](DEPLOY.md#upgrade-with-docker) make the copy, and `docker compose start` starts HOPS again.
 
-## Uninstalling
+## Logs
 
-Follow only the part for your computer. It deletes your dashboards too.
+[Logs](DEPLOY.md#logs) in the guide has the line that shows HOPS's log, and the one for the install command's. These
+follow HOPS's log as HOPS writes it, until you press **Ctrl+C** (**Control+C** on a Mac):
 
-- **Do you want to keep them?** [Make a backup and download it](USER_GUIDE.md#keep-a-copy-somewhere-safe) first.
-- **Do your SSH script tiles run scripts on other computers?** [Uninstall the
-  helper](USER_GUIDE.md#uninstall-the-helper) on each of them first, while HOPS still runs.
-- **Did the install command move your HOPS from another folder?** That old HOPS is still there. Delete its program, its
-  data folder and the file of its service too. On Windows and a Mac, a folder `HOPS-old-data` can be left beside HOPS's
-  own: it is old data that you moved there for the install command, and can go as well.
-
-### Uninstall: Linux
-
-In a terminal on that computer:
-
-```bash
-sudo systemctl disable --now hops
-sudo rm -f /etc/systemd/system/hops.service
-sudo rm -rf /etc/systemd/system/hops.service.d   # your changes to the service, if any
-sudo systemctl daemon-reload
-sudo rm -rf /opt/hops                            # the program, and the one from before it
-sudo rm -rf /var/lib/hops                        # your data: skip this to keep it
-sudo rm -rf /var/lib/hops.previous               # its copy from before the last upgrade
-sudo rm -f /var/log/hops-install.log /var/log/hops-install.log.1
-sudo userdel hops
-```
-
-Other folders in `/var/lib` whose names begin with `hops` are older copies of your data, such as `/var/lib/hops-3.2.0`.
-You can delete those too.
-
-### Uninstall: Proxmox container
-
-This deletes the container and everything in it. In the Proxmox server's **Shell**, **change `<container_number>`** to
-its number, such as `105`, and type `pct stop <container_number>`, then `pct destroy <container_number> --purge`.
-
-### Uninstall: Docker
-
-In the folder with HOPS's `docker-compose.yml`, type `docker compose down -v`. It deletes the container and your data. To
-keep the data, leave out `-v`.
-
-### Uninstall: Windows
-
-1. Close the **Services** window, **Task Manager** and **Event Viewer**: Windows keeps a service for as long as one of
-   these shows it. Then open PowerShell as administrator: click **Start**, type `powershell`, click **Run as
-   administrator** on the right, then click **Yes**.
-2. Type these lines, one by one. They take away the service, the rule in Windows's firewall and the program:
-
-   ```powershell
-   Set-Service HOPSServer -StartupType Disabled; Stop-Service HOPSServer
-   sc.exe delete HOPSServer
-   Remove-NetFirewallRule -DisplayName 'HOPS server'
-   Remove-Item -LiteralPath 'C:\Program Files\HOPS' -Recurse -Force
-   ```
-3. Type these to delete your data, every copy beside it, and the logs. To keep your data, leave out the first 2:
-
-   ```powershell
-   Remove-Item -LiteralPath 'C:\ProgramData\HOPS' -Recurse -Force
-   Remove-Item -Path 'C:\ProgramData\HOPS.*' -Recurse -Force
-   Remove-Item -LiteralPath 'C:\ProgramData\HOPS logs' -Recurse -Force
-   ```
-
-**Did you have the service from the 3.1.0 guide?** Take that away too, before you delete its folder `C:\hops`: type
-`Stop-Service HOPS`, and then `sc.exe delete HOPS`.
-
-### Uninstall: Mac
-
-Open **Terminal**: press **Cmd+Space**, type `terminal` and press **Return**. Type these lines, one by one. They stop HOPS,
-and delete its service, the program with your data, the logs, and the account that HOPS ran as. If it asks for a password,
-type your Mac's; nothing shows as you type it. If the first one says *No such process*, HOPS is off already: go on. The last
-one shows what it deleted:
-
-```bash
-sudo launchctl bootout system/lan.hops.server
-sudo rm /Library/LaunchDaemons/lan.hops.server.plist
-sudo rm -rf "/Library/Application Support/HOPS"
-sudo rm -rf /Library/Logs/HOPS
-sudo dscl . -delete /Users/_hops
-sudo dseditgroup -o delete _hops
-```
-
-### Uninstall: a program you start yourself
-
-Stop HOPS, and delete the program and its folder `data`. Copies that you made when you upgraded are beside them, with a
-version in their names.
-
-## Troubleshooting
-
-| What you see | Go to |
-|--------------|-------|
-| The browser can't connect | [Can't reach the web interface](#cant-reach-the-web-interface) |
-| **HOPS didn't open** | [Other names for HOPS](USER_GUIDE.md#other-names-for-hops) in the User Guide |
-| **HOPS isn't available right now** | [HOPS isn't available right now](#hops-isnt-available-right-now) |
-| **HOPS is updating** | Wait: HOPS opens by itself. It can take several minutes on a small computer |
-| HOPS stops as soon as it starts | [HOPS won't start](#hops-wont-start) |
-| HOPS opens, but not with your dashboards | [HOPS starts but my dashboards are missing](#hops-starts-but-my-dashboards-are-missing) |
-| It doesn't take your password | [Forgotten password](DEPLOY.md#forgotten-password) in the short guide |
-| Something else | HOPS's [log](DEPLOY.md#logs) usually says why |
-
-### Can't reach the web interface
-
-1. **Is HOPS running?** [Running as a system service](DEPLOY.md#running-as-a-system-service) has the line that checks it
-   on each computer, and what it shows. If you start HOPS yourself, its window is open. If it isn't running, see [HOPS
-   won't start](#hops-wont-start).
-2. **On the computer HOPS runs on, open `http://localhost:8080`.** If you use another port, type that. With Docker, it is
-   the first number on the line under `ports:` in `docker-compose.yml`.
-   - **It opens there?** Then the firewall of that computer is keeping the others out: see the part for it below. Or
-     [Listen on](USER_GUIDE.md#listen-on) is **This computer only**.
-   - **It doesn't open there either?** HOPS may be on another port. In its [log](DEPLOY.md#logs), find the newest line with
-     *server starting*. The port is the number at the end of `addr=`.
-
-#### Windows's firewall
-
-The install command lets HOPS through on a network that Windows calls private. Check that yours is: open **Settings**,
-click **Network & internet**, click the network that you use, and choose **Private**. If you have a firewall besides that
-of Windows, as in Bitdefender, let `C:\Program Files\HOPS\hops.exe` through it too.
-
-#### The Mac's firewall
-
-Type these 2 lines in Terminal (press **Cmd+Space**, type `terminal` and press **Return**), one after the other. You do
-this once: it stays so after an upgrade.
-
-```bash
-sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add '/Library/Application Support/HOPS/hops'
-sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp '/Library/Application Support/HOPS/hops'
-```
-
-Then try again on the other computer. If HOPS still doesn't open there, restart the Mac (click the Apple menu, then
-**Restart**) and try once more.
-
-#### Linux's firewall
-
-In a terminal, type the line for your Linux. **Change `<port>`** in it to HOPS's port, normally `8080`:
-
-- **Ubuntu or Debian, with UFW:** `sudo ufw allow <port>`
-- **Fedora, Rocky Linux or AlmaLinux, with firewalld:**
-  `sudo firewall-cmd --permanent --add-port=<port>/tcp && sudo firewall-cmd --reload`
-
-### HOPS won't start
-
-Read the last lines of [its log](DEPLOY.md#logs): they say why it stopped.
-
-- **Another program has HOPS's port.** Stop that program, or give it another port. Then start HOPS.
-- **`flag provided but not defined`.** The line that starts HOPS has an option that HOPS doesn't know: take it out. If it
-  is `--frontend`, see [Upgrading from 2.x](#upgrading-from-2x).
-- **It can't use its database.** Check that the disk isn't full, and that the user HOPS runs as may write in [its data
-  folder](DEPLOY.md#the-data-folder). Then start HOPS again. If that doesn't help, [put a backup back by
-  hand](#put-a-backup-back-by-hand).
-- **On a Mac,** check that **hops** is on in **System Settings › General › Login Items**. Turned off there, HOPS can't
-  start.
-
-### HOPS starts but my dashboards are missing
-
-- **Did you install HOPS with the install command?** Type that command again. It changes nothing before you answer, and
-  shows what to type to bring your old dashboards in.
-- **Do you start HOPS yourself?** It is probably using another data folder: click **ⓘ** (About HOPS) in the top bar to see
-  which. Start HOPS with `--data` and the folder that has your data.
-
-### HOPS isn't available right now
-
-HOPS shows this page when it can't open your dashboards safely, for example after an upgrade that failed. Your data is
-still there: HOPS deleted nothing.
-
-1. **Sign in on that page,** with the password you had. On a phone it may have no **Sign in**: use a computer or a tablet.
-   HOPS then says what happened and what to do. Visitors never see that.
-2. **Is there no way to sign in?** Then look in [HOPS's log](DEPLOY.md#logs) for the line with *refusing to start*: it says
-   why, and what to do.
-3. **Does it say to start the HOPS you had before?** [Rolling back](#rolling-back-from-320-to-310) has the steps. With
-   Docker, it is enough to put your old version back on the `image:` line of `docker-compose.yml`, such as
-   `image: ghcr.io/weaversgrainthorpe/hops:3.1.0`, and to type `docker compose up -d`.
-4. **Was it no upgrade, and don't its steps help?** [Put a backup back by hand](#put-a-backup-back-by-hand).
-
-### Forgotten password
-
-[Forgotten password](DEPLOY.md#forgotten-password) in the short guide has the line to type.
-
-- **Which data folder is yours?** If a browser is still signed in, click **ⓘ** (About HOPS) in the top bar, or in its ☰
-  menu: it shows the folder. If not, the install command named the folder of your old HOPS at its end: see [Logs](#logs).
-- **It shows a user name too?** Then the data is as an older version left it, such as after going back to 3.1.0. That
-  version asks for the user name as well as the password.
-
-### Logs
-
-[Logs](DEPLOY.md#logs) in the short guide has the line that shows HOPS's log. These follow it as HOPS writes it, until you
-press **Ctrl+C** (**Control+C** on a Mac), or show what the install command said:
-
-| HOPS runs on | Follow HOPS's log | Show the install command's log |
-|--------------|-------------------|--------------------------------|
-| Linux, in a terminal. In a Proxmox container, leave out the word `sudo` | `sudo journalctl -u hops -f` | `sudo cat /var/log/hops-install.log` |
-| Windows, in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**) | `Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50 -Wait` | `Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\install.log' -Encoding UTF8` |
-| A Mac, in Terminal (press **Cmd+Space**, type `terminal` and press **Return**) | `sudo tail -n 50 -f /Library/Logs/HOPS/hops.log` | `sudo cat /Library/Logs/HOPS/install.log` |
-| Docker, in the folder with HOPS's `docker-compose.yml` | `docker compose logs -f hops` | There is none |
-
-The install command's log is of the last time you typed it. The time before is in a file with `.1` at the end of its
-name. **If you start HOPS yourself,** its log is in the window it runs in.
+| HOPS runs on | Follow HOPS's log |
+|--------------|-------------------|
+| Linux, in a terminal. In a Proxmox container, leave out the word `sudo` | `sudo journalctl -u hops -f` |
+| Windows, in PowerShell opened as administrator (click **Start**, type `powershell`, click **Run as administrator** on the right, then click **Yes**) | `Get-Content -LiteralPath 'C:\ProgramData\HOPS logs\hops.log' -Encoding UTF8 -Tail 50 -Wait` |
+| A Mac, in Terminal (press **Cmd+Space**, type `terminal` and press **Return**) | `sudo tail -n 50 -f /Library/Logs/HOPS/hops.log` |
+| Docker, in the folder with HOPS's `docker-compose.yml` | `docker compose logs -f hops` |
 
 A line of HOPS's log looks like this. The times in it are in UTC, marked with a *Z*:
 

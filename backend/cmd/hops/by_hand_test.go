@@ -76,7 +76,7 @@ const (
 // On a Mac the "can't start" pages have the lines of DEPLOY.md › Mac (under Running as a system service), and nothing of
 // Linux's or Windows's.
 func TestCantStart_MacWords(t *testing.T) {
-	theGuideHas(t, "DEPLOY.md", "### Mac", macStop, macStart, macRestart)
+	theGuideHas(t, "DEPLOY.md", "#### Mac", macStop, macStart, macRestart)
 	mac := howByHand("darwin")
 	if want := "Stop HOPS the way you installed it (for the Mac service lan.hops.server: " + macOpen + ", and type " + macStop +
 		"; to start that service after that, type " + macStart + macPassword; mac.stop != want {

@@ -24,9 +24,9 @@ func TestRestartByHand_OnEachSystem(t *testing.T) {
 	}{
 		"linux": {selfinstall.Linux, "sudo systemctl restart hops)", "sudo systemctl restart hops", ""},
 		"windows": {selfinstall.Windows, `open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes), and type Restart-Service HOPSServer)`,
-			"Restart-Service HOPSServer", "### Windows"},
+			"Restart-Service HOPSServer", "#### Windows"},
 		"darwin": {selfinstall.Mac, "open Terminal (press Cmd+Space, type terminal and press Return), and type sudo launchctl kickstart -k system/lan.hops.server; if it asks for a password, type your Mac's: nothing shows as you type it)",
-			"sudo launchctl kickstart -k system/lan.hops.server", "### Mac"},
+			"sudo launchctl kickstart -k system/lan.hops.server", "#### Mac"},
 	} {
 		if got := restartByHandOn(goos); got != lead+c.want {
 			t.Errorf("%s:\n got %s\nwant %s", goos, got, lead+c.want)

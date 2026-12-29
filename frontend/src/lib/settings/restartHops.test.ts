@@ -172,7 +172,7 @@ describe('restartAndWait (the shared Restart HOPS flow)', () => {
 
 /** What DEPLOY.md, Running as a system service, says for one system. */
 const guideSection = (heading: string) =>
-	readFileSync(resolve(process.cwd(), '../DEPLOY.md'), 'utf8').split('\n## Running as a system service\n')[1].split('\n## ')[0].split(`\n${heading}\n`)[1].split('\n### ')[0];
+	readFileSync(resolve(process.cwd(), '../DEPLOY.md'), 'utf8').split('\n### Running as a system service\n')[1].split('\n### ')[0].split(`\n${heading}\n`)[1].split('\n#### ')[0];
 
 describe('otherRestartWays', () => {
 	const text = (ws: { how: string; command: string; note?: string }[]) => ws.map((w) => `${w.how}: ${w.command} ${w.note ?? ''}`).join('\n');
@@ -221,7 +221,7 @@ describe('otherRestartWays', () => {
 			},
 			{ how: 'Started by hand in PowerShell or Command Prompt', command: 'press Ctrl+C there, then start HOPS again the same way' }
 		]);
-		expect(guideSection('### Windows')).toContain('\nRestart-Service HOPSServer\n');
+		expect(guideSection('#### Windows')).toContain('\nRestart-Service HOPSServer\n');
 	});
 	it('a Mac: the service the install command makes, then a launchd job of your own, then a window', () => {
 		expect(otherRestartWays({ os: 'darwin' })).toEqual([
@@ -237,7 +237,7 @@ describe('otherRestartWays', () => {
 			},
 			{ how: 'Started by hand in a terminal', command: 'press Ctrl+C there, then start HOPS again the same way' }
 		]);
-		expect(guideSection('### Mac')).toContain('\nsudo launchctl kickstart -k system/lan.hops.server\n');
+		expect(guideSection('#### Mac')).toContain('\nsudo launchctl kickstart -k system/lan.hops.server\n');
 	});
 });
 

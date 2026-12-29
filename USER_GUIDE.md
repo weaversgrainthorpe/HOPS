@@ -80,8 +80,8 @@ it easy to pin a dashboard on a wall tablet or share a link with the household.
 
 **Signing in.** Click the **pencil** in the top bar (*Sign in to edit this
 dashboard*) or the **gear** (**Settings**). HOPS has one admin, so the
-sign-in asks only for the password. For the first time you sign in, see [Open it and
-sign in](DEPLOY.md#open-it-and-sign-in). Once signed in, a **Sign out** button
+sign-in asks only for the password. For the first time you sign in, see [Open
+it](DEPLOY.md#3-open-it) in the Installation & Deployment Guide. Once signed in, a **Sign out** button
 sits at the right of the top bar, and the gear has a small green dot to show
 you're signed in; point at the gear and it says *Settings (you're signed
 in)*.
@@ -2895,8 +2895,8 @@ For full coverage, either:
 1. **Use host networking** (on a Linux computer). The container then sits directly on your home
    network. How to set it up, and what it does to the port, is in [Network Discovery on
    Docker](DEPLOY-DETAILS.md#network-discovery-on-docker--important).
-2. **Run HOPS without Docker**: it's a single file with no dependencies. See [Which computer will HOPS run
-   on?](DEPLOY.md#which-computer-will-hops-run-on) in the Installation & Deployment Guide.
+2. **Run HOPS without Docker**: it's a single file with no dependencies. See [Install or
+   upgrade](DEPLOY.md#2-install-or-upgrade) in the Installation & Deployment Guide.
 
 If your homelab is mostly things like Pi-hole, the *arr apps, a NAS and
 Proxmox, a default Docker setup finds them without trouble. What you'd miss
@@ -3621,7 +3621,7 @@ save goes ahead without its backup, and says so. An upgrade, a restore and a fac
 reset **don't** go ahead: nothing is changed. After a failed upgrade backup, HOPS
 doesn't open your dashboards until the cause is put right, and tries again each time it
 starts: see [HOPS isn't available right
-now](DEPLOY-DETAILS.md#hops-isnt-available-right-now).
+now](DEPLOY.md#hops-isnt-available-right-now).
 
 **A save never waits long for a backup.** If another one is still being made after about
 10 seconds, the save goes ahead without its own, and its message and a notice say so.
@@ -4208,7 +4208,7 @@ To change it:
    question. It applies once HOPS is back.
 
 If HOPS was started with `--host` (an older service file, or [an option of the
-install command](DEPLOY-DETAILS.md#options)), that decides
+install command](DEPLOY.md#options-decide-before-you-type-the-command)), that decides
 instead: the row says so and can't be changed until you remove `--host`.
 
 ### Other names for HOPS
@@ -4404,7 +4404,7 @@ the reset refuses and says so (see [While a dashboard is being edited](#while-a-
 
 ## Password and sessions
 
-**First sign-in.** [Open it and sign in](DEPLOY.md#open-it-and-sign-in) in the Installation &
+**First sign-in.** [Open it](DEPLOY.md#3-open-it) in the Installation &
 Deployment Guide takes you through it. When HOPS asks you to **Set a new password**, the
 **Current password** is the one you have just signed in with. You can't do anything else until
 you have set your own.
@@ -4607,7 +4607,7 @@ recommended.
 
 ## Upgrading from 3.0.0, 3.0.1 or 3.1.0
 
-- **How to upgrade,** and how to go back: [Which computer will HOPS run on?](DEPLOY.md#which-computer-will-hops-run-on) in the
+- **How to upgrade,** and how to go back: [Install or upgrade](DEPLOY.md#2-install-or-upgrade) in the
   Installation & Deployment Guide has the steps for yours.
 - **What is different afterwards,** and what to check: the
   [Changelog](CHANGELOG.md).
@@ -4774,14 +4774,14 @@ click **Restart HOPS** in **Settings › Global settings**.
 update your saved dashboards to this version".**
 Your data is still there. Sign in on that page to see what happened and what
 to do. If it has no way to sign in, HOPS's log says why. [HOPS isn't available right
-now](DEPLOY-DETAILS.md#hops-isnt-available-right-now) explains each case.
+now](DEPLOY.md#hops-isnt-available-right-now) explains each case.
 
 **I've lost the password.**
 Get a temporary one on the computer that runs HOPS: see [Forgotten
 password](DEPLOY.md#forgotten-password) in the Installation & Deployment Guide.
 
 **HOPS won't start, or the page won't load.**
-See [Troubleshooting](DEPLOY-DETAILS.md#troubleshooting) in the deployment guide.
+See [If something goes wrong](DEPLOY.md#6-if-something-goes-wrong) in the Installation & Deployment Guide.
 **Settings › Logs**, or the terminal or service log, says why.
 
 ### Getting help

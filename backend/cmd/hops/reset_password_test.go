@@ -235,7 +235,7 @@ func TestResetPasswordRejectsExtraArgs(t *testing.T) {
 // After a mistake in the line (a folder with a space that wasn't in quotes, an option there isn't), and with --help, it gives
 // the 2 lines that work as typed. They are DEPLOY.md's, Forgotten password, and `hops` alone is a command nowhere.
 func TestResetPassword_SaysTheLinesAfterAMistake(t *testing.T) {
-	theGuideHas(t, "DEPLOY.md", "## Forgotten password", "sudo /opt/hops/hops reset-password", `& 'C:\Program Files\HOPS\hops.exe' reset-password`,
+	theGuideHas(t, "DEPLOY.md", "### Forgotten password", "sudo /opt/hops/hops reset-password", `& 'C:\Program Files\HOPS\hops.exe' reset-password`,
 		`sudo "/Library/Application Support/HOPS/hops" reset-password`, " --data '<data_folder>'")
 	for on, line := range map[selfinstall.System]string{
 		selfinstall.Linux:   "sudo /opt/hops/hops reset-password",
