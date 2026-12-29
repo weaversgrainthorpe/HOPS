@@ -4749,9 +4749,8 @@ copy; see [When HOPS can't be reached](#when-hops-cant-be-reached).
 The data folder is probably on a network share. HOPS still works, but more
 slowly, and pages can wait while it saves. To fix it: stop HOPS, move the
 data folder to a disk in the computer that runs HOPS, and start HOPS with
-its new place (see [The data folder](DEPLOY-DETAILS.md#the-data-folder) and
-[Running as a system service](DEPLOY-DETAILS.md#running-as-a-system-service) in the
-Installation & Deployment Guide).
+its new place: [The data folder](DEPLOY-DETAILS.md#the-data-folder) in the
+Installation & Deployment Guide says how.
 
 **The data folder path has odd characters.**
 [The data folder](DEPLOY-DETAILS.md#the-data-folder) in the Installation & Deployment Guide says which

@@ -177,6 +177,9 @@ and restores.
 
 **To use another folder,** stop HOPS, move the folder there if you want to keep what is in it, and start HOPS with
 `--data` and its new place. That goes on the line you start HOPS with, or in the service if you wrote one yourself.
+With Docker, the folder's place is in HOPS's line under `volumes:` in `docker-compose.yml`: change it there, and type
+`docker compose up -d` in the folder of that file. A HOPS that the install command put in always keeps its data in the
+folder the guide names: the command has no option for another.
 
 - **Keep it on a disk of that computer.** On a network share, HOPS can be slow and pause while it saves. A notice in
   Settings says so.
@@ -608,7 +611,8 @@ as a new HOPS. You then restore your backup there, with clicks. The steps are th
 - **Does HOPS open?** Then [restore the backup](USER_GUIDE.md#restoring-a-backup) there.
 - **Did an upgrade fail, or do you want an older version of HOPS?** Then this isn't the way: see [Rolling
   back](#rolling-back-from-320-to-310).
-- **Does a page of HOPS itself show you steps to put a backup back?** Those work too, but not with Docker.
+- **Does a page of HOPS itself show you steps to put a backup back?** Those work too. With Docker, that page sends you
+  here.
 
 1. **Stop HOPS.** [Running as a system service](DEPLOY.md#running-as-a-system-service) has the line for your computer. If
    you start HOPS yourself, press **Ctrl+C** in its window (**Control+C** on a Mac).
