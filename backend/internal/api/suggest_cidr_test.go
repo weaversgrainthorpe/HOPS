@@ -92,6 +92,52 @@ func TestSuggestCIDRGivesOwnAddresses(t *testing.T) {
 	}
 }
 
+// Task 8.38: in a container on Docker's own network the only private network HOPS sees is Docker's, which holds no
+// home computer: New scan's box starts empty and says so, whether or not the interfaces can be read. A container on
+// the host's network, and HOPS outside Docker, keep the fill-in.
+func TestSuggestCIDRInDockerAsksForTheHomeNetwork(t *testing.T) {
+	oldAddrs, oldNetworks, oldDocker := interfaceAddrs, ownIPv4Networks, inDockerNetwork
+	t.Cleanup(func() { interfaceAddrs, ownIPv4Networks, inDockerNetwork = oldAddrs, oldNetworks, oldDocker })
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	t.Cleanup(r.discoveryOrch.Stop)
+	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "172.18.0.1", nil })
+	c := newClient(t, h)
+	dockers := func() ([]net.Addr, error) {
+		return []net.Addr{
+			&net.IPNet{IP: net.IPv4(127, 0, 0, 1), Mask: net.CIDRMask(8, 32)},
+			&net.IPNet{IP: net.IPv4(172, 18, 0, 2), Mask: net.CIDRMask(16, 32)},
+		}, nil
+	}
+	unreadable := func() ([]net.Addr, error) { return nil, errors.New("no permission") }
+	ownIPv4Networks = func() ([]string, error) { return []string{"127.0.0.0/8", "172.18.0.0/16"}, nil }
+	const why = "HOPS runs in Docker, so it can't see your home network. Type the addresses to scan, e.g. 192.168.1.0/24."
+	for _, tc := range []struct {
+		name     string
+		inDocker bool
+		addrs    func() ([]net.Addr, error)
+		cidr     string
+		problem  interface{} // nil: none sent
+	}{
+		{"Docker's own network", true, dockers, "", why},
+		{"Docker's own network, interfaces unreadable", true, unreadable, "", why},
+		{"the host's network, or not in Docker", false, dockers, "172.18.0.0/24", nil},
+		{"not in Docker, interfaces unreadable", false, unreadable, "", cidrProblemUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inDockerNetwork, interfaceAddrs = func() bool { return tc.inDocker }, tc.addrs
+			code, m := c.do(http.MethodGet, "/api/discovery/suggest-cidr", nil)
+			if code != http.StatusOK || m["cidr"] != tc.cidr || m["cidrProblem"] != tc.problem {
+				t.Fatalf("suggest-cidr: %d cidr %q, problem %v", code, m["cidr"], m["cidrProblem"])
+			}
+			// The rest of the answer is as it was.
+			if (m["inDocker"] == true) != tc.inDocker || m["gateway"] != "172.18.0.1" ||
+				!reflect.DeepEqual(m["ownNetworks"], []interface{}{"127.0.0.0/8", "172.18.0.0/16"}) {
+				t.Fatalf("the rest of the answer = %v", m)
+			}
+		})
+	}
+}
+
 // Task 116: the New scan page's count includes the gateway, so suggest-cidr
 // says which it is; none found gives none (and a link-local one never).
 // (Moved here from the old Diagnostics tests, phase 3.7b b18.)

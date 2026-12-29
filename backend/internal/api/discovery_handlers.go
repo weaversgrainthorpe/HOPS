@@ -135,8 +135,13 @@ func validatePromoteTarget(t *promoteTarget) error {
 // returning the first RFC1918 IPv4 network that's bigger than /32.
 // Never auto-submits; just a helpful default.
 func (r *Router) handleSuggestCIDR(w http.ResponseWriter, _ *http.Request) {
-	// Task 161 (H4): no guess is "" with why, never a made-up range.
-	cidr, problem := suggestLocalCIDR()
+	// Task 161 (H4): no guess is "" with why, never a made-up range. In a container on Docker's own network the
+	// only private network here is Docker's, which holds none of the home's computers (Task 8.38).
+	inDocker := inDockerNetwork()
+	cidr, problem := "", cidrProblemDocker
+	if !inDocker {
+		cidr, problem = suggestLocalCIDR()
+	}
 	out := map[string]interface{}{"cidr": cidr}
 	if problem != "" {
 		out["cidrProblem"] = problem
@@ -156,7 +161,7 @@ func (r *Router) handleSuggestCIDR(w http.ResponseWriter, _ *http.Request) {
 	}
 	// Task 5.A8e: the page's "Before you scan" names the address to allow in
 	// a firewall. With none here it says HOPS couldn't work it out.
-	if inDockerNetwork() {
+	if inDocker {
 		out["inDocker"] = true
 	} else if own := ownAddresses(); len(own) > 0 {
 		out["ownAddresses"] = own
@@ -212,10 +217,12 @@ func ownAddresses() []ownAddress {
 var interfaceAddrs = net.InterfaceAddrs
 
 // Why New scan's Addresses box starts empty (Task 161): the interfaces
-// couldn't be read, or none has a home-network address.
+// couldn't be read, none has a home-network address, or HOPS runs on Docker's
+// own network (Task 8.38).
 const (
 	cidrProblemUnreadable = "HOPS couldn't read this computer's network addresses. Type yours in, e.g. 192.168.1.0/24. " + plainerr.LogsHaveReason + "."
 	cidrProblemNone       = "This computer has no address on a home network (like 192.168.x.x or 10.x.x.x), so HOPS can't suggest one. Type the addresses to scan, e.g. 192.168.1.0/24."
+	cidrProblemDocker     = "HOPS runs in Docker, so it can't see your home network. Type the addresses to scan, e.g. 192.168.1.0/24."
 )
 
 // suggestLocalCIDR returns the first RFC1918 IPv4 network found on a

@@ -2187,7 +2187,7 @@ export async function uploadFileCheck(file: File | string): Promise<FileCheckAns
  * not there when they couldn't be read.
  */
 export async function suggestDiscoveryCIDR(): Promise<{
-  /** '' when HOPS found no home network on this computer; cidrProblem then says why (Task 161). */
+  /** '' when HOPS found no home network on this computer, or runs on Docker's own; cidrProblem then says why (Task 161). */
   cidr: string;
   cidrProblem?: string;
   gateway?: string;

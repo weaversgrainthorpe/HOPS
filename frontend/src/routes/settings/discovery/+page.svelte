@@ -324,9 +324,9 @@
     return !lower.startsWith('http://') && !lower.startsWith('https://');
   }
 
-  // Rows no app's detector recognised (the fallback detectors'): Create detector is most useful there, since the
-  // admin can make an unrecognised web service a recognised one with a couple of clicks.
-  const FALLBACK_DETECTORS = ['core/http-fallback', 'core/http-80', 'core/http-443'];
+  // Rows no app's detector recognised (the fallback detectors', and a file's unrecognised sites): Create detector is
+  // most useful there, since the admin can make an unrecognised web service a recognised one with a couple of clicks.
+  const FALLBACK_DETECTORS = ['core/http-fallback', 'core/http-80', 'core/http-443', 'file/site'];
   const canBootstrapDetector = (r: ShownResult) => FALLBACK_DETECTORS.includes(r.detector);
 
   let bootstrapSeed = $state<DetectorSeed | null>(null);
