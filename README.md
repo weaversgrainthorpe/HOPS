@@ -276,7 +276,7 @@ The [User Guide](USER_GUIDE.md) explains each one in full, with every
 
 | Guide | What it's for |
 |-------|---------------|
-| [Zero to Dashboard Hero](QUICKSTART.md) | Your first dashboard, in about 15 minutes |
+| [Zero to Dashboard Hero](QUICKSTART.md) | Your first dashboard, step by step |
 | [User Guide](USER_GUIDE.md) | Every feature explained, with a Guided tour at the end |
 | [Installation & Deployment Guide](DEPLOY.md) | Installing and upgrading on your computer, stopping and starting, a forgotten password |
 | [Installation & Deployment: the details](DEPLOY-DETAILS.md) | Docker, and the cases most people never need: going back, HTTPS and reverse proxies, moving HOPS, uninstalling |

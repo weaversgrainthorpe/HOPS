@@ -10,8 +10,8 @@ it](DEPLOY.md#3-open-it) says which address to type.
 
 | Step | What you get | Minutes |
 |---|---|---|
-| [1](#step-1-sign-in-and-make-a-dashboard) | Signed in, with an empty dashboard called *My start page* | 2 |
-| [2](#step-2-add-tiles-by-typing-an-address) | 2 tiles that named themselves and found their own icons | 2 |
+| [1](#step-1-sign-in-and-make-a-dashboard) | Signed in, with an empty dashboard called *My start page* | 3 |
+| [2](#step-2-add-tiles-by-typing-an-address) | 2 tiles that named themselves and found their own icons | 3 |
 | [3](#step-3-add-one-of-your-own) | A tile for your own router | 1 |
 | [4](#step-4-turn-on-status-checks) | Status checks on every tile, in one go | 1 |
 | [5](#step-5-make-one-tile-bigger) | One big tile for the service you use most | 1 |
@@ -24,7 +24,7 @@ real one beside it.
 
 ## Step 1: Sign in and make a dashboard
 
-*About 2 minutes.* You sign in to change things. [Addresses and signing
+You sign in to change things. [Addresses and signing
 in](USER_GUIDE.md#addresses-and-signing-in) says what people can do without.
 
 1. Click the **gear** (Settings) at the top right. If HOPS asks for your password,
@@ -42,7 +42,7 @@ in](USER_GUIDE.md#addresses-and-signing-in) says what people can do without.
 
 ## Step 2: Add tiles by typing an address
 
-*About 2 minutes.* You type an address; HOPS visits it and fills in the
+You type an address; HOPS visits it and fills in the
 name and the icon for you.
 
 1. Click **Add tile**. Leave **Tile type** as it is (*Link*).
@@ -63,7 +63,7 @@ Do the same for `wikipedia.org`. The new tile goes on the end of the row.
 
 ## Step 3: Add one of your own
 
-*About 1 minute.* Adding your own services works the same way, and this is
+Adding your own services works the same way, and this is
 where HOPS earns its place.
 
 1. Click **Add tile**. In **Address**, type your router's address: the one
@@ -82,9 +82,10 @@ are the same.
 
 ## Step 4: Turn on status checks
 
-*About 1 minute.* A status check asks each tile's address every few minutes
-whether it is up, and puts a small dot on the tile. Checks are off for a new
-tile, so turn them on for all 3 at once:
+A status check asks each tile's address every few minutes whether it is up, and
+puts a small dot on the tile. Checks are off for a new tile ([Tiles and
+gates](USER_GUIDE.md#tiles-and-gates) says what else can turn them off), so turn
+them on for all 3 at once:
 
 1. Right-click an empty part of the tab (not a tile) and choose **Select
    everything on Home**. Every tile is ticked, and a row appears in the
@@ -98,7 +99,7 @@ shows the rest of it.
 
 ## Step 5: Make one tile bigger
 
-*About 1 minute.* There are no corners to drag: you choose one of the
+There are no corners to drag: you choose one of the
 [sizes](USER_GUIDE.md#sizes-and-the-grid).
 
 1. Point at your *Router* tile (or whatever HOPS named it) and click its
@@ -109,7 +110,7 @@ shows the rest of it.
 
 ## Step 6: Make a folder
 
-*About 2 minutes.* Drag one tile onto another and hold it there: both
+Drag one tile onto another and hold it there: both
 become a folder.
 
 1. Press on the *YouTube* tile and drag it onto the middle of the
@@ -127,17 +128,13 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
 
 ## Step 7: Save and open it on your phone
 
-*About 3–4 minutes.*
-
 1. Click **Save** in the toolbar. Then click the orange pencil at the top
    right (*Exit edit mode*; on a wide screen it says **Editing**) to leave
    edit mode. Your dashboard is now live for anyone who can reach HOPS.
-2. Wait a little. Within a minute or two, a green dot with a tick
-   appears on each tile that answers. Point at a dot to see more, for
-   example *Online (84 ms)*. If your router's dot isn't green, point at it:
-   it says why and what to check, for example *Offline: the site didn't answer, as
-   nothing is listening at that address; check that the service is running, and the
-   port in the tile's address*. A closed folder shows its tiles' dots very small: open it to see them full size.
+2. Wait a little. Within a minute or two, a green dot with a tick appears on each tile
+   that answers. Point at a dot to see more, for example *Online (84 ms)*. If your
+   router's dot isn't green, point at it: it says why and what to check. A closed folder
+   shows its tiles' dots very small: open it to see them full size.
 3. Click the **gear**. On **Settings › Dashboards**, find *My start page*
    and click its **QR code** button (it says *Show QR code (scan with
    phone)* when you point at it).
@@ -152,7 +149,7 @@ codes](USER_GUIDE.md#qr-codes) says which addresses a phone can reach. If it
 still doesn't open, see [The browser can't open
 HOPS](DEPLOY.md#the-browser-cant-open-hops).
 
-That's it: a live dashboard in about 15 minutes.
+That's it: your first dashboard is live.
 
 ## Where next
 

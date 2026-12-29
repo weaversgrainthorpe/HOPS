@@ -348,8 +348,9 @@ that differ, and for going back.
 Follow these only if the install command says that this computer doesn't use systemd. They are for a HOPS that you start
 yourself. **Is it HOPS 2?** Read [Upgrading from 2.x](#upgrading-from-2x) first.
 
-1. In HOPS, sign in and click **ⓘ** (About HOPS) in the top bar, or in its ☰ menu. Write down your version and your
-   **Data folder**. (HOPS 2 doesn't show the folder: it is the one with the file `hops.db` in it.)
+1. In HOPS, sign in and click **ⓘ** ([About HOPS](USER_GUIDE.md#header)) in the top bar, or in its ☰ menu. Write down
+   your version and your **Data folder**. (HOPS 2 doesn't show the folder: it is the one with the file `hops.db` in
+   it.)
 2. Open a terminal, signed in as the user you start HOPS with, and download the new version. The last line shows its
    version. **If you see an error, stop here:** your HOPS hasn't changed.
 
@@ -388,12 +389,13 @@ This is what becomes of your things:
 - **Groups become folders.** Each HOPS 2 group becomes an open folder on its tab, with its tiles in the same order.
   Groups that sat side by side still do. A group drawn as a folder tab becomes a *Folder (flat)*; the others become
   *Rounded*.
-- **Tiles** keep their name, address, colour, size and open mode, and nearly always their icon: one that was a picture on
-  a website is copied into HOPS, and one HOPS can't copy or doesn't have is replaced. A tile that opened in a pop-up opens
-  in a new tab. A tile size HOPS doesn't recognise becomes *Medium*. [The upgrade's
-  report](USER_GUIDE.md#upgrading-from-300-301-or-310) says which tiles.
-- **Status checks:** ticked tiles are set to **On** and unticked tiles to **Off**, so exactly what HOPS 2 checked is still
-  checked. The global setting carries over.
+- **Tiles** keep their name, address, colour, size and open mode, and nearly always their icon. One that HOPS doesn't
+  have is replaced. For one that was a picture on a website, see [Pictures HOPS
+  removed](USER_GUIDE.md#pictures-hops-removed). A tile that opened in a pop-up opens in a new tab. A tile size HOPS
+  doesn't recognise becomes *Medium*. [The upgrade's report](USER_GUIDE.md#upgrading-from-300-301-or-310) says which
+  tiles.
+- **Status checks:** exactly what HOPS 2 checked is still checked, and the global setting carries over.
+  [Import](USER_GUIDE.md#import) says how each tile is set.
 - **Settings** (port, log level, uploads and so on) carry over. Upload limits still at the old HOPS 2 defaults move to the
   ones in [Global settings](USER_GUIDE.md#global-settings); limits you had changed are kept, or brought to the nearest
   HOPS 3 allows. The upgrade's report lists each limit it moved, from what to what.
@@ -708,7 +710,7 @@ as a new HOPS. You then restore your backup there, with clicks. The steps are th
    type there, twice, is the one you keep. HOPS restarts by itself. Sign in with that password: your dashboards,
    settings, icons and backgrounds are back.
 
-**A yellow notice says *HOPS found … in your saved data*?** If you added icons or backgrounds of your own, you can see it
+**A notice says *HOPS found … in your saved data*?** If you added icons or backgrounds of your own, you can see it
 between steps 3 and 5. It is about those pictures, which the new HOPS doesn't use yet, and it goes with the restore.
 
 **Did your HOPS have another port, or another choice for Listen on?** Set them again, as [a restore doesn't bring them
