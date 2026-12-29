@@ -148,15 +148,14 @@ func TestAStoreFailureInsideTheUpgradeIsSaidForTheCantStartPage(t *testing.T) {
 }
 
 // Task 8.62: a safety backup refused because the old database is damaged says that, never "often a full disk"; the
-// step is what the released 3.0.0 to 3.1.0 can do with a damaged database: Restore on Settings › Backups, or, as such
+// step is what the released 3.0.0 to 3.1.0 can do with a damaged database: restore a backup, or, as such
 // a HOPS may not start or may refuse the restore (it can't copy the damaged data first), the by-hand steps of its own
 // guide. Every other cause keeps its words.
 func TestAnUpgradeOfADamagedDatabaseSaysItIsDamaged(t *testing.T) {
 	const (
 		damagedWhat = "Your HOPS database is damaged, so HOPS couldn't make the backup before the upgrade and didn't change your data"
-		damagedToDo = "Start the HOPS you had before again. In it, restore a recent backup: on Settings › Backups, click Restore on " +
-			"the backup's row. If that HOPS doesn't start or refuses to restore, put a backup back by hand: the steps are under " +
-			"Database problems in its guide (https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems). " +
+		damagedToDo = "Start the HOPS you had before again, and restore a recent backup in it. If that HOPS doesn't start or refuses " +
+			"to restore, put a backup back by hand. The steps for both are under Database problems in its guide (https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems). " +
 			"Then upgrade again"
 		otherWhat = "HOPS couldn't make the backup before the upgrade, so it didn't change your data; the HOPS you had before still opens it"
 		otherToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put that right, then start HOPS again"

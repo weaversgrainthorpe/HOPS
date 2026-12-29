@@ -85,7 +85,7 @@ func TestAnUpgradeOfADamagedDatabaseSaysSoOnThePage(t *testing.T) {
 		t.Errorf("lead:\n got %q\nwant %q", sw.Unsafe.Lead, want)
 	}
 	shown := pageText(sw.Unsafe)
-	for _, want := range []string{"Start the HOPS you had before again. In it, restore a recent backup", "Then upgrade again."} {
+	for _, want := range []string{"Start the HOPS you had before again, and restore a recent backup in it.", "Then upgrade again."} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("the page lacks %q: %q", want, shown)
 		}
