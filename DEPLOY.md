@@ -33,8 +33,8 @@ the [Changelog](CHANGELOG.md).
   uses nothing from the distribution but systemd. Do you run HOPS on one of these? Please [tell us](https://github.com/weaversgrainthorpe/HOPS/issues): if
   something goes wrong, and just as much if it works.
 - **Docker is a choice, not a need.** If you don't use Docker already, install HOPS straight on the computer: it is
-  simpler, and nothing is lost by it. HOPS in Docker has no install command: Docker's own lines install and upgrade
-  it.
+  simpler, nothing is lost by it, and [Network Discovery finds more](USER_GUIDE.md#running-hops-in-docker) than it
+  normally does in Docker. HOPS in Docker has no install command: Docker's own lines install and upgrade it.
 - **Only want a look first?** You can [run HOPS without installing it](DEPLOY-DETAILS.md#binary-download).
 
 ### What you need
@@ -61,11 +61,12 @@ HOPS starts as soon as it is installed, and again whenever the computer starts. 
 changed. In a Proxmox container, it is as under Linux, inside the container. With Docker, everything is inside
 Docker.
 
-**If a HOPS is already on the computer,** the same command upgrades it. It finds your HOPS, whichever version it
-is, and shows you what it found. It copies your data first and keeps the old program, so that you can go back, until
-the next upgrade replaces both. If your HOPS was in another folder, the new one goes in HOPS's own folders, and the old
-one stays where it was with its data, turned off. If the upgrade doesn't work, the command puts the old one back by
-itself and says why.
+**If a HOPS is already on the computer,** the same command upgrades it. It looks for your HOPS, and shows you what it
+found. It copies your data first and keeps the old program, so that you can go back. You don't have to delete those: the
+next upgrade replaces both. If your HOPS was in another folder, the new one goes in HOPS's own folders, and the old one
+stays where it was with its data, turned off, until you delete it. Do that once you are sure that you won't go back:
+[SECURITY.md](SECURITY.md#the-security-model-in-brief) says why. If the upgrade doesn't work, the command puts the old
+one back by itself and says why.
 
 ### Options: decide before you type the command
 
@@ -86,10 +87,10 @@ the option, the command shows all it has, and does nothing else.
 
 **`--host` stays until you change it,** also when you type the command without it. To have HOPS answer on every address
 again, type the command with `--host 0.0.0.0` (`-Host 0.0.0.0` on Windows). While HOPS is started with `--host`,
-[Listen on](USER_GUIDE.md#listen-on) in its Settings can't be changed. To change it there again, take `--host` out of the
-line that starts HOPS, if you start HOPS yourself, or on Linux [out of the
-service](DEPLOY-DETAILS.md#changing-the-service). On Windows and a Mac, the service that the command makes keeps
-the option. **Listen on** can't choose one of the computer's addresses: only `--host` does that.
+[Listen on](USER_GUIDE.md#listen-on) in its Settings can't be changed. If you start HOPS yourself, take `--host` out of
+the line that starts it, to change **Listen on** again. On Windows and a Mac, the service that the command makes keeps the
+option. On Linux, the note on the **Listen on** row says how to open the service for changes of your own. **Listen on**
+can't choose one of the computer's addresses: only `--host` does that.
 
 ## 2. Install or upgrade
 
@@ -220,10 +221,10 @@ Write that address down: it is what you type in [3. Open it](#3-open-it).
 it says **Open HOPS**, with the address your router gave the new container, and the container's number after
 `pct enter`. Write both down: the address opens HOPS, and the number is what you type to upgrade or remove it later.
 
-**Upgrading:** it ends with *HOPS 3.2.0 is installed and running, with all your data*. Your dashboards, settings,
-icons, backgrounds and password come with you. There is 1 exception: a picture that your old HOPS showed from another
-website is copied into HOPS, and one that can't be copied is removed and listed for you ([Pictures HOPS
-removed](USER_GUIDE.md#pictures-hops-removed)). It also says where your old HOPS is kept.
+**Upgrading:** it ends with *HOPS 3.2.0 is installed and running, with all your data*, and says where your old HOPS is
+kept. Your dashboards, settings, icons, backgrounds and password come with you. [The upgrade's
+report](USER_GUIDE.md#upgrading-from-300-301-or-310) in HOPS lists what couldn't come across, such as [a picture from
+another website](USER_GUIDE.md#pictures-hops-removed) that HOPS couldn't copy.
 
 **It didn't work?** It says why, and what to do. See [6. If something goes wrong](#6-if-something-goes-wrong).
 
@@ -286,8 +287,8 @@ HOPS has no window of its own: you open it in a web browser. The computer it run
    **Settings › Dashboards**, and that password is the only one.
 
 **Upgrading:** the address is the one you always used, and you sign in with your own password. If you open HOPS by a
-name, such as a reverse proxy's, the first time it may show a page titled *HOPS didn't open*. You add the name on that
-page, once: [Other names for HOPS](USER_GUIDE.md#other-names-for-hops) says which names need it, and how.
+name, such as a reverse proxy's, the first time it may show a page titled *HOPS didn't open*: [Other names for
+HOPS](USER_GUIDE.md#other-names-for-hops) says what to do there.
 
 **Don't have the address, or did you use Docker?** On the computer HOPS runs on, type this in the window
 you installed it from:
@@ -320,9 +321,9 @@ follow [Upgrade with Docker](DEPLOY-DETAILS.md#upgrade-with-docker). Afterwards:
 
 1. **Sign in, open Settings,** and read [the upgrade's report](USER_GUIDE.md#upgrading-from-300-301-or-310) if there is
    a notice about it at the top. The [Changelog](CHANGELOG.md) says what is different.
-2. **Leave the copies of your old HOPS where they are:** they are your way
-   [back](#rolling-back-to-the-version-you-had). With Docker you made the copy yourself: delete that file once you are
-   happy with the new version.
+2. **Leave your old HOPS where it is for now:** it is your way [back](#rolling-back-to-the-version-you-had). [What the
+   install does to your computer](#what-the-install-does-to-your-computer) says what becomes of it. With Docker you made
+   the copy yourself: delete that file once you are happy with the new version.
 
 **Do you come from HOPS 2, or is yours a Linux without systemd?** See [Upgrading](DEPLOY-DETAILS.md#upgrading) first.
 
@@ -395,14 +396,14 @@ docker compose restart
 ### The data folder
 
 Everything HOPS keeps is in one folder: [The data folder](DEPLOY-DETAILS.md#the-data-folder) in the second document
-lists what is in it. Leave the files in it to HOPS.
+lists what is in it. Leave the files in it to HOPS. The logs are in another place: see [Logs](#logs).
 
-| HOPS runs on | The program | Your data | The logs |
-|--------------|-------------|-----------|----------|
-| Linux, or a Proxmox container | `/opt/hops/hops` | `/var/lib/hops` | Kept by Linux: see [Logs](#logs) |
-| Windows | `C:\Program Files\HOPS\hops.exe` | `C:\ProgramData\HOPS` | `C:\ProgramData\HOPS logs` |
-| A Mac | `/Library/Application Support/HOPS/hops` | `/Library/Application Support/HOPS/data` | `/Library/Logs/HOPS` |
-| Docker | In a container named `hops` | `/app/data` in the container, kept in the `hops-data` volume | Kept by Docker: see [Logs](#logs) |
+| HOPS runs on | The program | Your data |
+|--------------|-------------|-----------|
+| Linux, or a Proxmox container | `/opt/hops/hops` | `/var/lib/hops` |
+| Windows | `C:\Program Files\HOPS\hops.exe` | `C:\ProgramData\HOPS` |
+| A Mac | `/Library/Application Support/HOPS/hops` | `/Library/Application Support/HOPS/data` |
+| Docker | In a container named `hops` | `/app/data` in the container, kept in the `hops-data` volume |
 
 ### Other things you may want
 
@@ -516,9 +517,9 @@ In a terminal, type the line for your Linux.
 
 Read the last lines of [its log](#logs): they say why it stopped.
 
-- **Another program has HOPS's port.** HOPS first tries the last port that worked: see [Changing the
-  port](USER_GUIDE.md#changing-the-port). It stops only when it never had another port, or can't use that one either. Stop
-  the other program, or give it another port. Then start HOPS.
+- **Another program has HOPS's port.** HOPS then goes back to the last port that worked, and a notice in Settings says so.
+  It stops only when it never had another port, or can't use that one either. Stop the other program, or give that
+  program another port. Then start HOPS.
 - **`flag provided but not defined`.** The line that starts HOPS has an option that HOPS doesn't know: take it out. If it
   is `--frontend`, see [Upgrading from 2.x](DEPLOY-DETAILS.md#upgrading-from-2x).
 - **On a Mac,** check that **hops** is on in **System Settings › General › Login Items**. Turned off there, HOPS can't
@@ -548,15 +549,15 @@ the page is *HOPS can't start safely* or *HOPS couldn't update your saved dashbo
      backup back, follow them; with Docker, follow [Put a backup back by
      hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand) instead.
 3. **Does it say to start the HOPS you had before?** [Rolling back](#rolling-back-to-the-version-you-had) has the steps.
-   With Docker, it is enough to put your old version back on the `image:` line of `docker-compose.yml`, such as
-   `image: ghcr.io/weaversgrainthorpe/hops:3.1.0`, and to type `docker compose up -d`.
+   With Docker, [Go back: Docker](DEPLOY-DETAILS.md#go-back-docker) says which of its steps you need.
 4. **Was it no upgrade, and don't its steps help?** [Put a backup back by
    hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand).
 
 ### Forgotten password
 
 On the computer HOPS runs on, type the line for yours. It shows a temporary password, and signs out every
-browser. Sign in with it, and HOPS asks you to choose a new one. HOPS can keep running while you do this.
+browser. Sign in with it, and HOPS asks you to choose a new one: the temporary one is then your current password. HOPS
+can keep running while you do this.
 
 | HOPS runs on | Type this |
 |--------------|-----------|
@@ -597,9 +598,8 @@ document shows how to read a line of HOPS's log.
 
 ### Ask for help
 
-Didn't this help? [Open an issue](https://github.com/weaversgrainthorpe/HOPS/issues) and say what you did, what you
-saw, which version of HOPS you have (**ⓘ**, [About HOPS](USER_GUIDE.md#header), in the top bar or in its ☰ menu, shows
-it) and which system it runs on. Add the lines of [the log](#logs) from around the time it happened.
+Didn't this help? [Open an issue](https://github.com/weaversgrainthorpe/HOPS/issues/new/choose): its bug report form
+asks for what helps. Add the lines of [the log](#logs) from around the time it happened.
 
 ## The rare cases
 

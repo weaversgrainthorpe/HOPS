@@ -241,7 +241,7 @@ proxy does. It takes 3 steps.
    [Traefik](#traefik). In Nginx Proxy Manager, add a proxy host for the name, with HOPS's address and port:
    - **HOPS's address** is `127.0.0.1` if the proxy runs on the same computer (not `localhost`, which can lead HOPS to
      distrust it). If the proxy is on another computer, or in a container of its own, use the address of the computer
-     HOPS runs on.
+     HOPS runs on: to a container, `127.0.0.1` is the container itself.
    - **[HOPS's port](USER_GUIDE.md#changing-the-port)** is the number at the end of the address you open HOPS by now.
 
 ### Step 2: Tell HOPS the name
@@ -419,9 +419,8 @@ steps](#steps-for-linux-without-systemd):
 ### Rolling back from 3.2.0 to 3.1.0
 
 3.1.0 can't open data that 3.2.0 has updated, so you put your old data back as well as the old program. Follow the part
-for your computer: [Linux, a Proxmox container included](#go-back-linux), [Linux without
-systemd](#go-back-linux-without-systemd), [Docker](#go-back-docker), [Windows](#go-back-windows) or [a
-Mac](#go-back-mac).
+for your system: its heading begins with *Go back*, and the table in [the
+guide](DEPLOY.md#rolling-back-to-the-version-you-had) leads to it.
 
 What you changed since the upgrade doesn't come back with you, and an export doesn't bring it either: 3.0.0, 3.0.1 and
 3.1.0 can't import one from 3.2.0. **Restoring a backup isn't a way back:** 3.2.0 updates the backup *Before the upgrade
@@ -741,12 +740,12 @@ your other computers need it too: see *HOPS has a new address* in [Your computer
 
 ### Copy the whole data folder
 
-The install command makes this copy by itself when it upgrades HOPS (with Docker, you make it). Most people need only a
-backup that they
-**Download**: [When HOPS makes one](USER_GUIDE.md#when-hops-makes-one) lists what it holds and what it leaves out. To
-have a full copy as well, [stop HOPS](DEPLOY.md#running-as-a-system-service), copy [its data
-folder](DEPLOY.md#the-data-folder) to another place, and start HOPS again. With Docker, steps 1 to 3 of [Upgrade with
-Docker](#upgrade-with-docker) make the copy, and `docker compose start` starts HOPS again.
+The install command [keeps your old data](DEPLOY.md#what-the-install-does-to-your-computer) by itself when it upgrades
+HOPS. Most people need only a backup that they **Download**: [When HOPS makes
+one](USER_GUIDE.md#when-hops-makes-one) lists what it holds and what it leaves out. To have a full copy as well, [stop
+HOPS](DEPLOY.md#running-as-a-system-service), copy [its data folder](DEPLOY.md#the-data-folder) to another place, and
+start HOPS again. With Docker, steps 1 to 3 of [Upgrade with Docker](#upgrade-with-docker) make the copy, and
+`docker compose start` starts HOPS again.
 
 ## Remove HOPS
 
@@ -854,4 +853,4 @@ A line of HOPS's log looks like this. The times in it are in UTC, marked with a 
 time=2026-11-25T04:20:57.123Z level=INFO msg="server starting" version="HOPS v3.2.0" addr=[::]:8080 data_dir=/var/lib/hops
 ```
 
-[Ask for help](DEPLOY.md#ask-for-help) says what to send when you report a problem.
+[Ask for help](DEPLOY.md#ask-for-help) says how to report a problem.
