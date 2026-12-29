@@ -169,7 +169,7 @@ hops/
 
 1. **One concern per PR.** Keep changes focused. A bug fix and a new feature should be separate PRs.
 2. **Test your changes.** Run the tests below, and try the change in a running HOPS.
-3. **Check the [tenets](TENETS.md) and their Rulings.** `./scripts/check-tenets.sh --public --build` runs the mechanical checks, and rebuilds the web pages first if they are older than the source (after `npm install` in `frontend/`); the rest is judgement. Maintainers leave out `--public`: see [Git hooks](#git-hooks). Agents also follow [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md).
+3. **Run the project's own checks.** `./scripts/check-tenets.sh --public --build` runs the checks that keep HOPS to its principles, and rebuilds the web pages first if they are older than the source (after `npm install` in `frontend/`). Maintainers leave out `--public`: see [Git hooks](#git-hooks).
 4. **Follow existing patterns.** Match the code style and conventions already in the project.
 5. **Update documentation.** If your change affects user-facing behaviour, update the relevant docs (README, QUICKSTART, USER_GUIDE, DEPLOY, etc.).
 6. **Write clear commit messages.** Describe *what* changed and *why*.
@@ -334,16 +334,16 @@ scripts/install-hooks.sh
 
 That points git at `scripts/hooks`:
 
-- **pre-commit** runs every guard (`scripts/run-guards.sh`): the checks behind
-  each tenet and Ruling in [TENETS.md](TENETS.md). It rebuilds the web UI
+- **pre-commit** runs every guard (`scripts/run-guards.sh`): the checks that
+  keep HOPS to its principles. It rebuilds the web UI
   first when its build is missing or older than the source (about 10
   seconds), so the built-UI check reads the current code. A red guard stops
   the commit; fix what it says. Don't bypass it with `--no-verify`. The
   guards read the working tree, so commit whole files (`git commit --
   <paths>`), not part-staged ones.
 - **commit-msg** refuses a robot or "Generated with …" attribution line, a
-  waiver added or widened without the owner's approval (RULES-FOR-AGENTS.md
-  §9), and a private name or home-network address. That last check needs the
+  waiver added or widened without the owner's approval, and a private name
+  or home-network address. That last check needs the
   maintainers' own list of private names, which isn't in the repository:
   without it, the hook can't check, and stops the commit as "couldn't check".
 - **pre-push** needs a clean checkout of the commit being pushed. It runs
@@ -359,11 +359,11 @@ A breach that a later, named piece of work owns is listed in
 `scripts/guard-waivers.txt` and printed on every run; a waiver that no longer
 matches exactly fails, so none can go stale.
 
-Two guards need files the maintainers keep next to the repo (the family's
-shared guard runner, and a list of private names), so the hooks are for
-maintainers' clones. A contribution from elsewhere is checked by CI, which runs
-`./scripts/check-tenets.sh --public`: the two guards that need those files
-print **NOT RUN** there. `--public` is refused in a clone that has them. Run
+3 checks need files the maintainers keep outside the repository (the family's
+shared guard runner, a list of private names, and the maintainers' own
+rulebook), so the hooks are for maintainers' clones. A contribution from
+elsewhere is checked by CI, which runs `./scripts/check-tenets.sh --public`:
+the checks that need those files print **NOT RUN** there. `--public` is refused in a clone that has them. Run
 `./scripts/check-tenets.sh --list` to see every guard and what it reads.
 
 ## Code Style

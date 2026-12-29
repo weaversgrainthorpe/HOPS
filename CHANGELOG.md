@@ -792,7 +792,7 @@ folder, no `--frontend` path to get right.
 reason people chose it — and for the web UI we didn't keep it. The claim sat
 in our README and deploy docs across every public release while the actual
 download was a binary plus a folder. That's on us. It's fixed now, and we've
-written our principles down ([TENETS.md](TENETS.md)) with checks so the gap
+written our principles down with checks so the gap
 between what we promise and what we ship gets caught deliberately, not by
 accident.
 

@@ -225,8 +225,7 @@ What protects the network HOPS sits on:
   arrives (an upgrade, a restore or an import), it tries to copy in each icon
   or background held at a web address on another site. [Pictures HOPS
   removed](USER_GUIDE.md#pictures-hops-removed) says when, and what happens to any
-  it can't copy. See also
-  [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).
+  it can't copy.
 - **HOPS asks GitHub for its latest version only when an admin clicks Check
   now.** [Newer versions](USER_GUIDE.md#newer-versions) says what is sent. Anyone
   who can reach HOPS can read what the last check found, or why it failed, but

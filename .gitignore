@@ -90,6 +90,9 @@ test-results/
 data.moved-*/
 # Specs, plans, trial notes and feedback: kept local, never published.
 /design/
+# The maintainers' rulebook governs the development and is kept local too (2026-12-29).
+/TENETS.md
+/RULES-FOR-AGENTS.md
 dist/
 # Windows resources go-winres makes during helper/scripts/build-release.sh (never committed).
 /helper/cmd/hops-helper/*.syso

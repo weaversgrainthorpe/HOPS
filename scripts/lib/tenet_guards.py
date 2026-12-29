@@ -53,6 +53,10 @@ WAIVERS_FILE = REPO / "scripts" / "guard-waivers.txt"
 # Local, never committed: patterns for the owner's private names (domain, home path, user names,
 # machine names). Public code must not spell them out, so they live beside the local rules.
 PRIVATE_PATTERNS_FILE = REPO / ".superpowers" / "private-patterns.txt"
+# The rulebook the guards serve. It governs the development and is the maintainers' own: it is kept out of the
+# repository (owner, 2026-12-29: "tenets and rules-for-agents are not public"), like design/ and .superpowers/.
+# A maintainer's tree holds the two files (or links to them) at its top; a public clone has neither.
+RULEBOOK = ("TENETS.md", "RULES-FOR-AGENTS.md")
 
 TEXT_SKIP_DIRS = {"node_modules", ".git", ".svelte-kit", "build", "dist", "__pycache__", "test-results",
                   "census-out", "playwright-report", "design", ".superpowers", "local"}
@@ -1139,8 +1143,8 @@ HIDDEN_EXTRAS = re.compile(r"\b(konami|easter[- ]?eggs?|party[- ]?(time|mode|cyc
 
 
 def scan_hidden_extras(root: Path, opts) -> Outcome:
-    docs = user_docs(root, include_changelog=True) + [p for p in ["CONTRIBUTING.md", "ROADMAP.md", "TENETS.md",
-                                                                  "RULES-FOR-AGENTS.md"] if (root / p).is_file()]
+    docs = user_docs(root, include_changelog=True) + [p for p in ["CONTRIBUTING.md", "ROADMAP.md"]
+                                                      if (root / p).is_file()]
     ui = [p for p in pick(root, ["frontend/src/lib/components"], (".svelte",))
           if re.search(r"(Help|About|Tip|Whats?New)\w*\.svelte$", p)]
     f = grep(root, docs, [("hidden-extra-named", HIDDEN_EXTRAS)], skip_comments=False)
@@ -1234,17 +1238,21 @@ def scan_local_only(root: Path, opts) -> Outcome:
         return Outcome(couldnt="not a git checkout")
     tracked = []
     if is_git(root):
-        r = subprocess.run(["git", "-C", str(root), "ls-files", "--", "design", ".superpowers"],
+        r = subprocess.run(["git", "-C", str(root), "ls-files", "--", "design", ".superpowers", *RULEBOOK],
                            capture_output=True, text=True, env=git_env(root))
         if r.returncode != 0:
             return Outcome(couldnt=f"git ls-files failed: {r.stderr.strip()}")
         tracked = [p for p in r.stdout.split("\n") if p]
-        r = subprocess.run(["git", "-C", str(root), "diff", "--cached", "--name-only", "--", "design", ".superpowers"],
-                           capture_output=True, text=True, env=git_env(root))
+        r = subprocess.run(["git", "-C", str(root), "diff", "--cached", "--name-only", "--diff-filter=d", "--",
+                            "design", ".superpowers", *RULEBOOK], capture_output=True, text=True, env=git_env(root))
+        if r.returncode != 0:
+            return Outcome(couldnt=f"git diff --cached failed: {r.stderr.strip()}")
         tracked += [p for p in r.stdout.split("\n") if p and p not in tracked]
-    f = [Finding(p, 0, "local-file-tracked", "design/ and .superpowers/ never go in the repo") for p in tracked]
+    f = [Finding(p, 0, "local-file-tracked",
+                 "design/, .superpowers/ and the rulebook (TENETS.md, RULES-FOR-AGENTS.md) never go in the repo")
+         for p in tracked]
     gi = (root / ".gitignore").read_text() if (root / ".gitignore").is_file() else ""
-    for need in ["/design/", "/.superpowers/"]:
+    for need in ["/design/", "/.superpowers/", *("/" + p for p in RULEBOOK)]:
         if need not in gi.split("\n"):
             f.append(Finding(".gitignore", 0, "local-dir-not-ignored", f"{need} is not in .gitignore"))
     return Outcome(f, f"{len(files)} tracked files, .gitignore")
@@ -1496,9 +1504,11 @@ def known_guard_names(root: Path) -> set[str]:
 
 
 def scan_rulebook_guards(root: Path, opts) -> Outcome:
-    docs = [p for p in ["TENETS.md", "RULES-FOR-AGENTS.md"] if (root / p).is_file()]
+    docs = [p for p in RULEBOOK if (root / p).is_file()]
     if not opts.canary and len(docs) < 2:
-        return Outcome(couldnt="TENETS.md or RULES-FOR-AGENTS.md is missing")
+        gone = ", ".join(p for p in RULEBOOK if p not in docs)
+        return Outcome(couldnt=f"{gone} can't be read at the top of this tree. The rulebook is kept out of the "
+                               f"repository: put the maintainers' copy (or a link to it) there")
     names = known_guard_names(root) if not opts.canary else {g.name for g in GUARDS} | {"plainWordsGuard"}
     go_tests = None
     f, named = [], 0
@@ -2208,9 +2218,11 @@ GUARDS: list[Guard] = [
           "Use EDIT_QUERY / PHONE_QUERY from lib/stores/phoneScreen.ts."),
     Guard("local-only-dirs", "RULES-FOR-AGENTS §6, §8", "tracked and staged files; .gitignore", "copies under other names",
           scan_local_only,
-          [("design/ not ignored", {".gitignore": "/.superpowers/\n"}, None)],
-          [("both ignored", {".gitignore": "/design/\n/.superpowers/\n"}, None)],
-          "design/ and .superpowers/ stay local: `git rm --cached` them."),
+          [("design/ not ignored", {".gitignore": "/.superpowers/\n/TENETS.md\n/RULES-FOR-AGENTS.md\n"}, None),
+           ("the rulebook not ignored", {".gitignore": "/design/\n/.superpowers/\n"}, None),
+           ("one rulebook file not ignored", {".gitignore": "/design/\n/.superpowers/\n/TENETS.md\n"}, None)],
+          [("all four ignored", {".gitignore": "/design/\n/.superpowers/\n/TENETS.md\n/RULES-FOR-AGENTS.md\n"}, None)],
+          "design/, .superpowers/ and the rulebook (TENETS.md, RULES-FOR-AGENTS.md) stay local: `git rm --cached` them."),
     Guard("no-binaries", "RULES-FOR-AGENTS §8 (owner, 2026-12-01)", "tracked and new (not ignored) files",
           "a non-program binary inside an allowed folder that isn't a shipped file; a text file that is a build output; "
           "the pushed commits are checked by --history (pre-push)",
@@ -2256,7 +2268,7 @@ GUARDS: list[Guard] = [
           "names written without backticks", scan_rulebook_guards,
           [("a guard that doesn't exist", {"TENETS.md": "- *Enforced by:* `no-such-guard` | review checklist\n"}, None)],
           [("a real one", {"TENETS.md": "- *Enforced by:* `plainWordsGuard` | review checklist\n"}, None)],
-          "Name a guard that exists, or build it."),
+          "Name a guard that exists, or build it.", local_only=True),
     Guard("inline-waiver-reasons", "RULES-FOR-AGENTS §9 (waivers)", "every inline nsf/config-guard/weakened-test allow",
           "whether the reason is TRUE (review); new ones need the owner's approval trailer (commit-msg hook)",
           lambda root, opts: scan_inline_reasons(root, opts),
@@ -2868,7 +2880,8 @@ def main(argv=None) -> int:
         # --public is for CI (and a public clone), where the maintainers' local files don't exist. A
         # maintainer's clone has them, and there --public would quietly switch checks off that can run,
         # so it is refused. (No environment variable is read to decide this: the files are the fact.)
-        present = [p for p in [PRIVATE_PATTERNS_FILE, family_runner()] if p is not None and Path(p).is_file()]
+        present = [p for p in [PRIVATE_PATTERNS_FILE, family_runner(), *(REPO / r for r in RULEBOOK)]
+                   if p is not None and Path(p).is_file()]
         if present:
             print(f"✗ PUBLIC MODE refused: this clone has the maintainers' local files "
                   f"({', '.join(os.path.relpath(str(p), REPO) for p in present)}), so --public would leave "
@@ -2971,7 +2984,8 @@ def main(argv=None) -> int:
     for g in run:
         print(f"▸ {g.name} ({g.rules}) — {g.scans}")
         if g.local_only and a.public:  # CI only (checked above)
-            print("    ! NOT RUN: --public (this clone has no local private files / family runner). This is not a pass.")
+            print("    ! NOT RUN: --public (this clone has no local private files / rulebook / family runner). "
+                  "This is not a pass.")
             summary.append((g.name, "NOT RUN"))
             continue
         broken = self_check(g)
