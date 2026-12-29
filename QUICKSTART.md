@@ -24,8 +24,8 @@ real one beside it.
 
 ## Step 1: Sign in and make a dashboard
 
-*About 2 minutes.* Anyone who can reach HOPS can view your dashboards, except
-those marked **Admin only**; you sign in to change things.
+*About 2 minutes.* You sign in to change things. [Addresses and signing
+in](USER_GUIDE.md#addresses-and-signing-in) says what people can do without.
 
 1. Click the **gear** (Settings) at the top right. HOPS asks you to **Sign
    in**: type the password `admin`. (No gear there? The window is too narrow, or this

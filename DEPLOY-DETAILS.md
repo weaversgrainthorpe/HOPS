@@ -656,24 +656,23 @@ as a new HOPS. You then restore your backup there, with clicks. The steps are th
    Click the **gear**, sign in with the password `admin`, and choose a password. You need that one only for the next few
    minutes. A notice at the top says that HOPS started as a new HOPS and found your backups from before. That is as it
    should be: the next 2 steps are the ones it gives.
-4. **Get the backup you want.** Go to **Settings › Backups**. Your old backups are at the bottom, below *Files in the
-   backups folder that aren't in the list above*. Their names have the date and time they were made, in UTC. On the row of
-   the one you want, click the down arrow (**Download**). Then click **Add a backup from a file** at the top, and choose
-   the file you downloaded. HOPS says that it holds no pictures. That is fine: your icons and backgrounds are still in
-   HOPS's folder. If HOPS says that it can't use the file, take an older one.
-5. **Restore it.** Click the circular arrow (**Restore**) on its row in the list, and type a new password twice. This is
-   the one you keep. Click **Restore**. HOPS restarts by itself. Sign in with that password: your dashboards, settings,
-   icons and backgrounds are back.
+4. **Get the backup you want into the list.** Go to **Settings › Backups**. Your old backups are at the bottom of the
+   page. [Other files on the page](USER_GUIDE.md#other-files-on-the-page) has the clicks that add one to the list, and
+   says how to read the time in its name. HOPS says that it holds no pictures. That is fine: your icons and backgrounds
+   are still in HOPS's folder. If HOPS says that it can't use the file, take an older one.
+5. **Restore it,** with the clicks in [Restoring a backup](USER_GUIDE.md#restoring-a-backup). The new password that you
+   type there, twice, is the one you keep. HOPS restarts by itself. Sign in with that password: your dashboards,
+   settings, icons and backgrounds are back.
 
 **A yellow notice says *HOPS found … in your saved data*?** If you added icons or backgrounds of your own, you can see it
 between steps 3 and 5. It is about those pictures, which the new HOPS doesn't use yet, and it goes with the restore.
 
-**Did your HOPS have another port, or another choice for Listen on?** The restore leaves both as the new HOPS has them.
-Set them again: see [Changing the port](USER_GUIDE.md#changing-the-port) and [Listen on](USER_GUIDE.md#listen-on).
+**Did your HOPS have another port, or another choice for Listen on?** Set them again, as [a restore doesn't bring them
+back](USER_GUIDE.md#restoring-a-backup): see [Changing the port](USER_GUIDE.md#changing-the-port) and [Listen
+on](USER_GUIDE.md#listen-on).
 
-**Tidy up once you are happy.** The other old backups stay at the bottom of **Settings › Backups**, and HOPS never deletes
-those by itself. Add the ones you want to keep as in step 4, and delete the rest with the bin (**Delete**). Then delete
-what you moved in step 2:
+**Tidy up once you are happy.** The other old backups are still at the bottom of **Settings › Backups**. Add the ones
+you want to keep as in step 4, and delete the rest with the bin (**Delete**). Then delete what you moved in step 2:
 
 | HOPS runs on | Delete it with |
 |--------------|----------------|
@@ -696,8 +695,9 @@ your other computers need it too: see *HOPS has a new address* in [Your computer
 
 ### Copy the whole data folder
 
-An upgrade makes this copy by itself, and a backup that you **Download** holds everything but your password and who is
-signed in. To have a full copy as well, [stop HOPS](DEPLOY.md#running-as-a-system-service), copy [its data
+The install command makes this copy by itself when it upgrades HOPS. Most people need only a backup that they
+**Download**: [When HOPS makes one](USER_GUIDE.md#when-hops-makes-one) lists what it holds and what it leaves out. To
+have a full copy as well, [stop HOPS](DEPLOY.md#running-as-a-system-service), copy [its data
 folder](DEPLOY.md#the-data-folder) to another place, and start HOPS again. With Docker, steps 1 to 3 of [Upgrade with
 Docker](#upgrade-with-docker) make the copy, and `docker compose start` starts HOPS again.
 

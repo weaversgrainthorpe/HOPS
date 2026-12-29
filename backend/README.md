@@ -9,7 +9,8 @@ UI, which is built into it. Its version is the one in the `VERSION` file at the 
 - **Language**: Go (the version in `go.mod`)
 - **HTTP**: the standard library's `net/http`, no framework
 - **Database**: SQLite through `modernc.org/sqlite` (pure Go, no CGO), in WAL mode where the disk allows it, with foreign keys on
-- **Sign-in**: one admin password (bcrypt), an HttpOnly session cookie, and a CSRF token sent back on every change
+- **Sign-in**: one admin password; [the security model](../SECURITY.md#the-security-model-in-brief) says how the
+  password, the session and every change are protected
 - **Logging**: `log/slog`; how much HOPS writes is a setting (Settings › Global settings, "How much HOPS writes to
   its log"), and the latest lines are on Settings › Logs
 - **Build**: `CGO_ENABLED=0`, so one static program for each platform, with no C toolchain
@@ -163,8 +164,8 @@ curl -b cookies.txt -X POST http://localhost:8080/api/dashboards \
 
 The User Guide says [when HOPS makes one](../USER_GUIDE.md#when-hops-makes-one) and [how many are
 kept](../USER_GUIDE.md#how-many-are-kept). In the code, the store makes them (`internal/store`, `BackupService`). Each is a copy
-of the database, made table by table with nothing that can sign in, checked, then compressed into `data/backups/`
-(`.db.gz`, named by its UTC time and what made it) and recorded in the database.
+of the database, made table by table (`scrub.go` has the rule for each, and so what a backup leaves out), checked, then
+compressed into `data/backups/` (`.db.gz`, named by its UTC time and what made it) and recorded in the database.
 
 ## Testing
 

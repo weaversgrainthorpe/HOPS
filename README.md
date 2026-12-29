@@ -304,8 +304,8 @@ patience is appreciated!
 **Have a fix in mind?** HOPS's code is written by its maintainers, so
 please describe the fix in an issue instead of sending a pull request.
 
-**Security issues?** See [SECURITY.md](SECURITY.md) for responsible
-disclosure. Please don't open public issues for vulnerabilities.
+**Security issues?** [SECURITY.md](SECURITY.md#reporting-a-vulnerability) says how to
+report one privately.
 
 ## License
 

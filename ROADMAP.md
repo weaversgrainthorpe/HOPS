@@ -68,9 +68,10 @@ but not something to plan around.
 These come up often. They're deliberately left out to keep HOPS simple,
 fast and safe.
 
-- **User accounts and roles.** HOPS has one admin, and dashboards are
-  for anyone who can reach it, except those marked **Admin only**. If you
-  need per-person access control, a different product will serve you better.
+- **User accounts and roles.** HOPS has one admin and no user accounts:
+  [Addresses and signing in](USER_GUIDE.md#addresses-and-signing-in) says who
+  can see what. If you need per-person access control, a different product
+  will serve you better.
 - **Live-data widgets and app integrations** (download queues, disk
   space, weather, Plex activity). Each one is a moving target to
   maintain, and HOPS is a launcher, not a dashboard of statistics.
