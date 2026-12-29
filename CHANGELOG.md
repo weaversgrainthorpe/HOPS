@@ -83,9 +83,12 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **Fixes,** among them: imports from Homer, Dashy and Heimdall bring more
   across and list what they leave out, an edit left open in another browser
   can't save over a restore, a dialog no longer closes, losing what you
-  typed, when you let go of the mouse outside it, and when HOPS can't open
+  typed, when you let go of the mouse outside it, when HOPS can't open
   its database it says so on a page, where it used to stay off without a
-  word.
+  word, when HOPS starts as new but your backups from before are still in
+  its data folder it says so and how to restore one, and in Docker **New
+  scan** asks for your home network's addresses, where it used to suggest
+  Docker's own.
 
 ### What's gone
 

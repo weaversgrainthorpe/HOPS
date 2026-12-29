@@ -3660,6 +3660,12 @@ its **Restore** and **Download** are dimmed. **Check database** finds these (see
 [Checking the database](#checking-the-database)). HOPS never deletes one by itself:
 delete it when you no longer want it.
 
+**If HOPS starts as a new HOPS** while backups from before are still in its data folder,
+a notice says so, how many there are, and how to restore one. Those backups are at the
+bottom of the page, below *Files in the backups folder that aren't in the list above*.
+If you meant to start again, click **Dismiss**. The steps in full are in [Put a backup
+back by hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand).
+
 #### Keep a copy somewhere safe
 
 HOPS's backups are on the computer it runs on. If that computer breaks, you need one that is

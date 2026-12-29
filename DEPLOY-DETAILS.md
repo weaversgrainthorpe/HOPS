@@ -654,7 +654,8 @@ as a new HOPS. You then restore your backup there, with clicks. The steps are th
 3. **Start HOPS,** and open it by its address and port 8080, such as `http://192.168.1.10:8080`, even if yours had
    another port. (With Docker, or if another program has port 8080, use the port you had.) It shows the Sample dashboard.
    Click the **gear**, sign in with the password `admin`, and choose a password. You need that one only for the next few
-   minutes.
+   minutes. A notice at the top says that HOPS started as a new HOPS and found your backups from before. That is as it
+   should be: the next 2 steps are the ones it gives.
 4. **Get the backup you want.** Go to **Settings › Backups**. Your old backups are at the bottom, below *Files in the
    backups folder that aren't in the list above*. Their names have the date and time they were made, in UTC. On the row of
    the one you want, click the down arrow (**Download**). Then click **Add a backup from a file** at the top, and choose
