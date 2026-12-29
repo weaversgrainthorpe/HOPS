@@ -184,8 +184,8 @@
   <p class="about" data-testid="file-sites-about">
     {#if fileLimit !== undefined}Any text file up to {formatMB(fileLimit)} (the Largest import file setting, on Settings ›
     Global settings › Uploads).{:else}Any text file up to the size set in Largest import file, on Settings › Global
-    settings › Uploads.{/if} HOPS checks every web address in it, on your
-    home network or on the internet: it opens each page to read its name and copies its icon into HOPS. An internet site's security certificate is checked: if it isn't valid, its row is named by its address and HOPS uses nothing from its page. It checks up to
+    settings › Uploads.{/if} HOPS checks the web addresses in it, on your
+    home network or on the internet: it opens each page to read its name and icon (the icon is saved in HOPS only when you add the site). An internet site's security certificate is checked: if it isn't valid, its row is named by its address and HOPS uses nothing from its page. It checks up to
     {formatCount(FILE_ADDRESS_LIMIT)} addresses from one file and lists the rest as not checked. Each address that answers with a page is a result of its own; addresses that open the same page share one. Behind a reverse proxy, a site's name is used, not the address it forwards to.
     {ALREADY_RULE}
   </p>

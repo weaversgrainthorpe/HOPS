@@ -919,8 +919,9 @@ HOPS removed](#pictures-hops-removed)).
 This page lists your own icons and every built-in icon together.
 
 - **Search** finds an icon by its name, its category's name, or the name of a tile, tab
-  or folder that uses it, or of the dashboard that is on. Type *Media* to find the icons used
-  on your Media tab. You can also type a built-in icon's full name, such as *mdi:server*.
+  or folder that uses it, or of the dashboard they are on. Type *Media* to find the icons
+  used on your Media tab. You can also type a built-in icon's full name, such as
+  *mdi:server*.
 - **Source** chooses whose icons are listed: **All icons**, **Yours**, **All built-in**, or
   one built-in set. Each says how many it holds.
 - **Category** narrows the list to one category, for example *Media & Streaming (14)*.

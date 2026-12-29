@@ -63,9 +63,9 @@ func (w openTo) words(what, run string) string {
 	s := fmt.Sprintf("Other users can change %s, so the helper won't run %s", what, run)
 	switch {
 	case w.whose != "" && w.itself:
-		return s + fmt.Sprintf(": it belongs to %s. Make it yours (for example: %s), or keep your scripts in a folder of your own.", w.whose, chown)
+		return s + fmt.Sprintf(": it belongs to %s. Make it yours (for example: %s).", w.whose, chown)
 	case w.whose != "":
-		return s + fmt.Sprintf(": %s, a folder above it, belongs to %s. Make that folder yours (for example: %s), or keep your scripts in a folder of your own.", w.path, w.whose, chown)
+		return s + fmt.Sprintf(": %s, a folder above it, belongs to %s. Make that folder yours (for example: %s).", w.path, w.whose, chown)
 	case w.itself:
 		return s + fmt.Sprintf(". Make it yours alone (for example: %s).", chmod)
 	}

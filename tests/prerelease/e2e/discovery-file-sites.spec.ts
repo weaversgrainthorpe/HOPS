@@ -65,7 +65,7 @@ test.describe('Sites from a file', () => {
 		await expect(page.getByTestId('file-sources')).toContainText('Reverse proxy settings:');
 		const about = page.getByTestId('file-sites-about');
 		await expect(about).toContainText('Any text file up to 50 MB (the Largest import file setting, on Settings › Global settings › Uploads).');
-		await expect(about).toContainText('HOPS checks every web address in it, on your home network or on the internet: it opens each page to read its name and copies its icon into HOPS.');
+		await expect(about).toContainText('HOPS checks the web addresses in it, on your home network or on the internet: it opens each page to read its name and icon (the icon is saved in HOPS only when you add the site).');
 		await expect(about).toContainText('It checks up to 1,000 addresses from one file and lists the rest as not checked. Each address that answers with a page is a result of its own; addresses that open the same page share one.');
 		await expect(page.getByTestId('remembered')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /Check (now|again)|Forget/ })).toHaveCount(0);

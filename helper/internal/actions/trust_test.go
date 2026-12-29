@@ -212,7 +212,7 @@ func TestFileTrustSaysWhoseItIs(t *testing.T) {
 	setOwner(t, owner{uid: os.Getuid() + 1, gid: os.Getgid(), name: "jo", groupName: "jo"})
 	p := filepath.Join(dir, file)
 	want := "Other users can change " + p + ", so the helper won't run it: it belongs to " + me.Username +
-		". Make it yours (for example: sudo chown jo " + p + "), or keep your scripts in a folder of your own."
+		". Make it yours (for example: sudo chown jo " + p + ")."
 	if got := FileTrust(p, "linux"); got != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
@@ -229,8 +229,8 @@ func TestTheWordsForEachCause(t *testing.T) {
 		{openTo{path: f, itself: true}, folder + ". Make it yours alone (for example: chmod go-w '" + f + "')."},
 		{openTo{path: f, itself: true, rootOwned: true}, folder + ". Make it yours alone (for example: sudo chmod go-w '" + f + "')."},
 		{openTo{path: "/srv", rootOwned: true}, folder + ": others can change /srv, a folder above it. Stop that (for example: sudo chmod go-w /srv)."},
-		{openTo{path: f, itself: true, whose: "sam", me: "jo"}, folder + ": it belongs to sam. Make it yours (for example: sudo chown jo '" + f + "'), or keep your scripts in a folder of your own."},
-		{openTo{path: "/srv", whose: "sam", me: "jo"}, folder + ": /srv, a folder above it, belongs to sam. Make that folder yours (for example: sudo chown jo /srv), or keep your scripts in a folder of your own."},
+		{openTo{path: f, itself: true, whose: "sam", me: "jo"}, folder + ": it belongs to sam. Make it yours (for example: sudo chown jo '" + f + "')."},
+		{openTo{path: "/srv", whose: "sam", me: "jo"}, folder + ": /srv, a folder above it, belongs to sam. Make that folder yours (for example: sudo chown jo /srv)."},
 		{openTo{path: f, itself: true, unknown: true}, "The HOPS helper can't find out who can change the HOPS actions folder " + f + ", so it won't run anything from it. Check that the account the helper runs as can open it, and every folder above it."},
 	} {
 		if got := c.why.words("the HOPS actions folder "+f, "anything from it"); got != c.want {
