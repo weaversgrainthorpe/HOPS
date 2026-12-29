@@ -1,12 +1,12 @@
 # Contributing to HOPS
 
-Thanks for your interest in contributing to HOPS! This document covers the guidelines for contributing to the project.
+Thanks for your interest in HOPS! Thoughts, suggestions and bug reports are welcome. This document says how to send them, and how to build HOPS and run its tests yourself.
 
 ## Ways to Contribute
 
 - **Bug Reports** — Found something broken? [Open an issue](https://github.com/weaversgrainthorpe/HOPS/issues/new) with steps to reproduce.
-- **Feature Requests** — Have an idea? Open an issue describing what you'd like and why.
-- **Pull Requests** — Bug fixes and improvements are welcome. For larger changes, please open an issue first to discuss.
+- **Thoughts and suggestions** — Have an idea, or something you'd like HOPS to do differently? Open an issue describing what you'd like and why.
+- **Code** — HOPS's code is written by its maintainers, so pull requests aren't taken. If you have a fix in mind, open an issue that describes it.
 
 ## Development Setup
 
@@ -165,9 +165,11 @@ hops/
 └── docker-compose.yml
 ```
 
-## Pull Request Guidelines
+## Guidelines for a change
 
-1. **One concern per PR.** Keep changes focused. A bug fix and a new feature should be separate PRs.
+These are the maintainers' own guidelines; they are here for anyone who changes their own copy of HOPS.
+
+1. **One concern per change.** Keep changes focused. A bug fix and a new feature are separate changes.
 2. **Test your changes.** Run the tests below, and try the change in a running HOPS.
 3. **Run the project's own checks.** `./scripts/check-tenets.sh --public --build` runs the checks that keep HOPS to its principles, and rebuilds the web pages first if they are older than the source (after `npm install` in `frontend/`). Maintainers leave out `--public`: see [Git hooks](#git-hooks).
 4. **Follow existing patterns.** Match the code style and conventions already in the project.
@@ -361,9 +363,9 @@ matches exactly fails, so none can go stale.
 
 3 checks need files the maintainers keep outside the repository (the family's
 shared guard runner, a list of private names, and the maintainers' own
-rulebook), so the hooks are for maintainers' clones. A contribution from
-elsewhere is checked by CI, which runs `./scripts/check-tenets.sh --public`:
-the checks that need those files print **NOT RUN** there. `--public` is refused in a clone that has them. Run
+rulebook), so the hooks are for maintainers' clones. On GitHub, CI runs
+`./scripts/check-tenets.sh --public`: the checks that need those files
+print **NOT RUN** there. `--public` is refused in a clone that has them. Run
 `./scripts/check-tenets.sh --list` to see every guard and what it reads.
 
 ## Code Style
@@ -382,4 +384,4 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 ## License
 
-By contributing to HOPS, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+HOPS is licensed under the [MIT License](LICENSE).
