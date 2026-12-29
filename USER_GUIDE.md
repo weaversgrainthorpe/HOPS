@@ -2919,7 +2919,8 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
     those addresses, e.g. `!192.168.1.50`. Useful for a printer that hangs
     when probed. You need at least one target that isn't an exclusion.
 
-  HOPS suggests your own network. The **Start scan** button shows how many
+  HOPS suggests your own network (in Docker it can't: see [Running HOPS in
+  Docker?](#running-hops-in-docker)). The **Start scan** button shows how many
   addresses the scan will check, after exclusions.
 
   HOPS scans only your home network: private addresses (such as
@@ -3088,8 +3089,9 @@ error. You can change any name, Tile address or category before adding it.
   **Edited**. When the site has its own icon and you choose another, **Use
   the page's own icon** (beside **No icon**, under **Icon**) puts the site's
   icon back.
-- **Create detector**, on a row of a network scan that HOPS didn't recognise,
-  starts a detector from what HOPS saw there (see [Detectors](#detectors)).
+- **Create detector**, on a row that HOPS didn't recognise (from a network
+  scan or from a file), starts a detector from what HOPS saw there (see
+  [Detectors](#detectors)).
 
 Click **Add *n* to dashboard**. **Where should the tiles go?**
 
@@ -4951,8 +4953,9 @@ on your network, ready to add as tiles.*
 
 1. Go to **Settings › Discovery** and click **New scan**.
 2. **Addresses to scan** suggests your own network, for example
-   `192.168.1.0/24`. Leave **Scan intensity** on **Light (default)**. Click
-   **Start scan**.
+   `192.168.1.0/24`. With HOPS in Docker it starts empty: type your home
+   network's addresses there. Leave **Scan intensity** on **Light
+   (default)**. Click **Start scan**.
 3. HOPS opens **Settings › Discovery**. A home network usually takes a few
    minutes; the page shows what HOPS is doing while it runs, and the results
    fill in under the scan's line. You can carry on with something else.
