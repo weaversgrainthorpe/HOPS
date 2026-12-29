@@ -167,6 +167,15 @@ const (
 		"HOPS you had before still opens it"
 	upgradeBackupToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put " +
 		"that right, " + plainerr.ThenStartAgain
+	// upgradeDamagedWhat and upgradeDamagedToDo: the check before the backup found the old database damaged
+	// (*OldDataDamaged). HOPS 3.0.0 to 3.1.0 may still open such a database and restore a backup, but it copies the damaged
+	// data first, and refuses the restore when it can't; or it doesn't start. Its own guide has the steps for both.
+	upgradeDamagedWhat = "Your HOPS database is damaged, so HOPS couldn't make the backup before the upgrade and didn't " +
+		"change your data"
+	upgradeDamagedToDo = "Start the HOPS you had before again. In it, restore a recent backup: on Settings › Backups, click " +
+		"Restore on the backup's row. If that HOPS doesn't start or refuses to restore, put a backup back by hand: the steps " +
+		"are under Database problems in its guide " +
+		"(https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems). Then upgrade again"
 	upgradeVersionWhat = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
 	upgradeVersionToDo = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
 	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't
@@ -297,6 +306,10 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 	switch kind {
 	case UpgradeFailBackup:
 		f.What, f.ToDo = upgradeBackupWhat, upgradeBackupToDo
+		var damaged *OldDataDamaged
+		if errors.As(err, &damaged) {
+			f.What, f.ToDo = upgradeDamagedWhat, upgradeDamagedToDo
+		}
 		f.Technical = err.Error()
 	case UpgradeFailConvert:
 		f.ToDo = UpgradeRejectedToDo
