@@ -1,7 +1,7 @@
 # HOPS Installation & Deployment: the details
 
-Most people never need this document. To install, open, upgrade or remove HOPS, and for what to do when something
-goes wrong, follow the [Installation & Deployment Guide](DEPLOY.md). This one is for the rare cases behind it.
+Most people never need this document. To install, open or upgrade HOPS, and for what to do when something goes
+wrong, follow the [Installation & Deployment Guide](DEPLOY.md). This one is for the rare cases behind it.
 Find yours in the table, and read only that part.
 
 | I want to... | Go to |
@@ -15,6 +15,7 @@ Find yours in the table, and read only that part.
 | Go back to the version I had | [Rolling back from 3.2.0 to 3.1.0](#rolling-back-from-320-to-310) |
 | Put a backup back when HOPS doesn't open | [Put a backup back by hand](#put-a-backup-back-by-hand) |
 | Move HOPS to another computer | [Move HOPS to another computer](#move-hops-to-another-computer) |
+| Remove HOPS from a computer | [Remove HOPS](#remove-hops) |
 | Follow HOPS's log, or read a line of it | [Logs](#logs) |
 
 ## Binary download
@@ -615,7 +616,7 @@ what you moved in step 2:
 2. [Install HOPS](DEPLOY.md#2-install-or-upgrade) on the new one, sign in, and choose a password.
 3. On the new one, [add that backup from its file](USER_GUIDE.md#add-a-backup-from-a-file), and [restore
    it](USER_GUIDE.md#restoring-a-backup).
-4. Check your dashboards, then [take HOPS off](DEPLOY.md#5-remove-it) the old computer.
+4. Check your dashboards, then [take HOPS off](#remove-hops) the old computer.
 
 Bookmarks, and anything else that points at the old computer's address, need the new one. **If you use SSH script tiles,**
 your other computers need it too: see *HOPS has a new address* in [Your computers](USER_GUIDE.md#your-computers).
@@ -626,6 +627,101 @@ An upgrade makes this copy by itself, and a backup that you **Download** holds e
 signed in. To have a full copy as well, [stop HOPS](DEPLOY.md#running-as-a-system-service), copy [its data
 folder](DEPLOY.md#the-data-folder) to another place, and start HOPS again. With Docker, steps 1 to 3 of [Upgrade with
 Docker](DEPLOY.md#upgrade-with-docker) make the copy, and `docker compose start` starts HOPS again.
+
+## Remove HOPS
+
+Follow only the part for your system. **It deletes your dashboards too.** Before you start:
+
+- **Do you want to keep your dashboards?** [Make a backup and download it](USER_GUIDE.md#keep-a-copy-somewhere-safe).
+- **Do your SSH script tiles run scripts on other computers?** [Uninstall the
+  helper](USER_GUIDE.md#uninstall-the-helper) on each of them, while HOPS still runs.
+
+### Uninstall: Linux
+
+In a terminal on that computer:
+
+```bash
+sudo systemctl disable --now hops
+sudo rm -f /etc/systemd/system/hops.service
+sudo rm -rf /etc/systemd/system/hops.service.d   # your changes to the service, if any
+sudo systemctl daemon-reload
+sudo rm -rf /opt/hops                            # the program, and the one from before it
+sudo rm -rf /var/lib/hops                        # your data: skip this to keep it
+sudo rm -rf /var/lib/hops.previous               # its copy from before the last upgrade
+sudo rm -f /var/log/hops-install.log /var/log/hops-install.log.1
+sudo userdel hops
+```
+
+Other folders in `/var/lib` whose names begin with `hops` are older copies of your data, such as `/var/lib/hops-3.2.0`.
+You can delete those too.
+
+### Uninstall: Proxmox container
+
+This deletes the container and everything in it. Type these in the Proxmox server's **Shell**.
+
+**Change `<container_number>`** to the container's number, such as `105`, both times:
+
+```bash
+pct stop <container_number>
+pct destroy <container_number> --purge
+```
+
+### Uninstall: Docker
+
+In a terminal, in the folder with HOPS's `docker-compose.yml`. It deletes the container and your data. To keep
+the data, leave out `-v`.
+
+```bash
+docker compose down -v
+```
+
+### Uninstall: Windows
+
+1. Close the **Services** window, **Task Manager** and **Event Viewer**: Windows keeps a service for as long as one of
+   these shows it. Then open PowerShell as administrator: click **Start**, type `powershell`, click **Run as
+   administrator** on the right, then click **Yes**.
+2. Type these lines, one by one. They take away the service, the rule in Windows's firewall and the program:
+
+   ```powershell
+   Set-Service HOPSServer -StartupType Disabled; Stop-Service HOPSServer
+   sc.exe delete HOPSServer
+   Remove-NetFirewallRule -DisplayName 'HOPS server'
+   Remove-Item -LiteralPath 'C:\Program Files\HOPS' -Recurse -Force
+   ```
+3. Type these to delete your data, every copy beside it, and the logs. To keep your data, leave out the first 2:
+
+   ```powershell
+   Remove-Item -LiteralPath 'C:\ProgramData\HOPS' -Recurse -Force
+   Remove-Item -Path 'C:\ProgramData\HOPS.*' -Recurse -Force
+   Remove-Item -LiteralPath 'C:\ProgramData\HOPS logs' -Recurse -Force
+   ```
+
+**Did you have the service from the 3.1.0 guide?** Take that away too, before you delete its folder `C:\hops`: type
+`Stop-Service HOPS`, and then `sc.exe delete HOPS`.
+
+### Uninstall: Mac
+
+Open **Terminal**: press **Cmd+Space**, type `terminal` and press **Return**. Type these lines, one by one. They stop
+HOPS, and delete its service, the program with your data, the logs, and the account that HOPS ran as. If it asks for a
+password, type your Mac's; nothing shows as you type it. If the first one says *No such process*, HOPS is off already:
+go on.
+
+```bash
+sudo launchctl bootout system/lan.hops.server
+sudo rm /Library/LaunchDaemons/lan.hops.server.plist
+sudo rm -rf "/Library/Application Support/HOPS"
+sudo rm -rf /Library/Logs/HOPS
+sudo dscl . -delete /Users/_hops
+sudo dseditgroup -o delete _hops
+```
+
+### Uninstall: what else may be left
+
+- **Did the install command move your HOPS from another folder?** That old HOPS is still there. Delete its program, its
+  data folder and the file of its service too. On Windows and a Mac, a folder `HOPS-old-data` can be left beside HOPS's
+  own: it is old data that you moved there for the install command, and can go as well.
+- **Did you start HOPS yourself, as a program in a folder?** Stop it, and delete the program and its folder `data`.
+  Copies that you made when you upgraded are beside them, with a version in their names.
 
 ## Logs
 

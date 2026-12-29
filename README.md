@@ -136,9 +136,10 @@ best:
 - **Docker**, if you already use it
 
 The [Installation & Deployment Guide](DEPLOY.md) takes you through it in order,
-with the systems side by side: [what you need](DEPLOY.md#1-before-you-start),
-[the install command](DEPLOY.md#2-install-or-upgrade), and how to [open HOPS and
-sign in](DEPLOY.md#3-open-it).
+with the systems side by side: [what to know before you
+start](DEPLOY.md#1-before-you-start), [the install
+command](DEPLOY.md#2-install-or-upgrade), and how to [open HOPS and sign
+in](DEPLOY.md#3-open-it).
 
 **Next:** you have HOPS, showing its Sample dashboard. Now make one of your
 own: [Fill your first dashboard](#3-fill-your-first-dashboard) →
@@ -187,9 +188,9 @@ From here, go where you like:
   in short parts.
 - **Run scripts on your computers from a tile:**
   [what it is, and why it's safe to try](#running-scripts-from-a-tile).
-- **Open HOPS from outside your home, or by a name:** HTTPS and
-  [reverse proxies](DEPLOY-DETAILS.md#reverse-proxy) in the Installation & Deployment
-  Guide.
+- **Open HOPS from outside your home, or by a name:** [Reverse
+  proxy](DEPLOY-DETAILS.md#reverse-proxy) in Installation & Deployment: the details
+  has the steps, HTTPS included.
 - **See what else there is:** [Everything HOPS can do](#everything-hops-can-do).
 
 ## Running scripts from a tile
@@ -212,7 +213,8 @@ takes you through your first one.
 ## Already using HOPS?
 
 - **How do I upgrade?** [Install or upgrade](DEPLOY.md#2-install-or-upgrade) in the Installation &
-  Deployment Guide has the steps for your computer, and the way back if you need
+  Deployment Guide has the steps for your computer, and [Rolling
+  back](DEPLOY.md#rolling-back-to-the-version-you-had) is the way back if you need
   it. Your dashboards, settings, pictures and password come with you. HOPS lists any
   picture from another website that it couldn't copy.
 - **What's new?** The [Changelog](CHANGELOG.md) lists what is new, better and gone in
