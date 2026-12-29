@@ -24,8 +24,8 @@ real one beside it.
 
 ## Step 1: Sign in and make a dashboard
 
-*About 2 minutes.* You sign in to change things: [Addresses and signing
-in](USER_GUIDE.md#addresses-and-signing-in) says who can look without.
+*About 2 minutes.* You sign in to change things. [Addresses and signing
+in](USER_GUIDE.md#addresses-and-signing-in) says what people can do without.
 
 1. Click the **gear** (Settings) at the top right. If HOPS asks for your password,
    type it. (Is this your first time, or is there no gear? [Open

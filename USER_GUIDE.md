@@ -80,8 +80,8 @@ tile (unless its admin chose **Anyone who can see this dashboard**). That makes
 it easy to pin a dashboard on a wall tablet or share a link with the household.
 
 **Signing in.** Click the **pencil** in the top bar (*Sign in to edit this
-dashboard*) or the **gear** (**Settings**). HOPS has one admin, so the
-sign-in asks only for the password. For the first time you sign in, see [Open
+dashboard*) or the **gear** (**Settings**). HOPS has one admin, and no other user
+accounts or roles, so the sign-in asks only for the password. For the first time you sign in, see [Open
 it](DEPLOY.md#3-open-it) in the Installation & Deployment Guide. Once signed in, a **Sign out** button
 sits at the right of the top bar, and the gear has a small green dot to show
 you're signed in; point at the gear and it says *Settings (you're signed
@@ -93,7 +93,8 @@ default. Turn it off and people who aren't signed in see neither the pencil
 nor the gear. To sign in while they're hidden, go to `/settings` on your
 HOPS address (for example `http://<server>:8080/settings`), so bookmark it:
 that address asks for the password unless you're already signed in. You can sign in there in any
-window wider than a phone's; Settings itself opens in a window [wide enough](#layouts). An installed HOPS app (see [Open HOPS like an
+window wider than a phone's (in one too narrow for Settings, click **Sign in** on the page);
+Settings itself opens in a window [wide enough](#layouts). An installed HOPS app (see [Open HOPS like an
 app](#open-hops-like-an-app)) keeps the gear in such a window whatever this setting says,
 since it has no address bar to type `/settings` into. If HOPS can't read the
 setting, the buttons show. This only hides buttons: who can sign in and
@@ -911,8 +912,9 @@ category) and how much it is used. On the right:
 - **Copy name**, on a built-in icon, copies the name to type in the icon editor.
 - **Delete**, on one of yours, lists every place that uses it first, and says what each will
   show instead. Choose **Delete anyway** or **Cancel**. If HOPS couldn't check where it is
-  used, it says so, checks again as it deletes, and stops if the icon is in use. If a backup
-  uses the icon, restoring that backup brings it back.
+  used, it says so, checks again as it deletes, and stops if the icon is in use. [Other files
+  on the page](#other-files-on-the-page) says what becomes of a picture that a backup still
+  uses.
 
 **Under it is every place that uses it.** A tile has **Locate** (go to it on its dashboard)
 and **Edit…** (its own dialog, where you can change its icon). A folder, tab, dashboard,
@@ -1285,7 +1287,7 @@ The settings come in labelled groups:
 | **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run "name" on computer?* before it runs. |
 | **While it runs** | **Show what the script prints** | On (the default): a window opens and shows what the script prints, as it prints it. Off: you only get a message when it starts and when it ends. Errors always show. Off also keeps what the script prints from anyone who isn't signed in: they get only how it ended. |
 | | **Stop it if it's still running after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
-| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new SSH script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer or script, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. Duplicating or copying a tile keeps its choice. An imported SSH script tile always starts on **Only people signed in to HOPS**, even from a HOPS export; the import's list names each one the file let anyone run. |
+| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new SSH script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer, its script or its dot, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. They can then also stop a run, one you started too, and see the names of the computer and the script. Duplicating or copying a tile keeps its choice. An imported SSH script tile always starts on **Only people signed in to HOPS**, even from a HOPS export; the import's list names each one the file let anyone run. |
 
 Under the groups, **In short** says in one sentence what a click on the
 tile will do (which script, on which computer, as which account, and how),
@@ -1318,9 +1320,8 @@ a tab that was in the background), and pulses when it does (as the
 connection to HOPS, so it isn't a status check: SSH script tiles never
 appear in Dead links or failure history.
 
-A tile set to **Only people signed in to HOPS** shows no dot to someone
-who isn't signed in: they see the tile, but nothing of its computer or
-script.
+Whether someone who isn't signed in sees the dot depends on **Who can run it**:
+see [Making a tile](#making-a-tile).
 
 In edit mode the dot is about the saved tile. If you add a script tile or
 choose another computer for one, its dot is grey and says *Save the
@@ -1493,9 +1494,8 @@ What a script does, and that it is safe, is up to whoever wrote it. Read any scr
 didn't write, and try it by hand, before you give it a tile.
 
 **Put only scripts in a HOPS actions folder that you're happy for others to run.** Anyone who
-can sign in to your HOPS can run any script there, by making a tile for it. A tile set to
-**Anyone who can see this dashboard** can be run by anyone who can open HOPS, so keep
-**Only people signed in to HOPS** for anything risky.
+can sign in to your HOPS can run any script there, by making a tile for it. **Who can run
+it**, under [Making a tile](#making-a-tile), says who else can run a tile you made.
 
 HOPS holds no key or password to your other computers. [The HOPS helper's security
 model](SECURITY.md#the-hops-helpers-security-model) says how that works, what it protects you
@@ -1531,8 +1531,8 @@ view. Notices sit above the toolbar, so they never cover Save.
 
 On a Mac, use Cmd where this guide says Ctrl.
 
-While editing, an **Export dashboards** button also appears in the top bar
-(see [Export](#export)).
+While you edit, the top bar also has **Export dashboards**: see
+[Export](#export).
 
 ### Selection
 
@@ -1940,8 +1940,8 @@ sees it, and nothing is stored until you click **Save**.
 - **Signed out while editing.** Unsaved changes are kept while the page
   stays open. A banner says so; sign in, open that dashboard and click the
   **pencil** in the top bar to get them back, or click **Discard** in the banner.
-- HOPS takes a backup before every save (see [Backups](#backups)). If it
-  can't, your save still goes ahead and a notice says there was no backup.
+- HOPS takes a backup before every save. [When HOPS makes one](#when-hops-makes-one)
+  says what happens if it can't.
 - **Settings another choice hides.** A save keeps only what shows. A
   setting that another of your choices hides is left out when you save:
   for example a note's pin once the note isn't a pinned note, a header's own
@@ -2114,9 +2114,16 @@ click **Save** to keep UTC, and the notice goes.
 A change shows on every page opened or reloaded after it, and on pages already open the
 next time they read from HOPS.
 
-**Where you will still see UTC:** log lines sent to a syslog server, as syslog servers
-expect; HOPS's own service log, outside HOPS (see [Logs](#logs)); and the HOPS helper's
-`helper.log`. The last 2 mark it with a *Z*.
+**Where you will still see UTC,** in 4 places:
+
+- the lines sent to a [syslog server](#send-logs-to-a-syslog-server), as syslog servers expect;
+- HOPS's own service log, outside HOPS (see [Logs](#logs)), and the HOPS helper's
+  `helper.log` on each computer. Both mark it with a *Z*;
+- the names of the files HOPS keeps in its data folder, such as its backups and reports, also
+  marked with a *Z*. [Other files on the page](#other-files-on-the-page) has an example, and
+  says how the names from an older HOPS differ;
+- inside the 2 files you can download from [Removed pictures](#pictures-hops-removed), which
+  say *(UTC)*.
 
 #### Change how dates look
 
@@ -2130,12 +2137,13 @@ time style**, and click **Save** on its row. It applies to everyone who opens HO
 | Year-month-day | *2026-11-18 14:02* |
 | Month name, day, year, with a 12-hour clock | *Nov 18, 2026, 2:02 PM* |
 
-- **Seconds** show in 2 places only: the lines in **Settings › Logs**, and the time of a
+- **Seconds** show in 2 places only: every time on **Settings › Logs**, and the time of a
   backup, wherever it is said.
 - **Lengths of time** read in words: *1 minute 5 seconds*, *9 days 2 hours*. A time HOPS
   doesn't know reads *an unknown time*.
 - **Downloaded files** always have *2026-11-18* in their names, whichever style you chose,
-  so they sort in date order. If a name has a time too, it is in the HOPS time zone.
+  so they sort in date order. If a name has a time too, it is in the HOPS time zone. (The
+  files HOPS keeps for itself are different: see [Change the time zone](#change-the-time-zone).)
 - **A downloaded or copied log** gives each line's full time and its difference from UTC:
   *2026-11-18T14:02:33.123+00:00*.
 
@@ -2185,7 +2193,7 @@ For backgrounds:
 - **From address**: copy a background's address in your browser
   (right-click the background › **Copy image address**), paste it, click
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
-  copy in **Uploads**, so it shows with no internet. (The same
+  copy in **Uploads**. (The same
   **From address** is on **Settings › Backgrounds**.)
 - **Categories** are added, changed and deleted in **Settings › Backgrounds › Manage
   categories**.
@@ -2284,8 +2292,8 @@ Icons**.
   place and says what they show afterwards: a dashboard its theme's
   plain background, a tab its dashboard's background, a folder what is behind
   it, and a slideshow its other backgrounds (with none left, what is behind
-  it). If a backup uses the background, HOPS keeps its file, so restoring that
-  backup brings it back; otherwise the file is deleted too.
+  it). Its file goes too, unless a backup still uses it: see [Other files on the
+  page](#other-files-on-the-page).
 - **Edit…** on a built-in background renames it or moves it to another
   category too; a built-in background can't be deleted.
 - **Long lists** have pages, as [everywhere in HOPS](#long-lists).
@@ -2345,11 +2353,11 @@ The right of the top bar is always there. From left to right it can hold
 | **Search** | always | See [Search](#search). |
 | **Decrease text size** / **Increase text size** (the two **A** buttons) | always (in ☰ on a phone) | *Small*, *Medium*, *Large*, *Extra large*. Dashboards and Settings both follow it. Kept in this browser. |
 | **Theme settings** (the sun, moon or half-and-half button) | always (in ☰ on a phone) | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Recently used** (**On** or **Off**) and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
-| **Export dashboards** | while editing, in a window [wide enough](#layouts) | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
+| **Export dashboards** | while editing, in a window [wide enough](#layouts) | See [Export](#export). |
 | **Help** | always (in ☰ on a phone, or when the top bar runs out of room) | Keyboard shortcuts and features. |
 | **About HOPS** | always (in ☰ on a phone, or when the top bar runs out of room) | The version; signed in, also whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is) and the data folder; whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
-| **pencil** / **Editing** | on dashboards (signed out, unless hidden by the setting below), not on phones; signed in, only in a window [wide enough](#layouts) (narrower, a greyed-out button in its place says so when you click, tap or point at it) | Sign in, or enter and leave edit mode. |
-| **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it); only in a window [wide enough](#layouts) | Settings (asks you to sign in). Signed in, it has a small green dot to show you're signed in. |
+| **pencil** / **Editing** | on dashboards (signed out, unless [hidden from visitors](#addresses-and-signing-in)), not on phones; signed in, only in a window [wide enough](#layouts) (narrower, a greyed-out button in its place says so when you click, tap or point at it) | Sign in, or enter and leave edit mode. |
+| **Settings** (gear) | always, unless [hidden from visitors](#addresses-and-signing-in); only in a window [wide enough](#layouts) | Opens Settings, once you [sign in](#addresses-and-signing-in). |
 | **Sign out** | signed in, not on phones | Signs this browser out. |
 
 **Recently used** (Off until you tick it) adds a row above the tabs with the tiles you open
@@ -2389,29 +2397,27 @@ and shows a small badge on the tile: *Online* (with the response time),
 plain words (for example *Offline: the site didn't answer, as nothing is listening at that address*).
 
 - **What counts as up.** The check asks whether the service is reachable
-  and answering. Self-signed HTTPS certificates (Proxmox, UniFi, TrueNAS and
-  the like) are fine. A service that answers with a login prompt (HTTP 401
+  and answering. A home-made (self-signed) HTTPS certificate is fine
+  ([why](SECURITY.md#the-security-model-in-brief)). A service that answers with a login prompt (HTTP 401
   or 403) is *Online*. *Answering with an error* means another 4xx answer such as 404 (often
   a wrong path). *Offline* means it couldn't be reached, or answered with a
   5xx server error.
-- **A password or key in the tile's address is left out of the check.** HOPS
-  asks for the address without its login part (`name:password@`) and without
-  any setting after "?" that holds a key, token or password (such as
-  `?apikey=` or `?X-Plex-Token=`). The tile itself is not changed: clicking it
-  opens the address as you typed it. A service that insists on its key
-  answers with a login prompt, which is *Online*. If the tile has its own
+- **A password or key in the tile's address is left out of the check.**
+  [SECURITY.md](SECURITY.md#the-security-model-in-brief) says which ones HOPS
+  can tell, and what is still sent. The tile itself is not changed. A service
+  that insists on its key answers with a login prompt, which is *Online*. If the tile has its own
   **Counts as up** list or **Page must contain** text, it can show as down
   instead, and the badge then ends with *HOPS leaves a password or key in a
   tile's address out of its checks, so the site may have asked it to sign
-  in.* [What is still sent](SECURITY.md#the-security-model-in-brief)
+  in.*
 - **SSH tiles** get a connection check on their host and port.
 - **Note tiles** and **SSH script tiles** have no status checks.
 - Checks run from the HOPS server and always use the tile's home address.
 - A tile that keeps failing is checked less often, so it doesn't slow the
   others down (**Check every** in [Global settings](#global-settings) says how much less
   often). As soon as it answers again it goes back to normal.
-- People who aren't signed in see whether a tile is up and why, but never
-  its address or the tile's own rules (below).
+- People who aren't signed in see less of a check than you do: [Rules for one
+  tile](#rules-for-one-tile) says what.
 
 ### Rules for one tile
 
@@ -2665,8 +2671,8 @@ and so does leaving the page.
 - The summary always says what was and wasn't tested, for example
   *Checked 118 tiles (4 of them SSH, tested by connecting to their port): 6
   didn't answer. Not checked: 3 SSH script tiles, 2 notes, 1 blocked.*
-  **Blocked** means an address HOPS never contacts (link-local, cloud
-  metadata and similar): a fixed safety rule, not a setting.
+  **Blocked** means an address HOPS never contacts: a fixed safety rule, not a
+  setting. [SECURITY.md](SECURITY.md#the-security-model-in-brief) lists those addresses.
 - Each tile that didn't answer shows where it lives, its address and why,
   in the same words as its status badge, with what to check (*Offline: the site didn't answer,
   as nothing is listening at that address; check that the service is running, and the port in the tile's
@@ -2755,11 +2761,10 @@ backup HOPS takes of all your dashboards just before every save:
 That puts back **every** dashboard, and your settings, as they were then, so
 any other changes made to them since are lost too.
 
-HOPS keeps only your newest backups that aren't pinned, as many as **Number of backups
-kept** says (**Settings › Global settings › Backups**; the Delete question has a link to
-it, **Which backups HOPS keeps**), so older ones are deleted as more changes are saved. Restore
-soon if you need to, or pin that backup (its pin, on the right of its row, on
-**Settings › Backups**) so it is kept until you delete it.
+Restore soon if you need to, as older backups are deleted as more changes are saved. Or pin
+that backup: click its pin, on the right of its row, on **Settings › Backups**. [How many are
+kept](#how-many-are-kept) says which ones stay. (**Which backups HOPS keeps**, in the Delete
+question, opens the setting.)
 
 They are refused [while the dashboard is being edited](#while-a-dashboard-is-being-edited).
 
@@ -3089,8 +3094,7 @@ Click **Add *n* to dashboard**. **Where should the tiles go?**
 - **A new tab on an existing dashboard**: pick the **Dashboard** and type a
   **New tab name**;
 - **A new dashboard**: type a **New dashboard name** (its **Address** is made
-  from it; change it if you like). Like any new dashboard, it starts with one tab called **Home**; rename
-  it later if you like.
+  from it; change it if you like).
 
 Into a tab, each category becomes a folder (an existing top-level folder
 with the same name is reused). Into a folder, all the tiles go into it.
@@ -3205,7 +3209,7 @@ Anything that went wrong is in the warnings above the results, as on a scan.
   icon from its page, and says *Its security certificate isn't valid, so HOPS didn't use its
   name or icon. Check the site before adding it.*
 - **An internet site that sends visitors into your home network** is listed under **Answered,
-  but not with a page you can open**: HOPS doesn't follow it there.
+  but not with a page you can open**.
 - **A long list takes a while.** HOPS looks up about 7 names a second, so as not to trip
   Pi-hole's limit: about 2 minutes for 1,000 addresses. It stops at **Longest scan** (in
   [Global settings](#global-settings)), and lists what it didn't reach.
@@ -3368,8 +3372,6 @@ Export and import copy dashboards to another HOPS, let you share one, or bring
 them in from another dashboard app. They hold dashboards only. To save or move
 your settings and all your icons and backgrounds as well, use
 [Backups](#backups).
-Neither holds the theme, which each browser keeps for itself, or your
-password.
 
 ### Export
 
@@ -3390,23 +3392,29 @@ An export is a HOPS JSON file holding the dashboards with their tabs,
 folders and tiles, and the icons and backgrounds of yours they use, with
 their categories, so it can be imported into another HOPS. If a picture of
 yours can't go in the file, the export still downloads, and HOPS says how
-many are missing, names up to 5 of them and says what to do. Settings, the theme and the
-icons library are not included: they are in a backup (**Settings ›
-Backups**). The theme is in neither: each browser keeps its own. An export is
-not a backup.
+many are missing, names up to 5 of them and says what to do. A built-in icon or
+background is named in the file, not included, as every HOPS has it.
 
-An export holds any password or key you typed into a tile's address, and
-isn't encrypted: keep it somewhere private.
+**What an export leaves out:**
+
+- your Global settings, the icons, backgrounds and categories that these dashboards
+  don't use, Discovery's detectors, categories and scans, and the computers paired with
+  the HOPS helper. Those are in a backup: an export is not one;
+- your password, who is signed in, and the theme. Those are in neither an export nor a
+  backup.
+
+**Keep the file private,** as you would a downloaded backup, because it can hold passwords
+too: [Keep a copy somewhere safe](#keep-a-copy-somewhere-safe) says which.
 
 Exporting waits until every dashboard has loaded (see [Switching
 dashboards](#switching-dashboards)).
 
-A very large setup (more than about 12,000 tiles in all, or bigger than
-**Largest import file**) can't be imported back as one file, so that a small
-machine such as a Raspberry Pi Zero 2 W isn't run out of memory. The export still
+A very large setup (more than about 12,000 tiles in all, or a file bigger than
+**Largest import file** in [Global settings](#global-settings)) can't be imported back as one
+file, so that a small machine such as a Raspberry Pi Zero 2 W isn't run out of memory. The export still
 downloads, and HOPS says so. To move a setup that big to another HOPS, use
 [Backups](#backups): they take a much bigger setup, up to **Largest backup
-you can upload** in [Global settings](#global-settings).
+you can upload**, also there.
 
 ### Import
 
@@ -3492,8 +3500,8 @@ Good to know:
   nothing is lost silently. Most lines start *Not brought in:* and name
   the tiles, folders or apps they are about (the first 8, then how many
   more). For example:
-  - Font Awesome icons come across as the same icons: Font Awesome Free is
-    built into HOPS, so they show with no internet. Old Font Awesome names
+  - Font Awesome icons come across as the same icons, as Font Awesome Free is
+    built into HOPS. Old Font Awesome names
     are read as their new ones. A regular-style icon that Font Awesome Free
     has only in solid uses the solid one, and the result counts them. A Font
     Awesome Pro icon (or an unknown name) gets the plain icon and is named;
@@ -3527,9 +3535,9 @@ Good to know:
   - Dashy pages kept in other files must be imported one by one;
   - Heimdall "enhanced app" settings (which can hold API keys) are never
     imported;
-  - a password or key in a tile's or picture's address. HOPS takes out the
-    login part (`name:password@`) and any setting after "?" that holds a
-    key, token or password (such as `?apikey=` or `?X-Plex-Token=`), and
+  - a password or key in a tile's or picture's address. HOPS takes out the same
+    parts as it leaves out of [the addresses it asks by
+    itself](SECURITY.md#the-security-model-in-brief), and
     keeps the rest of the address. The result names the tiles (the first 8,
     then how many more), so you can put the key back by hand if an app needs it. HOPS can't spot a key
     written into the address's path itself (such as
@@ -3553,8 +3561,8 @@ Good to know:
   as Dashy had it, and **Off** where Dashy didn't say. HOPS 2 tiles that had checks ticked are
   **On**, the rest **Off** (see [Blocked status
   checks](#blocked-status-checks)). A HOPS 3 export keeps its own settings.
-- **Size.** The largest file HOPS takes is **Largest import file** in [Global
-  settings](#global-settings). Very deeply nested files, or
+- **Size.** [Export](#export) says which setting has the largest file HOPS takes, and
+  what to do with a setup too big for one. Very deeply nested files, or
   files with an enormous number of entries, are refused with a reason.
   In a HOPS file, a tile or folder description longer than its dialog allows
   is refused, and the message names the tile or folder. In a Homer, Dashy or
@@ -3601,22 +3609,42 @@ HOPS takes a backup:
 - before a factory reset;
 - and when you click **Create backup**.
 
-**What is in it.** Your dashboards, tabs, folders and tiles, your icons and backgrounds
-and their categories, Discovery's detectors, categories and latest scan or file check, the
-computers paired with the HOPS helper, and every Global setting.
+The ones before an upgrade, a restore and a factory reset are your **safety backups**: they
+hold what you had, in case you want it back.
 
-**What isn't.** The admin password, who is signed in, and the theme (each browser keeps
-its own).
+**What is in it:**
 
-**If a backup can't be made,** HOPS shows a warning in Settings until one succeeds. A
-save goes ahead without its backup, and says so. An upgrade, a restore and a factory
-reset **don't** go ahead: nothing is changed. After a failed upgrade backup, your
-dashboards don't open: see [HOPS isn't available right
-now](DEPLOY.md#hops-isnt-available-right-now).
+- your dashboards, tabs, folders and tiles;
+- every icon and background you added, whether or not a tile uses it, and their categories;
+- Discovery's detectors, categories and latest scan or file check;
+- the computers paired with the HOPS helper;
+- every Global setting.
 
-**A save never waits long for a backup.** If another one is still being made after about
-10 seconds, the save goes ahead without its own, and its message and a notice say so.
-The next save makes one.
+The pictures themselves are in the `.zip` that **Download** gives you. The file in HOPS's
+`backups` folder has none: HOPS keeps each picture once, in its data folder.
+
+**What it leaves out:**
+
+- the admin password, who is signed in, and HOPS's own secret keys, so nobody can sign in with a
+  backup ([SECURITY.md](SECURITY.md#the-security-model-in-brief) says how HOPS sees to that);
+- the theme, and the rest of what [each browser keeps for itself](#per-browser-preferences);
+- records about this HOPS only: the list of backups and their pins, the lists on **Removed
+  pictures**, and the files in the `reports` folder.
+
+**If a backup can't be made,** HOPS shows a warning in Settings until one succeeds. What
+happens next depends on what the backup was for:
+
+- **A save goes ahead without its backup,** and says so. That happens when the backup can't be
+  made (the disk is full, for example), when another one is still being made after 10
+  seconds, and when HOPS's database is damaged. HOPS makes one again at the next save, unless
+  [the database is damaged](#if-the-database-is-damaged).
+- **An upgrade, a restore and a factory reset don't go ahead,** and nothing is changed. There
+  is 1 exception: if HOPS's database is damaged, a restore and a factory reset keep [a copy of
+  the damaged database](#if-the-database-is-damaged) in place of the safety backup, and go
+  ahead. If HOPS can't keep that copy either, they don't.
+- **After an upgrade that didn't go ahead,** HOPS doesn't open your dashboards until the cause
+  is put right, and tries again each time it starts: see [HOPS isn't available right
+  now](DEPLOY.md#hops-isnt-available-right-now).
 
 HOPS checks each backup as soon as it is made: that the file opens, passes SQLite's
 quick check, and has the tables HOPS needs. One that fails isn't kept, and the same
@@ -3633,10 +3661,10 @@ pointer over a button to see its name.
 | Button | What it does |
 |--------|--------------|
 | **Create backup** | Makes one now. It starts pinned. |
-| **Download** (the down arrow) | Gives you one `.zip` to keep, with the backup and the icons and backgrounds you added that it uses. |
+| **Download** (the down arrow) | Gives you one `.zip` to keep. [When HOPS makes one](#when-hops-makes-one) says what is in it. |
 | **Restore** (the circular arrow) | Puts that backup back. See [Restoring a backup](#restoring-a-backup). |
 | **Delete** (the bin) | Deletes that backup, after asking. |
-| **The pin** | Keeps that backup until you delete it. See [How many are kept](#how-many-are-kept). |
+| **The pin** | Pins that backup, or unpins it. See [How many are kept](#how-many-are-kept). |
 | **Add a backup from a file** | Brings in one you kept somewhere else. See [Add a backup from a file](#add-a-backup-from-a-file). |
 | **Clean up now** | Deletes the backups HOPS no longer needs to keep, after showing you which. |
 
@@ -3646,10 +3674,8 @@ its **Restore** and **Download** are dimmed. **Check database** finds these (see
 delete it when you no longer want it.
 
 **If HOPS starts as a new HOPS** while backups from before are still in its data folder,
-a notice says so, how many there are, and how to restore one. Those backups are at the
-bottom of the page, below *Files in the backups folder that aren't in the list above*.
-If you meant to start again, click **Dismiss**. The steps in full are in [Put a backup
-back by hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand).
+a notice says so. [Put a backup back by hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand)
+has the steps to restore one, from step 4 on. If you meant to start again, click **Dismiss**.
 
 #### Keep a copy somewhere safe
 
@@ -3664,7 +3690,8 @@ somewhere else:
 Do it again now and then, and after you have changed a lot.
 
 **Keep the file private.** It isn't encrypted, and it holds any password or key you typed
-into a tile's address ([SECURITY.md](SECURITY.md#the-security-model-in-brief) says more).
+into a tile's address, such as `name:password@` or `?apikey=`, so that a restore puts your
+tiles back exactly. An [export](#export) holds them too.
 Its name has the time the backup was made, as its row shows it:
 `hops-backup-2026-12-05-062311.zip` is the one from *5 Dec 2026, 06:23:11*.
 
@@ -3676,17 +3703,15 @@ settings › Backups** (the Backups page links to it; see [Global settings](#glo
 
 - **Pinned backups** say **Pinned** beside their time, and their pin is filled in. HOPS
   never deletes one, and they don't count towards the number, however many you pin.
-- **What starts pinned:** the ones you make or add from a file, and the safety backups
-  before an upgrade, a restore or a factory reset. The automatic ones don't. Click the
-  pin to change any of them.
+- **What starts pinned:** the ones you make or add from a file, and [the safety
+  backups](#when-hops-makes-one). The other automatic ones don't. Click the pin to change any
+  of them.
 - **The rest take turns.** After each backup, once a day, and when you click **Clean up
-  now**, HOPS deletes the oldest ones over your number, whatever made them. After an
-  upgrade from 3.0.0, 3.0.1 or 3.1.0, HOPS waits a day before it first does this by
-  itself, and the page says until when.
-- **A new backup is always made.** The number never stops one.
-- **Damaged backups** don't count, and HOPS never deletes one.
-- **While HOPS's database is damaged,** no backup is deleted at all, as an older one may
-  be the only good copy (see [Checking the database](#checking-the-database)).
+  now**, HOPS deletes the oldest ones over your number, whatever made them.
+- **The number never stops a new backup.**
+- **Damaged backups** don't count towards it: see [The Backups page](#the-backups-page).
+- **While HOPS's database is damaged,** HOPS deletes none: see [If the database is
+  damaged](#if-the-database-is-damaged).
 
 **Clean up now** shows only when it would delete something, for example after you lower
 the number. It lists exactly what it would delete first, and how many pictures you
@@ -3743,8 +3768,9 @@ edited](#while-a-dashboard-is-being-edited).
 
 **What happens when you click Restore:**
 
-1. HOPS makes a safety backup of what you have now. If it can't, nothing is restored.
-   Changes made in the next few seconds aren't in it.
+1. HOPS makes a safety backup of what you have now ([When HOPS makes
+   one](#when-hops-makes-one) says what happens if it can't). Changes made in the next few
+   seconds aren't in it.
 2. HOPS restarts. The page says **Restoring…** and waits for it. Any browser that opens
    HOPS meanwhile sees **HOPS is updating**, which reloads by itself. A backup from an
    older HOPS can take a few minutes, and the page says how long so far.
@@ -3781,16 +3807,17 @@ The notice sums it up, for example *HOPS restored a backup (…): 2 things to lo
 **Download**, and the copy that HOPS saves, work as for [the upgrade's
 report](#upgrading-from-300-301-or-310). The copy is named like
 `hops-restore-report-2026-12-08_10-15-00Z.txt`. The notice gives its name, or says HOPS
-couldn't save it. Backups don't hold these files.
+couldn't save it.
 
 #### If a restore doesn't finish
 
-- **The page can't reach HOPS.** It waits 1 minute with no answer (5 minutes for a backup
-  from an older HOPS), then says so. Wait a minute, then reload the page.
-- **"HOPS didn't restart, so the restore is still waiting."** The page says this after a
-  minute (5 minutes for a backup from an older HOPS), and shows the waiting restore under **Restart HOPS**, near the top. Click
-  **Restart HOPS** there to finish it (refused [while a dashboard is being
-  edited](#while-a-dashboard-is-being-edited)), or **Cancel the restore**. Changes made since you clicked Restore aren't included.
+After you click **Restore**, the page waits 1 minute for HOPS to answer, or 5 minutes for a
+backup from an older HOPS. What you may see then:
+
+- **The page can't reach HOPS.** Wait a minute, then reload the page.
+- **"HOPS didn't restart, so the restore is still waiting."** The page shows the waiting restore
+  under **Restart HOPS**, near the top. Click **Restart HOPS** there to finish it (refused [while a
+  dashboard is being edited](#while-a-dashboard-is-being-edited)), or **Cancel the restore**. Changes made since you clicked Restore aren't included.
   **Other ways to restart HOPS** lists the commands for your computer.
 - **"Couldn't restore the backup from"** and its time. HOPS went on with the data it had.
   **Settings › Backups** says why and what to do, and **Settings › Logs** has the
@@ -3805,8 +3832,8 @@ same way as its own. What is different about them:
 
 - **They are converted as they are restored,** the way an upgrade converts your data. Each
   change made is in the restore's report.
-- **Their password is never used.** Restoring one asks for a new password, as for any
-  other.
+- **Their password is never used:** you choose one, as for [any other
+  backup](#restoring-a-backup).
 - **They don't hold the list of backgrounds.** **Settings › Backgrounds** keeps today's
   list, and any background the backup's dashboards use that isn't in it is added to
   **Uploads**.
@@ -3814,8 +3841,8 @@ same way as its own. What is different about them:
   (see [Pictures HOPS removed](#pictures-hops-removed)).
 - **An upgrade's backup made by 3.0.0, 3.0.1 or 3.1.0** reads *Before an upgrade*, with no
   version.
-- **Their file names** end in `.db` and give the time by the clock of the computer HOPS ran
-  on then. The list shows it in the HOPS time zone.
+- **Their file names** end in `.db`, and say the time in another way: see [Other files on the
+  page](#other-files-on-the-page).
 
 ### Other files on the page
 
@@ -3825,7 +3852,8 @@ HOPS shows every file in its `backups` folder whose name starts `hops-backup-` a
 page by itself.
 
 **A backup file that isn't in the list,** such as one you copied into the folder by hand,
-is shown below the backups by its file name. The backups you already had can all be shown this
+is shown by its file name at the bottom of the page, below *Files in the backups folder that
+aren't in the list above*. The backups you already had can all be shown this
 way too, after you put one back by hand, or after a restore over data HOPS couldn't read. Such
 a file still works: click **Download** (the down arrow) on its row, then **Add a
 backup from a file**. Delete the old file when you no longer want it.
@@ -3871,8 +3899,15 @@ remove one, a notice and **Settings › Backups** say which folder it is in. It 
 but changes nothing. If the notice stays, check that HOPS can write to its data folder
 (**About HOPS** shows where it is).
 
-**In the `backups` folder itself,** each file's name has the time it was made in UTC, with
-a *Z* after it: `hops-backup-2026-11-25_04-20-57Z_startup.db.gz`.
+**The time in a file's name,** in the `backups` folder and on this part of the page:
+
+- a name that ends in `.db.gz` has the time the backup was made in UTC, with a *Z* after it, such
+  as `hops-backup-2026-11-25_04-20-57Z_startup.db.gz` ([where else you see
+  UTC](#change-the-time-zone));
+- a name that ends in `.db` is from an older HOPS. Its time is by the clock of the computer that
+  HOPS ran on then, with no *Z*.
+
+Once a backup is in the list, its row shows the time in the HOPS time zone.
 
 ### Checking the database
 
@@ -3896,7 +3931,7 @@ yourself, on the page it names.
 | **No problems found** | Your data is sound. Nothing to do. |
 | **Things worth knowing** | Your data is sound. *Settings › Backups lists things for you to look at*, such as a backup with no file, or old files HOPS no longer uses. See [Other files on the page](#other-files-on-the-page). |
 | **A list of problems** | Something in your saved dashboards needs putting right. See [Problems in your dashboards](#problems-in-your-dashboards). |
-| **A backup is damaged** | Your data is sound, but that backup can't be restored. It is marked on **Settings › Backups**: delete it there. |
+| **A backup is damaged** | Your data is sound, but that backup can't be restored. [The Backups page](#the-backups-page) says how it is marked there, and what to do with it. |
 | **HOPS's database is damaged** (a red notice) | Restore a backup soon. See [If the database is damaged](#if-the-database-is-damaged). |
 | **HOPS couldn't check its database** | This is never "no problems". It says why, for example that it was busy. Click **Check database** to try again. |
 
@@ -3935,9 +3970,10 @@ never pushes out a sound one.
 2. Restore a backup from before the time the notice gives: [Restoring a
    backup](#restoring-a-backup) has the steps, and says what goes back and what doesn't.
 
-In place of the safety backup, HOPS keeps a copy of the damaged database. It is listed on
-**Settings › Backups** as *Damaged copy kept from* and its time, with **Download** and
-**Delete**. HOPS never deletes it by itself.
+When you restore a backup or do a factory reset, HOPS keeps a copy of the damaged database
+([When HOPS makes one](#when-hops-makes-one) says why). It is listed on **Settings › Backups** as
+*Damaged copy kept from* and its time, with **Download** and **Delete**. After a factory reset, a
+notice says so too. HOPS never deletes that copy by itself.
 
 **Keep that copy to yourself if HOPS says it holds sign-in records.** HOPS leaves out
 sign-ins and secret keys when the damage allows, and tells you before you download it when
@@ -3977,9 +4013,10 @@ While a check runs, a bar shows which part it is on, for example *Checking your 
 HOPS shows only its own copy of a picture. When older data arrives (the
 first start after an update or a restore, or an import), HOPS tries once
 to copy each icon or background at a web address on another site into
-HOPS, in **Uploads**, and never again by itself. The ones it couldn't copy are removed and
+HOPS, in **Uploads**. The ones it couldn't copy are removed and
 listed on **Settings › Database › Removed pictures** (in the Settings menu,
-under **Database**).
+under **Database**). HOPS doesn't try them again by itself, with 1 exception: if an update
+stops before it is finished, the next start tries once more, and no start after that does.
 
 **What shows instead of a removed one:** a tile shows HOPS's plain icon, and a folder, tab or
 category has none. A single background goes back to what's behind it, and a slideshow plays
@@ -3999,11 +4036,8 @@ the rest.
   each time you sign in, until you dismiss the notice in Settings.
 
 If HOPS can't finish (for example, the disk is full), it changes nothing and
-says so, and what, if anything, it couldn't undo. After an update, it tries
-once more at the next start, and after that never fetches them again by
-itself: the ones it still couldn't copy are removed and listed here. It
-doesn't try an import or a restore again by itself: once the cause is put
-right, do it again.
+says so, and what, if anything, it couldn't undo. An import or a restore
+isn't started again by itself: once the cause is put right, do it again.
 
 A list HOPS can't read is shown as damaged, with **Delete**; the others
 are shown as usual.
@@ -4023,7 +4057,8 @@ website*, *what the website sent isn't a picture HOPS can use*, *it is bigger
 than HOPS takes* or *HOPS ran out of time copying pictures in*.
 
 - **Download text** and **Download CSV** save every list as a file
-  (`hops-removed-pictures-<date>.txt` or `.csv`), with each time in UTC.
+  (`hops-removed-pictures-<date>.txt` or `.csv`). The times in it aren't in the HOPS time zone:
+  see [Where you will still see UTC](#change-the-time-zone).
 - **Delete** on a list asks first, then deletes that list (it changes
   nothing else). HOPS never deletes one by itself, and a newer list never
   replaces an older one.
@@ -4117,14 +4152,14 @@ on, with the name of its service.
 | **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
 | | **Listen on** | Every network connection | Or **This computer only**. **Applies after restart.** [Listen on](#listen-on) says when to choose it. |
 | | **How much HOPS writes to its log** | Normal | Everything, Normal, Warnings and errors, Errors only. Choose **Everything** for a while when tracking down a problem (it writes much more). |
-| **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
-| | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
-| | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, counted for each network address. Behind a reverse proxy, fill in **Trusted proxy addresses** too. |
+| **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in; browsers already signed in keep the time they had. |
+| | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. It signs out a browser that you haven't used for that long. Only things you do count, such as saving; viewing pages and status dots don't. |
+| | **Failed sign-ins allowed per minute** | 20 sign-ins | Slows down password guessing. Wrong passwords only, counted for each network address. Behind a reverse proxy, fill in **Trusted proxy addresses** too. |
 | | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS. **Applies after restart.** [Tell HOPS to trust the proxy](DEPLOY-DETAILS.md#step-3-tell-hops-to-trust-the-proxy) says what to type. |
 | | **Other names for HOPS** | none | More names to open HOPS by, such as a reverse proxy's. Applies at once. [Other names for HOPS](#other-names-for-hops) lists the ones it always knows. |
 | **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
 | | **Moving folder backgrounds** | On | A dashboard can choose differently in its settings. See [Folder backgrounds](#folder-backgrounds). |
-| | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
+| | **Show the edit and Settings buttons to visitors** | On | See [Hiding the buttons from visitors](#addresses-and-signing-in). |
 | | **Keep the tabs and Recently used at the top while scrolling** | On | See [Tabs](#tabs) for what stays in view, on a short screen too. |
 | | **Date and time style** | 18 Nov 2026, 14:02 | Or one of 3 others. See [Change how dates look](#change-how-dates-look). |
 | **Time zone** | **Time zone** | The time zone of the computer HOPS runs on (UTC if it can't be read) | Click your time zone on the map under the row (or its hour along the bottom; in a narrow window, choose it in the drop-down there), set **Change the clock for summer time** under the map if it is offered, then click **Save**. Every date and time HOPS shows is in it, for everyone. See [Dates and times](#dates-and-times). |
@@ -4140,7 +4175,7 @@ on, with the name of its service.
 | **Discovery** | **Devices scanned at once** | 128 devices | 64–256 suits most home networks. |
 | | **Time per port** | 1 second | How long a scan waits for each service on each device. Try 2 or 3 on slow Wi-Fi. |
 | | **Longest scan** | 30 minutes | A scan, or a check of a file, stops there and keeps what it found. |
-| **Backups** | **Number of backups kept** | 100 backups | 3 to 1,000. How many backups that aren't pinned HOPS keeps. See [How many are kept](#how-many-are-kept). |
+| **Backups** | **Number of backups kept** | 100 backups | 3 to 1,000. See [How many are kept](#how-many-are-kept). |
 | **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start sending** | 10 seconds | **Applies after restart.** You shouldn't need to change these 4. |
 | | **Longest time for a browser to send** | 1 minute | **Applies after restart.** Uploads of backups, imports, icons and backgrounds get the time their size needs instead. |
 | | **Longest time to send a reply** | 2 minutes | **Applies after restart.** Backup downloads and exports get the time their size needs instead. |
@@ -4264,8 +4299,8 @@ HOPS time zone, as the screen shows them).
 page, in both files and in what it [sends to a syslog server](#send-logs-to-a-syslog-server), but
 one in an unusual place can slip through.
 
-The page shows each line's time in the HOPS time zone. In HOPS's own service log, and in the
-HOPS helper's `helper.log` on each computer, times are in UTC. [Logs](DEPLOY.md#logs)
+The page shows each line's time in the HOPS time zone. HOPS's own service log and the helper's
+log don't: see [Where you will still see UTC](#change-the-time-zone). [Logs](DEPLOY.md#logs)
 in the Installation & Deployment Guide
 says where HOPS's service log is on each system, and how to open it.
 
@@ -4355,9 +4390,8 @@ turns sending on again when HOPS restarts. Dashboard exports don't include them.
 
 Signed in, **About HOPS** (the ⓘ in the top bar, or in its ☰ menu) says, under the
 version, whether a newer HOPS was out the last time you pressed **Check now**. Until you
-press it, About HOPS says: *HOPS doesn't check by itself. Check now asks GitHub for the
-latest version; it sends nothing about you, and GitHub sees this server's IP
-address.* After a check it says what was found and when:
+press it, About HOPS says that HOPS doesn't check by itself. After a check it says what was
+found and when:
 
 - **A newer HOPS is available:** and its version number, with a **What's new
   and how to upgrade →** link to that release's page on GitHub (it opens in a new
@@ -4389,11 +4423,9 @@ GitHub sees this server's IP address, as with any website it visits.
 **Settings › Factory reset** deletes every dashboard, tab, folder and tile,
 and puts the [Sample 3.2](#the-sample) and **Admin tools 3.2** dashboards back. It asks first (**Reset
 all dashboards**; its *Also affected* line says who else is signed in, what
-is being edited and which scripts are running). A pinned safety backup, *Before a factory reset* on
-**Settings › Backups**, is taken first; if that fails, nothing is reset. To
-get your dashboards back, restore it. (A damaged database can't be backed up:
-HOPS keeps a copy of it instead, resets, and says so in a notice. See [If the
-database is damaged](#if-the-database-is-damaged).) Your password, settings, icons and
+is being edited and which scripts are running). To get
+your dashboards back, [restore](#restoring-a-backup) the [safety backup](#when-hops-makes-one)
+that HOPS makes first: it is *Before a factory reset* on **Settings › Backups**. Your password, settings, icons and
 backgrounds (with their categories), detectors, scans and backups are not
 touched. It is refused [while any dashboard is being edited](#while-a-dashboard-is-being-edited).
 
@@ -4416,29 +4448,23 @@ Wherever you type a password, an eye button (*Show password* / *Hide password*) 
 hides what you typed, in every browser. It goes back to dots when you submit. (The plain pages HOPS shows
 when it can't open don't have one.)
 
-**Forgotten password.** The computer that runs HOPS can give you a temporary password: you
-type one line there, which also signs out every browser. Sign in with it, and HOPS asks you to
-choose a new one. [Forgotten password](DEPLOY.md#forgotten-password) in the Installation &
-Deployment Guide has the line for each way of installing HOPS. The sign-in dialog's **Forgot
-password?** link shows a short version of these steps.
+**Forgotten password.** [Forgotten password](DEPLOY.md#forgotten-password) in the Installation &
+Deployment Guide has the line to type on the computer that runs HOPS, and what to do then. The
+sign-in dialog's **Forgot password?** link shows a short version of these steps.
 
 **Sessions.**
 
-- A sign-in lasts until you click **Sign out**, or until **Stay signed in
-  for** runs out (see [Global settings](#global-settings)). A change to it applies the next
-  time you sign in; browsers already signed in keep the time they had.
-- **Sign out when unused for** (a tick box, unticked by default) signs
-  out a browser you haven't used for that long once you tick it and set
-  the time.
-- **Failed sign-ins allowed per minute** slows down password guessing. Only wrong
-  passwords count.
+- A sign-in lasts until you click **Sign out**, or for as long as your settings allow.
+- 3 settings are about signing in: **Stay signed in for**, **Sign out when unused for** and
+  **Failed sign-ins allowed per minute**. [Global settings](#global-settings) says what each
+  does, under **Sign-in & security**.
 - Signing out while editing keeps your unsaved changes while the page stays
   open (see [Saving and drafts](#saving-and-drafts)).
-- Restoring a backup asks for a password and signs everyone out, because
-  backups leave the sign-ins and the admin password out.
+- [Restoring a backup](#restoring-a-backup) says what a restore does to your password and
+  sign-ins.
 
-HOPS has one admin account, and no other user accounts or roles. [Addresses and signing
-in](#addresses-and-signing-in) says what people can see and do without signing in.
+[Addresses and signing in](#addresses-and-signing-in) says what people can see and do without
+signing in.
 
 SECURITY.md says [how HOPS keeps your password and sign-ins
 safe](SECURITY.md#the-security-model-in-brief), and what [good
@@ -4544,7 +4570,7 @@ window must be to edit.
   | Window width | What you get |
   |---|---|
   | 480 px or narrower (a phone) | Your dashboards only, as below. |
-  | 481 to 719 px | You stay signed in and can open every dashboard, **Admin only** ones too, but you can't edit or open Settings. The pencil and the gear are hidden; signed in, a greyed-out button sits in the pencil's place. Click or tap it (or point at it, or tab to it) to read *To edit or open Settings, make this window at least 720 px wide.* Settings and **Add to HOPS** say the same. Signed out, the pencil is still there to sign in with; if the buttons are hidden from visitors, type `/settings` after your HOPS address and click **Sign in** there. |
+  | 481 to 719 px | You stay signed in and can open every dashboard, **Admin only** ones too, but you can't edit or open Settings. The pencil and the gear are hidden; signed in, a greyed-out button sits in the pencil's place. Click or tap it (or point at it, or tab to it) to read *To edit or open Settings, make this window at least 720 px wide.* Settings and **Add to HOPS** say the same. Signed out, the pencil is still there to sign in with; if the buttons are hidden from visitors, [Addresses and signing in](#addresses-and-signing-in) says how. |
   | 720 px or wider | Everything, editing and Settings included. An iPad mini held upright (744 px) can edit. Turn a smaller tablet or a foldable phone sideways. |
 
   Make the window wider and the pencil and gear come back. If you were
@@ -4633,8 +4659,8 @@ How to upgrade, what becomes of your dashboards and settings, and how to go back
 **I can't see the edit button.**
 Sign in first (the pencil asks you to). Editing needs a [wide enough window](#layouts): make a
 narrower one wider, or on a phone use a tablet or computer instead. If the window is wide
-enough and there's still no pencil, the buttons are [hidden from
-visitors](#addresses-and-signing-in): type `/settings` after your HOPS address to sign in.
+enough and there's still no pencil, the buttons are hidden from visitors: [Addresses and
+signing in](#addresses-and-signing-in) says how to sign in then.
 
 **My changes disappeared.**
 Did you click **Save** in the toolbar? A dialog's own **Save** or **Create** isn't enough:
@@ -4658,9 +4684,8 @@ You hit one of a dashboard's [limits](#limits): how deep its folders can go, or 
 tabs, tiles and folders it can hold.
 
 **A tile doesn't open, or opens a blank window.**
-Check the **Address**. If **When clicked, open** is **Inside HOPS**, the site may
-refuse to be shown inside another page; use **In a new tab**. If you're away
-from home, check the **Home** / **Away** button.
+Check the **Address**. If the tile opens **Inside HOPS**, the site may not allow that: see
+[When clicked, open](#when-clicked-open). If you're away from home, check the **Home** / **Away** button.
 
 **A status badge says "Offline" or "Answering with an error", but the service works.**
 The words after it say why, and what to check.
@@ -4678,27 +4703,20 @@ the dashboard, tab and folders are **On**. **Settings › Dashboards ›
 Blocked status checks** lists tiles that are On but blocked.
 
 **A background doesn't show.**
-The edit toolbar says when one can't be loaded. Choose another under
-**Background**, or add the background again with **From address** (**Settings
-› Backgrounds**): HOPS keeps its own copy, so uploaded, From-address and
-built-in backgrounds all show with no internet.
+Edit mode says when one can't be loaded, and [A word of caution](#a-word-of-caution) says
+where. Choose another under **Background**, or add the background again with **From address**
+(**Settings › Backgrounds**).
 
 **An icon shows HOPS's plain icon.**
-Every built-in icon is kept inside HOPS, so a missing one is never about
-the internet. HOPS shows its plain icon when the name isn't one of the sets
-that come with HOPS (the icon editor says which sets can be used), or when
-HOPS couldn't send the icon (reload the page; if it keeps happening, please
-report it in **About HOPS › Report issue**, with what **Settings › Logs**
-shows). Click **Edit…** on the tile and pick another icon from **Browse**, or
-upload your own.
+Reload the page first. If it still does, the icon's name may be from a set that HOPS doesn't
+have: [Choose an icon](#choose-an-icon) lists the sets, and says how to pick another. If a
+[built-in icon](#icons) keeps doing it, please report it in **About HOPS › Report issue**, with
+what **Settings › Logs** shows.
 
 **An import failed.**
-Check the file is one of the [formats HOPS reads](#import). The message
-says what is wrong: a cut-off or damaged file, an empty file, an export
-from a newer HOPS, a backup file (restore it in **Settings › Backups**),
-or a broken dashboard (then nothing is imported). A file larger than **Largest import file**
-(in [Global settings](#global-settings)) is refused. If part of a file was imported, HOPS lists
-what was left out.
+The message says what is wrong. [Import](#import) lists the files HOPS reads, and what to do
+about each message under *Good to know*. If part of a file was imported, HOPS lists what was
+left out.
 
 **HOPS can't be reached, and the page won't open at all.**
 Only a browser on an `https://` address or `localhost` keeps an offline
@@ -4957,9 +4975,8 @@ command as an administrator. The scripts run as the account that runs it.
 5. Edit *My start page*. Click **Add tile** and set **Tile type** to **SSH
    script — runs a script on a computer with the HOPS helper**. Choose the
    **Computer**, then the **Script** *example-say-hello*. The **Name** fills
-   itself in. Under **Who can run it**, the tile starts on **Only people
-   signed in to HOPS**: visitors can't run it. Choose **Anyone who can see
-   this dashboard** only for a script that is safe for everyone. Click
+   itself in. Leave **Who can run it** as it is ([Making a
+   tile](#making-a-tile) says what the choices mean). Click
    **Create**, then **Save** in the toolbar.
 6. The tile's dot turns green when its computer is connected. Leave edit
    mode and click the tile. A window opens and shows what the script
@@ -4988,7 +5005,7 @@ address. More: [Dead links and duplicates](#dead-links-and-duplicates).
 
 ### Tour 10: Backups
 
-*About 3 minutes. You get: a copy of everything, kept off the HOPS
+*About 3 minutes. You get: a backup of your HOPS, kept off the HOPS
 machine.*
 
 HOPS backs itself up already (see [When HOPS makes one](#when-hops-makes-one)).
@@ -4997,10 +5014,12 @@ HOPS backs itself up already (see [When HOPS makes one](#when-hops-makes-one)).
 2. Click **Create backup** to make one now.
 3. Click **Download** on it and keep the file somewhere other than the HOPS
    machine.
-4. Its row says **Pinned**: [How many are kept](#how-many-are-kept) says what a pin does.
+4. Its row says **Pinned**. The pin on the right of each row pins or unpins a
+   backup: [How many are kept](#how-many-are-kept) says what that does.
 
-[Restoring a backup](#restoring-a-backup) says how to put one back, and [When HOPS makes
-one](#when-hops-makes-one) what a backup holds. More: [Backups](#backups).
+**Restore** puts a backup back: see [Restoring a backup](#restoring-a-backup). Unlike an
+export, a backup holds more than your dashboards: [When HOPS makes one](#when-hops-makes-one)
+lists it all. More: [Backups](#backups).
 
 ### Tour 11: On your phone
 

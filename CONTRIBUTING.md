@@ -389,7 +389,7 @@ every other test runs.
 
 ## Reporting Security Issues
 
-Please do **not** open public issues for security vulnerabilities. See [SECURITY.md](SECURITY.md) for responsible disclosure instructions.
+[SECURITY.md](SECURITY.md#reporting-a-vulnerability) says how to report one privately.
 
 ## Code of Conduct
 

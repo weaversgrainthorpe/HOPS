@@ -329,11 +329,11 @@ follow [Upgrade with Docker](DEPLOY-DETAILS.md#upgrade-with-docker). Afterwards:
 
 ### Backups
 
-HOPS makes backups by itself, and keeps them in its data folder. You make one, download one or go back to one in
+HOPS makes backups by itself. You make one, download one or go back to one in
 HOPS, under **Settings › Backups**: [Backups](USER_GUIDE.md#backups) in the User Guide has the steps.
 
-Those backups are on the same disk as HOPS. To be safe if that disk fails, [download one now and
-then](USER_GUIDE.md#keep-a-copy-somewhere-safe) and keep it on another computer.
+**Do this yourself now and then:** [download one](USER_GUIDE.md#keep-a-copy-somewhere-safe), and keep it on another
+computer.
 
 ### Running as a system service
 
