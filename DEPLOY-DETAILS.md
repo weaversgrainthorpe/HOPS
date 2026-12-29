@@ -419,8 +419,9 @@ steps](#steps-for-linux-without-systemd):
 ### Rolling back from 3.2.0 to 3.1.0
 
 3.1.0 can't open data that 3.2.0 has updated, so you put your old data back as well as the old program. Follow the part
-for your system: its heading begins with *Go back*, and the table in [the
-guide](DEPLOY.md#rolling-back-to-the-version-you-had) leads to it.
+for your computer: [Linux, a Proxmox container included](#go-back-linux), [Linux without
+systemd](#go-back-linux-without-systemd), [Docker](#go-back-docker), [Windows](#go-back-windows) or [a
+Mac](#go-back-mac).
 
 What you changed since the upgrade doesn't come back with you, and an export doesn't bring it either: 3.0.0, 3.0.1 and
 3.1.0 can't import one from 3.2.0. **Restoring a backup isn't a way back:** 3.2.0 updates the backup *Before the upgrade
