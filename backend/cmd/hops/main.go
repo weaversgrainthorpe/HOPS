@@ -574,7 +574,8 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 }
 
 // dockerSteps are the steps for a HOPS in Docker: Docker's own line to restart it (DEPLOY.md › Running as a system service ›
-// Docker), and where the guide has the steps to put a backup back, which are typed outside HOPS's container.
+// Docker), and where DEPLOY-DETAILS.md has the steps to put a backup back (Put a backup back by hand), which are typed
+// outside HOPS's container.
 func dockerSteps() []string {
 	return []string{
 		"1. Restart HOPS: in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml, type docker compose restart. A database that was busy for a moment reads fine at the next start.",
@@ -614,8 +615,10 @@ func settingsSteps(goos, dataDir, program string) []string {
 	}
 }
 
-// installedMacSteps are the same steps for the HOPS that the install command put on a Mac, with the lines of DEPLOY.md ›
-// By hand: Mac. Its data folder opens only with sudo, and what is put in it has to be given to the account HOPS runs as.
+// installedMacSteps are the same steps for the HOPS that the install command put on a Mac. The lines that stop and start HOPS
+// are those of DEPLOY.md › Running as a system service › Mac, and the ones that move the old data aside those of
+// DEPLOY-DETAILS.md › Put a backup back by hand. The others are only here: that part of the guide restores the backup in a
+// new HOPS, with clicks. Its data folder opens only with sudo, and what is put in it has to be given to the account HOPS runs as.
 func installedMacSteps(how byHand) []string {
 	return installedSteps(installedLines{
 		restart: how.restart,
@@ -629,9 +632,9 @@ func installedMacSteps(how byHand) []string {
 	})
 }
 
-// installedLinuxSteps are the same steps for the HOPS that the install command or the Proxmox script put on Linux, with the
-// lines of DEPLOY.md › By hand: install script or Proxmox container. Its data folder opens only with full rights, and a
-// container may have no sudo, so the reader gets those rights first, in either way.
+// installedLinuxSteps are the same steps for the HOPS that the install command or the Proxmox script put on Linux. Which
+// lines the guide has too is as for a Mac (installedMacSteps; there with sudo). Its data folder opens only with full rights,
+// and a container may have no sudo, so the reader gets those rights first, in either way.
 func installedLinuxSteps() []string {
 	const stop, start = "systemctl stop hops", "systemctl start hops"
 	return installedSteps(installedLines{

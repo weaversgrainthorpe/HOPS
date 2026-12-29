@@ -49,8 +49,8 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 }
 
 // unpackLine is the line that unpacks a backup, for a file that the reader puts in. The file it makes belongs to whoever runs
-// it, and is to be HOPS's database: so for the installed HOPS on Linux it is run as HOPS's own account, as DEPLOY.md does, and
-// for a HOPS that somebody starts themselves it has no more rights than they typed it with.
+// it, and is to be HOPS's database: so for the installed HOPS on Linux it is run as HOPS's own account, as in
+// installedLinuxSteps, and for a HOPS that somebody starts themselves it has no more rights than they typed it with.
 func (a accountOps) unpackLine(program string) string {
 	const file = " '<backup_file>'"
 	if a.on == selfinstall.Windows {

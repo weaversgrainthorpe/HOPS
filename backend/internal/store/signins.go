@@ -332,8 +332,8 @@ type PasswordReset struct {
 // one transaction. It touches only the database, so it also works while HOPS runs.
 //
 // On the new form, new-form data with no admin row is a backup put back by hand (a backup holds no admin: Scrub),
-// the steps of which end with this reset (DEPLOY.md › Database problems): the admin is made, named "admin" (as a
-// restore names one).
+// the steps of which end with this reset (settingsSteps in cmd/hops/main.go, on the page HOPS shows when it can't
+// read its settings): the admin is made, named "admin" (as a restore names one).
 //
 // On data a released older HOPS left (2.x, 3.0, 3.1: an OldForm), it does what those releases' own command did
 // (v3.0.1 and v3.1.0 internal/auth ResetPassword; owner, 2026-12-17, "3.2 sets the password"): the admin's users row
