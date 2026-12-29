@@ -79,9 +79,8 @@ What protects the admin side:
 - **Backups can't sign in to HOPS.** Every backup that HOPS makes, adds from a
   file, restores, or lets you download from its list is cleaned of everything that
   could, and one that can't be cleaned fails and says so. [When HOPS makes
-  one](USER_GUIDE.md#when-hops-makes-one) lists what is in a backup and what isn't. The
-  one-time codes that pair a computer with HOPS are left out too, and HOPS makes its own
-  secret keys again on first use. [Restoring a
+  one](USER_GUIDE.md#when-hops-makes-one) lists what is in a backup and what isn't. HOPS
+  makes its own secret keys again on first use. [Restoring a
   backup](USER_GUIDE.md#restoring-a-backup) says what a restore does about your password.
 - **Any other copy of HOPS's database or data folder can still hold a password
   (scrambled) and sign-ins.** Keep every one to yourself, those you make by hand too. HOPS
@@ -101,8 +100,8 @@ What protects the admin side:
     does](DEPLOY.md#what-the-install-does-to-your-computer) says how long. It is a folder
     beside [HOPS's data folder](DEPLOY.md#the-data-folder), with `.previous` at the end of
     its name. If the command moved your HOPS from another folder, it is the data in that
-    folder. With Docker, it is the copy you made yourself. Delete either of those 2 once you
-    are sure that you won't go back.
+    folder. With Docker, it is the copy you made yourself: [Upgrade to a newer
+    version](DEPLOY.md#upgrade-to-a-newer-version) says when to delete it.
 
   HOPS never uses an old password when it restores a backup, and the sign-ins in a
   backup from a HOPS older than 3.2.0 don't work in this one, which has secret keys
