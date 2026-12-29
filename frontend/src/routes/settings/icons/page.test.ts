@@ -205,6 +205,15 @@ async function openManager(): Promise<HTMLElement> {
 const pagerText = () => document.querySelector('[data-pager="pictures-icon-manage"]')?.textContent?.trim() ?? '';
 
 describe('/settings/icons', () => {
+	// Task 8.35: a dashboard has no icon of its own, so the intro names only what can use one.
+	it('the intro names the tiles, folders and tabs that use an icon, never dashboards', async () => {
+		const { container } = render(Page);
+		await screen.findByRole('list', { name: 'Icons' });
+		const lede = container.querySelector('p.lede')!.textContent!.replace(/\s+/g, ' ');
+		expect(lede).toContain('Under each icon are the tiles, folders and tabs that use it, each with Locate');
+		expect(lede).not.toContain('dashboards');
+	});
+
 	it('the largest-upload line links to Global settings in the same tab: no edit is open on this page (Task 123)', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Icons' });

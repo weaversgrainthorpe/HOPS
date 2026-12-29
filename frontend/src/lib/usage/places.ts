@@ -6,7 +6,7 @@
  */
 import type { ShowTarget } from '$lib/utils/showIt';
 import type { ReportTile, BackgroundPlaceRef } from '$lib/editor/reportActions';
-import { DISCOVERY_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, type IconUse } from '$lib/icons/iconManage';
+import { DISCOVERY_PLACE, SCAN_RESULTS_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, type IconUse } from '$lib/icons/iconManage';
 import { manageCategoriesHref } from '$lib/icons/categoryIcon';
 import type { UsePlace } from '$lib/generated/wire';
 import { named } from '$lib/utils/untitled';
@@ -70,7 +70,7 @@ export function iconPlace(u: IconUse, at: number, picture: { icon?: string; icon
 		case 'detector':
 			return { ...base, path: `Detector in ${DISCOVERY_PLACE}`, settingsHref: '/settings/discovery/detectors' };
 		case 'scan-result':
-			return { ...base, path: `Scan result in Settings › Discovery`, settingsHref: '/settings/discovery' };
+			return { ...base, path: `Scan result in ${SCAN_RESULTS_PLACE}`, settingsHref: '/settings/discovery' };
 		case 'icon-category':
 			return { ...base, path: `Icon category in ${ICON_CATEGORIES_PLACE}`, settingsHref: manageCategoriesHref('icon', u.id) };
 		case 'background-category':

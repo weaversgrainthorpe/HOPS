@@ -59,7 +59,7 @@ test.describe('Sites from a file', () => {
 		// the file; no list is remembered between checks. The about line: up to Largest import file (50 MB by
 		// default), and every address is checked, at home or on the internet.
 		const lede = page.getByTestId('file-sites-lede');
-		await expect(lede).toContainText('it checks every address in it, the same way a scan does.');
+		await expect(lede).toContainText('it checks up to 1,000 addresses from it (any more are listed under Not checked), the same way a scan does.');
 		await expect(lede).toContainText('A new check replaces your latest scan or check; its results show on Settings › Discovery.');
 		await expect(lede).toContainText('HOPS never keeps the file itself: to check again later, give it the file again.');
 		await expect(page.getByTestId('file-sources')).toContainText('Reverse proxy settings:');

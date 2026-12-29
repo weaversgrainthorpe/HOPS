@@ -250,7 +250,7 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 		case 'timed-out':
 			return { tone: 'warn', word: 'Stopped', rest: `after its time limit${run.stopAfterMinutes ? ` (${formatMinutes(run.stopAfterMinutes)})` : ''}.${whyAfter(e)}` };
 		case 'could-not-start':
-			return { tone: 'bad', word: "Couldn't start.", rest: sentence(e.reason?.trim() || 'No reason was given.') };
+			return { tone: 'bad', word: "Couldn't start.", rest: sentence(e.reason?.trim() || 'No reason was given.', run.action) };
 		case 'missing-action':
 			return { tone: 'bad', word: "Couldn't start.", rest: sentence(endText(e, run)) };
 		case 'no-answer':
@@ -263,9 +263,13 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 	}
 }
 
-/** A reason as a sentence: a capital first letter and a full stop. */
-function sentence(s: string): string {
-	const t = s.charAt(0).toUpperCase() + s.slice(1);
+/**
+ * A reason as a sentence: a capital first letter and a full stop. One that begins with a path or a file's name (the
+ * script's own, with or without its extension) keeps its own first letter.
+ */
+function sentence(s: string, script = ''): string {
+	const named = /^\S*[./\\]\w/.test(s) || (script !== '' && s.startsWith(`${script} `));
+	const t = named ? s : s.charAt(0).toUpperCase() + s.slice(1);
 	return /[.!?…]$/.test(t) ? t : `${t}.`;
 }
 

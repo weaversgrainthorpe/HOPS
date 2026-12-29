@@ -146,6 +146,8 @@ export const BACKGROUND_CATEGORIES_PLACE = 'Settings › Backgrounds';
 
 /** Where a detector category or detector is managed (its Locate goes there). */
 export const DISCOVERY_PLACE = 'Settings › Discovery › Detectors';
+/** Where the latest scan's results are (their Locate goes there). */
+export const SCAN_RESULTS_PLACE = 'Settings › Discovery';
 
 /** One line per place, for the in-use warning: 'Tile "Plex" on Home › Main, in folder "Media"'. */
 export function usePlace(u: IconUse): string {
@@ -153,7 +155,8 @@ export function usePlace(u: IconUse): string {
 	if (u.kind === 'dashboard') return `Dashboard ${name}`;
 	if (u.kind === 'icon-category') return `${KIND_LABEL[u.kind]} ${name} in ${ICON_CATEGORIES_PLACE}`;
 	if (u.kind === 'background-category') return `${KIND_LABEL[u.kind]} ${name} in ${BACKGROUND_CATEGORIES_PLACE}`;
-	if (u.kind === 'detector-category' || u.kind === 'detector' || u.kind === 'scan-result') return `${KIND_LABEL[u.kind]} ${name} in ${DISCOVERY_PLACE}`;
+	if (u.kind === 'scan-result') return `${KIND_LABEL[u.kind]} ${name} in ${SCAN_RESULTS_PLACE}`;
+	if (u.kind === 'detector-category' || u.kind === 'detector') return `${KIND_LABEL[u.kind]} ${name} in ${DISCOVERY_PLACE}`;
 	const dash = named(u.dashboard);
 	if (u.kind === 'tab') return `Tab ${name} on ${dash}`;
 	let s = `${KIND_LABEL[u.kind] ?? 'Place'} ${name} on ${dash}${u.tab ? ` › ${u.tab}` : ''}`;

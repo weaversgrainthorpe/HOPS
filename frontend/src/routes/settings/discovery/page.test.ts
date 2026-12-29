@@ -300,6 +300,10 @@ describe('Settings › Discovery is the latest scan', () => {
     const lede = container.querySelector('p.lede')!.textContent!.replace(/\s+/g, ' ');
     expect(lede).toContain('HOPS keeps your latest scan or file check until you start another or click Clear, so you can start one now and pick from it later.');
     expect(lede).not.toContain('Results are kept');
+    // The surest results come ticked, so ticking isn't what adds them (Task 8.35): the words of Help.
+    const aside = container.querySelector('p.lede-aside')!.textContent!.replace(/\s+/g, ' ');
+    expect(aside).toContain("Nothing is added until you click Add … to dashboard. HOPS ticks the results it is surest of: untick any you don't want.");
+    expect(aside).not.toContain('until you tick');
   });
 
   it('with a scan, Diagnostics is on', async () => {
@@ -905,7 +909,7 @@ describe('already on your dashboards', () => {
     expect((screen.getByLabelText('Tile address for Radarr') as HTMLInputElement).disabled).toBe(false);
     expect(tickOf(container, 4).disabled).toBe(false);
     expect(screen.getByTestId('already-count').textContent).toBe('3 are already on your dashboards (left unticked).');
-    expect(screen.getByTestId('already-rule').textContent).toBe('A site is already on your dashboards when a tile there has the address HOPS found for it (its row is marked Added), or has the address you typed as its Tile address, another page of the site or the same address as its away link (its row is marked Already a tile).');
+    expect(screen.getByTestId('already-rule').textContent).toBe('A site is already on your dashboards when a tile there has the address HOPS found for it (its row is marked Added), or when a tile there has the address you typed as its Tile address, one of the row\'s Other addresses, or any of these as its away link (its row is marked Already a tile).');
   });
 
   it("Task 164: a row's Tile address switched to its address re-evaluates the mark: a tile there marks it, and its default tick goes", async () => {

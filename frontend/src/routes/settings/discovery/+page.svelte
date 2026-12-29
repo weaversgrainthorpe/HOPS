@@ -904,7 +904,8 @@
   <p class="lede-aside">
     It's a head start, not magic: what it finds depends on your network and any
     firewalls or security software, so expect a few wrong guesses and a few
-    misses. Nothing is added until you tick it in the scan's results. Use
+    misses. Nothing is added until you click <b>Add … to dashboard</b>. HOPS ticks
+    the results it is surest of: untick any you don't want. Use
     <b>Diagnostics</b> to teach HOPS about anything it didn't recognise.
   </p>
   <DetectorHonestyNote />

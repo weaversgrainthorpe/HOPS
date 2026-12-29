@@ -85,6 +85,12 @@ describe('HelpModal', () => {
   };
   const bullets = (el: Element) => [...el.querySelectorAll('li')].map(textOf);
 
+  // Task 8.35: a QR code made while HOPS is open at localhost can't open on a phone.
+  it('says which address to have HOPS open by before showing a QR code', async () => {
+    expect(bullets(entry(await features(), 'On a phone'))[0]).toBe('Click its Show QR code button on Settings › Dashboards. ' +
+      'Do this with HOPS open by the address other computers use: a code made at localhost opens only on that computer.');
+  });
+
   it('groups Features by what you want to do, in the draft\'s order', async () => {
     const body = await features();
     expect([...body.querySelectorAll('.help-section h3')].map(textOf)).toEqual([
