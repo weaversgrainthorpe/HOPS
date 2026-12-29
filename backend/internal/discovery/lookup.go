@@ -23,6 +23,7 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -146,7 +147,9 @@ const (
 var ErrLookupAddress = errors.New("lookup address")
 
 // ParseLookupURL accepts an absolute http(s) address with a host. Any
-// user:password part is dropped: no credentials are ever sent.
+// user:password part is dropped: no credentials are ever sent. A key after the
+// "?" stays: a picture's address (FetchImage, StreamPicture) may need the one
+// it was given with. LookupURL leaves it out (withoutKeys).
 func ParseLookupURL(raw string) (*url.URL, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" || len(s) > 2048 {
@@ -162,11 +165,29 @@ func ParseLookupURL(raw string) (*url.URL, error) {
 }
 
 // LookupURL fetches u and suggests a name and icon. It never returns an
-// error: a failure is in the result (Reached false, Error).
+// error: a failure is in the result (Reached false, Error). A password or key
+// in u, or in the icon address it was given (deps.PageIcon), is never sent
+// (R17; withoutKeys); where the site itself sends HOPS on to, and the icon its
+// page declares, are the site's own addresses and are asked for as it wrote them.
 func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
-	res := lookupURL(ctx, u, deps)
+	if deps.PageIcon != nil {
+		deps.PageIcon = withoutKeys(deps.PageIcon)
+	}
+	res := lookupURL(ctx, withoutKeys(u), deps)
 	res.IconRef = iconRef(res.Icon, res.IconURL)
 	return res
+}
+
+// withoutKeys is the address the lookup asks for: u without a password or key typed into it
+// (configdoc.StripURLSecrets, THE rule, which imports and status checks use too), nor its user name or "#…" part, as
+// ParseLookupURL. u itself is unchanged.
+func withoutKeys(u *url.URL) *url.URL {
+	ask := *u
+	ask.User, ask.Fragment, ask.RawFragment = nil, "", ""
+	if clean, removed := configdoc.StripURLSecrets(ask.String()); removed {
+		_, ask.RawQuery, _ = strings.Cut(clean, "?") // only parameters can have been removed: no user or "#…" is left
+	}
+	return &ask
 }
 
 // iconRef is the pointer a tile holds for a lookup's icon: a set icon's name, a shipped Dashboard Icon's
