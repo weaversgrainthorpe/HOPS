@@ -467,7 +467,8 @@
       return;
     }
     if (!apply('Add tile', () => next)) {
-      error = "The tile couldn't be added to your unsaved changes.";
+      // The change was refused, and why was said as a message at the bottom of the screen, which goes by itself.
+      error = `The tile was not added to ${target.name}. The message at the bottom of the screen says why (click Add to see it again). Put that right, or choose another place for the tile.`;
       return;
     }
     for (const e of tileIcons()) addPictureEntry('icons', e);
