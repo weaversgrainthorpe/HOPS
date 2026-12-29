@@ -247,15 +247,6 @@ func run() bool {
 	// The admin's sign-in: the admin row and sessions of hops.db.
 	authService := newSignIns(storeDB)
 
-	// Start session cleanup routine (every hour). The returned `wait`
-	// blocks until the goroutine actually exits — defer it AFTER the
-	// stop-channel close so an in-flight cleanup tick can finish
-	// before the deferred db.Close() above runs.
-	sessionCleanupStop := make(chan struct{})
-	waitSessionCleanup := authService.StartCleanupRoutine(1*time.Hour, sessionCleanupStop)
-	defer waitSessionCleanup()
-	defer close(sessionCleanupStop)
-
 	// Initialize status checker, on the tables (storeDB): which tiles, their
 	// interval and wait, and their results (phase 3.10). The global setting's
 	// changes start a pass at once.
@@ -276,6 +267,17 @@ func run() bool {
 	// hops.db is the router's one database. A failed start-up upgrade stops the dashboards' reads and writes through
 	// the upgrade's outcome (SetUpgradeOutcome), so the router is given no migration of its own.
 	apiRouter, router := api.NewRouter(storeDB, authService, cfg, settingsSvc, startTime, discoveryOrch)
+
+	// Start session cleanup routine (every hour). The returned `wait`
+	// blocks until the goroutine actually exits — defer it AFTER the
+	// stop-channel close so an in-flight cleanup tick can finish
+	// before the deferred db.Close() above runs. Started after NewRouter,
+	// which sets the idle sign-out limit the cleanup reads.
+	sessionCleanupStop := make(chan struct{})
+	waitSessionCleanup := authService.StartCleanupRoutine(1*time.Hour, sessionCleanupStop)
+	defer waitSessionCleanup()
+	defer close(sessionCleanupStop)
+
 	// The reads a viewer's page makes go through a second, read-only way into hops.db (Task 5.A7b), so they never
 	// queue behind, or in front of, everything else on storeDB. Only in WAL: without it a reader would hold up saves,
 	// so those reads stay on storeDB (the admin is told the folder saves slowly: SlowSavingFolder). One that can't be
