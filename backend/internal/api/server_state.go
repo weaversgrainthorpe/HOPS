@@ -234,8 +234,8 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 	switch key {
 	case settings.KeyServerListen:
 		if serving.HostOverride != "" {
-			return fmt.Sprintf("HOPS was started with --host %s, which decides where it listens. To choose here, remove --host from "+
-				"the command that starts HOPS (for a service: its service file), then "+restartHow+". Nothing was changed.", serving.HostOverride)
+			return fmt.Sprintf("HOPS was started with --host %s, which decides where it listens. Reload the page: the note under "+
+				"Listen on (Settings › Global settings) then says how to choose here. Nothing was changed.", serving.HostOverride)
 		}
 		if value == settings.ListenLocal {
 			if ip := net.ParseIP(remoteAddrIP(req.RemoteAddr)); ip == nil || !ip.IsLoopback() {

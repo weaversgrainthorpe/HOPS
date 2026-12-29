@@ -2,8 +2,8 @@
   /**
    * Settings › Database › Removed pictures (Task 195, owner 2026-11-27): when old data arrives (the first
    * start after an update or a restore, or an import), HOPS tries once to copy each icon or background
-   * picture at a web address on another site into HOPS, and never again by itself. Those it couldn't copy
-   * were removed; each pass that found any is one list here, kept until the admin deletes it (never
+   * picture at a web address on another site into HOPS (once more, at the next start, only if
+   * an update didn't finish). Those it couldn't copy were removed; each pass that found any is one list here, kept until the admin deletes it (never
    * replaced by a newer one): when it ran and what brought it, then each picture's old address (with any
    * password or key taken out), why, and where it was used (THE places list: Locate, and Edit… for a tile).
    * The model is the earlier "Not copied into HOPS yet" list (address, why, places), without Retry.
@@ -93,8 +93,9 @@
 </header>
 <p class="lede">
   HOPS shows only its own copy of a picture. When older data arrives (the first start after an update or a restore, or an
-  import), HOPS tries once to copy each icon or background at a web address on another site into HOPS, and never again by
-  itself. The ones it couldn't copy were removed, and are listed here with why and where they were used, until you delete the
+  import), HOPS tries once to copy each icon or background at a web address on another site into HOPS. Only if an update
+  didn't finish does it try once more, at the next start. After that it never tries again by itself. The ones it
+  couldn't copy were removed, and are listed here with why and where they were used, until you delete the
   list. Where an icon was removed, a tile shows HOPS's plain icon, and a folder, tab or category has no icon; where a
   background was removed, what's behind it shows. To use a picture again, copy it in with From address on <a href="/settings/icons">Settings › Icons</a> or <a href="/settings/backgrounds">Settings › Backgrounds</a>,
   then choose it.

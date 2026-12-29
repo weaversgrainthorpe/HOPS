@@ -42,6 +42,18 @@ describe('Removed pictures', () => {
 		vi.mocked(downloadBlob).mockReset();
 	});
 
+	// Task 8.62: when HOPS tries again (backend/internal/store/outside_once.go: twice at most, the second only at the next
+	// start after an upgrade that didn't finish; a restore that failed is put aside, and isn't tried again).
+	it('says when HOPS tries a second time, and that it never tries again after that', async () => {
+		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [], fetchedAt: '2026-11-27T15:00:00Z' });
+		const { container } = render(Page);
+		const lede = container.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ').trim();
+		expect(lede).toContain(
+			'HOPS tries once to copy each icon or background at a web address on another site into HOPS. Only if an update ' +
+				"didn't finish does it try once more, at the next start. After that it never tries again by itself. The ones it couldn't copy were removed"
+		);
+	});
+
 	it('lists each pass with each picture, why and where; downloads text and CSV', async () => {
 		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [rec], fetchedAt: '2026-11-27T15:00:00Z' });
 		render(Page);

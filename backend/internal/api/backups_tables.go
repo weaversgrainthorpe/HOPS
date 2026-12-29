@@ -581,8 +581,9 @@ func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) 
 }
 
 // downloadBackupLeftover serves GET /api/backups/leftover?name=…: a backup file HOPS has no row for, as it is in
-// the backups folder (HOPS made it, scrubbed as every backup is), so it can be added back with Add a backup from a
-// file (3.6b review S3).
+// the backups folder, so it can be added back with Add a backup from a file (3.6b review S3). This HOPS scrubs every backup
+// it makes, but a .db file an older HOPS made may still hold the old scrambled password and sign-ins; adding it to HOPS
+// removes them.
 func (r *Router) downloadBackupLeftover(w http.ResponseWriter, req *http.Request) {
 	name := req.URL.Query().Get("name")
 	path, saved, err := r.backups.BackupFileWithNoRow(req.Context(), name)

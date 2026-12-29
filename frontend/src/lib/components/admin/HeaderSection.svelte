@@ -55,7 +55,7 @@
   <h3>Left section</h3>
   <div class="form-group checkbox-group">
     <TickOnOff id="header-show-left" label="Show left section" bind:checked={showLeft} />
-    <small>Without the HOPS logo (section hidden or custom text), the connection dot only appears if HOPS can't reach its server.</small>
+    <small>Without the HOPS logo (section hidden or custom text), the connection dot only appears if your browser can't reach HOPS, or HOPS is slow to answer or having problems.</small>
   </div>
   {#if showLeft}
     <div class="form-group">
