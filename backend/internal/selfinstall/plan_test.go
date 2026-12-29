@@ -342,7 +342,7 @@ func decisions() []decision {
 			in.Service, in.DataDir, in.PID = "kids.service", "/srv/kids", 641
 		})), want: UpgradeInPlace, asks: true, says: []string{"another HOPS that uses the same program, with its data in /srv/kids. It runs as the service kids. It is upgraded too"}},
 		{name: "container", facts: facts(container()), want: Refuse,
-			says: []string{"HOPS runs in a container on this computer.", "docker compose ls -a", "Change <folder>", "Change <file>", `sudo nano "<file>"`, "docker run", "DEPLOY.md#steps-for-docker", "docker compose pull", "pct enter <container ID>", "Change <container ID>", "| bash"}},
+			says: []string{"HOPS runs in a container on this computer.", "docker compose ls -a", "Change <folder>", "Change <file>", `sudo nano "<file>"`, "docker run", "DEPLOY-DETAILS.md#upgrade-with-docker", "docker compose pull", "pct enter <container ID>", "Change <container ID>", "| bash"}},
 		{name: "container-with-its-data-in-place", facts: change(facts(container()), dataOnly), want: Refuse},
 		{name: "container-couldnt-look", facts: change(facts(container()), blocked), want: Refuse, says: []string{"/srv/media/start (service media.service)", "docker compose pull"}, saysNo: []string{"answer n"}},
 		{name: "choose-couldnt-look", facts: change(facts(sams(), second()), blocked), want: Choose, asks: true, says: []string{"/srv/media/start", "type q, start it"}, saysNo: []string{"answer n"}},

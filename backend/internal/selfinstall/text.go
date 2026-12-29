@@ -26,6 +26,9 @@ const releases = "https://github.com/weaversgrainthorpe/HOPS/releases/"
 // guide is the guide to installing and upgrading HOPS.
 const guide = "https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md"
 
+// guideDocker is where the second document has the steps to upgrade a HOPS that runs in Docker.
+const guideDocker = "https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#upgrade-with-docker"
+
 // aFolder and anAddress stand in a line for what only the admin can fill in.
 const (
 	aFolder   = "<data_folder>"

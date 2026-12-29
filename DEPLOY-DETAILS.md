@@ -1,13 +1,13 @@
 # HOPS Installation & Deployment: the details
 
-Most people never need this document. To install, open or upgrade HOPS, and for what to do when something goes
-wrong, follow the [Installation & Deployment Guide](DEPLOY.md). This one is for the rare cases behind it.
+To install, open or upgrade HOPS, and for what to do when something goes wrong, follow the [Installation &
+Deployment Guide](DEPLOY.md). This document is for Docker, and for the rare cases that most people never meet.
 Find yours in the table, and read only that part.
 
 | I want to... | Go to |
 |--------------|-------|
 | Run HOPS without installing it, or on a Linux without systemd | [Binary download](#binary-download) |
-| Change the port or Network Discovery in Docker | [Docker](#docker) |
+| Install or upgrade with Docker, or change its port or Network Discovery | [Docker](#docker) |
 | Put the data in another folder, or close it to other people | [The data folder](#the-data-folder) |
 | Change the service, or keep a Mac awake | [Running as a system service](#running-as-a-system-service) |
 | Open HOPS by a name, or with HTTPS | [Reverse proxy](#reverse-proxy) |
@@ -59,11 +59,90 @@ it shows which version it is.
 
 ## Docker
 
+Docker has no install command: you start HOPS with Docker's own lines, and upgrading is a different set of lines.
+All of them are here. If you don't use Docker already, [install HOPS straight on the
+computer](DEPLOY.md#2-install-or-upgrade): it is simpler, and nothing is lost by it.
+
+### Install with Docker
+
+In a terminal on the computer Docker runs on, type these. They make a folder called `hops`,
+download HOPS's `docker-compose.yml` into it, and start HOPS. (In Windows PowerShell, type `curl.exe` in place of
+`curl`.)
+
+```bash
+mkdir hops
+cd hops
+curl -LO https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/docker-compose.yml
+docker compose up -d
+```
+
+HOPS is then on port 8080 of that computer, and starts whenever Docker does. Go on to [3. Open it](DEPLOY.md#3-open-it).
+
+**Network Discovery** in Docker misses devices such as smart TVs and speakers, unless you set it up for them:
+[Network Discovery on Docker](#network-discovery-on-docker--important) shows the setting.
+
+### Upgrade with Docker
+
+1. Open a terminal on the computer Docker runs on, and find HOPS's folder:
+
+   ```bash
+   docker compose ls -a
+   ```
+
+   On HOPS's line, **CONFIG FILES** shows its `docker-compose.yml` with its folder, such as
+   `/home/sam/hops/docker-compose.yml`.
+2. Go to that folder. The other steps only work there.
+
+   **Change `<compose_folder>`** to the folder the file is in, such as `/home/sam/hops`:
+
+   ```bash
+   cd <compose_folder>
+   ```
+3. Stop HOPS, and copy its data into a file in that folder.
+
+   **Change `<old_version>`** to the version you have, such as `3.1.0`, both times:
+
+   ```bash
+   docker compose stop
+   docker run --rm --volumes-from hops -v "${PWD}:/backup" alpine sh -c "test ! -e /backup/hops-<old_version>.tar.gz && tar czvf /backup/hops-<old_version>.tar.gz -C /app/data ."
+   ```
+
+   It lists what it copies: check that `./hops.db` is there. **If it isn't, or you see an error,** don't go on.
+   Type `docker compose start`, which starts your HOPS again, and see [When the Docker upgrade can't copy your
+   data](#when-the-docker-upgrade-cant-copy-your-data).
+4. See which version Docker is set to get:
+
+   ```bash
+   docker compose config --images
+   ```
+
+   If HOPS's line ends in `:latest`, there is nothing to change. If it ends in a version, such as `:3.1.0`, put
+   the new version in its place, on the `image:` line of `docker-compose.yml`.
+5. Get the new version and start it. Then open HOPS at the same address as before:
+
+   ```bash
+   docker compose pull
+   docker compose up -d
+   ```
+
+It keeps your dashboards, settings, icons, backgrounds and password. With the file from step 3 you can [go
+back](#go-back-docker).
+
+### When the Docker upgrade can't copy your data
+
+This is for when step 3 of [Upgrade with Docker](#upgrade-with-docker) doesn't copy your data:
+
+- **It lists nothing.** A copy with that name is there from an earlier try. Do step 3 again, with another name in place
+  of `<old_version>`, such as `3.1.0-b`.
+- **It says that there is no such container.** Yours has another name than `hops`: `docker compose ps -a` shows it below
+  **NAME**. Do step 3 again, with that name in place of `hops` after `--volumes-from`. Do the same in every other line of
+  this document that has `--volumes-from`.
+
 ### Customising the port
 
 This is for when another program has port 8080 on the computer Docker runs on. With Docker you change the port in
 HOPS's `docker-compose.yml`, not in HOPS's Settings. Open that file in a text editor (steps 1 and 2 of [Upgrade with
-Docker](DEPLOY.md#upgrade-with-docker) say how to find its folder), and change the line under `ports:`.
+Docker](#upgrade-with-docker) say how to find its folder), and change the line under `ports:`.
 
 **Change `<port>`** to the port you want to open HOPS on, such as `3000`, and leave `8080` as it is:
 
@@ -89,17 +168,6 @@ doesn't work well: [install HOPS](DEPLOY.md#2-install-or-upgrade) without Docker
 
 If HOPS doesn't open, `docker compose logs hops` says why. To use another port after that, change it [in
 HOPS](USER_GUIDE.md#changing-the-port).
-
-### When the Docker upgrade can't copy your data
-
-[Upgrade with Docker](DEPLOY.md#upgrade-with-docker) has the steps. This is for when its step 3 doesn't copy your
-data:
-
-- **It lists nothing.** A copy with that name is there from an earlier try. Do step 3 again, with another name in place
-  of `<old_version>`, such as `3.1.0-b`.
-- **It says that there is no such container.** Yours has another name than `hops`: `docker compose ps -a` shows it below
-  **NAME**. Do step 3 again, with that name in place of `hops` after `--volumes-from`. Do the same in every other line of
-  this document that has `--volumes-from`.
 
 ## The data folder
 
@@ -412,7 +480,7 @@ These steps replace everything HOPS has now with the copy that you made when you
 [Go back with HOPS's own backup](#go-back-with-hopss-own-backup).
 
 1. In a terminal, go to the folder with HOPS's `docker-compose.yml`, where the copy is too. Steps 1 and 2 of [Upgrade
-   with Docker](DEPLOY.md#upgrade-with-docker) say how.
+   with Docker](#upgrade-with-docker) say how.
 2. Stop HOPS and put the old data back.
 
    **Change `<old_version>`** to what you put there when you upgraded, such as `3.1.0`:
@@ -626,7 +694,7 @@ your other computers need it too: see *HOPS has a new address* in [Your computer
 An upgrade makes this copy by itself, and a backup that you **Download** holds everything but your password and who is
 signed in. To have a full copy as well, [stop HOPS](DEPLOY.md#running-as-a-system-service), copy [its data
 folder](DEPLOY.md#the-data-folder) to another place, and start HOPS again. With Docker, steps 1 to 3 of [Upgrade with
-Docker](DEPLOY.md#upgrade-with-docker) make the copy, and `docker compose start` starts HOPS again.
+Docker](#upgrade-with-docker) make the copy, and `docker compose start` starts HOPS again.
 
 ## Remove HOPS
 

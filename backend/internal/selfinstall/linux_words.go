@@ -233,7 +233,7 @@ func (d *decider) inContainer() string {
 	p.steps(
 		step{prose("Find the file that HOPS is set up in. This shows it, with its folder, under CONFIG FILES:"), typed("docker compose ls -a"),
 			prose("It looks like /home/sam/hops/docker-compose.yml. If HOPS isn't in that list, it was started another way, such as with docker run. " +
-				"The guide has the steps for Docker: " + guide + "#steps-for-docker")},
+				"The guide has the steps for Docker: " + guideDocker)},
 		step{words("Change <folder> to its folder, which is all of that up to the last /, and type:"), typed(`cd "<folder>"`)},
 		step{words("Change <file> to the name of the file, which is what comes after the last /, and type this to open it:"), typed(`sudo nano "<file>"`),
 			words("In the part for HOPS, find the line that has image: in it. If that line ends in a version, such as 3.1.0, change the version to %s. "+

@@ -180,7 +180,7 @@ back.
 
 **Docker, if you copied your data by hand:** the guide's old command, with
 `-v hops-data:/data`, could make a file with nothing in it. Make a new copy with the
-[new one](DEPLOY.md#upgrade-with-docker).
+[new one](DEPLOY-DETAILS.md#upgrade-with-docker).
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
 
