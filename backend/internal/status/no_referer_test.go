@@ -31,8 +31,8 @@ func TestCheckEntry_RedirectPassesNoRefererOn(t *testing.T) {
 	}))
 	defer second.Close()
 	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("apikey") != "made-up" {
-			t.Errorf("the tile's own site was asked %s, want its key as typed", r.URL)
+		if r.URL.Path != "/api" || r.URL.RawQuery != "" { // Task 8.47: a check leaves the key out for the tile's own site too
+			t.Errorf("the tile's own site was asked %s, want /api without its key", r.URL)
 		}
 		http.Redirect(w, r, second.URL+"/first", http.StatusFound)
 	}))
