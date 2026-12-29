@@ -181,6 +181,14 @@ const (
 	upgradeDamagedToDoHOPS2 = "Start the HOPS you had before again, and restore a recent backup in it. To do that, click Backups " +
 		"in its Admin Panel. If that HOPS doesn't start or can't restore one, put a backup back by hand: the steps are under " +
 		"Database issues in its guide (https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again"
+	// DamagedToDoOlderHOPS: the same where HOPS can't tell which older HOPS made the data, HOPS 2 or HOPS 3: true for each.
+	DamagedToDoOlderHOPS = "Start the HOPS you had before again, and restore a recent backup in it (in HOPS 2, click Backups in its " +
+		"Admin Panel to do that). If that HOPS doesn't start or can't restore one, put a backup back by hand. The steps are in its " +
+		"guide: for HOPS 3, under Database problems (https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems); " +
+		"for HOPS 2, under Database issues (https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again"
+	// BackByHandUnder is where the guide has the steps to put a backup back when HOPS doesn't open, on every system.
+	BackByHandUnder = "under Put a backup back by hand, in Installation & Deployment: the details, at " +
+		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand"
 	upgradeVersionWhat = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
 	upgradeVersionToDo = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
 	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't
