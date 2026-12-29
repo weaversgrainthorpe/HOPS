@@ -93,6 +93,10 @@ data.moved-*/
 # The maintainers' rulebook governs the development and is kept local too (2026-12-29).
 /TENETS.md
 /RULES-FOR-AGENTS.md
+# Test data that is other projects' own (real apps' saved answers, real site icons): local too (2026-12-29).
+# No slash at the end, so a link to the folder is ignored as well.
+/backend/internal/discovery/testdata/real
+/backend/internal/icodecode/testdata/fav
 dist/
 # Windows resources go-winres makes during helper/scripts/build-release.sh (never committed).
 /helper/cmd/hops-helper/*.syso

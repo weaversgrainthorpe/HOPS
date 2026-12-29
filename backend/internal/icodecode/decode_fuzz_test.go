@@ -3,10 +3,12 @@ package icodecode
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"image"
 	"image/png"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,20 +60,34 @@ func manyEntries() []byte {
 	return many
 }
 
-// seeds: the real favicons, then the crafted ones.
-func seeds() [][]byte {
-	var out [][]byte
-	files, err := filepath.Glob("testdata/fav/*")
+// realIconsDir holds real sites' own icons, so it is kept out of the repository (owner, 2026-12-29): a
+// maintainer's tree has it (a link, which git ignores), and there the `local-test-data` guard fails when it is
+// missing. Anywhere else the crafted inputs still run, and TestRealSiteIcons says the real ones were NOT RUN.
+const realIconsDir = "testdata/fav"
+
+// realIcons: the real site icons, and whether the folder is in this tree at all. A folder that is there but
+// empty or unreadable is a broken tree, never "not here".
+func realIcons() (icons [][]byte, here bool) {
+	if _, err := os.Stat(realIconsDir); errors.Is(err, fs.ErrNotExist) {
+		return nil, false
+	}
+	files, err := filepath.Glob(realIconsDir + "/*")
 	if err != nil || len(files) == 0 {
-		panic(fmt.Sprintf("fuzz seed favicons missing from testdata/fav (glob error %v, %d files)", err, len(files)))
+		panic(fmt.Sprintf("the real site icons are missing from %s (glob error %v, %d files)", realIconsDir, err, len(files)))
 	}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
-			panic(fmt.Sprintf("read fuzz seed %s: %v", f, err))
+			panic(fmt.Sprintf("read the real site icon %s: %v", f, err))
 		}
-		out = append(out, b)
+		icons = append(icons, b)
 	}
+	return icons, true
+}
+
+// seeds: the real site icons (where this tree has them), then the crafted ones.
+func seeds() [][]byte {
+	out, _ := realIcons()
 	out = append(out, manyEntries())
 	out = append(out, icoWrap(hugePNG(), 0, 0))
 	for _, bpp := range []uint16{1, 4, 8, 24, 32, 16, 0} {
@@ -107,6 +123,27 @@ func TestCraftedInputs(t *testing.T) {
 	// 65535 directory entries and no pictures: refused.
 	if _, err := DecodeICO(manyEntries()); err == nil {
 		t.Error("an ICO of 65535 empty entries decoded")
+	}
+}
+
+// TestRealSiteIcons: every real site icon, whole and cut short, is refused or decodes within MaxSide, with no panic
+// (TestCraftedInputs runs them too, through seeds). Where the folder isn't, it says so: the real icons were not run.
+func TestRealSiteIcons(t *testing.T) {
+	icons, here := realIcons()
+	if !here {
+		t.Skip("NOT RUN: " + realIconsDir + " (real sites' icons) is kept out of the repository. A maintainer's tree has it; there the local-test-data guard fails when it is missing.") // weakened-test: allow other projects' icons stay on the maintainers' computer (owner, 2026-12-29); the local-test-data guard fails there when the folder is missing
+	}
+	for i, s := range icons {
+		for _, n := range []int{len(s), len(s) / 2, 23, 7, 6} {
+			if n > len(s) {
+				continue
+			}
+			if img, err := DecodeICO(s[:n]); err == nil {
+				if b := img.Bounds(); b.Dx() > MaxSide || b.Dy() > MaxSide {
+					t.Errorf("real icon %d len %d: %v decoded", i, n, b)
+				}
+			}
+		}
 	}
 }
 
