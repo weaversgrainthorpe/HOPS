@@ -55,9 +55,9 @@ HOPS is a launcher for a home network. Its design assumes that:
 - **Visitors get less.** People who aren't signed in never see a tile's own status
   rules, or an address in a status check's reason: [Rules for one
   tile](USER_GUIDE.md#rules-for-one-tile) says what they do see.
-- **A script tile can be opened to everyone.** New ones are for signed-in
-  people only. [Making a tile](USER_GUIDE.md#making-a-tile) says what a visitor can see
-  and do in each case.
+- **A script tile can be opened to everyone.** [Making a
+  tile](USER_GUIDE.md#making-a-tile) says who can run a new one, and what a visitor can
+  see and do in each case.
 - **HOPS's version and uptime are public.** Anyone who can reach HOPS can
   read its version, how long it has been running and whether its database
   works. The update and reachability checks use them.
@@ -77,20 +77,18 @@ What protects the admin side:
   hash of the cookie's random token, so the database holds nothing a browser
   could sign in with.
 - **Backups can't sign in to HOPS.** Every backup that HOPS makes, adds from a
-  file, restores, or lets you download from its list leaves out the admin password
-  (scrambled or not), the sign-ins, HOPS's own secret keys, which are made again on
-  first use, and the one-time codes that pair a computer with HOPS. One
-  that can't be cleaned of them fails and says so. [When HOPS makes
-  one](USER_GUIDE.md#when-hops-makes-one) lists what is in a backup and what else isn't,
-  and [Restoring a backup](USER_GUIDE.md#restoring-a-backup) says what a restore does
-  about your password.
-- **3 kinds of file can still hold the old password (scrambled) and sign-ins.** Keep
-  them to yourself:
-  - **The copy of a damaged database,** which HOPS keeps when you restore a backup or
-    do a factory reset. It is on **Settings › Backups**: click **Delete** on its row when you
-    no longer need it. [If the database is
-    damaged](USER_GUIDE.md#if-the-database-is-damaged) says how HOPS warns you when a
-    download of it holds them.
+  file, restores, or lets you download from its list is cleaned of everything that
+  could, and one that can't be cleaned fails and says so. [When HOPS makes
+  one](USER_GUIDE.md#when-hops-makes-one) lists what is in a backup and what isn't. The
+  one-time codes that pair a computer with HOPS are left out too, and HOPS makes its own
+  secret keys again on first use. [Restoring a
+  backup](USER_GUIDE.md#restoring-a-backup) says what a restore does about your password.
+- **Any other copy of HOPS's database or data folder can still hold a password
+  (scrambled) and sign-ins.** Keep every one to yourself, those you make by hand too. HOPS
+  and an upgrade leave these:
+  - **The copy of a damaged database.** [If the database is
+    damaged](USER_GUIDE.md#if-the-database-is-damaged) says when HOPS keeps one, how it
+    warns you when the copy holds them, and where to delete it.
   - **A backup from an older HOPS that hasn't been cleaned.** An upgrade cleans the
     backups your older HOPS made. One that it can't clean stays in the `backups` folder of
     HOPS's data folder as it was, and [the upgrade's
@@ -99,13 +97,12 @@ What protects the admin side:
     that aren't in the list above* may not be clean either. [Other files on the
     page](USER_GUIDE.md#other-files-on-the-page) says how to add it to the list,
     which cleans it, and how to delete the old file.
-  - **The data from before an upgrade,** which the install command keeps so that you
-    can go back. It is a folder beside [HOPS's data folder](DEPLOY.md#the-data-folder), with
-    `.previous` at the end of its name, such as `/var/lib/hops.previous` on Linux.
-    Leave it there: it is your way [back](DEPLOY.md#rolling-back-to-the-version-you-had),
-    and the next upgrade replaces it. If the command moved your HOPS from another folder,
-    it is that old folder, which stays until you delete it. With Docker, it is the copy you
-    made yourself. Delete either of those once you are sure that you won't go back.
+  - **The data from before an upgrade,** kept so that you can go back: [What the install
+    does](DEPLOY.md#what-the-install-does-to-your-computer) says how long. It is a folder
+    beside [HOPS's data folder](DEPLOY.md#the-data-folder), with `.previous` at the end of
+    its name. If the command moved your HOPS from another folder, it is the data in that
+    folder. With Docker, it is the copy you made yourself. Delete either of those 2 once you
+    are sure that you won't go back.
 
   HOPS never uses an old password when it restores a backup, and the sign-ins in a
   backup from a HOPS older than 3.2.0 don't work in this one, which has secret keys
@@ -113,9 +110,10 @@ What protects the admin side:
 - **Backups and exports do hold the passwords and keys in your tiles' addresses,** and
   they aren't encrypted. [Keep a copy somewhere
   safe](USER_GUIDE.md#keep-a-copy-somewhere-safe) says why, and to keep the file private.
-- **An import drops the passwords and keys it recognises** in the addresses it
-  brings in. [Import](USER_GUIDE.md#import) says which ones it can't, so that you can
-  check those yourself.
+- **An [import](USER_GUIDE.md#import) drops the passwords and keys it recognises** in
+  the addresses it brings in. The kinds of key it can't tell are listed in this section,
+  under *HOPS leaves a password or key out of the addresses it asks by itself*: check for
+  those yourself.
 - **CSRF protection.** Every change made while signed in (POST, PUT, PATCH,
   DELETE) must carry a token tied to the session, sent back in a header and
   compared in constant time (the double-submit cookie pattern). Another
@@ -164,10 +162,10 @@ What protects the computer HOPS runs on:
   of checksums from the same release. That proves the program arrived
   undamaged. HTTPS is what proves it came from GitHub. Neither proves that
   nobody changed the release itself.
-- **HOPS's data folder needs care.** It holds the scrambled admin password, HOPS's
-  own secret keys and your tiles' addresses, so a copy of the whole folder needs
-  more care than a backup. [The data folder](DEPLOY-DETAILS.md#the-data-folder)
-  says when the computer's other accounts can open it, and how to close it.
+- **HOPS's data folder needs care.** It holds more than a backup does, your scrambled
+  password included, so a copy of the whole folder needs more care. [The data
+  folder](DEPLOY-DETAILS.md#the-data-folder) lists what is in it, and says when the
+  computer's other accounts can open it, and how to close it.
 - **Whoever runs the computer runs HOPS.** Anyone with administrator rights
   on HOPS's computer can [reset the admin
   password](DEPLOY.md#forgotten-password).
@@ -206,10 +204,10 @@ What protects the network HOPS sits on:
   3 kinds of key are still sent as typed, because HOPS can't tell them from
   the rest of the address: a key written into the path (such as
   `/api/webhook/<key>`), a key under a setting name HOPS doesn't know, and,
-  in status checks, a key typed as the name before `@` with no password.
-  Keep those out of the addresses of tiles on the internet, or leave such a
-  tile's status check off. A picture copied **From address** is asked for
-  exactly as you typed it, as that address is the picture's own.
+  in status checks, a key typed as the name before `@` with no password. An import
+  leaves all 3 in the address too. Keep those out of the addresses of tiles on the
+  internet, or leave such a tile's status check off. A picture copied **From address** is
+  asked for exactly as you typed it, as that address is the picture's own.
 - **HOPS doesn't tell the next site where it came from.** When an address
   HOPS opens by itself (a status check, Name and Icon, Sites from a file,
   **Check now**) sends it on to another one, HOPS sends no Referer header, so
@@ -296,9 +294,9 @@ purpose, so you know what you are trusting:
   the computer in HOPS does. [Uninstall the helper](USER_GUIDE.md#uninstall-the-helper)
   has the steps for both, and [Restoring a backup](USER_GUIDE.md#restoring-a-backup) says
   when the computer comes back.
-- **Only people signed in can start or stop a script tile's run**, unless its
-  admin opened it to everyone ([Making a tile](USER_GUIDE.md#making-a-tile) has the
-  choice). A tile that doesn't say counts as signed-in only.
+- **Who can start or stop a script tile's run** is chosen on the tile, under **Who can
+  run it** ([Making a tile](USER_GUIDE.md#making-a-tile)). A tile that doesn't say counts
+  as signed-in only.
 - **Stop and the time limit can leave something running** on Linux and macOS. [Running a
   script](USER_GUIDE.md#running-a-script) says what, and when HOPS can tell.
 - **The helper's service has no extra sandboxing, on purpose.** Scripts may
