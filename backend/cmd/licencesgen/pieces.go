@@ -1,8 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -198,9 +200,51 @@ func putSection(notices, section string) (string, error) {
 	return before + section + after, nil
 }
 
-// textsSection is each licence file's text, whole, under the pieces it is for. A text that several pieces have
-// word for word is there once, under all their names.
-func textsSection(pieces []piece, apacheFor []string, apache string) string {
+// publishedTexts are the licence files kept in dir, by their projects' names, in the order of its SOURCES.txt. Each must be
+// as its checksum there says, and every file in dir must be listed.
+func publishedTexts(dir string) ([]licenceFile, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "SOURCES.txt")) // #nosec G304 -- the generator's own list
+	if err != nil {
+		return nil, err
+	}
+	var out []licenceFile
+	listed := map[string]bool{"SOURCES.txt": true}
+	for line := range strings.Lines(string(raw)) {
+		if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 4 {
+			return nil, fmt.Errorf("SOURCES.txt: %q doesn't have 4 parts", line)
+		}
+		text, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f[1]))) // #nosec G304 -- a file its list names
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f[0], err)
+		}
+		if fmt.Sprintf("%x", sha256.Sum256(text)) != f[2] {
+			return nil, fmt.Errorf("%s: %s isn't as published: its SHA-256 isn't the one in SOURCES.txt", f[0], f[1])
+		}
+		listed[f[1]] = true
+		out = append(out, licenceFile{f[0], string(text)})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("SOURCES.txt lists no licence file")
+	}
+	return out, filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		name, err := filepath.Rel(dir, path)
+		if err == nil && !listed[filepath.ToSlash(name)] {
+			err = fmt.Errorf("%s isn't in SOURCES.txt", filepath.ToSlash(name))
+		}
+		return err
+	})
+}
+
+// textsSection is each licence file's text, whole, under the pieces it is for, then the published ones. A text that
+// several pieces have word for word is there once, under all their names.
+func textsSection(pieces []piece, published []licenceFile, apacheFor []string, apache string) string {
 	type group struct {
 		names []string
 		text  string
@@ -224,6 +268,9 @@ func textsSection(pieces []piece, apacheFor []string, apache string) string {
 			}
 			add(name, f.text)
 		}
+	}
+	for _, f := range published {
+		add(f.name, strings.TrimSuffix(f.text, "\n")) // the line's end is put back below
 	}
 	if apache != "" {
 		for _, name := range apacheFor {

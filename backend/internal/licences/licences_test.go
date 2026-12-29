@@ -30,6 +30,39 @@ func TestTextIsTheNoticesAndTheLicences(t *testing.T) {
 	}
 }
 
+// published are the projects whose lists HOPS copies, each with its own licence file, kept as published beside the
+// generator (licencesgen's own test checks them against their checksums).
+var published = map[string]string{
+	"Heimdall-Apps":           "heimdall-apps/LICENSE",
+	"Font Awesome Free 6.7.2": "fontawesome-free-6.7.2/LICENSE.txt",
+}
+
+// Each of them is here once, byte for byte under its project's name, and the notices' rows that name its lists say so.
+func TestTheCopiedListsHaveTheirProjectsLicences(t *testing.T) {
+	notices, texts, _ := strings.Cut(texts, "\nLicence texts\n")
+	line := strings.Repeat("=", 78) + "\n"
+	for name, file := range published {
+		raw, err := os.ReadFile("../../cmd/licencesgen/published/" + file)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if !strings.Contains(texts, "\n"+line+name+"\n"+line+"\n"+string(raw)) || strings.Count(texts, string(raw)) != 1 {
+			t.Errorf("%s's licence file isn't here once, as published: %s", name, run)
+		}
+	}
+	if n := strings.Count(texts, "\nFont Awesome Free License\n"); n != 1 {
+		t.Errorf("%d Font Awesome licences, want 1", n)
+	}
+	for _, row := range []string{"| Font Awesome's renamed-icon list ", "| Material Design Icons', Font Awesome Free's and Iconoir's own icon categories ", "| Heimdall's app list, "} {
+		_, after, found := strings.Cut(notices, "\n"+row)
+		text, _, _ := strings.Cut(after, "\n")
+		if !found || !strings.Contains(text, "is in the licence texts HOPS carries") {
+			t.Errorf("the notices' row %q doesn't say that its licence is in the licence texts", row)
+		}
+	}
+}
+
 // Every piece of software in the notices' tables has its licence's text here, at the same version, and no text is for
 // software the tables don't name.
 func TestEveryPieceOfSoftwareHasItsLicenceText(t *testing.T) {
@@ -63,7 +96,7 @@ func TestEveryPieceOfSoftwareHasItsLicenceText(t *testing.T) {
 		}
 	}
 	for piece := range with {
-		if !named[piece] && piece != "Material Design Icons" && piece != "Dashboard Icons" {
+		if !named[piece] && piece != "Material Design Icons" && piece != "Dashboard Icons" && published[piece] == "" {
 			t.Errorf("there is a licence text for %s, which the notices don't name: %s", piece, run)
 		}
 	}

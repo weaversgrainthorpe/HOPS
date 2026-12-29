@@ -228,10 +228,10 @@ HOPS's copies are resized to 1,920 pixels wide and stored as WebP.
 
 | Data | Where it is used | Licence | Source |
 |------|------------------|---------|--------|
-| Font Awesome's renamed-icon list (v4 and v5 names to v6) | Imports: an old Font Awesome name in a Homer or Dashy file is read as its v6 name (`backend/internal/converters/fa_renames.tsv`) | MIT (Font Awesome Free's code licence) | `js/v4-shims.js` (every v4 name) and the `aliases` of `metadata/icons.yml` (v5 names) in the `@fortawesome/fontawesome-free` 6.7.2 package, written by `backend/tools/farenames` |
-| Material Design Icons', Font Awesome Free's and Iconoir's own icon categories (category names and the icon names in each, no pictures) | Settings › Icons and the icon picker: the **Category** list when one of these sets is chosen in **Source** (`backend/internal/iconsets/sets/categories.txt.gz`) | Material Design Icons: Apache License 2.0; Font Awesome Free: MIT (its code licence, which covers its category list), and the `@iconify-json/fa6-*` data it comes in is CC BY 4.0 (credited above); Iconoir: MIT (its text above) | The `metadata.json` of the `@iconify-json/mdi`, `fa6-solid`, `fa6-regular`, `fa6-brands` and `iconoir` packages, written by `frontend/scripts/generate-icon-bundle.mjs` |
+| Font Awesome's renamed-icon list (v4 and v5 names to v6) | Imports: an old Font Awesome name in a Homer or Dashy file is read as its v6 name (`backend/internal/converters/fa_renames.tsv`) | MIT (Font Awesome Free's code licence; its licence file is in the licence texts HOPS carries) | `js/v4-shims.js` (every v4 name) and the `aliases` of `metadata/icons.yml` (v5 names) in the `@fortawesome/fontawesome-free` 6.7.2 package, written by `backend/tools/farenames` |
+| Material Design Icons', Font Awesome Free's and Iconoir's own icon categories (category names and the icon names in each, no pictures) | Settings › Icons and the icon picker: the **Category** list when one of these sets is chosen in **Source** (`backend/internal/iconsets/sets/categories.txt.gz`) | Material Design Icons: Apache License 2.0; Font Awesome Free: MIT (its code licence, which covers its category list; its licence file is in the licence texts HOPS carries), and the `@iconify-json/fa6-*` data it comes in is CC BY 4.0 (credited above); Iconoir: MIT (its text above) | The `metadata.json` of the `@iconify-json/mdi`, `fa6-solid`, `fa6-regular`, `fa6-brands` and `iconoir` packages, written by `frontend/scripts/generate-icon-bundle.mjs` |
 | The Dashboard Icons project's icon categories (category names, tidied, and the names of the shipped icons in each; nothing else from the file) | Settings › Icons and the icon picker: the server uses them to put each app icon in a HOPS category (`backend/internal/builtinicons/dashboard_icon_categories.json`) | Apache License 2.0 | `metadata.json` of <https://github.com/homarr-labs/dashboard-icons>, commit 8c99982c59c1a2dd75b5353f92f115bc4131f30d (2026-11-23), written by `frontend/scripts/generate-dashboard-icon-categories.mjs` |
-| Heimdall's app list, trimmed to each app's id, name and icon file | Imports: a Heimdall app is matched to a built-in Dashboard Icon by the app it is (`backend/internal/converters/heimdall_apps.tsv`) | MIT License | <https://appslist.heimdall.site/list.json>, built from <https://github.com/linuxserver/Heimdall-Apps> |
+| Heimdall's app list, trimmed to each app's id, name and icon file | Imports: a Heimdall app is matched to a built-in Dashboard Icon by the app it is (`backend/internal/converters/heimdall_apps.tsv`) | MIT License (the project's licence file, as published, is in the licence texts HOPS carries) | <https://appslist.heimdall.site/list.json>, built from <https://github.com/linuxserver/Heimdall-Apps> |
 | Time zone borders: every time zone's area, thinned to the map's size and each named as tzdata's `zone1970.tab` names it | Settings › Global settings › Time zone, the map under the row: each time zone's area, used to tell which time zone a click is in and to shade the land of the hour chosen or pointed at (no border is drawn). Two files in HOPS hold this data and are under the ODbL: HOPS's copy `frontend/scripts/zone-map/zone-shapes-2026f.json` and the map's own `frontend/src/lib/settings/zoneMap/zone-shapes.json` built from it | Open Database License (ODbL) 1.0, <https://opendatacommons.org/licenses/odbl/1-0/>: © OpenStreetMap contributors. Both files stay under the ODbL. HOPS shows the credit under the map: *Map: © OpenStreetMap contributors (ODbL)*. In a window too narrow for the map, a drop-down of the hours takes its place: no map data is drawn and only the hours file is loaded, so no credit is shown | timezone-boundary-builder release 2026f, `timezones.geojson.zip`, <https://github.com/evansiroky/timezone-boundary-builder>, written by `frontend/scripts/zone-map/refresh-zone-shapes.mjs` (run by hand once) and `frontend/scripts/generate-zone-map.mjs` |
 | Natural Earth 1:110m land (`land-110m.json` from world-atlas 2.0.2) | Settings › Global settings › Time zone, the map under the row: the land the map draws (one simple outline of the world's land); HOPS's copy is `frontend/scripts/zone-map/land-110m.json`, built into `frontend/src/lib/settings/zoneMap/zone-shapes.json` | Public domain (Natural Earth); the world-atlas package under ISC (its licence below) | Natural Earth, <https://www.naturalearthdata.com/>, from world-atlas 2.0.2, <https://github.com/topojson/world-atlas> |
 | Natural Earth 1:50m land, south of 60°S, with every time zone's area cut away | Not shown: Antarctica's land that no time zone covers (Marie Byrd Land and nearby islands) is kept, as land with no time zone, in HOPS's copy of the time zone borders (`frontend/scripts/zone-map/zone-shapes-2026f.json`), which the refresh writes; the map stops at 58°S, so the map's own file (`frontend/src/lib/settings/zoneMap/zone-shapes.json`) no longer carries it | Public domain (Natural Earth); the world-atlas package it comes in: ISC License, Copyright 2013-2019 Michael Bostock (below) | <https://www.naturalearthdata.com/>, as `land-50m.json` of the `world-atlas` package, 2.0.2, used only by `frontend/scripts/zone-map/refresh-zone-shapes.mjs` (run by hand once; installed in that folder only, never in a normal build) |
@@ -1173,6 +1173,202 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+==============================================================================
+Heimdall-Apps
+==============================================================================
+
+The MIT License
+
+Copyright (c) 2010-2019 Google, Inc. http://angularjs.org
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+==============================================================================
+Font Awesome Free 6.7.2
+==============================================================================
+
+Fonticons, Inc. (https://fontawesome.com)
+
+--------------------------------------------------------------------------------
+
+Font Awesome Free License
+
+Font Awesome Free is free, open source, and GPL friendly. You can use it for
+commercial projects, open source projects, or really almost whatever you want.
+Full Font Awesome Free license: https://fontawesome.com/license/free.
+
+--------------------------------------------------------------------------------
+
+# Icons: CC BY 4.0 License (https://creativecommons.org/licenses/by/4.0/)
+
+The Font Awesome Free download is licensed under a Creative Commons
+Attribution 4.0 International License and applies to all icons packaged
+as SVG and JS file types.
+
+--------------------------------------------------------------------------------
+
+# Fonts: SIL OFL 1.1 License
+
+In the Font Awesome Free download, the SIL OFL license applies to all icons
+packaged as web and desktop font files.
+
+Copyright (c) 2024 Fonticons, Inc. (https://fontawesome.com)
+with Reserved Font Name: "Font Awesome".
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+SIL OPEN FONT LICENSE
+Version 1.1 - 26 February 2007
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting — in part or in whole — any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+# Code: MIT License (https://opensource.org/licenses/MIT)
+
+In the Font Awesome Free download, the MIT license applies to all non-font and
+non-icon files.
+
+Copyright 2024 Fonticons, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in the
+Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software,
+and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+# Attribution
+
+Attribution is required by MIT, SIL OFL, and CC BY licenses. Downloaded Font
+Awesome Free files already contain embedded comments with sufficient
+attribution, so you shouldn't need to do anything additional when using these
+files normally.
+
+We've kept attribution comments terse, so we ask that you do not actively work
+to remove them from files, especially code. They're a great way for folks to
+learn about Font Awesome.
+
+--------------------------------------------------------------------------------
+
+# Brand Icons
+
+All brand icons are trademarks of their respective owners. The use of these
+trademarks does not indicate endorsement of the trademark holder by Font
+Awesome, nor vice versa. **Please do not use brand logos for any purpose except
+to represent the company, product, or service to which they refer.**
 
 ==============================================================================
 Material Design Icons (Apache License 2.0)

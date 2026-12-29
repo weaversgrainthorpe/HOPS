@@ -164,10 +164,44 @@ func TestAPieceAndItsTexts(t *testing.T) {
 	line := strings.Repeat("=", 78)
 	want := "Licence texts\n\n" + line + "\nexample.com/a v1.0.0 (LICENSE.md)\nexample.com/b v2.0.0\n" + line + "\n\n" + mit +
 		"\n" + line + "\nexample.com/a v1.0.0 (NOTICE)\n" + line + "\n\nCopyright 2011 Bob\nLicensed under the Apache License, Version 2.0\n"
-	if got := textsSection([]piece{a, b}, nil, ""); got != want {
+	if got := textsSection([]piece{a, b}, nil, nil, ""); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 	if got := copyrights("Copyright (C) 2008\n  Wyatt Example\n  All rights reserved\n"); !slices.Equal(got, []string{"Copyright (C) 2008 Wyatt Example"}) {
 		t.Errorf("a name on the next line: %q", got)
+	}
+}
+
+// The licence files kept in published are the ones their projects publish: each is as its checksum in SOURCES.txt says, and
+// the generator stops for one that was edited, isn't there, or isn't listed.
+func TestThePublishedLicencesAreAsPublished(t *testing.T) {
+	texts, err := publishedTexts("published")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(texts) != 2 || texts[0].name != "Heimdall-Apps" || texts[1].name != "Font Awesome Free 6.7.2" {
+		t.Errorf("%d texts", len(texts))
+	}
+	const hello = "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03" // of "hello\n"
+	list := "# a comment\nA Project\ta/LICENSE\t" + hello + "\thttps://example.com/LICENSE\n"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		says  string
+	}{
+		{"as published", map[string]string{"SOURCES.txt": list, "a/LICENSE": "hello\n"}, ""},
+		{"edited", map[string]string{"SOURCES.txt": list, "a/LICENSE": "hullo\n"}, "A Project: a/LICENSE isn't as published"},
+		{"not there", map[string]string{"SOURCES.txt": list}, "A Project: "},
+		{"not listed", map[string]string{"SOURCES.txt": list, "a/LICENSE": "hello\n", "b/LICENSE": "x"}, "b/LICENSE isn't in SOURCES.txt"},
+		{"no list", map[string]string{"SOURCES.txt": "# nothing\n"}, "SOURCES.txt lists no licence file"},
+	} {
+		got, err := publishedTexts(writeFiles(t, c.files))
+		if c.says == "" {
+			if err != nil || len(got) != 1 || got[0].text != "hello\n" {
+				t.Errorf("%s: %v, %v", c.name, got, err)
+			}
+		} else if err == nil || !strings.HasPrefix(err.Error(), c.says) {
+			t.Errorf("%s: %v", c.name, err)
+		}
 	}
 }
