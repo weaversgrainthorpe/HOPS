@@ -405,6 +405,14 @@ after -Version.
             "computer's security software may have stopped it: its notifications say so."),
             ('If they say nothing, please tell us, with what this computer shows under Start, Settings, System, About as ' +
             '"System type", "Edition" and "Version":'), "  $issues"
+        $windows = $null
+        try { $windows = [Environment]::OSVersion.Version } catch { $windows = $null } # then the words above
+        if ($windows -and $windows.Major -lt 10) {
+            $cantStart = "The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed.",
+                ('HOPS needs Windows 10 or Windows 11. To see which one this computer has, press the Windows key and R ' +
+                'together, type winver and press Enter. If it is older, install HOPS on another computer.'),
+                'If it is Windows 10 or Windows 11, please tell us, with what that shows:', "  $issues"
+        }
         $has = ''
         $starts = $false
         try {
