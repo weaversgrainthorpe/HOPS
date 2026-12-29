@@ -3,9 +3,8 @@
 This guide says what every part of HOPS does and where to find it. You don't need to read
 it through: find what you want to do below, and go straight there.
 
-**New to HOPS?** Start with [Zero to Dashboard Hero](QUICKSTART.md): your first dashboard in
-about 15 minutes. The [Guided tour](#guided-tour) at the end of this guide then shows you
-the rest, in about an hour and a quarter.
+**New to HOPS?** Start with [Zero to Dashboard Hero](QUICKSTART.md): your first dashboard, step
+by step. The [Guided tour](#guided-tour) at the end of this guide then shows you the rest.
 
 ![The Sample dashboard](docs/screenshots/dashboard-hero.png)
 
@@ -87,18 +86,16 @@ sits at the right of the top bar, and the gear has a small green dot to show
 you're signed in; point at the gear and it says *Settings (you're signed
 in)*.
 
-**Hiding the buttons from visitors.** **Show the edit and Settings buttons
-to visitors** (**Settings › Global settings › Look & motion**) is on by
-default. Turn it off and people who aren't signed in see neither the pencil
-nor the gear. To sign in while they're hidden, go to `/settings` on your
-HOPS address (for example `http://<server>:8080/settings`), so bookmark it:
-that address asks for the password unless you're already signed in. You can sign in there in any
-window wider than a phone's (in one too narrow for Settings, click **Sign in** on the page);
-Settings itself opens in a window [wide enough](#layouts). An installed HOPS app (see [Open HOPS like an
-app](#open-hops-like-an-app)) keeps the gear in such a window whatever this setting says,
-since it has no address bar to type `/settings` into. If HOPS can't read the
-setting, the buttons show. This only hides buttons: who can sign in and
-what they can do stay the same.
+**Hiding the buttons from visitors.** Turn off **Show the edit and Settings buttons to
+visitors** (**Settings › Global settings › Look & motion**), and people who aren't signed in
+see neither the pencil nor the gear. To sign in while they're hidden, go to `/settings` on your
+HOPS address (for example `http://<server>:8080/settings`), so bookmark it: that address asks
+for the password unless you're already signed in. You can sign in there in any window wider
+than a phone's (in one too narrow for Settings, click **Sign in** on the page); Settings itself
+opens in a window [wide enough](#layouts). An installed HOPS app (see [Open HOPS like an
+app](#open-hops-like-an-app)) keeps the gear in such a window whatever this setting says, since
+it has no address bar to type `/settings` into. If HOPS can't read the setting, the buttons
+show. This only hides buttons: who can sign in and what they can do stay the same.
 
 ---
 
@@ -404,7 +401,7 @@ The tab dialog (**New tab**, or **Edit tab** with the tab's name, e.g.
 | | **Name** | Required. Up to 200 characters. |
 | | **Icon** | As in [the tile dialog](#the-tile-dialog). |
 | **Colour** | (all of it) | As in [the tile dialog](#the-tile-dialog), for the tab and its name. |
-| **Status checks for tiles in this tab** | **On** or **Off** | Off stops every check on the tab. See [Status checks](#status-checks). |
+| **Status checks for tiles in this tab** | **On** or **Off** | See [Tiles and gates](#tiles-and-gates). |
 | **Background** | **Background…** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
 
 An existing tab's dialog also has **Move or copy to…**, which opens the
@@ -460,7 +457,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Contents size** | The 5 sizes. Used when everything inside is the same size. |
 | | **Title bar** | A tick box, **On** or **Off**. Untick it for a folder without a title bar. |
 | | **Fit to contents** | A button, for a folder you already have. See [Size and pages](#size-and-pages). |
-| **Status checks for tiles in this folder** | **On** or **Off** | Off stops every check inside. See [Status checks](#status-checks). |
+| **Status checks for tiles in this folder** | **On** or **Off** | See [Tiles and gates](#tiles-and-gates). |
 | **Background** | **Background…** | A background or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
 | **Move or copy** | **Move or copy to…** | See [Move or copy to…](#move-or-copy-to). |
 
@@ -619,10 +616,10 @@ Windows Terminal) before SSH tiles open anything.
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | **Colour** › **Text opacity** | all | Fades the text. |
-| **Colour** › **Icon opacity** | all | Fades the icon (there only when the tile shows one). The status badge is never faded. |
+| **Colour** › **Icon opacity** | all | Fades the icon (there only when the tile shows one). The status dot is never faded. |
 | **Size** | all | A slider (under **Icon**; on an SSH tile it is under **Display**). See [Sizes and the grid](#sizes-and-the-grid) for the sizes, and [A dashboard's own settings](#a-dashboards-own-settings) for the one a new tile starts at. |
 | **Display** › **When clicked, open** | Link | See [When clicked, open](#open-modes). SSH tiles always open in your SSH app. |
-| **Status check** | Link, SSH | **On** or **Off** (Off by default). See [Status checks](#status-checks). |
+| **Status check** | Link, SSH | **On** or **Off**. See [Tiles and gates](#tiles-and-gates). |
 | **Move or copy** › **Move or copy to…** | all | See [Move or copy to…](#move-or-copy-to). |
 
 Greyed italic text in an empty field is only an example, not a value.
@@ -639,7 +636,7 @@ address and suggests a **Name** and an **Icon**:
 - otherwise the page's own icon is offered (it is added to **Settings ›
   Icons › Discovered** only when you make the tile with it), and the page's
   own title is the name. With no title, or one that names no app (such as
-  *Loading*), the name is the machine's name with
+  *Loading*, or an error), the name is the machine's name with
   the port, as the address spells it (`http://nas.lan:8080` becomes
   *nas (port 8080)*). For an address in numbers, HOPS uses the name your
   network or the site's certificate gives that machine, and when there is
@@ -871,6 +868,8 @@ is in **Browse** and on **Settings › Icons**. Add only pictures you have the r
   **Settings › Icons**). HOPS fetches it once and keeps its own copy, so your tile never
   depends on that website.
 
+HOPS lists the result of each file, and says why when one can't be added.
+
 Either way it goes straight into the **Uploads** category, named after the file, ready to use
 on other tiles. It stays there even if you cancel the tile's dialog. To rename it or move it to
 another category, click its **Edit…** in **Browse** or on **Settings › Icons**.
@@ -881,13 +880,14 @@ PNG. It keeps an SVG as it is.
 **Icons from your devices.** When you save a tile with a device's own icon (the one its web
 page shows in your browser's tab), HOPS keeps a copy in the **Discovered** category.
 
-**Icons that arrive from somewhere else.** An import, a restored backup or an upgrade can
-bring in icons at web addresses: HOPS copies them in, and removes any it can't (see [Pictures
-HOPS removed](#pictures-hops-removed)).
+**Did an icon go missing** after an import, a restore or an upgrade? See [Pictures HOPS
+removed](#pictures-hops-removed).
 
 #### Settings › Icons
 
-This page lists your own icons and every built-in icon together.
+This page lists your own icons and every built-in icon together. **Settings › Backgrounds**
+works the same way: read *background* for *icon* here, and see [Settings ›
+Backgrounds](#settings--backgrounds) for what is different.
 
 - **Search** finds an icon by its name, its category's name, or the name of a tile, tab
   or folder that uses it, or of the dashboard they are on. Type *Media* to find the icons
@@ -895,7 +895,8 @@ This page lists your own icons and every built-in icon together.
   *mdi:server*.
 - **Source** chooses whose icons are listed: **All icons**, **Yours**, **All built-in**, or
   one built-in set. Each says how many it holds.
-- **Category** narrows the list to one category, for example *Media & Streaming (14)*.
+- **Category** narrows the list to one category, and says how many are in it, for example
+  *Media & Streaming (14)*.
   **Uploads** and **Discovered** come first, then the rest A to Z. A category with no icons in
   the **Source** you chose is left out.
 - **Sort by** is **Name**, **Most used** or **Not used first**. While you search, it starts on
@@ -904,46 +905,49 @@ This page lists your own icons and every built-in icon together.
 When nothing matches, the list says so, with **Clear search** or **Clear filters**.
 
 **Each icon's top line** has its name, what it is (*Built-in · Material Design*, or your
-category) and how much it is used. On the right:
+category) and how much it is used. If its file is missing, or HOPS couldn't check it, the line
+says so. On the right:
 
 - **Edit…** renames it or moves it to another category, built-in icons included. On one of
   yours, **Replace picture** there puts a new picture in its place, everywhere it is used, once
   you click **Save**.
 - **Copy name**, on a built-in icon, copies the name to type in the icon editor.
-- **Delete**, on one of yours, lists every place that uses it first, and says what each will
-  show instead. Choose **Delete anyway** or **Cancel**. If HOPS couldn't check where it is
-  used, it says so, checks again as it deletes, and stops if the icon is in use. [Other files
-  on the page](#other-files-on-the-page) says what becomes of a picture that a backup still
-  uses.
+- **Delete**, on one of yours, lists every place that uses it first. ([Pictures HOPS
+  removed](#pictures-hops-removed) says what shows there instead.) Choose **Delete anyway** or
+  **Cancel**. If HOPS couldn't check where it is used, it says so, checks again as it deletes,
+  and stops if the icon is in use. [Other files on the page](#other-files-on-the-page) says
+  what becomes of a picture that a backup still uses.
 
 **Under it is every place that uses it.** A tile has **Locate** (go to it on its dashboard)
 and **Edit…** (its own dialog, where you can change its icon). A folder, tab, dashboard,
 category or detector has **Locate**; for a category it opens **Manage categories** with that
-category marked. If there are more than 5, click **Show all** to see the rest. If HOPS
-couldn't work out where icons are used, a red message says so, and each icon says *where
-used: unknown*, or shows what the last check found, marked *(may be out of date)*.
+category marked. When there are many, click **Show all** to see the rest. In **Browse** the
+places aren't listed, and those that **Delete** names have no **Locate**, as it would leave
+what you are editing.
 
-**To see an icon large,** point at its picture, Tab to it, or tap it on a tablet. A name too
+If HOPS couldn't work out where icons are used, a red message says so, and each icon says
+*where used: unknown*, or shows what the last check found, marked *(may be out of date)*.
+
+**To see an icon large,** point at its picture, Tab to it, or tap it on a tablet. **Escape**
+closes it. A name too
 long for its line ends in "…": point at it, click it, or Tab to it and press Enter to see it
 all.
 
 **A small tag** says where one of your icons came from when its category doesn't:
 **Uploaded**, **Discovered** or **From an address**. If the same picture arrives twice,
-HOPS keeps the first one and its tag.
+HOPS keeps the first one and its tag, and the message names the one it kept.
 
 **The built-in icons:**
 
-- 2,296 app and service icons, such as Plex, Proxmox and Home Assistant, from [Dashboard
-  Icons](https://github.com/homarr-labs/dashboard-icons);
-- about 7,450 Material Design icons: everyday symbols, from
-  [Pictogrammers](https://pictogrammers.com/library/mdi/);
-- about 3,470 Simple Icons: brand logos, from [simpleicons.org](https://simpleicons.org/);
-- 2,060 icons from [Font Awesome Free](https://fontawesome.com/license/free) 6: 1,402 solid,
-  163 regular and 495 brands;
-- 1,671 Iconoir icons: symbols in clean lines, from [iconoir.com](https://iconoir.com/).
+- 2,296 app and service icons from Dashboard Icons, such as Plex, Proxmox and Home Assistant;
+- about 7,450 Material Design icons: everyday symbols;
+- about 3,470 Simple Icons: brand logos;
+- 2,060 icons from Font Awesome Free 6: 1,402 solid, 163 regular and 495 brands;
+- 1,671 Iconoir icons: symbols in clean lines.
 
-**All icons are inside HOPS**, at the bottom of this page, shows the exact counts. Their
-licences are in [Third-party notices](THIRD_PARTY_NOTICES.md#icon-sets-built-into-hops).
+**All icons are inside HOPS**, at the bottom of this page, shows the exact counts. [Third-party
+notices](THIRD_PARTY_NOTICES.md#icon-sets-built-into-hops) says who makes each set, where it
+comes from, and its licence.
 
 #### Icon categories
 
@@ -989,7 +993,7 @@ An **SSH script** tile runs a script on another computer when you click
 it, and shows you what the script prints. Restart Plex on the media
 server, pull new container images, check the disk on the NAS: each one is
 a tile, and a click is all it takes. You don't need to open a terminal or
-type a password, and HOPS never holds an SSH key.
+type a password.
 
 It works through the **HOPS helper**, a small program you install once on
 each computer that should run scripts. The helper connects out to HOPS
@@ -1078,10 +1082,14 @@ that entry if the same computer is listed twice.
   HOPS. It starts as the address you're browsing HOPS on. If the other
   computer reaches HOPS by another one, click **Change** and type that in
   **Address computers use for HOPS**. Use HOPS's own address, such as
-  `http://192.168.1.10:8080`, not one through a proxy. An address through a
-  proxy doesn't work if the proxy asks for a password of its own, or if the
-  other computer doesn't trust its certificate, as with Caddy's
-  `tls internal` line.
+  `http://192.168.1.10:8080`. An address through a reverse proxy, such as
+  `https://hops.example.lan`, works too, if both of these are true:
+  - The other computer trusts the proxy's certificate. One that the proxy
+    made itself, as with Caddy's `tls internal` line, works only once you
+    have added the proxy's root certificate to those that computer trusts.
+  - The proxy asks for no password, and shows no sign-in page of its own.
+
+  If the proxy sends `http://` on to `https://`, type the `https://` address.
 
 With no computers yet, **Your computers** says so, with one **Add a
 computer** button.
@@ -1136,7 +1144,8 @@ says when you'd use it, and opens its command only when you choose it:
 
 - **Update the helper**: after you update HOPS. It keeps the computer's
   pairing and its folder. If the helper is already this HOPS's version, it says
-  so, and there is nothing to do. The update command works for 1 hour.
+  so, and there is nothing to do. Its command works once, for as long as
+  [Adding a computer](#adding-a-computer) says.
 - **HOPS has a new address**: for when HOPS moves (a new server, a new
   name). It says which address its command uses. If that isn't HOPS's new
   one, click **Change** there, type the new one in **Address computers use
@@ -1147,7 +1156,8 @@ says when you'd use it, and opens its command only when you choose it:
 - **Uninstall the helper from** *its name*: takes the HOPS helper off that computer. See
   [Uninstall the helper](#uninstall-the-helper).
 - **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
-  helper can no longer reach HOPS. A computer that SSH script tiles use
+  helper can no longer reach HOPS, and neither can anything with a copy of
+  the helper's pairing. A computer that SSH script tiles use
   can't be removed: HOPS says *Can't remove "…" from HOPS yet*, lists those
   tiles (dashboard › tab › folder › tile, each with **Locate**; see
   [Locate](#locate)) and says to choose another computer for each of them
@@ -1171,16 +1181,15 @@ actions folder and scripts are kept.
    *powershell*, click **Run as administrator** on the right, then click **Yes**, or enter an
    administrator's name and password if it asks.
 3. The command says what it did, and whether HOPS still lists the computer. If it does, click
-   **Manage ▾ › Remove from HOPS**. Until you do, a copy of its old pairing still works.
+   **Manage ▾ › Remove from HOPS**: [Your computers](#your-computers) says what that ends.
 
 - **"The HOPS helper isn't installed here"** (Windows), or **"command not found"** (Linux and
   macOS): there is no HOPS helper on that computer, and nothing was changed.
 - **"Couldn't get the uninstall from HOPS, so nothing was changed"** (Windows): that computer
   can't reach HOPS. Uninstall it directly, in PowerShell opened as administrator:
   `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`
-- **Windows, on a network you don't trust, with HOPS on plain http:** use that direct command too: the
-  other one fetches the uninstall over the network and runs it as administrator, so someone
-  there could change it.
+- **Windows, on a network you don't trust, with HOPS on plain http:** use that direct command
+  too. [The HOPS helper's security model](SECURITY.md#the-hops-helpers-security-model) says why.
 
 ### The folder is the list
 
@@ -1402,13 +1411,13 @@ seconds later; its log says what it stopped). Don't update a helper while
 a long script is running on it.
 
 **If HOPS restarts during a run,** the script goes on running on its
-computer, but HOPS doesn't show how it ends. **Restart HOPS**, **Restore** and
-**Factory reset** name the scripts that are running before you go ahead.
+computer, but HOPS doesn't show how it ends. Before **Restart HOPS**, **Restore**
+and **Factory reset**, [*Also affected*](#to-restart-hops) names it.
 
 ### Example scripts
 
-Scripts are yours: HOPS doesn't check them. Test each one by hand first,
-as the account the helper runs as. Here are some starting points. Anything in
+Test each script by hand first, as the account the helper runs as ([Why it works
+this way](#why-it-works-this-way) says why). Here are some starting points. Anything in
 `<angle brackets>` is for you to change, brackets included.
 
 **Linux: a command on this computer** (`~/HOPS actions/pull-images.sh`).
@@ -1481,11 +1490,14 @@ second command.
 
 ### Plain http
 
-The install commands, and the helper's link to HOPS, use HOPS's address
-exactly as given. On plain `http://`, the download and the link are not
-encrypted, so anyone who can watch that network could read or change
-them. Use an `https://` address (for example behind a reverse proxy with
-a certificate), or keep HOPS and its helpers on a network you trust.
+The helper's commands, and its link to HOPS, use HOPS's address exactly as
+given. On plain `http://` they aren't encrypted: [The HOPS helper's security
+model](SECURITY.md#the-hops-helpers-security-model) says what someone on that
+network could do. So do one of these:
+
+- keep HOPS and its helpers on a network you trust;
+- use an `https://` address, through a reverse proxy. [Adding a
+  computer](#adding-a-computer) says, under **Options**, when one works.
 
 ### Why it works this way
 
@@ -1856,7 +1868,7 @@ The 2 tiles are still on Lab › Main.* Nothing is changed; move them back by
 hand if you want them here.
 
 While the Undo is on its way, the toolbar says *Undoing the move…* and
-editing waits for it. If HOPS gets no answer within 20 seconds, or an error
+editing waits for it. If HOPS gets no answer in the same time as for a move, or an error
 that didn't come from HOPS itself, it stops waiting, says it can't tell whether the move was undone, and reloads the
 dashboards to show where the tiles and folders are now. That move's Undo isn't offered
 again.
@@ -1879,9 +1891,9 @@ over a closed folder doesn't open it.
 **Delete** in a menu, a dialog or the ticked row, or press **Delete**
 (or Backspace) with tiles, folders or tabs selected. HOPS asks once:
 
-- **For tiles and folders,** it names what goes, for example *Delete these 4 tiles?* with
-  their names (the first 5, then *and N more*), and says how many tiles any folders among
-  them hold.
+- **For tiles and folders,** it names what goes, for example *Delete these 4 tiles?* with their
+  names (when there are many, the first of them, then *and N more*), and says how many tiles
+  any folders among them hold.
 - **For tabs,** it names them and counts what is on them, for example *"Media", "Tools": 2
   tabs, with 24 tiles and 5 folders.* (one tab: *Delete "Media"?*, then *It holds 12 tiles.*).
 
@@ -2061,7 +2073,7 @@ take about 1.5 to 2 seconds, slow enough to follow. They never delay your change
 
 To change this, open **Settings › Global settings › Look & motion › Animations**:
 
-- **On** (the default): plays them, unless your device asks for reduced motion (a setting of
+- **On**: plays them, unless your device asks for reduced motion (a setting of
   the phone, tablet or computer itself); then they are off;
 - **Always**: plays them whatever your device asks for;
 - **Off**: changes just appear.
@@ -2114,16 +2126,14 @@ click **Save** to keep UTC, and the notice goes.
 A change shows on every page opened or reloaded after it, and on pages already open the
 next time they read from HOPS.
 
-**Where you will still see UTC,** in 4 places:
+**Where you will still see UTC,** in 3 places:
 
 - the lines sent to a [syslog server](#send-logs-to-a-syslog-server), as syslog servers expect;
 - HOPS's own service log, outside HOPS (see [Logs](#logs)), and the HOPS helper's
   `helper.log` on each computer. Both mark it with a *Z*;
 - the names of the files HOPS keeps in its data folder, such as its backups and reports, also
   marked with a *Z*. [Other files on the page](#other-files-on-the-page) has an example, and
-  says how the names from an older HOPS differ;
-- inside the 2 files you can download from [Removed pictures](#pictures-hops-removed), which
-  say *(UTC)*.
+  says how the names from an older HOPS differ.
 
 #### Change how dates look
 
@@ -2132,7 +2142,7 @@ time style**, and click **Save** on its row. It applies to everyone who opens HO
 
 | Style | Example |
 |-------|---------|
-| Day, month name, year (the default) | *18 Nov 2026, 14:02* |
+| Day, month name, year | *18 Nov 2026, 14:02* |
 | Day/month/year | *18/11/2026 14:02* |
 | Year-month-day | *2026-11-18 14:02* |
 | Month name, day, year, with a 12-hour clock | *Nov 18, 2026, 2:02 PM* |
@@ -2177,32 +2187,17 @@ backgrounds](#tour-5-themes-and-backgrounds) in the Guided tour.
 
 For backgrounds:
 
-- The backgrounds to choose from are the same list as **Settings ›
-  Backgrounds**: your own backgrounds and the 96 built-in ones (in
-  categories such as Network, Servers, Homelab and Space; they work with no
-  internet connection) in one list, with the same **Search**, **Source**,
-  **Category** and **Sort by**. Click **Choose** on a background (for a slideshow, **Add to slideshow**
-  or **Remove from slideshow**). Point at a background, or tap it, for a
-  bigger view.
-- **Upload backgrounds**: your own JPEG, PNG, GIF or WebP. The file can be as big as
-  **Largest background** in [Global settings](#global-settings) says, and the picture at most
-  40 megapixels. An upload, and **From address**, always go into
-  **Uploads in Settings › Backgrounds**, as the line under **Upload** says. Another line asks you to add only pictures you have the right to use; HOPS keeps its own copy. Each file's
-  result is listed. To move a background to another category, click its
-  **Edit…**.
-- **From address**: copy a background's address in your browser
-  (right-click the background › **Copy image address**), paste it, click
-  **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
-  copy in **Uploads**. (The same
-  **From address** is on **Settings › Backgrounds**.)
-- **Categories** are added, changed and deleted in **Settings › Backgrounds › Manage
-  categories**.
-- In a picker, deleting a picture that is in use lists the places that use
-  it by name, with no **Locate**: Locate would leave what you are editing.
-  On Settings › Icons and Settings › Backgrounds, each place has **Locate**.
-- **Backgrounds that arrive from somewhere else.** An import, a restored backup or an upgrade
-  can bring in backgrounds at web addresses: HOPS copies them in, and removes any it can't
-  (see [Pictures HOPS removed](#pictures-hops-removed)).
+- The backgrounds to choose from are the same list as [Settings ›
+  Backgrounds](#settings--backgrounds): your own and the built-in ones, in
+  categories such as Network, Servers, Homelab and Space. They work with no
+  internet connection. Click **Choose** on a background (for a slideshow,
+  **Add to slideshow** or **Remove from slideshow**).
+- **Upload backgrounds** and **From address** add your own. The steps are the same as for an
+  icon: see [Add your own icon](#add-your-own-icon). What is different is the file: a JPEG,
+  PNG, GIF or WebP, as big as **Largest background** in [Global settings](#global-settings)
+  says, and at most 40 megapixels. Add only pictures you have the right to use.
+- **Did a background go missing** after an import, a restore or an upgrade? See [Pictures HOPS
+  removed](#pictures-hops-removed).
 - **Background fit**: *Cover* (fills the whole area, keeps the background's shape,
   so its edges may be cut off), *Contain* (shows the whole background, keeping
   its shape, with empty space at the sides or top) or *Fill* (stretches the
@@ -2231,45 +2226,17 @@ Click **Save**.
 
 **Settings › Backgrounds** (the gear, then **Backgrounds**, under **Icons**)
 shows every background and where it is used, so you can tidy up
-without opening each dashboard. It is laid out and works like **Settings ›
-Icons**.
+without opening each dashboard. It works like [Settings › Icons](#settings--icons), which
+says how to find one, see it large, rename it, move it, replace it and delete it. What is
+different for backgrounds:
 
-- **One list**: your own backgrounds and the built-in ones, mixed
-  together, with one toolbar at the top: **Search** (a background's name,
-  its category, or the name of a place that uses it; *Found n of m* beside
-  it while it narrows the list; **Sort by** offers **Best match** while you
-  type), **Source** (**All backgrounds**, **Yours** or **All built-in**, each with how
-  many it holds), **Category** and **Sort by** (*Name*, *Most used*, *Not
-  used first*). **Category** shows how many backgrounds each category holds
-  in the chosen Source, with **Uploads** first and the rest A to Z. With
-  nothing that matches, the list says *Nothing matches …*, with **Clear
-  search** (or **Clear filters**).
-- Each background has its own group, laid out like the **Duplicates**
-  report. Its top line shows a small background, the name, and a small
-  line with what it is (**Built-in** for one that comes with HOPS), its
-  category, its file size and background size (for example *1.2 MB,
-  1920×1080*) and how much it is used (*used by 1 dashboard and 1 folder*,
-  or *not used*), with **Edit…** on the right, and **Delete** on one of
-  yours. If HOPS couldn't read a background's size in pixels, or couldn't
-  check its file, the line says so. Under that line, every dashboard, tab and folder
-  that uses the background is always listed, each on its own small used-by
-  line (*Home*, *Home › Media*, *Home › Media › Services*) with **Locate**
-  and **Edit…**. More than 5 places:
-  the first 5, then **Show all 12** (and **Show fewer**). If HOPS
-  couldn't work out where backgrounds are used, a red message says so and each
-  background says *where used: unknown*.
-- **Upload backgrounds** (the same button as **Upload icons**) adds one or
-  several backgrounds into **Uploads**, with the same size limit and checks as
-  the gallery's Upload. To move one to another category, click its
-  **Edit…**. A file that can't be added says why. HOPS keeps each picture
-  once: one that is already in your backgrounds isn't added again, and the
-  message names the one HOPS used (*This background is already
-  one of your backgrounds, "Lake"; HOPS used that one*). Icons work the same way.
-- **The bigger background.** Point at, Tab to or tap a background's thumbnail to
-  see it large (about 320 pixels wide, in its own proportions) with its
-  name, its background size and its file size. **Escape** closes it.
-- **Locate**, on a place's row, goes there: the dashboard, or the tab
-  (switched to), or the folder (opened and marked).
+- **Fewer lists.** **Source** has **All backgrounds**, **Yours** and **All built-in**, and there
+  is no **Discovered** category.
+- **Each background's top line** also has its file size and its size in pixels (for example
+  *1.2 MB, 1920×1080*), and so has the large picture. If HOPS couldn't read the size in
+  pixels, the line says so.
+- **The places that use it** are dashboards, tabs and folders. Each has **Locate** and
+  **Edit…**.
 - **Edit…**, on a place's row (a dashboard, a tab or a folder alike), opens
   that place's background picker, the same one as in edit mode. **Save**
   saves it straight to that dashboard; you don't need edit mode. The place
@@ -2284,32 +2251,19 @@ Icons**.
   editing**](#while-a-dashboard-is-being-edited). For a folder's slideshow whose moving backgrounds
   are off, the picker's **Open dashboard settings** opens that dashboard's
   settings.
-- **Edit…** on one of your backgrounds renames it or moves it to another
-  category, and shows the background large at the top. **Replace background**
-  there puts a new one in its place, everywhere it is used, once you click
-  **Save**.
-- **Delete** asks first. If the background is in use, the question names every
-  place and says what they show afterwards: a dashboard its theme's
-  plain background, a tab its dashboard's background, a folder what is behind
-  it, and a slideshow its other backgrounds (with none left, what is behind
-  it). Its file goes too, unless a backup still uses it: see [Other files on the
-  page](#other-files-on-the-page).
-- **Edit…** on a built-in background renames it or moves it to another
-  category too; a built-in background can't be deleted.
-- **Long lists** have pages, as [everywhere in HOPS](#long-lists).
-- **Manage categories**, at the top of the page (beside the upload buttons), opens
-  **Background categories**, which works as it does for icons: see [Icon
+- **To replace one of yours,** the button in its **Edit…** is **Replace background**.
+- **To add one,** [Background types](#background-types) says which files you can use.
+- **Manage categories** opens **Background categories**: see [Icon
   categories](#icon-categories).
 
 ### Folder backgrounds
 
-A folder's colour and opacity are set in the folder dialog under
-**Colour**; **Background…** is for backgrounds only. A folder slideshow plays
-only while **Moving folder backgrounds** is on (the default; **Settings ›
-Global settings › Look & motion**, or per dashboard in **Dashboard ›
-Settings**). At most 4 folders animate at once, the ones taking up most
-of the screen. On a device that asks for reduced motion, slideshows show
-their first background, still, whatever [Animations](#animations) is set to.
+A folder's colour and opacity are set in the folder dialog under **Colour**; **Background…** is
+for backgrounds only. A folder slideshow plays only while **Moving folder backgrounds** is on:
+[A dashboard's own settings](#a-dashboards-own-settings) says where to set it. At most 4
+folders animate at once, the ones taking up most of the screen. On a device that asks for
+reduced motion, slideshows show their first background, still, whatever
+[Animations](#animations) is set to.
 
 ### A word of caution
 
