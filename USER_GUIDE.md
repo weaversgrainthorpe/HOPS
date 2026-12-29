@@ -74,8 +74,8 @@ changed it.
 | `http://<server>:8080/add` | The **Add to HOPS** page (see [Add to HOPS bookmark](#add-to-hops-bookmark)) | Yes, to add |
 
 Anyone who can reach HOPS can view its dashboards, except those marked **Admin
-only**. You sign in to see those, to change anything, and to run an SSH script
-tile (unless its admin chose **Anyone who can see this dashboard**). That makes
+only**. You sign in to see those, to change anything, and usually to run an SSH script
+tile ([Making a tile](#making-a-tile) says who can). That makes
 it easy to pin a dashboard on a wall tablet or share a link with the household.
 
 **Signing in.** Click the **pencil** in the top bar (*Sign in to edit this
@@ -129,15 +129,10 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   - **To the top**, **Up**, **Down** and **To the bottom**: move it in the
     order (see [Dashboard order](#dashboard-order)).
   - **Edit dashboard** (the pencil): opens the same **Edit dashboard**
-    dialog as edit mode, at its **Name** part (see
-    [A dashboard's own settings](#a-dashboards-own-settings)). Here
-    **Save** saves straight away and says so; if it can't, the dialog stays
-    open with the reason. Save is refused [while the dashboard is being
-    edited](#while-a-dashboard-is-being-edited). If the dashboard was changed somewhere
-    else after you opened the dialog, Save refuses too, so it never puts
-    old values back: close the dialog and open it again.
+    dialog as edit mode, at its **Name** part. [A dashboard's own
+    settings](#a-dashboards-own-settings) says what is in it, and what its
+    **Save** does here.
   - **Tab order**: opens a dialog for reordering that dashboard's tabs; see [Tab order](#tab-order).
-    It is off for a dashboard with one tab (there is nothing to reorder).
   - **Duplicate**: makes a whole copy of the dashboard, right after the
     original ([How copies are named](#cut-copy-and-paste) says what it is called). It gets an address of its own,
     such as `/home-copy`, and a message has **Open** to go to it. HOPS copies the last *saved*
@@ -153,10 +148,8 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     edited](#while-a-dashboard-is-being-edited).
 - Click a dashboard's name to open it.
 
-The [**Add to HOPS bookmark**](#add-to-hops-bookmark), **Dead links**,
-**Duplicates** and **Blocked status checks** pages are
-listed under **Dashboards** in the Settings sidebar while you're on
-**Dashboards** or any of them.
+While you're on **Dashboards**, or on a page that belongs to it, the Settings sidebar lists
+those pages under it: [Settings](#settings) names them.
 
 **Path rules.** A path is one word after its `/`, such as `/home` or
 `/home-media`: a `/` in the middle (`/home/media`) can't be opened, so it
@@ -208,7 +201,7 @@ If the dashboard was changed somewhere else in the meantime, nothing is
 saved; the dialog stays open, keeps your order, applies it to the latest
 version (new tabs go at the end, tabs deleted elsewhere drop out, and both
 are named) and asks you to check it and Save again. A dashboard with one tab
-has nothing to reorder.
+has nothing to reorder, so its **Tab order** button is off.
 
 ### Dashboard order
 
@@ -279,13 +272,13 @@ Delete either from **Settings › Dashboards** when you're done with them. A
 ### Switching dashboards
 
 - The dashboard's name in the middle of the top bar (with its **▾**) is a
-  menu of the dashboards you can open, on a computer and on a phone. Signed
-  in, that is all of them; signed out, Admin only dashboards are left out.
-  If the [header](#header) shows a title text of its own, that text is the
+  menu of the dashboards you can open, on a computer and on a phone. [A
+  dashboard's own settings](#a-dashboards-own-settings) says who sees an
+  **Admin only** one. If the [header](#header) shows a title text of its own, that text is the
   menu. If it shows no title, only you, signed in on a computer, get a menu
   there (**Dashboards ▾**).
-- For everyone, the HOPS logo at the left of the top bar opens your first
-  dashboard (unless the [header](#header) shows custom text there, or
+- For everyone, the HOPS logo at the left of the top bar opens [your first
+  dashboard](#addresses-and-signing-in) (unless the [header](#header) shows custom text there, or
   nothing).
 - Or go straight to the address, such as `http://<server>:8080/media`.
 
@@ -344,16 +337,17 @@ dialog. It has 4 parts:
 - Exports, duplicates and backups keep the mark.
 
 Every row in **Settings** is this dashboard's own; none of them changes
-another dashboard. In edit mode, **Save** in the dialog puts everything in
-it (name, address, header, background, **Size for new tiles and folders**, **Admin only** and the
-**Settings** rows, **Status checks for tiles in this dashboard** included)
-into your edits as one step, so the toolbar's **Undo** and **Discard** take
-them back together and nothing is saved until the toolbar's **Save**, as
-for a tab, folder or tile. If the dashboard was changed somewhere else
-while the dialog was open (and the editor moved to that newer version),
-the dialog's Save refuses and says so: close it and open it again. From
-**Settings › Dashboards**, the dialog's Save saves everything straight
-away.
+another dashboard. What the dialog's **Save** does depends on where you opened it:
+
+- **In edit mode,** it puts everything in the dialog, the name and address included, into your
+  draft as one step: [Saving and drafts](#saving-and-drafts) says when that is stored.
+- **From Settings › Dashboards,** it saves everything straight away and says so. If it can't, the
+  dialog stays open with the reason. It is refused [while the dashboard is being
+  edited](#while-a-dashboard-is-being-edited).
+
+In both, Save refuses if the dashboard was changed somewhere else after you opened the dialog (in
+edit mode, once the editor has moved to that newer version), so it never puts old values back:
+close the dialog and open it again.
 
 ---
 
@@ -375,8 +369,8 @@ first and last tab, **‹** and **›** move about one screenful. The arrows onl
 scroll the row; they never change the open tab. You can also scroll with the
 mouse wheel or by swiping, and the open tab is always scrolled into view.
 
-Keyboard: the Tab key stops once on the row of tabs; then Left, Right, Home
-and End move between them (in edit mode too).
+Keyboard: the Tab key stops once on the row of tabs, in edit mode too. [Keyboard
+shortcuts](#keyboard-shortcuts) has the keys that then move between them.
 
 A coloured tab shows hover with an outline instead of brightening, so it
 keeps its colour and its text stays readable.
@@ -385,8 +379,8 @@ In edit mode:
 
 - **Add tab** (toolbar) opens **New tab**.
 - To change a tab, click the pencil next to its name, or right-click it
-  (on a touch screen, press and hold it, then let go) to open its menu:
-  [Context menus](#context-menus) lists what is in it.
+  to open its menu: [Context menus](#context-menus) lists what is in it, and
+  [Touch editing](#touch-editing) says how to open it on a touch screen.
 - **Tick several tabs** to act on them together: see [Ticking tabs](#ticking-tabs).
 - To reorder the tabs, or to put a tile or folder on another tab, drag it: see [Drag and
   drop](#drag-and-drop).
@@ -500,16 +494,14 @@ never lose your place. If there isn't room there, it opens at the first
 place after it where it fits, and the tiles and folders after it move along.
 
 - **One open at a time** in each folder: opening another closes the first.
-- **Click its name to minimise it** (or press Enter on it), the same as its
-  **Minimise** button and the **Minimise** menu item. Minimising a folder
-  also minimises every folder open inside it.
+- **You minimise it as you do a folder on a tab:** see [Open and
+  minimised](#open-and-minimised). That also minimises every folder open inside it.
 - **Tiles keep their size at every level.** A Medium tile 3 folders
   down is as big as a Medium tile on the tab.
 - **It takes only the room it needs.** A folder inside a folder shows only so
   many of its tiles at a time: its *maximum*, which you can change
   ([Size and pages](#size-and-pages) says how many, and how). With fewer, it opens smaller: a folder
-  of 2 tiles opens as a small folder of 2. With more, it pages, with
-  its page arrows in its title bar.
+  of 2 tiles opens as a small folder of 2. With more, it has pages.
 - **An open folder takes one place in the folder it is in.** If it doesn't fit
   on its folder's page after the tiles and folders before it, it is on the next page,
   and that page is shown. The page bar takes you back to the tiles and folders before
@@ -633,8 +625,8 @@ address and suggests a **Name** and an **Icon**:
 - a public site it doesn't recognise as an app, such as `google.com` or
   `youtube.com`, gets the site's icon from HOPS's built-in icons when it has
   one (an address on your own network never gets a guessed icon);
-- otherwise the page's own icon is offered (it is added to **Settings ›
-  Icons › Discovered** only when you make the tile with it), and the page's
+- otherwise the page's own icon is offered ([Add your own
+  icon](#add-your-own-icon) says when HOPS keeps a copy), and the page's
   own title is the name. With no title, or one that names no app (such as
   *Loading*, or an error), the name is the machine's name with
   the port, as the address spells it (`http://nas.lan:8080` becomes
@@ -833,14 +825,15 @@ Click **Save** to use it, then **Save** in the tile's dialog (**Create** for a n
   looks.
 - **Each suggestion shows its picture.** One that HOPS couldn't send says *Preview
   unavailable*.
-- **How the names start:**
+- **The built-in sets, and how their names start:**
 
-  | Set | Example names |
-  |-----|---------------|
-  | Material Design | `mdi:server` |
-  | Simple Icons | `simple-icons:github` |
-  | Font Awesome | `fa6-solid:gauge-high`, `fa6-regular:file-lines`, `fa6-brands:github` |
-  | Iconoir | `iconoir:internet` |
+  | Set | What is in it | Example names |
+  |-----|---------------|---------------|
+  | Dashboard Icons | 2,296 app and service icons, such as Plex, Proxmox and Home Assistant | `plex` |
+  | Material Design | about 7,450 Material Design icons: everyday symbols | `mdi:server` |
+  | Simple Icons | about 3,470 Simple Icons: brand logos | `simple-icons:github` |
+  | Font Awesome Free 6 | 2,060 icons: 1,402 solid, 163 regular and 495 brands | `fa6-solid:gauge-high`, `fa6-regular:file-lines`, `fa6-brands:github` |
+  | Iconoir | 1,671 Iconoir icons: symbols in clean lines | `iconoir:internet` |
 
   A name from any other icon set can't be used: the dialog says so, and HOPS never fetches it.
 - **No icon**, beside the icon: see [The tile dialog](#the-tile-dialog).
@@ -878,7 +871,8 @@ HOPS makes a PNG, JPG, GIF or WebP icon small enough to fit 128 × 128 pixels, a
 PNG. It keeps an SVG as it is.
 
 **Icons from your devices.** When you save a tile with a device's own icon (the one its web
-page shows in your browser's tab), HOPS keeps a copy in the **Discovered** category.
+page shows in your browser's tab), and only then, HOPS keeps a copy in the **Discovered**
+category.
 
 **Did an icon go missing** after an import, a restore or an upgrade? See [Pictures HOPS
 removed](#pictures-hops-removed).
@@ -937,15 +931,8 @@ all.
 **Uploaded**, **Discovered** or **From an address**. If the same picture arrives twice,
 HOPS keeps the first one and its tag, and the message names the one it kept.
 
-**The built-in icons:**
-
-- 2,296 app and service icons from Dashboard Icons, such as Plex, Proxmox and Home Assistant;
-- about 7,450 Material Design icons: everyday symbols;
-- about 3,470 Simple Icons: brand logos;
-- 2,060 icons from Font Awesome Free 6: 1,402 solid, 163 regular and 495 brands;
-- 1,671 Iconoir icons: symbols in clean lines.
-
-**All icons are inside HOPS**, at the bottom of this page, shows the exact counts. [Third-party
+**The built-in icons** come in sets: [Choose an icon](#choose-an-icon) lists them. **All icons
+are inside HOPS**, at the bottom of this page, shows the exact counts. [Third-party
 notices](THIRD_PARTY_NOTICES.md#icon-sets-built-into-hops) says who makes each set, where it
 comes from, and its licence.
 
@@ -1037,8 +1024,9 @@ Click **Add a computer**. It goes step by step:
   `/var/lib/hops-helper/helper.log` (also in `journalctl -u hops-helper`).
 - **macOS.** Paste the command in Terminal, signed in as the account the
   scripts should run as. It asks for your password (the account must be
-  an administrator, as for any `sudo`). It works on Intel Macs and on
-  Apple silicon (M1 and later), and needs nothing extra: you don't need to
+  an administrator, as for any `sudo`). It works on a Mac with an Intel
+  processor; one with an Apple chip is [not proven, but expected to
+  work](DEPLOY.md#where-hops-runs). It needs nothing extra: you don't need to
   turn on Remote Login, because nothing on the Mac listens on the network.
   The helper starts when the Mac starts, before anyone signs in. Scripts
   find programs in `/opt/homebrew/bin` and `/usr/local/bin` (Homebrew,
@@ -1080,13 +1068,14 @@ that entry if the same computer is listed twice.
   it.
 - **Computers reach HOPS at …** is the address the helper uses to reach
   HOPS. It starts as the address you're browsing HOPS on. If the other
-  computer reaches HOPS by another one, click **Change** and type that in
-  **Address computers use for HOPS**. Use HOPS's own address, such as
+  computer reaches HOPS by another one, click **Change**, type that in
+  **Address computers use for HOPS** and click **Save the address**. Copy
+  the command after that. Use HOPS's own address, such as
   `http://192.168.1.10:8080`. An address through a reverse proxy, such as
   `https://hops.example.lan`, works too, if both of these are true:
-  - The other computer trusts the proxy's certificate. One that the proxy
-    made itself, as with Caddy's `tls internal` line, works only once you
-    have added the proxy's root certificate to those that computer trusts.
+  - The other computer trusts the proxy's certificate. If Caddy made it
+    itself, [Caddy](DEPLOY-DETAILS.md#caddy) says which file that computer has
+    to trust.
   - The proxy asks for no password, and shows no sign-in page of its own.
 
   If the proxy sends `http://` on to `https://`, type the `https://` address.
@@ -1148,8 +1137,8 @@ says when you'd use it, and opens its command only when you choose it:
   [Adding a computer](#adding-a-computer) says.
 - **HOPS has a new address**: for when HOPS moves (a new server, a new
   name). It says which address its command uses. If that isn't HOPS's new
-  one, click **Change** there, type the new one in **Address computers use
-  for HOPS**, and click **Save the address**. Then copy the command and run
+  one, change it there first: **Options**, under [Adding a
+  computer](#adding-a-computer), has the clicks. Then copy the command and run
   it on that computer. It keeps the computer and its tiles. Do the same for
   each of your computers: you change the address only once, but each one has
   a command of its own.
@@ -1317,9 +1306,9 @@ check, in edit mode too. Point at the dot to see what it means:
 | Dot | Meaning |
 |-----|---------|
 | Green | *"…" is connected.* A click runs the script now. |
-| Red | *"…" is offline: this tile can't run until it connects.* Check the computer is on and its helper is running. |
-| Red | *The HOPS helper was uninstalled from "…"…* Choose another computer in the tile, or add that one again (Settings › HOPS helpers) and choose it. |
-| Red | *The HOPS helper on "…" is too old for this HOPS…* Update it (Settings › HOPS helpers). |
+| Red | *"…" is offline: this tile can't run until it connects.* Check the computer is on and its helper is running (it starts with the computer). |
+| Red | *The HOPS helper was uninstalled from "…"…* Choose another computer in the tile, or add that one again (Settings › HOPS helpers › **Add a computer**) and choose it. |
+| Red | *The HOPS helper on "…" is too old for this HOPS…* Update it: **Manage ▾ › Update the helper** (Settings › HOPS helpers). |
 | Grey | HOPS couldn't say, with the reason (for example HOPS can't be reached). Never shown as green. |
 
 The dot changes within about 30 seconds of the computer going offline or
@@ -1395,9 +1384,9 @@ When a tile can't run at all, the bar says **Couldn't run.** and why:
 
 | Message | What to do |
 |---------|-----------|
-| *"…" isn't connected to HOPS right now, so "…" can't run. Check it is switched on and the HOPS helper is running.* | Switch the computer on, or start its helper (it starts with the computer). |
-| *The HOPS helper was uninstalled from "…", so "…" can't run…* | Add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile. |
-| *The HOPS helper on "…" is too old for this HOPS…* | Update it: **Manage › Update the helper** (Settings › HOPS helpers). |
+| *"…" isn't connected to HOPS right now, so "…" can't run. Check it is switched on and the HOPS helper is running.* | The same as for [its red dot](#is-its-computer-connected). |
+| *The HOPS helper was uninstalled from "…", so "…" can't run…* | The same as for [its red dot](#is-its-computer-connected). |
+| *The HOPS helper on "…" is too old for this HOPS…* | The same as for [its red dot](#is-its-computer-connected). |
 | *"…" runs only for people signed in to HOPS. Sign in to run it.* | The tile is set to **Only people signed in to HOPS**. |
 | *Too many runs started from here in the last minute. Wait a moment.* | A limit against runaway clicking. |
 | *HOPS is holding as much script output as it can (8 MB). Try again when a run ends.* | Many long runs are going at once. |
@@ -1418,7 +1407,8 @@ and **Factory reset**, [*Also affected*](#to-restart-hops) names it.
 
 Test each script by hand first, as the account the helper runs as ([Why it works
 this way](#why-it-works-this-way) says why). Here are some starting points. Anything in
-`<angle brackets>` is for you to change, brackets included.
+`<angle brackets>` is for you to change, brackets included. [Who the scripts run
+as](#who-the-scripts-run-as) says why some use `BatchMode=yes` or `-batch`.
 
 **Linux: a command on this computer** (`~/HOPS actions/pull-images.sh`).
 
@@ -1449,7 +1439,6 @@ The account needs to be allowed to use Docker (for example, in the
 ssh -o BatchMode=yes <account>@<machine> 'sudo systemctl restart plexmediaserver'
 ```
 
-`BatchMode=yes` makes ssh fail at once instead of waiting for a password.
 Connect once by hand as the same account first, so the server's key is
 already known. On the server, that account needs a `NOPASSWD` sudo rule for that
 one command.
@@ -1467,8 +1456,7 @@ rem Restart file sharing on the NAS, with a PuTTY key.
 plink -batch -i "%USERPROFILE%\.ssh\<key_file>" <account>@<machine> "sudo systemctl restart smbd"
 ```
 
-`-batch` makes plink fail instead of asking a question. Connect once by
-hand first so the NAS's key is known. Windows' own `ssh` works the same
+Connect once by hand first so the NAS's key is known. Windows' own `ssh` works the same
 way: `ssh -o BatchMode=yes <account>@<machine> "<command>"`, with **your own** in place
 of each.
 
