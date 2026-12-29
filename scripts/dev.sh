@@ -32,7 +32,10 @@ trap cleanup SIGINT SIGTERM
 # Build and start backend
 echo "Building and starting backend on :8080..."
 cd "$HOPS_DIR/backend"
-go build -tags dev -o hops ./cmd/hops   # -tags dev: --frontend exists only in dev builds
+if ! go build -tags dev -o hops ./cmd/hops; then   # -tags dev: --frontend exists only in dev builds
+    echo "ERROR: the backend failed to build; the error is above."
+    exit 1   # never an older backend/hops in its place
+fi
 ./hops --data "$HOPS_DIR/data" --frontend "$HOPS_DIR/frontend/build" &
 BACKEND_PID=$!
 
@@ -43,6 +46,16 @@ sleep 2
 if ! kill -0 $BACKEND_PID 2>/dev/null; then
     echo "ERROR: Backend failed to start!"
     exit 1
+fi
+
+# Whether something answers on the web page server's port
+web_port_answers() {
+    (exec 3<>/dev/tcp/localhost/5173) 2>/dev/null
+}
+
+if web_port_answers; then
+    echo "ERROR: another program is already using port 5173, so the web page server (frontend) can't start. Stop that program, then run this again."
+    cleanup 1
 fi
 
 # Start frontend dev server
@@ -56,7 +69,7 @@ WEB_WAIT=30
 WEB_ANSWERS=0
 for _ in $(seq "$WEB_WAIT"); do
     kill -0 $FRONTEND_PID 2>/dev/null || break
-    if (exec 3<>/dev/tcp/localhost/5173) 2>/dev/null; then
+    if web_port_answers; then
         WEB_ANSWERS=1
         break
     fi

@@ -113,6 +113,30 @@ check "the web page server answers: no error" says_not "$ERROR"
 check "the web page server answers: dev.sh runs until it is stopped" test "$rc" = 124
 check "the web page server answers: the backend is stopped with dev.sh" backend_stopped
 
+dev_tree 'did "npm $*"; exec sleep 60'
+exec 4< <(exec python3 -c 'import signal, socket, sys
+s = socket.create_server(("127.0.0.1", int(sys.argv[1]))); print("ready", flush=True); signal.pause()' "$PORT")
+other=$!
+read -r _ <&4 # it has the port now
+run 12 ./scripts/dev.sh
+check "another program has the port: it says so" says "ERROR: another program is already using port $PORT, so the web page server (frontend) can't start. Stop that program, then run this again."
+check "another program has the port: no banner" says_not "$BANNER"
+check "another program has the port: the web page server isn't started" did_not "npm run dev"
+check "another program has the port: dev.sh ends with 1" test "$rc" = 1
+check "another program has the port: the backend is stopped" backend_stopped
+check "another program has the port: that program still runs" kill -0 "$other"
+kill "$other"; exec 4<&-
+
+dev_tree 'did "npm $*"; exec sleep 60'
+stand_in go 'echo "go says why" >&2; exit 1'
+printf '#!%s\necho "an older backend ran" >> %q\nexec sleep 60\n' "$BASH_BIN" "$TREE/did" > "$TREE/backend/hops"; chmod +x "$TREE/backend/hops"
+run 12 ./scripts/dev.sh
+check "the backend fails to build: it says so" says "ERROR: the backend failed to build; the error is above."
+check "the backend fails to build: the error is there" says "go says why"
+check "the backend fails to build: an older one isn't started" did_not "an older backend ran"
+check "the backend fails to build: the web page server isn't started" did_not "npm run dev"
+check "the backend fails to build: dev.sh ends with 1" test "$rc" = 1
+
 echo "== start-test-server.sh uses a frontend build only when no source is newer"
 server_tree() {
   new_tree tests/prerelease/start-test-server.sh

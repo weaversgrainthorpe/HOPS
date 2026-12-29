@@ -162,7 +162,7 @@ func TestUnpackBackup_SaysTheLineAfterAMistake(t *testing.T) {
 }
 
 // Task 187: a backup holds no admin (store.Scrub), so the hand-restore steps (unpack it, put it in place as hops.db;
-// DEPLOY.md › Database problems) end with `hops reset-password`, which must give a temporary password that signs in
+// settingsSteps) end with `hops reset-password`, which must give a temporary password that signs in
 // on that file and asks for a new one.
 func TestResetPasswordWorksOnAnUnpackedBackup(t *testing.T) {
 	ctx := context.Background()
