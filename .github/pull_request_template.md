@@ -1,3 +1,6 @@
+<!-- HOPS's code is written by its maintainers, so pull requests from others aren't taken.
+     Have a fix in mind? Please describe it in an issue instead. -->
+
 ## Summary
 
 <!-- Brief description of what this PR does -->
