@@ -24,17 +24,13 @@ real one beside it.
 
 ## Step 1: Sign in and make a dashboard
 
-*About 2 minutes.* Anyone who can reach HOPS can view your dashboards, except
-those marked **Admin only**; you sign in to change things.
+*About 2 minutes.* You sign in to change things: [Addresses and signing
+in](USER_GUIDE.md#addresses-and-signing-in) says who can look without.
 
-1. Click the **gear** (Settings) at the top right. HOPS asks you to **Sign
-   in**: type the password `admin`. (No gear there? The window is too narrow, or this
-   is a phone. Use a tablet or computer, and make the window wider:
-   [Layouts](USER_GUIDE.md#layouts) says how wide it must be.)
-2. The first time, HOPS asks you to **Set a new password** straight away.
-   Type `admin` as the current password, then your new one twice ([how long it
-   can be](USER_GUIDE.md#password-and-sessions)), and click **Set password**. You
-   land on **Settings › Dashboards**.
+1. Click the **gear** (Settings) at the top right. If HOPS asks for your password,
+   type it. (Is this your first time, or is there no gear? [Open
+   it](DEPLOY.md#3-open-it) has the first sign-in.)
+2. Open **Settings › Dashboards**, if you aren't there already.
 3. Click **New dashboard**. Type the **Name** `My start page`. The
    **Address** under it fills itself in (`/my-start-page`). Click
    **Create**.

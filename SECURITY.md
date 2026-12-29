@@ -68,9 +68,9 @@ HOPS is a launcher for a home network. Its design assumes that:
 
 What protects the admin side:
 
-- **Password.** The first sign-in, with the password every new HOPS starts with,
-  must set a new one before anything else. Passwords are stored only as bcrypt
-  hashes. Changing the password signs out every other browser.
+- **Password.** Every new HOPS starts with the same password, so the first sign-in
+  must replace it: see [Password and sessions](USER_GUIDE.md#password-and-sessions).
+  Passwords are stored only as bcrypt hashes.
 - **Session cookie.** Signing in sets an `HttpOnly` session cookie that page
   scripts can't read. It is marked `Secure` when you open HOPS over HTTPS
   through a reverse proxy that HOPS trusts (see [Reverse
@@ -105,10 +105,10 @@ What protects the admin side:
 - **Sign-in limit.** Wrong passwords are limited for each network address. The
   limit is one of the [Global settings](USER_GUIDE.md#global-settings).
 - **When HOPS can't start safely,** visitors see only that it isn't
-  available. The reason is shown only after you sign in.
-- **Logs.** In HOPS, only the admin can read the log. HOPS blanks the
-  passwords and keys it recognises in it, but one in an unusual place can
-  slip through, so read a log before you share it. If you [send it to a
+  available. The reason is shown only after you sign in: see [HOPS isn't available
+  right now](DEPLOY.md#hops-isnt-available-right-now).
+- **Logs.** In HOPS, only the admin can read the log. [Logs](USER_GUIDE.md#logs) says
+  why to read a log before you share it. If you [send it to a
   syslog server](USER_GUIDE.md#send-logs-to-a-syslog-server), choose TLS: UDP and
   TCP aren't encrypted.
 
@@ -136,24 +136,20 @@ What protects the browser:
 What protects the computer HOPS runs on:
 
 - **Few rights for HOPS itself.** The install command needs administrator
-  rights to set HOPS up. On Linux, HOPS itself then runs as its own
-  account, `hops`, which nobody can sign in with and which can change only
-  HOPS's data folder. On Windows and a Mac, too, it runs as an account of its
-  own that nobody can sign in with: `NT SERVICE\HOPSServer` on Windows,
-  `_hops` on a Mac. In Docker, HOPS doesn't run as root. The Proxmox
+  rights to set HOPS up. HOPS itself then runs under [an account of its
+  own](DEPLOY.md#what-the-install-does-to-your-computer) that nobody can sign in
+  with. On Linux, that account can change only HOPS's data folder. In Docker, HOPS
+  doesn't run as root. The Proxmox
   script puts HOPS in an unprivileged container with no root password.
 - **The download check finds damage, not tampering.** `install.sh`, and
   `install.ps1` on Windows, compare the program they download with the list
   of checksums from the same release. That proves the program arrived
   undamaged. HTTPS is what proves it came from GitHub. Neither proves that
   nobody changed the release itself.
-- **HOPS's data folder.** It holds the database, with the scrambled admin
-  password, HOPS's own secret keys and your tiles' addresses, so a copy of the
-  whole folder needs more care than a backup. The install command closes the
-  folder to the computer's other accounts. The folder of a HOPS you set up by
-  hand can be open to them, and so can the old folder that the install command
-  leaves behind when it moves an older HOPS: [The data
-  folder](DEPLOY-DETAILS.md#the-data-folder) says how to close it.
+- **HOPS's data folder needs care.** It holds the scrambled admin password, HOPS's
+  own secret keys and your tiles' addresses, so a copy of the whole folder needs
+  more care than a backup. [The data folder](DEPLOY-DETAILS.md#the-data-folder)
+  says when the computer's other accounts can open it, and how to close it.
 - **Whoever runs the computer runs HOPS.** Anyone with administrator rights
   on HOPS's computer can [reset the admin
   password](DEPLOY.md#forgotten-password).
@@ -321,10 +317,10 @@ and the one it shows when it can't start and can't read its list of names.
 Neither shows a visitor anything of yours. HOPS always opens by an IP
 address, whichever one it is, since such a page can only use a name. [Other names
 for HOPS](USER_GUIDE.md#other-names-for-hops) lists the names it always knows, and
-says how to add one.
+has the steps to add one.
 
-The page HOPS shows for a name it doesn't know can add that name after you
-sign in there, for setups with no address you can open. It adds only the
+You can add a name on the page HOPS shows for it, for setups with no address you
+can open. That page asks for your password. It adds only the
 name the page was opened by, never one sent with the form; it uses HOPS's
 own sign-in and its limit on wrong passwords, counted together with HOPS's
 sign-in box; and it never works while HOPS still has no password of its
@@ -350,7 +346,6 @@ Reports of anything it missed are very welcome; see
 
 - **Use HTTPS** through a [reverse proxy](DEPLOY-DETAILS.md#reverse-proxy) if HOPS is
   reachable from outside your home network, and tell HOPS to trust the proxy.
-  HOPS does not handle TLS itself.
 - **Limit who can reach HOPS** if it's only needed at home, or if your dashboards
   show anything you consider private: use firewall rules, a VPN, or a reverse
   proxy that asks for a sign-in of its own.

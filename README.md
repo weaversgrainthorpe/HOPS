@@ -119,9 +119,8 @@ HOPS runs on one computer, best one that stays on. Everything else in your
 home (computers, phones, tablets) opens it in a web browser, with nothing to
 install on them.
 
-Any computer with a 64-bit system will do, as almost every one has. An early
-Raspberry Pi may be too old: [Where HOPS runs](DEPLOY.md#where-hops-runs) in the
-Installation & Deployment Guide says which ones will do.
+Most computers will do: [Where HOPS runs](DEPLOY.md#where-hops-runs) in the
+Installation & Deployment Guide says which ones.
 
 ### Which computer will HOPS run on?
 
@@ -172,10 +171,9 @@ backgrounds, themes, scripts and more.
 copy on another computer, in case this one breaks:
 [Backups](USER_GUIDE.md#backups) in the User Guide says how.
 
-**Starting by itself.** HOPS starts whenever its computer does (with Docker,
-whenever Docker does). To stop it, start it or check it yourself, see [Running as a
-system service](DEPLOY.md#running-as-a-system-service) in the Installation &
-Deployment Guide.
+**Starting and stopping.** HOPS starts by itself. To stop it, start it or check it
+yourself, see [Running as a system service](DEPLOY.md#running-as-a-system-service) in
+the Installation & Deployment Guide.
 
 **Next:** [Going further](#going-further) →
 
@@ -215,8 +213,8 @@ takes you through your first one.
 - **How do I upgrade?** [Install or upgrade](DEPLOY.md#2-install-or-upgrade) in the Installation &
   Deployment Guide has the steps for your computer, and [Rolling
   back](DEPLOY.md#rolling-back-to-the-version-you-had) is the way back if you need
-  it. Your dashboards, settings, pictures and password come with you. HOPS lists any
-  picture from another website that it couldn't copy.
+  it. Your dashboards come with you: [what an upgrade
+  keeps](DEPLOY.md#step-4-wait-for-the-last-lines) has the details.
 - **What's new?** The [Changelog](CHANGELOG.md) lists what is new, better and gone in
   each version, and what to check after you upgrade.
 
@@ -281,7 +279,7 @@ The [User Guide](USER_GUIDE.md) explains each one in full, with every
 | [Zero to Dashboard Hero](QUICKSTART.md) | Your first dashboard, in about 15 minutes |
 | [User Guide](USER_GUIDE.md) | Every feature explained, with a Guided tour at the end |
 | [Installation & Deployment Guide](DEPLOY.md) | Installing and upgrading on your computer, stopping and starting, a forgotten password |
-| [Installation & Deployment: the details](DEPLOY-DETAILS.md) | The cases most people never need: going back, HTTPS and reverse proxies, moving HOPS, uninstalling |
+| [Installation & Deployment: the details](DEPLOY-DETAILS.md) | Docker, and the cases most people never need: going back, HTTPS and reverse proxies, moving HOPS, uninstalling |
 | [Changelog](CHANGELOG.md) | What changed in each version |
 | [Roadmap](ROADMAP.md) | Ideas under consideration. Nothing on it is promised; HOPS is maintained in spare time |
 
