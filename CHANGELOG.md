@@ -51,6 +51,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
   [More](USER_GUIDE.md#network-discovery)
 - **Status checks say why** a tile is down, a tile can have its own rules,
   and **Check all links now** finds dead links straight away. [More](USER_GUIDE.md#status-checks)
+- **Status checks leave out a password or key** typed into a tile's address.
+  The tile still opens the address as you typed it. [More](USER_GUIDE.md#status-checks)
 - **Backups:** one number to set, pins for the ones you want to keep,
   and each one checked. Restoring now works on Windows, and HOPS stays on
   the port it is on. [More](USER_GUIDE.md#backups)
@@ -69,7 +71,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **On a Mac, HOPS starts with the Mac,** under an account of its own, as
   it does on Linux.
   [More](DEPLOY.md#what-the-install-does-to-your-computer)
-- **54 of the 96 built-in backgrounds have a new picture:** 28 are new photos, and
+- **63 of the 96 built-in backgrounds have a new picture:** 37 are new photos, and
   26 are drawn by HOPS. 40 have a new name that says what the picture shows, such
   as *Dark server racks* (was *Network grid*).
   [Where each photo comes from](THIRD_PARTY_NOTICES.md#background-photos)
