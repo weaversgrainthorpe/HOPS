@@ -1,0 +1,19 @@
+# The browser packages whose code is in HOPS's built web pages (frontend/build), one a line.
+#
+# How this was worked out (2026-12-29): `vite build` with a small extra plugin that wrote down, for every
+# file of the client build, each module the bundler kept code from (generateBundle, chunk.modules,
+# renderedLength over 0); the packages those modules belong to are the ones below. vite is here for its own
+# small loader (vite/preload-helper.js), which it puts in the build. The icon sets (@iconify-json/...) are
+# not: THIRD_PARTY_NOTICES.md names them under "Icon sets built into HOPS".
+#
+# After adding or removing a package the web pages use, work the list out again, then run
+# scripts/build-licences.sh. frontend/src/lib/softwareNotices.test.ts fails for a package the source
+# imports that isn't here.
+@iconify/svelte
+@sveltejs/kit
+clsx
+dijkstrajs
+esm-env
+qrcode
+svelte
+vite
