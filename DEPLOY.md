@@ -517,9 +517,9 @@ In a terminal, type the line for your Linux.
 
 Read the last lines of [its log](#logs): they say why it stopped.
 
-- **Another program has HOPS's port.** HOPS then goes back to the last port that worked. The top of **Settings › Global
-  settings**, and a notice on every page of Settings, say which port it uses, and why. HOPS stops only when it never had
-  another port, or can't use that one either. Stop the other program, or give that program another port. Then start HOPS.
+- **Another program has HOPS's port.** HOPS then goes back to the last port that worked, and a notice in Settings says so.
+  It stops only when it never had another port, or can't use that one either. Stop the other program, or give that
+  program another port. Then start HOPS.
 - **`flag provided but not defined`.** The line that starts HOPS has an option that HOPS doesn't know: take it out. If it
   is `--frontend`, see [Upgrading from 2.x](DEPLOY-DETAILS.md#upgrading-from-2x).
 - **On a Mac,** check that **hops** is on in **System Settings › General › Login Items**. Turned off there, HOPS can't
@@ -556,7 +556,8 @@ the page is *HOPS can't start safely* or *HOPS couldn't update your saved dashbo
 ### Forgotten password
 
 On the computer HOPS runs on, type the line for yours. It shows a temporary password, and signs out every
-browser. Sign in with it, and HOPS asks you to choose a new one. HOPS can keep running while you do this.
+browser. Sign in with it, and HOPS asks you to choose a new one: the temporary one is then your current password. HOPS
+can keep running while you do this.
 
 | HOPS runs on | Type this |
 |--------------|-----------|

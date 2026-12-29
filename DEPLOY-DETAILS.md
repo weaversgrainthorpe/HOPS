@@ -241,7 +241,7 @@ proxy does. It takes 3 steps.
    [Traefik](#traefik). In Nginx Proxy Manager, add a proxy host for the name, with HOPS's address and port:
    - **HOPS's address** is `127.0.0.1` if the proxy runs on the same computer (not `localhost`, which can lead HOPS to
      distrust it). If the proxy is on another computer, or in a container of its own, use the address of the computer
-     HOPS runs on.
+     HOPS runs on: to a container, `127.0.0.1` is the container itself.
    - **[HOPS's port](USER_GUIDE.md#changing-the-port)** is the number at the end of the address you open HOPS by now.
 
 ### Step 2: Tell HOPS the name
