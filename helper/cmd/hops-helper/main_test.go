@@ -307,23 +307,36 @@ func waitingScript(t *testing.T) (folder string) {
 func TestQuitSaysWhatEndsTheScripts(t *testing.T) {
 	folder := waitingScript(t)
 	rn := runner.New(outputCap)
-	if _, err := rn.Start(actions.Action{Name: "backup", File: "backup.sh"}, folder, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { rn.StopAll(5 * time.Second) })
 	var buf strings.Builder
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
 	log.SetFlags(0)
+	start := func() {
+		t.Helper()
+		if _, err := rn.Start(actions.Action{Name: "backup", File: "backup.sh"}, folder, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start()
+	t.Cleanup(func() { rn.StopAll(5 * time.Second) })
 	for goos, want := range map[string]string{
-		"linux":   "HOPS helper quitting; systemd ends the 1 script(s) still running: backup\n",
-		"windows": "HOPS helper quitting; Windows ends the 1 script(s) still running: backup\n",
+		"linux":   "HOPS helper quitting; systemd ends the 1 script still running: backup\n",
+		"windows": "HOPS helper quitting; Windows ends the 1 script still running: backup\n",
 	} {
 		buf.Reset()
 		warnActive(rn, goos)
 		if buf.String() != want {
 			t.Errorf("%s: %q, want %q", goos, buf.String(), want)
 		}
+	}
+	// 2 of them; and on macOS the helper stops them itself.
+	start()
+	buf.Reset()
+	warnActive(rn, "linux")
+	stopAll(rn)
+	if want := "HOPS helper quitting; systemd ends the 2 scripts still running: backup, backup\n" +
+		"HOPS helper quitting; it stopped the 2 scripts still running: backup, backup\n"; buf.String() != want {
+		t.Errorf("%q, want %q", buf.String(), want)
 	}
 }
 
@@ -368,9 +381,9 @@ func TestRemovedDuringARunNamesTheScript(t *testing.T) {
 	if code, _, errOut := capture(t, "run", "--settings", file); code != 0 {
 		t.Errorf("exit %d, said %q", code, errOut)
 	}
-	want := "HOPS helper quitting; systemd ends the 1 script(s) still running: backup\n"
+	want := "HOPS helper quitting; systemd ends the 1 script still running: backup\n"
 	if stopsScripts {
-		want = "HOPS helper quitting; it stopped the 1 script(s) still running: backup\n"
+		want = "HOPS helper quitting; it stopped the 1 script still running: backup\n"
 	}
 	if b, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "helper.log")); !removed.Load() || !strings.Contains(string(b), want) {
 		t.Errorf("removed %v, helper.log %q", removed.Load(), b)

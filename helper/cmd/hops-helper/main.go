@@ -339,13 +339,21 @@ func stopAll(rn *runner.Runner) {
 	stopped, left := rn.StopAll(stopAllWait)
 	switch {
 	case len(left) > 0:
-		log.Printf("HOPS helper quitting; it stopped %d script(s) (%s), but these still run: %s",
-			len(stopped), strings.Join(stopped, ", "), strings.Join(left, ", "))
+		log.Printf("HOPS helper quitting; it stopped %s (%s), but these still run: %s",
+			scripts(len(stopped)), strings.Join(stopped, ", "), strings.Join(left, ", "))
 	case len(stopped) > 0:
-		log.Printf("HOPS helper quitting; it stopped the %d script(s) still running: %s", len(stopped), strings.Join(stopped, ", "))
+		log.Printf("HOPS helper quitting; it stopped the %s still running: %s", scripts(len(stopped)), strings.Join(stopped, ", "))
 	default:
 		log.Print("HOPS helper quitting")
 	}
+}
+
+// scripts is a count of scripts in words: "1 script", "2 scripts".
+func scripts(n int) string {
+	if n == 1 {
+		return "1 script"
+	}
+	return fmt.Sprintf("%d scripts", n)
 }
 
 // warnActive says which scripts are still running as the helper quits, and
@@ -365,7 +373,7 @@ func warnActive(rn *runner.Runner, goos string) {
 	if goos == "windows" {
 		by = "Windows"
 	}
-	log.Printf("HOPS helper quitting; %s ends the %d script(s) still running: %s", by, len(names), strings.Join(names, ", "))
+	log.Printf("HOPS helper quitting; %s ends the %s still running: %s", by, scripts(len(names)), strings.Join(names, ", "))
 }
 
 // account is the user account this helper runs as, without a Windows
