@@ -69,8 +69,8 @@ function escapeXml(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
 }
 
-// Joined pictures and marks count with what they belong to: a family emoji is one picture.
-const NAME_PARTS = /\p{Extended_Pictographic}(?:[\p{M}\p{Emoji_Modifier}]|\u200D\p{Extended_Pictographic})*|[^\p{M}\p{Cf}]/gu;
+// Joined pictures, and marks that take no room of their own, count with what they belong to: a family emoji is one picture.
+const NAME_PARTS = /\p{Extended_Pictographic}(?:[\p{M}\p{Emoji_Modifier}]|\u200D\p{Extended_Pictographic})*|[^\p{Mn}\p{Me}\p{Cf}]/gu;
 
 /**
  * How wide a name is at most, in ems. The font is the reader's, so each kind of letter counts as in the widest usual

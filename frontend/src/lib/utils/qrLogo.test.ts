@@ -183,7 +183,9 @@ describe('withNameLabel', () => {
 		const ems: Record<string, number> = {
 			'HOME NETWORK DASHBOARD': 16.88, 'MEDIA AND DOWNLOADS': 14.16, 'MEDIA SERVER': 8.4, WWWWWWWWW: 9.93,
 			'Home network and servers': 15.21, 'Modem backup': 8.54, 'Homework hub': 8.5, 'Living room lights': 10.19,
-			'Little utilities': 7.62, 'Домашняя сеть': 8.94, 'הבית והמשפחה של': 8.88, '家庭网络服务器面板': 9
+			'Little utilities': 7.62, 'Домашняя сеть': 8.94, 'הבית והמשפחה של': 8.88, '家庭网络服务器面板': 9,
+			// Tamil's vowel signs stand beside the letter, with room of their own (DejaVu has no Tamil: FreeSerif Bold).
+			'வீட்டு ஊடக சேவையகம்': 9.81
 		};
 		for (const [name, wide] of Object.entries(ems)) {
 			expect(label(name) * wide, name).toBeLessThan(0.98);
