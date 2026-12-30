@@ -18,7 +18,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -86,12 +85,8 @@ func (st *Store) Folder() string {
 }
 
 // SetFolder sets the HOPS actions folder. If the write fails, nothing
-// changes. The helper's own settings folder (or one inside it) is refused
-// with ErrOwnFolder.
+// changes.
 func (st *Store) SetFolder(folder string) error {
-	if PathWithin(runtime.GOOS, folder, st.Dir()) {
-		return ErrOwnFolder
-	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	next := st.s

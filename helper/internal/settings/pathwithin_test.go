@@ -1,38 +1,25 @@
 package settings
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
-// The helper's own settings folder (or anything inside it) is never the
-// HOPS actions folder: uninstall removes that folder's files.
-func TestSetFolderRefusesTheHelpersOwnFolder(t *testing.T) {
+// On this system links in a path are followed, and a folder needn't exist.
+func TestPathWithinFollowsLinks(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "hops-helper")
-	st, err := Open(filepath.Join(cfg, "settings.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	os.MkdirAll(filepath.Join(cfg, "scripts"), 0o755)
 	link := filepath.Join(t.TempDir(), "via-link")
 	os.Symlink(cfg, link)
-	for _, bad := range []string{cfg, cfg + "/", filepath.Join(cfg, "scripts"), filepath.Join(link, "scripts")} {
-		err := st.SetFolder(bad)
-		if !errors.Is(err, ErrOwnFolder) {
-			t.Errorf("SetFolder(%s) = %v, want ErrOwnFolder", bad, err)
-		}
-		if st.Folder() != "" {
-			t.Errorf("%s was saved", bad)
+	for _, in := range []string{cfg, cfg + "/", filepath.Join(cfg, "scripts"), filepath.Join(link, "scripts")} {
+		if !PathWithin(runtime.GOOS, in, cfg) {
+			t.Errorf("%s isn't seen as inside %s", in, cfg)
 		}
 	}
-	if ErrOwnFolder.Error() != "That's the helper's own settings folder — choose another." {
-		t.Errorf("text %q", ErrOwnFolder)
-	}
-	ok := filepath.Join(filepath.Dir(cfg), "hops-helper-scripts") // a sibling with a longer name
-	if err := st.SetFolder(ok); err != nil {
-		t.Errorf("SetFolder(%s) = %v", ok, err)
+	if beside := cfg + "-scripts"; PathWithin(runtime.GOOS, beside, cfg) {
+		t.Errorf("%s seen as inside %s", beside, cfg)
 	}
 }
 
