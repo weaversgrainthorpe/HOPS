@@ -21,6 +21,15 @@ func TestStripURLSecrets(t *testing.T) {
 		{"https://example.com/#access_token=tok&state=1", "https://example.com/#state=1", true},
 		{"https://example.com/app#/page?token=tok", "https://example.com/app#/page", true},
 		{"https://example.com/logo.png?token=tok", "https://example.com/logo.png", true},
+		// A17-2: an address without "http://", as a tile's may be, loses its login too.
+		{"//admin:hunter2SECRET@nas.example.com/a@b", "//nas.example.com/a@b", true},
+		{"my.admin:hunter2SECRET@nas.example.com:8443/files?x=1", "nas.example.com:8443/files?x=1", true},
+		{" my.admin:p@ssSECRET@nas.example.com", " nas.example.com", true},
+		{"my.admin:hunter2SECRET@nas.example.com/go/https://other.example.com", "nas.example.com/go/https://other.example.com", true},
+		{"//nas.example.com:8443/a:b@c", "//nas.example.com:8443/a:b@c", false},
+		{"admin@nas.example.com:22", "admin@nas.example.com:22", false},
+		{"/users/a:b@c", "/users/a:b@c", false},
+		{"Mailto:my.name:x@example.com", "Mailto:my.name:x@example.com", false},
 		// Nothing secret: returned exactly as written.
 		{"ssh://admin@192.0.2.9", "ssh://admin@192.0.2.9", false},
 		{"https://example.com/a?keyboard=1&monkey=2&page=3#section", "https://example.com/a?keyboard=1&monkey=2&page=3#section", false},

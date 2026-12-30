@@ -27,7 +27,7 @@ func TestImport_NeverKeepsAPasswordOrKey(t *testing.T) {
 		file  string
 		tiles []string // the tiles whose address lost a secret, as the result names them
 	}{
-		{"homer-secrets.yml", []string{`tile "Sonarr"`, `tile "Pi-hole"`}},
+		{"homer-secrets.yml", []string{`tile "Sonarr"`, `tile "Pi-hole"`, `tile "No scheme"`, `tile "Bare host"`}},
 		{"dashy-secrets.yml", []string{`tile "Radarr"`, `tile "Home Assistant"`, `tile "Plex"`}},
 		{"heimdall-secrets.json", []string{`tile "Sonarr"`}},
 		{"heimdall-secrets.sql", []string{`tile "Sonarr"`}},
