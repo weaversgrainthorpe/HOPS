@@ -85,8 +85,7 @@ func TestBlockedPolicy(t *testing.T) {
 
 // DNS rebinding. The resolver answers "safe" first and the
 // metadata address next; the second dial is refused because the address
-// checked is the one dialled. A mixed answer (one safe, one blocked) is
-// refused outright rather than round-robined.
+// checked is the one dialled. (A mixed answer: metadata_forms_test.go.)
 func TestDialerPinsAndRefusesRebinding(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	defer srv.Close()
@@ -95,7 +94,6 @@ func TestDialerPinsAndRefusesRebinding(t *testing.T) {
 	answers := [][]netip.Addr{
 		{netip.MustParseAddr("127.0.0.1")},
 		{netip.MustParseAddr("169.254.169.254")},
-		{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("::ffff:169.254.169.254")},
 		{netip.MustParseAddr("fd00:ec2::254")},
 	}
 	calls := 0

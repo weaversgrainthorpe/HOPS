@@ -74,6 +74,24 @@ func TestCheckEntry_RedirectHopsBounded(t *testing.T) {
 	}
 }
 
+// A tile at a home name that also answers with a link-local address, as a Mac's or a Windows computer's name can, is
+// checked at the name's other address, not marked "Not checked: HOPS never contacts this kind of address" (A20-4).
+func TestCheckEntry_ANameWithALinkLocalAddressTooIsChecked(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer srv.Close()
+	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+	c := newBareChecker(t)
+	c.lookup = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("fe80::1c2d:3e4f:5a6b:7c8d%en0"), netip.MustParseAddr("127.0.0.1")}, nil
+	}
+	for _, scheme := range []string{"http://", "ssh://"} {
+		res := c.checkEntry(Entry{ID: "mac", URL: scheme + "mac.local:" + port, TimeoutSeconds: 2})
+		if res.status != "up" || res.blocked {
+			t.Errorf("%smac.local: status=%q, shown %q; want it checked and up", scheme, res.status, res.shown)
+		}
+	}
+}
+
 // Loopback and private targets stay allowed (homelab policy).
 func TestCheckEntry_LoopbackAllowed(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
