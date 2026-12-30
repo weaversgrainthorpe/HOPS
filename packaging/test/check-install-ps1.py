@@ -15,6 +15,7 @@ PS1, SH = "packaging/install.ps1", "packaging/install.sh"
 FILES = {
     name: (ROOT / name).read_bytes().decode("latin-1" if name == PS1 else "utf-8")
     for name in (PS1, SH, "backend/internal/api/helper_windows_common.ps1", "helper/internal/install/install.go",
+                 "backend/cmd/hops/install.go",
                  ".github/workflows/release.yml", "scripts/build-rc.sh", "scripts/serve-rc.sh")
 }
 LONGEST_LINE = 135
@@ -349,6 +350,21 @@ def yes_only_when_typed(ps1, _):
             return
 
 
+def a_script_of_your_own(ps1, files):
+    """its help says that a script of your own needs -Yes, in the words of hops install"""
+    here = " ".join(next((t for t in said_by(ps1) if t.startswith("Usage")), "").split())
+    there = re.search(r"\nFrom (Task Scheduler, or [^,]*), add --yes \(with install\.ps1: -Yes\):\n(otherwise [^`]*)`",
+                      files["backend/cmd/hops/install.go"])
+    if not there:
+        yield "hops install's own help doesn't say it any more"
+        return
+    words = f"In a script of your own, {there[1]}, add -Yes: {there[2]}"
+    if words not in here:
+        yield f"it doesn't say: {words}"
+    if "can't ask, as in a script of your own" in here:
+        yield "it says that it goes ahead in a script of your own, where it waits for an answer"
+
+
 def same_program(ps1, files):
     """it knows a HOPS that installs itself by the same line as install.sh"""
     line = re.search(r'^INSTALLS_ITSELF="(.*)"$', files[SH], re.M)[1]
@@ -369,7 +385,7 @@ def in_the_release(_, files):
 
 CHECKS = (plain_text, all_or_nothing, nothing_hidden, for_5_1, the_window_stays, straight_in_the_window, in_order,
           private_folder, same_versions, the_words, an_older_windows, same_options, yes_only_when_typed,
-          same_program, in_the_release)
+          a_script_of_your_own, same_program, in_the_release)
 
 # A mistake for each check: what is replaced in install.ps1 (or in the file that is named), and by what.
 MISTAKES = (
@@ -395,6 +411,7 @@ MISTAKES = (
     (same_options, "port = 'a number'", "ports = 'a number'"),
     (yes_only_when_typed, "-match '^(no|false|0)$'", "-match '^(no|false)$'"),
     (yes_only_when_typed, "if ($word -ne $option) { Stop", "if ($false) { Stop"),
+    (a_script_of_your_own, "otherwise it waits", "otherwise it stops"),
     (same_program, "'hops install [options]'", "'hops install'"),
     (in_the_release, ".github/workflows/release.yml", "install.sh install.ps1 >", "install.sh >"),
 )
