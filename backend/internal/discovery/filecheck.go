@@ -1334,25 +1334,14 @@ type fileTried struct {
 	ans    fileAnswer
 }
 
-// uselessWhy says why a page that answered is no use as a site's link.
-func uselessWhy(ans fileAnswer) *scanfacts.FileEntry {
-	switch ans.status {
-	case http.StatusNotFound:
-		return notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileNotFound404})
-	case http.StatusGone:
-		return notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileGone410})
-	}
-	return notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOutside})
-}
-
 // checkSite checks one site's addresses, main page first then shortest path
 // first, one after another: each one that answers with a page is offered as a
 // result of its own (offer). When none gives a page and the main page is no
-// use, the file's path words are tried there; when nothing better answers, a
-// page that wasn't found is the site's result.
+// use, the file's path words are tried there. A page that wasn't found is never
+// a result: it is listed with why (pageProblem).
 func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 	clients := r.clientsFor(s.addrs[0].Host)
-	var pages, useless []*fileTried
+	var pages []*fileTried
 	var root *fileTried
 	i := 0
 	for ; i < len(s.addrs); i++ {
@@ -1390,16 +1379,11 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			r.entry(scanfacts.FileEntry{Group: FileGroupNoAnswer, Address: FileAddressText(a), NoAnswer: ans.cause})
 			continue
 		}
-		isUseless := ans.state == FileCheckOutside || ans.status == http.StatusNotFound || ans.status == http.StatusGone
-		if a.Path == "" && isUseless {
+		if a.Path == "" && (ans.state == FileCheckOutside || ans.status == http.StatusNotFound || ans.status == http.StatusGone) {
 			root = t
 		}
 		if why := pageProblem(ans); why != nil {
 			r.notPage(a, why)
-			continue
-		}
-		if isUseless {
-			useless = append(useless, t) // a page, but not found: the result only if nothing better answers
 			continue
 		}
 		pages = append(pages, t)
@@ -1430,12 +1414,6 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			}
 			found = append(found, &fileTried{a: pa, scheme: root.scheme, ans: pans})
 		}
-	}
-	if len(pages) == 0 && len(found) == 0 && len(useless) > 0 {
-		pages, useless = useless[:1], useless[1:]
-	}
-	for _, u := range useless {
-		r.notPage(u.a, uselessWhy(u.ans))
 	}
 	for _, t := range pages {
 		r.offer(ctx, clients, t, nil, false)
@@ -1556,7 +1534,7 @@ func (r *fileCheckRun) thisComputer(a FileAddress) {
 }
 
 // notPage puts an address that answered without a page a person can open in
-// its group, with why (pageProblem's or uselessWhy's entry).
+// its group, with why (pageProblem's entry).
 func (r *fileCheckRun) notPage(a FileAddress, why *scanfacts.FileEntry) {
 	r.mu.Lock()
 	r.sum.NotPage++
