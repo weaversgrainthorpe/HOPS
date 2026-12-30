@@ -18,6 +18,7 @@ import { tick } from 'svelte';
 import { statusStore, type StatusInfo } from '#lib/stores/status.ts';
 import { FOLDER_VIEW_CONTEXT } from '#lib/stores/folderView.ts';
 import { isAuthenticated } from '#lib/stores/auth.ts';
+import { isOffline } from '#lib/stores/network.ts';
 import { setAnimationEnv } from '#lib/editor/drag/dropAnimation.ts';
 
 // Only a tile that is On (or holds an invalid value) asks for its status; a 'disabled' answer
@@ -229,5 +230,18 @@ describe('status badge plain cause', () => {
     getStatus.mockResolvedValue({ status: 'error', detail: d });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe(d));
+  });
+});
+
+// A29-11: a remote script tile's dot says the same words (Entry.sshscript.test.ts).
+describe('status badge while HOPS gives no answer', () => {
+  it("HOPS can't be reached: said to a screen reader in the words a remote script tile's dot uses", async () => {
+    getStatus.mockResolvedValue({ status: 'up' });
+    const { container } = render(Entry, { entry: withCheck(true) });
+    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Online'));
+    isOffline.set(true);
+    await tick();
+    expect(badge(container)?.getAttribute('aria-label')).toBe("Not known: the HOPS server can't be reached");
+    isOffline.set(false);
   });
 });

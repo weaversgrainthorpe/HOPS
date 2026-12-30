@@ -96,7 +96,7 @@
   <div
     class="status-indicator offline"
     role="img"
-    aria-label="Status unknown — HOPS server unreachable"
+    aria-label="Not known: the HOPS server can't be reached"
     title="We can't reach the HOPS server right now — last known status unchanged."
   >
     <Icon icon="mdi:cloud-off-outline" width="75%" />
