@@ -25,7 +25,7 @@ import { apply } from '#lib/stores/editSession.ts';
 import { draft, resetEditor, setLayout, startSession, tile } from '#lib/components/editor/editorTestKit.ts';
 
 // A fault in the page never reaches HOPS's log, so the message doesn't send anyone to Settings › Logs (R35-5).
-const RELOAD = 'Reload the page and try again. If it keeps happening, please report it at github.com/weaversgrainthorpe/HOPS/issues.';
+const RELOAD = 'Reload the page and try again. If it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, saying what you clicked.';
 const PROGRAM = "Cannot read properties of undefined (reading 'x')";
 let said: ReturnType<typeof vi.spyOn>;
 let log: ReturnType<typeof vi.spyOn>;
