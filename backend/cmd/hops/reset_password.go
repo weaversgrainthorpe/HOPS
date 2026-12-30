@@ -103,11 +103,16 @@ const inPlace = "in place of <folder>, and keep the quotes"
 
 // asAdministrator says how to run it again with an administrator's rights: what to do, and the line to type.
 func (a accountOps) asAdministrator(program string, args ...string) string {
+	return a.withRights(a.on.Typed(program, append([]string{resetPasswordCommand}, args...)...))
+}
+
+// withRights says how to type line, which has an administrator's rights.
+func (a accountOps) withRights(line string) string {
 	how := "Run it with sudo:"
 	if a.on == selfinstall.Windows {
 		how = a.on.OpenWindow() + " and type:"
 	}
-	return how + "\n  " + a.on.Typed(program, append([]string{resetPasswordCommand}, args...)...) + "\n"
+	return how + "\n  " + line + "\n"
 }
 
 // administrator is the same in 2 words, for a line about one of several places.

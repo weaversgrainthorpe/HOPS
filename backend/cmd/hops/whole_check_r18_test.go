@@ -1,10 +1,17 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"slices"
+	"syscall"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -51,5 +58,54 @@ func TestADamagedDatabaseBeforeAnUpgradeIsSaidSo(t *testing.T) {
 				t.Errorf("steps:\n got %q\nwant %q", sw.Unsafe.Steps, want)
 			}
 		})
+	}
+}
+
+// R18-3: a backup is called damaged, or no sound HOPS database, only when it is. A disk that can't take the unpacked file, a check
+// that couldn't run, and a file that whoever types may not read are said as that, each with a step that helps.
+func TestUnpackBackup_SaysWhatReallyStoppedIt(t *testing.T) {
+	const file = "/srv/hops data/backups/hops-backup-2026-12-20_09-00-00Z_startup.db.gz"
+	id := func(uid int) func() int { return func() int { return uid } }
+	yes, limited := func() bool { return true }, func() bool { return true }
+	own := accountOps{on: selfinstall.Linux, euid: id(1000), sudo: yes,
+		stat:       func(string, bool) (fileInfo, error) { return fileInfo{uid: 1001}, nil },
+		lookupUser: func(int) (string, int, error) { return "media", 1001, nil }}
+	noOwner := own
+	noOwner.stat = func(string, bool) (fileInfo, error) { return fileInfo{}, fs.ErrPermission }
+	disk := func(op string, err error) error {
+		return &store.UnpackError{Err: &fs.PathError{Op: op, Path: file, Err: err}}
+	}
+	notAllowed := &fs.PathError{Op: "open", Path: file, Err: fs.ErrPermission}
+	unsound := func(err error) error { return fmt.Errorf("the unpacked file isn't a sound HOPS database: %w", err) }
+	installed := func(on selfinstall.System) string { return selfinstall.Layout{On: on}.Program() }
+	for name, c := range map[string]struct {
+		err     error
+		acct    accountOps
+		program string
+		want    string
+	}{
+		"no room":        {disk("write", syscall.ENOSPC), own, "/srv/hops", "Couldn't unpack " + file + ": the disk is full. Nothing was changed. Check that the disk it is on has room and is working, then type the same line again.\n"},
+		"a disk's limit": {disk("write", errors.New("file too large")), own, "/srv/hops", "Couldn't unpack " + file + ": file too large. Nothing was changed. Check that the disk it is on has room and is working, then type the same line again.\n"},
+		"damaged":        {&store.UnpackError{Err: gzip.ErrHeader}, own, "/srv/hops", "Couldn't unpack " + file + ": the file is damaged (gzip: invalid header). Nothing was changed; try another backup.\n"},
+		"couldn't check": {unsound(&store.BackupUnchecked{Err: errors.New("database is locked")}), own, "/srv/hops",
+			"Couldn't check " + file + " (HOPS's database was busy), so nothing was changed. Type the same line again.\n"},
+		"couldn't open it to check": {unsound(&store.Failure{What: "couldn't add the file", Err: errors.New("disk I/O error")}), own, "/srv/hops",
+			"Couldn't check " + file + " (disk I/O error), so nothing was changed. Type the same line again.\n"},
+		"not allowed, somebody's own HOPS": {notAllowed, own, "/srv/hops", "Couldn't unpack " + file + " (permission denied), so nothing was changed.\n" +
+			"Run it with sudo:\n  sudo -u media /srv/hops unpack-backup '" + file + "'\n"},
+		"not allowed, nor to see whose it is": {notAllowed, noOwner, "/srv/hops", "Couldn't unpack " + file + " (permission denied), so nothing was changed.\n" +
+			"Run it with sudo:\n  sudo /srv/hops unpack-backup '" + file + "'\n"},
+		"not allowed, the installed HOPS": {notAllowed, own, installed(selfinstall.Linux), "Couldn't unpack " + file + " (permission denied), so nothing was changed.\n" +
+			"Run it with sudo:\n  sudo runuser -u hops -- /opt/hops/hops unpack-backup '" + file + "'\n"},
+		"not allowed, a Mac": {notAllowed, accountOps{on: selfinstall.Mac, euid: id(501), sudo: yes}, installed(selfinstall.Mac), "Couldn't unpack " + file +
+			" (permission denied), so nothing was changed.\nRun it with sudo:\n  sudo '/Library/Application Support/HOPS/hops' unpack-backup '" + file + "'\n"},
+		"not allowed, Windows": {notAllowed, accountOps{on: selfinstall.Windows, euid: id(-1), limited: limited}, installed(selfinstall.Windows), "Couldn't unpack " + file +
+			" (permission denied), so nothing was changed.\n" + selfinstall.Windows.OpenWindow() + " and type:\n  & 'C:\\Program Files\\HOPS\\hops.exe' unpack-backup '" + file + "'\n"},
+	} {
+		var said bytes.Buffer
+		sayNotUnpacked(&said, file, c.err, c.program, c.acct)
+		if said.String() != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", name, said.String(), c.want)
+		}
 	}
 }

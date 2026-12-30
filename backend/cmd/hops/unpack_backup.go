@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -29,8 +31,6 @@ func runUnpackBackup(args []string, stdout, stderr io.Writer) int {
 
 // unpackBackup does it. program is this program, and acct who runs it, for the line that they type next.
 func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct accountOps) int {
-	const typeThis = "Nothing was changed. Type this with that file, its folder included, in place of <backup_file>, and keep the quotes " +
-		"(its name ends in .db.gz):\n  %s\n"
 	if len(args) != 1 {
 		hopsfind.Say(stderr, "This unpacks 1 backup, and needs its file. "+typeThis, acct.unpackLine(program))
 		return 2
@@ -39,28 +39,51 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 		return store.CheckBackupFile(context.Background(), path)
 	})
 	if err != nil {
-		var ue *store.UnpackError
-		if asUnpack(err, &ue) {
-			fmt.Fprintf(stderr, "Couldn't unpack %s: the file is damaged (%v). Nothing was changed; try another backup.\n", args[0], ue.Err)
-			return 1
-		}
-		var no *store.NotUsableBackup
-		packed := strings.HasSuffix(args[0], backupname.CompressedSuffix)
-		switch {
-		case errors.As(err, &no):
-			hopsfind.Say(stderr, "Couldn't unpack %s: %s. Nothing was changed; try another backup.\n", args[0], no.Why)
-		case !packed: // it says what to do with that file
-			hopsfind.Say(stderr, "Couldn't unpack %s: %v. Nothing was changed.\n", args[0], err)
-		case exists(filepath.Join(filepath.Dir(args[0]), store.UnpackedPrefix+strings.TrimSuffix(filepath.Base(args[0]), ".gz"))): // it was unpacked before
-			hopsfind.Say(stderr, "Couldn't unpack %s: %v. Use that file as it is, or delete it and type the same line again.\n", args[0], err)
-		default:
-			hopsfind.Say(stderr, "Couldn't unpack %s: %s. "+typeThis, args[0], hopsfind.ErrReason(err), acct.unpackLine(program))
-		}
+		sayNotUnpacked(stderr, args[0], err, program, acct)
 		return 1
 	}
 	fmt.Fprintf(stdout, "Unpacked it to %s.\nTo use it, stop HOPS. In its data folder, move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. "+
 		"Then move the unpacked file into that folder and rename it hops.db. It holds no admin password. When it is in place, type this to get a temporary one:\n  %s\n", out, acct.again(program))
 	return 0
+}
+
+// typeThis is what to type after a mistake with the file.
+const typeThis = "Nothing was changed. Type this with that file, its folder included, in place of <backup_file>, and keep the quotes " +
+	"(its name ends in .db.gz):\n  %s\n"
+
+// sayNotUnpacked says that the backup file couldn't be unpacked, for err, and what to do about it.
+func sayNotUnpacked(stderr io.Writer, file string, err error, program string, acct accountOps) {
+	var ue *store.UnpackError
+	var disk *fs.PathError // what the system refused: never the backup's own damage
+	refused := errors.As(err, &disk)
+	if asUnpack(err, &ue) && !refused {
+		fmt.Fprintf(stderr, "Couldn't unpack %s: the file is damaged (%v). Nothing was changed; try another backup.\n", file, ue.Err)
+		return
+	}
+	var no *store.NotUsableBackup
+	var unchecked *store.BackupUnchecked
+	var unopened *store.Failure
+	packed := strings.HasSuffix(file, backupname.CompressedSuffix)
+	switch {
+	case errors.As(err, &no):
+		hopsfind.Say(stderr, "Couldn't unpack %s: %s. Nothing was changed; try another backup.\n", file, no.Why)
+	case !packed: // it says what to do with that file
+		hopsfind.Say(stderr, "Couldn't unpack %s: %v. Nothing was changed.\n", file, err)
+	case exists(filepath.Join(filepath.Dir(file), store.UnpackedPrefix+strings.TrimSuffix(filepath.Base(file), ".gz"))): // it was unpacked before
+		hopsfind.Say(stderr, "Couldn't unpack %s: %v. Use that file as it is, or delete it and type the same line again.\n", file, err)
+	case errors.As(err, &unchecked):
+		hopsfind.Say(stderr, couldntCheck, file, causeOr(unchecked.Err))
+	case errors.As(err, &unopened) && unopened.Err != nil:
+		hopsfind.Say(stderr, couldntCheck, file, causeOr(unopened.Err))
+	case errors.Is(err, fs.ErrPermission) && (acct.euid == nil || acct.euid() != 0):
+		hopsfind.Say(stderr, "Couldn't unpack %s (%s), so nothing was changed.\n", file, hopsfind.ErrReason(err))
+		fmt.Fprint(stderr, acct.withRights(acct.unpackLineWithRights(program, file)))
+	case refused && disk.Op != "open": // reading or writing stopped partway
+		hopsfind.Say(stderr, "Couldn't unpack %s: %s. Nothing was changed. Check that the disk it is on has room and is working, "+
+			"then type the same line again.\n", file, causeOr(disk.Err))
+	default:
+		hopsfind.Say(stderr, "Couldn't unpack %s: %s. "+typeThis, file, hopsfind.ErrReason(err), acct.unpackLine(program))
+	}
 }
 
 // unpackLine is the line that unpacks a backup, for a file that the reader puts in. The file it makes belongs to whoever runs
@@ -81,6 +104,34 @@ func (a accountOps) unpackLine(program string) string {
 		line = "sudo " + line
 	}
 	return line
+}
+
+// unpackLineWithRights is the line that unpacks file for somebody who wasn't allowed to: unpackLine's, with sudo. For a HOPS that
+// somebody starts themselves it is run as the account whose folder the backup is in, so that HOPS can use what it unpacks.
+func (a accountOps) unpackLineWithRights(program, file string) string {
+	if a.on == selfinstall.Windows {
+		return a.on.Typed(program, unpackBackupCommand, file)
+	}
+	line := strings.Replace(a.unpackLine(program), "'<backup_file>'", hopsfind.ShellQuote(file), 1)
+	if strings.HasPrefix(line, "sudo ") {
+		return line
+	}
+	if a.stat != nil && a.lookupUser != nil {
+		if fi, err := a.stat(filepath.Dir(file), true); err == nil {
+			if name, _, err := a.lookupUser(fi.uid); err == nil && name != "" {
+				return "sudo -u " + hopsfind.ShellQuote(name) + " " + line
+			}
+		}
+	}
+	return "sudo " + line
+}
+
+// causeOr is err's cause in plain words, or as it came: this command has no log to look in.
+func causeOr(err error) string {
+	if why := plainerr.Cause(err); why != "" {
+		return why
+	}
+	return err.Error()
 }
 
 // asUnpack is errors.As for a damaged compressed backup.
