@@ -84,6 +84,9 @@ const (
 	// ChangeAddressGiven: a dashboard given an address (reasonNoAddress, reasonAddressTaken,
 	// reasonAddressTakenAgain, reasonAddressUnusable, reasonAddressOnePart).
 	ChangeAddressGiven = "address-given"
+	// ChangeNameGiven: a dashboard with no name (every release let Rename save none) given one (dashboardNames); its
+	// name now is the place's.
+	ChangeNameGiven = "name-given"
 	// ChangeNoDashboards: the data held no dashboards (normally it holds some, R2).
 	ChangeNoDashboards = "no-dashboards"
 	// ChangeSizeSet: a HOPS 2 tile size HOPS doesn't know, set to Medium (configdoc.MigrateV2WithLayout).
@@ -919,6 +922,9 @@ func WordsFor(c Change) string {
 		}
 		return lineAt(c.Place, "it had no address of its own, so it now has the address it already opened at, "+
 			textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
+	case ChangeNameGiven:
+		return lineAt(c.Place, "it had no name, so it is now called "+quotedText(nameOr(c.Place.Dashboard))+". To choose another name: "+
+			editWords(c.Place)+", and change Dashboard name")
 	case ChangeNoDashboards:
 		return "Your dashboards: there were no dashboards in your old data, so HOPS starts with none of yours. If you " +
 			"expected some, to restore an earlier backup: on Settings › Backups, click " + dbcheck.RestoreButton + " on the row of the backup you want"

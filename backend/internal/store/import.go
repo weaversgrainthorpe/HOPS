@@ -68,7 +68,7 @@ type Imported struct {
 	// from the whole file, skipped dashboards' too), in its order; the import words them itself (V2SettingWords with
 	// V2SettingsFrom.Imported), never in Changes. None for other files.
 	V2Settings []configdoc.V2Global
-	// Skipped: the names (as the file has them) of the dashboards skipped, in the file's order.
+	// Skipped: the names (as the file has them, or as the import would name one with none) of the dashboards skipped, in the file's order.
 	Skipped []string
 	// UnknownCategories: categories the file uses that this HOPS doesn't have (a newer HOPS's built-ins): the entries
 	// in them came in without that category (a new entry of yours is in Uploads).

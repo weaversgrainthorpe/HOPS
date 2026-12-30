@@ -20,8 +20,10 @@ import (
 
 // oldImport is an older file's dashboards document, the pictures it carries, and what it tells of the release it is from.
 type oldImport struct {
-	doc  configdoc.Obj
-	pics filePictures
+	doc configdoc.Obj
+	// names: each of doc's dashboards' names, one HOPS gives it when it has none (dashboardNames).
+	names []string
+	pics  filePictures
 	// hops2: HOPS 2's dashboards (its lines name "your HOPS 2", as the upgrade's do).
 	hops2 bool
 	// picsUnreadable: the file's pictures couldn't be read at all (not an object), so none come in; listDamaged: its
@@ -144,7 +146,7 @@ func oldFromDoc(doc configdoc.Obj, hops2 bool) (*oldImport, error) {
 			}
 		}
 	}
-	return &oldImport{doc: doc, pics: pics, hops2: hops2, picsUnreadable: unreadable, listDamaged: damaged}, nil
+	return &oldImport{doc: doc, names: dashboardNames(list), pics: pics, hops2: hops2, picsUnreadable: unreadable, listDamaged: damaged}, nil
 }
 
 // missingListDamaged: a 3.x export's list of the pictures it couldn't include (missingAssets) is there but isn't a
@@ -259,7 +261,7 @@ func (im *importer) runOld(o *oldImport) error {
 	if list, _ := o.doc["dashboards"].([]any); len(list) == 0 {
 		return nil // every dashboard skipped: nothing to bring in
 	}
-	conv, err := convertForImport(o.doc, im.add, importPics{im: im, file: o.pics})
+	conv, err := convertForImport(o.doc, o.names, im.add, importPics{im: im, file: o.pics})
 	if err != nil {
 		return err
 	}

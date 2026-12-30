@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -128,22 +129,23 @@ func ConvertAndSave(ctx context.Context, tx *sql.Tx, add *Adder, doc configdoc.O
 // middle step (CurrentForm), then convertDocument. It doesn't change doc. With add nil it is a dry run (an import's
 // preview): no picture is brought in, and each one pics has is taken as there (dryRunRef).
 func ConvertAny(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
-	return convertAny(doc, add, pics, false)
+	return convertAny(doc, add, pics, false, nil)
 }
 
 // convertForImport is ConvertAny for an import's file: an address of one of HOPS's own pages is kept as the file has
 // it, for the import's clash rule, which moves it to the next free one with its name ("Settings (2)" at /settings-2)
 // and says so; the import refused an address with spaces or a character that can't be used before (importAddressFits).
-func convertForImport(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
-	return convertAny(doc, add, pics, true)
+// names: the file's dashboards' names (dashboardNames), worked out over the whole file, so one skipped changes no other's.
+func convertForImport(doc configdoc.Obj, names []string, add *Adder, pics OldPictures) (*Converted, error) {
+	return convertAny(doc, add, pics, true, names)
 }
 
-func convertAny(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool) (*Converted, error) {
+func convertAny(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool, names []string) (*Converted, error) {
 	current, middle, err := CurrentForm(doc)
 	if err != nil {
 		return nil, err
 	}
-	out, err := convertDocument(current, add, pics, importing, !configdoc.IsV3(doc))
+	out, err := convertDocument(current, add, pics, importing, !configdoc.IsV3(doc), names)
 	if err != nil {
 		return nil, err
 	}
@@ -434,7 +436,8 @@ var v2Globals = map[string][]string{"theme": {"mode", "customCss"}, "settings": 
 
 // importing: an import's (convertForImport): an address of one of HOPS's own pages is left for the import's clash rule.
 // fromV2: doc is HOPS 2 data the middle step brought to this form (the converter counts what HOPS 2 alone wrote: leftover).
-func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing, fromV2 bool) (*conversion, error) {
+// names: each dashboard's name (dashboardNames); nil to work them out from doc.
+func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing, fromV2 bool, names []string) (*conversion, error) {
 	if v, ok := configdoc.LayoutVersionOf(doc); !configdoc.IsV3(doc) || !ok || v != configdoc.LayoutVersion {
 		return nil, convertRefusal("", "it isn't in HOPS 3.2.0's form, which this step converts", "want schemaVersion 3, layoutVersion 3")
 	}
@@ -481,9 +484,12 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing,
 	var all []ranked
 	paths := map[string]bool{}
 	var pathless []*Dashboard
+	if names == nil {
+		names = dashboardNames(list)
+	}
 	for at, x := range list {
 		o, _ := x.(configdoc.Obj)
-		d, order, err := c.dashboard(o, paths)
+		d, order, err := c.dashboard(o, names[at], paths)
 		if err == nil {
 			err = c.failed
 		}
@@ -834,19 +840,60 @@ func (x *rd) colourOf(k, s string) string {
 
 // ---- dashboards -------------------------------------------------------------------------------
 
-func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboard, float64, error) {
+// dashboardNames is the name of each dashboard of an older document's list, by its place there: its own, or for one with
+// none (every release let Rename save an empty box, or only spaces) one HOPS gives it, listed as ChangeNameGiven: its
+// address's ("home" for /home), or "Dashboard 2", its place in the order, when that is empty too, numbered by the one
+// clash rule (sampleplace) when another dashboard has it. Never "Untitled": no dashboard is called that (review 3.6c
+// list r13, R13-10).
+func dashboardNames(list []any) []string {
+	names, order := make([]string, len(list)), make([]int, len(list))
+	rank := make([]float64, len(list))
+	taken := sampleplace.NewSampleTaken()
+	for i, x := range list {
+		o, _ := x.(configdoc.Obj)
+		names[i], order[i], rank[i] = rawString(o, "name"), i, orderOf(o["order"])
+		if strings.TrimSpace(names[i]) != "" {
+			taken.AddDashboard(names[i], "")
+		}
+	}
+	sort.SliceStable(order, func(a, b int) bool { return rank[order[a]] < rank[order[b]] })
+	for place, i := range order {
+		if strings.TrimSpace(names[i]) != "" {
+			continue
+		}
+		o, _ := list[i].(configdoc.Obj)
+		name := TidyName(strings.Trim(configdoc.OnePartAddress(rawString(o, "path")), "/"), fmt.Sprintf("Dashboard %d", place+1))
+		// Only the name is asked: "/-" is an address none was recorded at. Past 50 alike, the name as it is: 2 may share one.
+		if free, _, err := taken.Free(name, "/-"); err == nil {
+			name = free
+		}
+		taken.AddDashboard(name, "")
+		names[i] = name
+	}
+	return names
+}
+
+// orderOf is a dashboard's place in the list (today's sort key), after every other when it isn't a number.
+func orderOf(v any) float64 {
+	if f, ok := configdoc.Number(v); ok && !math.IsNaN(f) && !math.IsInf(f, 0) {
+		return f
+	}
+	return math.Inf(1)
+}
+
+// name: the dashboard's name (dashboardNames).
+func (c *converter) dashboard(o configdoc.Obj, name string, paths map[string]bool) (*Dashboard, float64, error) {
 	id, _ := o["id"].(string)
-	name, _ := o["name"].(string)
 	d := &Dashboard{ID: id, Name: name, Revision: 1, Tabs: []*Tab{}}
 	c.dash = name
 	p := Place{Kind: PlaceDashboard, Dashboard: name}
 	c.placeOf[id] = p
 	x := c.open(p, id, o)
 	x.take("id")
-	d.Name = x.text("name")
-	if strings.TrimSpace(d.Name) == "" {
-		// Never named "Untitled": no dashboard is called that (review 3.6c list r13, R13-10).
-		return nil, 0, convertRefusal("", "a dashboard has no name", "dashboard "+trunc(id))
+	if old := x.text("name"); strings.TrimSpace(old) == "" {
+		ch := x.change(ChangeNameGiven, "name")
+		ch.Old, ch.New = old, name
+		c.note(ch)
 	}
 	c.nameFits(x, d.Name)
 	// What a revision is (phase 3.2): how many times the dashboard was saved. The conversion is one more save,
@@ -856,10 +903,7 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 	if f, ok := configdoc.Number(x.take("revision")); ok && f >= 1 && f < 1<<53 && f == math.Trunc(f) {
 		d.Revision = int64(f) + 1
 	}
-	order := math.Inf(1)
-	if f, ok := configdoc.Number(x.take("order")); ok && !math.IsNaN(f) && !math.IsInf(f, 0) {
-		order = f // its place in the list (today's sort key), now its position
-	}
+	order := orderOf(x.take("order")) // now its position
 	sent := x.text("path")
 	if strings.Trim(sent, "/") != "" {
 		pth := configdoc.OneAddressForm(sent) // its one form, as the routes compare it

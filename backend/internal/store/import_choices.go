@@ -382,7 +382,7 @@ func beforeTheImport(changes []Change) []Change {
 // Adder): nothing is brought in or written. It counts what the import brings in, the remote script tiles whose computer
 // isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.
 func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport) (*Converted, error) {
-	conv, err := convertForImport(old.doc, nil, previewPics{file: old.pics})
+	conv, err := convertForImport(old.doc, old.names, nil, previewPics{file: old.pics})
 	if err != nil {
 		return nil, err
 	}
@@ -716,16 +716,15 @@ func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, []int, error) {
 		doc[k] = v
 	}
 	var kept []any
+	var names []string
 	var at []int
 	var cs []ImportChoice
 	for i, x := range list {
 		if !keep[i] {
-			d, _ := x.(configdoc.Obj)
-			name, _ := d["name"].(string)
-			im.out.Skipped = append(im.out.Skipped, name)
+			im.out.Skipped = append(im.out.Skipped, o.names[i])
 			continue
 		}
-		kept = append(kept, x)
+		kept, names = append(kept, x), append(names, o.names[i])
 		at = append(at, i)
 		if im.opts.Choices != nil {
 			cs = append(cs, im.opts.Choices[i])
@@ -735,7 +734,7 @@ func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, []int, error) {
 		im.opts.Choices = cs
 	}
 	doc["dashboards"] = kept
-	return &oldImport{doc: doc, pics: o.pics, hops2: o.hops2, picsUnreadable: o.picsUnreadable, listDamaged: o.listDamaged}, at, nil
+	return &oldImport{doc: doc, names: names, pics: o.pics, hops2: o.hops2, picsUnreadable: o.picsUnreadable, listDamaged: o.listDamaged}, at, nil
 }
 
 // checkAsImported refuses at the preview, in the import's words, a dashboard of this HOPS's own file that the import's
