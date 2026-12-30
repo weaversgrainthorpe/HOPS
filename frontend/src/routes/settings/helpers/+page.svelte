@@ -123,7 +123,7 @@
   let moveCodes = $state<Record<string, { code: string; expiresAt: string }>>({});
   let moveError = $state<Record<string, string>>({});
   let folder = $state('');
-  let code = $state<{ code: string; expiresAt: string; mintedAt?: string } | null>(null);
+  let code = $state<{ code: string; expiresAt: string; mintedAt: string } | null>(null);
   let codeError = $state<string | null>(null);
   let minting = $state(false);
   // The computers listed when the code was made: one that appears after it is the one just added.
@@ -259,12 +259,10 @@
     if (r.top < 0 || r.bottom > h) el.scrollIntoView?.({ block: 'nearest' });
   }
 
-  // When HOPS made the code (its mintedAt). Without it, an hour before it expires: codes work for 1
-  // hour (helpers.CodeLife in the backend; keep the two the same).
-  const CODE_LIFE_MS = 3600_000;
+  // It paired at or after HOPS made the code (both times are HOPS's own).
   function pairedSinceCode(c: Computer): boolean {
     if (!code) return false;
-    const minted = code.mintedAt ? Date.parse(code.mintedAt) : Date.parse(code.expiresAt) - CODE_LIFE_MS;
+    const minted = Date.parse(code.mintedAt);
     const paired = Date.parse(c.pairedAt);
     return !Number.isNaN(minted) && !Number.isNaN(paired) && paired >= minted;
   }

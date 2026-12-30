@@ -139,7 +139,7 @@ beforeEach(() => {
 	api.listSettings.mockRejectedValue(new Error('not asked in these tests'));
 	globalAnimations.set(null);
 	api.setHelperAddress.mockImplementation(async (a: string) => a.trim().replace(/\/+$/, ''));
-	api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(Date.now() + hour) });
+	api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
 	api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [], ignored: [] }, at: iso(Date.now()) });
 });
 afterEach(() => vi.restoreAllMocks());
@@ -965,7 +965,7 @@ describe('/settings/helpers: Add a computer', () => {
 			expect(lineOf('linux')).toBeNull();
 			expect(screen.getByRole('button', { name: 'Add a computer' })).toBeTruthy();
 			// Add another computer gets a fresh command; Close closes.
-			api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour) });
+			api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
 			await fireEvent.click(screen.getByRole('button', { name: 'Add another computer' }));
 			await waitFor(() => expect(lineOf('linux')).toContain('code=ZZZZ-ZZZZ-ZZZZ-ZZZZ'));
 			expect(screen.queryByText('"newbox" is connected.')).toBeNull();
@@ -1478,7 +1478,7 @@ describe('/settings/helpers: Add a computer', () => {
 		await manage('pgdev', 'Update the helper');
 		expect(within(row('pgdev')).getByText("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:9090/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:9090/api/helpers/install.sh?update=1999.abcd'; fi | sh")).toBeTruthy();
 
-		api.mintHelperCode.mockResolvedValueOnce({ code: 'MOVE-MOVE-MOVE-MOVE', expiresAt: iso(Date.now() + hour) });
+		api.mintHelperCode.mockResolvedValueOnce({ code: 'MOVE-MOVE-MOVE-MOVE', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
 		await manage('winbox', 'HOPS has a new address');
 		const move = await waitFor(() => {
 			const el = row('winbox').querySelector('code[data-line="move"]');
@@ -1535,7 +1535,7 @@ describe('/settings/helpers: Add a computer', () => {
 		await waitFor(() => expect(move()).toContain('http://hops.example.lan:8080/'));
 		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Change' }));
 		await fireEvent.input(within(row('pgdev')).getByLabelText('Address computers use for HOPS'), { target: { value: 'http://hops.example.lan:9090' } });
-		api.mintHelperCode.mockResolvedValue({ code: 'NEW1-NEW1-NEW1-NEW1', expiresAt: iso(Date.now() + hour) });
+		api.mintHelperCode.mockResolvedValue({ code: 'NEW1-NEW1-NEW1-NEW1', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
 		await startAdding();
 		await waitFor(() => expect(lineOf('linux')).toContain('http://hops.example.lan:9090/'));
 		await waitFor(() => expect(move()).toContain('http://hops.example.lan:9090/api/helpers/install.sh?code=NEW1-NEW1-NEW1-NEW1'));
@@ -1556,7 +1556,7 @@ describe('/settings/helpers: Add a computer', () => {
 	});
 
 	it('an expired command is struck through, its Copy off, with one Get a new command', async () => {
-		api.mintHelperCode.mockResolvedValue({ code: 'OLD1-OLD1-OLD1-OLD1', expiresAt: iso(Date.now() - 1000) });
+		api.mintHelperCode.mockResolvedValue({ code: 'OLD1-OLD1-OLD1-OLD1', expiresAt: iso(Date.now() - 1000), mintedAt: iso(Date.now()) });
 		render(Page);
 		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
 		await startAdding();
@@ -1566,7 +1566,7 @@ describe('/settings/helpers: Add a computer', () => {
 		expect((within(cmd).getByRole('button', { name: 'Copy' }) as HTMLButtonElement).disabled).toBe(true);
 		expect(screen.queryByText(/Works once, for 1 hour \(/)).toBeNull();
 		expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
-		api.mintHelperCode.mockResolvedValue({ code: 'NEW1-NEW1-NEW1-NEW1', expiresAt: iso(Date.now() + hour) });
+		api.mintHelperCode.mockResolvedValue({ code: 'NEW1-NEW1-NEW1-NEW1', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
 		await fireEvent.click(screen.getByRole('button', { name: 'Get a new command' }));
 		await waitFor(() => expect(lineOf('linux')).toContain('code=NEW1-NEW1-NEW1-NEW1'));
 	});

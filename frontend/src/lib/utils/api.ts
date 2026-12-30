@@ -1599,11 +1599,11 @@ export async function setHelperAddress(helperAddress: string): Promise<string> {
   return b.helperAddress;
 }
 
-/** POST /api/helpers/codes: a one-time pairing code, good for an hour. */
-export async function mintHelperCode(): Promise<{ code: string; expiresAt: string; mintedAt?: string }> {
+/** POST /api/helpers/codes: a one-time pairing code, good for an hour, and when HOPS made it. */
+export async function mintHelperCode(): Promise<{ code: string; expiresAt: string; mintedAt: string }> {
   const b = (await fetchHelpersAPI('/helpers/codes', { method: 'POST', body: '{}' })) as { code?: unknown; expiresAt?: unknown; mintedAt?: unknown };
-  if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string') throw new Error("HOPS's answer isn't readable.");
-  return { code: b.code, expiresAt: b.expiresAt, mintedAt: typeof b.mintedAt === 'string' ? b.mintedAt : undefined };
+  if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string' || typeof b.mintedAt !== 'string') throw new Error("HOPS's answer isn't readable.");
+  return { code: b.code, expiresAt: b.expiresAt, mintedAt: b.mintedAt };
 }
 
 /** PATCH /api/helpers/{id}: renames a computer. */
