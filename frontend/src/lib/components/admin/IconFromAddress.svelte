@@ -40,6 +40,8 @@
 
   let address = $state('');
   let name = $state('');
+  /** The name HOPS last filled in from an address. */
+  let filledName = '';
   let preview = $state<{ dataUrl: string; address: string } | null>(null);
   let error = $state('');
   let busy = $state<'preview' | 'add' | null>(null);
@@ -70,7 +72,8 @@
     try {
       const r = isIcon ? await previewIconFromAddress(a) : await previewBackgroundFromAddress(a);
       preview = { dataUrl: r.dataUrl, address: a };
-      if (!name.trim()) name = nameFromAddress(a);
+      // The name HOPS filled in for an earlier address goes with it; one the admin typed stays.
+      if (!name.trim() || name === filledName) name = filledName = nameFromAddress(a);
     } catch (e) {
       error = errText(e);
     } finally {
