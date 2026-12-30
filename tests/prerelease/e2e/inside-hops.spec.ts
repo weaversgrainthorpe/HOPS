@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { getCsrfToken, seedDashboard } from '../helpers';
-import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
+import type { Item as WireItem, Notice, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // R3.6-IH: a tile set to open Inside HOPS whose site doesn't let other pages show it: said in Check all links now,
 // in the tile's dialog and in the Inside HOPS window. The tile dialog's check is the real one, against a test site
@@ -81,6 +81,21 @@ async function mockCheck(page: Page, f: Awaited<ReturnType<typeof setup>>) {
   );
 }
 
+/**
+ * An earlier spec's import may have left a notice of removed pictures, which HOPS says in a message on the first page
+ * outside Settings, and a message may be on top of a window. Whether it comes is asked of HOPS, so it is waited for,
+ * never raced; it is told once per sign-in (removedNoticeToast.ts), so dismissing it once is enough for a test.
+ */
+async function dismissRemovedPictures(page: Page) {
+  const r = await page.request.get('/api/config');
+  expect(r.ok()).toBeTruthy();
+  const notices: Notice[] = (await r.json()).notices ?? [];
+  if (!notices.some((n) => n.picturesRemoved === true)) return;
+  const message = page.locator('.toast', { hasText: "HOPS removed pictures from other sites that it couldn't copy in" });
+  await message.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(message).toHaveCount(0);
+}
+
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 
 for (const mode of ['light', 'dark'] as const) {
@@ -141,6 +156,7 @@ for (const mode of ['light', 'dark'] as const) {
 
     // Clicking the tile: the Inside HOPS window says what a blank window may mean, with the way out.
     await page.goto(f.path);
+    await dismissRemovedPictures(page);
     await page.getByRole('button', { name: 'Open Refuser' }).click();
     const win = page.getByRole('dialog');
     await expect(win.getByTestId('frame-blank-hint')).toContainText('Blank? This site may not allow being shown inside HOPS.');
@@ -164,6 +180,7 @@ for (const [w, h] of [[1280, 720], [1024, 768], [390, 844]] as const) {
     const f = await setup(page, context);
     await page.setViewportSize({ width: w, height: h });
     await page.goto(f.path);
+    await dismissRemovedPictures(page);
     for (const [tile, title] of [['Refuser', 'iframe-modal-title'], ['Asker', 'popup-modal-title']] as const) {
       await page.getByRole('button', { name: `Open ${tile}` }).click();
       const win = page.getByRole('dialog');
