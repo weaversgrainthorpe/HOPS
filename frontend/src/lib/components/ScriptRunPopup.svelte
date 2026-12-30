@@ -34,6 +34,11 @@
   });
   /** The status bar: a bold first word, then the rest. Its words change between phases only (never every second). */
   const status = $derived(run ? runStatus(run) : null);
+  /**
+   * With no lines here, what the script printed isn't known: this page lost its output, or HOPS itself lost the
+   * computer (or its Stop got no answer) and never saw the end. Never told as "It printed nothing."
+   */
+  const outputUnknown = $derived(!!run && (run.phase === 'lost' || !!run.outputMissed || ['offline', 'lost', 'no-answer'].includes(run.end?.status ?? '')));
   /** Run again: once the run is over (not while this page lost touch with one that may still be going). */
   const canAgain = $derived(!!run && !active && run.phase !== 'lost' && runs.canRunAgain(run.key));
 
@@ -143,7 +148,7 @@
           {#each run.lines as l (l.id)}
             <div class="line" class:err={l.kind === 'err'}>{#if l.kind === 'err'}<span class="sr-only">Error output: </span>{/if}{l.text}</div>
           {:else}
-            <p class="muted empty">{active ? 'Nothing printed yet.' : run.phase === 'lost' || run.outputMissed ? "This page didn't get what it printed." : 'It printed nothing.'}</p>
+            <p class="muted empty">{active ? 'Nothing printed yet.' : outputUnknown ? "This page didn't get what it printed." : 'It printed nothing.'}</p>
           {/each}
         </div>
       {/if}

@@ -240,6 +240,14 @@ describe('ScriptRunPopup: a run', () => {
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 2 seconds. It worked.'));
 		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe(NOT_GOT);
 	});
+	// R29-1: HOPS itself lost the computer (or its Stop got no answer), so nobody knows what it printed.
+	it.each(['offline', 'lost', 'no-answer'] as const)('HOPS ended the run without seeing its end (%s), with no lines: said as not got', async (status) => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'end', seq: 1, status, durationMs: 2300 });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^(Ended early|Lost contact)\./));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe(NOT_GOT);
+	});
 	it('a run this page followed to its end, with no lines: it printed nothing', async () => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));
