@@ -269,7 +269,7 @@ through the proxy as one person, so one of them typing a wrong password too ofte
 
 **Want HOPS to answer only through the proxy?** [Listen on](USER_GUIDE.md#listen-on) says when you can, and how.
 
-**Do you use SSH script tiles?** [Adding a
+**Do you use remote script tiles?** [Adding a
 computer](USER_GUIDE.md#adding-a-computer) says, under **Options**, which address your other computers need.
 
 ### Caddy
@@ -739,7 +739,7 @@ you want to keep as in step 4, and delete the rest with the bin (**Delete**). Th
    it](USER_GUIDE.md#restoring-a-backup).
 4. Check your dashboards, then [take HOPS off](#remove-hops) the old computer.
 
-Bookmarks, and anything else that points at the old computer's address, need the new one. **If you use SSH script tiles,**
+Bookmarks, and anything else that points at the old computer's address, need the new one. **If you use remote script tiles,**
 your other computers need it too: see *HOPS has a new address* in [Your computers](USER_GUIDE.md#your-computers).
 
 ### Copy the whole data folder
@@ -756,7 +756,7 @@ start HOPS again. With Docker, steps 1 to 3 of [Upgrade with Docker](#upgrade-wi
 Follow only the part for your system. **It deletes your dashboards too.** Before you start:
 
 - **Do you want to keep your dashboards?** [Make a backup and download it](USER_GUIDE.md#keep-a-copy-somewhere-safe).
-- **Do your SSH script tiles run scripts on other computers?** [Uninstall the
+- **Do your remote script tiles run scripts on other computers?** [Uninstall the
   helper](USER_GUIDE.md#uninstall-the-helper) on each of them, while HOPS still runs.
 
 ### Uninstall: Linux

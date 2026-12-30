@@ -146,7 +146,7 @@ a network you trust.
 hops/
 ├── backend/                   # The HOPS program (its folders: backend/README.md)
 ├── frontend/                  # The web pages (their folders: frontend/README.md)
-├── helper/                    # The HOPS helper (runs SSH script tiles' scripts on other computers)
+├── helper/                    # The HOPS helper (runs remote script tiles' scripts on other computers)
 ├── packaging/                 # install.sh, install.ps1 and the Proxmox script
 ├── scripts/                   # Build, dev, test and check scripts
 ├── tests/prerelease/          # Playwright end-to-end and API suite

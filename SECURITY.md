@@ -255,7 +255,7 @@ against slow clients.
 
 ## The HOPS helper's security model
 
-An [SSH script tile](USER_GUIDE.md#ssh-script-tiles) runs a script on another
+A [remote script tile](USER_GUIDE.md#remote-script-tiles) runs a script on another
 computer. The helper, a small program on that computer, is built so that HOPS can
 only run the scripts in its HOPS actions folder:
 
@@ -267,7 +267,7 @@ only run the scripts in its HOPS actions folder:
   or change one. So it can't make a tile run one of that computer's ordinary programs.
   The install puts a few harmless examples in a new folder; the rest is up to you.
 - **Nothing on the computer listens on the network:** the helper [connects out to
-  HOPS](USER_GUIDE.md#ssh-script-tiles).
+  HOPS](USER_GUIDE.md#remote-script-tiles).
 - **Scripts run as the account that installed the helper,** with its ordinary
   rights. [Who the scripts run as](USER_GUIDE.md#who-the-scripts-run-as) has the one
   exception.

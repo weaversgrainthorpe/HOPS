@@ -203,7 +203,7 @@ to check before you give a script a tile. [The HOPS helper's security
 model](SECURITY.md#the-hops-helpers-security-model) says what protects your computers,
 and the limits.
 
-**Next:** [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) in the User Guide
+**Next:** [Remote script tiles](USER_GUIDE.md#remote-script-tiles) in the User Guide
 takes you through your first one.
 
 <a name="upgrading"></a>
@@ -256,7 +256,7 @@ In short:
   tiles from the keyboard.
 - **See what is up.** Quiet [status checks](USER_GUIDE.md#status-checks) on the tiles you
   choose, and a list of [the links that have died](USER_GUIDE.md#dead-links).
-- **Run scripts** on your other computers [from a tile](USER_GUIDE.md#ssh-script-tiles).
+- **Run scripts** on your other computers [from a tile](USER_GUIDE.md#remote-script-tiles).
 - **Use it anywhere.** Open it [on your phone](USER_GUIDE.md#phones-tablets-and-touch)
   from a [QR code](USER_GUIDE.md#qr-codes), and give a tile [a second
   address](USER_GUIDE.md#home-and-away) for when you're away from home.

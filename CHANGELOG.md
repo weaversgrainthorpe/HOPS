@@ -19,8 +19,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
 
 ### What's new
 
-- **SSH script tiles:** click a tile to run a script on another computer
-  and watch what it prints. HOPS keeps no SSH keys. [More](USER_GUIDE.md#ssh-script-tiles)
+- **Remote script tiles:** click a tile to run a script on another computer
+  and watch what it prints. HOPS keeps no SSH keys. [More](USER_GUIDE.md#remote-script-tiles)
 - **Tick many at once:** delete, move, copy, resize or make a folder of
   many tiles, folders or tabs in one step, with one **Undo**. [More](USER_GUIDE.md#selection)
 - **5 sizes, and notes with shapes:** Small to Large on one slider, and
