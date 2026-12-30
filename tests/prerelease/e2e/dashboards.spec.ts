@@ -84,6 +84,22 @@ test('a new dashboard\'s URL path follows its name until the path is edited', as
   expect(cfg.dashboards.find((d: { name: string }) => d.name === `${name} x`)?.path).toBe(`${slug}-mine`);
 });
 
+// Task 8.79: such an address showed a bare "404 Not Found", in nobody's words and with no way on.
+test('an address that is no page of HOPS says so, and Go home opens the home dashboard', async ({ page }) => {
+  const cfg = await (await page.request.get('/api/config')).json();
+  const home = cfg.dashboards[0] as { path: string };
+  for (const address of ['/settings/nope', '/a/b']) {
+    await page.goto(address);
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { name: 'Page not found', level: 1 })).toBeVisible();
+    await expect(main).toHaveText(/^\s*Page not found\s*There's no HOPS page at this address\.\s*Go home\s*$/);
+    await expect(page.locator('.navbar')).toBeVisible(); // HOPS's own bar is still above it
+    await main.getByRole('link', { name: 'Go home' }).click();
+    await expect(page).toHaveURL(new RegExp(`${home.path}$`));
+    await expect(page.locator('.tab-canvas')).toBeVisible();
+  }
+});
+
 async function saveDraft(page: Page) {
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
   await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
