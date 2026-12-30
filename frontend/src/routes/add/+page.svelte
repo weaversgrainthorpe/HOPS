@@ -43,6 +43,7 @@
   import { iconUrlSummary } from '#lib/icons/iconManage.ts';
   import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '#lib/utils/addressLookup.ts';
   import { blankTile, tileProblem, withNewTile } from '#lib/editor/editorActions.ts';
+  import { refusalWords } from '#lib/editor/treeOps.ts';
   import { newItemWords, showNewOnArrival, showSafely } from '#lib/editor/showCopies.ts';
   import { showTabRequest } from '#lib/editor/editorUi.ts';
   import { session, parkedDraft, begin, apply, addPictureEntry } from '#lib/stores/editSession.ts';
@@ -353,7 +354,7 @@
     try {
       next = withNewTile(target, tile, to);
     } catch (err) {
-      error = err instanceof Error && err.message ? err.message : "That tile can't be added.";
+      error = refusalWords(err, "That tile can't be added.");
       return;
     }
     if (!addId) addId = newId();
@@ -467,7 +468,7 @@
     try {
       ({ dashboard: next, id: newTileId } = withNewTile(draft, tile, folderId ? { tabId, folderId } : { tabId }));
     } catch (err) {
-      error = err instanceof Error && err.message ? err.message : "That tile can't be added.";
+      error = refusalWords(err, "That tile can't be added.");
       return;
     }
     if (!apply('Add tile', () => next)) {

@@ -47,8 +47,8 @@ import type { TreeDashboard, TreeItem, PlacedItem, GridBox } from '#lib/types/la
 import type { ContainerMetrics } from '#lib/layout/geometry.ts';
 import { boxOf, clampPlacement, isRenderable, nodeBox, placeFor } from '#lib/layout/geometry.ts';
 import {
-  TreeOpError, childLevel, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
-  pushAside, reorderTabs, resolveContainer, setFolderOpen, type ContainerRef
+  childLevel, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
+  pushAside, refusalWords, reorderTabs, resolveContainer, setFolderOpen, type ContainerRef
 } from '../treeOps';
 import {
   containerOfNode, currentDraft, documentIds, findIn, forgetMovedOutFolders, nodesOf, placementsFor, sizeFor
@@ -263,13 +263,6 @@ const overlaps = (a: GridBox, b: GridBox): boolean =>
 const sameRef = (a: ContainerRef | undefined, b: ContainerRef | undefined): boolean =>
   !!a && !!b && a.tabId === b.tabId && (a.folderId ?? null) === (b.folderId ?? null);
 
-/** A failure's words for a toast: HOPS's own sentence, never a bare TypeError (that goes to the console). */
-function message(e: unknown, fallback: string): string {
-  if (e instanceof Error && e.message && !(e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError)) return e.message;
-  if (e) console.error('Drag:', e);
-  return fallback;
-}
-
 /** One-entry memo of the validated result (inputs are immutable, so this is transparent). */
 let memo: { key: string; draft: TreeDashboard; target: DropTarget } | null = null;
 
@@ -382,7 +375,7 @@ function resolveAppend(state: DragState, to: ContainerRef, draft: TreeDashboard)
         ? { kind: 'into-folder', folderId: to.folderId, at, ids }
         : { kind: 'tab-append', tabId: to.tabId, at, ids };
     } catch (e) {
-      return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
+      return invalid(refusalWords(e, "That can't go there."));
     }
   });
 }
@@ -414,7 +407,7 @@ function resolveMerge(state: DragState, tileId: string, draft: TreeDashboard): D
       mergeDrop(draft, ids, tileId, documentIds());
       return { kind: 'merge', targetTileId: tileId };
     } catch (e) {
-      return invalid(e instanceof TreeOpError ? e.message : message(e, "Those can't be made into a folder."));
+      return invalid(refusalWords(e, "Those can't be made into a folder."));
     }
   });
 }
@@ -499,7 +492,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboa
     r = resolveContainer(draft, to);
     nodes = nodesOf(draft, ids);
   } catch (e) {
-    return invalid(message(e, "That can't go there."));
+    return invalid(refusalWords(e, "That can't go there."));
   }
   const m = c.metrics;
   if (!(m.unitPx > 0) || !(m.rowPx > 0)) return invalid("That area can't be measured right now; try again.");
@@ -578,7 +571,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboa
       if (state.copy) copyNodes(draft, ids, to, at, documentIds(), push); // the same id set as the commit
       else moveNodes(draft, ids, to, at, push);
     } catch (e) {
-      return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
+      return invalid(refusalWords(e, "That can't go there."));
     }
     return target;
   });
@@ -602,7 +595,7 @@ function resolveFlow(state: DragState, hit: HitResult, draft: TreeDashboard, to:
   try {
     order = resolveContainer(draft, to).items.map((n) => n.id);
   } catch (e) {
-    return invalid(message(e, "That can't go there."));
+    return invalid(refusalWords(e, "That can't go there."));
   }
   const ids = orderOf(state); // inserted in reading order
   const moving: ReadonlySet<string> = state.copy ? new Set<string>() : new Set(ids);
@@ -615,7 +608,7 @@ function resolveFlow(state: DragState, hit: HitResult, draft: TreeDashboard, to:
       else moveBetween(draft, ids, to, slot.index);
       return { kind: 'place', to, at: [], push: new Map(), index: slot.index, ids } as DropTarget;
     } catch (e) {
-      return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
+      return invalid(refusalWords(e, "That can't go there."));
     }
   });
   return t.kind === 'place' ? { ...t, marker } : t;
@@ -669,7 +662,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
     r = resolveContainer(draft, to);
     nodes = nodesOf(draft, ids);
   } catch (e) {
-    return invalid(message(e, "That can't go there."));
+    return invalid(refusalWords(e, "That can't go there."));
   }
   const cols = r.columns;
   const moving: ReadonlySet<string> = state.copy ? new Set<string>() : new Set(ids);
@@ -685,7 +678,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
         else moveBetween(draft, ids, to, index);
         return { kind: 'place', to, at: [], push: new Map(), index, ids } as DropTarget;
       } catch (e) {
-        return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
+        return invalid(refusalWords(e, "That can't go there."));
       }
     });
     return t.kind === 'place' ? { ...t, marker } : t;
@@ -710,7 +703,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
           return { kind: 'place', to, at: plan.at, push: plan.push, ids } as DropTarget;
         }
       } catch (e) {
-        lastError = e instanceof TreeOpError ? e.message : message(e, '');
+        lastError = refusalWords(e, "That can't go there.");
       }
     }
     return invalid(lastError || "There's no room to put it there in this order — try a wider screen, or Cut and Paste.");
@@ -1031,7 +1024,7 @@ function rememberBoxPage(dashboardId: string, folderId: string, page: number, be
   try {
     setFolderPage(dashboardId, folderId, page);
   } catch (e) {
-    toast.error(`Couldn't show the page holding the drop: ${message(e, 'reload the page and try again')}`);
+    toast.error(`Couldn't show the page holding the drop: ${refusalWords(e, 'reload the page and try again')}`);
   }
 }
 
@@ -1593,7 +1586,7 @@ function openForDrag(d: TreeDashboard, id: string): void {
   try {
     setDragOpens(d.id, stack);
   } catch (e) {
-    toast.error(`Couldn't open the folder during the drag: ${message(e, 'reload the page and try again')}`);
+    toast.error(`Couldn't open the folder during the drag: ${refusalWords(e, 'reload the page and try again')}`);
     return;
   }
   // Decoration only: it fades in where it opened (never a transform, so the drop target is never moved).
@@ -1633,7 +1626,7 @@ function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): { box?: stri
         else setInPlacePage(dashboardId, fid, p);
       });
     } catch (e) {
-      toast.error(`Couldn't keep the folder open after the drop: ${message(e, 'reload the page and try again')}`);
+      toast.error(`Couldn't keep the folder open after the drop: ${refusalWords(e, 'reload the page and try again')}`);
     }
   };
   return { ...(box !== undefined ? { box } : {}), ...(box !== undefined && lay.pages[box] !== undefined ? { page: lay.pages[box] } : {}), remember };
@@ -1707,7 +1700,7 @@ function flipPage(d: TreeDashboard, arg: string): void {
     } else if (Object.values(get(openInPlaceFor(d.id))).includes(a[0])) setInPlacePage(d.id, a[0], a[1]);
     else setFolderPage(d.id, a[0], a[1]);
   } catch (e) {
-    toast.error(`Couldn't turn the folder's page during the drag: ${message(e, 'reload the page and try again')}`);
+    toast.error(`Couldn't turn the folder's page during the drag: ${refusalWords(e, 'reload the page and try again')}`);
   }
 }
 
@@ -2165,7 +2158,7 @@ function switchDragTab(tabId: string): void {
     ok = tabSwitcher(tabId);
   } catch (e) {
     ok = false;
-    toast.error(`Couldn't switch tab during the drag: ${message(e, 'reload the page and try again')}`);
+    toast.error(`Couldn't switch tab during the drag: ${refusalWords(e, 'reload the page and try again')}`);
   }
   // A switch that did not happen must not leave a later, unrelated tab change pre-approved.
   if (ok === false && activeTab !== tabId) allowedTab = null;
@@ -2195,7 +2188,7 @@ session.subscribe((s) => {
       try {
         setFolderPage(w.dashboardId, w.folderId, want);
       } catch (e) {
-        toast.error(`Couldn't ${want === w.was ? 'forget' : 'show'} the folder's page: ${message(e, 'reload the page and try again')}`);
+        toast.error(`Couldn't ${want === w.was ? 'forget' : 'show'} the folder's page: ${refusalWords(e, 'reload the page and try again')}`);
       }
     }
   }

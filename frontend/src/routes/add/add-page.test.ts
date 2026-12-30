@@ -18,7 +18,15 @@ vi.mock('#lib/utils/api.ts', async () => ({
   addFoundIcon: vi.fn()
 }));
 
+/** What placing the new tile throws, when a test breaks it. */
+const placing = vi.hoisted(() => ({ error: null as Error | null }));
+vi.mock('#lib/editor/editorActions.ts', async () => {
+  const real = await vi.importActual<typeof import('#lib/editor/editorActions.ts')>('#lib/editor/editorActions.ts');
+  return { ...real, withNewTile: (...a: Parameters<typeof real.withNewTile>) => { if (placing.error) throw placing.error; return real.withNewTile(...a); } };
+});
+
 import { goto } from '$app/navigation';
+import { TreeOpError } from '#lib/editor/treeOps.ts';
 import * as api from '#lib/utils/api.ts';
 import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SIGNED_OUT_VIEW } from '#lib/stores/config.ts';
 import { isAuthenticated, authChecked, mustChangePassword } from '#lib/stores/auth.ts';
@@ -391,6 +399,35 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
   });
 });
 
+
+// A refusal of HOPS's own is said as it is; the program's own text never is (it goes to the browser's console).
+describe('Add to HOPS when the tile can\'t be placed', () => {
+  afterEach(() => {
+    placing.error = null;
+    resetEditSessionForTests();
+    vi.restoreAllMocks();
+  });
+  it.each([
+    ['saved straight away', false],
+    ['into this tab\'s unsaved changes', true]
+  ])('%s', async (_, editing) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    config.set(whole());
+    if (editing) begin('a');
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Example'));
+    const said = () => document.querySelector('#add-error')?.textContent;
+    placing.error = new TypeError("Cannot read properties of undefined (reading 'x')");
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(said()).toBe("That tile can't be added."));
+    expect(log.mock.calls.flat().map(String).join(' ')).toContain('Cannot read properties');
+    placing.error = new TreeOpError('That tab no longer exists.');
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(said()).toBe('That tab no longer exists.'));
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+  });
+});
 
 // The place it adds to reads "dashboard › tab" with a space each side of the › (controller, review r18 round: a
 // place line lost its space after the ›; Svelte drops the space at the start of an {#if}).

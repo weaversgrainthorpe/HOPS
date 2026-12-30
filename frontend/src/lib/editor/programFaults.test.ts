@@ -22,6 +22,9 @@ import { resizeTarget } from '#lib/editor/resize.ts';
 import { runSelectionAction, selectAllIn, selectionActions } from '#lib/editor/selectionActions.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { apply } from '#lib/stores/editSession.ts';
+import { crumbAction, resetDragForTests, resolveDrop, setTabSwitcher, type DragState } from '#lib/editor/drag/dragController.ts';
+import { addHandedTile } from '#lib/utils/editPresence.ts';
+import type { TileItem } from '#lib/types/layout.ts';
 import { draft, resetEditor, setLayout, startSession, tile } from '#lib/components/editor/editorTestKit.ts';
 
 // A fault in the page never reaches HOPS's log, so the message doesn't send anyone to Settings › Logs (R35-5).
@@ -61,6 +64,37 @@ describe('why a size, look or contents size is refused', () => {
     breaks(op, 1, new TreeOpError('That folder no longer exists.'));
     expect(ask()).toBe('That folder no longer exists.');
     expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe('a drag, and a tile handed over by Add to HOPS', () => {
+  /** What the browser says when a copy breaks: an Error, not a TypeError. */
+  const cloned = () => Object.assign(new Error('#<Object> could not be cloned.'), { name: 'DataCloneError' });
+  afterEach(() => {
+    setTabSwitcher(null);
+    resetDragForTests();
+  });
+  it('why it can\'t be dropped there', () => {
+    const state = { ids: ['a'], copy: false, pointer: { x: 10, y: 10 }, target: null } as DragState;
+    const hit = { container: { ref: { tabId: 't1' }, metrics: { columns: 48, unitPx: 25, rowPx: 25, innerWidthPx: 1200 }, layout: 'grid', left: 0, top: 0 }, dx: 600, dy: 600 } as Parameters<typeof resolveDrop>[1];
+    breaks('resolveContainer', 1, cloned());
+    expect(resolveDrop(state, hit, draft())).toEqual({ kind: 'invalid', reason: "That can't go there." });
+    expect(logged()).toContain('could not be cloned');
+    breaks('resolveContainer', 1, new TreeOpError('That folder no longer exists.'));
+    expect(resolveDrop(state, hit, draft())).toEqual({ kind: 'invalid', reason: 'That folder no longer exists.' });
+  });
+  it('a tab that can\'t be shown during it', () => {
+    setTabSwitcher(() => { throw cloned(); });
+    crumbAction('tab:t2')!();
+    expect(said.mock.calls.map((c: unknown[]) => c[0])).toEqual(["Couldn't switch tab during the drag: reload the page and try again"]);
+    expect(logged()).toContain('could not be cloned');
+  });
+  it('the tile that was handed over: the words sent back to Add to HOPS', () => {
+    breaks('resolveContainer', 1, cloned());
+    expect(addHandedTile('d1', tile('new') as TileItem, { tabId: 't1' })).toBe("the tile couldn't be placed");
+    expect(logged()).toContain('could not be cloned');
+    breaks('resolveContainer', 1, new TreeOpError('That tab no longer exists.'));
+    expect(addHandedTile('d1', tile('new') as TileItem, { tabId: 't1' })).toBe('That tab no longer exists.');
   });
 });
 
