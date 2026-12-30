@@ -389,7 +389,7 @@
   let bgFailedSaid = $state('');
   const bgFailedNow = $derived(editing && failedFor(folder.folder.background, $failedBackgroundPictures).length > 0);
   $effect(() => {
-    bgFailedSaid = bgFailedNow ? backgroundNote(failedFor(folder.folder.background, $failedBackgroundPictures), 'folder', `(${boxName})`) : '';
+    bgFailedSaid = bgFailedNow ? backgroundNote('folder', `(${boxName})`) : '';
   });
   /**
    * Never silent: a tab-level folder STORED below its smallest open box (imported, converted, or saved
@@ -608,12 +608,12 @@
   const innerBarNotes = $derived.by(() => {
     const t: BarNote[] = [];
     if (problems.unknownShape !== null)
-      t.push({ kind: 'shape', danger: false, text: `${NOTE_TEXT.unknownShape(problems.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`, attrs: { 'data-shape-unknown': folder.id } });
+      t.push({ kind: 'shape', danger: false, text: `${NOTE_TEXT.unknownShape}. ${NOTE_TEXT.unknownShapeFix}`, attrs: { 'data-shape-unknown': folder.id } });
     if (problems.unreadableColour)
       t.push({ kind: 'colour', danger: false, text: NOTE_TEXT.unreadableColour, attrs: { 'data-colour-unreadable': folder.id } });
     const bgFailed = failedFor(folder.folder.background, $failedBackgroundPictures);
     if (bgFailed.length)
-      t.push({ kind: 'bg', danger: true, text: backgroundNote(bgFailed, 'folder'), attrs: { 'data-bg-failed': 'folder' } });
+      t.push({ kind: 'bg', danger: true, text: backgroundNote('folder'), attrs: { 'data-bg-failed': 'folder' } });
     return t;
   });
   /**
@@ -1002,9 +1002,9 @@
   {#if editing}
     {@const p = lookProblems(f)}
     {#if p.unknownShape !== null}
-      {@const full = `${NOTE_TEXT.unknownShape(p.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`}
+      {@const full = `${NOTE_TEXT.unknownShape}. ${NOTE_TEXT.unknownShapeFix}`}
       <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title={cls === 'bar-note' ? undefined : full} use:revealNote={cls === 'bar-note' ? { text: full } : null}
-        >{NOTE_TEXT.unknownShape(p.unknownShape)}</span
+        >{NOTE_TEXT.unknownShape}</span
       >
     {/if}
     {#if p.unreadableColour}

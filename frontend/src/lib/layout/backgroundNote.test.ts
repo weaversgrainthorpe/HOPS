@@ -6,17 +6,17 @@ import { backgroundNote, NOTE_TEXT } from './barNoteTexts';
 // to choose another, by level (R5; review of piece 3, #8).
 describe('backgroundNote', () => {
   it('names the exact clicks for each level', () => {
-    expect(backgroundNote(['yours:7'], 'folder')).toBe(
+    expect(backgroundNote('folder')).toBe(
       "Background couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…"
     );
-    expect(backgroundNote(['preset:gone.jpg'], 'tab', '(this tab)')).toBe(
+    expect(backgroundNote('tab', '(this tab)')).toBe(
       "Background couldn't be loaded (this tab). To choose another, right-click the tab, choose its Edit…, then click Background…"
     );
-    expect(backgroundNote(['yours:2'], 'dashboard', '(dashboard)')).toBe(
+    expect(backgroundNote('dashboard', '(dashboard)')).toBe(
       "Background couldn't be loaded (dashboard). To choose another, click Dashboard (the pencil) in the editing bar, then Background"
     );
   });
   it('with no level, the note alone', () => {
-    expect(backgroundNote(['yours:7'])).toBe(NOTE_TEXT.backgroundFailed);
+    expect(backgroundNote()).toBe(NOTE_TEXT.backgroundFailed);
   });
 });

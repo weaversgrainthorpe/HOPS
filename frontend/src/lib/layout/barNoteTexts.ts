@@ -4,7 +4,7 @@
  * badge (BackgroundFailedBadge) and a folder's size notes and their fix (folderNotes).
  */
 export const NOTE_TEXT = {
-  unknownShape: (_shape: string) => "This folder's look isn't one this HOPS knows, so it shows as Rounded",
+  unknownShape: "This folder's look isn't one this HOPS knows, so it shows as Rounded",
   unknownShapeFix: 'Pick a look in Edit folder › Look',
   unreadableColour: "Its colour can't be read, so the theme colour shows. Pick a colour in Edit folder.",
   backgroundFailed: "Background couldn't be loaded",
@@ -25,10 +25,10 @@ export const NOTE_TEXT = {
 } as const;
 
 /**
- * The note for a level's failed background pictures (by their pointers, phase 3.2b step 13: a picture of HOPS's
- * own, never one at another site, so "couldn't be loaded" is the one note), with where to choose another (R5).
+ * The note for a level whose background picture failed (a picture of HOPS's own, never one at another site, so
+ * "couldn't be loaded" is the one note), with where to choose another (R5).
  */
-export function backgroundNote(_failed: readonly string[], level?: BackgroundLevel, label = ''): string {
+export function backgroundNote(level?: BackgroundLevel, label = ''): string {
   const which = label ? ` ${label}` : '';
   return level ? `${NOTE_TEXT.backgroundFailed}${which}. ${CHOOSE_ANOTHER[level]}` : `${NOTE_TEXT.backgroundFailed}${which}`;
 }
