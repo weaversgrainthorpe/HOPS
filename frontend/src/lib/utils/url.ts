@@ -29,7 +29,8 @@ export function isValidUrl(url: string): boolean {
   if (TILE_SAFE_SCHEMES.some(protocol => lowerUrl.startsWith(protocol))) {
     try {
       // "http://" or "ssh://" with no host can never open.
-      return new URL(trimmedUrl).host !== '' || lowerUrl.startsWith('mailto:');
+      // Browsers older than Chrome 130 find no host in any ssh:// address, so that one is looked for here too.
+      return new URL(trimmedUrl).host !== '' || /^(mailto:|ssh:\/\/([^@/?#]*@)?[^:@/?#][^@/?#]*([/?#]|$))/.test(lowerUrl);
     } catch {
       return false;
     }
