@@ -30,7 +30,7 @@
   import { safeFrameUrl } from '#lib/utils/url.ts';
   import { addPictureEntry } from '#lib/stores/editSession.ts';
   import { NO_ICON, hasIcon, type PageIconChoice } from '#lib/icons/iconPointer.ts';
-  import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '#lib/utils/addressLookup.ts';
+  import { applyLookup, foundIcon as pagesOwnIcon, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '#lib/utils/addressLookup.ts';
   import { fieldsForType, sshScriptProblems, startsSignedInOnly } from '#lib/utils/tileType.ts';
   import { getHelperComputers, getHelperActions } from '#lib/utils/api.ts';
   import type { Computer, ActionsView } from '#lib/helper/computers.ts';
@@ -475,8 +475,9 @@
       if (r.filled.name) editedEntry.name = r.fields.name;
       if (r.filled.icon || r.filled.iconCleared) {
         editedEntry.icon = r.fields.icon;
-        foundIcon = r.fields.found ?? '';
       }
+      // Whichever icon the tile shows: the page's own icon held is this address's, for when the admin's is cleared.
+      if (res.reached) foundIcon = forRow ? '' : pagesOwnIcon(res);
       suggested = r.suggested;
       lookupFailed = !res.reached;
       lookupStatus = lookupMessage(res, { ...r.filled, iconSet: !!editedEntry.icon }, { takesPageIcon: !forRow });

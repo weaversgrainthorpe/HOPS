@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
 vi.mock('#lib/utils/api.ts', async () => ({
@@ -275,6 +275,15 @@ describe("EntryEditModal and the page's own icon", () => {
   });
   afterEach(() => editMode.set(false));
 
+  /** Edit icon, a set icon's name typed ('' clears it), Save. */
+  async function typeIcon(v: string) {
+    await fireEvent.click(screen.getByRole('button', { name: /Edit icon|Choose an icon/ }));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+    await fireEvent.input(within(dlg).getByRole('combobox'), { target: { value: v } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
+  }
+
   it("is shown as the page's own icon, then saved as one of your icons on save; the tile holds its pointer", async () => {
     saveFound.mockResolvedValue({ entry, reused: false, notice: '' } as never);
     const { onSave } = open();
@@ -315,6 +324,31 @@ describe("EntryEditModal and the page's own icon", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect((onSave.mock.calls[0][0] as TileItem).icon ?? '').toBe('');
     expect(saveFound).not.toHaveBeenCalled();
+  });
+
+  // Task 9.28, R30-2 (A30-4's rarer path): what is held is the page's own icon of the address there now, whichever icon
+  // the tile showed when the address was corrected.
+  it.each([
+    ['your own icon chosen, the address corrected, your icon cleared', async () => typeIcon('mdi:server'), async () => typeIcon('')],
+    ['No icon chosen, the address corrected, an icon of yours chosen and cleared',
+      async () => { await fireEvent.click(screen.getByRole('button', { name: 'No icon' })); },
+      async () => { await typeIcon('mdi:server'); await typeIcon(''); }]
+  ])("%s: the first address's icon isn't back, and isn't saved", async (_what, choose, clear) => {
+    const { onSave } = open();
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await choose();
+    lookup.mockResolvedValue({ host: 'printer.lan', reached: true, name: 'Printer', nameSource: 'title' });
+    await typeAddress('http://printer.lan/');
+    await waitFor(() => expect(name().value).toBe('Printer'));
+    await clear();
+    expect(screen.getByTestId('icon-summary-text').textContent).not.toContain("The page's own icon");
+    expect(screen.queryByTestId('found-icon-note')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(saveFound).not.toHaveBeenCalled();
+    expect((onSave.mock.calls[0][0] as TileItem).icon ?? '').toBe('');
   });
 
   it('a save that fails is said in the dialog, which stays open; nothing is saved', async () => {
