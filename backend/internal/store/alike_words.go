@@ -98,7 +98,7 @@ var severalSteps = map[string][]string{
 		"To open it another way: ", "To open them another way: "},
 	ChangeScriptNoComputer: {scriptTileBack, "To add them: on Settings › HOPS helpers, click Add a computer to pair each " +
 		"computer they run their scripts on with this HOPS; then open the dashboard, click the pencil in the top bar, " +
-		"then Add tile in the bar at the bottom for each, and choose SSH script under Tile type"},
+		"then Add tile in the bar at the bottom for each, and choose Remote script under Tile type"},
 	ChangeScriptSignedInOnly: {"to run the script: then ", "to run the scripts: then "},
 	ChangeNoAddress:          {"To give it one: ", "To give each an address: "},
 	ChangeNameTooLong:        {"To shorten it: ", "To shorten them: "},

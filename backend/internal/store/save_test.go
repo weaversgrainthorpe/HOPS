@@ -455,18 +455,18 @@ func TestCheckRefusals(t *testing.T) {
 			`the "Two" tab`, "it has no icon, so it can't keep an icon background or icon opacity"},
 		{"icon look with no icon chosen (note)", func(d *Dashboard) { d.Tabs[0].Items[2].Folder.Items[0].IconBgColor = "#112233" },
 			`the note "N"`, "it has no icon, so it can't keep an icon background or icon opacity"},
-		{"script name", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "a/b")} }, `the script tile "S"`, "with no slash or backslash"},
-		{"script name spaces", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "   ")} }, `the script tile "S"`, "not only spaces"},
+		{"script name", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "a/b")} }, `the remote script tile "S"`, "with no slash or backslash"},
+		{"script name spaces", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "   ")} }, `the remote script tile "S"`, "not only spaces"},
 		{"script no computer", func(d *Dashboard) {
 			sc := script("s", "S", "x")
 			sc.Script.Computer = ""
 			d.Tabs[1].Items = []*Item{sc}
-		}, `the script tile "S"`, "it needs a computer to run on"},
+		}, `the remote script tile "S"`, "it needs a computer to run on"},
 		{"script no click choice", func(d *Dashboard) {
 			sc := script("s", "S", "x")
 			sc.Script.WhenClicked = ""
 			d.Tabs[1].Items = []*Item{sc}
-		}, `the script tile "S"`, "it needs what clicking it does"},
+		}, `the remote script tile "S"`, "it needs what clicking it does"},
 		{"dashboard no name", func(d *Dashboard) { d.Name = " " }, "the dashboard", "it needs a name"},
 		{"tile no address", func(d *Dashboard) { d.Tabs[0].Items[1].Link.URL = "" }, `the tile "B"`, "it needs an address"},
 		{"colour background no colour", func(d *Dashboard) { d.Tabs[1].Background = &Background{Kind: BackgroundColour} },
@@ -586,7 +586,7 @@ func TestSaveRefusesWhatTheRowsCantHold(t *testing.T) {
 		{"computer", func(d *Dashboard) {
 			d.Tabs[1].Items = []*Item{{ID: "s", Kind: KindScript, Name: "S", Placement: &Placement{},
 				Script: &Script{Computer: "nope", Action: "x", WhenClicked: "run"}}}
-		}, `the script tile "S" on the "Two" tab: the computer it runs on isn't paired with HOPS`},
+		}, `the remote script tile "S" on the "Two" tab: the computer it runs on isn't paired with HOPS`},
 		{"path", func(d *Dashboard) { d.Path = "/home" }, `the address /home is already used by the dashboard "Home"`},
 		{"id elsewhere", func(d *Dashboard) {}, "it is the same as a tab, tile or folder on another dashboard"},
 		{"tab id is a tile elsewhere", func(d *Dashboard) { d.Tabs[0].ID = "b" }, `the "XT" tab: it is the same as a tab, tile or folder on another dashboard`},

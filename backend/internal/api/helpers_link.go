@@ -533,7 +533,7 @@ func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id
 	writeJSON(w, r.helperListView(h))
 }
 
-// handleHelperRemove: DELETE /api/helpers/{id} (admin). While script tiles in the tables run on the computer it
+// handleHelperRemove: DELETE /api/helpers/{id} (admin). While remote script tiles in the tables run on the computer it
 // is refused with 409 in-use: the store's words naming the tiles (message), how many (tiles) and each one
 // (uses: its dashboard and place; at most the store's listed, moreUses the rest). There is no Remove anyway
 // (owner ruling 1.8): a force=1 is ignored. Nothing is changed on any refusal.

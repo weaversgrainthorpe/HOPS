@@ -28,7 +28,7 @@ import (
 // page on the internet, opened by anyone on the LAN, can point its own name at HOPS's LAN address (DNS rebinding)
 // and then read and do what a signed-out viewer can. The browser sends that page's name as the request's Host,
 // so HOPS turns away every request whose Host isn't a name it knows, before anything else runs: no sign-in is
-// tried, no script tile is run, no page or setting is read. The check reads only memory: it stores nothing and
+// tried, no remote script tile is run, no page or setting is read. The check reads only memory: it stores nothing and
 // changes nothing but its own count of the names it turned away.
 //
 // Behind a reverse proxy the name checked is still the request's own Host: Caddy, Nginx Proxy Manager and

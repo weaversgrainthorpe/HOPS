@@ -6,7 +6,7 @@ import { RunError, type EndInfo, type RunEvent } from '#lib/helper/runApi.ts';
 import type { TileItem } from '#lib/types/index.ts';
 import type { Script } from '#lib/generated/wire.ts';
 
-// The SSH script pop-up: live lines (errors marked), a running timer and Stop, the end line for each
+// The remote script pop-up: live lines (errors marked), a running timer and Stop, the end line for each
 // status (HOPS's lost and offline too), and a refused start in its own words (an admin's link to
 // Settings › HOPS helpers for a computer HOPS doesn't know).
 
@@ -35,7 +35,7 @@ function setup(over: Partial<RunsDeps> = {}) {
 	return { runs, deps, streams };
 }
 
-// A script tile; `over.script` changes some of its script part.
+// A remote script tile; `over.script` changes some of its script part.
 const tile = (over: Omit<Partial<TileItem>, 'script'> & { script?: Partial<Script> } = {}): TileItem =>
 	({ id: 't1', kind: 'script', name: 'Restart Plex', icon: '', size: 'medium', ...over,
 		script: { computer: 'h1', action: 'restart-plex', showOutput: true, whenClicked: 'run', signedInOnly: true, ...over.script } }) as TileItem;

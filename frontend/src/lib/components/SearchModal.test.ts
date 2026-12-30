@@ -273,7 +273,7 @@ describe('SearchModal open vs show', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('Enter on an SSH script tile shows and clicks it on its dashboard (it runs there), never opening an address', async () => {
+  it('Enter on a remote script tile shows and clicks it on its dashboard (it runs there), never opening an address', async () => {
     config.set({
       format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('s1', 'Backup script', { kind: 'script', link: undefined, script: { action: 'backup', computer: '', showOutput: true, whenClicked: 'run', signedInOnly: true } })] }] }]

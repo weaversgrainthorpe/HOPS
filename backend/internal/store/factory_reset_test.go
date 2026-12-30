@@ -17,8 +17,8 @@ import (
 // that fails, nothing is reset. The password, Global settings, uploaded icons and backgrounds and their categories,
 // backups and HOPS helpers are not touched. Refused while any dashboard is being edited.
 
-// resetFixture is the backup fixture with a dashboard of the admin's (a status result, a script tile on a helper), a
-// changed setting and the admin.
+// resetFixture is the backup fixture with a dashboard of the admin's (a status result, a remote script tile on a
+// helper), a changed setting and the admin.
 func resetFixture(t *testing.T) *backupFixture {
 	t.Helper()
 	f := newBackupFixture(t)

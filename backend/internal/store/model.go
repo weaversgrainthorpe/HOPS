@@ -13,7 +13,7 @@ import (
 // How the tree is written (the wire rules):
 //   - A value that may be empty in its table (NULL = the default, decision 5) is absent from the tree
 //     when it is at the default, so there is one spelling for "the default". A behaviour or safety
-//     switch (admin only, show title, a script tile's switches, a link's status check, the
+//     switch (admin only, show title, a remote script tile's switches, a link's status check, the
 //     stops-status-checks switches, a folder's open, a note's droop) is always written, and so are
 //     the ids, names, places and lists.
 //   - Every field the read always writes (no omitempty) is `wire:"required"`: a save that leaves it
@@ -180,7 +180,7 @@ type Note struct {
 	Fold     string `json:"noteFold,omitempty" ts:"NoteFold"`
 }
 
-// Script is a script tile's own part.
+// Script is a remote script tile's own part.
 type Script struct {
 	Computer         string `json:"computer" wire:"required"`   // the helper's id
 	Action           string `json:"action" wire:"required"`     // the script's name on that helper

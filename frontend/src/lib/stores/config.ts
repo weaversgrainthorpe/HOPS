@@ -45,7 +45,7 @@ import { onePathForm } from '#lib/utils/dashboardPath.ts';
 
 /**
  * The refusal of a write from the signed-out view of the dashboards (loaded with no full sign-in):
- * it leaves out a signed-in-only script tile's computer, script and time limit and every status
+ * it leaves out a signed-in-only remote script tile's computer, script and time limit and every status
  * check's rules, so a save from it would erase them.
  */
 export const SIGNED_OUT_VIEW =
@@ -603,7 +603,7 @@ export async function retryOtherDashboards(): Promise<void> {
  */
 export async function ensureFullConfig(): Promise<void> {
   fullWanted = true;
-  // The signed-out view (loaded before signing in) lacks what signed-in-only script tiles and status
+  // The signed-out view (loaded before signing in) lacks what signed-in-only remote script tiles and status
   // checks hold: never edited or saved from. Read the whole config again, as the signed-in admin.
   // A failure is shown through otherDashboards (with Retry) as well as thrown.
   if (get(config)?.signedOutView) {

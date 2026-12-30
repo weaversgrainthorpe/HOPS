@@ -160,8 +160,8 @@ func refused(where, rule, detail string) error {
 // The steps of a save's refusals that ask for another choice: where to make it, in edit mode (one sentence, as
 // every refusal of a save).
 const (
-	// scriptComputerGone: a script tile's computer was removed from HOPS. Pairing that computer again makes it a new
-	// computer to HOPS, so the tile must be pointed at it again either way.
+	// scriptComputerGone: a remote script tile's computer was removed from HOPS. Pairing that computer again makes it a
+	// new computer to HOPS, so the tile must be pointed at it again either way.
 	scriptComputerGone = "the computer it runs on isn't paired with HOPS any more; choose another under Computer " +
 		"(click the tile's pencil), or delete the tile; to run it on that computer again, pair the computer on " +
 		"Settings › HOPS helpers (click Add a computer), then choose it under Computer"
@@ -400,7 +400,7 @@ func (s *saver) newIDsFree(exists bool, oldTabs map[string]*Tab, oldItems map[st
 }
 
 // resolve turns every picture pointer of the tree into its row id: a built-in's thin row (added on first
-// use, decision 2), or a row of yours, which must still be there. It also checks each script tile's
+// use, decision 2), or a row of yours, which must still be there. It also checks each remote script tile's
 // computer is paired.
 func (s *saver) resolve() error {
 	c := &checker{}
@@ -473,7 +473,7 @@ func (s *saver) resolve() error {
 			case errors.Is(err, sql.ErrNoRows):
 				c.add(w(), scriptComputerGone, "no helper "+it.Script.Computer)
 			case err != nil:
-				hard("checking a script tile's computer", err)
+				hard("checking a remote script tile's computer", err)
 			default:
 				helpers[it.Script.Computer] = true
 			}

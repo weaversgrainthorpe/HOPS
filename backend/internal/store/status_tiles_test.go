@@ -148,7 +148,7 @@ func TestCheckedTiles_SharedGateCases(t *testing.T) {
 	}
 }
 
-// Only link tiles with an address are listed, ssh:// ones (in any case) among them; a script tile and a
+// Only link tiles with an address are listed, ssh:// ones (in any case) among them; a remote script tile and a
 // note never are.
 func TestCheckedTiles_KindsAndAddresses(t *testing.T) {
 	db := created(t)
@@ -170,7 +170,7 @@ func TestCheckedTiles_KindsAndAddresses(t *testing.T) {
 	}
 	sort.Strings(ids)
 	if !reflect.DeepEqual(ids, []string{"ssh", "ssh2", "web"}) {
-		t.Fatalf("listed %v, want ssh, ssh2 and web (no note, script tile or link with no address)", ids)
+		t.Fatalf("listed %v, want ssh, ssh2 and web (no note, remote script tile or link with no address)", ids)
 	}
 	if !got["ssh"].On || got["ssh2"].On {
 		t.Errorf("On: ssh %v, ssh2 %v; want true, false", got["ssh"].On, got["ssh2"].On)
@@ -455,7 +455,7 @@ func TestWriteResults_AcceptsEveryCauseTheCheckerReports(t *testing.T) {
 }
 
 // Check all links now's read: every link tile, those with no address too, with its dashboard's address and whether
-// it opens Inside HOPS; and the note and script tiles counted, never listed.
+// it opens Inside HOPS; and the note and remote script tiles counted, never listed.
 func TestScanTiles_EveryLinkTileAndTheOthersCounted(t *testing.T) {
 	db := created(t)
 	statusLayout(t, db, "d", "Home", 0, false, "t", false)

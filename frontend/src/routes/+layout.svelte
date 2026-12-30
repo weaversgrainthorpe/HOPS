@@ -226,7 +226,7 @@
 	<SearchModal onClose={() => showSearch = false} />
 {/if}
 
-<!-- SSH script tiles: a run's output (or why this device can't run it); never stops a script on close. -->
+<!-- Remote script tiles: a run's output (or why this device can't run it); never stops a script on close. -->
 <ScriptRunPopup />
 <Toast />
 <HoverCard />

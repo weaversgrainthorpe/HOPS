@@ -269,7 +269,7 @@ func removedReason(computer string) string {
 	return fmt.Sprintf("\"%s\" was removed from HOPS during this run; its end wasn't seen.", computer)
 }
 
-// What an SSH script tile's dot says about its computer (ComputerStates).
+// What a remote script tile's dot says about its computer (ComputerStates).
 const (
 	StateOnline      = "online"      // its helper has a live link
 	StateOffline     = "offline"     // set up here, but not connected now
@@ -278,7 +278,7 @@ const (
 	StateUninstalled = "uninstalled" // its helper told HOPS it was uninstalled, and it isn't connected
 )
 
-// ComputerState is one script tile's computer as its dot shows it.
+// ComputerState is one remote script tile's computer as its dot shows it.
 type ComputerState struct {
 	State string `json:"state"`
 	// Computer is the id the stored tile names, so a page editing the tile

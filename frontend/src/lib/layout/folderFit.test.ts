@@ -17,7 +17,7 @@ const f = (children: TreeItem[], over: Omit<Partial<FolderItem>, 'folder'> & { f
 /**
  * A real case (a copy of the Sample's Services folder): 32 x 13, Small contents, one size; a
  * folder "this folder has a much longer name" (Medium contents, own sizes would be its own; it holds 16
- * items, one of them a folder "New folder" with own-size items) and two SSH script tiles.
+ * items, one of them a folder "New folder" with own-size items) and two remote script tiles.
  */
 function services(): FolderItem {
   const google = (i: number) => t(`g${i}`, { icon: 'mdi:google' });

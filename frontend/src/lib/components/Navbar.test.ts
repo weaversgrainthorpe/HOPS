@@ -39,7 +39,7 @@ describe('Navbar search button', () => {
 	});
 });
 
-describe('Navbar: no helper link (SSH script tiles run through HOPS)', () => {
+describe('Navbar: no helper link (remote script tiles run through HOPS)', () => {
 	it("has no This computer's helper link, signed in or not", async () => {
 		render(Navbar, { onSearch: () => {} });
 		expect(screen.queryByRole('link', { name: "This computer's helper" })).toBeNull();

@@ -128,7 +128,7 @@ test.describe('dead-link report', () => {
     await box.getByRole('button', { name: 'Check all links now' }).click();
     await expect(box).toContainText('Checked 1 of 2 tiles…');
     await expect(box).toContainText("Checked 2 tiles: 1 didn't answer.");
-    await expect(box).toContainText('Not checked: 1 SSH script tile, 2 notes, 1 blocked.');
+    await expect(box).toContainText('Not checked: 1 remote script tile, 2 notes, 1 blocked.');
     const row = page.locator(`[data-check-failed="${f.id('nas')}"]`);
     await expect(row).toContainText(`${f.name} › Media › Servers`);
     await expect(row).toContainText("Offline: the name couldn't be found; edit the tile and check the name in its address");

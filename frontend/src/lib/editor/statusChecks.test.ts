@@ -83,7 +83,7 @@ describe('level names and the badge tooltip', () => {
   });
 });
 
-// The twin of Go's store.Checkable: the checker skips notes, script tiles and links with no address. Beyond the
+// The twin of Go's store.Checkable: the checker skips notes, remote script tiles and links with no address. Beyond the
 // shared cases: what the wire form can't hold (no kind, an address that isn't text).
 describe('isCheckableTile', () => {
   it.each([

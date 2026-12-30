@@ -10,7 +10,7 @@ const dash = (id: string, name: string, tabs: [string, string, unknown[]][]) => 
 }) as unknown as TreeDashboard;
 
 describe('tilesUsingComputer', () => {
-  it('lists every SSH script tile on that computer with its path and where Locate goes; nothing else', () => {
+  it('lists every remote script tile on that computer with its path and where Locate goes; nothing else', () => {
     const ds = [
       dash('d1', 'Home', [['t1', 'Main', [ssh('a', 'pc1'), ssh('b', 'pc2'), link('l'), folder('f', 'Admin', [folder('g', 'Deep', [ssh('c', 'pc1')])])]]]),
       dash('d2', 'Lab', [['t2', 'Servers', [ssh('d', 'pc1', 'Reboot')]]])

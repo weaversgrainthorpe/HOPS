@@ -26,7 +26,7 @@ func TestPictureUsesWordsNamesSeveralTilesOfOneFolderOnce(t *testing.T) {
 }
 
 // Review 3.6c list r12, R12-5: one exact case for each branch of the words: a dashboard's and a tab's slideshow, several
-// tabs, a tab and a tile of that tab, a note and a script tile, and an icon and a background together.
+// tabs, a tab and a tile of that tab, a note and a remote script tile, and an icon and a background together.
 func TestPictureUsesWordsEveryBranch(t *testing.T) {
 	at := func(kind, name, tab string) Place {
 		return Place{Kind: kind, Name: name, Dashboard: "Home", Tab: tab}
@@ -49,9 +49,9 @@ func TestPictureUsesWordsEveryBranch(t *testing.T) {
 		{"a tab and a tile of it", []PictureUse{{Place: at(PlaceTab, "", "Main")}, {Place: at(KindLink, "Router", "Main")}},
 			`Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon, and the tab now has no icon`,
 			open + "the pencil next to the tab's name or the tile's pencil, and click Edit icon or Choose an icon"},
-		{"a note and a script tile", []PictureUse{{Place: at(KindNote, "Read me", "Main")}, {Place: at(KindScript, "Reboot", "Main")}},
-			`Dashboard "Home", tab "Main": the script tile "Reboot" now shows HOPS's plain icon, and the note "Read me" now has no icon`,
-			open + "the note's pencil or the script tile's pencil, and click Edit icon or Choose an icon"},
+		{"a note and a remote script tile", []PictureUse{{Place: at(KindNote, "Read me", "Main")}, {Place: at(KindScript, "Reboot", "Main")}},
+			`Dashboard "Home", tab "Main": the remote script tile "Reboot" now shows HOPS's plain icon, and the note "Read me" now has no icon`,
+			open + "the note's pencil or the remote script tile's pencil, and click Edit icon or Choose an icon"},
 		{"2 folders", []PictureUse{{Place: at(KindFolder, "Tools", "Main")}, {Place: at(KindFolder, "Cams", "Main")}},
 			`Dashboard "Home", tab "Main": the folder "Tools" and the folder "Cams" now have no icon`,
 			open + "each folder's pencil, and click Choose an icon"},

@@ -822,8 +822,8 @@ func makeMissingPlain(ctx context.Context, q querier, dir string, res *CarryResu
 
 // madePlain is a use of an icon or background whose picture is missing as the upgrade's line for it: a place on a
 // dashboard (its icon, its background, a picture of its slideshow) as the conversion's ChangePictureMissing, a
-// category, a detector or a scan's result as ChangePictureUseLost. kinds: each item's kind (a tile, a note, a script
-// tile, a folder).
+// category, a detector or a scan's result as ChangePictureUseLost. kinds: each item's kind (a tile, a note, a remote
+// script tile, a folder).
 func madePlain(u UsePlace, background bool, kinds map[string]string) Change {
 	var p Place
 	switch u.Kind {

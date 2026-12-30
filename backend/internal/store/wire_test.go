@@ -54,7 +54,7 @@ func TestReadAll(t *testing.T) {
 	}
 }
 
-// What a signed-out viewer may not see is left out (R17): a signed-in-only script tile's computer, script and
+// What a signed-out viewer may not see is left out (R17): a signed-in-only remote script tile's computer, script and
 // time limit, and a status check's rules. Everything else stays.
 func TestRedactForSignedOut(t *testing.T) {
 	db := created(t)
@@ -86,7 +86,7 @@ func TestRedactForSignedOut(t *testing.T) {
 	if l := link.Link; l.MustContain != "" || l.UpCodes != nil || l.TimeoutSeconds != nil || l.URL != "https://plex.example.com" || !l.StatusCheck {
 		t.Fatalf("link %+v", l)
 	}
-	// A script tile that visitors may run keeps what it runs.
+	// A remote script tile that visitors may run keeps what it runs.
 	d := &Dashboard{Tabs: []*Tab{{Items: []*Item{{ID: "s", Kind: KindScript, Script: &Script{Computer: "h1", Action: "a"}}}}}}
 	d.RedactForSignedOut()
 	if d.Tabs[0].Items[0].Script.Computer != "h1" {

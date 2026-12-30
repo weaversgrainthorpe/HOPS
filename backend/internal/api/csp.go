@@ -48,7 +48,7 @@ import (
 //     Restart HOPS restarts without checking and says to open the new address,
 //     with the link (never "hasn't been seen answering").
 //   - connect-src 'self' only (Task 171): every icon comes from HOPS itself
-//     (/api/icons/iconify/), never an icon service. SSH script tiles go through
+//     (/api/icons/iconify/), never an icon service. Remote script tiles go through
 //     HOPS itself ('self'), never to the viewer's own computer, so nothing on
 //     127.0.0.1 is allowed. Nothing else may be fetched, so injected markup cannot exfiltrate data
 //     by XHR/fetch to any other host.

@@ -4,7 +4,7 @@
 //
 // The choice lists both sides know: the server refuses any other value, and the browser offers these.
 
-/** What an item is: a folder, or a link, note or script tile. (Go: store.ItemKinds) */
+/** What an item is: a folder, or a link, note or remote script tile. (Go: store.ItemKinds) */
 export type ItemKind = "folder" | "link" | "note" | "script";
 export const ITEM_KINDS: readonly ItemKind[] = ["folder", "link", "note", "script"];
 
@@ -80,7 +80,7 @@ export const BACKGROUND_TRANSITIONS: readonly TransitionName[] = ["crossfade", "
 export type BackgroundKind = "colour" | "picture" | "slideshow";
 export const BACKGROUND_KINDS: readonly BackgroundKind[] = ["colour", "picture", "slideshow"];
 
-/** What a click on a script tile does: run it at once, or ask first. (Go: store.WhenClicked) */
+/** What a click on a remote script tile does: run it at once, or ask first. (Go: store.WhenClicked) */
 export type WhenClicked = "run" | "confirm";
 export const WHEN_CLICKED: readonly WhenClicked[] = ["run", "confirm"];
 

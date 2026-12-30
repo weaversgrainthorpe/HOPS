@@ -854,7 +854,8 @@ func keysSound(ctx context.Context, q querier) error {
 }
 
 // checkConverted is the conversion's own check (design §5.2 step 5): every dashboard, tab, tile, folder and note
-// of the old document has its row (no released HOPS had anything the conversion leaves out: script tiles are new in
+// of the old document has its row (no released HOPS had anything the conversion leaves out: remote script tiles are new
+// in
 // 3.2), and no row is there that the document didn't hold.
 func checkConverted(ctx context.Context, q querier, doc configdoc.Obj) error {
 	clone, err := cloneDoc(doc)

@@ -96,12 +96,12 @@ describe('sshScriptProblems: the same rules as the server (verify.go checkSshScr
 });
 
 describe('startsSignedInOnly (safe by default)', () => {
-  it('a new tile, or a link or note becoming an SSH script tile, starts on Only people signed in to HOPS', () => {
+  it('a new tile, or a link or note becoming a remote script tile, starts on Only people signed in to HOPS', () => {
     expect(startsSignedInOnly({})).toBe(true);
     expect(startsSignedInOnly(link)).toBe(true);
     expect(startsSignedInOnly({ kind: 'note' })).toBe(true);
   });
-  it('an existing SSH script tile (or its duplicate, copy or HOPS import) keeps its own setting; absent is signed-in only', () => {
+  it('an existing remote script tile (or its duplicate, copy or HOPS import) keeps its own setting; absent is signed-in only', () => {
     expect(startsSignedInOnly(ssh)).toBe(true);
     expect(startsSignedInOnly({ ...ssh, script: undefined })).toBe(true);
     expect(startsSignedInOnly({ ...ssh, script: { ...ssh.script!, signedInOnly: false } })).toBe(false);

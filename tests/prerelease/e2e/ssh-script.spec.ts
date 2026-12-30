@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { getCsrfToken, closeContext, readDashboard, seedDashboard, pairComputer, removeComputer } from '../helpers';
 import type { Item as WireItem, Script } from '../../../frontend/src/lib/generated/wire';
 
-// SSH script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
+// Remote script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
 // (run --test-hops/--test-code/--test-folder --test-time-scale 60: a 1-minute limit lasts 1 s). The
 // browser only ever talks to HOPS; HOPS asks the helper. Synthetic scripts only, written here into the
 // helper's temporary actions folder. Covers: the editor's Computer and Script lists, its In short line and
@@ -34,9 +34,9 @@ const SCRIPTS: Record<string, string> = {
 };
 
 type Tile = WireItem;
-// The wire form (data rework §4.1), seeded through seedDashboard: a script tile's settings are its `script` part, every
-// yes/no and its When clicked stated (a save refuses one left out). Open to all (signedInOnly false) unless `script`
-// says otherwise.
+// The wire form (data rework §4.1), seeded through seedDashboard: a remote script tile's settings are its `script`
+// part, every yes/no and its When clicked stated (a save refuses one left out). Open to all (signedInOnly false) unless
+// `script` says otherwise.
 function scriptTile(id: string, name: string, computer: string, action: string, x: number, script: Partial<Script> = {}): Tile {
 	return {
 		id, kind: 'script', name, icon: 'mdi:script-text-play-outline', size: 'medium',
@@ -71,7 +71,7 @@ const closePopup = (page: Page, name: string) => popup(page, name).getByRole('bu
 const isStart = (r: Request) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/runs';
 const isStream = (r: Request) => r.method() === 'GET' && /^\/api\/runs\/[0-9a-f]+\/events$/.test(new URL(r.url()).pathname);
 
-test.describe.serial('SSH script tiles run on their computer through HOPS', () => {
+test.describe.serial('Remote script tiles run on their computer through HOPS', () => {
 	let info: { pid?: number; folder?: string; log?: string; skipped?: string };
 	let ctx: BrowserContext;
 	let page: Page;
@@ -145,7 +145,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await action.selectOption('say-hello');
 		await expect(dlg.locator('input#name')).toHaveValue('say-hello');
 		await expect(dlg.getByTestId('script-in-short')).toContainText(`In short: clicking this tile runs say-hello on ${COMPUTER}`);
-		// Safe by default: a new SSH script tile starts on Only people signed in to HOPS.
+		// Safe by default: a new remote script tile starts on Only people signed in to HOPS.
 		await expect(dlg.getByRole('radio', { name: 'Only people signed in to HOPS' })).toBeChecked();
 		await expect(dlg.getByRole('radio', { name: 'Anyone who can see this dashboard' })).not.toBeChecked();
 		await expect(dlg.locator('#script-anyone-hint')).toHaveText('Anyone who can see this dashboard can run this script, without signing in.');
@@ -156,7 +156,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		expect((await saved).status()).toBe(200);
 		const made = (await readDashboard(page, dash.id)).tabs[0].items.find((c) => c.name === 'say-hello')!;
 		expect(made).toMatchObject({ kind: 'script', script: { computer: computerId, action: 'say-hello', signedInOnly: true } });
-		// A script tile has no link part: no address, open mode or status check.
+		// A remote script tile has no link part: no address, open mode or status check.
 		expect(made).not.toHaveProperty('link');
 		await page.locator('[aria-label="Exit edit mode"]').click();
 		await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
@@ -202,7 +202,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await expect(dot(page, 't-ghost').getByRole('img')).toHaveAttribute('title', `"${AWAY}" is offline: this tile can't run until it connects.`);
 			// Same place and look as a link tile's status dot.
 			await expect(page.locator('[data-node-id="t-open"] .status-badge')).toHaveCount(1);
-			// Asks for the whole dashboard, never one per tile (twelve script tiles here): at load, and again
+			// Asks for the whole dashboard, never one per tile (twelve remote script tiles here): at load, and again
 			// once sign-in is known (the poll is 15 s away).
 			expect(asks).toBeGreaterThan(0);
 			expect(asks).toBeLessThanOrEqual(2);

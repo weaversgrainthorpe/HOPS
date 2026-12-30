@@ -512,8 +512,9 @@ func as31(t *testing.T, cfg map[string]any) map[string]any {
 }
 
 // ownFileOf is this HOPS's own export ("format": "hops", store/export.go) of doc, a document in this HOPS's layout,
-// decoded: doc saved in a HOPS of its own (currentLayoutInstall, each computer its script tiles name paired), then
-// exported, for a test that only puts today's dashboards in by an import (Task 3.12 b9c). Change it, then fileBytes.
+// decoded: doc saved in a HOPS of its own (currentLayoutInstall, each computer its remote script tiles name paired),
+// then exported, for a test that only puts today's dashboards in by an import (Task 3.12 b9c). Change it, then
+// fileBytes.
 func ownFileOf(t *testing.T, doc map[string]any) map[string]any {
 	t.Helper()
 	dir := t.TempDir()

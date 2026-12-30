@@ -60,7 +60,7 @@ func noProtocolWords(computer string) string {
 }
 
 func inUseWords(computer, uses string) string {
-	return fmt.Sprintf("couldn't remove the computer %q, nothing was changed: script tiles run on it: %s. On each "+
+	return fmt.Sprintf("couldn't remove the computer %q, nothing was changed: remote script tiles run on it: %s. On each "+
 		"dashboard, choose another computer for each of those tiles (in edit mode: the tile's Edit… › Computer), or "+
 		"delete them, then remove it", nameOr(computer), uses)
 }

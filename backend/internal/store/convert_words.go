@@ -94,12 +94,12 @@ const (
 	ChangeFolderGrown = "folder-grown"
 	// ChangeInnerClosed: folders inside folders closed (configdoc's layout upgrade; a count).
 	ChangeInnerClosed = "inner-folders-closed"
-	// ChangeScriptNoComputer: a script tile of an imported file whose computer this HOPS hasn't paired, or that names
-	// none, removed (owner, 2026-11-29: helpers are new in 3.2, and a file doesn't carry them; dropUnpairedScripts).
+	// ChangeScriptNoComputer: a remote script tile of an imported file whose computer this HOPS hasn't paired, or that
+	// names none, removed (owner, 2026-11-29: helpers are new in 3.2, and a file doesn't carry them; dropUnpairedScripts).
 	ChangeScriptNoComputer = "script-no-computer"
-	// ChangeScriptSignedInOnly: a script tile of an imported file that let anyone who can see its dashboard run it,
-	// brought in for Only people signed in to HOPS, as every imported script tile is (Task 5.A5b, pen test B7: a file
-	// must not make a public tile that runs a script on a computer paired here). An import's line only, never in a
+	// ChangeScriptSignedInOnly: a remote script tile of an imported file that let anyone who can see its dashboard run it,
+	// brought in for Only people signed in to HOPS, as every imported remote script tile is (Task 5.A5b, pen test B7: a
+	// file must not make a public tile that runs a script on a computer paired here). An import's line only, never in a
 	// stored list (the upgrade and a restore bring in no file), so not in ChangeKinds, whose kinds the stored list's
 	// CHECK holds.
 	ChangeScriptSignedInOnly = "script-signed-in-only"
@@ -381,7 +381,7 @@ var changeReasonWords = map[string]string{
 	reasonLeftOff:          "the left text was switched off",
 	reasonTitleOff:         "the title was switched off",
 	reasonNoteOpensNothing: "a note doesn't open anything",
-	reasonScriptRuns:       "a script tile runs its script",
+	reasonScriptRuns:       "a remote script tile runs its script",
 	reasonNoteShowsIcon:    "a note shows its icon when it has one",
 	reasonTileSquare:       "a tile is always its size's square",
 	reasonInnerMaxTiles:    "only a folder inside a folder has one",
@@ -602,13 +602,13 @@ func placePencil(kind string, several bool) string {
 	return "the " + kindWord(kind) + "'s pencil"
 }
 
-// scriptTileBack is the step of a script tile an import left out (ChangeScriptNoComputer): pair its computer here,
-// then add the tile; severalSteps has its words for several.
+// scriptTileBack is the step of a remote script tile an import left out (ChangeScriptNoComputer): pair its computer
+// here, then add the tile; severalSteps has its words for several.
 const scriptTileBack = "To add it: on Settings › HOPS helpers, click Add a computer to pair that computer with this " +
 	"HOPS; then open the dashboard, click the pencil in the top bar, then Add tile in the bar at the bottom, and choose " +
-	"SSH script under Tile type"
+	"Remote script under Tile type"
 
-// scriptSignedInWords is the script tile dialog's choice under Who can run it that keeps signed-out viewers from
+// scriptSignedInWords is the remote script tile dialog's choice under Who can run it that keeps signed-out viewers from
 // running the script (EntryEditModal.svelte).
 const scriptSignedInWords = "Only people signed in to HOPS"
 
@@ -851,8 +851,8 @@ func WordsFor(c Change) string {
 		if c.beforeImport {
 			brought = "will be brought in"
 		}
-		return lineAt(c.Place, thing+" "+brought+" for "+scriptSignedInWords+" under Who can run it, as every script "+
-			"tile an import brings in is, so signed-out viewers can't run the script. Nothing to do, unless you want "+
+		return lineAt(c.Place, thing+" "+brought+" for "+scriptSignedInWords+" under Who can run it, as every remote "+
+			"script tile an import brings in is, so signed-out viewers can't run the script. Nothing to do, unless you want "+
 			"anyone who can see the dashboard to run the script: then "+editWords(c.Place)+", choose Anyone who can "+
 			"see this dashboard under Who can run it, and click Save")
 	case ChangeScriptNoComputer:

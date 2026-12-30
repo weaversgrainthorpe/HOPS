@@ -333,12 +333,12 @@ func TestImportUnknownBuiltInIsListedNotRefused(t *testing.T) {
 	}
 }
 
-// Phase 3.9 b7: the preview counts the tiles Auto-match icons gives an icon as the import does: a script tile whose
-// computer isn't paired here is left out by the import, so the preview doesn't count it either.
+// Phase 3.9 b7: the preview counts the tiles Auto-match icons gives an icon as the import does: a remote script tile
+// whose computer isn't paired here is left out by the import, so the preview doesn't count it either.
 func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
-	// No release had script tiles, so this 3.1 file is made up: its script tiles name computers this HOPS hasn't paired
-	// (b9b: it was a 3.2 development build's file, which the import now refuses). Each is named so auto-match finds an
-	// icon, with the plain icon.
+	// No release had remote script tiles, so this 3.1 file is made up: its remote script tiles name computers this HOPS
+	// hasn't paired (b9b: it was a 3.2 development build's file, which the import now refuses). Each is named so
+	// auto-match finds an icon, with the plain icon.
 	script := func(id, computer, x string) string {
 		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Plex", "icon": "", "computer": "` + computer +
 			`", "action": "x", "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}}`
@@ -358,7 +358,7 @@ func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counted != got.IconsMatched || counted != 1 { // the link; the script tiles are left out by both
+	if counted != got.IconsMatched || counted != 1 { // the link; the remote script tiles are left out by both
 		t.Fatalf("the preview counted %d tiles for Auto-match icons, the import gave %d an icon, want 1", counted, got.IconsMatched)
 	}
 }

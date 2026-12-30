@@ -80,7 +80,7 @@ describe('preview items are mini tiles', () => {
     expect(miniTile(tile('a', { icon: 'none' })).glyph).toBeNull();
     expect(miniTile(tile('a', { kind: 'note', link: undefined, note: { noteDroop: false }, icon: '' } as Partial<TileItem>)).glyph).toBeNull();
   });
-  it('its dot: a checked link tile\'s status, a script tile\'s computer, none for a note or a tile switched off', () => {
+  it('its dot: a checked link tile\'s status, a remote script tile\'s computer, none for a note or a tile switched off', () => {
     expect(miniTile(tile('a', { link: { url: 'http://a.test', statusCheck: true } })).dot).toBe('status');
     expect(miniTile(tile('a')).dot).toBeNull();
     expect(miniTile(tile('a', { kind: 'script', link: undefined, script: { computer: 'nas', action: 'backup', showOutput: true, whenClicked: 'run', signedInOnly: true } } as Partial<TileItem>)).dot).toBe('script');

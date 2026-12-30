@@ -46,7 +46,7 @@ export interface MiniTile {
   /** Its icon, or null: no icon (a note, or No icon). */
   glyph: MiniIcon | null;
   iconBgColor?: string;
-  /** The dot the full tile shows: a status check, an SSH script tile's computer, or none. */
+  /** The dot the full tile shows: a status check, a remote script tile's computer, or none. */
   dot: 'status' | 'script' | null;
 }
 

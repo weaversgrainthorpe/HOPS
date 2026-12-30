@@ -6,7 +6,7 @@
 import { isValidUrl } from './url';
 import type { ConfigDashboard, TreeItem } from '#lib/types/layout.ts';
 
-/** A tile's addresses: a link tile's own part (link.url, link.awayUrl); a note or script tile has none. */
+/** A tile's addresses: a link tile's own part (link.url, link.awayUrl); a note or remote script tile has none. */
 interface HasUrls {
 	link?: { url?: string; awayUrl?: string };
 }

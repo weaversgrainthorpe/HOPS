@@ -1,6 +1,6 @@
 <script lang="ts">
   import Button from '#lib/components/shared/Button.svelte';
-  // The SSH script pop-up (mounted once, in the layout): where it runs, one coloured status bar that
+  // The remote script pop-up (mounted once, in the layout): where it runs, one coloured status bar that
   // starts with a bold word (Running · m:ss with Stop, Finished, Failed, Stopped, Ended early, or why it
   // couldn't run in that refusal's own words), the live output with its errors marked, then Run again.
   // Closing it never stops the script.

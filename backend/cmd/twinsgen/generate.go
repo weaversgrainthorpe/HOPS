@@ -443,9 +443,9 @@ func limits(f *file) error {
 	f.number("api.MaxDashboardNameRunes", "The longest dashboard name the server keeps, in characters.", "MAX_DASHBOARD_NAME", api.MaxDashboardNameRunes)
 	f.number("store.MaxNameLen", "The longest name of an icon, a background or a category, in characters.", "MAX_NAME_CHARS", store.MaxNameLen)
 	f.number("store.HelperNameMax", "The longest name of a computer with the HOPS helper, in characters.", "HELPER_NAME_MAX", store.HelperNameMax)
-	f.number("configdoc.SSHActionMaxChars", "The longest action an SSH script tile may run, in characters.", "SSH_ACTION_MAX_CHARS", configdoc.SSHActionMaxChars)
-	f.number("configdoc.SSHStopAfterMinutesMax", "The longest an SSH script tile's action may run before it is stopped, in minutes.", "SSH_STOP_AFTER_MINUTES_MAX", configdoc.SSHStopAfterMinutesMax)
-	f.number("configdoc.SSHComputerMaxChars", "The longest computer id an SSH script tile may name, in characters.", "SSH_COMPUTER_MAX_CHARS", configdoc.SSHComputerMaxChars)
+	f.number("configdoc.SSHActionMaxChars", "The longest action a remote script tile may run, in characters.", "SSH_ACTION_MAX_CHARS", configdoc.SSHActionMaxChars)
+	f.number("configdoc.SSHStopAfterMinutesMax", "The longest a remote script tile's action may run before it is stopped, in minutes.", "SSH_STOP_AFTER_MINUTES_MAX", configdoc.SSHStopAfterMinutesMax)
+	f.number("configdoc.SSHComputerMaxChars", "The longest computer id a remote script tile may name, in characters.", "SSH_COMPUTER_MAX_CHARS", configdoc.SSHComputerMaxChars)
 	f.number("configdoc.MaxTileTimeoutSeconds", "The longest a tile's own status check may wait for an answer, in seconds.", "MAX_TILE_TIMEOUT_SECONDS", configdoc.MaxTileTimeoutSeconds)
 	f.number("auth.MinPasswordLength", "The fewest characters a new password may have (an emoji counts as one).", "PASSWORD_MIN_CHARACTERS", auth.MinPasswordLength)
 	f.number("auth.MaxPasswordBytes", "The most bytes a new password may have, as bcrypt counts them: a plain letter is one, an accented letter two, an emoji four.", "PASSWORD_MAX_BYTES", auth.MaxPasswordBytes)
@@ -464,7 +464,7 @@ type choice struct {
 // type name (the `ts` struct tag), so the browser's field takes the list's own type (R28: one source).
 func choiceLists() []choice {
 	return []choice{
-		{"store.ItemKinds", "What an item is: a folder, or a link, note or script tile.", "ITEM_KINDS", "ItemKind", store.ItemKinds},
+		{"store.ItemKinds", "What an item is: a folder, or a link, note or remote script tile.", "ITEM_KINDS", "ItemKind", store.ItemKinds},
 		{"store.LineGroups", "The upgrade's list's two groups, in the order Show the list shows them: the lines you may want to look at, then the ones needing nothing.", "LINE_GROUPS", "LineGroup", store.LineGroups},
 		{"store.Sizes (configdoc.ItemSizes)", "The item sizes, smallest first (the size slider's order).", "ITEM_SIZES", "ItemSize", store.Sizes},
 		{"store.FolderShapes (configdoc.FolderShapes)", "The folder looks, in spec order.", "FOLDER_SHAPES", "FolderShape", store.FolderShapes},
@@ -483,7 +483,7 @@ func choiceLists() []choice {
 		{"store.BackgroundFits", "How a background picture fills its place.", "BACKGROUND_FITS", "BackgroundFit", store.BackgroundFits},
 		{"store.BackgroundTransitions", "How a slideshow moves to its next picture.", "BACKGROUND_TRANSITIONS", "TransitionName", store.BackgroundTransitions},
 		{"store.BackgroundKinds", "What a background is: a colour, one picture or a slideshow.", "BACKGROUND_KINDS", "BackgroundKind", store.BackgroundKinds},
-		{"store.WhenClicked", "What a click on a script tile does: run it at once, or ask first.", "WHEN_CLICKED", "WhenClicked", store.WhenClicked},
+		{"store.WhenClicked", "What a click on a remote script tile does: run it at once, or ask first.", "WHEN_CLICKED", "WhenClicked", store.WhenClicked},
 		{"store.HeaderLefts", "A dashboard header's left side: its own text, or none.", "HEADER_LEFTS", "HeaderLeft", store.HeaderLefts},
 		{"store.HeaderTitles", "A dashboard header's title: its own text, or none.", "HEADER_TITLES", "HeaderTitle", store.HeaderTitles},
 		{"store.PictureOrigins", "How an icon or background of yours came in: uploaded, From address, or found by Discovery (none on a built-in).", "PICTURE_ORIGINS", "PictureOrigin", store.PictureOrigins},

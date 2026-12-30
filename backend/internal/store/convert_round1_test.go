@@ -190,7 +190,7 @@ func TestRound1AddressRepairedAndRefusalWords(t *testing.T) {
 	if w := wordsFor(t, got, "b", "path"); !strings.Contains(w, "so it now has /b-2. A bookmark to it opens the other dashboard. To choose another address:") {
 		t.Fatalf("%q", w)
 	}
-	// A refusal (two tiles in one place; a script tile with no computer is now removed and listed, F6).
+	// A refusal (two tiles in one place; a remote script tile with no computer is now removed and listed, F6).
 	_, err := convertInto(t, created(t), doc3(t, link("a", "0", "")+", "+link("b", "0", ""), ""), nil)
 	if err == nil {
 		t.Fatal("converted")

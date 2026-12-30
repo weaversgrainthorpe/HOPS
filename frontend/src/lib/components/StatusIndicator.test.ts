@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/svelte';
 
-// Entry imports the SSH script runs, which read the sign-in state (auth.ts registers its session handler with api.ts).
+// Entry imports the remote script runs, which read the sign-in state (auth.ts registers its session handler with api.ts).
 // What HOPS answers for one tile; the batch read asks it for each.
 const { getStatus } = vi.hoisted(() => ({ getStatus: vi.fn() }));
 vi.mock('#lib/utils/api.ts', () => {

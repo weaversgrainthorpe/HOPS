@@ -807,7 +807,8 @@ func TestRunsComputersUnreadableIsAnError(t *testing.T) {
 }
 
 // A tile naming a computer HOPS doesn't have, or none, has the dot "unknown" and names that computer ("" for none).
-// The tables can't hold such a tile (a script tile's computer must be paired: phase 3.8), so this is checked here.
+// The tables can't hold such a tile (a remote script tile's computer must be paired: phase 3.8), so this is checked
+// here.
 func TestComputerStatesUnknownAndNoComputer(t *testing.T) {
 	g := newRig(t)
 	ghost := TileRef{DashboardID: "home", TileID: "ghost", Computer: "no-such-helper"}

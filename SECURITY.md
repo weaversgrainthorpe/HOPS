@@ -55,7 +55,7 @@ HOPS is a launcher for a home network. Its design assumes that:
 - **Visitors get less.** People who aren't signed in never see a tile's own status
   rules, or an address in a status check's reason: [Rules for one
   tile](USER_GUIDE.md#rules-for-one-tile) says what they do see.
-- **A script tile can be opened to everyone.** [Making a
+- **A remote script tile can be opened to everyone.** [Making a
   tile](USER_GUIDE.md#making-a-tile) says who can run a new one, and what a visitor can
   see and do in each case.
 - **HOPS's version and uptime are public.** Anyone who can reach HOPS can
@@ -255,7 +255,7 @@ against slow clients.
 
 ## The HOPS helper's security model
 
-An [SSH script tile](USER_GUIDE.md#ssh-script-tiles) runs a script on another
+A [remote script tile](USER_GUIDE.md#remote-script-tiles) runs a script on another
 computer. The helper, a small program on that computer, is built so that HOPS can
 only run the scripts in its HOPS actions folder:
 
@@ -267,7 +267,7 @@ only run the scripts in its HOPS actions folder:
   or change one. So it can't make a tile run one of that computer's ordinary programs.
   The install puts a few harmless examples in a new folder; the rest is up to you.
 - **Nothing on the computer listens on the network:** the helper [connects out to
-  HOPS](USER_GUIDE.md#ssh-script-tiles).
+  HOPS](USER_GUIDE.md#remote-script-tiles).
 - **Scripts run as the account that installed the helper,** with its ordinary
   rights. [Who the scripts run as](USER_GUIDE.md#who-the-scripts-run-as) has the one
   exception.
@@ -293,7 +293,7 @@ purpose, so you know what you are trusting:
   the computer in HOPS does. [Uninstall the helper](USER_GUIDE.md#uninstall-the-helper)
   has the steps for both, and [Restoring a backup](USER_GUIDE.md#restoring-a-backup) says
   when the computer comes back.
-- **Who can start or stop a script tile's run** is chosen on the tile, under **Who can
+- **Who can start or stop a remote script tile's run** is chosen on the tile, under **Who can
   run it** ([Making a tile](USER_GUIDE.md#making-a-tile)). A tile that doesn't say counts
   as signed-in only.
 - **Stop and the time limit can leave something running** on Linux and macOS. [Running a

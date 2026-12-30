@@ -163,7 +163,7 @@ Or jump straight to:
 - make *My start page* the one HOPS opens first: [Managing dashboards](USER_GUIDE.md#managing-dashboards) (**To the top**);
 - find services on your network for you: [Network Discovery](USER_GUIDE.md#network-discovery);
 - add the page you're on from your browser's bookmarks bar: [Add to HOPS bookmark](USER_GUIDE.md#add-to-hops-bookmark);
-- run scripts on your computers from a tile: [SSH script tiles](USER_GUIDE.md#ssh-script-tiles);
+- run scripts on your computers from a tile: [Remote script tiles](USER_GUIDE.md#remote-script-tiles);
 - open other addresses when you're out: [Home and away](USER_GUIDE.md#home-and-away);
 - move from Homer, Dashy or Heimdall: [Import](USER_GUIDE.md#import);
 - put HOPS on your phone's home screen: [Open HOPS like an app](USER_GUIDE.md#open-hops-like-an-app);

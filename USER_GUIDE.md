@@ -19,7 +19,7 @@ by step. The [Guided tour](#guided-tour) at the end of this guide then shows you
 | Let HOPS find my services for me | [Network Discovery](#network-discovery), [Sites from a file](#sites-from-a-file) |
 | Bring in a dashboard from Homer, Dashy, Heimdall or another HOPS | [Import and export](#import-and-export) |
 | See which services are down, or which links are dead | [Status checks](#status-checks), [Dead links and duplicates](#dead-links-and-duplicates) |
-| Run a script on another computer with one click | [SSH script tiles](#ssh-script-tiles) |
+| Run a script on another computer with one click | [Remote script tiles](#remote-script-tiles) |
 | Use HOPS on my phone, or away from home | [Phones, tablets and touch](#phones-tablets-and-touch), [Home and away](#home-and-away) |
 | Undo a mistake, or get something back | [Backups](#backups) |
 | Change a setting | [Settings](#settings) |
@@ -35,7 +35,7 @@ by step. The [Guided tour](#guided-tour) at the end of this guide then shows you
 3. [Tabs](#tabs)
 4. [Folders](#folders)
 5. [Tiles](#tiles)
-6. [SSH script tiles](#ssh-script-tiles)
+6. [Remote script tiles](#remote-script-tiles)
 7. [The editor](#the-editor)
 8. [Backgrounds](#backgrounds)
 9. [Header](#header)
@@ -74,7 +74,7 @@ changed it.
 | `http://<server>:8080/add` | The **Add to HOPS** page (see [Add to HOPS bookmark](#add-to-hops-bookmark)) | Yes, to add |
 
 Anyone who can reach HOPS can view its dashboards, except those marked **Admin
-only**. You sign in to see those, to change anything, and usually to run an SSH script
+only**. You sign in to see those, to change anything, and usually to run a remote script
 tile ([Making a tile](#making-a-tile) says who can). That makes
 it easy to pin a dashboard on a wall tablet or share a link with the household.
 
@@ -586,7 +586,7 @@ A tile sits on a tab or in a folder.
 |------|-------------------|-------|
 | **Link — opens a web address when clicked** | Opens the **Address** (see [When clicked, open](#open-modes)). | **Name**, **Address** |
 | **SSH — opens your computer's SSH app** | Opens an `ssh://` link, which your computer hands to its SSH app. | **Name**, **Host** |
-| **SSH script — runs a script on a computer with the HOPS helper** | Runs a script on another computer and shows what it prints. See [SSH script tiles](#ssh-script-tiles). | **Computer**, **Script**, **Name** |
+| **Remote script — runs a script on a computer with the HOPS helper** | Runs a script on another computer and shows what it prints. See [Remote script tiles](#remote-script-tiles). | **Computer**, **Script**, **Name** |
 | **Note — only shows text, with an icon if you like** | Nothing. See [Note tiles](#note-tiles) for its shapes. | **Name** |
 
 On Windows you may need to set up an SSH app first (for example PuTTY or
@@ -599,7 +599,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Address** | Link | The home address, e.g. `http://192.168.1.1`. HOPS says under the field if it can't open what you typed. It comes first, so HOPS can suggest the name and icon (see below). |
 | **Away address (optional)** | Link | See [Home and away](#home-and-away). |
 | **Name** | all | Required. For a Note, the heading. |
-| **Description** | Link, SSH, SSH script | Small text under the name, also shown in the [hover popup](#the-hover-popup). Up to 2,000 characters. For a Note this field is **Body text**. |
+| **Description** | Link, SSH, Remote script | Small text under the name, also shown in the [hover popup](#the-hover-popup). Up to 2,000 characters. For a Note this field is **Body text**. |
 | **Host**, **Port**, **User** | SSH | **Port** is 22 if left blank; **User** is optional. |
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
 | **Icon** | all | **Edit icon** (**Choose an icon** while there is none) opens the icon editor; see [Icons](#icons). To have none, see below the table. Optional for a Note. |
@@ -974,9 +974,9 @@ These work the same way wherever HOPS has them, not only for icons:
 
 ---
 
-## SSH script tiles
+## Remote script tiles
 
-An **SSH script** tile runs a script on another computer when you click
+A **Remote script** tile runs a script on another computer when you click
 it, and shows you what the script prints. Restart Plex on the media
 server, pull new container images, check the disk on the NAS: each one is
 a tile, and a click is all it takes. You don't need to open a terminal or
@@ -1146,7 +1146,7 @@ says when you'd use it, and opens its command only when you choose it:
   [Uninstall the helper](#uninstall-the-helper).
 - **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
   helper can no longer reach HOPS, and neither can anything with a copy of
-  the helper's pairing. A computer that SSH script tiles use
+  the helper's pairing. A computer that remote script tiles use
   can't be removed: HOPS says *Can't remove "…" from HOPS yet*, lists those
   tiles (dashboard › tab › folder › tile, each with **Locate**; see
   [Locate](#locate)) and says to choose another computer for each of them
@@ -1272,7 +1272,7 @@ account's files, SSH keys and settings, and with nobody signed in.
 
 ### Making a tile
 
-In edit mode, add a tile and set **Tile type** to **SSH script — runs a
+In edit mode, add a tile and set **Tile type** to **Remote script — runs a
 script on a computer with the HOPS helper**.
 
 The settings come in labelled groups:
@@ -1285,21 +1285,21 @@ The settings come in labelled groups:
 | **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run "name" on computer?* before it runs. |
 | **While it runs** | **Show what the script prints** | On (the default): a window opens and shows what the script prints, as it prints it. Off: you only get a message when it starts and when it ends. Errors always show. Off also keeps what the script prints from anyone who isn't signed in: they get only how it ended. |
 | | **Stop it if it's still running after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
-| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new SSH script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer, its script or its dot, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. They can then also stop a run, one you started too, and see the names of the computer and the script. Duplicating or copying a tile keeps its choice. An imported SSH script tile always starts on **Only people signed in to HOPS**, even from a HOPS export; the import's list names each one the file let anyone run. |
+| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new remote script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer, its script or its dot, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. They can then also stop a run, one you started too, and see the names of the computer and the script. Duplicating or copying a tile keeps its choice. An imported remote script tile always starts on **Only people signed in to HOPS**, even from a HOPS export; the import's list names each one the file let anyone run. |
 
 Under the groups, **In short** says in one sentence what a click on the
 tile will do (which script, on which computer, as which account, and how),
 and changes as you edit.
 
-SSH script tiles have no status check. A tile belongs to a computer added
+Remote script tiles have no status check. A tile belongs to a computer added
 to this HOPS. If you import a dashboard into a HOPS that doesn't have that
-computer, its SSH script tiles aren't brought in, and the import lists each
+computer, its remote script tiles aren't brought in, and the import lists each
 one: add the computer there (Settings › HOPS helpers › **Add a computer**),
 then make the tile again.
 
 ### Is its computer connected?
 
-An SSH script tile shows whether its computer is connected before you
+A remote script tile shows whether its computer is connected before you
 click it, with the same dot in the same corner as a link tile's status
 check, in edit mode too. Point at the dot to see what it means:
 
@@ -1315,13 +1315,13 @@ The dot changes within about 30 seconds of the computer going offline or
 coming back, without reloading the page (and at once when you come back to
 a tab that was in the background), and pulses when it does (as the
 [Animations](#animations) setting allows). It comes from the helper's own
-connection to HOPS, so it isn't a status check: SSH script tiles never
+connection to HOPS, so it isn't a status check: remote script tiles never
 appear in Dead links or failure history.
 
 Whether someone who isn't signed in sees the dot depends on **Who can run it**:
 see [Making a tile](#making-a-tile).
 
-In edit mode the dot is about the saved tile. If you add a script tile or
+In edit mode the dot is about the saved tile. If you add a remote script tile or
 choose another computer for one, its dot is grey and says *Save the
 dashboard to see whether "…" is connected.* until you save.
 
@@ -2341,7 +2341,7 @@ to see why, in plain words: [Rules for one tile](#rules-for-one-tile) lists what
   tile's address out of its checks, so the site may have asked it to sign
   in.*
 - **SSH tiles** get a connection check on their host and port.
-- **Note tiles**, **SSH script tiles** and tiles without a link have no status checks.
+- **Note tiles**, **Remote script tiles** and tiles without a link have no status checks.
 - Checks run from the computer HOPS runs on, and always use the tile's home address. So that
   computer must be able to reach it.
 - A tile that keeps failing is checked less often, so it doesn't slow the
@@ -2598,7 +2598,7 @@ and so does leaving the page.
   the home address.
 - The summary always says what was and wasn't tested, for example
   *Checked 118 tiles (4 of them SSH, tested by connecting to their port): 6
-  didn't answer. Not checked: 3 SSH script tiles, 2 notes, 1 blocked.*
+  didn't answer. Not checked: 3 remote script tiles, 2 notes, 1 blocked.*
   **Blocked** means an address HOPS never contacts: a fixed safety rule, not a
   setting. [SECURITY.md](SECURITY.md#the-security-model-in-brief) lists those addresses.
 - Each tile that didn't answer shows where it lives, its address and why,
@@ -4003,7 +4003,7 @@ checks](#blocked-status-checks).
 
 **Discovery**: see [Network Discovery](#network-discovery).
 
-**HOPS helpers**: see [SSH script tiles](#ssh-script-tiles).
+**HOPS helpers**: see [Remote script tiles](#remote-script-tiles).
 
 **Backups**: see [Backups](#backups).
 
@@ -4665,7 +4665,7 @@ reference above.
 | [5](#tour-5-themes-and-backgrounds) | Your own colours and a background | 6 |
 | [6](#tour-6-network-discovery) | HOPS finding the services on your network for you | 10–15 |
 | [7](#tour-7-import) | A dashboard brought in from a file | 5 |
-| [8](#tour-8-ssh-script-tiles) | A tile that runs a script on another computer | 15–20 |
+| [8](#tour-8-remote-script-tiles) | A tile that runs a script on another computer | 15–20 |
 | [9](#tour-9-dead-links) | Every link tested in one click | 3 |
 | [10](#tour-10-backups) | A backup of everything, kept somewhere safe | 3 |
 | [11](#tour-11-on-your-phone) | HOPS on your phone's home screen | 5 |
@@ -4820,7 +4820,7 @@ says which). Otherwise, try it with a copy of *My start page*:
 
 More: [Import and export](#import-and-export).
 
-### Tour 8: SSH script tiles
+### Tour 8: Remote script tiles
 
 *You get: a tile that runs a script on another
 computer and shows you what it prints.*
@@ -4841,7 +4841,7 @@ the account to do that with.
 3. Back in HOPS, wait until it says the computer *is connected*, then close
    that note with the **×** at its top right. The install has put [some example
    scripts](#the-folder-is-the-list) on the computer.
-4. Edit *My start page*. Click **Add tile** and set **Tile type** to **SSH
+4. Edit *My start page*. Click **Add tile** and set **Tile type** to **Remote
    script — runs a script on a computer with the HOPS helper**. Choose the
    **Computer**, then the **Script** *example-say-hello*. The **Name** fills
    itself in. Leave **Who can run it** as it is ([Making a
@@ -4854,7 +4854,7 @@ the account to do that with.
    *example-fails* to see a failed run.
 
 [The folder is the list](#the-folder-is-the-list) says where to put scripts of your own. More:
-[SSH script tiles](#ssh-script-tiles).
+[Remote script tiles](#remote-script-tiles).
 
 ### Tour 9: Dead links
 

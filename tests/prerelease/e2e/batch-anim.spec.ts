@@ -9,7 +9,7 @@ import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire'
 //      a new one slides in (600 ms).
 //   4. Undo / Redo: what changed glows (1.5 s), an accent outline on the tile.
 //   5. Switching tabs: the new tab's content slides 120 px in, 1500 ms, from the side of the change.
-// (1, the SSH script tile's ring over its icon, is in ssh-script.spec.ts: it needs the real helper.)
+// (1, the remote script tile's ring over its icon, is in ssh-script.spec.ts: it needs the real helper.)
 
 type Rec = { testid: string; cls: string; tag: string; parent: string; duration: number; delay: number; frames: { transform?: string; opacity?: number }[] };
 

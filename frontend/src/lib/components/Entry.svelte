@@ -57,7 +57,7 @@
      * check and the recorder behave exactly as on the grid.
      */
     chip?: boolean;
-    /** The dashboard the tile is on: an SSH script tile's run is keyed by <dashboardId>/<tileId>. */
+    /** The dashboard the tile is on: a remote script tile's run is keyed by <dashboardId>/<tileId>. */
     dashboardId?: string;
     /**
      * A wide note (Task 108; geometry.isWideNote, or the full width on a phone): its heading and body text
@@ -77,7 +77,7 @@
   // Note tiles (kind 'note') are text-only: name and description, no address, no
   // status, no click-to-open behaviour.
   let isNote = $derived(entry.kind === 'note');
-  // An SSH script tile runs a script on its computer through HOPS: no address, never status-checked.
+  // A remote script tile runs a script on its computer through HOPS: no address, never status-checked.
   const isScript = $derived(entry.kind === 'script');
   const scriptKey = $derived(isScript && dashboardId ? `${dashboardId}/${entry.id}` : '');
   const runsStore = scriptRuns().runs;
@@ -122,7 +122,7 @@
       });
     });
   });
-  // HOPS couldn't say what is running on this dashboard: said quietly on each SSH script tile (the
+  // HOPS couldn't say what is running on this dashboard: said quietly on each remote script tile (the
   // toast came once per browser tab session).
   const checkProblem = $derived(scriptKey && !inEditor && !scriptRunning ? $reattachProblem : null);
   // HOPS runs this tile's script but won't send its output to this page for now (too many streams or
@@ -133,7 +133,7 @@
     if (!scriptKey || inEditor) return;
     scriptRuns().register(tileInfo(entry, dashboardId!));
   });
-  // …and while any SSH script tile of a dashboard is shown, the page asks HOPS what runs there (at
+  // …and while any remote script tile of a dashboard is shown, the page asks HOPS what runs there (at
   // once, then every few seconds), so runs from other browsers show here too.
   $effect(() => {
     if (!scriptKey || inEditor || !dashboardId) return;
@@ -535,7 +535,7 @@
         <StatusIndicator entryId={entry.id} showOff={inEditor} />
       {/if}
       {#if isScript && dashboardId}
-        <!-- An SSH script tile's dot: is its computer connected (the helper's live link, not a check)?
+        <!-- A remote script tile's dot: is its computer connected (the helper's live link, not a check)?
              In the editor too, as a link tile's status dot is. -->
         <ScriptComputerDot tile={entry} {dashboardId} {inEditor} />
       {/if}
@@ -1024,7 +1024,7 @@
     color: var(--tile-text);
   }
 
-  /* The running marker of an SSH script tile: a small spinning badge in the status dot's corner. */
+  /* The running marker of a remote script tile: a small spinning badge in the status dot's corner. */
   .run-badge {
     position: absolute;
     top: 0.375rem;

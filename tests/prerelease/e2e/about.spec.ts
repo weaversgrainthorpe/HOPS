@@ -10,7 +10,7 @@ const FEATURES = [
   'Multiple dashboards, each with its own tabs',
   'Folders inside folders, in 7 looks',
   'Tiles in 5 sizes: drag and drop, tick several, undo and redo',
-  'Link, SSH, SSH script and note tiles',
+  'Link, SSH, remote script and note tiles',
   'Run scripts on your computers through the HOPS helper',
   'Search every dashboard; keyboard navigation',
   'Home and away addresses',
@@ -27,7 +27,7 @@ const FEATURES = [
   'Export and import; tiles from Homer, Dashy and Heimdall',
   "An offline copy when HOPS can't be reached (over https)",
   "Dashboard QR codes and your phone's home screen",
-  "Viewing needs no password; changing anything, and running script tiles, needs the admin's (unless a tile lets visitors)",
+  "Viewing needs no password; changing anything, and running remote script tiles, needs the admin's (unless a tile lets visitors)",
   'Check for a newer HOPS when you ask',
   'Restart HOPS from Settings'
 ];

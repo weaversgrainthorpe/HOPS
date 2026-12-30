@@ -1,9 +1,9 @@
-// SSH script tiles' dots: whether each tile's computer is connected, shown before anyone clicks.
+// Remote script tiles' dots: whether each tile's computer is connected, shown before anyone clicks.
 //
 // - The state comes from the HOPS helper's live link (GET /api/runs/computers), never from a probe:
-//   script tiles stay out of status checks, Dead links and failure history.
+//   remote script tiles stay out of status checks, Dead links and failure history.
 // - One request per dashboard on the page (at once, then every pollMs while the page is visible),
-//   however many script tiles it has: no per-tile requests.
+//   however many remote script tiles it has: no per-tile requests.
 // - A failed request is said: the dots go grey ("HOPS couldn't say…"), never green, and the last
 //   answer is dropped so an old "connected" can't stand in for a fresh one.
 // - Signed-in-only tiles: HOPS leaves them out for a signed-out caller, and the dot isn't drawn for
@@ -36,7 +36,7 @@ export interface ComputerDotsDeps {
 
 export interface ComputerDots {
 	dots: Readable<Record<string, DashboardComputers>>;
-	/** A script tile of this dashboard is on the page: ask now and every pollMs while any is. */
+	/** A remote script tile of this dashboard is on the page: ask now and every pollMs while any is. */
 	watch(dashboardId: string): () => void;
 	/** Ask again now for every dashboard on the page (signing in or out). Drops the last answers first. */
 	refreshAll(): Promise<void>;
@@ -169,8 +169,8 @@ export interface DotContext {
 }
 
 /**
- * What a script tile's dot shows: green (connected), red (offline, not set up here, helper uninstalled or too old),
- * grey (not known yet, HOPS couldn't say, or the answer is about the stored tile while the tile shown
+ * What a remote script tile's dot shows: green (connected), red (offline, not set up here, helper uninstalled or too
+ * old), grey (not known yet, HOPS couldn't say, or the answer is about the stored tile while the tile shown
  * names another computer), or nothing (a signed-in-only tile while not signed in).
  */
 export function dotFor(
@@ -235,7 +235,7 @@ export function dotFor(
 
 let pageDots: ComputerDots | undefined;
 
-/** The page's script-tile dots (one per browser tab), bound to HOPS's run API. */
+/** The page's remote script tile dots (one per browser tab), bound to HOPS's run API. */
 export function computerDots(): ComputerDots {
 	if (!pageDots) {
 		const api = runApi();

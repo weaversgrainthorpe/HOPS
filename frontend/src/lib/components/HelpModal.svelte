@@ -318,7 +318,7 @@
                 <ul>
                   <li><strong>Link</strong> opens a web page.</li>
                   <li><strong>SSH</strong> opens your computer's SSH app.</li>
-                  <li><strong>SSH script</strong> runs a script on one of your computers and shows what it prints.</li>
+                  <li><strong>Remote script</strong> runs a script on one of your computers and shows what it prints.</li>
                   <li><strong>Note</strong> only shows text, with an icon if you like, in a shape such as a sticky note or a speech bubble.</li>
                 </ul>
                 <p>Type a Link's <strong>Address</strong> and move on to the next setting: HOPS fills in its name and icon from the page when it can reach it, and never over ones you've chosen.</p>
@@ -348,11 +348,11 @@
               <Icon icon="mdi:script-text-play-outline" width="24" />
               <div>
                 <strong>Run scripts on your own computers</strong>
-                <p>An SSH script tile runs a script on one of your computers with a click, for example to restart a service. To set one up:</p>
+                <p>A remote script tile runs a script on one of your computers with a click, for example to restart a service. To set one up:</p>
                 <ul>
                   <li>In Settings › HOPS helpers, click <strong>Add a computer</strong> and run the one command it gives you on that computer.</li>
                   <li>Put your scripts in its HOPS actions folder.</li>
-                  <li>Add an SSH script tile and choose the computer and the script.</li>
+                  <li>Add a remote script tile and choose the computer and the script.</li>
                 </ul>
                 <p>In the tile's dialog you can choose:</p>
                 <ul>
@@ -731,7 +731,7 @@
                 <ul>
                   <li>Anyone who can open HOPS can see your dashboards, except one set to <strong>Admin only</strong> (Edit dashboard › Settings).</li>
                   <li>Changing anything needs the admin password.</li>
-                  <li>An SSH script tile runs only for someone signed in, unless you choose <strong>Anyone who can see this dashboard</strong> under <strong>Who can run it</strong> in its dialog.</li>
+                  <li>A remote script tile runs only for someone signed in, unless you choose <strong>Anyone who can see this dashboard</strong> under <strong>Who can run it</strong> in its dialog.</li>
                 </ul>
               </div>
             </div>

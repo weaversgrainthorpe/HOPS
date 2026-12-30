@@ -15,7 +15,7 @@ const count = countWords;
 /** The not-checked counts in words, largest groups first in a fixed order; [] when none. */
 export function notCheckedParts(nc: LinkCheckNotChecked): string[] {
   const parts: Array<[number, string]> = [
-    [nc.sshScripts, count(nc.sshScripts, 'SSH script tile')],
+    [nc.sshScripts, count(nc.sshScripts, 'remote script tile')],
     [nc.notes, count(nc.notes, 'note')],
     [nc.noAddress, count(nc.noAddress, 'tile with no address', 'tiles with no address')],
     [nc.notWeb, count(nc.notWeb, "tile whose address isn't a web or SSH address", "tiles whose address isn't a web or SSH address")],
@@ -24,7 +24,7 @@ export function notCheckedParts(nc: LinkCheckNotChecked): string[] {
   return parts.filter(([n]) => n > 0).map(([, s]) => s);
 }
 
-/** "Not checked: 3 SSH script tiles, 2 notes, 1 blocked." or '' when everything was a link tile. */
+/** "Not checked: 3 remote script tiles, 2 notes, 1 blocked." or '' when everything was a link tile. */
 export function notCheckedText(c: LinkCheck): string {
   const parts = notCheckedParts(c.notChecked);
   const reached = c.state === 'running' || c.state === 'done' ? 0 : c.total - c.checked;
@@ -54,7 +54,7 @@ const answeredSoFar = (c: LinkCheck) => {
 const sshNote = (c: LinkCheck) =>
   c.sshTotal > 0 ? ` (${c.sshTotal === c.total ? (c.total === 1 ? 'an SSH tile' : 'all SSH tiles') : `${formatCount(c.sshTotal)} of them SSH`}, tested by connecting to ${c.sshTotal === 1 ? 'its' : 'their'} port)` : '';
 
-/** Link tiles that have an address but weren't tested (not notes or SSH script tiles). */
+/** Link tiles that have an address but weren't tested (not notes or remote script tiles). */
 const untestedLinks = (c: LinkCheck) => c.notChecked.noAddress + c.notChecked.notWeb + c.notChecked.blocked > 0;
 
 /** The headline: progress while running, then what happened. Never a bare "all fine". */

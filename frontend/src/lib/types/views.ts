@@ -13,7 +13,7 @@
 import type { Folder, Item, Placement, Tab, WireConfig, WireDashboard, WireIndexEntry } from '#lib/generated/wire.ts';
 import type { ItemKind } from '#lib/generated/lists.ts';
 
-/** A tile's kind: a link, a note or a script tile. */
+/** A tile's kind: a link, a note or a remote script tile. */
 export type TileKind = Exclude<ItemKind, 'folder'>;
 
 /** A folder's box on a tab: its corner and its own width and height (always sent for a folder). */

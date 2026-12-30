@@ -238,7 +238,7 @@ func (r *Router) handleRunStart(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, map[string]any{"runId": id, "existing": existing})
 }
 
-// scriptTile reads an SSH script tile from its dashboard in the tables (store.ScriptTileOn). An Admin only
+// scriptTile reads a remote script tile from its dashboard in the tables (store.ScriptTileOn). An Admin only
 // dashboard's tile is unknown to a viewer: the answer a made-up dashboard gets (admin_only.go). On a refusal it
 // has answered.
 func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, signedIn bool) (helpers.TileRef, bool) {
@@ -346,7 +346,7 @@ func (r *Router) handleRunTile(w http.ResponseWriter, req *http.Request) {
 }
 
 // handleRunComputers: GET /api/runs/computers?dashboardId= says, for every
-// SSH script tile on the dashboard the caller could run, whether its
+// remote script tile on the dashboard the caller could run, whether its
 // computer is connected now (online | offline | unknown | outdated), so the
 // tiles show it before anyone clicks. One request per dashboard, however many
 // tiles: one read of the stored dashboards and one of the helpers table. A
@@ -369,7 +369,7 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	}
 	found, err := store.ScriptTilesOf(req.Context(), r.storeDB, dashboardID)
 	if err != nil {
-		slog.Error("script tile dots: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
+		slog.Error("remote script tile dots: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
 		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable)
 		return
 	}
@@ -385,7 +385,7 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	}
 	states, err := r.helperRuns.ComputerStates(tiles, by)
 	if err != nil {
-		slog.Error("script tile dots: can't read the helpers", "component", "helpers", "error", err)
+		slog.Error("remote script tile dots: can't read the helpers", "component", "helpers", "error", err)
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its computers. Reload the page in a moment.")
 		return
 	}

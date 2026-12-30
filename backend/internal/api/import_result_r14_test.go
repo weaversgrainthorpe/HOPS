@@ -234,8 +234,8 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 // Phase 3.9 b12n: on the tables there is one walk an import takes: the conversion (store.ConvertAny), which brings in or
 // lists each picture where it is used, and the export reads the pictures from the rows it saved. Ported: a 3.x file
 // whose every picture field holds a picture of the file, each damaged, so each must come back by name in exactly one
-// line (Check these, or Nothing to do for the script tile left out with its computer not paired here). Retired: the
-// old document walks it compared (collectLocalAssetRefs, forEachPictureRef: the old export and import, gone with
+// line (Check these, or Nothing to do for the remote script tile left out with its computer not paired here). Retired:
+// the old document walks it compared (collectLocalAssetRefs, forEachPictureRef: the old export and import, gone with
 // b12d); the Settings usage walks of the old document (iconUsageByURL, backgroundUsageWith) are the old Settings
 // code's, judged with it.
 func TestEveryWalkOfPicturesFindsTheSamePlaces(t *testing.T) {

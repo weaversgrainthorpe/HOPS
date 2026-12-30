@@ -60,7 +60,7 @@ export function rankRecent(
 		.map((x) => x.id);
 }
 
-/** Every link tile on the dashboard (every tab, any folder depth), by id. Notes and SSH script tiles never open an address. */
+/** Every link tile on the dashboard (every tab, any folder depth), by id. Notes and remote script tiles never open an address. */
 export function liveTiles(d: TreeDashboard | null | undefined): Map<string, TreeItem> {
 	const m = new Map<string, TreeItem>();
 	const walk = (nodes: TreeItem[] | undefined) => {

@@ -31,7 +31,7 @@ type editingNow struct {
 type alsoAffected struct {
 	OtherSignIns []otherSignIn `json:"otherSignIns"`
 	Editing      []editingNow  `json:"editing"`
-	// RunningScripts: the SSH script runs going on now, oldest first.
+	// RunningScripts: the remote script runs going on now, oldest first.
 	RunningScripts []helpers.RunningScript `json:"runningScripts"`
 }
 

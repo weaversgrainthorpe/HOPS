@@ -340,10 +340,10 @@ func (c *checker) look(where, kind, table string, l Look) {
 }
 
 // NoIconDrawn: a tab or item of kind (PlaceTab, or the item's kind) with the icon pointer icon draws no icon, so an
-// icon background or icon opacity would show on nothing (decision 4; Task 5.A3c, owner 2026-12-20). A link or script
-// tile with nothing chosen draws the plain icon; with No icon ("none"), none. A tab and a note draw an icon only when
-// one is chosen. A folder's own icon has its own rules (its title, Show when closed), so it is never counted here. The
-// layout's rule is the same (tabs' and items' "no icon background or icon opacity without an icon").
+// icon background or icon opacity would show on nothing (decision 4; Task 5.A3c, owner 2026-12-20). A link or remote
+// script tile with nothing chosen draws the plain icon; with No icon ("none"), none. A tab and a note draw an icon only
+// when one is chosen. A folder's own icon has its own rules (its title, Show when closed), so it is never counted here.
+// The layout's rule is the same (tabs' and items' "no icon background or icon opacity without an icon").
 func NoIconDrawn(kind, icon string) bool {
 	switch kind {
 	case KindFolder:

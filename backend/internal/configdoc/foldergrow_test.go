@@ -68,7 +68,8 @@ func TestGrowFolderMinimums_ReportsWhatMoved(t *testing.T) {
 }
 
 // Review 3.6c list fixes, M3: what moved is named by the kind of item it is, worked out as the converter does from
-// "kind" and "type" (a note and a script tile are stored as "kind": "tile"): a folder, a note, a script tile, a link.
+// "kind" and "type" (a note and a remote script tile are stored as "kind": "tile"): a folder, a note, a remote script
+// tile, a link.
 func TestGrowFolderMinimums_NamesEachMovedItemsKind(t *testing.T) {
 	kids := []any{
 		Obj{"id": "f", "kind": "folder", "name": "Tight", "contentSize": "medium", "placement": Obj{"x": 0.0, "y": 0.0, "w": 6.0, "h": 8.0},

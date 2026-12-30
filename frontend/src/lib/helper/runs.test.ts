@@ -7,7 +7,7 @@ import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import type { TileItem } from '#lib/types/index.ts';
 import type { Script } from '#lib/generated/wire.ts';
 
-// The per-page state of SSH script runs (keyed by tileKey = <dashboardId>/<tileId>): runs go through
+// The per-page state of remote script runs (keyed by tileKey = <dashboardId>/<tileId>): runs go through
 // HOPS by tile id, one run per tile, the pop-up or the toasts, the end line for every status, each
 // refusal in its own words, and what runs on a dashboard (at once, then polled).
 
@@ -50,7 +50,7 @@ function fakeDeps() {
 	return { deps, streams, stopFns, toasts, store, clock, signOut: () => (signedIn = false) };
 }
 
-// A script tile; `over.script` changes some of its script part.
+// A remote script tile; `over.script` changes some of its script part.
 const tile = (over: Omit<Partial<TileItem>, 'script'> & { script?: Partial<Script> } = {}): TileItem =>
 	({
 		id: 't1',
@@ -145,7 +145,7 @@ describe('tileInfo', () => {
 		expect(tileInfo(tile({ script: { signedInOnly: false } }), 'd1').signedInOnly).toBe(false);
 	});
 
-	it('reads the SSH script fields with their defaults (show output on, run at once, no limit)', () => {
+	it('reads the remote script fields with their defaults (show output on, run at once, no limit)', () => {
 		expect(tileInfo(tile(), 'd1')).toEqual({
 			key: KEY,
 			dashboardId: 'd1',
@@ -555,7 +555,7 @@ describe("what runs on a dashboard (a reload, other browsers)", () => {
 		expect(get(r1.reattachProblem)).toMatchObject({ message: "HOPS couldn't be reached. Check that it's running and your network is up, then try again." });
 		expect(f.toasts).toHaveLength(1);
 		expect(f.toasts[0].kind).toBe('warning');
-		expect(f.toasts[0].text).toContain("HOPS couldn't say which SSH scripts are running on this dashboard.");
+		expect(f.toasts[0].text).toContain("HOPS couldn't say which remote scripts are running on this dashboard.");
 		const r2 = createRuns(f.deps); // the next page load in the same tab
 		await r2.refresh('d1');
 		expect(get(r2.reattachProblem)).not.toBeNull();

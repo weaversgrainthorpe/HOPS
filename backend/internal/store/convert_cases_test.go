@@ -520,10 +520,10 @@ func TestConvertHOPS2Settings(t *testing.T) {
 	// TestTheUpgradeListSaysNothingOfRepeatedIDs.
 }
 
-// Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): an imported file's script tile whose
+// Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): an imported file's remote script tile whose
 // computer this HOPS hasn't paired, or that names none, is left out and listed, never refused; one whose computer is
-// paired is kept. The preview says the same. (No released HOPS had script tiles, so the start-up upgrade has none, and
-// this 3.1 file is made up: b9b, it was a 3.2 development build's file, which the import now refuses.)
+// paired is kept. The preview says the same. (No released HOPS had remote script tiles, so the start-up upgrade has
+// none, and this 3.1 file is made up: b9b, it was a 3.2 development build's file, which the import now refuses.)
 func TestImportScriptTileWithNoPairedComputer(t *testing.T) {
 	script := func(id, computer, x string) string {
 		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Backup ` + id + `", "computer": "` + computer +
@@ -549,7 +549,7 @@ func TestImportScriptTileWithNoPairedComputer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pv.Counts.Tiles != 2 { // the link and the paired script tile: the preview leaves out what the import leaves out
+	if pv.Counts.Tiles != 2 { // the link and the paired remote script tile: the preview leaves out what the import leaves out
 		t.Fatalf("the preview counts %+v", pv.Counts)
 	}
 	im, err := ImportFile(context.Background(), db, newPictures(t), file, ImportOptions{})
@@ -559,8 +559,8 @@ func TestImportScriptTileWithNoPairedComputer(t *testing.T) {
 	wantRows(t, db, `SELECT i.name FROM script_tiles s JOIN items i ON i.id = s.item_id`, "Backup s2")
 	all := said(im.Changes)
 	if strings.Count(all, "To add it: on Settings › HOPS helpers, click Add a computer") != 2 ||
-		!strings.Contains(all, `the script tile "Backup s1" wasn't brought in, because the computer it runs its script on isn't paired with this HOPS, and the file doesn't name that computer (its script is "x").`) ||
-		!strings.Contains(all, `the script tile "Backup s3" wasn't brought in, because the file doesn't say which computer it runs its script on (its script is "x").`) {
+		!strings.Contains(all, `the remote script tile "Backup s1" wasn't brought in, because the computer it runs its script on isn't paired with this HOPS, and the file doesn't name that computer (its script is "x").`) ||
+		!strings.Contains(all, `the remote script tile "Backup s3" wasn't brought in, because the file doesn't say which computer it runs its script on (its script is "x").`) {
 		t.Fatalf("%q", all)
 	}
 	// The preview names the same 2 tiles, worded for before the import (wording round W1).

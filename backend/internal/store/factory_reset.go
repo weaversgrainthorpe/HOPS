@@ -21,8 +21,8 @@ import (
 //  2. The safety backup before the reset, pinned from the start (tenet 9). If it can't be made, nothing is reset. A
 //     damaged database can't be backed up: it is copied aside as it is (as a restore does), and the reset goes on.
 //  3. ONE transaction: every dashboard is deleted, and with it everything that hangs only off it, as deleting a
-//     dashboard does (its tabs, folders, tiles, backgrounds, status results and script tiles; a built-in's thin row
-//     nothing else uses); the Sample's dashboards are put back above every revision a page may hold, so any open
+//     dashboard does (its tabs, folders, tiles, backgrounds, status results and remote script tiles; a built-in's thin
+//     row nothing else uses); the Sample's dashboards are put back above every revision a page may hold, so any open
 //     page sees the change and an editor's old base revision never matches; the Sample is marked added, so the
 //     upgrade's one-time add never puts a second pair beside it. The records of removed pictures stay, but a place
 //     they name on a deleted dashboard (the dashboard, a tab, a tile or folder) loses its id: it is named as it was

@@ -29,8 +29,8 @@ function note(n: Obj, at: string, out: string[]) {
 }
 
 /** With no icon drawn, no icon background or icon opacity (a tab's or an item's look; the server's dropIconLook, Task
- *  5.A3c): a link or script tile draws none only with No icon, a tab and a note only with an icon chosen, a folder
- *  is left to its own rules. `kind` is 'tab' or the item's kind. */
+ *  5.A3c): a link or remote script tile draws none only with No icon, a tab and a note only with an icon chosen, a
+ *  folder is left to its own rules. `kind` is 'tab' or the item's kind. */
 function iconLook(o: Obj, kind: unknown, at: string, out: string[]) {
   const icon = typeof o.icon === 'string' ? o.icon.trim() : '';
   if (kind === 'folder') return;

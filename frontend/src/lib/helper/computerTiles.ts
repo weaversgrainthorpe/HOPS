@@ -1,5 +1,5 @@
 /**
- * The SSH script tiles that run on a helper computer (their `computer` is its id), across every
+ * The remote script tiles that run on a helper computer (their `computer` is its id), across every
  * stored dashboard, in dashboard, tab and reading order: what Remove from HOPS lists before it asks.
  * Each has its path (dashboard › tab › folders › tile) and where Locate goes. Pure.
  */
