@@ -86,17 +86,51 @@ func TestSecondStartRefused(t *testing.T) {
 	}
 }
 
-// A service that was never paired says what to do, on standard error and
-// in its log; it never sits there looking fine.
-func TestNotLinkedSaysSo(t *testing.T) {
-	cfg := sandbox(t)
-	code, _, errOut := capture(t, "run")
-	if code != 1 || !strings.Contains(errOut, "isn't linked to a HOPS yet") || !strings.Contains(errOut, "Settings › HOPS helpers › Add a computer") {
-		t.Errorf("exit %d, said %q", code, errOut)
-	}
-	b, _ := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
-	if !strings.Contains(string(b), "isn't linked to a HOPS yet") {
-		t.Errorf("helper.log %q", b)
+// A service whose settings file is damaged or missing says which, and what to
+// do, on standard error and in its log. Its settings folder is read-only to
+// it, as an install makes it on Linux and macOS.
+func TestUnusableSettingsSayWhatToDo(t *testing.T) {
+	const again = "Get a new command in HOPS (Settings › HOPS helpers › Add a computer) and run it on this computer. " +
+		"HOPS then lists it as a new computer: choose that one in your remote script tiles."
+	for _, c := range []struct {
+		name, content string
+		readOnly      bool
+		want          string // %s: the settings file
+	}{
+		{"damaged", "{not json", true, "The HOPS helper can't start: its settings file %s is damaged. " + again},
+		{"empty", "", true, "The HOPS helper can't start: its settings file %s is damaged. " + again},
+		{"nothing in it", "{}", true, "The HOPS helper can't start: its settings file %s is damaged. " + again},
+		{"missing", "no file", true, "The HOPS helper can't start: its settings file %s is missing. " + again},
+		// One that may write there (as root, or on Windows) changes nothing either.
+		{"damaged, not read-only", "{not json", false, "The HOPS helper can't start: its settings file %s is damaged. " + again},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sandbox(t)
+			dir := t.TempDir()
+			file := filepath.Join(dir, "settings.json")
+			if c.content != "no file" {
+				if err := os.WriteFile(file, []byte(c.content), 0o400); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.readOnly {
+				os.Chmod(dir, 0o500)
+				t.Cleanup(func() { os.Chmod(dir, 0o700) })
+			}
+			state := t.TempDir()
+			want := strings.Replace(c.want, "%s", file, 1)
+			code, _, errOut := capture(t, "run", "--settings", file, "--state", state)
+			if code != 1 || errOut != want+"\n" {
+				t.Errorf("exit %d, said %q\nwant %q", code, errOut, want)
+			}
+			if b, _ := os.ReadFile(filepath.Join(state, "helper.log")); !strings.HasSuffix(string(b), want+"\n") {
+				t.Errorf("helper.log %q", b)
+			}
+			left, _ := filepath.Glob(filepath.Join(dir, "*"))
+			if kept := c.content != "no file"; (len(left) == 1) != kept {
+				t.Errorf("the settings folder holds %v", left)
+			}
+		})
 	}
 }
 
@@ -175,6 +209,9 @@ func TestRemovedHelperExitsZero(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := st.SetLink(srv.URL, "h-gone", "sec"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetFolder(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	code, _, errOut := capture(t, "run")

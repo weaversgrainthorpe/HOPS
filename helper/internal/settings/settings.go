@@ -39,9 +39,8 @@ type Settings struct {
 type Store struct {
 	path string
 
-	mu      sync.Mutex
-	s       Settings
-	problem string
+	mu sync.Mutex
+	s  Settings
 }
 
 // DefaultPath is os.UserConfigDir()/hops-helper/settings.json.
@@ -53,12 +52,13 @@ func DefaultPath() (string, error) {
 	return filepath.Join(dir, "hops-helper", "settings.json"), nil
 }
 
-// Open reads the settings at path. A missing file is a first start: empty
-// settings, nothing written yet. A file that isn't valid settings is moved
-// aside to path.unreadable-<time> (never silently overwritten or used) and
-// the store starts empty, with Problem saying so. A file that can't be read
-// at all is an error.
-func Open(path string) (*Store, error) {
+// ErrDamaged: the file isn't valid settings.
+var ErrDamaged = errors.New("the HOPS helper settings are damaged")
+
+// Load reads the settings at path and changes nothing there (the service may
+// only read them). A missing file is empty settings; one that isn't valid
+// settings is ErrDamaged; one that can't be read at all is another error.
+func Load(path string) (*Store, error) {
 	st := &Store{path: path}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -67,26 +67,25 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading the HOPS helper settings: %w", err)
 	}
-	var f Settings
-	if err := json.Unmarshal(raw, &f); err != nil {
-		aside := fmt.Sprintf("%s.unreadable-%s", path, utcstamp.Compact(time.Now()))
-		if rerr := os.Rename(path, aside); rerr != nil {
-			return nil, fmt.Errorf("the HOPS helper settings %s are damaged (%v) and couldn't be moved aside: %w", path, err, rerr)
-		}
-		st.problem = fmt.Sprintf("The HOPS helper's settings were damaged, so it started afresh (the old file is kept as %s). "+
-			"Run the install command from HOPS again (Settings › HOPS helpers › Add a computer) to link it.", filepath.Base(aside))
-		return st, nil
+	if err := json.Unmarshal(raw, &st.s); err != nil {
+		return nil, fmt.Errorf("%w: %s (%v)", ErrDamaged, path, err)
 	}
-	st.s = f
 	return st, nil
 }
 
-// Problem is a message for the user if the settings had to be reset at
-// start-up, else "".
-func (st *Store) Problem() string {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	return st.problem
+// Open is Load for the install, which writes them: a damaged file is moved
+// aside to path.unreadable-<time> (never silently overwritten or used) and
+// the store starts empty.
+func Open(path string) (*Store, error) {
+	st, err := Load(path)
+	if !errors.Is(err, ErrDamaged) {
+		return st, err
+	}
+	aside := fmt.Sprintf("%s.unreadable-%s", path, utcstamp.Compact(time.Now()))
+	if rerr := os.Rename(path, aside); rerr != nil {
+		return nil, fmt.Errorf("%w, and couldn't be moved aside: %w", err, rerr)
+	}
+	return &Store{path: path}, nil
 }
 
 // Folder is the HOPS actions folder, or "" if none is set.
@@ -134,11 +133,7 @@ func (st *Store) SetLink(hops, id, secret string) error {
 	defer st.mu.Unlock()
 	next := st.s
 	next.HOPS, next.HelperID, next.Secret = hops, id, secret
-	if err := st.commitLocked(next); err != nil {
-		return err
-	}
-	st.problem = "" // linked again: the reset has been dealt with
-	return nil
+	return st.commitLocked(next)
 }
 
 // commitLocked writes next to the file atomically, then makes it current.

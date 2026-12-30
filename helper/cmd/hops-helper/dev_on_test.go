@@ -110,6 +110,7 @@ func TestDevFlagsNeedTestHops(t *testing.T) {
 		{"run", "--test-code", "X"},
 		{"run", "--test-folder", "/tmp"},
 		{"run", "--test-hops", "http://hops.example.invalid"},
+		{"run", "--test-hops", "http://hops.example.invalid", "--test-code", "X"},
 		{"run", "--test-time-scale", "0"},
 	} {
 		if code, _, _ := capture(t, args...); code != 1 {

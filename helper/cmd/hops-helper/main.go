@@ -49,9 +49,14 @@ const usage = `Usage:
   hops-helper licences      print the licences of the software built into the HOPS helper
   hops-helper --version     print the version`
 
-// notLinkedText: the service started, but no install has paired it.
-const notLinkedText = "This HOPS helper isn't linked to a HOPS yet. Run the install command from HOPS on this computer " +
-	"(Settings › HOPS helpers › Add a computer)."
+// newCommandText is the cure for settings the service can't use: a command's
+// one-time code can't be used again, so it takes a new one.
+const newCommandText = "Get a new command in HOPS (Settings › HOPS helpers › Add a computer) and run it on this computer."
+
+// badSettingsText: the settings file (%s) is damaged or missing (%s). Without
+// it HOPS can't tell the computer is the same one.
+const badSettingsText = "The HOPS helper can't start: its settings file %s is %s. " + newCommandText +
+	" HOPS then lists it as a new computer: choose that one in your remote script tiles."
 
 // devInstallText: a development build never installs itself.
 const devInstallText = "This is a development build of the HOPS helper, so it doesn't install itself. Use a release download, or run this build with its test flags."
@@ -247,12 +252,12 @@ func serve(args []string) int {
 		defer func() { fileLog = nil; log.SetOutput(logfile.Stamped(os.Stderr)) }()
 	}
 
-	store, err := settings.Open(settingsPath)
-	if err != nil {
-		return fail("The HOPS helper can't start: %v", err)
+	store, err := settings.Load(settingsPath)
+	if errors.Is(err, settings.ErrDamaged) {
+		return fail(badSettingsText, settingsPath, "damaged")
 	}
-	if p := store.Problem(); p != "" {
-		log.Print(p)
+	if err != nil {
+		return fail("The HOPS helper can't start: %v. %s", err, newCommandText)
 	}
 	hello := link.Hello{Version: version, OS: runtime.GOOS, Arch: runtime.GOARCH, Account: account()}
 	ctx, stop := stopContext()
@@ -260,17 +265,13 @@ func serve(args []string) int {
 	if err := dev.link(ctx, store, hello); err != nil {
 		return fail("%v", err)
 	}
-	if store.Folder() == "" {
-		def, err := settings.DefaultFolder()
-		if err == nil {
-			err = store.SetFolder(def)
+	// The install always saves the link and the folder.
+	if !store.Linked() || store.Folder() == "" {
+		what := "damaged"
+		if _, err := os.Stat(settingsPath); errors.Is(err, os.ErrNotExist) {
+			what = "missing"
 		}
-		if err != nil {
-			return fail("The HOPS helper can't start: %v", err)
-		}
-	}
-	if !store.Linked() {
-		return fail("%s", notLinkedText)
+		return fail(badSettingsText, settingsPath, what)
 	}
 
 	s := store.Get()
