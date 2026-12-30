@@ -2,7 +2,6 @@ package discovery
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -45,12 +44,10 @@ func frozen(t *testing.T) map[string]string {
 	return h
 }
 
-// The ids whose 3.1.0 definition differs from today's are exactly the
-// ones 3.2 changed: their matching rules (builtinsChangedIn32), and every
-// one whose icon was a bare packaged name, now its pointer "app:<name>"
-// (owner ruling 2026-12-11: one way to name an icon; each such changed
-// built-in shows "out of date" once). When a later release changes another
-// built-in, add it here (and to builtinsChangedIn32) on purpose.
+// The ids whose 3.1.0 definition differs from today's are exactly the ones 3.2 changed in a part the admin can see in
+// Compare: what finds the app (builtinsChangedIn32) or the page its tile opens. An icon stored under another form of
+// the same name (3.1.0's "sonarr" is today's "app:sonarr") is no change (Task 9.11, R32-5). When a later release
+// changes another built-in, add it here (and to builtinsChangedIn32 when it is its rules) on purpose.
 func TestFrozen310HashesDifferExactlyForChangedBuiltins(t *testing.T) {
 	old := frozen(t)
 	got := map[string]bool{}
@@ -67,23 +64,47 @@ func TestFrozen310HashesDifferExactlyForChangedBuiltins(t *testing.T) {
 		}
 	}
 	rules := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true, "core/immich": true, "core/tplink-deco": true, "core/opnsense": true}
-	want := map[string]bool{}
+	want := map[string]bool{"core/guacamole": true, "core/viewpower": true} // the page their tile opens (A11-03)
 	for id := range rules {
 		want[id] = true
 		if !builtinsChangedIn32[id] {
 			t.Errorf("%s: not in builtinsChangedIn32", id)
 		}
 	}
-	for _, d := range NewRegistry(nil).BundledSpecific() {
-		if _, was := old[d.ID()]; was && strings.HasPrefix(d.(httpFingerprintDetector).icon, "app:") {
-			want[d.ID()] = true
-		}
-	}
 	if len(builtinsChangedIn32) != len(rules) {
 		t.Errorf("builtinsChangedIn32 = %v, want %v", builtinsChangedIn32, rules)
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("changed since 3.1.0 = %v\nwant %v", got, want)
+		t.Fatalf("%d changed since 3.1.0 = %v\nwant %v", len(got), got, want)
+	}
+}
+
+// Each part Compare shows counts as a change; the any-port rule, which Compare doesn't show and a changed copy takes
+// from the built-in anyway, doesn't (R32-5).
+func TestAChangeCountsOnlyWhenCompareShowsIt(t *testing.T) {
+	d := bundledByID(t, "core/pihole").(httpFingerprintDetector)
+	for part, change := range map[string]func(*httpFingerprintDetector){
+		"Name":                 func(h *httpFingerprintDetector) { h.name = "x" },
+		"Description":          func(h *httpFingerprintDetector) { h.description = "x" },
+		"Icon":                 func(h *httpFingerprintDetector) { h.icon = "app:other" },
+		"Category":             func(h *httpFingerprintDetector) { h.category = "x" },
+		"Page to open":         func(h *httpFingerprintDetector) { h.urlPath = "/x" },
+		"Confidence":           func(h *httpFingerprintDetector) { h.confidence = "low" },
+		"Ports":                func(h *httpFingerprintDetector) { h.ports = []int{1} },
+		"Extra pages to check": func(h *httpFingerprintDetector) { h.paths = nil },
+		"Page text contains":   func(h *httpFingerprintDetector) { h.bodyContains = nil },
+		"Certificate name":     func(h *httpFingerprintDetector) { h.certNames = []string{"x"} },
+	} {
+		c := d
+		change(&c)
+		if BundledHash(c) == BundledHash(d) {
+			t.Errorf("%s: a change isn't seen", part)
+		}
+	}
+	c := d
+	c.anyPort = &anyPortRule{bodyContains: []string{"x"}, headerKeys: []string{"x"}}
+	if BundledHash(c) != BundledHash(d) {
+		t.Error("the any-port rule counts as a change")
 	}
 }
 

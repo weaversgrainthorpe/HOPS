@@ -167,8 +167,8 @@ func TestHOPSAnyPortSurvivesCustomisingAndCountsInTheHash(t *testing.T) {
 	}
 	changed := hops
 	changed.anyPort = &anyPortRule{bodyContains: []string{"something else"}}
-	if BundledHash(hops) == BundledHash(changed) {
-		t.Error("a change to the any-port rule doesn't change the hash")
+	if BundledHash(hops) != BundledHash(changed) { // Compare doesn't show it, and a copy takes the built-in's (R32-5)
+		t.Error("a change to the any-port rule marks a changed copy out of date")
 	}
 	without := hops
 	without.anyPort = nil
@@ -261,8 +261,8 @@ func TestPiGallery2AnyPortRuleIsVisible(t *testing.T) {
 	}
 	changed := pg
 	changed.anyPort = &anyPortRule{headerKeys: []string{"x-something-else"}}
-	if BundledHash(pg) == BundledHash(changed) {
-		t.Error("a change to the any-port header rule doesn't change the hash")
+	if BundledHash(pg) != BundledHash(changed) {
+		t.Error("a change to the any-port header rule marks a changed copy out of date")
 	}
 	for _, id := range []string{"core/pigallery2"} {
 		if !builtinsNewIn32[id] {

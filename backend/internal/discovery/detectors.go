@@ -180,12 +180,11 @@ type DetectorView struct {
 	BodyPatterns, TitlePatterns, HeaderPatterns []string
 	CertNames, CertPatterns                     []string
 
-	// AnyPortBody: the any-port rule's marks (anyPortRule; Task 110). Left
-	// out of the JSON when empty, so every detector without one hashes as
-	// before; when set, a change to it marks a customised copy out of date.
+	// AnyPortBody: the any-port rule's marks (anyPortRule; Task 110). Never
+	// part of the hash (hashView).
 	AnyPortBody []string `json:",omitempty"`
 	// AnyPortHeaders: the same rule's response headers (Task 112), same
-	// grammar as HeaderKeys; omitted when empty for the same reason.
+	// grammar as HeaderKeys; not part of the hash either.
 	AnyPortHeaders []string `json:",omitempty"`
 }
 
@@ -302,9 +301,12 @@ func BundledHash(d Detector) string {
 
 // hashView hashes a view with nil lists normalised to empty, exactly as
 // DetectorWireView produces them, so a view read back from JSON hashes
-// the same as the live one.
+// the same as the live one. Only what Compare shows on the Detectors page
+// counts: the any-port rule isn't in it, and a changed copy takes it from
+// the built-in anyway.
 func hashView(v *DetectorView) string {
 	c := *v
+	c.AnyPortBody, c.AnyPortHeaders = nil, nil
 	c.Ports = nonNilInts(c.Ports)
 	for _, l := range []*[]string{&c.Paths, &c.BodyContains, &c.TitleContains, &c.HeaderKeys,
 		&c.BodyPatterns, &c.TitlePatterns, &c.HeaderPatterns, &c.CertNames, &c.CertPatterns} {
@@ -327,7 +329,9 @@ var bundledDefsV310 []byte
 // definition, so it is stamped with these. The definitions in
 // data/bundled_defs_v3.1.0.json were dumped from a worktree of tag
 // v3.1.0 (DetectorWireView of each bundled detector) and are hashed
-// here with the current hash function; they never change.
+// here with the current hash function; they never change. An icon stored
+// there by its bare name ("sonarr") is read as today's pointer to the same
+// icon ("app:sonarr"), so that alone is no change.
 func Hashes310() (map[string]string, error) {
 	var views []*DetectorView
 	if err := json.Unmarshal(bundledDefsV310, &views); err != nil {
@@ -335,6 +339,9 @@ func Hashes310() (map[string]string, error) {
 	}
 	out := make(map[string]string, len(views))
 	for _, v := range views {
+		if !strings.Contains(v.Icon, ":") {
+			v.Icon = "app:" + v.Icon
+		}
 		out[v.ID] = hashView(v)
 	}
 	return out, nil
