@@ -293,7 +293,7 @@
     height: 5px;
     width: 100%;
     border-radius: 0.75rem 0.75rem 0 0;
-    background: var(--accent);
+    background: var(--text-primary);
     transform-origin: left center;
     animation-name: cue-fill;
     animation-timing-function: linear;
@@ -330,7 +330,7 @@
     white-space: nowrap;
   }
   .marker {
-    background: var(--accent);
+    background: var(--accent-solid);
     border-radius: 2px;
   }
   .reason {
