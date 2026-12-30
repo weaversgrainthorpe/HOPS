@@ -355,7 +355,7 @@ export function fitState(d: TreeDashboard, id: string, stacked = false): { off: 
   if (ref.folderId !== undefined) return { off: FIT_INNER };
   if (!n.folder.open) return { off: FIT_COLLAPSED };
   if (!n.placement) return { off: "That folder has no place on the tab, so it can't be fitted." };
-  const want = fitToContentsCells(n, n.placement.w);
+  const want = fitToContentsCells(n, n.placement.w, n.placement.h);
   const t = resizeTarget(d, id, want.w, want.h);
   if (t.kind === 'invalid') return { off: t.reason };
   if (resizeUnchanged(d, t)) return { off: FIT_ALREADY };

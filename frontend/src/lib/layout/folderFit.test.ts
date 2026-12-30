@@ -2,7 +2,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import { FOLDER_PAD_CELLS, fitToContentsCells, folderMinReason } from './folderFit';
-import { folderMinCells, MIN_HEIGHT_CHROME_CELLS } from './geometry';
+import { folderMinCells, MIN_HEIGHT_CHROME_CELLS, openFolderContentBox, REFERENCE_CELL_PX } from './geometry';
+import { pagedFolder } from './inPlace';
 import type { FolderItem, TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 import {
   FIT_ALREADY, FIT_COLLAPSED, FIT_INNER, fitReason, fitState, fitToContents, resizeBy, resizeTarget
@@ -71,35 +72,76 @@ describe('the owner\'s case: why "Services" stops getting narrower', () => {
     expect(why.w).toBe('room for one of its Small tiles or folders');
   });
   it('Fit to contents makes it its true minimum (the same rule): 14 x 10', () => {
-    expect(fitToContentsCells(services(), 32)).toEqual({ w: 14, h: 10 });
+    expect(fitToContentsCells(services(), 32, 13)).toEqual({ w: 14, h: 10 });
   });
 });
 
 describe('Fit to contents: the smallest box that shows every item at its size', () => {
   it('0 items: the folder\'s minimum', () => {
     const e = f([]);
-    expect(fitToContentsCells(e, 32)).toEqual(folderMinCells(e));
+    expect(fitToContentsCells(e, 32, 13)).toEqual(folderMinCells(e));
   });
   it('1 item: the minimum (one item and the chrome)', () => {
     const one = f([t('a')], { folder: { contentSize: 'medium' } });
-    expect(fitToContentsCells(one, 32)).toEqual({ w: 4 + FOLDER_PAD_CELLS, h: 4 + MIN_HEIGHT_CHROME_CELLS });
+    expect(fitToContentsCells(one, 32, 13)).toEqual({ w: 4 + FOLDER_PAD_CELLS, h: 4 + MIN_HEIGHT_CHROME_CELLS });
   });
   it('many items: as many a row as fit its current width, the rows they take', () => {
     // 10 Medium items in a 22-wide box: 20 columns of room, 5 a row, 2 rows → 22 x 12.
     const many = f(Array.from({ length: 10 }, (_, i) => t(`k${i}`)), { folder: { contentSize: 'medium' } });
-    expect(fitToContentsCells(many, 22)).toEqual({ w: 5 * 4 + FOLDER_PAD_CELLS, h: 2 * 4 + MIN_HEIGHT_CHROME_CELLS });
+    expect(fitToContentsCells(many, 22, 13)).toEqual({ w: 5 * 4 + FOLDER_PAD_CELLS, h: 2 * 4 + MIN_HEIGHT_CHROME_CELLS });
     // 3 Small items in a 32-wide box: one row of three → 8 x 6, raised to the Small minimum's height.
     const small = f([t('a'), t('b'), t('c')], { folder: { contentSize: 'small' } });
-    expect(fitToContentsCells(small, 32)).toEqual({ w: 3 * 2 + FOLDER_PAD_CELLS, h: Math.max(2 + MIN_HEIGHT_CHROME_CELLS, folderMinCells(small).h) });
+    expect(fitToContentsCells(small, 32, 13)).toEqual({ w: 3 * 2 + FOLDER_PAD_CELLS, h: Math.max(2 + MIN_HEIGHT_CHROME_CELLS, folderMinCells(small).h) });
   });
   it('a box too small for them all grows taller, never wider', () => {
     const many = f(Array.from({ length: 12 }, (_, i) => t(`k${i}`)), { folder: { contentSize: 'medium' } });
-    expect(fitToContentsCells(many, 10)).toEqual({ w: 10, h: 6 * 4 + MIN_HEIGHT_CHROME_CELLS });
+    expect(fitToContentsCells(many, 10, 13)).toEqual({ w: 10, h: 6 * 4 + MIN_HEIGHT_CHROME_CELLS });
   });
   it('mixed item sizes (each at its own size): first-fit as drawn', () => {
     // Room 20: Large (8) + Medium (4) + Small (2) + Small (2) on one row = 16 columns, 8 rows high.
     const mixed = f([t('L', { size: 'large' }), t('M', { size: 'medium' }), t('s1', { size: 'small' }), t('s2', { size: 'small' })], { folder: { itemSizing: 'own' } });
-    expect(fitToContentsCells(mixed, 22)).toEqual({ w: 16 + FOLDER_PAD_CELLS, h: 8 + MIN_HEIGHT_CHROME_CELLS });
+    expect(fitToContentsCells(mixed, 22, 13)).toEqual({ w: 16 + FOLDER_PAD_CELLS, h: 8 + MIN_HEIGHT_CHROME_CELLS });
+  });
+});
+
+// Task 9.38 (A38-4): it counted 2 cells of padding where the folder loses less than 1, so a folder showing all its
+// tiles could be re-arranged and made bigger.
+describe('Fit to contents never re-arranges or enlarges a folder that already shows everything (A38-4)', () => {
+  const shown = (n: FolderItem) => {
+    const box = openFolderContentBox({ widthPx: n.placement!.w! * REFERENCE_CELL_PX, heightPx: n.placement!.h! * REFERENCE_CELL_PX }, n.folder.shape, 'left');
+    const p = pagedFolder(n, box, REFERENCE_CELL_PX, () => null, 0);
+    return { all: p.pages === 1 && p.scaled.length + p.hidden.length === 0, at: p.slots.map((s) => `${s.node.id}@${s.x},${s.y}`).join(' ') };
+  };
+  const fitted = (n: FolderItem) => {
+    setLayout([dashWith(n)]);
+    startSession('d1');
+    fitToContents(['f']);
+    const out = nodeIn(draft(), 'f') as FolderItem;
+    resetEditor();
+    return out;
+  };
+  const rounded = (w: number, h: number, sizes: string[], itemSizing: 'own' | 'one' = 'one', shape = 'rounded') =>
+    f(sizes.map((size, i) => t(`k${i}`, { size })), { placement: cells(0, 0, w, h), folder: { contentSize: 'medium', itemSizing, shape } as never });
+  it('13 x 8 with 3 Medium tiles in a row stays as it is', () => {
+    expect(fitted(rounded(13, 8, ['medium', 'medium', 'medium'])).placement).toMatchObject({ w: 13, h: 8 });
+  });
+  it('every folder that shows everything still does, in the same places, and is no bigger', () => {
+    const bad: string[] = [];
+    let n = 0;
+    for (const sizing of ['own', 'one'] as const) for (const shape of ['rounded', 'folder-flat'])
+      for (const sizes of [Array(3).fill('medium'), Array(8).fill('medium'), ['large', 'small', 'medium', 'small']])
+        for (let w = 6; w <= 30; w++) for (let h = 8; h <= 20; h += 2) {
+          const was = rounded(w, h, sizes, sizing, shape);
+          const min = folderMinCells(was);
+          const before = shown(was);
+          if (w < min.w || h < min.h || !before.all) continue;
+          n++;
+          const now = fitted(was);
+          const after = shown(now);
+          if (now.placement!.w! > w || now.placement!.h! > h || !after.all || after.at !== before.at) bad.push(`${sizing} ${shape} ${sizes.length} ${w} x ${h}: ${now.placement!.w} x ${now.placement!.h}`);
+        }
+    expect(n).toBeGreaterThan(200);
+    expect(bad).toEqual([]);
   });
 });
 
