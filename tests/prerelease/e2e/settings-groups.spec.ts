@@ -2,8 +2,7 @@ import { test, expect, type Page, type Locator } from './fixtures';
 import { getCsrfToken, setSetting, putSettingBack, type SettingWas } from '../helpers';
 
 // Global settings is one long
-// page in logical groups; the sidebar lists the groups under "Global settings" (phones: a chip row
-// at the top of the page). A link scrolls its group's heading into view, highlights it, focuses
+// page in logical groups; the sidebar lists the groups under "Global settings". A link scrolls its group's heading into view, highlights it, focuses
 // the heading and puts its id in the address; a deep link works; scrolling moves the highlight.
 // In a REAL browser: scrolling, IntersectionObserver and layout need Chromium.
 
@@ -29,7 +28,6 @@ const SET_ELSEWHERE: Record<string, { path: string; label: string }> = {
 };
 
 const subList = (p: Page) => p.getByRole('list', { name: 'Global settings groups' });
-const chips = (p: Page) => p.getByRole('navigation', { name: 'Setting groups' });
 const heading = (p: Page, label: string) => p.getByRole('heading', { name: label, level: 3, exact: true });
 
 async function open(p: Page, path = '/settings/global') {
@@ -37,17 +35,12 @@ async function open(p: Page, path = '/settings/global') {
   await expect(heading(p, 'Server')).toBeVisible({ timeout: 10_000 });
 }
 
-/** The heading is in the window, below whatever covers the top (the navbar, phones' chip row). */
+/** The heading is in the window, below whatever covers the top (the navbar). */
 async function expectHeadingShown(p: Page, label: string) {
   const h = heading(p, label);
   await expect(h).toBeInViewport();
   await expect.poll(async () => {
-    const covered = await p.evaluate(() => {
-      let bottom = document.querySelector('nav.navbar')!.getBoundingClientRect().bottom;
-      const row = document.querySelector('nav.group-chips');
-      if (row && getComputedStyle(row).display !== 'none') bottom = Math.max(bottom, row.getBoundingClientRect().bottom);
-      return bottom;
-    });
+    const covered = await p.evaluate(() => document.querySelector('nav.navbar')!.getBoundingClientRect().bottom);
     const box = await h.boundingBox();
     return box !== null && box.y >= covered - 1;
   }).toBe(true);
@@ -74,7 +67,6 @@ test.describe('global settings groups', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page);
     await expect(subList(page).getByRole('link')).toHaveText(GROUPS.map((g) => g.label));
-    await expect(chips(page)).toBeHidden();
     // The headings on the page are in the same order (no "Other": every server key is placed).
     await expect(page.getByRole('heading', { level: 3 })).toHaveText(GROUPS.map((g) => g.label));
     await expectCurrent(subList(page), GROUPS[0].label);
@@ -152,23 +144,20 @@ test.describe('global settings groups', () => {
   });
 
   // Task 92 (and Task 106's phone width): a phone is 480 px and narrower, and shows dashboards only — Settings says
-  // it needs a bigger screen there (no chip row to reach). Task 109: narrower than 720 px Settings says to widen the
+  // it needs a bigger screen there. Task 109: narrower than 720 px Settings says to widen the
   // window. At 720 px the groups are the sidebar's sub-list, as on a wider screen, and the page never scrolls sideways.
-  test('phone (480): Settings says it needs a bigger screen; 600: make the window at least 720 px wide; 720: the groups are the sidebar\'s, no chip row', async ({ page }) => {
+  test('phone (480): Settings says it needs a bigger screen; 600: make the window at least 720 px wide; 720: the groups are the sidebar\'s', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 844 });
     await page.goto('/settings/global');
     await expect(page.getByText('Settings needs a bigger screen.', { exact: false })).toBeVisible({ timeout: 10_000 });
     await expect(heading(page, 'Server')).toBeHidden();
-    await expect(chips(page)).toBeHidden();
 
     await page.setViewportSize({ width: 600, height: 844 });
     await expect(page.getByTestId('needs-bigger-screen')).toContainText('To edit or open Settings, make this window at least 720 px wide.');
     await expect(heading(page, 'Server')).toBeHidden();
-    await expect(chips(page)).toBeHidden();
 
     await page.setViewportSize({ width: 720, height: 844 });
     await open(page);
-    await expect(chips(page)).toBeHidden();
     await expect(subList(page)).toBeVisible();
     await expect(subList(page).getByRole('link')).toHaveText(GROUPS.map((g) => g.label));
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);

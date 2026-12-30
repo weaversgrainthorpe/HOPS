@@ -55,16 +55,6 @@
   let onDatabase = $derived(isCurrent('/settings/database'));
   let databaseCurrent = $derived(currentOf(databasePages, pathname));
 
-  // The navbar's height: the phones' chip row sticks just under it (as on Global settings).
-  let navbarH = $state(0);
-  onMount(() => {
-    const nav = document.querySelector('nav.navbar');
-    if (!(nav instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => (navbarH = nav.getBoundingClientRect().height));
-    ro.observe(nav);
-    return () => ro.disconnect();
-  });
-
   // The menu scrolls by itself when it is taller than the window, so it follows the page: the item in view (a
   // section, or its group or page) is kept in the menu's own view. Never while the pointer is on the menu: you
   // are choosing there, and it must not move under you. Only the menu's own scroll position is set, so a page
@@ -182,19 +172,6 @@
       </li>
     {/each}
   </ul>
-{/snippet}
-
-<!-- Phones: a section's pages as a chip row on the page (the sidebar list is hidden). -->
-{#snippet chipRow(label: string, pages: Array<{ href: string; label: string }>, current: string)}
-  <nav class="group-chips" aria-label={label} style:--chips-top={navbarH ? `${navbarH}px` : undefined}>
-    {#each pages as p (p.href)}
-      <a
-        class="group-chip"
-        href={p.href}
-        aria-current={current === p.href ? 'location' : undefined}
-      >{p.label}</a>
-    {/each}
-  </nav>
 {/snippet}
 
 <svelte:head>
@@ -326,14 +303,6 @@
       {:else}
         {#if !$migrationFailure}
           <NoticesBanner />
-        {/if}
-
-        {#if onDiscovery}
-          {@render chipRow('Discovery pages', discoveryPages, discoveryCurrent)}
-        {:else if onDashboards}
-          {@render chipRow('Dashboards pages', dashboardPages, dashboardsCurrent)}
-        {:else if onDatabase}
-          {@render chipRow('Database pages', databasePages, databaseCurrent)}
         {/if}
 
         {#if partialHeld}
@@ -526,12 +495,6 @@
     outline-offset: -3px;
   }
 
-  /* The phones' chip row for a section's sub-pages (Global settings' groups, Discovery's pages):
-     shared here. Wider than a phone the sidebar's sub-list does this job. */
-  .settings-content :global(.group-chips) {
-    display: none;
-  }
-
   .logout-item {
     margin-top: 0.75rem;
     padding-top: 0.75rem;
@@ -630,108 +593,5 @@
     .settings-main {
       padding: 1.25rem 1rem 3rem;
     }
-  }
-  /* Phones: the sidebar becomes a section menu at the top of the page. */
-  @media (max-width: 480px) {
-    .settings-shell {
-      flex-direction: column;
-      min-height: 0;
-    }
-
-    .sidebar {
-      flex: none;
-      border-right: none;
-      border-bottom: 1px solid var(--sb-border);
-      padding: 0.9rem 1rem 1rem;
-    }
-
-    .sidebar-inner {
-      position: static;
-      max-height: none;
-      margin-inline: 0;
-      padding-inline: 0;
-      overflow: visible;
-    }
-
-    /* Phones: the sub-pages are a chip row on the page instead. */
-    .sidebar .sub-list {
-      display: none;
-    }
-
-    .sidebar-title {
-      margin-bottom: 0.6rem;
-      padding: 0;
-      font-size: 1.2rem;
-    }
-
-    .sidebar ul {
-      flex-direction: row;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-    }
-
-    .side-item {
-      width: auto;
-      padding: 0.45rem 0.7rem;
-      border-left: none;
-      border: 1px solid var(--sb-border);
-      border-radius: 999px;
-      font-size: var(--font-small);
-    }
-
-    .side-item[aria-current='page'] {
-      border-color: var(--sb-current-bar);
-    }
-
-    .logout-item {
-      margin-top: 0;
-      padding-top: 0;
-      border-top: none;
-    }
-
-    .settings-main {
-      padding: 1.25rem 1rem 3rem;
-    }
-
-    /* One row of chips that scrolls sideways, kept at the top while the page scrolls. */
-    .settings-content :global(.group-chips) {
-      display: flex;
-      gap: 0.4rem;
-      position: sticky;
-      top: var(--chips-top, 60px);
-      z-index: 5;
-      margin: 0 -1rem 1rem;
-      padding: 0.5rem 1rem;
-      overflow-x: auto;
-      scrollbar-width: none;
-      background: var(--bg-primary);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .settings-content :global(.group-chip) {
-      flex: none;
-      padding: 0.4rem 0.75rem;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      background: var(--bg-secondary);
-      color: var(--text-primary);
-      font-size: var(--font-small);
-      white-space: nowrap;
-      text-decoration: none;
-    }
-
-    /* Text on the accent: --accent-solid with --on-accent (>= 4.5:1 on every preset). */
-    .settings-content :global(.group-chip[aria-current='location']) {
-      background: var(--accent-solid);
-      border-color: var(--accent-solid);
-      color: var(--on-accent);
-      font-weight: 600;
-    }
-
-    .settings-content :global(.group-chip:focus-visible) {
-      outline: 3px solid var(--accent);
-      outline-offset: 2px;
-    }
-
   }
 </style>

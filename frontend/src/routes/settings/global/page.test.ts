@@ -38,7 +38,7 @@ import * as api from '#lib/utils/api.ts';
 import { resetGlobalSetting, saveGlobalSetting, settingsReturn } from '#lib/stores/config.ts';
 import { get } from 'svelte/store';
 import { goto } from '$app/navigation';
-import { globalNav, resetGlobalNavForTests } from '#lib/settings/globalNav.ts';
+import { globalNav, jumpToGroup, resetGlobalNavForTests } from '#lib/settings/globalNav.ts';
 import { globalAnimations } from '#lib/settings/globalAnimations.ts';
 import Page from './+page.svelte';
 import { answering } from '../../../test/settingsAnswer';
@@ -421,7 +421,7 @@ describe('/settings/global: keep the tabs at the top', () => {
 	});
 });
 
-// The settings in logical groups (one table), each a section the sidebar / chips jump to.
+// The settings in logical groups (one table), each a section the sidebar jumps to.
 describe('/settings/global groups', () => {
 	const ANIM = { key: 'display.animations', value: 'off', default: 'on', type: 'enum', enum: ['on', 'off', 'always'], description: 'Animations.', restartRequired: false };
 	const IDLE = { key: 'editmode.idle_timeout_minutes', value: '15', default: '15', type: 'duration_minutes', min: 0, max: 1440, description: 'Idle.', restartRequired: false };
@@ -471,28 +471,10 @@ describe('/settings/global groups', () => {
 		expect(get(globalNav).groups).toEqual([]);
 	});
 
-	it('has a chip row of the groups (shown on phones); a chip moves to its group', async () => {
-		listSettings.mockResolvedValue({ settings: [PORT, ANIM] });
-		render(Page);
-		const chips = await screen.findByRole('navigation', { name: 'Setting groups' });
-		const links = Array.from(chips.querySelectorAll('a'));
-		expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-			['Server', '/settings/global#server'],
-			['Look & motion', '/settings/global#look-motion']
-		]);
-		expect(links[0].getAttribute('aria-current')).toBe('location');
-		await fireEvent.click(links[1]);
-		expect(get(globalNav).active).toBe('look-motion');
-		await waitFor(() => expect(links[1].getAttribute('aria-current')).toBe('location'));
-		expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Look & motion', level: 3 }));
-		expect(goto).toHaveBeenCalledWith('#look-motion', { shallow: true, replace: true });
-	});
-
 	it('a failed load lists no groups (never a sidebar of groups with nothing behind them)', async () => {
 		listSettings.mockRejectedValueOnce(new Error('down'));
 		render(Page);
 		await screen.findByText(/Couldn't load the settings: down\./);
-		expect(screen.queryByRole('navigation', { name: 'Setting groups' })).toBeNull();
 		expect(get(globalNav).groups).toEqual([]);
 	});
 });
@@ -995,9 +977,8 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(screen.getByLabelText(/Keep an idle connection open for/)).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: /Hide the 1 advanced settings/ }));
 		expect(screen.queryByLabelText(/Keep an idle connection open for/)).toBeNull();
-		// The chip (or the sidebar) link to Advanced opens it.
-		const chip = screen.getByRole('navigation', { name: 'Setting groups' }).querySelector('a[data-group="advanced"]') as HTMLElement;
-		await fireEvent.click(chip);
+		// The sidebar's link to Advanced opens it.
+		jumpToGroup('advanced');
 		await waitFor(() => expect(screen.getByLabelText(/Keep an idle connection open for/)).toBeTruthy());
 	});
 

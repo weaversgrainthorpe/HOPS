@@ -1,6 +1,6 @@
 /**
  * Global settings quick-jump links. The Global settings page tells the settings sidebar
- * (and its own phone chip row) which groups it is showing; the links move the page to a group.
+ * which groups it is showing; the links move the page to a group.
  *
  * - The group in view is highlighted as you scroll: one IntersectionObserver over the group
  *   sections, so nothing runs per scroll event (Pi Zero tenet).
@@ -110,7 +110,7 @@ export function onGroupLinkClick(e: MouseEvent, id: string): void {
 
 /**
  * Highlight the group in view while the page scrolls. `sections` are the group sections in page
- * order; `topPx` is how much of the window's top is covered (the sticky navbar, phones' chip row).
+ * order; `topPx` is how much of the window's top is covered (the sticky navbar).
  * Returns the stop.
  */
 export function watchGroups(sections: HTMLElement[], topPx: number): () => void {

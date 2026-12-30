@@ -510,10 +510,9 @@ describe('discovery sub-pages', () => {
 });
 
 // Discovery's pages are a sub-list under "Discovery" (same look as Global settings' groups), shown
-// on every Discovery page with the current one marked; phones get a chip row on the page instead.
+// on every Discovery page with the current one marked.
 describe('settings shell, Discovery pages', () => {
 	const subList = () => screen.queryByRole('list', { name: 'Discovery pages' });
-	const chipRow = () => screen.queryByRole('navigation', { name: 'Discovery pages' });
 	const cases: Array<[string, string]> = [
 		['/settings/discovery', 'Discovery'],
 		['/settings/discovery/new', 'Discovery'],
@@ -540,28 +539,22 @@ describe('settings shell, Discovery pages', () => {
 			]);
 			expect(links.every((a) => a.className.includes('sub-item'))).toBe(true);
 			expect(links.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
-			// The phone chip row carries the same links and mark.
-			const chips = within(chipRow()!).getAllByRole('link');
-			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Discovery', 'Sites from a file', 'Detectors', 'Diagnostics']);
-			expect(chips.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 		});
 	}
 
-	it('on any other settings page there is neither list nor chip row', () => {
+	it('on any other settings page there is no such list', () => {
 		for (const path of ['/settings/global', '/settings/backups']) {
 			at(path);
 			const { unmount } = renderShell();
 			expect(subList()).toBeNull();
-			expect(chipRow()).toBeNull();
 			unmount();
 		}
 	});
 });
 
-// Dashboards' pages work the same way: a sub-list under "Dashboards", a chip row on phones.
+// Dashboards' pages work the same way: a sub-list under "Dashboards".
 describe('settings shell, Dashboards pages', () => {
 	const subList = () => screen.queryByRole('list', { name: 'Dashboards pages' });
-	const chipRow = () => screen.queryByRole('navigation', { name: 'Dashboards pages' });
 	const cases: Array<[string, string]> = [
 		['/settings/dashboards', 'Dashboards'],
 		['/settings/dashboards/add-to-hops', 'Add to HOPS bookmark'],
@@ -569,7 +562,6 @@ describe('settings shell, Dashboards pages', () => {
 		['/settings/dashboards/duplicates', 'Duplicates'],
 		['/settings/dashboards/blocked-status-checks', 'Blocked status checks']
 	];
-	const labels = ['Dashboards', 'Add to HOPS bookmark', 'Dead links', 'Duplicates', 'Blocked status checks'];
 
 	for (const [path, current] of cases) {
 		it(`${path}: the five pages are listed under Dashboards, ${current} marked`, () => {
@@ -587,9 +579,6 @@ describe('settings shell, Dashboards pages', () => {
 				['Blocked status checks', '/settings/dashboards/blocked-status-checks']
 			]);
 			expect(links.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
-			const chips = within(chipRow()!).getAllByRole('link');
-			expect(chips.map((a) => a.textContent?.trim())).toEqual(labels);
-			expect(chips.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 		});
 	}
 
