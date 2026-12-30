@@ -1,10 +1,10 @@
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { dev } from '$app/env';
 import type { Config } from '#lib/types/index.ts';
 import { getConfig } from '#lib/utils/api.ts';
 import { logError } from '#lib/utils/errors.ts';
 import { dashboardsKept } from '#lib/utils/swCache.ts';
-import { config, WHOLE_LOAD_TIMEOUT_MS } from './config';
+import { config, configError, WHOLE_LOAD_TIMEOUT_MS } from './config';
 import { toast } from './toast';
 
 // Whether this browser holds a copy of HOPS to open while the server is down. Registered here, not
@@ -88,7 +88,7 @@ let stopConfirming = () => {};
  * A worker is active: "ready" is said only once it keeps the dashboards. The page reads them before its first worker
  * runs, and a new build's worker drops the copies of the one before (its activate step), so with none kept the page
  * reads them once more, now through the worker. It follows the page's dashboards: none held yet, there is nothing to
- * say; an admin's answers are never kept, so signing out looks again.
+ * say until their load fails; an admin's answers are never kept, so signing out looks again.
  */
 function confirmKept(): void {
   stopConfirming();
@@ -113,14 +113,22 @@ function confirmKept(): void {
     else if (live) failed();
   };
   say('checking');
-  const unsubscribe = config.subscribe((held) => {
-    if (held?.signedOutView) return void look();
-    asked = false;
-    say(held ? 'ready' : 'checking');
-  });
+  // With none held: on its way while they load, and not once that has failed (no toast: the page says why itself).
+  const noneHeld = () => say(get(configError) === null ? 'checking' : 'failed');
+  const unsubscribe = [
+    config.subscribe((held) => {
+      if (held?.signedOutView) return void look();
+      asked = false;
+      if (held) say('ready');
+      else noneHeld();
+    }),
+    configError.subscribe(() => {
+      if (!get(config)) noneHeld();
+    })
+  ];
   stopConfirming = () => {
     live = false;
-    unsubscribe();
+    for (const stop of unsubscribe) stop();
   };
 }
 

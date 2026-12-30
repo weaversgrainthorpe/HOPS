@@ -14,7 +14,7 @@ vi.mock('#lib/utils/api.ts', async (original) => ({
 }));
 
 import { offlineCopy, offlineCopyLine, HTTPS_GUIDE_URL, startOfflineCopy, OFFLINE_COPY_FAILED, OFFLINE_COPY_UPDATE_FAILED } from './offlineCopy';
-import { config } from './config';
+import { config, configError } from './config';
 import { toast } from './toast';
 import type { Config } from '#lib/types/index.ts';
 
@@ -58,6 +58,7 @@ describe('offline copy', () => {
     reads.n = 0;
     answer.of = readAndKept;
     config.set(VISITORS);
+    configError.set(null);
   });
   afterEach(async () => {
     delete (navigator as unknown as Record<string, unknown>).serviceWorker;
@@ -141,6 +142,20 @@ describe('offline copy', () => {
     await startOfflineCopy();
     await new Promise((r) => setTimeout(r, 0));
     expect(reads.n).toBe(0);
+    expect(get(offlineCopy)).toBe('checking');
+    config.set(VISITORS);
+    await settled('ready');
+  });
+
+  it('no dashboards here and HOPS is down (a first visit cut off before its copy was kept): not said to be on its way', async () => {
+    kept.clear();
+    config.set(null);
+    stubRegister(async () => registration({ active: new FakeWorker() }));
+    await startOfflineCopy();
+    configError.set("Can't reach the HOPS server"); // the page's own load has failed, and it says so itself
+    expect(offlineCopyLine(get(offlineCopy), false).text).toMatch(/^couldn't be saved/);
+    expect(toasts()).toEqual([]);
+    configError.set(null); // a new load starts
     expect(get(offlineCopy)).toBe('checking');
     config.set(VISITORS);
     await settled('ready');
