@@ -385,8 +385,10 @@ export function dashboardsBeingEdited(): Set<string> {
  * hands its tile to the open draft instead.
  * `refused` leads ("Not saved"), `then` ends ("save the tab order").
  * Two cases, each with its own way out: changes kept in this tab from before a sign-out (the banner's words,
- * ParkedDraftBanner), else another tab or window of this browser. This tab's own open session never shows this:
- * leaving the dashboard's page ends it (editMode.followRoute).
+ * ParkedDraftBanner), else another tab or window of this browser. This tab's own open session ends when its
+ * dashboard's page is left (editMode.followRoute), except when that dashboard was deleted from another browser
+ * meanwhile: then it is kept, and the words say "another tab or window" though it is this one. Too rare for words of
+ * its own: the banner about the deleted dashboard, on the same page, has Leave edit mode.
  */
 export function beingEditedMessage(id: string, name: string, refused: string, then: string): string {
   if (get(parkedState)?.dashboardId === id) {
