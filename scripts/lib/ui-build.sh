@@ -17,14 +17,17 @@ ui_build_lock() {
   fi
 }
 
-# ui_build_matches <folder> — the built page and its scripts come from the same build: SvelteKit writes one name
-# (__sveltekit_<code>) into both.
+# ui_build_matches <folder> — the built page and its scripts come from the same build: SvelteKit writes the build's
+# version into the page and into _app/version.json, and every _app file the page names is there (as it is, or packed).
 ui_build_matches() {
-  local dir=$1 page scripts
-  page=$(grep -oE '__sveltekit_[a-z0-9]+' "$dir/index.html" | sort -u)
-  scripts=$(find "$dir/_app" -type f \( -name '*.js' -o -name '*.js.gz' \) -exec gzip -cdf {} + | grep -oE '__sveltekit_[a-z0-9]{4,}' | sort -u)
-  if [[ -z $page || $page == *$'\n'* || $page != "$scripts" ]]; then
-    echo "✗ The built page and its scripts don't come from the same build (page: ${page:-none}; scripts: ${scripts:-none})," >&2
+  local dir=$1 page scripts file missing=
+  page=$(sed -nE 's/^[[:space:]]*version: "([^"]+)".*/\1/p' "$dir/index.html")
+  scripts=$(sed -nE 's/.*"version":"([^"]+)".*/\1/p' "$dir/_app/version.json")
+  for file in $(grep -oE '/_app/[^"]+' "$dir/index.html" | sort -u); do
+    [[ -f $dir$file || -f $dir$file.gz ]] || missing+=" $file"
+  done
+  if [[ -z $page || $page != "$scripts" || -n $missing ]]; then
+    echo "✗ The built page and its scripts don't come from the same build (page: ${page:-none}; scripts: ${scripts:-none}; missing:${missing:- none})," >&2
     echo "  so HOPS would open to a blank page. Was another build running in this folder? Let it finish, then build again." >&2
     return 1
   fi

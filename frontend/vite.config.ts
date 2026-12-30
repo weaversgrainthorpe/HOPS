@@ -1,3 +1,5 @@
+import adapter from '@sveltejs/adapter-static';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 // @ts-ignore - a plain .mjs build helper
@@ -50,7 +52,25 @@ function presetsVersion(): string {
 
 export default defineConfig({
 	// iconifyOwnEndpoint: the shipped page names no outside icon service (Task 171).
-	plugins: [iconifyOwnEndpoint(), sveltekit()],
+	plugins: [
+		iconifyOwnEndpoint(),
+		sveltekit({
+			preprocess: vitePreprocess(),
+			// A static build: the HOPS server embeds it (backend/internal/web), and
+			// `npm run build` then stores its text files gzip-compressed (scripts/pack-gzip.mjs).
+			adapter: adapter({
+				pages: 'build',
+				assets: 'build',
+				fallback: 'index.html',
+				precompress: false,
+				strict: true
+			}),
+			// Registered by lib/stores/offlineCopy.ts, which shows a failure instead of only logging it.
+			serviceWorker: { register: false },
+			// No polling for a new build: HOPS says itself when the page and the server differ (VersionMismatchBanner).
+			version: { pollInterval: 0 }
+		})
+	],
 	define: {
 		__APP_VERSION__: JSON.stringify(pkg.version),
 		__PACKAGED_ICONS_VERSION__: JSON.stringify(packagedIconsVersion()),

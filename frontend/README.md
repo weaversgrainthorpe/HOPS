@@ -5,7 +5,7 @@ HOPS program.
 
 ## Tech stack
 
-- **Framework**: SvelteKit 2 with `@sveltejs/adapter-static`, and Svelte 5 with runes
+- **Framework**: SvelteKit 3 with `@sveltejs/adapter-static`, and Svelte 5 with runes
 - **Language**: TypeScript
 - **Build**: Vite, with Node.js and npm
 - **Tests**: Vitest and Testing Library in jsdom; the browser tests are in `tests/prerelease`

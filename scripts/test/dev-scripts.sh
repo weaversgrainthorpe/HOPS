@@ -36,7 +36,7 @@ new_tree() {
   local f
   for f in "$@"; do cp "$REPO/$f" "$TREE/$f"; done
   echo '{ "engines": { "node": ">=24" } }' > "$TREE/frontend/package.json"
-  touch "$TREE"/frontend/{package-lock.json,svelte.config.js,vite.config.ts,src/app.html}
+  touch "$TREE"/frontend/{package-lock.json,vite.config.ts,src/app.html}
   echo 9.9.9 > "$TREE/VERSION"
   stand_in node '[[ $1 != -p ]] || echo 24.0.0'
 }
@@ -69,7 +69,8 @@ SH
   chmod +x "$TREE/scripts/build-helper-bundle.sh"
   stand_in npm '[[ "$*" == "run build" ]] || exit 0
 [[ ! -e "$TREE/npm-fails" ]] || exit 1
-mkdir -p build/_app && echo "__sveltekit_abc123" | tee build/index.html > build/_app/a.js'
+mkdir -p build/_app && touch build/_app/a.js && echo "{\"version\":\"1\"}" > build/_app/version.json
+printf "%s\n" "version: \"1\"" "import(\"/_app/a.js\")" > build/index.html'
   stand_in go 'if [[ -e "$TREE/backend/internal/web/build/.gitkeep" ]]; then did "built with the placeholder"; else did "built without the placeholder"; fi
 [[ -e "$TREE/backend/internal/web/build/index.html" ]] && did "built with the web pages"
 [[ ! -e "$TREE/go-fails" ]]'
@@ -160,7 +161,7 @@ USES="Using the frontend build already there (no source is newer)"
 server_tree; built; run 20 ./tests/prerelease/start-test-server.sh
 check "nothing is newer: it says it uses the build there" says "$USES"
 check "nothing is newer: no build" did_not "npm run build"
-for f in src/app.html static/new.png scripts/pack-gzip.mjs package.json package-lock.json svelte.config.js vite.config.ts; do
+for f in src/app.html static/new.png scripts/pack-gzip.mjs package.json package-lock.json vite.config.ts; do
   server_tree; built; mkdir -p "$(dirname "$TREE/frontend/$f")"; touch "$TREE/frontend/$f"; run 20 ./tests/prerelease/start-test-server.sh
   check "$f is newer: it says it builds" says "$BUILDS"
   check "$f is newer: it builds" did "npm run build"
