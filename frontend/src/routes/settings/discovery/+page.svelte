@@ -331,13 +331,10 @@
   }
 
   async function handleBootstrapSave(input: DetectorSave) {
-    try {
-      await createDetector(input);
-      bootstrapSeed = null;
-      toast.success(detectorCreatedText(input.name));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't create the detector");
-    }
+    // A refused save throws: the form shows why and stays open, as on the Detectors page.
+    await createDetector(input);
+    bootstrapSeed = null;
+    toast.success(detectorCreatedText(input.name));
   }
 
   async function handleCancel() {
@@ -1086,10 +1083,11 @@
             {#if scan.file?.countsWords}
               The groups above say where each address went.
             {:else}
-              The check finished with no sites to add, and HOPS can't say why: the note above says what went wrong.
+              The check finished with no sites to add. The note above says what went wrong.
             {/if}
           {:else}
-            The scan finished and found nothing at {scan.ranges}. Check the addresses, or scan again with Light or Thorough (Edit &amp; re-scan).
+            The scan finished and found {scan.leftOut.length > 0 ? 'no web pages' : 'nothing'} at {scan.ranges}. Check the
+            addresses{scan.intensity === 'full' ? '' : `, or scan again with ${scan.intensity === 'light' ? '' : 'Light or '}Thorough`} (Edit &amp; re-scan).
           {/if}
         </EmptyState>
       {:else if scan.state === 'failed'}

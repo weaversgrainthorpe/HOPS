@@ -32,6 +32,7 @@ vi.mock('#lib/utils/api.ts', async () => ({
   clearScan: vi.fn(),
   startScan: vi.fn(),
   lookupAddress: vi.fn(),
+  createDetector: vi.fn(),
 }));
 
 import * as api from '#lib/utils/api.ts';
@@ -309,6 +310,13 @@ describe('Settings › Discovery is the latest scan', () => {
     expect(own).toEqual(['Re-scan', 'Edit & re-scan']);
   });
 
+  // Task 9.32 (A32-15): the kind in the words New scan, Diagnostics and Help use.
+  it('a Listen only scan is called that on its line', async () => {
+    serve(latestScan({ ranges: '192.0.2.0/24', intensity: 'passive' }));
+    render(Page);
+    await waitFor(() => expect(scanLine()?.querySelector('.sub')?.textContent).toMatch(/· Listen only scan ·/));
+  });
+
   // Restored from the old list page's tests (3.7c review S5): its behaviour is on this page now.
   it('counts over 999 use the one number style', async () => {
     serve(latestScan({ ranges: '10.0.0.0/16', state: 'running', progressTotal: 65534, progressDone: 1200, finishedAt: undefined }));
@@ -502,6 +510,27 @@ describe('discovery row icons', () => {
     expect((within(dlg).getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Paperless');
   });
 
+  // Task 9.32 (A32-5): as on the Detectors page, a refused save says why inside the form, which stays open.
+  it("Create detector: a save HOPS refuses says why in the form, which stays open with what is typed", async () => {
+    m.createDetector.mockReset().mockRejectedValueOnce(new Error('Not saved: HOPS refused this detector.')).mockResolvedValueOnce({ ref: 'yours-1' });
+    const said = vi.spyOn(toast, 'error');
+    const done = vi.spyOn(toast, 'success');
+    serve(latestScan({ results: [result(1, 'http://192.0.2.6/', { detector: 'core/http-fallback', notRecognised: true, confidence: 'low', name: 'Paperless', port: 8000 })] }));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Create detector from Paperless' }));
+    const dlg = await screen.findByRole('dialog');
+    await fireEvent.input(within(dlg).getByLabelText(/Page text patterns/), { target: { value: 'paperless-ngx' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: /^Create/ }));
+    expect(await within(dlg).findByText('Not saved: HOPS refused this detector.')).toBeInTheDocument();
+    expect((within(dlg).getByLabelText(/Page text patterns/) as HTMLTextAreaElement).value).toBe('paperless-ngx');
+    expect(said).not.toHaveBeenCalled();
+    await fireEvent.click(within(dlg).getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(done).toHaveBeenCalledTimes(1);
+    said.mockRestore();
+    done.mockRestore();
+  });
+
   // Task 8.50: the server says which rows no app's detector recognised; the page never goes by a detector's key.
   it('Create detector follows the row, not its detector', async () => {
     serve(latestScan({
@@ -545,6 +574,26 @@ describe('discovery results: answers not listed', () => {
     expect(note.getAttribute('role')).toBe('status');
     expect(note.textContent).toMatch(/37 other answers weren't web pages, so they aren't listed\.\s*See them on Settings › Discovery › Diagnostics\./);
     expect(within(note).getByRole('link', { name: 'Settings › Discovery › Diagnostics' }).getAttribute('href')).toBe('/settings/discovery/diagnostics#not-listed');
+  });
+  // Task 9.32 (A32-9): what to try next is never the scan just done, and "nothing" is never said beside answers that
+  // weren't web pages.
+  it('a finished scan with no results: its words go by its kind and by what was left out', async () => {
+    const said = async (over: Partial<LatestScan>) => {
+      serve(latestScan({ ranges: '192.0.2.0/24', results: [], ...over }));
+      const { container, unmount } = render(Page);
+      await waitFor(() => expect(container.textContent).toMatch(/The scan finished and found/));
+      const words = /The scan finished and found.*/.exec(container.textContent!.replace(/\s+/g, ' '))![0].trim();
+      unmount();
+      return words;
+    };
+    expect(await said({ intensity: 'passive' })).toBe(
+      'The scan finished and found nothing at 192.0.2.0/24. Check the addresses, or scan again with Light or Thorough (Edit & re-scan).');
+    expect(await said({ intensity: 'light' })).toBe(
+      'The scan finished and found nothing at 192.0.2.0/24. Check the addresses, or scan again with Thorough (Edit & re-scan).');
+    expect(await said({ intensity: 'full' })).toBe(
+      'The scan finished and found nothing at 192.0.2.0/24. Check the addresses (Edit & re-scan).');
+    expect(await said({ intensity: 'full', leftOut: leftOut(2) })).toBe(
+      'The scan finished and found no web pages at 192.0.2.0/24. Check the addresses (Edit & re-scan).');
   });
   it('says nothing when none were left out', async () => {
     serve(latestScan({ ranges: '192.0.2.0/24' }));
@@ -1255,7 +1304,7 @@ describe('a file check: where every address went (Task 142)', () => {
   it("what the file held can't be said: neutral words that claim no reason", async () => {
     serve(fileScan(), { problems: ["HOPS couldn't read what your file held, so it can't say where each address went."] });
     render(Page);
-    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/HOPS can't say why/));
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent?.trim()).toBe('The check finished with no sites to add. The note above says what went wrong.'));
     expect(document.body.textContent).toContain("HOPS couldn't read what your file held");
     expect(screen.queryByTestId('file-groups')).toBeNull();
   });

@@ -71,7 +71,7 @@ export function jobNoun(s: { source?: string } | null | undefined): 'check' | 's
 
 /** A network scan's kind in words, as New scan names it (never the raw passive / light / full). */
 export const SCAN_KIND: Record<string, string> = {
-	passive: 'Listen-only scan',
+	passive: 'Listen only scan',
 	light: 'Light scan',
 	full: 'Thorough scan'
 };
