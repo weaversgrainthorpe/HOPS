@@ -16,7 +16,9 @@ vi.mock('#lib/editor/treeOps.ts', async () => {
   return out;
 });
 
+import { get } from 'svelte/store';
 import { TreeOpError } from '#lib/editor/treeOps.ts';
+import { sayFailed } from '#lib/editor/sayFailed.ts';
 import { addNode, sizeTarget } from '#lib/editor/editorActions.ts';
 import { resizeTarget } from '#lib/editor/resize.ts';
 import { runSelectionAction, selectAllIn, selectionActions } from '#lib/editor/selectionActions.ts';
@@ -124,6 +126,22 @@ describe('Size, Select everything and Add', () => {
     expect(apply('Break', () => { throw new TypeError(PROGRAM); })).toBe(false);
     expect(said.mock.calls.map((c: unknown[]) => c[0])).toEqual([`Couldn't make that change. ${RELOAD}`]);
     expect(logged()).toContain(PROGRAM);
+  });
+  it('a fault\'s message has steps to follow, so it stays until closed; a refusal of HOPS\'s own goes by itself (R25-2)', async () => {
+    vi.useFakeTimers();
+    try {
+      const stays = () => { vi.advanceTimersByTime(60_000); return get(toast).map((t) => t.message); };
+      apply('Break', () => { throw new TypeError(PROGRAM); });
+      sayFailed("Couldn't do it", new TypeError(PROGRAM));
+      expect(stays()).toEqual([`Couldn't make that change. ${RELOAD}`, `Couldn't do it. ${RELOAD}`]);
+      toast.clear();
+      apply('Refuse', () => { throw new TreeOpError('That folder no longer exists.'); });
+      sayFailed("Couldn't do it", new TreeOpError('That folder no longer exists.'));
+      expect(get(toast)).toHaveLength(2);
+      expect(stays()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('with unsaved changes, both say to save first: a reload would lose them', async () => {
     apply('Rename', (d) => ({ ...d, name: 'Home 2' }));

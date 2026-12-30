@@ -535,9 +535,9 @@ export function apply(
     if (e instanceof TreeOpError) {
       toast.error(e.message);
     } else {
-      // The program's own text: in the browser's console only, never on screen.
+      // The program's own text: in the browser's console only, never on screen. Steps to follow: it stays until closed.
       console.error(`Edit "${label}"`, e);
-      toast.error(`Couldn't make that change. ${afterPageFault(isDirty(s))}`);
+      toast.error(`Couldn't make that change. ${afterPageFault(isDirty(s))}`, 0);
     }
     return false;
   }
