@@ -77,6 +77,10 @@ func sayNotUnpacked(stderr io.Writer, file string, err error, program string, ac
 		hopsfind.Say(stderr, couldntCheck, file, causeOr(unopened.Err))
 	case errors.Is(err, fs.ErrPermission) && (acct.euid == nil || acct.euid() != 0):
 		hopsfind.Say(stderr, "Couldn't unpack %s (%s), so nothing was changed.\n", file, hopsfind.ErrReason(err))
+		if acct.isHOPSsOwn(program) {
+			fmt.Fprint(stderr, acct.unpackInBackupsFolder(program, file))
+			return
+		}
 		fmt.Fprint(stderr, acct.withRights(acct.unpackLineWithRights(program, file)))
 	case refused && disk.Op != "open": // reading or writing stopped partway
 		hopsfind.Say(stderr, "Couldn't unpack %s: %s. Nothing was changed. Check that the disk it is on has room and is working, "+
@@ -124,6 +128,36 @@ func (a accountOps) unpackLineWithRights(program, file string) string {
 		}
 	}
 	return "sudo " + line
+}
+
+// isHOPSsOwn is whether this is the installed HOPS on Linux, run as HOPS's own account: as unpackLine's line runs it.
+func (a accountOps) isHOPSsOwn(program string) bool {
+	l := selfinstall.Layout{On: a.on}
+	if a.on != selfinstall.Linux || program != l.Program() || a.euid == nil || a.lookupUser == nil {
+		return false
+	}
+	name, _, err := a.lookupUser(a.euid())
+	return err == nil && name == l.Account()
+}
+
+// unpackInBackupsFolder is what to do about a backup that HOPS's own account may not unpack where it is (somebody's home
+// folder): the same line would be refused again, so the backup goes into HOPS's backups folder first, as that account's own.
+func (a accountOps) unpackInBackupsFolder(program, file string) string {
+	l := selfinstall.Layout{On: a.on}
+	folder := filepath.Join(l.Data(), "backups")
+	sudo := ""
+	if a.sudo != nil && a.sudo() {
+		sudo = "sudo "
+	}
+	if filepath.Dir(file) == folder {
+		return "HOPS's own account isn't allowed to read it. To let it, type this, then type the same line again:\n  " +
+			sudo + "chown " + l.Account() + " " + hopsfind.ShellQuote(file) + "\n"
+	}
+	there := filepath.Join(folder, filepath.Base(file))
+	return "HOPS's own account isn't allowed to unpack it where it is. Copy it into HOPS's backups folder, " + folder +
+		", and unpack it there. Type these 2 lines:\n  " +
+		sudo + "install -o " + l.Account() + " -m 600 " + hopsfind.ShellQuote(file) + " " + folder + "/\n  " +
+		strings.Replace(a.unpackLine(program), "'<backup_file>'", hopsfind.ShellQuote(there), 1) + "\n"
 }
 
 // causeOr is err's cause in plain words, or as it came: this command has no log to look in.
