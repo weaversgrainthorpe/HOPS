@@ -235,6 +235,20 @@ describe("Add to HOPS and the page's own icon", () => {
     expect(api.addFoundIcon).not.toHaveBeenCalled();
   });
 
+  it('is not saved when the tile has no name', async () => {
+    vi.mocked(api.addFoundIcon).mockResolvedValue({ entry, reused: false, notice: '' } as never);
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: '  ' } });
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(document.querySelector('#add-error')?.textContent).toBe('A tile needs a name.'));
+    expect(api.addFoundIcon).not.toHaveBeenCalled();
+    // Still the page's own icon, for the next Add.
+    expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon");
+  });
+
   it('HOPS may have added the tile: said as that, with a look at the dashboard before adding it again', async () => {
     vi.mocked(api.saveDashboard).mockRejectedValue(new Error("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check."));
     vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });

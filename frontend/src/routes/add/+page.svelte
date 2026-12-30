@@ -42,7 +42,7 @@
   import { NO_ICON, drawnIcon } from '#lib/icons/iconPointer.ts';
   import { iconUrlSummary } from '#lib/icons/iconManage.ts';
   import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '#lib/utils/addressLookup.ts';
-  import { blankTile, withNewTile } from '#lib/editor/editorActions.ts';
+  import { blankTile, tileProblem, withNewTile } from '#lib/editor/editorActions.ts';
   import { newItemWords, showNewOnArrival, showSafely } from '#lib/editor/showCopies.ts';
   import { showTabRequest } from '#lib/editor/editorUi.ts';
   import { session, parkedDraft, begin, apply, addPictureEntry } from '#lib/stores/editSession.ts';
@@ -315,6 +315,11 @@
     const address = url.trim();
     if (address.length > URL_MAX) {
       error = `That address is too long (over ${formatCount(URL_MAX)} characters).`;
+      return;
+    }
+    const why = tileProblem({ kind: 'link', name: cleaned, link: { statusCheck: false, url: address } });
+    if (why) {
+      error = why;
       return;
     }
     // Only now, with the checks passed, does the page's own icon become one of your icons; the tile holds its
