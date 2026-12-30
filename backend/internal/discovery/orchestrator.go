@@ -1531,7 +1531,8 @@ func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, desc, ur
 		url = constructURL("http", host, 32400)
 	case "_smb._tcp.local.":
 		icon = "mdi:nas"
-		url = "smb://" + host + "/"
+		// Its page, as for the others: smb:// isn't an address a tile can have.
+		url = "http://" + host
 	case "_ssh._tcp.local.":
 		icon = "mdi:ssh"
 		url = "ssh://" + host
