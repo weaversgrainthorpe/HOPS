@@ -28,6 +28,8 @@ import (
 	"io/fs"
 	"sort"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 //go:embed all:bundle
@@ -35,7 +37,13 @@ var embedded embed.FS
 
 // NoBundleMessage is what HOPS says, wherever the downloads would be, when it
 // was built without them.
-const NoBundleMessage = "This HOPS was built without the HOPS helper downloads."
+const NoBundleMessage = "This HOPS was built without the HOPS helper downloads. To get them, install a released HOPS, or build HOPS with its " +
+	"scripts/build.sh."
+
+// BrokenMessage is what HOPS says there when its downloads are damaged or incomplete, whatever is wrong with them (Detail,
+// for the log), as it does for its built-in icons.
+const BrokenMessage = "The HOPS helper downloads in this HOPS are damaged or incomplete. Reinstall HOPS the way you installed it; if that " +
+	"doesn't fix it, please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
 
 // State is what this HOPS has to offer.
 type State int
@@ -43,7 +51,7 @@ type State int
 const (
 	// Absent: built without the helper downloads (no manifest, no files).
 	Absent State = iota
-	// Broken: something is there but it can't be served as it is (Problem says why).
+	// Broken: something is there but it can't be served as it is (Detail says why).
 	Broken
 	// Ready: the five downloads, checked against the manifest.
 	Ready
@@ -66,7 +74,8 @@ type manifest struct {
 // Bundle is the loaded set of downloads.
 type Bundle struct {
 	State   State
-	Problem string // Absent: NoBundleMessage; Broken: why
+	Problem string // for the reader: NoBundleMessage when Absent, BrokenMessage when Broken
+	Detail  string // Broken: why, for the log
 	Version string
 	Files   []File // Ready only; in Targets order
 	fsys    fs.FS
@@ -106,7 +115,7 @@ func Current(want string) *Bundle {
 	}
 	sub, err := fs.Sub(embedded, "bundle")
 	if err != nil {
-		return &Bundle{State: Broken, Problem: "The HOPS helper downloads built into this HOPS can't be read: " + err.Error()}
+		return broken("The HOPS helper downloads built into this HOPS can't be read: %v", err)
 	}
 	return Load(sub, want)
 }
@@ -182,8 +191,9 @@ func Load(fsys fs.FS, want string) *Bundle {
 	return &Bundle{State: Ready, Version: m.Version, Files: files, fsys: fsys}
 }
 
-func broken(format string, args ...any) *Bundle {
-	return &Bundle{State: Broken, Problem: fmt.Sprintf(format, args...)}
+// broken is a bundle that can't be served; the detail is for the log.
+func broken(detail string, args ...any) *Bundle {
+	return &Bundle{State: Broken, Problem: BrokenMessage, Detail: fmt.Sprintf(detail, args...)}
 }
 
 func isTarget(t Target) bool {

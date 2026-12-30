@@ -411,7 +411,7 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 		slog.Info("this HOPS was built without the HOPS helper downloads", "component", "helpers")
 	case helperbundle.Broken:
 		// Settings › HOPS helpers says so too (GET /api/helpers/install-info).
-		slog.Error("the HOPS helper downloads can't be served", "component", "helpers", "problem", r.helperBundle.Problem)
+		slog.Error("the HOPS helper downloads can't be served", "component", "helpers", "problem", r.helperBundle.Detail)
 	}
 
 	// Optional idle sign-out, read on every validation so a change applies at once.
