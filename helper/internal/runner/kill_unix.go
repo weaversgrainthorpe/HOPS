@@ -10,6 +10,9 @@ import (
 	"time"
 )
 
+// consoleText: scripts print UTF-8 here.
+var consoleText func(string) (string, error)
+
 // procTree is a run's process group: the script and everything it starts,
 // unless a child deliberately leaves the group (setsid).
 type procTree struct {

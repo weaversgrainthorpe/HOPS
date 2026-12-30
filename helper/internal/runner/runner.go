@@ -126,6 +126,10 @@ type Runner struct {
 	// where to look. Set by the program at start.
 	LogPath string
 
+	// consoleText (Windows) reads text in the console's character set; nil
+	// elsewhere.
+	consoleText func(string) (string, error)
+
 	capBytes int
 	goos     string
 	now      func() time.Time // injectable for tests
@@ -171,12 +175,13 @@ type run struct {
 // Each kept line costs its bytes, its newline and a fixed overhead.
 func New(capBytes int) *Runner {
 	return &Runner{
-		MaxRunning: DefaultMaxRunning,
-		capBytes:   capBytes,
-		goos:       runtime.GOOS,
-		now:        time.Now,
-		runs:       map[string]*run{},
-		active:     map[string]*run{},
+		MaxRunning:  DefaultMaxRunning,
+		consoleText: consoleText,
+		capBytes:    capBytes,
+		goos:        runtime.GOOS,
+		now:         time.Now,
+		runs:        map[string]*run{},
+		active:      map[string]*run{},
 	}
 }
 
@@ -325,8 +330,8 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 		}
 		return fail(StatusCouldNotStart, r.cantStartWords(a.File))
 	}
-	outW = newLineWriter(func(s string) { r.emit(ru, "out", s) })
-	errW = newLineWriter(func(s string) { r.emit(ru, "err", s) })
+	outW = newLineWriter(func(s string) { r.emit(ru, "out", r.lineText(s)) })
+	errW = newLineWriter(func(s string) { r.emit(ru, "err", r.lineText(s)) })
 	start := func(cmd *exec.Cmd) (*procTree, error) {
 		cmd.Stdout, cmd.Stderr = outW, errW
 		cmd.WaitDelay = waitDelay
@@ -548,6 +553,19 @@ func (r *Runner) StopAll(d time.Duration) (stopped, left []string) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// lineText is a printed line as HOPS shows it. Windows PowerShell and
+// Windows' own tools print in the console's old character set: a line that
+// isn't UTF-8 is read as that. One that can't be read stays as it is.
+func (r *Runner) lineText(s string) string {
+	if r.consoleText == nil || utf8.ValidString(s) {
+		return s
+	}
+	if text, err := r.consoleText(s); err == nil {
+		return text
+	}
+	return s
 }
 
 // emit adds one output line, trims the front to the cap and sends it live.

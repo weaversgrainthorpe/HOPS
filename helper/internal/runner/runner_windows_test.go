@@ -154,6 +154,21 @@ func TestWindowsPs1ExitCodeAndStreams(t *testing.T) {
 	}
 }
 
+// £ and ° from PowerShell and from cmd, in this computer's console character
+// set, arrive as letters. (Its set must hold them: 437, 850 and 1252 do.)
+func TestWindowsConsoleCharacters(t *testing.T) {
+	r := New(testCap)
+	dir := t.TempDir()
+	a := winScript(t, dir, "Cost.ps1", "Write-Output ('Cost ' + [char]0xA3 + '5, 21' + [char]0xB0 + 'C')")
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lines(collect(t, r, id, 30*time.Second), "out"); strings.Join(got, "|") != "Cost £5, 21°C" {
+		t.Errorf("out = %q", got)
+	}
+}
+
 // An .exe action runs as it is (here a copy of Windows' hostname.exe).
 func TestWindowsExe(t *testing.T) {
 	r := New(testCap)

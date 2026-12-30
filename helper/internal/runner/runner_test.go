@@ -880,6 +880,28 @@ func TestExecutableScriptWithNoFirstLine(t *testing.T) {
 	}
 }
 
+// Windows PowerShell and Windows' own tools print in the console's old
+// character set (here 850: 9c is £, f8 is °), which isn't UTF-8: HOPS gets
+// the letters, never "\uFFFD". A line that is UTF-8 is left alone.
+func TestConsoleCharacterSetIsRead(t *testing.T) {
+	r := New(testCap)
+	r.consoleText = func(s string) (string, error) {
+		return strings.NewReplacer("\x9c", "£", "\xf8", "°").Replace(s), nil
+	}
+	a, dir := script(t, "cost", "#!/bin/sh\nprintf 'Cost \\2345, 21\\370C\\r\\n'\nprintf '\\2345\\n' >&2\necho 'Cost £5, 21°C'\nprintf 'no end \\2345'\n")
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := collect(t, r, id, 5*time.Second)
+	if got := strings.Join(lines(ev, "out"), "|"); got != "Cost £5, 21°C|Cost £5, 21°C|no end £5" {
+		t.Errorf("out = %q", got)
+	}
+	if got := strings.Join(lines(ev, "err"), "|"); got != "£5" {
+		t.Errorf("err = %q", got)
+	}
+}
+
 // A .sh that isn't executable runs with sh; with no sh to be found the run
 // says which program is missing, and the OS error goes to the helper's log.
 func TestMissingShellSaysWhatToDo(t *testing.T) {
