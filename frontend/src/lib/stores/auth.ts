@@ -290,10 +290,17 @@ export async function logout(): Promise<boolean> {
     await apiLogout();
     toast.info('Signed out');
   } catch (error) {
-    // Never a silent "logged out": the server may still hold the session.
-    logError('Logout', error);
-    const detail = error instanceof Error && error.message ? errorReasonShort(error) : UNREACHABLE_SHORT;
-    toast.error(`Signed out in this browser, but HOPS didn't confirm it (${detail}), so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).`);
+    // SESSION_EXPIRED: HOPS says this sign-in had already ended, so it is signed out, as asked; the session-ended
+    // handler has said so. Anything else is never a silent "logged out": the server may still hold the session.
+    if (!(error instanceof Error && error.message === 'SESSION_EXPIRED')) {
+      logError('Logout', error);
+      const detail = error instanceof Error && error.message ? errorReasonShort(error) : UNREACHABLE_SHORT;
+      toast.error(
+        detail.startsWith('Signed out in this browser')
+          ? errorReason(error) // HOPS's own sentence for a sign-in it couldn't end: said once
+          : `Signed out in this browser, but HOPS didn't confirm it (${detail}), so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).`
+      );
+    }
   } finally {
     isAuthenticated.set(false);
     mustChangePassword.set(false);
