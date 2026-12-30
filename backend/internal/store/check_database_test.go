@@ -322,3 +322,13 @@ func TestCheckDatabaseWithNoDashboardsCountsThemAsZero(t *testing.T) {
 		t.Fatalf("zero dashboards is said as 0, not left out: %+v", c)
 	}
 }
+
+// A note draws its icon too, so an icon that only a note shows is in use (Task 9.02, A02-7).
+func TestCheckDatabaseCountsAnIconOnlyANoteShows(t *testing.T) {
+	f := checkFixture(t)
+	mustExec(t, f.db, `UPDATE items SET icon_choice = 'icon', icon_id = (SELECT icon_id FROM items WHERE id = 'a') WHERE id = 'n'`)
+	mustExec(t, f.db, `UPDATE items SET icon_choice = NULL, icon_id = NULL WHERE id = 'a'`)
+	if c := partOf(t, runCheck(f, false), dbcheck.PartData).Counts; c == nil || c.Pictures != 1 {
+		t.Fatalf("counts %+v, want 1 picture in use", c)
+	}
+}

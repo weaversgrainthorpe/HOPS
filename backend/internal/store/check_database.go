@@ -747,9 +747,7 @@ func (dc DatabaseCheck) dashboard(d *Dashboard, names *layoutNames, st *stored, 
 		default:
 			counts.Tiles++
 		}
-		if it.Kind != KindNote {
-			use(it.Icon)
-		}
+		use(it.Icon)
 		if it.Kind == KindLink && it.Link != nil && it.Link.URL == "" {
 			// Owner, 2026-11-29: "it should stay as a link with empty address, but should be identified by
 			// validation/dbcheck that it is an inconsistency".
