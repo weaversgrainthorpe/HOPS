@@ -108,7 +108,7 @@
     if (phone) untrack(() => (loginPath = null));
   });
 
-  // "Show the edit and Settings buttons when signed out" off: a tidier bar for viewers, nothing
+  // "Show the edit and Settings buttons to visitors" off: a tidier bar for viewers, nothing
   // more (the /settings address still asks for the password). A session the last check couldn't
   // settle counts as a way in still needed, and a session that ended mid-edit keeps its pencil,
   // the way out of edit mode.
@@ -194,12 +194,11 @@
     $visibleDashboards.map((d) => ({ id: d.id, name: d.name, path: dashboardHref(d.path), adminOnly: d.adminOnly === true }))
   );
 
-  // ---- the dashboard switcher: signed in, the title is a menu button listing every
-  // dashboard, the current one marked; choosing one navigates (a plain link, so the unsaved-changes
-  // guard in +layout applies). Enter, Space or ArrowDown opens it on the current dashboard (ArrowUp on
+  // ---- the dashboard switcher: the title is a menu button listing every dashboard the reader
+  // can open, signed in or not (showSwitcher), the current one marked; choosing one navigates (a plain link,
+  // so the unsaved-changes guard in +layout applies). Enter, Space or ArrowDown opens it on the current dashboard (ArrowUp on
   // the last); the arrows, Home and End move (wrapping); Escape closes it and focus returns to the title;
-  // Tab or a press outside closes it. Signed out: a plain title, no switcher (no users or roles). On a narrow
-  // screen it is the switcher for everyone (Task 92), and there is none when the title is hidden.
+  // Tab or a press outside closes it.
   let switcherOpen = $state(false);
   let switcherBtn = $state<HTMLButtonElement | null>(null);
   let switcherMenu = $state<HTMLElement | null>(null);
@@ -678,9 +677,8 @@
       <BackendStatus quietWhenOk={!showLeft || !!leftText} />
     </div>
 
-    <!-- The title, centred. Signed in, it is the dashboard switcher; with the title
-         hidden, a compact "Dashboards ▾" switcher takes its place. On a narrow screen it is the switcher
-         for everyone, and with the title hidden nothing is there (Task 92). -->
+    <!-- The title, centred: on a dashboard it is the switcher for everyone, signed in or not. With the title hidden, a
+         signed-in admin on a computer gets a compact "Dashboards ▾" switcher in its place; anyone else gets none. -->
     {#snippet switcherButton(label: string, compactLabel: boolean)}
       <button
         type="button"
@@ -991,7 +989,7 @@
     text-overflow: ellipsis;
   }
 
-  /* Signed in: the title is the switcher's button — the title's own look, plus a chevron. */
+  /* The title as the switcher's button: the title's own look, plus a chevron. */
   .switcher-btn {
     display: inline-flex;
     align-items: center;
