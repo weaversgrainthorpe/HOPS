@@ -73,7 +73,9 @@ export default defineConfig({
 			}),
 			// Registered by lib/stores/offlineCopy.ts, which shows a failure instead of only logging it.
 			serviceWorker: { register: false },
-			// No polling for a new build: HOPS says itself when the page and the server differ (VersionMismatchBanner).
+			// No timer that looks for a new build. SvelteKit still asks HOPS for _app/version.json when the window gets the
+			// focus or its tab is shown again; it uses the answer only when a page's file can't be loaded. What tells the
+			// person that the page and the server differ is HOPS's own VersionMismatchBanner.
 			version: { pollInterval: 0 }
 		})
 	],

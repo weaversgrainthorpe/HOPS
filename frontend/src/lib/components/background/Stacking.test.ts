@@ -4,7 +4,6 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-import { setPage } from '../../../test/mocks/app/page.svelte';
 
 import Dashboard from '../Dashboard.svelte';
 import TabCanvas from '../layout/TabCanvas.svelte';

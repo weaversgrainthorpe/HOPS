@@ -8,7 +8,6 @@ import { get } from 'svelte/store';
 // kind unticks the other, and that is said); a ticked folder carries what is inside it, which shows no tick box of
 // its own while it is ticked and can't be ticked on its own.
 
-import { setPage } from '../../test/mocks/app/page.svelte';
 
 import Dashboard from './Dashboard.svelte';
 import { config } from '#lib/stores/config.ts';

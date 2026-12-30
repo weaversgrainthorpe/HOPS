@@ -20,7 +20,6 @@ vi.mock('#lib/utils/api.ts', async () => ({
 import * as api from '#lib/utils/api.ts';
 import type { DiagnosticsAnswer, LatestScan, ShownResult, LeftOut } from '#lib/utils/api.ts';
 import { setPage } from '../../../../test/mocks/app/page.svelte';
-// The test stand-in's page (a plain object): its url is swapped per test.
 import Page from './+page.svelte';
 import { ROW_NO_ICON, SITE_NO_ICON } from '#lib/settings/discoveryRowTile.ts';
 
