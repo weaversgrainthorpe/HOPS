@@ -56,8 +56,7 @@ const (
 		"computer HOPS runs on, then check your file again on Settings › Discovery › Sites from a file."
 	NoAddressText = "Its name doesn't lead to any address, so there was nothing to open. If you still use it, check " +
 		"it is spelt right in your file."
-	// NotLookedUpText: the check ended (cancelled, or past Longest scan) before the name's turn. (More names than
-	// maxFileLookupNames can't come: a check takes at most FileAddressLimit addresses.)
+	// NotLookedUpText: the check ended (cancelled, or past Longest scan) before the name's turn.
 	NotLookedUpText = "Its name wasn't looked up: the check stopped first. To check it, check your file again on " +
 		"Settings › Discovery › Sites from a file."
 	NameBlockedText = "Its name leads only to kinds of address HOPS never connects to, for safety. If it is one of " +

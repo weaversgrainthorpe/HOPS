@@ -123,25 +123,11 @@ const (
 // maxNotReadHosts: the most not-read host names kept to list (a fixed limit).
 const maxNotReadHosts = 1000
 
-// KeepResult splits addresses into the home ones (Kept) and the rest.
-// LookupFailed, NoAddress and NotLookedUp say how many of the Ignored ones
-// were not judged on a home or public answer: the name lookup failed or timed
-// out, it answered with no address at all, or it never ran (past the name
-// cap, or ctx ended). The caller must say so; they are not "not on your home
-// network".
-type KeepResult struct {
-	Kept, Ignored []FileAddress
-	LookupFailed  int // Ignored because the name lookup failed or timed out
-	NoAddress     int // Ignored because the name looked up to no address at all
-	NotLookedUp   int // Ignored because the lookup never ran (name cap, or ctx ended)
-}
-
 // Fixed internal limits (not settings).
 const (
-	maxFilePathWords   = 50
-	fileLookupWorkers  = 16
-	fileLookupTimeout  = 500 * time.Millisecond
-	maxFileLookupNames = 10000
+	maxFilePathWords  = 50
+	fileLookupWorkers = 16
+	fileLookupTimeout = 500 * time.Millisecond
 	// maxFileAddresses: the most distinct addresses read from one file. The
 	// rest are counted (Extracted.NotRead), never collected.
 	maxFileAddresses = 10000
@@ -1383,130 +1369,32 @@ func homeAddrIP(a netip.Addr) bool {
 	return IsHomeIP(net.IP(a.Unmap().AsSlice())) && !netguard.Blocked(a)
 }
 
-type nameVerdict int
-
-const (
-	verdictNotLookedUp nameVerdict = iota
-	verdictHome
-	verdictNotHome
-	verdictFailed
-	verdictNoAddress
-)
-
-// KeepHome keeps the addresses on the home network: home IPs, names with a
-// home suffix (no lookup), and any other name whose lookup gives at least one
-// home IP. Everything else is Ignored, in input order.
-//
-// Lookups run 16 at a time for at most 10,000 distinct names. The file check's
-// lookup asks two DNS questions per name (IPv4 and IPv6), each after a turn
-// on the shared home-DNS pacer (15 questions a second), so 10,000 names can
-// take about 22 minutes. Run it in a background scan, never
-// inside a request.
-//
-// Two counters say which Ignored addresses were never judged on a lookup
-// answer; the caller must show them, as they are NOT "not on your home
-// network":
-//   - LookupFailed: the name's lookup failed or timed out ("couldn't look it up");
-//   - NoAddress: the lookup answered, with no address at all;
-//   - NotLookedUp: the lookup never ran: the name was past the 10,000-name cap,
-//     or ctx ended (scan stopped or out of time) before its turn.
-func KeepHome(ctx context.Context, in []FileAddress, lookup func(context.Context, string) ([]net.IP, error)) KeepResult {
-	// The names that need a lookup, unique, in first-seen order.
-	verdict := map[string]nameVerdict{}
-	var names []string
-	for _, a := range in {
-		if _, isIP := netguard.ParseIP(a.Host); isIP || hasHomeSuffix(a.Host) {
-			continue
-		}
-		if _, ok := verdict[a.Host]; !ok {
-			verdict[a.Host] = verdictNotLookedUp
-			if len(names) < maxFileLookupNames {
-				names = append(names, a.Host)
-			}
-		}
-	}
-
-	results := make([]nameVerdict, len(names))
-	jobs := make(chan int)
+// lookUpNames runs lookup for each name, 16 at a time, and returns when all are done. When ctx ends, the names whose
+// turn hasn't come are never passed to lookup: the caller says of those that they weren't looked up. The pacing and
+// the time limit per DNS question live in the lookup itself (pacedLookup), so a wait for a turn never eats into a
+// question's time.
+func lookUpNames(ctx context.Context, names []string, lookup func(context.Context, string)) {
+	jobs := make(chan string)
 	var wg sync.WaitGroup
 	for range min(fileLookupWorkers, len(names)) {
 		wg.Go(func() {
-			for i := range jobs {
-				results[i] = lookupVerdict(ctx, names[i], lookup)
+			for name := range jobs {
+				if ctx.Err() == nil {
+					lookup(ctx, name)
+				}
 			}
 		})
 	}
 feed:
-	for i := range names {
+	for _, name := range names {
 		select {
-		case jobs <- i:
+		case jobs <- name:
 		case <-ctx.Done():
 			break feed
 		}
 	}
 	close(jobs)
 	wg.Wait()
-	for i, n := range names {
-		verdict[n] = results[i]
-	}
-
-	var res KeepResult
-	for _, a := range in {
-		if keepFileAddress(a, verdict) {
-			res.Kept = append(res.Kept, a)
-			continue
-		}
-		res.Ignored = append(res.Ignored, a)
-		switch verdict[a.Host] {
-		case verdictFailed:
-			res.LookupFailed++
-		case verdictNoAddress:
-			res.NoAddress++
-		case verdictNotLookedUp:
-			if _, isName := verdict[a.Host]; isName {
-				res.NotLookedUp++
-			}
-		}
-	}
-	return res
-}
-
-func keepFileAddress(a FileAddress, verdict map[string]nameVerdict) bool {
-	if ip, ok := netguard.ParseIP(a.Host); ok {
-		return homeAddrIP(ip)
-	}
-	if netguard.CheckHost(a.Host) != nil {
-		return false
-	}
-	if hasHomeSuffix(a.Host) {
-		return true
-	}
-	return verdict[a.Host] == verdictHome
-}
-
-// lookupVerdict judges one name on its lookup. The pacing and the time limit
-// per DNS question live in the lookup itself (pacedLookup), so a wait for a
-// turn never eats into a question's time.
-func lookupVerdict(ctx context.Context, name string, lookup func(context.Context, string) ([]net.IP, error)) nameVerdict {
-	if ctx.Err() != nil {
-		return verdictNotLookedUp
-	}
-	ips, err := lookup(ctx, name)
-	if err != nil {
-		if ctx.Err() != nil {
-			return verdictNotLookedUp // the whole check ended, not this name
-		}
-		return verdictFailed
-	}
-	if len(ips) == 0 {
-		return verdictNoAddress // reached, and it has no address: not "public"
-	}
-	for _, ip := range ips {
-		if a, ok := netip.AddrFromSlice(ip); ok && homeAddrIP(a) {
-			return verdictHome
-		}
-	}
-	return verdictNotHome
 }
 
 // FileAddressCount is how many addresses ex read from its file (a favourite that isn't a website is one, and so is

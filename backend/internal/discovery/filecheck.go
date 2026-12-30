@@ -55,7 +55,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
-// fileResolve resolves a host name for the file check: KeepHome's lookups,
+// fileResolve resolves a host name for the file check: classify's lookups,
 // redirect checks and every dial. A var so tests can swap the whole lookup.
 var fileResolve = pacedLookup
 
@@ -352,7 +352,7 @@ type fileDNSEntry struct {
 
 func newFileResolver() *fileResolver { return &fileResolver{names: map[string]*fileDNSEntry{}} }
 
-// put keeps an answer KeepHome already had (that lookup waited on the pacer).
+// put keeps an answer classify already had (that lookup waited on the pacer).
 func (fr *fileResolver) put(host string, ips []netip.Addr, err error) {
 	fr.mu.Lock()
 	defer fr.mu.Unlock()
@@ -755,7 +755,7 @@ func effectivePort(a FileAddress, scheme string) int {
 	return 80
 }
 
-// fileNameOutcome is what one name's lookup gave (KeepHome's lookups), so
+// fileNameOutcome is what one name's lookup gave (classify's lookups), so
 // each ignored address can say why.
 type fileNameOutcome int
 
@@ -1049,7 +1049,7 @@ func (r *fileCheckRun) entry(e scanfacts.FileEntry) {
 	r.mu.Unlock()
 }
 
-// classify sorts the addresses into their zones (KeepHome's lookups: names
+// classify sorts the addresses into their zones (lookUpNames: names
 // looked up on the home DNS server, paced, once each) and keeps every one it
 // can open, home or internet. Every one it can't is put in its group, with
 // why: a name that couldn't be looked up, led nowhere, wasn't looked up or
@@ -1059,13 +1059,15 @@ func (r *fileCheckRun) entry(e scanfacts.FileEntry) {
 func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []FileAddress {
 	addrs = r.withinAddressLimit(r.openable(addrs))
 	names := map[string]bool{}
+	var inOrder []string // names, each once, in the file's order
 	for _, a := range addrs {
 		// An address is never a name, in any spelling HOPS reads as one (netguard.ParseIP, as zoning and the dial).
-		if _, isIP := netguard.ParseIP(a.Host); !isIP && !hasHomeSuffix(a.Host) {
+		if _, isIP := netguard.ParseIP(a.Host); !isIP && !hasHomeSuffix(a.Host) && !names[a.Host] {
 			names[a.Host] = true
+			inOrder = append(inOrder, a.Host)
 		}
 	}
-	r.total = min(len(names), maxFileLookupNames)
+	r.total = len(names)
 	r.o.setProgressOf(r.scanID, "names")
 	r.o.progress(r.scanID, "check", 0, r.total)
 	if len(names) > 0 {
@@ -1074,14 +1076,10 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 
 	var mu sync.Mutex
 	outcome := map[string]fileNameOutcome{}
-	lookup := func(lctx context.Context, name string) ([]net.IP, error) {
+	lookUpNames(ctx, inOrder, func(lctx context.Context, name string) {
 		got, err := r.fr.lookup(lctx, name)
 		if err == nil || ctx.Err() == nil {
 			r.fr.put(name, got, err) // the check's connections use this answer
-		}
-		var ips []net.IP
-		for _, a := range got {
-			ips = append(ips, net.IP(a.Unmap().AsSlice()))
 		}
 		mu.Lock()
 		switch {
@@ -1090,17 +1088,15 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 		case err != nil && ctx.Err() == nil:
 			outcome[name] = nameFailed
 		case err != nil:
-			// the whole check ended: KeepHome counts it as not looked up
-		case len(ips) == 0:
+			// the whole check ended: the name wasn't looked up
+		case len(got) == 0:
 			outcome[name] = nameNoAddress
 		default:
 			outcome[name] = nameAnswered
 		}
 		mu.Unlock()
 		r.progress(1)
-		return ips, err
-	}
-	KeepHome(ctx, addrs, lookup) // its lookups: each address's zone is worked out below, from their answers
+	})
 
 	var kept []FileAddress
 	for _, a := range addrs {
