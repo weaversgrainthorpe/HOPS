@@ -88,11 +88,27 @@ func trimmedKB(t *testing.T, note Event) int {
 	if note.Kind != "out" || !strings.HasPrefix(note.Line, "… earlier output trimmed (") || !strings.HasSuffix(note.Line, " KB)") {
 		t.Fatalf("first replay event = %+v, want the trimmed note", note)
 	}
-	kb, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(note.Line, "… earlier output trimmed ("), " KB)"))
+	kb, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(note.Line, "… earlier output trimmed ("), " KB)"), ",", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return kb
+}
+
+// The size is written as HOPS writes it in its own copy of the line
+// (backend/internal/helpers TrimNote): one run can show both.
+func TestTrimNoteHasThousandsCommas(t *testing.T) {
+	for dropped, want := range map[int64]string{
+		1:                  "… earlier output trimmed (1 KB)",
+		999 << 10:          "… earlier output trimmed (999 KB)",
+		1000 << 10:         "… earlier output trimmed (1,000 KB)",
+		12345 << 10:        "… earlier output trimmed (12,345 KB)",
+		1234567<<10 - 1023: "… earlier output trimmed (1,234,567 KB)",
+	} {
+		if got := trimNote(dropped); got != want {
+			t.Errorf("%d bytes: %q, want %q", dropped, got, want)
+		}
+	}
 }
 
 func TestOutputCapAndLongLines(t *testing.T) {

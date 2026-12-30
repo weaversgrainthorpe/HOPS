@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -621,9 +622,14 @@ func (r *Runner) finishLocked(ru *run, end *EndInfo) {
 	ru.subs = nil
 }
 
-// trimNote is the one line that reports trimmed output.
+// trimNote is the one line that reports trimmed output, the size with commas
+// (12,345), as HOPS writes it in its own copy of the line.
 func trimNote(dropped int64) string {
-	return fmt.Sprintf("… earlier output trimmed (%d KB)", (dropped+1023)/1024)
+	kb := strconv.FormatInt((dropped+1023)/1024, 10)
+	for i := len(kb) - 3; i > 0; i -= 3 {
+		kb = kb[:i] + "," + kb[i:]
+	}
+	return "… earlier output trimmed (" + kb + " KB)"
 }
 
 // Subscribe returns what is kept of the run (a trimmed note first if any was
