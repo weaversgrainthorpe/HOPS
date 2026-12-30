@@ -331,6 +331,29 @@ describe('/settings/helpers: your computers', () => {
 		await waitFor(() => expect(api.getHelperInstallInfo.mock.calls.length).toBe(calls + 1));
 	});
 
+	// A33-7: the update command's Get a new command says it is asking, and why it failed, where it was clicked.
+	it('Get a new command on the update command: busy while it asks, its failure under it, then the new command', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ updateKeyExpiresAt: iso(Date.now() - 1000) }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Update the helper');
+		const pg = within(row('pgdev'));
+		const again = () => pg.getByRole('button', { name: 'Get a new command' }) as HTMLButtonElement;
+		let fail: (e: Error) => void = () => {};
+		api.getHelperInstallInfo.mockImplementationOnce(() => new Promise((_r, no) => (fail = no)));
+		await fireEvent.click(again());
+		expect(again().disabled).toBe(true);
+		expect(again().getAttribute('aria-busy')).toBe('true');
+		fail(new Error('HOPS is busy'));
+		expect((await pg.findByText("Couldn't get a command: HOPS is busy")).getAttribute('role')).toBe('alert');
+		expect(again().disabled).toBe(false);
+		api.getHelperInstallInfo.mockResolvedValue(info({ updateKey: '2000.new' }));
+		await fireEvent.click(again());
+		await waitFor(() => expect(row('pgdev').querySelector('code[data-line="update"]')?.textContent).toContain('update=2000.new'));
+		expect(pg.queryByText(/Couldn't get a command/)).toBeNull();
+		expect(pg.queryByRole('button', { name: 'Get a new command' })).toBeNull();
+	});
+
 	// Task 5.B1b, W3 and W4: a helper was uninstalled with HOPS's own command, and the page said to check it was
 	// switched on, then offered the uninstall again and spoke of tiles it didn't have.
 	it('an uninstalled helper: says so and what to do, offers only Remove from HOPS, and once removed nothing more', async () => {

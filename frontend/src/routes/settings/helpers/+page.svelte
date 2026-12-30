@@ -76,6 +76,7 @@
   let listError = $state<string | null>(null);
   let info = $state<InstallInfo | null>(null);
   let infoError = $state<string | null>(null);
+  let infoLoading = $state(false);
   let now = $state(hopsNow());
 
   // Removed on this page: kept in view with the uninstall command until dismissed.
@@ -326,15 +327,19 @@
   }
 
   async function loadInfo() {
+    infoLoading = true;
     try {
       const i = await getHelperInstallInfo();
       info = i;
       infoError = null;
+      now = hopsNow();
       savedAddress = i.helperAddress;
       // Prefilled with this browser's address of HOPS until one is saved.
       if (address === '') address = i.helperAddress || (typeof location === 'undefined' ? '' : location.origin);
     } catch (e) {
       infoError = errText(e);
+    } finally {
+      infoLoading = false;
     }
   }
 
@@ -925,8 +930,9 @@
                     {#if updateExpired}
                       <div class="banner warn">
                         <span>This command has expired. Update commands work for 1 hour.</span>
-                        <Button variant="primary" size="small" onclick={() => void loadInfo()}>Get a new command</Button>
+                        <Button variant="primary" size="small" onclick={() => void loadInfo()} loading={infoLoading}>Get a new command</Button>
                       </div>
+                      {#if infoError}<p class="field-error" role="alert">Couldn't get a command: {infoError}</p>{/if}
                     {:else}
                       <p class="muted small">Works for 1 hour ({timeLeftText(info.updateKeyExpiresAt, now)}).</p>
                     {/if}
