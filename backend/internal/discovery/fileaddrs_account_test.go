@@ -127,3 +127,12 @@ func TestExtractAPathThatStartsWithADigitIsNoRange(t *testing.T) {
 		}
 	}
 }
+
+// Task 9.10, R11-8: a home name with an underscore is an address without http:// too; any other word with one (a
+// file, a setting, a service's own name) isn't.
+func TestExtractABareHomeNameWithAnUnderscore(t *testing.T) {
+	ex := ExtractAddresses("home_assistant.lan:8123, tv_box.home.arpa\nmy_site.conf some_key.value_x _http._tcp.local x._tcp.local a_b.example.com nas_.lan_\n")
+	if got := fmt.Sprint(hostPorts(ex)); got != "[|home_assistant.lan|8123| |tv_box.home.arpa|0|]" {
+		t.Errorf("got %s", got)
+	}
+}

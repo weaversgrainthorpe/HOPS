@@ -167,7 +167,7 @@ var (
 	fileV6Re = regexp.MustCompile(`\[([0-9A-Fa-f:.]+)\](?::(\d{1,5}))?`)
 	// A name or IPv4 with an optional port. Its neighbours are checked in
 	// code (RE2 has no look-around).
-	fileHostRe = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9.-]*(?::\d{1,5})?`)
+	fileHostRe = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9._-]*(?::\d{1,5})?`)
 	// A dnsmasq local record, address=/nas.lan/192.168.1.20: read only when it
 	// answers with a home address (dnsmasqLocalRecord), its slashes as spaces.
 	// A blocklist line (answering 0.0.0.0, :: or 127.x, or nothing) is skipped.
@@ -1062,7 +1062,8 @@ func settingNameAt(b []byte, i, j int) bool {
 }
 
 // validFileHost: an IP, or a name with at least two labels whose last label
-// is letters only.
+// is letters only. A home name may have a "_" inside a label ("home_assistant.lan"); any other word with one is
+// a file or a setting.
 func validFileHost(h string) bool {
 	if h == "" || len(h) > 253 {
 		return false
@@ -1080,7 +1081,7 @@ func validFileHost(h string) bool {
 		}
 		for k := 0; k < len(l); k++ {
 			c := l[k]
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' && k > 0 && hasHomeSuffix(h)) {
 				return false
 			}
 		}
