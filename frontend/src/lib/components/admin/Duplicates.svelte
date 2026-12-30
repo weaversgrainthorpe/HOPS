@@ -127,7 +127,7 @@
         { refused: 'Not merged', then: 'merge', conflictUndone: 'nothing more was deleted', failed: "Couldn't merge" }
       );
       if (!r.ok) {
-        refusal = r.message;
+        refusal = r.wayBack ? `${r.message} ${r.wayBack}` : r.message;
         return;
       }
       toast.success(`Merged: kept "${tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}" and deleted ${tileCount(gone.length)}. ${r.wayBack}`);

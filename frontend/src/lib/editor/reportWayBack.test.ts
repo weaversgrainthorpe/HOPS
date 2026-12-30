@@ -138,6 +138,27 @@ describe('tiles deleted from 2 dashboards: a save, and a backup, for each', () =
   });
 });
 
+describe('a merge in Duplicates that stops partway', () => {
+  /** Merges, keeping the first of 3 tiles: a save on Home, then one on Lab. */
+  async function mergeOver2() {
+    config.set(doc([dash('home', 'Home', [tile('plex', 'Plex', 0), tile('plex2', 'Plex 2', 2)]), dash('lab', 'Lab', [tile('nas', 'NAS', 0)])]));
+    render(Duplicates);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Merge, keeping the selected tile/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Delete 2 tiles/ }));
+    return (await screen.findByRole('alert')).textContent;
+  }
+  it('after the first save: what failed, what was saved, and how to get it back (R27-2)', async () => {
+    answers('');
+    const saveFirst = vi.mocked(api.saveDashboard).getMockImplementation()!;
+    vi.mocked(api.saveDashboard).mockImplementationOnce(saveFirst).mockRejectedValueOnce(new Error('disk full'));
+    expect(await mergeOver2()).toBe(`Couldn't merge: disk full. Already saved before this failed: "Home". ${WAY_BACK}`);
+  });
+  it('before anything was saved: only what failed', async () => {
+    vi.mocked(api.saveDashboard).mockRejectedValueOnce(new Error('disk full'));
+    expect(await mergeOver2()).toBe("Couldn't merge: disk full.");
+  });
+});
+
 it("the words a report knows a missing backup by are in both of HOPS's own sentences for it", () => {
   const go = readFileSync(resolve(process.cwd(), '../backend/internal/api/backups_tables.go'), 'utf8');
   const sentences = [...go.matchAll(/"(Your change was made, but HOPS [^"]*)"/g)].map((m) => m[1]);
