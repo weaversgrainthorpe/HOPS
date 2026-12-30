@@ -852,19 +852,25 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 
 	// A copy of an address the file already has (written the same, or the same address by the one rule) is
 	// checked once, and listed when the check ends with what happened to the first (settleCopies).
+	unique := run.withoutCopies(plan.Addresses)
+	kept := map[string]string{} // another spelling of an address: the one that is checked
+	for _, c := range run.copies {
+		kept[FileAddressText(c.a)] = c.of
+	}
 	for i, n := range plan.Copies {
+		of := FileAddressText(plan.Addresses[i])
+		of = cmp.Or(kept[of], of)
 		for range n {
-			run.copies = append(run.copies, fileCopy{a: plan.Addresses[i], of: FileAddressText(plan.Addresses[i])})
+			run.copies = append(run.copies, fileCopy{a: plan.Addresses[i], of: of})
 		}
 	}
-	unique := run.withoutCopies(plan.Addresses)
 	for i, a := range unique {
 		run.order[a] = i
 	}
 
 	addrs, behind, notes := splitBehind(unique, plan.Proxies)
 	run.behindNotes = notes
-	kept := run.classify(ctx, addrs)
+	toCheck := run.classify(ctx, addrs)
 	if ctx.Err() == nil {
 		var detWarnings []scanfacts.Warning
 		run.dets, detWarnings = o.registry.SpecificForScan()
@@ -872,7 +878,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 			o.addWarning(scanID, w)
 		}
 	}
-	run.check(ctx, kept)
+	run.check(ctx, toCheck)
 	// An address a name forwards to is "behind your proxy" only when that
 	// name became a row. Otherwise it is checked as an address of its own,
 	// saying what happened to its name: never dropped for a row that isn't there.
