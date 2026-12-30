@@ -282,6 +282,42 @@ describe('stacked (phone) drag: put back in its own place, with gaps between the
     expect(get(session)!.undo.length).toBe(0);
   });
 
+  // R26-2: over another ticked tile is not "back where it was" unless they stand side by side.
+  it.each([
+    ['a later one', 'b', [180, 60], 'e', [30, 180], ['a', 'c', 'b', 'e'], { left: 0, top: 120 }],
+    ['an earlier one', 'e', [60, 180], 'b', [150, 60], ['a', 'b', 'e', 'c'], { left: 120, top: 0 }]
+  ] as [string, string, [number, number], string, [number, number], string[], { left: number; top: number }][])(
+    'ticked tiles that are not side by side, dropped on %s: gathered there, where the marker is, one Undo step', (_what, id, from, other, to, order, marker) => {
+      toggleNode(id, true);
+      toggleNode(other, true);
+      dragTo(id, from, to);
+      expect(get(drag)!.target?.kind).toBe('place');
+      expect(get(drag)!.marker).toMatchObject(marker);
+      drop(...to);
+      expect(orderOf(draft(), 't1')).toEqual(order);
+      expect(get(session)!.undo.length).toBe(1);
+    });
+
+  it('ticked tiles that are not side by side, over the one grabbed: nothing moves', () => {
+    toggleNode('b', true);
+    toggleNode('e', true);
+    const before = places();
+    dragTo('b', [180, 60], [130, 60]);
+    drop(130, 60);
+    expect(places()).toEqual(before);
+    expect(get(session)!.undo.length).toBe(0);
+  });
+
+  it('ticked tiles side by side, dropped on each other: nothing moves', () => {
+    toggleNode('b', true);
+    toggleNode('c', true);
+    const before = places();
+    dragTo('b', [180, 60], [300, 60]);
+    drop(300, 60);
+    expect(places()).toEqual(before);
+    expect(get(session)!.undo.length).toBe(0);
+  });
+
   it('put back with Ctrl held is still a copy, and a tile really moved still moves', () => {
     source('b').dispatchEvent(pe('pointerdown', 180, 60, { ctrlKey: true }));
     document.body.dispatchEvent(pe('pointermove', 186, 60, { ctrlKey: true }));

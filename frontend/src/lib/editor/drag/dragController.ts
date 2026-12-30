@@ -657,8 +657,8 @@ function stackMarker(slot: ReturnType<typeof stackSlot>, origin: { left: number;
 
 /**
  * Stacked (phone) layout, a tab's only (a folder always draws its page): the drop goes at a place in
- * its READING ORDER — before or after the nearest item (stackSlot), or back in the dragged item's own
- * place when the pointer is over it. stacked.stackPlans proposes stored placements; each is
+ * its READING ORDER — before or after the nearest item (stackSlot), at the place of another ticked item
+ * the pointer is over, or back in the grabbed item's own place when it is over that. stacked.stackPlans proposes stored placements; each is
  * trial-run through the very op the commit runs, and only one whose result shows exactly the
  * wanted order is taken (so the drop lands where the marker is, or the target is invalid).
  */
@@ -676,10 +676,14 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
   const moving: ReadonlySet<string> = state.copy ? new Set<string>() : new Set(ids);
   const now = readingIds(r.items);
   const others = now.filter((id) => !moving.has(id));
-  // Over a dragged item, still drawn in its place: everything goes back where it was (never next to the nearest other).
-  const own = !state.copy && ids.every((id) => now.includes(id)) ? hit.stackOwn : undefined;
-  const slot = own ? { id: own.id, box: own, after: false } : stackSlot(hit, new Set(others));
-  const index = own ? -1 : slot ? others.indexOf(slot.id) + (slot.after ? 1 : 0) : others.length;
+  // Over a dragged item, still drawn in its place: the grabbed one, everything goes back where it was; another ticked
+  // one, they gather at its place (never next to the nearest other).
+  const over = !state.copy && ids.every((id) => now.includes(id)) ? hit.stackOwn : undefined;
+  const own = over?.id === state.ids[0];
+  const slot = over ? { id: over.id, box: over, after: false } : stackSlot(hit, new Set(others));
+  const index = own ? -1
+    : over ? now.slice(0, now.indexOf(over.id)).filter((id) => !moving.has(id)).length
+    : slot ? others.indexOf(slot.id) + (slot.after ? 1 : 0) : others.length;
   const marker = stackMarker(slot, hit.container ?? { left: 0, top: 0 });
   const target = memoised(JSON.stringify(['stack', ids, state.copy, to, index]), draft, () => {
     // The order it already has: its own place, gaps and all (commitDrop's `unchanged` then changes nothing).
