@@ -333,7 +333,7 @@ func Describe(c Config, err error) string {
 	var he *handshakeError
 	switch {
 	case errors.Is(err, netguard.ErrBlocked):
-		return fmt.Sprintf("HOPS won't send to %s: it is (or its name points to) a link-local, cloud-metadata, multicast or reserved address. Use your syslog server's own address.", c.Host)
+		return fmt.Sprintf("HOPS won't send to %s: it never contacts this kind of address, for safety. Type your syslog server's own address in Server.", c.Host)
 	case errors.As(err, &dnsErr):
 		return fmt.Sprintf("Couldn't find the server %q: %s. Check the spelling in Server, or type its address (like 192.168.1.5).", c.Host, reason)
 	case errors.As(err, &hostErr):
