@@ -421,10 +421,30 @@ func lookupClient(lookup netguard.LookupFunc) *http.Client {
 // dialFunc dials one connection (a Transport's DialContext).
 type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 
-// netguardDial is the shared SSRF-safe dial (netguard.Dialer) with lookup.
+// netguardDial is the shared SSRF-safe dial (netguard.Dialer) with lookup (nil: this computer's own). It marks the name it
+// is asking about, so a fetch whose time runs out before the answer can say so (namePendingKey).
 func netguardDial(lookup netguard.LookupFunc) dialFunc {
-	return (&netguard.Dialer{Lookup: lookup}).DialContext
+	if lookup == nil {
+		lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		}
+	}
+	return (&netguard.Dialer{Lookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
+		pending, marked := ctx.Value(namePendingKey{}).(*atomic.Value)
+		if marked {
+			pending.Store(host)
+		}
+		ips, err := lookup(ctx, host)
+		if marked && err == nil {
+			pending.Store("")
+		}
+		return ips, err
+	}}).DialContext
 }
+
+// namePendingKey holds, in a request's context, the name HOPS is asking the address of, "" once it has it (*atomic.Value
+// of a string; netguardDial, doFollowing).
+type namePendingKey struct{}
 
 // lookupClientDial is lookupClient over dial (which must itself apply the
 // netguard policy, as netguardDial does).
@@ -489,6 +509,7 @@ func (e sentOnNoAnswer) Unwrap() error { return e.err }
 var sentOnCauses = map[string]plainerr.SentOnCause{
 	scanfacts.NoAnswerTimeout:        plainerr.SentOnTimeout,
 	scanfacts.NoAnswerNameNotFound:   plainerr.SentOnNameNotFound,
+	causeNameNotLookedUp:             plainerr.SentOnNameNotLookedUp,
 	scanfacts.NoAnswerRefused:        plainerr.SentOnRefused,
 	scanfacts.NoAnswerUnreachable:    plainerr.SentOnUnreachable,
 	scanfacts.NoAnswerClosed:         plainerr.SentOnCutOff,
@@ -510,11 +531,7 @@ func sentOnWords(address string, e sentOnNoAnswer) string {
 	to := (&url.URL{Scheme: e.to.Scheme, Host: e.to.Host}).String()
 	kind := noAnswerCause(e.err)
 	waited, _ := NoAnswerWords(kind)
-	cause := sentOnCauses[kind]
-	if dns := (*net.DNSError)(nil); cause == plainerr.SentOnNameNotFound && errors.As(e.err, &dns) && !dns.IsNotFound {
-		cause = plainerr.SentOnNameNotLookedUp // as the status check tells them apart (status failCauseOf)
-	}
-	return address + " " + plainerr.SentOnWords(to, cause, waited)
+	return address + " " + plainerr.SentOnWords(to, sentOnCauses[kind], waited)
 }
 
 // plainHTTPWait bounds Look up's second try over http:// (answersPlainHTTP).
@@ -562,12 +579,17 @@ func answersPlainHTTP(ctx context.Context, err error, u *url.URL, lookup netguar
 }
 
 // doFollowing is client.Do(req) that tells a refusal at a redirect's hop (an IP literal refused by CheckRedirect, or
-// a name refused at the dial; sentOnBlocked) from a refusal of req's own address, which keeps its error as it is.
+// a name refused at the dial; sentOnBlocked) from a refusal of req's own address, which keeps its error as it is, and a
+// name that couldn't be looked up in time from a site that didn't answer in time.
 func doFollowing(client *http.Client, req *http.Request) (*http.Response, error) {
 	var sent atomic.Bool
-	var to atomic.Value
+	var to, pending atomic.Value
 	ctx := context.WithValue(context.WithValue(req.Context(), redirectedKey{}, &sent), sentToKey{}, &to)
-	resp, err := client.Do(req.WithContext(ctx))
+	resp, err := client.Do(req.WithContext(context.WithValue(ctx, namePendingKey{}, &pending)))
+	if name, _ := pending.Load().(string); name != "" && errors.Is(err, context.DeadlineExceeded) {
+		// The time ran out while the name's address was still being asked for: the site itself was never asked.
+		err = &net.DNSError{UnwrapErr: err, Err: err.Error(), Name: name, IsTimeout: true}
+	}
 	if err != nil && sent.Load() && errors.Is(err, netguard.ErrBlocked) {
 		return resp, sentOnBlocked{err}
 	}
@@ -874,6 +896,8 @@ func NoAnswerNext(cause string) string {
 		return "check that the service is running"
 	case scanfacts.NoAnswerNameNotFound:
 		return "check the name in the address"
+	case causeNameNotLookedUp:
+		return plainerr.LookupNext
 	case scanfacts.NoAnswerBlocked:
 		return "use the service's own address"
 	case causeSentOnBlocked:
@@ -911,6 +935,11 @@ const (
 	causeOwnNetworks    = "own-networks"
 )
 
+// causeNameNotLookedUp is Look up's own cause too: the name's address couldn't be asked for (the name server didn't
+// answer, or answered with a fault), so the site was never asked. Never stored: a file check lists such an address with
+// the names it couldn't look up, whatever the name's ending (checkSite, scanfacts.FileLookupFailed).
+const causeNameNotLookedUp = "name-not-looked-up"
+
 // causeThisComputer is the file check's own cause: a name with a home ending that leads only to HOPS's own computer
 // (errThisComputer). Never stored: checkSite lists its address as not checked, with why (scanfacts.FileThisComputer).
 const causeThisComputer = "this-computer"
@@ -934,10 +963,13 @@ func noAnswerCause(err error) string {
 		return causeThisComputer
 	case errors.Is(err, errBadPort):
 		return scanfacts.NoAnswerBadPort
+	case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
+		return scanfacts.NoAnswerNameNotFound
+	case errors.As(err, &dnsErr):
+		// Before the timeout: a name server that didn't answer in time is no answer of the site's, which was never asked.
+		return causeNameNotLookedUp
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
 		return scanfacts.NoAnswerTimeout
-	case errors.As(err, &dnsErr):
-		return scanfacts.NoAnswerNameNotFound
 	case errors.Is(err, ErrSentOnBlocked):
 		return causeSentOnBlocked
 	case errors.Is(err, netguard.ErrBlocked):
@@ -971,6 +1003,8 @@ func NoAnswerWords(cause string) (string, bool) {
 		return "no answer within " + hopstime.DurationWords(LookupTimeout), true
 	case scanfacts.NoAnswerNameNotFound:
 		return plainerr.NetNameNotFound, true
+	case causeNameNotLookedUp:
+		return plainerr.NetNameNotLookedUp, true
 	case scanfacts.NoAnswerBlocked:
 		return "HOPS does not connect to that kind of address", true
 	case causeSentOnBlocked:

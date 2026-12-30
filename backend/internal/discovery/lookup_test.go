@@ -381,6 +381,9 @@ func TestEveryNoAnswerCauseIsLookUpsWordsToo(t *testing.T) {
 		{&url.Error{Op: "Get", URL: "http://x", Err: context.DeadlineExceeded}, scanfacts.NoAnswerTimeout,
 			"no answer within " + hopstime.DurationWords(LookupTimeout)},
 		{&net.DNSError{Err: "no such host", Name: "nas.invalid", IsNotFound: true}, scanfacts.NoAnswerNameNotFound, plainerr.NetNameNotFound},
+		// Task 9.12: the name server didn't answer, or answered with a fault: Look up's own cause.
+		{&net.DNSError{Err: "server misbehaving", Name: "nas.invalid", IsTemporary: true}, causeNameNotLookedUp, plainerr.NetNameNotLookedUp},
+		{&net.DNSError{Err: "i/o timeout", Name: "nas.invalid", IsTimeout: true}, causeNameNotLookedUp, plainerr.NetNameNotLookedUp},
 		{fmt.Errorf("dial: %w", netguard.ErrBlocked), scanfacts.NoAnswerBlocked, "HOPS does not connect to that kind of address"},
 		// Task 5.A4c: refused on the way (a redirect's address), Look up's own cause: no scan's client follows a
 		// redirect by itself, so no scan writes it.

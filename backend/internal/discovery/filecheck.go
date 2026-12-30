@@ -590,7 +590,8 @@ type fileAnswer struct {
 	// so itself (outside the home network, or a redirect it didn't follow), as
 	// a not-page entry's reason and values (its address unset); nil otherwise.
 	why *scanfacts.FileEntry
-	// cause: why there was no answer, as its kind (scanfacts.NoAnswerCauses, or causeThisComputer).
+	// cause: why there was no answer, as its kind (scanfacts.NoAnswerCauses, or causeThisComputer or
+	// causeNameNotLookedUp, which checkSite puts in their own groups).
 	cause string
 	// cut: the check was stopped before this address had an answer (it is
 	// "not checked", never "didn't answer").
@@ -1350,8 +1351,15 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			break // the check stopped: "not checked", not "didn't answer"
 		}
 		t := &fileTried{a: a, scheme: scheme, ans: ans}
-		if ans.cause == causeThisComputer {
+		switch ans.cause {
+		case causeThisComputer:
 			r.thisComputer(a)
+			continue
+		case causeNameNotLookedUp:
+			r.mu.Lock()
+			r.sum.LookupFailed++
+			r.mu.Unlock()
+			r.entry(scanfacts.FileEntry{Group: FileGroupLookup, Address: FileAddressText(a), Reason: scanfacts.FileLookupFailed})
 			continue
 		}
 		if ans.state == FileCheckNoAnswer {
