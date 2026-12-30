@@ -229,6 +229,44 @@ func TestDeleteClearsAnIconWithABackgroundAndOpacity(t *testing.T) {
 	}
 }
 
+// A scan result has 2 columns for an icon, the found one and the one chosen in its Edit…: a result that names one icon in
+// both is one place, in every count and list (Task 9.07).
+func TestAScanResultIsOnePlaceForItsIcon(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	add := func(name string) int64 {
+		a, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes(name), Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	found, chosen := add("Found"), add("Chosen")
+	mustExec(t, db, `INSERT INTO detectors VALUES (1, 'core/plex', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 0, NULL, 1, 1)`)
+	mustExec(t, db, `INSERT INTO scan_hosts (address) VALUES ('192.168.1.10')`)
+	mustExec(t, db, `INSERT INTO scan_results (id, host, port, url, detector_id, confidence, name, icon_choice, icon_id, edit_icon_choice, edit_icon_id) VALUES
+  (1, '192.168.1.10', 80, 'http://192.168.1.10', 1, 'high', 'Same', 'icon', ?1, 'icon', ?1),
+  (2, '192.168.1.10', 81, 'http://192.168.1.10:81', 1, 'high', 'Changed', 'icon', ?1, 'icon', ?2),
+  (3, '192.168.1.10', 82, 'http://192.168.1.10:82', 1, 'high', 'Only chosen', NULL, NULL, 'icon', ?2)`, found, chosen)
+	counts, err := useCounts(ctx, db, "icons")
+	if err != nil {
+		t.Fatal(err)
+	}
+	places, err := placesOf(ctx, db, "icons")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, name := range map[int64]string{found: "Found", chosen: "Chosen"} {
+		uses, err := WhereUsed(ctx, db, "icons", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(uses) != 2 || counts[id] != 2 || len(places[id]) != 2 {
+			t.Errorf("%s: %d uses %q, %d counted, %d places; want the 2 results that use it", name, len(uses), useStrings(uses), counts[id], len(places[id]))
+		}
+	}
+}
+
 // A slideshow whose every picture is deleted goes too: the dashboard shows what's behind.
 func TestDeleteEmptiesASlideshow(t *testing.T) {
 	ctx := context.Background()

@@ -167,7 +167,8 @@ WHERE t.icon_id = ?1 ORDER BY d.position, t.position`, id, func(tab string) stri
 		return namedUses(ctx, q, `SELECT coalesce(edit_name, name) FROM scan_results WHERE icon_id = ?1 ORDER BY id`, id, resultWords)
 	},
 	"scan_results.edit_icon_id": func(ctx context.Context, q querier, id any) ([]use, error) {
-		return namedUses(ctx, q, `SELECT coalesce(edit_name, name) FROM scan_results WHERE edit_icon_id = ?1 ORDER BY id`, id, resultWords)
+		// A result that names it in both columns is one use, already given above.
+		return namedUses(ctx, q, `SELECT coalesce(edit_name, name) FROM scan_results WHERE edit_icon_id = ?1 AND icon_id IS NOT ?1 ORDER BY id`, id, resultWords)
 	},
 	"background_choices.picture_id": func(ctx context.Context, q querier, id any) ([]use, error) {
 		return backgroundUses(ctx, q, `SELECT id FROM background_choices WHERE picture_id = ?1`, "background", id)

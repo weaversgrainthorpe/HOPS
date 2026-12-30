@@ -304,8 +304,9 @@ var placeQueries = map[string]placeQuery{
 		UseDetector),
 	"scan_results.icon_id": namedPlaces(`SELECT icon_id, id, coalesce(edit_name, name) FROM scan_results WHERE icon_id IS NOT NULL ORDER BY id`,
 		UseScanResult),
-	"scan_results.edit_icon_id": namedPlaces(`SELECT edit_icon_id, id, coalesce(edit_name, name) FROM scan_results WHERE edit_icon_id IS NOT NULL ORDER BY id`,
-		UseScanResult),
+	// A result that names one icon in both columns is one place, already given above.
+	"scan_results.edit_icon_id": namedPlaces(`SELECT edit_icon_id, id, coalesce(edit_name, name) FROM scan_results
+  WHERE edit_icon_id IS NOT NULL AND edit_icon_id IS NOT icon_id ORDER BY id`, UseScanResult),
 	"background_choices.picture_id": backgroundChoicePlaces(
 		`SELECT picture_id, dashboard_id, tab_id, folder_id FROM background_choices WHERE picture_id IS NOT NULL`, false),
 	"slideshow_pictures.picture_id": backgroundChoicePlaces(`SELECT DISTINCT s.picture_id, c.dashboard_id, c.tab_id, c.folder_id
