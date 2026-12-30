@@ -171,7 +171,7 @@ func (r *Router) picturesUpload(k pictureRoutes) http.HandlerFunc {
 		data, err := io.ReadAll(file)
 		_ = file.Close() // read whole; a close error changes nothing
 		if err != nil {
-			writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusBadRequest)
+			writeUploadUnreadable(w, err, header.Size)
 			return
 		}
 		if k.table == "icons" {
@@ -533,7 +533,7 @@ func (r *Router) picturesReplace(k pictureRoutes, prefix string) http.HandlerFun
 		data, err := io.ReadAll(file)
 		_ = file.Close() // read whole; a close error changes nothing
 		if err != nil {
-			writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusBadRequest)
+			writeUploadUnreadable(w, err, header.Size)
 			return
 		}
 		if k.table == "icons" {

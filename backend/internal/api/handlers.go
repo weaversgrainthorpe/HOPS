@@ -802,7 +802,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// The whole file, read into memory once, at its size (io.ReadAll's growing copies came to twice the file).
 	fileData, err := readWhole(file, fileHeader)
 	if err != nil {
-		writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusInternalServerError)
+		writeUploadUnreadable(w, err, fileHeader.Size)
 		return
 	}
 
