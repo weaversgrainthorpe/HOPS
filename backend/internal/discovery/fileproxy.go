@@ -1189,6 +1189,15 @@ func nginxTarget(target string, vars map[string]string) (string, bool) {
 }
 
 func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairCollector) {
+	if strings.Contains(block, "#") {
+		// Its comments cut, line by line: a setting in one isn't a setting.
+		var b strings.Builder
+		for line := range strings.Lines(block) {
+			b.WriteString(strings.TrimSuffix(stripComment(line), "\n"))
+			b.WriteByte('\n')
+		}
+		block = b.String()
+	}
 	// At most maxProxyPerBlock targets, "set" values and names in one block (c2c): more targets and names are
 	// counted; a "set" past them stays unread, as a long one does (a target using it can't be read).
 	type target struct {

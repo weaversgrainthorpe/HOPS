@@ -353,3 +353,28 @@ server {
 		t.Errorf("checked as themselves: %+v, want the name alone", rest)
 	}
 }
+
+// Task 9.12, A12-8: a setting in a comment isn't a setting, with or without a space after the "#".
+func TestNginxCommentsInAServerBlockAreNotRead(t *testing.T) {
+	ex := ExtractAddresses(`server {
+	listen 80;
+	# listen 8080;
+	server_name wiki.example.lan; # server_name old.example.lan;
+	root /srv/wiki;
+}
+server {
+	listen 80;
+	server_name nas.example.lan;
+	location / {
+		# proxy_pass http://192.0.2.9:5000;
+		proxy_pass http://192.0.2.10:5000;
+	}
+}
+`)
+	if hasAddr(ex, FileAddress{Host: "wiki.example.lan", Port: 8080}) || !hasAddr(ex, FileAddress{Host: "wiki.example.lan"}) {
+		t.Errorf("addresses %q, want wiki.example.lan at its own port, not the commented one", hostPorts(ex))
+	}
+	if got, want := pairTexts(ex.Proxies), []string{"nas.example.lan -> http://192.0.2.10:5000"}; !slices.Equal(got, want) {
+		t.Errorf("pairs %q, want %q", got, want)
+	}
+}
