@@ -89,6 +89,7 @@ func TestFetchImage_ADeclaredTypeThatIsntOne(t *testing.T) {
 	for declared, want := range map[string]string{
 		"image/svg+xml; charset=utf-8": "That address didn't return a picture HOPS can read. " + copyImageAddress,
 		"image/png":                    "That address didn't return a picture HOPS can read. " + copyImageAddress,
+		"image/jpg":                    "That address didn't return a picture HOPS can read. " + copyImageAddress,
 		"image/bmp":                    "That address returned a picture of a type HOPS can't use (image/bmp). ",
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

@@ -97,7 +97,7 @@ func FetchInternetImage(ctx context.Context, u *url.URL, max int64) (*FetchedIma
 
 // takenPictureTypes are the types HOPS takes, as a site may call them.
 var takenPictureTypes = map[string]bool{
-	"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "image/svg+xml": true,
+	"image/png": true, "image/jpeg": true, "image/jpg": true, "image/gif": true, "image/webp": true, "image/svg+xml": true,
 	"image/x-icon": true, "image/vnd.microsoft.icon": true,
 }
 
