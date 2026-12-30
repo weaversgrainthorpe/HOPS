@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log"
@@ -10,6 +11,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
@@ -57,5 +62,74 @@ func TestThePictureCopyChecksAnInternetSitesCertificate(t *testing.T) {
 	}
 	if why := store.RemovalWhy("other"); why != "HOPS couldn't copy it" {
 		t.Errorf("Settings › Database › Removed pictures says %q", why)
+	}
+}
+
+// Task 9.13s, R13s-2: an old picture address written //host/a.png is asked over https, then over http for a site that
+// has only http. Once the site's certificate was refused, or couldn't be checked, HOPS never asks for it over http:
+// someone in between could answer that. Any other https failure still goes on to http.
+func TestAPictureRefusedForItsCertificateIsNeverAskedOverHTTP(t *testing.T) {
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+	var httpAsked atomic.Int32
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		httpAsked.Add(1)
+		_, _ = w.Write(png)
+	}))
+	t.Cleanup(plain.Close)
+	secure := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }))
+	secure.Config.ErrorLog = log.New(io.Discard, "", 0) // the refused handshakes are the test, not news
+	secure.StartTLS()
+	t.Cleanup(secure.Close)
+	oldZone, oldNets := fileZoneOf, ownNetworksOf
+	t.Cleanup(func() { fileZoneOf, ownNetworksOf = oldZone, oldNets })
+	lookup := func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+	}
+	// The address has no port, so each form goes to its own local server: https to secure, http to plain.
+	const address = "//pictures.example.invalid/a.png"
+	fetch := func(ctx context.Context, a string, w io.Writer) error {
+		srv := plain
+		if strings.HasPrefix(a, "https:") {
+			srv = secure
+		}
+		_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+		if err != nil {
+			return err
+		}
+		return fetchOutsidePicture(ctx, strings.Replace(a, "example.invalid/", "example.invalid:"+port+"/", 1), w, lookup)
+	}
+	home := func(netip.Addr, discovery.FileZone) discovery.FileZone { return discovery.FileZoneHome }
+	internet := func(netip.Addr, discovery.FileZone) discovery.FileZone { return discovery.FileZoneInternet }
+	unreadable := func() ([]net.Addr, error) { return nil, errors.New("netlink refused") }
+	for _, c := range []struct {
+		name   string
+		zone   func(netip.Addr, discovery.FileZone) discovery.FileZone
+		nets   func() ([]net.Addr, error)
+		copied bool
+	}{
+		{"the certificate isn't valid", internet, oldNets, false},
+		{"the certificate couldn't be checked", internet, unreadable, false},
+		{"https says it isn't there", home, oldNets, true},
+	} {
+		httpAsked.Store(0)
+		fileZoneOf, ownNetworksOf = c.zone, c.nets
+		db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "hops.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		copies, err := store.CopyOutsideOnce(context.Background(), db, dir, store.OutsideAddresses{Icons: []string{address}}, fetch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(files) == 1; got != c.copied || (httpAsked.Load() == 1) != c.copied {
+			t.Errorf("%s: copied %v, asked over http %d times; want copied and asked: %v", c.name, got, httpAsked.Load(), c.copied)
+		}
+		_ = copies.Close()
+		_ = db.Close()
 	}
 }
