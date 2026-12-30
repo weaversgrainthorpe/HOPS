@@ -201,6 +201,27 @@ func TestWindowsExe(t *testing.T) {
 	}
 }
 
+// The examples leftProgramWords gives, with a quoted path: the program runs
+// on, and the run needs no word about it (R21-5). (Started from the Windows
+// folder, so the test's own can be deleted while ping runs.)
+func TestWindowsLeftProgramExamplesWork(t *testing.T) {
+	r := New(testCap)
+	dir := t.TempDir()
+	for _, a := range []actions.Action{
+		winScript(t, dir, "left.bat", bat("@echo off", `cd /d "%SystemRoot%"`, `start "" /b "%SystemRoot%\System32\ping.exe" -n 15 127.0.0.1 > nul 2>&1`)),
+		winScript(t, dir, "left too.ps1", "Set-Location $env:SystemRoot\r\nStart-Process \"$env:SystemRoot\\System32\\ping.exe\" -ArgumentList '-n 15 127.0.0.1'\r\n"),
+	} {
+		id, err := r.Start(a, dir, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ev := collect(t, r, id, 30*time.Second)
+		if end := endOf(t, ev); end.Status != StatusFinished || end.Reason != "" {
+			t.Errorf("%s: end %+v (err %q), want finished and no reason", a.File, end, lines(ev, "err"))
+		}
+	}
+}
+
 // Names with spaces, & and % (in the folder and the file) reach the script
 // whole, for .bat and .ps1.
 func TestWindowsAwkwardNames(t *testing.T) {

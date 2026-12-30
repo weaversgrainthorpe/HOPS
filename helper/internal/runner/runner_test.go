@@ -414,6 +414,21 @@ func TestProgramLeftRunningIsSaid(t *testing.T) {
 	}
 }
 
+// Each kind of script gets an example that works in it (R21-5): in a .bat a
+// quoted path after "start" is a window's title unless "" stands before it,
+// and "start /b" isn't PowerShell.
+func TestLeftProgramExamplesFitTheScript(t *testing.T) {
+	for file, want := range map[string]string{
+		"serve.bat": `(for example: start "" /b <program> > nul 2>&1).`,
+		"serve.cmd": `(for example: start "" /b <program> > nul 2>&1).`,
+		"serve.PS1": `(for example: Start-Process <program>).`,
+	} {
+		if got := leftProgramWords("windows", file); !strings.HasSuffix(got, want) {
+			t.Errorf("%s: %q, want it to end %q", file, got, want)
+		}
+	}
+}
+
 // StopAll (the helper quitting on macOS) stops every running script, a
 // stubborn one too, and names them; an ended run isn't counted.
 func TestStopAllStopsEveryRun(t *testing.T) {

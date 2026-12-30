@@ -259,7 +259,7 @@ func (r *Runner) Start(a actions.Action, folder string, stopAfter time.Duration)
 	if ru.stopReason != "" { // stopped while it was starting
 		r.startKillLocked(ru)
 	}
-	go r.wait(ru, cmd, outW, errW)
+	go r.wait(ru, a.File, cmd, outW, errW)
 	return id, nil
 }
 
@@ -392,10 +392,13 @@ func noFirstLineWords(file string) string {
 
 // leftProgramWords: the script ended, but a program it started still held its
 // output open after waitDelay, when the helper stops reading it.
-func leftProgramWords(goos string) string {
+func leftProgramWords(goos, file string) string {
 	how := "<program> > /dev/null 2>&1 &"
-	if goos == "windows" {
-		how = "start /b <program> > nul 2>&1"
+	switch {
+	case goos == "windows" && strings.EqualFold(filepath.Ext(file), ".ps1"):
+		how = "Start-Process <program>"
+	case goos == "windows":
+		how = `start "" /b <program> > nul 2>&1` // the "" is the window's title, which a quoted path would be taken for
 	}
 	return "The script left a program running. What that program prints isn't read any more, which can stop it. In the script, send what it prints elsewhere (for example: " + how + ")."
 }
@@ -423,7 +426,7 @@ func (r *Runner) logf(format string, args ...any) {
 }
 
 // wait collects the process's end and turns it into the run's end event.
-func (r *Runner) wait(ru *run, cmd *exec.Cmd, outW, errW *lineWriter) {
+func (r *Runner) wait(ru *run, file string, cmd *exec.Cmd, outW, errW *lineWriter) {
 	werr := cmd.Wait()
 	outW.Flush()
 	errW.Flush()
@@ -470,7 +473,7 @@ func (r *Runner) wait(ru *run, cmd *exec.Cmd, outW, errW *lineWriter) {
 		end.Reason += note
 	}
 	if stopReason == "" && errors.Is(werr, exec.ErrWaitDelay) {
-		addNote(leftProgramWords(r.goos))
+		addNote(leftProgramWords(r.goos, file))
 	}
 	if err := ru.tree.close(stopReason == ""); err != nil {
 		r.logf("Couldn't release run %s's processes (%q): %v", ru.id, ru.action, err)
