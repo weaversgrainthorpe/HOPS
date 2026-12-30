@@ -224,7 +224,8 @@ describe('PictureList: a late answer never replaces a later choice', () => {
 		expect(onchoose.mock.calls.map((c) => c[0].name)).toEqual(['Sky']);
 	});
 
-	async function addFromAddress(onchoose: (row: { name: string }) => void) {
+	/** "Add and use" pressed and on its way; `first`: done in the open list before it. */
+	async function addFromAddress(onchoose: (row: { name: string }) => void, first?: () => Promise<void>) {
 		let end: (why?: string) => void = () => {};
 		const up = pictureRow('yours:9', 'Zebra');
 		api.previewBackgroundFromAddress.mockResolvedValue({ dataUrl: 'data:image/png;base64,iVBORw0KGgo=' });
@@ -235,6 +236,7 @@ describe('PictureList: a late answer never replaces a later choice', () => {
 		})));
 		const list = render(PictureList, { props: { kind: 'background', mode: 'choose', onchoose } });
 		await screen.findByRole('list', { name: 'Backgrounds' });
+		await first?.();
 		await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
 		await fireEvent.input(screen.getByLabelText("Background's web address"), { target: { value: 'https://example.com/zebra.png' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
@@ -256,6 +258,46 @@ describe('PictureList: a late answer never replaces a later choice', () => {
 		const { end } = await addFromAddress(onchoose);
 		end();
 		await waitFor(() => expect(onchoose.mock.calls.map((c) => c[0].name)).toEqual(['Zebra']));
+	});
+	it('an upload that ends after "Add and use", started later, was used', async () => {
+		let endUpload: () => void = () => {};
+		const beach = pictureRow('yours:8', 'Beach');
+		api.uploadPicture.mockImplementation(() => new Promise((ok) => (endUpload = () => {
+			server.rows = [...server.rows, structuredClone(beach)];
+			ok({ entry: beach.entry, reused: false });
+		})));
+		const onchoose = vi.fn();
+		const { end } = await addFromAddress(onchoose, () => upload(/to upload/i));
+		end();
+		await waitFor(() => expect(onchoose).toHaveBeenCalledTimes(1));
+		endUpload();
+		await waitFor(() => expect(document.body.textContent).toContain('Uploaded 1 background.'));
+		await screen.findByRole('button', { name: 'Choose Beach' });
+		await new Promise((r) => setTimeout(r));
+		expect(onchoose.mock.calls.map((c) => c[0].name)).toEqual(['Zebra']);
+	});
+	it('an upload that ends before "Add and use", started later, is used until that one is', async () => {
+		const beach = pictureRow('yours:8', 'Beach');
+		let endUpload: () => void = () => {};
+		api.uploadPicture.mockImplementation(() => new Promise((ok) => (endUpload = () => {
+			server.rows = [...server.rows, structuredClone(beach)];
+			ok({ entry: beach.entry, reused: false });
+		})));
+		const onchoose = vi.fn();
+		const { end } = await addFromAddress(onchoose, () => upload(/to upload/i));
+		endUpload();
+		await waitFor(() => expect(onchoose).toHaveBeenCalledTimes(1));
+		end();
+		await waitFor(() => expect(onchoose.mock.calls.map((c) => c[0].name)).toEqual(['Beach', 'Zebra']));
+	});
+	it('From address added after the list has gone: said once, with no error after it', async () => {
+		const { list, end } = await addFromAddress(vi.fn());
+		list.unmount();
+		api.getPictureList.mockRejectedValue(new Error('HOPS is not answering.'));
+		end();
+		await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1));
+		await new Promise((r) => setTimeout(r));
+		expect(toastMock.error).not.toHaveBeenCalled();
 	});
 	it('From address that fails after the list has gone is said', async () => {
 		const { list, end } = await addFromAddress(vi.fn());

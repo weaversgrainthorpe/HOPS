@@ -403,15 +403,22 @@
     }
   }
 
-  // Choose on a row, counted: a picture still on its way then never replaces that later choice.
-  let choices = 0;
-  function choose(row: PictureRow) {
-    choices++;
+  // Every choice made here (Choose on a row, an upload, From address) takes its number when it starts, and is used only
+  // when no later one was used before it: a late answer never replaces a later choice. In a slideshow each one joins.
+  let choicesStarted = 0;
+  let lastUsed = 0;
+  const startChoice = () => ++choicesStarted;
+  const replaced = (choice: number) => !multiple && choice < lastUsed;
+  /** Gives row to the dialog as that choice; false when a later one stands. */
+  function choose(row: PictureRow, choice = startChoice()): boolean {
+    if (replaced(choice)) return false;
+    lastUsed = Math.max(lastUsed, choice);
     onchoose?.(row);
+    return true;
   }
-  let choicesAtAdd = 0;
+  let addressChoice = 0;
   $effect(() => {
-    if (addingFromAddress) choicesAtAdd = choices;
+    if (addingFromAddress) addressChoice = startChoice();
   });
 
   // ── Upload and From address ──
@@ -455,7 +462,7 @@
 
   /** Uploads files and gives them to the dialog; returns the one to show in the list, null when there is none to show. */
   async function handleFiles(files: File[]): Promise<PictureAdded | null> {
-    const choicesBefore = choices;
+    const choice = startChoice();
     uploading = true;
     uploadResults = [];
     const results: UploadOutcome[] = [];
@@ -498,19 +505,18 @@
         if (chosen.includes(a.entry.ref)) continue;
         const row = await rowOf(a.entry.ref);
         if (goneMeanwhile()) return null;
-        if (row) onchoose?.(row);
+        if (row) choose(row, choice);
         else notJoined.push({ file: a.entry.name ?? '', ok: false, message: notJoinedText(a.entry.name ?? '') });
       }
       if (notJoined.length) uploadResults = [...uploadResults, ...notJoined];
-    } else if (choosing && !results.some((r) => !r.ok) && choices === choicesBefore) {
+    } else if (choosing && !results.some((r) => !r.ok) && !replaced(choice)) {
       // A picker: an upload made there is made to be used (as From address's "Add and use"), unless a file failed
       // (the picker stays open so its result can be read). Which one HOPS used, when the picture was already there,
       // is said in a toast, as the picker closes (R3.4 review B4).
       const row = await rowOf(firstAdded.entry.ref);
       if (goneMeanwhile()) return null;
-      if (row && choices === choicesBefore) {
+      if (row && choose(row, choice)) {
         if (firstAdded.reused) toast.success(addedText(firstAdded));
-        onchoose?.(row);
         return null;
       }
     }
@@ -544,11 +550,11 @@
     showFromAddress = false;
     toast.success(addedText(a, `Added "${a.entry.name}" (From an address)`));
     await reload();
+    if (gone) return;
     if (choosing) {
       // The picker uses it (HOPS's copy, never the address); one already in a slideshow stays in it.
       const row = await rowOf(a.entry.ref);
-      if (gone || (!multiple && choices !== choicesAtAdd)) return;
-      if (row && !(multiple && chosen.includes(row.entry.ref))) onchoose?.(row);
+      if (row && !gone && !(multiple && chosen.includes(row.entry.ref))) choose(row, addressChoice);
       return;
     }
     await reveal(a.entry.ref, a.entry.name ?? '');
