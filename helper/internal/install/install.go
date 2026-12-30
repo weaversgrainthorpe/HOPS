@@ -221,7 +221,8 @@ const (
 	noCodeText      = "This install command has no pairing code, and the HOPS helper on this computer isn't linked to a HOPS yet. Get a command in HOPS: Settings › HOPS helpers › Add a computer."
 	otherHOPSText   = "This HOPS helper is linked to HOPS at %s, not %s. If HOPS has moved to %[2]s: in HOPS, open Settings › HOPS helpers, click Manage › HOPS has a new address on this computer, and run the command it gives; it keeps the computer and its tiles. For another HOPS, use a command from its Add a computer."
 	pairedLeftText  = " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new command."
-	notRunningText  = "The HOPS helper isn't running now."
+	notRunningText  = " The HOPS helper isn't running now, so tiles can't run scripts on this computer."
+	runningText     = " The HOPS helper is running again."
 	notInstalledTxt = "The HOPS helper isn't installed on this computer, so there was nothing to remove."
 	untrustedLinux  = "%s isn't a folder owned by root, so the HOPS helper can't trust what is in it. Remove it (sudo rm -r %s), then run this command again."
 	untrustedWin    = "%s wasn't made by an administrator, so the HOPS helper can't trust what is in it. Delete that folder in File Explorer (it asks for administrator permission: click Continue), then run this command again."
@@ -750,7 +751,7 @@ func install(o Options, sys Sys) (Result, error) {
 	in := &installer{goos: goos, sys: sys, acct: acct, lay: lay, fresh: !hadBinary && !linked,
 		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir, prevFolder: prev.Folder}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
-		msg := sentence(installFailedText + err.Error())
+		msg, next := sentence(installFailedText+err.Error()), ""
 		if in.fresh {
 			in.undo(svc)
 			msg += " Nothing was installed."
@@ -762,8 +763,16 @@ func install(o Options, sys Sys) (Result, error) {
 					msg += " " + missingExamplesText(goos, folder, in.exampleErrs)
 				}
 			}
-		} else if in.stopped {
-			msg += " " + notRunningText
+		} else {
+			// The helper that was here is started again, if it was linked.
+			state := notRunningText
+			if linked && svc.Start() == nil {
+				if ok, err := waitRunning(svc, sys); ok && err == nil {
+					state = runningText
+				}
+			}
+			msg += state
+			next = nextText(paired)
 		}
 		if paired && !linked {
 			// HOPS added this computer in this run (a new pairing, also
@@ -773,12 +782,13 @@ func install(o Options, sys Sys) (Result, error) {
 			// written they hold a dead pairing, which the next line's
 			// pairing replaces with a new computer.
 			if uerr := sys.Unpair(res.HOPS, id, secret); uerr != nil {
+				next = ""
 				msg += pairedLeftText + fmt.Sprintf(" (It couldn't be removed from here: %s)", sentence(uerr.Error()))
 			} else {
 				msg += unpairedText
 			}
 		}
-		return res, errors.New(msg)
+		return res, errors.New(msg + next)
 	}
 	running, rerr := waitRunning(svc, sys)
 	if rerr != nil || !running {
@@ -797,6 +807,15 @@ func install(o Options, sys Sys) (Result, error) {
 	}
 	res.Text = installedText(goos, res, o.Version)
 	return res, nil
+}
+
+// nextText is what to do after a failure once its cause is put right: a
+// command whose one-time code was used can't be run again.
+func nextText(codeUsed bool) string {
+	if codeUsed {
+		return " Put that right, then get a new command (Settings › HOPS helpers › Add a computer)."
+	}
+	return " Put that right, then run the same command again."
 }
 
 // saveRepair writes a re-pair's new link into the settings an earlier
@@ -924,7 +943,6 @@ type installer struct {
 	hadState    bool
 	hadBinDir   bool // macOS: the program's folder was there
 
-	stopped         bool
 	madeBinary      bool
 	madeBinDir      bool
 	madeSettingsDir bool
@@ -947,7 +965,6 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		if err := svc.Stop(); err != nil {
 			return fmt.Errorf("stopping the HOPS helper that is running: %w", err)
 		}
-		in.stopped = true
 	}
 
 	if in.goos == "darwin" && !in.hadBinDir {
@@ -962,7 +979,7 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		}
 	}
 
-	// The settings: in the administrator's folder, made (or checked and
+	// The settings folder: the administrator's, made (or checked and
 	// secured, by a handle that follows no link) before the secret goes in.
 	gid := 0
 	if in.goos != "windows" {
@@ -999,21 +1016,6 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	}
 	in.wroteRecord = true
 
-	in.settingsRaw, _ = os.ReadFile(in.local(in.lay.Settings))
-	in.wroteSettings = true
-	st, err := settings.Open(in.local(in.lay.Settings))
-	if err != nil {
-		return err
-	}
-	if err := st.SetLink(hops, id, secret); err != nil {
-		return err
-	}
-	if err := st.SetFolder(folder); err != nil {
-		return fmt.Errorf("saving the HOPS actions folder: %w", err)
-	}
-	if err := in.sys.SecureSettingsFile(in.lay.Settings, gid); err != nil {
-		return fmt.Errorf("making %s private: %w", in.lay.Settings, err)
-	}
 	madeState, err := in.sys.PrepareState(in.lay.StateDir, in.acct)
 	in.madeState = madeState
 	if errors.Is(err, ErrUntrusted) {
@@ -1060,6 +1062,24 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		res.Warning = joinLines(res.Warning, ex.failed(folder, fr.ExampleErrs))
 	case pending:
 		ex.dropPending()
+	}
+
+	// The settings, only now: a failure before this leaves the folder in use
+	// as it was.
+	in.settingsRaw, _ = os.ReadFile(in.local(in.lay.Settings))
+	in.wroteSettings = true
+	st, err := settings.Open(in.local(in.lay.Settings))
+	if err != nil {
+		return err
+	}
+	if err := st.SetLink(hops, id, secret); err != nil {
+		return err
+	}
+	if err := st.SetFolder(folder); err != nil {
+		return fmt.Errorf("saving the HOPS actions folder: %w", err)
+	}
+	if err := in.sys.SecureSettingsFile(in.lay.Settings, gid); err != nil {
+		return fmt.Errorf("making %s private: %w", in.lay.Settings, err)
 	}
 
 	spec := ServiceSpec{Binary: in.lay.Binary, Account: serviceAccount(in.goos, in.acct),

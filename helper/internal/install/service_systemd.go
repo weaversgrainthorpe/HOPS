@@ -108,6 +108,8 @@ func (s *systemd) Stop() error {
 	return s.systemctl("stop", unitName)
 }
 
+func (s *systemd) Start() error { return s.systemctl("start", unitName) }
+
 func (s *systemd) Remove() error {
 	ok, err := s.installed()
 	if !ok {

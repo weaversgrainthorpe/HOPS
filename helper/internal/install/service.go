@@ -37,6 +37,8 @@ type Service interface {
 	Install(spec ServiceSpec) error
 	// Stop stops it now (it still starts at the next boot).
 	Stop() error
+	// Start starts the one already set up, if it isn't running.
+	Start() error
 	// Remove stops it and removes it.
 	Remove() error
 	// Running reports whether it is running now.

@@ -414,6 +414,43 @@ func TestLaunchdInstallStopRemove(t *testing.T) {
 	}
 }
 
+// Start (after a failed update) starts the service that is set up, and
+// leaves one that is running alone.
+func TestStartAgain(t *testing.T) {
+	fc := &fakeCommands{}
+	if err := (&systemd{Systemctl: "systemctl", Run: fc.run}).Start(); err != nil || !reflect.DeepEqual(fc.calls, []string{"systemctl start hops-helper.service"}) {
+		t.Errorf("systemd: %v %q", err, fc.calls)
+	}
+
+	state := "Ready"
+	fc = &fakeCommands{answer: func(call string) ([]byte, error) {
+		if strings.HasPrefix(call, "powershell") {
+			return []byte(state), nil
+		}
+		return nil, nil
+	}}
+	s := &schtasks{Schtasks: "schtasks.exe", PowerShell: "powershell.exe", Run: fc.run}
+	if err := s.Start(); err != nil || len(fc.calls) != 2 || fc.calls[1] != "schtasks.exe /Run /TN HOPS helper" {
+		t.Errorf("schtasks: %v %q", err, fc.calls)
+	}
+	state, fc.calls = "Running", nil
+	if err := s.Start(); err != nil || len(fc.calls) != 1 {
+		t.Errorf("schtasks, running: %v %q", err, fc.calls)
+	}
+
+	loaded := false
+	fc = &fakeCommands{answer: lcAnswer(&loaded, "1")}
+	l := &launchd{PlistPath: "/x.plist", Launchctl: "launchctl", Run: fc.run, Sleep: func(time.Duration) {}}
+	want := []string{"launchctl print system/lan.hops.helper", "launchctl bootstrap system /x.plist"}
+	if err := l.Start(); err != nil || !reflect.DeepEqual(fc.calls, want) {
+		t.Errorf("launchd: %v %q, want %q", err, fc.calls, want)
+	}
+	fc.calls = nil
+	if err := l.Start(); err != nil || !reflect.DeepEqual(fc.calls, want[:1]) {
+		t.Errorf("launchd, loaded: %v %q", err, fc.calls)
+	}
+}
+
 // launchctl bootout returns at once; Stop waits until launchd no longer
 // has the helper (it may be stopping its scripts), and says so if it never
 // goes.

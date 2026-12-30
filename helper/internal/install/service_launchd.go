@@ -195,8 +195,7 @@ func (l *launchd) bootout() error {
 // Install writes the plist and (re)loads it, so it starts now and at every
 // boot, and an update runs the new program at once. A service that was
 // disabled (launchctl disable) is enabled first, or launchd would refuse
-// it. launchd may still be letting go of the old one just after a
-// bootout, so bootstrap is tried a few times.
+// it.
 func (l *launchd) Install(spec ServiceSpec) error {
 	if err := writeFileAtomic(l.PlistPath, []byte(plistText(spec)), 0o644); err != nil {
 		return fmt.Errorf("writing the service %s: %w", l.PlistPath, err)
@@ -207,6 +206,13 @@ func (l *launchd) Install(spec ServiceSpec) error {
 	if err := l.bootout(); err != nil {
 		return err
 	}
+	return l.bootstrap()
+}
+
+// bootstrap loads the service, so it starts now. launchd may still be
+// letting go of the old one just after a bootout, so it is tried a few
+// times.
+func (l *launchd) bootstrap() error {
 	var err error
 	for i := 0; i < 5; i++ {
 		if i > 0 {
@@ -225,6 +231,13 @@ func (l *launchd) Stop() error {
 		return err
 	}
 	return l.bootout()
+}
+
+func (l *launchd) Start() error {
+	if _, loaded, err := l.print(); err != nil || loaded {
+		return err
+	}
+	return l.bootstrap()
 }
 
 func (l *launchd) Remove() error {

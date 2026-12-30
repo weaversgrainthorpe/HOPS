@@ -737,6 +737,57 @@ func TestRepairSecretSavedEvenWhenTheUpdateFails(t *testing.T) {
 	}
 }
 
+// An update that fails partway starts the helper it stopped again, says so,
+// and leaves its folder as it was; when it doesn't start, it says that.
+func TestFailedUpdateStartsTheHelperAgain(t *testing.T) {
+	for _, goos := range []string{"linux", "windows", "darwin"} {
+		f := box(t, goos)
+		if _, err := Install(firstLine(), f); err != nil {
+			t.Fatal(goos, err)
+		}
+		first := readSettings(t, f, settingsOf(goos))
+		// The new program can't be copied (as with a full disk).
+		self := f.self
+		f.self = filepath.Join(t.TempDir(), "gone")
+		_, err := Install(Options{Version: "3.2.1"}, f)
+		if err == nil || !strings.Contains(err.Error(), "copying the program") ||
+			!strings.HasSuffix(err.Error(), " The HOPS helper is running again. Put that right, then run the same command again.") {
+			t.Errorf("%s: err %v", goos, err)
+		}
+		if f.svc.stops != 1 || f.svc.starts != 1 || !f.svc.running {
+			t.Errorf("%s: service %+v, want it stopped once and started once", goos, f.svc)
+		}
+
+		// With a code, that command can't be run twice.
+		o := firstLine()
+		o.Code, o.Account = "NEW-CODE", f.current
+		f.pairID = first.HelperID
+		f.svc.neverRuns = true
+		_, err = Install(o, f)
+		if err == nil || !strings.HasSuffix(err.Error(), " The HOPS helper isn't running now, so tiles can't run scripts on this computer. "+
+			"Put that right, then get a new command (Settings › HOPS helpers › Add a computer).") {
+			t.Errorf("%s: not running: err %v", goos, err)
+		}
+		f.svc.neverRuns = false
+		f.svc.startErr = errors.New("no such service")
+		if _, err = Install(Options{Version: "3.2.1"}, f); err == nil || !strings.Contains(err.Error(), "The HOPS helper isn't running now, so tiles can't run scripts on this computer.") {
+			t.Errorf("%s: can't start: err %v", goos, err)
+		}
+		f.svc.startErr, f.self = nil, self
+
+		// A new folder that can't be made leaves the one in use.
+		if goos == "windows" {
+			continue
+		}
+		if _, err = Install(Options{Folder: "/srv/actions", Version: "3.2.1"}, f); err == nil || !strings.Contains(err.Error(), "permission denied") {
+			t.Errorf("%s: folder: err %v", goos, err)
+		}
+		if s := readSettings(t, f, settingsOf(goos)); s.Folder != first.Folder {
+			t.Errorf("%s: the running helper's folder is now %q, want %q", goos, s.Folder, first.Folder)
+		}
+	}
+}
+
 // With no code and nothing paired there is nothing to link with.
 func TestNoCodeNotLinked(t *testing.T) {
 	f := linuxBox(t)
