@@ -9,7 +9,7 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
-  import { pageUnsaved, setPageSave } from '#lib/stores/editSession.ts';
+  import { askUnsaved, pageUnsaved, setPageSave } from '#lib/stores/editSession.ts';
   import Button from '#lib/components/shared/Button.svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import { toast } from '#lib/stores/toast.ts';
@@ -192,6 +192,8 @@
   let returnError = $state('');
   async function checkReturn() {
     if (loading) return;
+    // A restart whose settings couldn't be read: this read says how it went.
+    if (restart.phase === 'unread') return afterRestartHere();
     if (loadError) {
       void loadSettings();
       return;
@@ -220,19 +222,23 @@
     });
   });
 
+  /** Takes what is in use and what waits for a restart from `answer`, leaving every typed edit as it is. */
+  function takeInUse(answer: SettingsAnswer) {
+    const fresh = new Map(answer.settings.map((s) => [s.key, s]));
+    settings = settings.map((s) => {
+      const f = fresh.get(s.key);
+      return f ? { ...s, inUse: f.inUse, pendingRestart: f.pendingRestart } : s;
+    });
+    runtime = answer.runtime;
+  }
+
   /**
    * After a save that applies after a restart: read again, from the server, what is in use and what
    * waits for a restart (the banner and the rows' notes), leaving every typed edit as it is.
    */
   async function refreshServerState() {
     try {
-      const answer = await listSettings();
-      const fresh = new Map(answer.settings.map((s) => [s.key, s]));
-      settings = settings.map((s) => {
-        const f = fresh.get(s.key);
-        return f ? { ...s, inUse: f.inUse, pendingRestart: f.pendingRestart } : s;
-      });
-      runtime = answer.runtime;
+      takeInUse(await listSettings());
     } catch (e) {
       // Saved, but the banner can't be brought up to date: said, never a banner that silently lags. The
       // toast goes after a few seconds, so the page also keeps its "may be out of date" line, with Retry.
@@ -439,10 +445,20 @@
   });
   // The leave prompt's Save is each edited row's own Save; it goes on only when every one saved (a
   // refused row keeps its edit and shows why, as always).
-  const disposePageSave = setPageSave(async () => {
+  async function saveEdited(): Promise<boolean> {
     for (const s of settings.filter(edited)) await save(s);
     return !settings.some(edited);
-  });
+  }
+  const disposePageSave = setPageSave(saveEdited);
+
+  /** Reload settings reads them again over what is typed here: it asks first, as leaving the page does. */
+  async function reloadSettings() {
+    if (anyEdited) {
+      const choice = await askUnsaved(true);
+      if (choice === 'cancel' || (choice === 'confirm' && !(await saveEdited()))) return;
+    }
+    await loadSettings();
+  }
   onDestroy(() => {
     pageUnsaved.set(false);
     disposePageSave(); // only if it is still this page's (the next page may have registered its own)
@@ -933,6 +949,8 @@
     // refusedAtNew: HOPS answers at its new address, but with its can't-start page (review 3.6e F4).
     | { phase: 'refusedAtNew'; href: string }
     | { phase: 'started'; href: string; oldHref: string; port: number }
+    // unread: HOPS restarted, but its settings couldn't be read, so nothing is said about what is in use.
+    | { phase: 'unread'; text: string }
     | { phase: 'failed'; text: string };
   let restart = $state<RestartState>({ phase: 'idle' });
   let restartBusy = $derived(restart.phase === 'restarting');
@@ -1037,9 +1055,22 @@
     }
   }
 
-  /** HOPS answered here again after the restart: what it uses now. */
+  /** HOPS answered here again after the restart: what it uses now. What is typed and not saved stays. */
   async function afterRestartHere() {
-    await loadSettings();
+    try {
+      const answer = await listSettings();
+      if (anyEdited) {
+        takeInUse(answer);
+        savedNotes = {}; // what a row said about its save was from before the restart
+        returnError = '';
+      } else adopt(answer);
+    } catch (e) {
+      returnError = errorReason(e);
+      const text = `HOPS restarted, but this page couldn't read its settings (${errorReasonShort(e)}), so it can't say whether what you saved is in use. Click Retry below.`;
+      if (restart.phase !== 'unread') toast.error(text);
+      restart = { phase: 'unread', text };
+      return;
+    }
     const still = settings.filter((s) => s.restartRequired && s.pendingRestart);
     restart = still.length
       ? { phase: 'failed', text: `HOPS restarted, but ${still.map((s) => labelFor(s.key)).join(', ')} still isn't in use: see the notice at the top of this page.` }
@@ -1225,7 +1256,7 @@
     </ol>
   {/snippet}
 
-  <RestartPanel waiting={pendingRestart.length > 0} busy={restartBusy} onrestart={restartNow} {runtime} error={restart.phase === 'failed' ? restart.text : ''}>
+  <RestartPanel waiting={pendingRestart.length > 0} busy={restartBusy} onrestart={restartNow} {runtime} error={restart.phase === 'failed' || restart.phase === 'unread' ? restart.text : ''}>
     {#snippet status()}
       {#if pendingRestart.length > 0}
         <p role="status" data-testid="restart-banner">
@@ -1272,7 +1303,7 @@
     <Icon icon="mdi:information-outline" width="20" />
     <div>
       <p>These settings were changed in another tab. Reload to see them.</p>
-      <Button variant="secondary" size="small" icon="mdi:refresh" onclick={loadSettings}>Reload settings</Button>
+      <Button variant="secondary" size="small" icon="mdi:refresh" onclick={reloadSettings}>Reload settings</Button>
     </div>
   </div>
 {/if}

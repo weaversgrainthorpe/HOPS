@@ -19,7 +19,7 @@ import {
   showSaveWarning,
   animatedFolderBackgroundsFor
 } from './config';
-import { confirm, confirmChoice } from './confirmModal';
+import { confirm, confirmChoice, type ConfirmChoice } from './confirmModal';
 import { toast } from './toast';
 import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED } from '#lib/utils/errors.ts';
 import { NOT_EDITING } from '#lib/editor/editWords.ts';
@@ -1304,6 +1304,33 @@ export interface NavigationLike {
 }
 
 /**
+ * THE question before what is typed and not saved would be lost: Save / Discard / Stay ('confirm' / 'alternate' /
+ * 'cancel'), or Discard / Stay ('confirm' / 'cancel') where nothing can save it. Leaving a page asks it, and so does
+ * Settings › Global settings before it reads the settings again over what is typed there.
+ */
+export function askUnsaved(canSave: boolean): Promise<ConfirmChoice> {
+  return confirmChoice(
+    canSave
+      ? {
+          title: 'Unsaved changes',
+          message: 'You have unsaved changes. Save keeps them and goes on; Discard throws them away and goes on.',
+          confirmText: 'Save',
+          confirmStyle: 'primary',
+          alternateText: 'Discard',
+          alternateStyle: 'danger',
+          cancelText: 'Stay'
+        }
+      : {
+          title: 'Unsaved changes',
+          message: 'You have unsaved changes. Discard throws them away and goes on.',
+          confirmText: 'Discard',
+          confirmStyle: 'danger',
+          cancelText: 'Stay'
+        }
+  );
+}
+
+/**
  * beforeNavigate guard. With unsaved changes: a page unload (reload, close,
  * external link) is cancelled, which makes the browser ask "leave site?"; an
  * in-app navigation is cancelled and the user asked in the app's own dialog:
@@ -1337,25 +1364,7 @@ export function guardNavigation(
   const savePage = page ? pageSave : null;
   // Save is offered only when everything unsaved has a save: the draft has the toolbar's.
   const canSave = !page || savePage !== null;
-  void confirmChoice(
-    canSave
-      ? {
-          title: 'Unsaved changes',
-          message: 'You have unsaved changes. Save keeps them and goes on; Discard throws them away and goes on.',
-          confirmText: 'Save',
-          confirmStyle: 'primary',
-          alternateText: 'Discard',
-          alternateStyle: 'danger',
-          cancelText: 'Stay'
-        }
-      : {
-          title: 'Unsaved changes',
-          message: 'You have unsaved changes. Discard throws them away and goes on.',
-          confirmText: 'Discard',
-          confirmStyle: 'danger',
-          cancelText: 'Stay'
-        }
-  ).then(async (choice) => {
+  void askUnsaved(canSave).then(async (choice) => {
     if (choice === 'cancel') return;
     leaving = true;
     try {
