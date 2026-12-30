@@ -27,13 +27,14 @@ import (
 const noticeBackupPrefix = "backup-"
 
 // backupFailedWhat says which backup failed, and what that meant: words for
-// every kind HOPS makes (Task 187), and plain words for any other.
+// every kind HOPS makes (Task 187), and plain words for any other. The one before a save is made before HOPS knows
+// whether the save is accepted, so nothing here says that it was saved (the save's own answer does).
 func backupFailedWhat(trigger string) string {
 	switch trigger {
 	case store.BackupStartup:
 		return "The automatic backup taken when HOPS started failed"
 	case store.BackupBeforeSave:
-		return "The safety backup before a save failed (the change was saved anyway)"
+		return "The safety backup before a save failed"
 	case store.BackupBeforeRestore:
 		return "The safety backup before a restore failed, so nothing was restored"
 	case store.BackupBeforeReset:
@@ -90,7 +91,7 @@ func backupRefusedWhat(trigger string) string {
 	case store.BackupStartup:
 		return "The automatic backup HOPS takes when it starts"
 	case store.BackupBeforeSave:
-		return "The backup HOPS takes before each save (the change was saved)"
+		return "The backup HOPS takes before each save"
 	case store.BackupByYou:
 		return "The backup you asked for"
 	case store.BackupBeforeRestore:
@@ -178,7 +179,7 @@ func backupProblemWords(p store.BackupProblem) notice {
 			Link:   databasePageLink,
 		}
 	case dbcheck.ProblemBackupSkippedBusy:
-		text = fmt.Sprintf("HOPS didn't make a backup before a save (%s): %s, so the save went ahead without one. The next save makes one.", at, p.Reason)
+		text = fmt.Sprintf("HOPS didn't make a backup before a save (%s): %s. The next save makes one.", at, p.Reason)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
 	case dbcheck.ProblemBackupRefused:
 		// What the check found is in HOPS's log, not here (review R26-3).

@@ -396,6 +396,23 @@ describe('BackupsPanel', () => {
     );
   });
 
+  // The backup before a save is made before HOPS knows whether the save is accepted, so nothing here says it was saved.
+  it('a backup before a save that was not made never says that the save went through', async () => {
+    listed({
+      backups: [backup],
+      problems: [
+        { kind: 'backup-skipped-busy', trigger: 'before-save', at: '2026-12-05T09:00:01Z', reason: 'another backup was still being made after 10 seconds' },
+        { kind: 'backup-refused-damaged', trigger: 'before-save', at: '2026-12-05T09:00:01Z', reason: '' }
+      ]
+    });
+    render(BackupsPanel);
+    const at = formatDate('2026-12-05T09:00:01Z', 'dateTime');
+    expect((await screen.findByText(/^HOPS didn't make a backup before a save/)).textContent).toBe(
+      `HOPS didn't make a backup before a save (${at}): another backup was still being made after 10 seconds. The next save makes one.`);
+    expect(screen.getByText(/because HOPS's database is damaged/).textContent).toContain(
+      `The backup HOPS takes before each save wasn't made (${at}), because HOPS's database is damaged.`);
+  });
+
   // Review R1 (round 3): a restore's notice on this page says its moment once, through the one formatter (the
   // backup's with its seconds), after HOPS's words, which name none.
   it('a restore that was interrupted or failed says its moment once, in the Date and time style', async () => {
