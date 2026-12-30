@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1091,16 +1092,20 @@ func nmapWebAddress(host string, port int, service string) (FileAddress, bool) {
 }
 
 func isFileWebPort(port int) bool {
-	if tlsExpectedPorts[port] {
-		return true
-	}
-	for _, p := range lightActivePorts {
-		if p == port {
-			return true
+	return tlsExpectedPorts[port] || slices.Contains(lightActivePorts, port) || builtInPorts()[port]
+}
+
+// builtInPorts are the ports HOPS's built-in detectors look for their apps on: every scan tries them too
+// (effectivePortsForScan).
+var builtInPorts = sync.OnceValue(func() map[int]bool {
+	ports := map[int]bool{}
+	for _, d := range BuiltInDefinitions() {
+		for _, p := range d.Ports {
+			ports[p] = true
 		}
 	}
-	return false
-}
+	return ports
+})
 
 func nmapHost(addr string) (string, bool) {
 	a, err := netip.ParseAddr(strings.TrimSpace(addr))
