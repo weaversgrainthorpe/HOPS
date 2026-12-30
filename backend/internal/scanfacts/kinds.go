@@ -36,7 +36,6 @@ const (
 	WarnDetectorsUnreadable    = "detectors-unreadable"      // your detectors couldn't be read (Detail)
 	WarnDetectorNothingToMatch = "detector-nothing-to-match" // your detector Subject has nothing left to match
 	WarnDetectorBadPattern     = "detector-bad-pattern"      // your detector Subject has a pattern HOPS can't use
-	WarnDomainUnusable         = "domain-unusable"           // the scan's Your domain isn't one HOPS can use
 	WarnNameLinkNotReverted    = "name-link-not-reverted"    // Count rows with a shared name couldn't go back to their address
 	WarnNameLinkAdded          = "name-link-added"           // Count rows of a tile's shared name were added
 	WarnTileNotMarked          = "tile-not-marked"           // the tile Subject couldn't be marked as having a shared name
@@ -50,7 +49,7 @@ const (
 )
 
 // WarningKinds is every warning kind, in the order above.
-var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSSDPUnread, WarnSNMPPartial, WarnSNMPNotAsked, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnDomainUnusable, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
+var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSSDPUnread, WarnSNMPPartial, WarnSNMPNotAsked, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
 
 // Why an address that answered isn't listed (LeftOut.Reason; store.LeftOutReasons), and the values each uses.
 const (

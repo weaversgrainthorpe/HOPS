@@ -534,9 +534,6 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	scanfacts.WarnDetectorBadPattern: func(w Warning, _ warningContext) string {
 		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. On Settings › Discovery › Detectors, click Edit… on " + quoted(w.Subject) + " and fix the pattern."
 	},
-	scanfacts.WarnDomainUnusable: func(Warning, warningContext) string {
-		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Click New scan on Settings › Discovery and type it again in Your domain. " + plainerr.LogsHaveReason + "."
-	},
 	scanfacts.WarnNameLinkNotReverted: func(w Warning, _ warningContext) string {
 		return discovery.NameLinkNotReverted(w.Count)
 	},

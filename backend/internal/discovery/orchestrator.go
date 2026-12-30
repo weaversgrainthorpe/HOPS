@@ -483,23 +483,6 @@ const StuckScanReason = "HOPS stopped working on this scan before it finished, s
 // NewScanHow is where a scan is started again (R3.7c c5: every "start it again" says where and how).
 const NewScanHow = "click New scan on Settings › Discovery"
 
-// scanDomain is the Your domain a network scan tries links on: the one the
-// scan was started with (ScanParams.Domain), never the remembered value in
-// the settings. "" when it has none. A recorded value HOPS can't use (only
-// possible if the database was changed by hand) is said as a scan warning,
-// never quietly dropped.
-func (o *Orchestrator) scanDomain(scanID, domain string) string {
-	if domain == "" {
-		return ""
-	}
-	if err := settings.CheckDomain(domain); err != nil {
-		slog.Error("discovery: the scan's domain isn't a domain", "component", "discovery", "scan_id", scanID, "error", err)
-		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnDomainUnusable})
-		return ""
-	}
-	return domain
-}
-
 // runJob drives one scan, already started in the Sink, to its end. Every
 // failure is written on the scan (the Sink); nothing returns to the caller, a worker goroutine.
 func (o *Orchestrator) runJob(job scanJob) {
@@ -576,12 +559,13 @@ func (o *Orchestrator) runJob(job scanJob) {
 
 	// Your domain (Task 138): each named machine's link on it is tried, and
 	// used only when the same app answers there. It is the scan's own,
-	// typed on the New scan page (Task 140), so its results always match
-	// what was typed for it. A Listen only scan has it too: its named rows
+	// typed on the New scan page (Task 140) and checked before the scan was
+	// started, so its results always match what was typed for it, never the
+	// remembered value in the settings. A Listen only scan has it too: its named rows
 	// say they weren't tried.
 	var domainLinks *domainChecker
-	if domain := o.scanDomain(scanID, scan.Domain); domain != "" {
-		domainLinks = newDomainChecker(domain, dets, hints.hostnames())
+	if scan.Domain != "" {
+		domainLinks = newDomainChecker(scan.Domain, dets, hints.hostnames())
 		o.setDomainChecker(scanID, domainLinks)
 		defer o.setDomainChecker(scanID, nil)
 	}

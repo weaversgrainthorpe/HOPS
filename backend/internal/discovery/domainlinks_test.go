@@ -548,33 +548,34 @@ func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
 
 // Task 140: a scan tries links on its OWN domain (typed for it on the New
 // scan page), never on the remembered value in the settings. A scan with
-// none tries none, whatever is remembered; a recorded value HOPS can't use
-// is said, never quietly dropped.
+// none tries none, whatever is remembered.
 func TestScanUsesItsOwnDomain(t *testing.T) {
+	old := browseMDNS
+	t.Cleanup(func() { browseMDNS = old })
+	browseMDNS = func(context.Context, hostAllowlist) ([]mdnsInstance, error) {
+		return []mdnsInstance{{Host: "192.0.2.5", Instance: "nas", Service: "_http._tcp.local.", Port: 80}}, nil
+	}
 	o, svc := newLimitsOrchestrator(t)
 	if err := svc.Set(settings.KeyDiscoveryDomain, "remembered.example.org"); err != nil {
 		t.Fatal(err)
 	}
-	// Each scan's domain as the tables keep it (the one it was started with), the one it tries, and what it says.
-	for _, c := range []struct {
-		name, domain, want string
-		unusable           bool
-	}{
-		{"own", "example.com", "example.com", false}, {"none", "", "", false}, {"bad", "https://example.com", "", true},
+	// Each scan's domain as the tables keep it (the one it was started with), and the link its row says wasn't tried.
+	for _, c := range []struct{ name, domain, want string }{
+		{"own", "example.com", domainLinkURL("nas.example.com")}, {"none", "", ""},
 	} {
-		key := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight, Domain: c.domain})
-		sc := sinkOf(t, o).snapshot().scan
-		if sc.DomainTried != c.domain {
-			t.Errorf("%s: scan keeps %q, want %q", c.name, sc.DomainTried, c.domain)
+		_, d := scanToEnd(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityPassive, Domain: c.domain})
+		if d.scan.DomainTried != c.domain {
+			t.Errorf("%s: scan keeps %q, want %q", c.name, d.scan.DomainTried, c.domain)
 		}
-		if got := o.scanDomain(key, sc.DomainTried); got != c.want {
-			t.Errorf("%s: tries links on %q, want %q", c.name, got, c.want)
+		if len(d.results) != 1 {
+			t.Fatalf("%s: %d results, want the announced device", c.name, len(d.results))
 		}
-		w := o.Warnings(key)
-		if c.unusable && (len(w) != 1 || w[0].Kind != scanfacts.WarnDomainUnusable) {
-			t.Errorf("%s: warnings %v, want one saying the domain can't be used", c.name, w)
-		} else if !c.unusable && len(w) != 0 {
-			t.Errorf("%s: warnings %v", c.name, w)
+		link := ""
+		if dc := d.results[0].Domain; dc != nil {
+			link = dc.URL
+		}
+		if link != c.want {
+			t.Errorf("%s: its link on %q, want %q", c.name, link, c.want)
 		}
 	}
 }
