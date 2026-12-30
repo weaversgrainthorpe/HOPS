@@ -620,19 +620,28 @@ func eachMatch(re *regexp.Regexp, s string, at func(s string, i int) bool, f fun
 // atLineStart: a (?m)^ pattern may match at i only at a line's start.
 func atLineStart(s string, i int) bool { return i == 0 || s[i-1] == '\n' }
 
-// atNginxWordStart: an nginx pattern "(?:^|[\s{;])word" may match at i, past the start, only on its \s, "{" or ";".
-func atNginxWordStart(s string, i int) bool {
-	return i == 0 || strings.IndexByte(" \t\n\r\f{;", s[i]) >= 0
+// nginxSetting is a setting of an nginx block: its word, and the pattern of its value, which starts right after the word.
+type nginxSetting struct {
+	word  string
+	value *regexp.Regexp
 }
 
-// eachNginxSetting is eachMatch for a setting of an nginx block, without those that start in a comment. The block is
-// read where it is: a copy without its comments could be as big as the file (c2c).
-func eachNginxSetting(re *regexp.Regexp, block string, f func(m []int) bool) {
-	from, to := 0, 0 // the comment last found, up to its line's end
-	eachMatch(re, block, atNginxWordStart, func(m []int) bool {
-		word := m[0]
-		if strings.IndexByte(" \t\n\r\f{;", block[word]) >= 0 {
-			word++ // what stands before the setting's own word
+// eachNginxSetting calls f with each place set stands in block with a value (the value pattern's submatch indexes in
+// block), in order, one at a time (eachMatch's way), without those in a comment. The block is read where it is: a copy
+// without its comments could be as big as the file (c2c). The word is found first and its value read only when it isn't
+// in a comment, so a file of comments that name a setting is read in step with its size.
+func eachNginxSetting(set nginxSetting, block string, f func(m []int) bool) {
+	last := strings.LastIndexByte(block, ';') // every setting ends in one: none starts past it
+	from, to := 0, 0                          // the comment last found, up to its line's end
+	for pos := 0; pos <= last; {
+		k := strings.Index(block[pos:], set.word)
+		if k < 0 || pos+k > last {
+			return
+		}
+		word := pos + k
+		pos = word + len(set.word)
+		if word > 0 && strings.IndexByte(" \t\n\r\f{;", block[word-1]) < 0 {
+			continue // the end of another word
 		}
 		for to <= word {
 			k := strings.IndexByte(block[to:], '#')
@@ -646,11 +655,21 @@ func eachNginxSetting(re *regexp.Regexp, block string, f func(m []int) bool) {
 			}
 		}
 		if word >= from {
-			m[1] = to
-			return true
+			pos = to
+			continue
 		}
-		return f(m)
-	})
+		m := set.value.FindStringSubmatchIndex(block[pos:])
+		if m == nil {
+			continue
+		}
+		for i := range m {
+			m[i] += pos
+		}
+		if !f(m) {
+			return
+		}
+		pos = m[1]
+	}
 }
 
 // nginxWords are the words of a setting's value, which may go on over several lines, without their comments.
@@ -1006,13 +1025,13 @@ func upstreamInto(c *pairCollector, ups []FileAddress, f string) []FileAddress {
 }
 
 var (
-	nginxServerNameRe = regexp.MustCompile(`(?:^|[\s{;])server_name\s+([^;]+);`)
-	nginxListenRe     = regexp.MustCompile(`(?:^|[\s{;])listen\s+([^;]+);`)
-	nginxProxyPassRe  = regexp.MustCompile(`(?:^|[\s{;])proxy_pass\s+([^;\s]+)\s*;`)
-	nginxUpstreamRe   = regexp.MustCompile(`(?m)^\s*upstream\s+([A-Za-z0-9_.-]+)\s*\{`)
-	nginxUpServerRe   = regexp.MustCompile(`^\s*server\s+([^;\s]+)`)
-	// nginxSetRe: "set $upstream_app 192.0.2.5;" (SWAG) or "set $server "192.0.2.5";" (Nginx Proxy Manager).
-	nginxSetRe = regexp.MustCompile(`(?:^|[\s{;])set\s+\$([A-Za-z0-9_]+)\s+("[^"]*"|'[^']*'|[^;\s]+)\s*;`)
+	nginxServerName = nginxSetting{"server_name", regexp.MustCompile(`^\s+([^;]+);`)}
+	nginxListen     = nginxSetting{"listen", regexp.MustCompile(`^\s+([^;]+);`)}
+	nginxProxyPass  = nginxSetting{"proxy_pass", regexp.MustCompile(`^\s+([^;\s]+)\s*;`)}
+	nginxUpstreamRe = regexp.MustCompile(`(?m)^\s*upstream\s+([A-Za-z0-9_.-]+)\s*\{`)
+	nginxUpServerRe = regexp.MustCompile(`^\s*server\s+([^;\s]+)`)
+	// nginxSet: "set $upstream_app 192.0.2.5;" (SWAG) or "set $server "192.0.2.5";" (Nginx Proxy Manager).
+	nginxSet   = nginxSetting{"set", regexp.MustCompile(`^\s+\$([A-Za-z0-9_]+)\s+("[^"]*"|'[^']*'|[^;\s]+)\s*;`)}
 	nginxVarRe = regexp.MustCompile(`\$\{?([A-Za-z0-9_]+)\}?`)
 )
 
@@ -1159,7 +1178,7 @@ func nginxOwnPath(block string) func(at int) bool {
 // every port it listens on that isn't the usual one (80, or 443 with ssl), with https when that port has ssl.
 func nginxOwnSites(block string, c *pairCollector) {
 	var ports []FileAddress
-	eachNginxSetting(nginxListenRe, block, func(m []int) bool {
+	eachNginxSetting(nginxListen, block, func(m []int) bool {
 		f := slices.Collect(nginxWords(block[m[2]:m[3]]))
 		if len(f) == 0 || len(ports) >= maxProxyPerBlock {
 			return true
@@ -1189,7 +1208,7 @@ func nginxOwnSites(block string, c *pairCollector) {
 		return
 	}
 	n := 0
-	eachNginxSetting(nginxServerNameRe, block, func(m []int) bool {
+	eachNginxSetting(nginxServerName, block, func(m []int) bool {
 		for name := range nginxWords(block[m[2]:m[3]]) {
 			name = strings.TrimSuffix(strings.ToLower(name), ".")
 			if n >= maxProxyPerBlock || !validFileHost(name) {
@@ -1242,7 +1261,7 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 	}
 	var targets []target
 	inOwnPath := nginxOwnPath(block)
-	eachNginxSetting(nginxProxyPassRe, block, func(m []int) bool {
+	eachNginxSetting(nginxProxyPass, block, func(m []int) bool {
 		if len(targets) >= maxProxyPerBlock {
 			c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
 		} else {
@@ -1251,7 +1270,7 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		return true
 	})
 	vars := map[string]string{}
-	eachNginxSetting(nginxSetRe, block, func(m []int) bool {
+	eachNginxSetting(nginxSet, block, func(m []int) bool {
 		if v := strings.Trim(block[m[4]:m[5]], `"'`); len(v) <= maxNginxSetBytes {
 			name := block[m[2]:m[3]]
 			if _, ok := vars[name]; ok || len(vars) < maxProxyPerBlock {
@@ -1276,7 +1295,7 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		return
 	}
 	var names []string
-	eachNginxSetting(nginxServerNameRe, block, func(m []int) bool {
+	eachNginxSetting(nginxServerName, block, func(m []int) bool {
 		for n := range nginxWords(block[m[2]:m[3]]) {
 			if len(names) >= maxProxyPerBlock {
 				c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
