@@ -61,3 +61,15 @@ func TestASlowDeviceDoesntKeepTheOthersFromBeingAsked(t *testing.T) {
 		t.Errorf("%d asked at once", most.Load())
 	}
 }
+
+// Task 9.10, R11-6: a device that gives 2 descriptions, one read and one not, is found: it isn't counted as one HOPS
+// couldn't find out about.
+func TestADeviceWithOneReadableDescriptionIsFound(t *testing.T) {
+	pending := map[string]string{
+		descriptionServer(t, 200, `<root><device><friendlyName>TV</friendlyName></device></root>`) + "/dev.xml": "127.0.0.1",
+		descriptionServer(t, 200, `<html><body>Not now</body></html>`) + "/renderer.xml":                        "127.0.0.1",
+	}
+	if devs, err := fetchSSDPDevices(context.Background(), pending); len(devs) != 1 || err != nil {
+		t.Errorf("%+v, %v; want the TV and nothing unread", devs, err)
+	}
+}

@@ -189,7 +189,7 @@ func fetchSSDPDevices(ctx context.Context, pending map[string]string) ([]ssdpDev
 		mu   sync.Mutex
 		out  = make([]ssdpDevice, 0, len(pending))
 		all  = map[string]bool{}
-		lost = map[string]bool{}
+		read = map[string]bool{} // an address with one description read is found, whatever else it gives
 		sem  = make(chan struct{}, ssdpAtOnce)
 	)
 	for _, loc := range slices.Sorted(maps.Keys(pending)) {
@@ -205,14 +205,13 @@ func fetchSSDPDevices(ctx context.Context, pending map[string]string) ([]ssdpDev
 			defer mu.Unlock()
 			if ok {
 				out = append(out, dev)
-			} else {
-				lost[ip] = true
+				read[ip] = true
 			}
 		}()
 	}
 	wg.Wait()
-	if len(lost) > 0 {
-		return out, &ssdpUnreadError{unread: len(lost), total: len(all)}
+	if len(read) < len(all) {
+		return out, &ssdpUnreadError{unread: len(all) - len(read), total: len(all)}
 	}
 	return out, nil
 }
