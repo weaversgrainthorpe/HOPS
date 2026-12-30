@@ -26,6 +26,7 @@ func TestWhyAConnectionFailedIsToldOnEveryComputer(t *testing.T) {
 	}{
 		{"refused", syscall.ECONNREFUSED, 10061}, {"reset", syscall.ECONNRESET, 10054}, {"reset", syscall.ECONNRESET, 10053},
 		{"host", syscall.EHOSTUNREACH, 10065}, {"host", syscall.EHOSTUNREACH, 10060}, {"net", syscall.ENETUNREACH, 10051},
+		{"host", syscall.EHOSTDOWN, 10065}, // a Mac says "host is down" of a computer that is switched off (A20-9)
 	} {
 		for name, ask := range asks {
 			want := name == c.name
