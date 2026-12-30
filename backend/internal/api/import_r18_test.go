@@ -13,16 +13,15 @@ import (
 
 // Review 3.6c list r17.
 // R17-1 (R29 4 + 7, tenet 12): a file refused as more than HOPS can import ends with what to do about THAT limit: a file
-// nested too deep, a Heimdall app in too many tags and Heimdall's database each get their own true next step, chosen in
+// nested too deep and a Heimdall over any of its limits (A16-14) each get their own true next step, chosen in
 // one place; the size cases keep the one ending (import_r17_test.go).
 // R17-2 (R29 1-7, R4): HOPS's own check's developer problems (ids, keys, JSON, "want …") never reach the reader: one
 // plain sentence where they were shown, the problems in the log.
 
 const (
-	r18DepthNext            = "A dashboard file is never nested this deep, so this one may be damaged or not a dashboard file: check that you chose the right file, or export it again and import the new file."
-	r18AppTagsNext          = "To bring it in, take that app out of the tags it doesn't need in Heimdall, then import Heimdall's file again."
-	r18HeimdallRowsNext     = "To bring it in, delete the apps and tags you no longer use in Heimdall, then copy app.sqlite again and import the copy."
-	r18HeimdallTagLinksNext = "To bring it in, take apps out of the tags they don't need in Heimdall, then copy app.sqlite again and import the copy."
+	r18DepthNext = "A dashboard file is never nested this deep, so this one may be damaged or not a dashboard file: check that you chose the right file, or export it again and import the new file."
+	// One ending for a Heimdall over any of its limits (A16-14).
+	r18HeimdallNext = "Heimdall's file has more apps and tags than HOPS can import. Delete the ones you no longer use in Heimdall, then import it again."
 )
 
 // heimdallAppSQLite is Heimdall's app.sqlite (the 2.4.15 fixture) with apps more apps and links more app-in-tag rows.
