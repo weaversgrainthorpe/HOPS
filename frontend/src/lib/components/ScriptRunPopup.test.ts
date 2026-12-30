@@ -288,6 +288,16 @@ describe('ScriptRunPopup: a run', () => {
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe("Couldn't start. Permission denied."));
 		expect(screen.queryByRole('log')).toBeNull();
 	});
+	// R29c-1: the helper can stop a script it had started and end the run as not started: what it printed stays.
+	it.each(['could-not-start', 'missing-action'] as const)('a line came before the run ended as not started (%s): it stays on screen', async (status) => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'out', seq: 1, line: 'Stopping Plex' });
+		await waitFor(() => expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe('Stopping Plex'));
+		streams.get('r1')!({ type: 'end', seq: 2, status, durationMs: 0, reason: 'Permission denied.' });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe("Couldn't start. Permission denied."));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe('Stopping Plex');
+	});
 	it('a run this page followed to its end, with no lines: it printed nothing', async () => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));
