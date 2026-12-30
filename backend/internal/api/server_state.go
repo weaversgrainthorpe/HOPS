@@ -137,7 +137,8 @@ var restartProbePNG = func() []byte {
 // a 1×1 picture only when this HOPS started under another boot id than
 // `not`, else 404. After a Restart HOPS that moves the port, the settings
 // page loads it from the new address (its content security policy lets it
-// show pictures from anywhere but read only its own address), so "HOPS now
+// show pictures from HOPS's own computer on another port, but read only its
+// own address), so "HOPS now
 // answers there" is said only when a new start of HOPS itself answered, never
 // another program on that port. It reveals nothing /api/health doesn't.
 func (r *Router) handleRestartProbe(w http.ResponseWriter, req *http.Request) {

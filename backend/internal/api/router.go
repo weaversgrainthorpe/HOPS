@@ -551,8 +551,8 @@ func (r *Router) setupRoutes() {
 	// tiles answer a viewer as unknown ids (admin_only.go). Don't "tighten" it
 	// without re-reading the dashboard-render path.
 	r.handle("/api/status/", r.handleGetStatus)
-	// The same answers for many tiles in one request (the page's poll): the
-	// config is read once for all of them. Public for the same reason.
+	// The same answers for many tiles in one request (the page's poll).
+	// Public for the same reason.
 	r.handle("/api/status", r.handleGetStatusBatch)
 	r.handle("/api/auth/login", r.handleLogin)
 	r.handle("/api/auth/check", r.handleAuthCheck)
@@ -701,7 +701,7 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/backgrounds/", r.protected(r.picturesEntry(backgroundRoutes, "/api/backgrounds/")))
 	r.handle(backgroundReplacePrefix, r.protected(r.picturesReplace(backgroundRoutes, backgroundReplacePrefix)))
 
-	// Serve preset background images from data/presets directory
+	// The preset backgrounds, embedded in the program.
 	r.handle("/presets/", r.servePresets)
 	// The admin's own pictures, by fingerprint (data rework phase 3.1, tables_read.go).
 	r.handle(picturesPrefix, r.servePictures)
@@ -898,9 +898,9 @@ func (sw *statusWriter) Unwrap() http.ResponseWriter { return sw.ResponseWriter 
 // happened?" production bug. The traceback is captured via
 // runtime/debug.Stack() and logged at ERROR; the client never sees it.
 //
-// Ordering matters: this runs BEFORE the logging middleware so the
-// 500 response still gets logged with its proper status code by the
-// outer logger.
+// It runs outside the logging middleware, which a panic passes on its way
+// here, so such a request has no "http request" line: the line below, with
+// its method and path, is the one the log keeps.
 func (r *Router) recoverMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		defer func() {
@@ -918,12 +918,9 @@ func (r *Router) recoverMiddleware(next http.Handler) http.Handler {
 					"panic", fmt.Sprintf("%v", rec),
 					"stack", string(debug.Stack()),
 				)
-				// Use writeJSONError if response not started; otherwise
-				// the client already has partial bytes and we just log.
-				// http.ResponseWriter has no "headersSent" check, so
-				// attempt the write and ignore "already wrote" failures
-				// (the existing logging middleware records the final
-				// status either way).
+				// http.ResponseWriter can't say whether the answer has
+				// begun, so the 500 is always tried: when part of an answer
+				// has gone, its status stays as sent.
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"error":"Internal server error","status":500}`))

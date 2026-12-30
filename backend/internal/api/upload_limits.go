@@ -15,7 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// uploadKind names one of the three size-limited uploads.
+// uploadKind names one of the size-limited uploads (below).
 type uploadKind struct {
 	key     string // the settings key holding the limit in bytes
 	largest string // completes "the largest … is N MB"

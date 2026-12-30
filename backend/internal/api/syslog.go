@@ -133,8 +133,8 @@ func waitingText(st syslogsend.Status) string {
 }
 
 // handleSyslogTest serves POST /api/syslog/test (admin + CSRF): one test line
-// to the SAVED server, port and protocol (whether or not sending is on), and
-// what happened in words. HOPS sends only where the settings say.
+// to the SAVED server, port and protocol, and what happened in words. HOPS
+// sends only where the settings say.
 func (r *Router) handleSyslogTest(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)

@@ -41,9 +41,9 @@ const (
 	// streamsPerClientMax: run event streams one client may hold open at
 	// once, so one client can't take every viewer place of a run.
 	streamsPerClientMax = 8
-	// tileChecksPerMinute: GET /api/runs/tile per client per minute. Each
-	// check reads the stored dashboards (one config row: there is no
-	// cheaper per-tile read), so an anonymous loop is held back.
+	// tileChecksPerMinute: GET /api/runs/tile per client per minute. Anyone
+	// may ask and each check reads the tile from the database, so a loop is
+	// held back.
 	tileChecksPerMinute = 60
 	// bootHeader names this start of HOPS on every /api/runs answer, so a
 	// page can tell "HOPS restarted" from "the run ended long ago" when
