@@ -29,6 +29,7 @@ import (
 type ProxyPair struct {
 	Name     string      // the site's name, lower case
 	Upstream FileAddress // the address it forwards to (Scheme may be "", Port 0 when none was written)
+	PathOnly bool        // it is forwarded there only from a path of its own (/sonarr), never for its main page
 }
 
 // Fixed limits on reading proxy pairs (not settings), so a crafted file can't
@@ -72,7 +73,7 @@ const (
 // counts what it couldn't use, so the check can say so.
 type pairCollector struct {
 	out  []ProxyPair
-	seen map[ProxyPair]bool
+	seen map[ProxyPair]int // each pair's place in out (its PathOnly left out)
 	work int
 	// valid: each names list given to add (the same list for every
 	// reverse_proxy of one site), its site names worked out once, so a site
@@ -295,7 +296,11 @@ func (c *pairCollector) siteNamesOf(names []string) *siteNameList {
 // add pairs each site name with each forwarded-to address: at most
 // maxProxyPerBlock of each in one call, within maxProxyPairs and
 // maxProxyWork in all. What is left unpaired is counted (notPaired).
-func (c *pairCollector) add(names []string, ups []FileAddress) {
+func (c *pairCollector) add(names []string, ups []FileAddress) { c.addFrom(names, ups, false) }
+
+// addFrom is add; fromPath: the names forward there only from a path of their own (ProxyPair.PathOnly, unless the same
+// pair is added for the main page too).
+func (c *pairCollector) addFrom(names []string, ups []FileAddress, fromPath bool) {
 	// An address on 127.x.x.x or ::1 is the proxy's own machine: like
 	// localhost, never paired (Task 164), so a name with no other address
 	// is counted in noAddress.
@@ -333,7 +338,7 @@ func (c *pairCollector) add(names []string, ups []FileAddress) {
 		return
 	}
 	if c.seen == nil {
-		c.seen = map[ProxyPair]bool{}
+		c.seen = map[ProxyPair]int{}
 		c.offeredNames = map[string]bool{}
 		c.offeredUps = map[FileAddress]bool{}
 	}
@@ -376,10 +381,12 @@ func (c *pairCollector) add(names []string, ups []FileAddress) {
 				return
 			}
 			p := ProxyPair{Name: n, Upstream: u}
-			if c.seen[p] {
+			if i, ok := c.seen[p]; ok {
+				c.out[i].PathOnly = c.out[i].PathOnly && fromPath
 				continue
 			}
-			c.seen[p] = true
+			c.seen[p] = len(c.out)
+			p.PathOnly = fromPath
 			c.out = append(c.out, p)
 		}
 	}
@@ -804,8 +811,9 @@ func caddyPairs(text string, c *pairCollector) {
 	}
 	// Second pass: the site blocks.
 	type scope struct {
-		depth int
-		names []string
+		depth    int
+		names    []string
+		fromPath bool // inside a block for one path of the site (handle_path /sonarr/* {)
 	}
 	var scopes []scope
 	inProxy := -1  // depth of an open reverse_proxy { block
@@ -815,14 +823,18 @@ func caddyPairs(text string, c *pairCollector) {
 		hs, ok := matchers[block][tok]
 		return hs, ok && len(hs) > 0
 	}
-	proxyLine := func(fields []string, names []string, depth, block int) {
+	proxyFromPath := false // the open reverse_proxy block is for one path
+	proxyLine := func(fields []string, names []string, depth, block int, fromPath bool) {
 		args := fields[1:]
 		if len(args) > 0 && strings.HasPrefix(args[0], "@") {
 			if hs, ok := matcherNames(block, args[0]); ok {
 				names = hs
 			}
 			args = args[1:]
+		} else if len(args) > 0 && ownPath(args[0]) {
+			fromPath, args = true, args[1:] // reverse_proxy /sonarr/* 192.0.2.5:8989
 		}
+		proxyFromPath = fromPath
 		var ups []FileAddress
 		for _, f := range args {
 			if f == "{" {
@@ -831,21 +843,21 @@ func caddyPairs(text string, c *pairCollector) {
 			}
 			ups = upstreamInto(c, ups, f)
 		}
-		c.add(names, ups)
+		c.addFrom(names, ups, fromPath)
 	}
 	toLine := func(fields []string, names []string) {
 		var ups []FileAddress
 		for _, f := range fields[1:] {
 			ups = upstreamInto(c, ups, f)
 		}
-		c.add(names, ups)
+		c.addFrom(names, ups, proxyFromPath)
 	}
 	for ln := range caddyLines(text) {
 		if ln.depth == 0 {
 			scopes, inProxy = nil, -1
 			head := strings.TrimSpace(strings.TrimSuffix(ln.text, "{"))
 			if strings.HasSuffix(ln.text, "{") && strings.Count(ln.text, "{") == 1 && head != "" && !strings.HasPrefix(head, "(") {
-				scopes = []scope{{1, siteNames(head, c)}}
+				scopes = []scope{{1, siteNames(head, c), false}}
 			}
 			continue
 		}
@@ -858,14 +870,14 @@ func caddyPairs(text string, c *pairCollector) {
 		if inProxy > ln.depth {
 			inProxy = -1
 		}
-		names := scopes[len(scopes)-1].names
+		names, fromPath := scopes[len(scopes)-1].names, scopes[len(scopes)-1].fromPath
 		fields, more := fieldsUpTo(ln.text, maxLineFields)
 		if w := fields[0]; w == "reverse_proxy" || w == "to" && inProxy == ln.depth || w == "import" {
 			c.offeredOver += more // addresses past the most HOPS reads for one site: counted
 		}
 		switch {
 		case fields[0] == "reverse_proxy":
-			proxyLine(fields, names, ln.depth, ln.block)
+			proxyLine(fields, names, ln.depth, ln.block, fromPath)
 		case fields[0] == "to" && inProxy == ln.depth:
 			toLine(fields, names)
 		case fields[0] == "import" && len(fields) >= 2:
@@ -904,7 +916,7 @@ func caddyPairs(text string, c *pairCollector) {
 				switch {
 				case f[0] == "reverse_proxy":
 					inProxy = -1
-					proxyLine(f, names, sl.depth, ln.block)
+					proxyLine(f, names, sl.depth, ln.block, fromPath)
 					if inProxy >= 0 {
 						snipProxy, inProxy = sl.depth+1, -1
 					}
@@ -915,11 +927,19 @@ func caddyPairs(text string, c *pairCollector) {
 		case strings.HasSuffix(ln.text, "{") && len(fields) >= 3 && strings.HasPrefix(fields[1], "@"):
 			// handle @nas {, handle_path @nas {, route @nas {: inside, the matcher's names.
 			if hs, ok := matcherNames(ln.block, fields[1]); ok {
-				scopes = append(scopes, scope{ln.depth + 1, hs})
+				scopes = append(scopes, scope{ln.depth + 1, hs, fromPath})
 			}
+		case strings.HasSuffix(ln.text, "{") && len(fields) >= 3 && ownPath(fields[1]):
+			// handle_path /sonarr/* {, handle /sonarr* {, route /sonarr/* {: inside, one path of the site.
+			scopes = append(scopes, scope{ln.depth + 1, names, true})
 		}
 	}
 }
+
+// ownPathRe: a path that is one part of a site ("/sonarr", "/sonarr/*", nginx's "^/sonarr"), not all of it ("/", "/*").
+var ownPathRe = regexp.MustCompile(`^\^?/[A-Za-z0-9_.-]`)
+
+func ownPath(p string) bool { return ownPathRe.MatchString(p) }
 
 // firstWord is the first word of a trimmed line.
 func firstWord(l string) string {
@@ -1065,6 +1085,31 @@ func isWordByte(c byte) bool {
 	return c == '_' || c == '-' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
+// nginxOwnPath tells, for places in a server block given in order, whether each is inside a location block for one path of
+// the site ("location /sonarr {").
+func nginxOwnPath(block string) func(at int) bool {
+	i, depth, open := 0, 0, -1 // open: the depth of the path's block being read, -1 outside one
+	return func(at int) bool {
+		for ; i < at; i++ {
+			switch block[i] {
+			case '{':
+				if open < 0 && isLocationOpen(block, i) {
+					f := strings.Fields(block[strings.LastIndexByte(block[:i], '\n')+1 : i])
+					if ownPath(f[len(f)-1]) {
+						open = depth
+					}
+				}
+				depth++
+			case '}':
+				if depth--; depth == open {
+					open = -1
+				}
+			}
+		}
+		return open >= 0
+	}
+}
+
 // nginxOwnSites: the names of a server block that serves its site itself (no proxy_pass), each put together with
 // every port it listens on that isn't the usual one (80, or 443 with ssl), with https when that port has ssl.
 func nginxOwnSites(block string, c *pairCollector) {
@@ -1146,12 +1191,17 @@ func nginxTarget(target string, vars map[string]string) (string, bool) {
 func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairCollector) {
 	// At most maxProxyPerBlock targets, "set" values and names in one block (c2c): more targets and names are
 	// counted; a "set" past them stays unread, as a long one does (a target using it can't be read).
-	var targets []string
+	type target struct {
+		to       string
+		fromPath bool // from one path of the site only (nginxOwnPath)
+	}
+	var targets []target
+	inOwnPath := nginxOwnPath(block)
 	eachMatch(nginxProxyPassRe, block, atNginxWordStart, func(m []int) bool {
 		if len(targets) >= maxProxyPerBlock {
 			c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
 		} else {
-			targets = append(targets, block[m[2]:m[3]])
+			targets = append(targets, target{block[m[2]:m[3]], inOwnPath(m[2])})
 		}
 		return true
 	})
@@ -1171,8 +1221,8 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 	_, s := vars["server"]
 	_, p := vars["port"]
 	_, f := vars["forward_scheme"]
-	if s && p && f && !slices.Contains(targets, nginxNPMPass) {
-		targets = append(targets, nginxNPMPass)
+	if s && p && f && !slices.Contains(targets, target{to: nginxNPMPass}) {
+		targets = append(targets, target{to: nginxNPMPass})
 	}
 	if len(targets) == 0 {
 		// A block that forwards nowhere has nothing to pair. When it serves its site itself on a port of its own
@@ -1191,8 +1241,12 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		}
 		return true
 	})
-	var ups []FileAddress
-	for _, raw := range targets {
+	var mainUps, pathUps []FileAddress
+	for _, t := range targets {
+		raw, ups := t.to, &mainUps
+		if t.fromPath {
+			ups = &pathUps
+		}
 		if strings.Contains(raw, "$") {
 			// Each "$" value can add up to maxNginxSetBytes: past the file's
 			// budget, the target is counted and not built (I2).
@@ -1211,9 +1265,9 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 				name = name[:k]
 			}
 			if us, ok := upstreams[name]; ok {
-				k := min(len(us), max(0, maxProxyPerBlock-len(ups)))
+				k := min(len(us), max(0, maxProxyPerBlock-len(*ups)))
 				c.offeredOver += len(us) - k // past the most HOPS reads for one site: counted
-				ups = append(ups, us[:k]...)
+				*ups = append(*ups, us[:k]...)
 				continue
 			}
 		}
@@ -1224,13 +1278,14 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		if target != raw && !loopbackHost(u.Host) {
 			c.assemble(u)
 		}
-		if len(ups) < maxProxyPerBlock {
-			ups = append(ups, u)
+		if len(*ups) < maxProxyPerBlock {
+			*ups = append(*ups, u)
 		} else {
 			c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
 		}
 	}
-	c.add(names, ups)
+	c.addFrom(names, pathUps, true)
+	c.add(names, mainUps)
 }
 
 var (

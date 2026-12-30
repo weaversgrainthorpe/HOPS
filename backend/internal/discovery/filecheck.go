@@ -782,11 +782,13 @@ type fileCheckRun struct {
 	// rowHosts: the hosts that became a row (a name a proxy answers for wins
 	// over the address it forwards to only when it did).
 	rowHosts map[string]bool
+	// mainRows: the hosts with a row that wasn't found by trying a path word.
+	mainRows map[string]bool
 	// noSiteName: forwarded-to addresses checked themselves because their
 	// name gave no row, by host:port and by address text: that name.
 	noSiteName     map[string]string
 	noSiteNameText map[string]string
-	// secondPass: checking the addresses whose names gave no site.
+	// secondPass: checking the addresses that their names don't open (the name gave no site, or another one).
 	secondPass bool
 	// admitted: the addresses let through to be looked up and checked so far, over both passes (at most
 	// fileAddressLimit); all: every address of both passes, in the file's order (withinAddressLimit).
@@ -826,7 +828,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	fr.fileCheck, fr.own = true, plan.own
 	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, home: newFileClients(fr, FileZoneHome),
 		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
-		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{},
+		rowHosts: map[string]bool{}, mainRows: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{},
 		order: map[FileAddress]int{}, owners: map[string]int{}, claims: map[string]string{}, rowAddrs: map[string]bool{}}
 	run.sum.Found = len(plan.Addresses) + copiesOf(plan.Copies) + len(plan.Favourites) + len(plan.TurnedOff) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
@@ -874,19 +876,32 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	// An address a name forwards to is "behind your proxy" only when that
 	// name became a row. Otherwise it is checked as an address of its own,
 	// saying what happened to its name: never dropped for a row that isn't there.
+	// So is one forwarded to only from a path of the name (/sonarr), when the name's row is its main page: that row
+	// opens something else. When the file's path words gave the row, its paths were tried, so the address is behind it.
+	mainUps := map[ProxyPair]bool{}
+	for _, p := range plan.Proxies {
+		if !p.PathOnly {
+			mainUps[ProxyPair{Name: p.Name, Upstream: FileAddress{Host: p.Upstream.Host, Port: upstreamPort(p.Upstream)}}] = true
+		}
+	}
 	var retry []FileAddress
 	for _, a := range unique {
 		names, ok := behind[a]
 		if !ok {
 			continue
 		}
-		if i := slices.IndexFunc(names, func(n string) bool { return run.rowHosts[n] }); i >= 0 {
+		if i := slices.IndexFunc(names, func(n string) bool {
+			return run.rowHosts[n] && (!run.mainRows[n] || mainUps[ProxyPair{Name: n, Upstream: FileAddress{Host: a.Host, Port: upstreamPort(a)}}])
+		}); i >= 0 {
 			run.sum.BehindProxy++
 			run.entry(scanfacts.FileEntry{Group: FileGroupBehind, Address: FileAddressText(a), Name: names[i]})
 			continue
 		}
-		name := strings.Join(names, " or ")
 		retry = append(retry, a)
+		if slices.ContainsFunc(names, func(n string) bool { return run.rowHosts[n] }) {
+			continue // its name gave a site: another one
+		}
+		name := strings.Join(names, " or ")
 		run.noSiteName[hostPortKey(a)] = name
 		run.noSiteNameText[FileAddressText(a)] = name
 	}
@@ -1008,7 +1023,7 @@ func (r *fileCheckRun) samePage(a FileAddress, link string) {
 // passLead leads the second pass's phase words.
 func (r *fileCheckRun) passLead() string {
 	if r.secondPass {
-		return "Now the addresses whose names gave no site: "
+		return "Now the addresses that their names don't open: "
 	}
 	return ""
 }
@@ -1602,6 +1617,9 @@ func (r *fileCheckRun) build(ctx context.Context, clients fileClients, t *fileTr
 func (r *fileCheckRun) save(res scanfacts.NewResult, icon FoundIcon) {
 	r.mu.Lock()
 	r.rowHosts[res.Host] = true
+	if !res.PathWord {
+		r.mainRows[res.Host] = true
+	}
 	r.mu.Unlock()
 	r.o.saveResult(r.scanID, res, icon)
 }
