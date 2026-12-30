@@ -830,6 +830,8 @@ export function createRuns(deps: RunsDeps): Runs {
 			if (local && local.runId === ri.runId && ri.computerName && local.computer !== ri.computerName) update(key, (x) => ({ ...x, computer: ri.computerName }));
 			if (ri.state === 'running') {
 				if (isActive(local) || busy.has(key)) continue;
+				// Its end overtook this list: HOPS wrote it while the run was still going.
+				if (local?.runId === ri.runId && local.phase === 'ended') continue;
 				// A refused stream is asked again only after its wait; with its pop-up closed, none is needed.
 				const open = popupOpenFor(key);
 				if (!open) refused.delete(ri.runId);

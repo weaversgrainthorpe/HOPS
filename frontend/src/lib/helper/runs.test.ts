@@ -674,6 +674,19 @@ describe('only the run whose pop-up is open is streamed; every other end comes f
 		expect(f.toasts).toEqual([]);
 	});
 
+	it('A37-7: a list HOPS made just before the run ended never shows it running again', async () => {
+		const r = createRuns(f.deps);
+		await r.run(tileInfo(tile(), 'd1'));
+		let answer!: (v: RunInfo[]) => void;
+		f.deps.activeRuns.mockImplementationOnce(() => new Promise((res) => (answer = res)));
+		const look = r.refresh('d1');
+		f.streams.get(`run-${KEY}`)!(end({ status: 'finished', exitCode: 0 })); // the end overtakes the list
+		answer([info({ runId: `run-${KEY}`, tileId: 't1' })]);
+		await look;
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'ended', end: { status: 'finished' } });
+		expect(f.deps.streamRun).toHaveBeenCalledTimes(1);
+	});
+
 	it("a hidden page keeps asking while a run goes on, so its end isn't missed", async () => {
 		vi.useFakeTimers();
 		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
