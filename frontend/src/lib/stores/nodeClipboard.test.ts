@@ -476,7 +476,7 @@ describe('paste on another dashboard of something no longer saved where it was c
     expect(await pasteInto({ tabId: 't1' })).toBe(false);
     expect(api.transferNodes).not.toHaveBeenCalled();
     expect(err).toHaveBeenCalledWith(
-      'Couldn\'t paste: "o1" is no longer on "O", and on another dashboard HOPS pastes what is saved there now. Open "O", click the pencil in the top bar, copy what you want again, then paste it here.',
+      'Couldn\'t paste: "o1" is no longer on "O". On another dashboard, HOPS pastes what is saved on "O" now. Open "O", click the pencil in the top bar, copy what you want again, then paste it here.',
       0 // stays until closed: it says what to do on another dashboard
     );
     expect(get(nodeClipboard)).not.toBeNull();
@@ -485,7 +485,7 @@ describe('paste on another dashboard of something no longer saved where it was c
     copyThenGone([]);
     const err = vi.spyOn(toast, 'error');
     expect(await pasteInto({ tabId: 't1' })).toBe(false);
-    expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't paste: 2 tiles you copied are no longer on "O", and /), 0);
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't paste: 2 tiles you copied are no longer on "O"\. On another dashboard, HOPS pastes what is saved on "O" now\. /), 0);
   });
 });
 
