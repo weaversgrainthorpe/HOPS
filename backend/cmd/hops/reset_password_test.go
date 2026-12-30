@@ -5,10 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
@@ -144,6 +146,59 @@ func TestResetPasswordOnAFormNoReleaseMadeRefusesAndChangesNothing(t *testing.T)
 	}
 }
 
+// Task 9.18 (A18-6): each failure is said as the command says its others ("Couldn't …"), with why in plain words and what to do
+// for somebody who is locked out: never Settings, which they can't open, and never SQLite's words for a cause HOPS knows.
+func TestResetPasswordSaysWhatToDoWhenItCouldnt(t *testing.T) {
+	refused := func(t *testing.T, dir, want string) {
+		t.Helper()
+		var out, errb bytes.Buffer
+		if code := runResetPassword(dir, nil, &out, &errb); code != 1 || out.Len() != 0 || errb.String() != want {
+			t.Errorf("exit %d, %q\n got %s\nwant %s", code, out.String(), errb.String(), want)
+		}
+	}
+	t.Run("HOPS is writing in it all the time", func(t *testing.T) {
+		dir := t.TempDir()
+		makeResetDB(t, dir, true)
+		db := openResetDB(t, dir, "")
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+		if _, err := db.Exec("BEGIN IMMEDIATE"); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, dir, "Couldn't reset the password in "+filepath.Join(dir, "hops.db")+": HOPS's database was busy. Nothing was changed.\n"+
+			"Type the same line again. If it says that again, r"+strings.TrimPrefix(restartHOPS, "R")+", then type the line once more.\n")
+	})
+	t.Run("its database is damaged", func(t *testing.T) {
+		dir := t.TempDir()
+		makeResetDB(t, dir, true)
+		overwriteTable(t, filepath.Join(dir, "hops.db"), "admin")
+		refused(t, dir, "Couldn't reset the password in "+filepath.Join(dir, "hops.db")+": HOPS's database is damaged. Nothing was changed.\n"+
+			store.DamagedToDoThisHOPS+".\n")
+	})
+	t.Run("a HOPS that this one doesn't know used it", func(t *testing.T) {
+		dbPath := olderData(t, `{"schemaVersion":3,"layoutVersion":3,"dashboards":[]}`)
+		refused(t, filepath.Dir(dbPath), "Couldn't reset the password in "+dbPath+". Nothing was changed.\n"+
+			"This data was last used by a HOPS this one doesn't know (perhaps a newer one), so HOPS didn't change it. "+
+			"Start the HOPS that last used this data again.\n")
+	})
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"a full disk": {fmt.Errorf("commit: %w", syscall.ENOSPC), "the disk is full. Nothing was changed.\n" +
+			"Check the disk HOPS keeps its data on has room, then type the same line again.\n"},
+		// With no log to look in, a cause that HOPS has no plain words for is said as it came, without the store's advice.
+		"anything else": {&store.Failure{What: "couldn't write. Restart HOPS from Settings › Global settings", Err: errors.New("disk I/O error")},
+			"disk I/O error. Nothing was changed.\nCheck that HOPS is allowed to use its data folder and that the disk it is on is working, then type the same line again.\n"},
+	} {
+		var errb bytes.Buffer
+		sayCouldnt(&errb, "open", "/srv/hops.db", c.err)
+		if want := "Couldn't open /srv/hops.db: " + c.want; errb.String() != want {
+			t.Errorf("%s:\n got %s\nwant %s", name, errb.String(), want)
+		}
+	}
+}
+
 func TestResetPasswordNoDatabaseCreatesNothing(t *testing.T) {
 	dir := t.TempDir()
 	var out, errb bytes.Buffer
@@ -240,7 +295,7 @@ func TestResetPassword_AFolderWithNoDatabase(t *testing.T) {
 	dir := t.TempDir()
 	var out, errb bytes.Buffer
 	code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{Exe: l.Program()}, acct)
-	want := "no HOPS database (hops.db) in " + dir + ", so nothing was changed.\n" +
+	want := "Found no HOPS database (hops.db) in " + dir + ", so nothing was changed.\n" +
 		"If your data is in another folder, type this with that folder in place of <folder>, and keep the quotes:\n" +
 		"  sudo /opt/hops/hops reset-password --data '<folder>'\n"
 	if code != 1 || out.Len() != 0 || errb.String() != want {

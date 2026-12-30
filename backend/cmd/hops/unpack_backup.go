@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
+	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -26,9 +29,10 @@ func runUnpackBackup(args []string, stdout, stderr io.Writer) int {
 
 // unpackBackup does it. program is this program, and acct who runs it, for the line that they type next.
 func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct accountOps) int {
+	const typeThis = "Nothing was changed. Type this with that file, its folder included, in place of <backup_file>, and keep the quotes " +
+		"(its name ends in .db.gz):\n  %s\n"
 	if len(args) != 1 {
-		hopsfind.Say(stderr, "This unpacks 1 backup, and needs its file. Nothing was changed. Type this with that file, its folder included, "+
-			"in place of <backup_file>, and keep the quotes (its name ends in .db.gz):\n  %s\n", acct.unpackLine(program))
+		hopsfind.Say(stderr, "This unpacks 1 backup, and needs its file. "+typeThis, acct.unpackLine(program))
 		return 2
 	}
 	out, err := store.UnpackBackupFile(args[0], func(path string) error {
@@ -40,7 +44,18 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 			fmt.Fprintf(stderr, "Couldn't unpack %s: the file is damaged (%v). Nothing was changed; try another backup.\n", args[0], ue.Err)
 			return 1
 		}
-		fmt.Fprintf(stderr, "Couldn't unpack %s: %v\n", args[0], err)
+		var no *store.NotUsableBackup
+		packed := strings.HasSuffix(args[0], backupname.CompressedSuffix)
+		switch {
+		case errors.As(err, &no):
+			hopsfind.Say(stderr, "Couldn't unpack %s: %s. Nothing was changed; try another backup.\n", args[0], no.Why)
+		case !packed: // it says what to do with that file
+			hopsfind.Say(stderr, "Couldn't unpack %s: %v. Nothing was changed.\n", args[0], err)
+		case exists(filepath.Join(filepath.Dir(args[0]), store.UnpackedPrefix+strings.TrimSuffix(filepath.Base(args[0]), ".gz"))): // it was unpacked before
+			hopsfind.Say(stderr, "Couldn't unpack %s: %v. Use that file as it is, or delete it and type the same line again.\n", args[0], err)
+		default:
+			hopsfind.Say(stderr, "Couldn't unpack %s: %s. "+typeThis, args[0], hopsfind.ErrReason(err), acct.unpackLine(program))
+		}
 		return 1
 	}
 	fmt.Fprintf(stdout, "Unpacked it to %s.\nTo use it, stop HOPS. In its data folder, move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. "+
