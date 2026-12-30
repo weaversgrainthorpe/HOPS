@@ -111,9 +111,10 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 		t.Fatalf("StageRestore: %v", err)
 	}
 	applied, err := ApplyRestore(ctx, in.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted == nil {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	wantConverted(t, in.dir)
 	live := openLiveDB(t, in.dir)
 	if n := count(t, live, `SELECT count(*) FROM icons WHERE picture_sha256 = ?`, fingerprint(oldVer)); n != 1 {
 		t.Fatal("the restored icon isn't the version the backup used")

@@ -76,7 +76,7 @@ func TestARestoreIsStagedWithItsPasswordAndASafetyBackupThenAppliedKeepingTodays
 	_ = pdb.Close()
 
 	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted != nil || applied.Carry == nil {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
 	live := openLiveDB(t, f.dir)
@@ -260,9 +260,10 @@ func TestA31BackupIsConvertedAtItsRestoreWithItsPicturesAndTheNewPassword(t *tes
 		t.Fatalf("StageRestore: %+v, %v", st, err)
 	}
 	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted == nil || applied.Converted.Form != string(OldHOPS3) {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	wantConverted(t, f.dir)
 	live := openLiveDB(t, f.dir)
 	if n := count(t, live, `SELECT count(*) FROM admin WHERE username = 'admin' AND password_hash = ? AND must_change_password = 0`, newHash); n != 1 {
 		t.Fatal("the restored admin isn't the Restore dialog's password")
@@ -311,8 +312,7 @@ func TestAnOldBackupWithNoPictureNamesListsItsPicturesAsRemoved(t *testing.T) {
 	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
 		t.Fatal(err)
 	}
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
-	if err != nil {
+	if _, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err != nil {
 		t.Fatal(err)
 	}
 	live := openLiveDB(t, f.dir)
@@ -334,10 +334,9 @@ WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 		strings.Contains(w, "a.png") {
 		t.Fatalf("the conversion's list doesn't name the picture: %q", w)
 	}
-	// A bare database holds no backgrounds list (3.1 kept it beside the database): the fact start-up says
-	// (restore-backgrounds-kept, raised by main's reportRestore).
-	if !applied.Converted.NoBackgroundsList {
-		t.Fatal("the missing backgrounds list isn't a fact")
+	// A bare database holds no backgrounds list (3.1 kept it beside the database): the restore's report says so.
+	if reportLineWords(t, live, "restore-backgrounds-kept") == "" {
+		t.Fatal("the restore's report doesn't say the backgrounds list was kept")
 	}
 }
 
@@ -359,19 +358,19 @@ func TestARestoreStoppedAfterItsConversionKeepsTheConversionsListAtTheNextStart(
 	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
 		t.Fatal(err)
 	}
-	first, err := ConvertRestored(ctx, f.s.PendingRestorePath(), f.dir, "3.2.0", unreached, 1_700_000_000_000)
-	if err != nil || first.Form == "" {
-		t.Fatalf("the first try's conversion: %+v, %v", first, err)
+	if err := ConvertRestored(ctx, f.s.PendingRestorePath(), f.dir, "3.2.0", unreached, 1_700_000_000_000); err != nil {
+		t.Fatalf("the first try's conversion: %v", err)
 	}
 	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted == nil || !applied.Converted.Earlier {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
-	// The missing backgrounds list is still a fact after the stop (3.6b review S8), and its mark goes with the carry.
-	if !applied.Converted.NoBackgroundsList {
-		t.Fatal("the missing backgrounds list isn't a fact after the stop")
-	}
+	wantConverted(t, f.dir)
 	live := openLiveDB(t, f.dir)
+	// The missing backgrounds list is still said after the stop (3.6b review S8), and its mark goes with the carry.
+	if reportLineWords(t, live, "restore-backgrounds-kept") == "" {
+		t.Fatal("the restore's report doesn't say the backgrounds list was kept, after the stop")
+	}
 	if n := count(t, live, `SELECT count(*) FROM once_done WHERE name LIKE 'restore-%'`); n != 0 {
 		t.Fatalf("%d restore marks outlived the restore", n)
 	}
@@ -441,10 +440,10 @@ func TestARestoreKeepsTodaysIconsAndBackgroundsTheBackupDoesntHave(t *testing.T)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
-	if applied.Carry == nil || len(applied.Carry.Lost) != 0 || len(applied.Carry.MissingPictures) != 0 {
-		t.Fatalf("the carry: %+v", applied.Carry)
-	}
 	live := openLiveDB(t, f.dir)
+	if w := shownLines(t, live, RestoreReportKind); w != "" {
+		t.Fatalf("the restore's report has something to say: %s", w)
+	}
 	wantRows(t, live, `SELECT i.name || ' in ' || c.name FROM icons i JOIN icon_categories c ON c.id = i.category_id
 WHERE i.name = 'Switch'`, "Switch in Mine")
 	wantRows(t, live, `SELECT count(*) FROM icon_categories c JOIN icons i ON i.id = c.icon_id WHERE c.name = 'Mine' AND i.name = 'Switch'`, "1")
@@ -593,6 +592,17 @@ func reportLineWords(t *testing.T, db *sql.DB, kind string) string {
 		}
 	}
 	return strings.Join(out, " | ")
+}
+
+// wantConverted: the restore applied in dir converted an older backup, as its report's own fact says (the release the
+// backup came from; upgraded_from_test.go).
+func wantConverted(t *testing.T, dir string) {
+	t.Helper()
+	db := openLiveDB(t, dir)
+	if n := count(t, db, `SELECT count(*) FROM notice_items i JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind = ?`,
+		RestoreReportKind, ItemUpgradedFrom); n != 1 {
+		t.Fatalf("%d facts that the restore converted an older backup, want 1", n)
+	}
 }
 
 // shownLines is the words of the list lines of db's notices of kind, joined.

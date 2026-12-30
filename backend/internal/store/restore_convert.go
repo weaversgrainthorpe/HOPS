@@ -45,114 +45,59 @@ const (
 	restoreAgainAsks = restoreAgain + "; HOPS then asks for a new password"
 )
 
-// RestoreConversion is what the conversion of a restored older backup did.
-type RestoreConversion struct {
-	// Form is the older form converted ("" when the staged file was already in this HOPS's form).
-	Form string
-	// Listed is how many lines its listing of changes holds.
-	Listed int
-	// Earlier: the staged file was converted at an earlier try (a stop before the swap); its form and listing
-	// are in the file's own notices.
-	Earlier bool
-	// Removed: the pictures the conversion couldn't find or copy, removed (their addresses as the backup had them).
-	Removed []string
-	// NoBackgroundsList: the backup was made before backups held the backgrounds list, so the restored list holds
-	// only the backgrounds its picture names name.
-	NoBackgroundsList bool
-}
-
 // ConvertRestored converts the staged file at stagedPath, when it is in an older form, in place: one
 // transaction, all or nothing (a stop leaves it as it was, and the next start tries again). dataDir is HOPS's
 // data folder (its pictures folder, and the one-time copy's temporary files); release is this HOPS's.
-func ConvertRestored(ctx context.Context, stagedPath, dataDir, release string, fetch Fetch, now int64) (*RestoreConversion, error) {
-	out := &RestoreConversion{}
+func ConvertRestored(ctx context.Context, stagedPath, dataDir, release string, fetch Fetch, now int64) error {
 	if _, err := os.Stat(stagedPath); err != nil {
-		return nil, failure(restoreConvertFailed, "finding the staged file", err)
+		return failure(restoreConvertFailed, "finding the staged file", err)
 	}
 	uri, err := sqlitefile.URI(stagedPath, "mode=rw&_pragma=foreign_keys(1)")
 	if err != nil {
-		return nil, failure(restoreConvertFailed, "naming the staged file", err)
+		return failure(restoreConvertFailed, "naming the staged file", err)
 	}
 	db, err := sql.Open("sqlite", uri)
 	if err != nil {
-		return nil, failure(restoreConvertFailed, "opening the staged file", err)
+		return failure(restoreConvertFailed, "opening the staged file", err)
 	}
 	defer func() { _ = db.Close() }() // the conversion's own transaction says whether it took
 	db.SetMaxOpenConns(1)
 	form, doc, err := findForm(ctx, db)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	switch form {
 	case FormNew:
-		_, out.Earlier, err = DoneOnce(ctx, db, onceRestoreConverted)
-		if err != nil {
-			return nil, err
-		}
-		if out.Earlier {
-			if _, out.NoBackgroundsList, err = DoneOnce(ctx, db, onceRestoreNoBackgroundsList); err != nil {
-				return nil, err
-			}
-		}
-		return out, nil
+		return nil // made by this HOPS, or converted at an earlier start that stopped before the swap
 	case FormEmpty:
-		return nil, failure(restoreConvertFailed, "reading the staged file", errors.New("an empty database"))
+		return failure(restoreConvertFailed, "reading the staged file", errors.New("an empty database"))
 	}
-	out.Form = form
 	dir := filepath.Clean(dataDir)
 	u := &upgrade{ctx: ctx, db: db, dir: dir, release: release, form: OldForm(form), doc: doc, now: now, restore: true}
 	if u.old, err = ReadOldTables(ctx, db, u.form); err != nil {
-		return nil, err
+		return err
 	}
 	if u.df, err = restoredFolder(ctx, db, dir); err != nil {
-		return nil, err
+		return err
 	}
-	out.NoBackgroundsList = u.df.bgList == nil
 	oc, err := u.dryRunOld()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	addrs, err := FindOutside(doc, oc, u.df)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if u.outside, err = CopyOutsideOnce(ctx, db, dir, addrs, fetch); err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = u.outside.Close() }() // its temporary files; one left is removed (and said) at the next start
-	var changes []Change
-	err = NewPictures(filepath.Join(dir, newPicturesDir)).withPicturesAs(ctx, db, restoreConvertFailed, "the restore",
+	// Its list of changes is logged once the restore is in place (logRestored), never here.
+	return NewPictures(filepath.Join(dir, newPicturesDir)).withPicturesAs(ctx, db, restoreConvertFailed, "the restore",
 		func(tx *sql.Tx, add *Adder) error {
-			var err error
-			changes, err = u.write(tx, add)
+			_, err := u.write(tx, add)
 			return err
 		})
-	if err != nil {
-		return nil, err
-	}
-	out.Listed = len(changes) // logged once the restore is in place (ApplyRestore reads them from the live file), never here
-	if out.Removed, err = removedAt(ctx, db, now); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// removedAt are the addresses of the pictures the restore's list made at now removed.
-func removedAt(ctx context.Context, db *sql.DB, now int64) ([]string, error) {
-	var out []string
-	err := eachRow(ctx, db, `SELECT r.address FROM removed_pictures r JOIN picture_removals p ON p.id = r.removal_id
-WHERE p.event = 'restore' AND p.happened_at = ? ORDER BY r.position`, func(s scanner) error {
-		var a string
-		if err := s.Scan(&a); err != nil {
-			return err
-		}
-		out = append(out, a)
-		return nil
-	}, now)
-	if err != nil {
-		return nil, failure(restoreConvertFailed, "reading the pictures the conversion removed", err)
-	}
-	return out, nil
 }
 
 // restoreConvertFailed: the conversion of an older backup at its restore failed.

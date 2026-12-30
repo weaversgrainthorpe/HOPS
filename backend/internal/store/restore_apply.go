@@ -36,11 +36,6 @@ func (e *RestoreStepFailed) Unwrap() error { return e.Err }
 // RestoreApplied is what ApplyRestore did, for the admin.
 type RestoreApplied struct {
 	restoreswap.RestoreResult
-	// Converted: the backup was in an older form, converted (Form) with Listed lines of changes.
-	Converted *RestoreConversion
-	// Carry is what the carry couldn't bring or found missing (nil when this start ran no carry: none staged, or one
-	// completed after a stop during its swap).
-	Carry *CarryResult
 	// At is when it was applied (HOPS's clock, ms).
 	At int64
 	// BackupMadeAt is when the backup restored was made (ms), 0 when not known: a failure's words name it by it.
@@ -61,18 +56,12 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 	out := &RestoreApplied{At: hopstime.NowMillis()}
 	prepare := func(pending string) error {
 		out.BackupMadeAt = StagedBackupMadeAt(ctx, live)
-		conv, err := ConvertRestored(ctx, pending, dataDir, release, fetch, out.At)
-		if err != nil {
+		if err := ConvertRestored(ctx, pending, dataDir, release, fetch, out.At); err != nil {
 			return &RestoreStepFailed{Step: RestoreStepConvert, Err: err}
 		}
-		if conv.Form != "" || conv.Earlier {
-			out.Converted = conv
-		}
-		res, err := Carry(ctx, pending, live, filepath.Join(dataDir, newPicturesDir))
-		if err != nil {
+		if _, err := Carry(ctx, pending, live, filepath.Join(dataDir, newPicturesDir)); err != nil {
 			return &RestoreStepFailed{Step: RestoreStepCarry, Err: err}
 		}
-		out.Carry = res
 		return nil
 	}
 	r, err := restoreswap.RecoverAndApplyRestoreWith(live, prepare)

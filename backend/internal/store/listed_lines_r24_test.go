@@ -22,7 +22,7 @@ func stageConvertedWithMissing(t *testing.T) *backupFixture {
 	t.Helper()
 	f := stageOldBackup(t)
 	ctx := context.Background()
-	if _, err := ConvertRestored(ctx, f.s.PendingRestorePath(), f.dir, "3.2.0", unreached, 1_700_000_000_000); err != nil {
+	if err := ConvertRestored(ctx, f.s.PendingRestorePath(), f.dir, "3.2.0", unreached, 1_700_000_000_000); err != nil {
 		t.Fatal(err)
 	}
 	staged := openFile(t, f.s.PendingRestorePath(), "_pragma=foreign_keys(1)")

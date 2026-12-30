@@ -150,9 +150,10 @@ func TestAnAppliedConvertedRestoreLogsEachLineOnce(t *testing.T) {
 	records := logRecords(t)
 	f := stageOldBackup(t)
 	applied, err := ApplyRestore(context.Background(), f.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted == nil {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	wantConverted(t, f.dir)
 	wantEachLoggedOnce(t, listedLogged(t, records(), "restore", restoreListName), restoreListed(t, f.dir))
 }
 
@@ -162,7 +163,7 @@ func TestARestoreRecoveredAtTheNextStartLogsEachLineOnce(t *testing.T) {
 	records := logRecords(t)
 	f := stageOldBackup(t)
 	ctx := context.Background()
-	if _, err := ConvertRestored(ctx, f.s.PendingRestorePath(), f.dir, "3.2.0", unreached, 1_700_000_000_000); err != nil {
+	if err := ConvertRestored(ctx, f.s.PendingRestorePath(), f.dir, "3.2.0", unreached, 1_700_000_000_000); err != nil {
 		t.Fatal(err)
 	}
 	carryCrashAfter = func(s string) bool { return s == "missing-pictures" }
@@ -171,9 +172,10 @@ func TestARestoreRecoveredAtTheNextStartLogsEachLineOnce(t *testing.T) {
 	}
 	carryCrashAfter = nil
 	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted == nil || !applied.Converted.Earlier {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	wantConverted(t, f.dir)
 	wantEachLoggedOnce(t, listedLogged(t, records(), "restore", restoreListName), restoreListed(t, f.dir))
 }
 
@@ -195,11 +197,7 @@ func TestAnAppliedRestoreLogsEachMissingPictureOnce(t *testing.T) {
 			applied, err := ApplyRestore(context.Background(), dir, "3.2.0", unreached)
 			// Round 29: the carry kept at the start that stopped already made the missing picture plain, so the
 			// carry again finds none missing; its report line is kept, and logged once.
-			want := 1
-			if stopped {
-				want = 0
-			}
-			if err != nil || !applied.Applied() || applied.Carry == nil || len(applied.Carry.MissingPictures) != want {
+			if err != nil || !applied.Applied() {
 				t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 			}
 			if n := missingLogged(t, records()); n != 1 {

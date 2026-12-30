@@ -112,9 +112,10 @@ func TestAStartAfterAnOlderBackupsRestoreKeepsThePicturesOfABackupNotInTheList(t
 		t.Fatal(err)
 	}
 	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted == nil {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	wantConverted(t, f.dir)
 	live := openLiveDB(t, f.dir)
 	if res, err := Upgrade(ctx, live, f.dir, "3.2.0", nil, nil, oldNow); err != nil || res.Form != FormNew || res.NotRecorded != nil {
 		t.Fatalf("the start after the restore: %+v, %v", res, err)

@@ -386,7 +386,7 @@ func replaceWith(tables ...string) func(ctx context.Context, q querier, d groupD
 const onceRestoreConverted = "restore-converted"
 
 // onceRestoreNoBackgroundsList marks, beside onceRestoreConverted, a converted backup made before backups held the
-// backgrounds list (RestoreConversion.NoBackgroundsList). The carry raises restore-backgrounds-kept while it is
+// backgrounds list. The carry raises restore-backgrounds-kept while it is
 // there (each carry: a second carry replaces the install notices the first raised it among), and ApplyRestore
 // removes it with the marks below once the restore is in place.
 const onceRestoreNoBackgroundsList = "restore-no-backgrounds-list"

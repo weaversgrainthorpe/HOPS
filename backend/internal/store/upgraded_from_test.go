@@ -54,9 +54,10 @@ WHERE i.kind = '`+ItemUpgradedFrom+`'`, upgradeNoticeKind+" 3.1")
 func TestAConvertedRestoreKeepsTheReleaseItCameFrom(t *testing.T) {
 	f := stageOldBackup(t)
 	applied, err := ApplyRestore(context.Background(), f.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted == nil {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	wantConverted(t, f.dir)
 	db := openLiveDB(t, f.dir)
 	wantRows(t, db, `SELECT n.kind || ' ' || i.subject FROM notice_items i JOIN notices n ON n.id = i.notice_id
 WHERE i.kind = '`+ItemUpgradedFrom+`'`, RestoreReportKind+" 3.1")
