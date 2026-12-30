@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -86,7 +87,7 @@ func pathClash(index []store.IndexEntry, selfID, p string) *apiError {
 			e.body["dashboardId"] = d.ID
 			e.body["path"] = p
 			if strings.TrimSpace(d.Name) != "" {
-				e.body["detail"] = fmt.Sprintf("%s is already the address of %q; choose another.", p, d.Name)
+				e.body["detail"] = fmt.Sprintf("%s is already the address of %s; choose another.", p, plainerr.Quoted(d.Name))
 			} else {
 				e.body["detail"] = fmt.Sprintf("%s is already the address of another dashboard; choose another.", p)
 			}

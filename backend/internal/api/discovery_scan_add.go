@@ -82,15 +82,15 @@ func addSameAddressWords(a, b, address string) string {
 // pageIconNote says that the tile name was added without its icon, and why (why: a clause, "couldn't reach the
 // site: …").
 func pageIconNote(name, why string) string {
-	return fmt.Sprintf("Added %q without its icon: HOPS couldn't get the picture from its page again (%s). To give "+
-		"it one, edit the tile on its dashboard and choose an icon in its Edit….", name, why)
+	return fmt.Sprintf("Added %s without its icon: HOPS couldn't get the picture from its page again (%s). To give "+
+		"it one, edit the tile on its dashboard and choose an icon in its Edit….", plainerr.Quoted(name), why)
 }
 
 // pageIconUnusableNote says that the tile name was added without its icon because the picture from its page
 // (held from the scan or fetched again) is none HOPS can use as an icon.
 func pageIconUnusableNote(name string) string {
-	return fmt.Sprintf("Added %q without its icon: %s. To give it one, edit the tile on its dashboard and choose an "+
-		"icon in its Edit….", name, unreadable("its page's icon"))
+	return fmt.Sprintf("Added %s without its icon: %s. To give it one, edit the tile on its dashboard and choose an "+
+		"icon in its Edit….", plainerr.Quoted(name), unreadable("its page's icon"))
 }
 
 // pageIconMoreNote ends the notes when more tiles than droppedListed were added without their icons (R2: a capped

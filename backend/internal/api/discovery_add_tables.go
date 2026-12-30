@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -90,7 +91,7 @@ func (r *Router) addPlaceOf(w http.ResponseWriter, req *http.Request, t *promote
 			}
 		}
 		if p.tab == nil {
-			bad("The tab you chose is no longer on the dashboard %q. Reload the page and choose again.", untitled(p.d.Name))
+			bad("The tab you chose is no longer on the dashboard %s. Reload the page and choose again.", plainerr.Quoted(untitled(p.d.Name)))
 			return nil, false
 		}
 	}
@@ -175,8 +176,8 @@ func (r *Router) addInto(w http.ResponseWriter, req *http.Request, place *addPla
 		}
 		if errors.As(err, &already) {
 			it := byItem[already.ItemID]
-			writeJSONError(w, fmt.Sprintf("%q at %s is already a tile on a dashboard, so nothing was added. Untick it, or give it "+
-				"another address in its Edit…, then click Add again.", it.Name, it.Link.URL), http.StatusConflict)
+			writeJSONError(w, fmt.Sprintf("%s at %s is already a tile on a dashboard, so nothing was added. Untick it, or give it "+
+				"another address in its Edit…, then click Add again.", plainerr.Quoted(it.Name), it.Link.URL), http.StatusConflict)
 			return
 		}
 		writeAPIError(w, tablesRefusal(err, d.ID, promoteDashboardGone))
