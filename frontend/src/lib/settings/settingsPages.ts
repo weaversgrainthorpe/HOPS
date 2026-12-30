@@ -34,7 +34,8 @@ export const SECTIONS: Array<SettingsPage & { icon: string }> = [
 ];
 
 // Discovery's pages, shown under "Discovery" (and as a chip row on phones) on any Discovery page.
-// The list page also covers /new and /[id] (a scan's own pages, which have a back link instead).
+// The Discovery page also covers /new (New scan, which has a back link instead); /[id], an old scan's address, only
+// sends you to the Discovery page.
 export const DISCOVERY_PAGES: SettingsPage[] = [
   { href: '/settings/discovery', label: 'Discovery' },
   // Next to the scans: a file's addresses are checked as a scan of their own ("From your file").

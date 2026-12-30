@@ -328,7 +328,7 @@ export function updateLine(platform: Platform, addr: string, updateKey: string):
 
 /**
  * The line that takes the helper off a computer (its HOPS actions folder is kept). On macOS the
- * program is in a folder only root may change (it was in /usr/local/bin before 3.2).
+ * program is in a folder only root may change.
  */
 export function uninstallLine(platform: Platform, addr = ''): string {
 	switch (platform) {
