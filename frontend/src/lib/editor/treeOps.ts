@@ -11,8 +11,8 @@
  */
 import type { FolderItem, TreeDashboard, TreeItem, TreeTab, PlacedItem, GridBox } from '../types/layout';
 import {
-  ROOT_COLUMNS, SHAPE_CREATED, clampPlacement, defaultFolderBox, folderMinCells, isFolderShape, isPlaced,
-  isTabPosition, sizeOf, sizeSpan, tabSpan, boxOf, placeFor
+  ROOT_COLUMNS, SHAPE_CREATED, clampPlacement, defaultFolderBox, folderMinCells, isPlaced,
+  sizeOf, sizeSpan, tabSpan, boxOf, placeFor
 } from '../layout/geometry';
 import { itemSizingOf } from '../layout/inPlace';
 import { landingProblem } from './bounds';
@@ -795,20 +795,6 @@ export function fitFolderMinimum(d: TreeDashboard, id: string): TreeDashboard {
   const w = Math.max(cur.w, min.w);
   const at: GridBox = { x: Math.min(cur.x, cols - w), y: cur.y, w, h: Math.max(cur.h, min.h) };
   return placeNode(d, topId, at, pushAside(r.items, new Set([topId]), at));
-}
-
-/**
- * A folder look from a dialog: `shape` one of the seven names and `tabPosition` left /
- * centre / right, when given (undefined = unchanged / absent). Anything else is a TreeOpError with the
- * reason — the server would refuse it on save, so it is refused here, visibly, before it gets there.
- */
-export function assertFolderLook(patch: { shape?: unknown; tabPosition?: unknown }): void {
-  if (patch.shape !== undefined && !isFolderShape(patch.shape)) {
-    throw new TreeOpError("That folder look isn't available. Pick one of the looks in the list.");
-  }
-  if (patch.tabPosition !== undefined && !isTabPosition(patch.tabPosition)) {
-    throw new TreeOpError(`That tab position isn't available ("${String(patch.tabPosition)}"). Pick left, centre or right.`);
-  }
 }
 
 /**

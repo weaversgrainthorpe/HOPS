@@ -73,7 +73,7 @@
   import type { FolderItem, TreeDashboard, TreeTab, GridBox } from '#lib/types/layout.ts';
   import type { CanvasPlan, ContainerMetrics } from '#lib/layout/geometry.ts';
   import {
-    folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
+    folderFlowMetrics, folderPaging, folderTabRect, hasTab,
     nodeBox, folderMinCells, openFolderContentBox, previewChildren, shapeOf, sizeSpan
   } from '#lib/layout/geometry.ts';
   import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '#lib/layout/inPlace.ts';
@@ -377,14 +377,8 @@
    * inherited onto the theme surface.
    */
   const inPlaceText = $derived(deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)');
-  /** Never silent: a stored look or colour that can't be drawn says so in edit mode. */
-  function lookProblems(f: FolderItem): { unknownShape: string | null; unreadableColour: boolean } {
-    return {
-      unknownShape: f.folder.shape !== undefined && !isFolderShape(f.folder.shape) ? String(f.folder.shape) : null,
-      unreadableColour: deriveFolderColours(f.color, f.textColor).invalid
-    };
-  }
-  const problems = $derived(lookProblems(folder));
+  /** Never silent: a stored colour that can't be read says so in edit mode. */
+  const unreadableColour = $derived(deriveFolderColours(folder.color, folder.textColor).invalid);
   /** What the live region says (bgFailedLive): set after it is mounted, so the change is announced. */
   let bgFailedSaid = $state('');
   const bgFailedNow = $derived(editing && failedFor(folder.folder.background, $failedBackgroundPictures).length > 0);
@@ -523,14 +517,13 @@
   const barNotesText = $derived(barNotes.map((n) => n.text).join(' '));
   const barHasFix = $derived(barNotes.some((n) => n.fix === 'make-big-enough'));
   /**
-   * How many warnings the open folder's bar holds in EITHER mode (Task 40 fix round 1, I1): a look that can't
-   * be drawn, an unreadable colour, a background that failed, the box's notes in the bar. Most are drawn in
-   * edit mode only, but the bar gives up its icon and its minimise control for them by this count in both
-   * modes (.w1–.w4 below), so nothing in the bar moves when edit mode turns on or off.
+   * How many warnings the open folder's bar holds in EITHER mode (Task 40 fix round 1, I1): an unreadable
+   * colour, a background that failed, the box's notes in the bar. Most are drawn in edit mode only, but the
+   * bar gives up its icon and its minimise control for them by this count in both modes (.w1–.w3 below), so
+   * nothing in the bar moves when edit mode turns on or off.
    */
   const barWarnings = $derived(
-    (problems.unknownShape !== null ? 1 : 0) +
-      (problems.unreadableColour ? 1 : 0) +
+    (unreadableColour ? 1 : 0) +
       (failedFor(folder.folder.background, $failedBackgroundPictures).length > 0 ? 1 : 0) +
       (model?.barWarn ? 1 : 0)
   );
@@ -595,7 +588,7 @@
     if (p !== pg.page) playPageSlide(dashboard.id, folder.id, p > pg.page ? 1 : -1);
   }
   /**
-   * Edit mode's notes in an inner folder's bar on a tab's cells (a look that can't be drawn, a failed
+   * Edit mode's notes in an inner folder's bar on a tab's cells (an unreadable colour, a failed
    * background): each drawn as an icon, a 24 px target with its text on hover and on a press — so it
    * always shows, however narrow the bar (its room is counted before the navigator's: layout/pageNav).
    */
@@ -604,9 +597,7 @@
   // and the navigator's), so nothing in the bar moves when edit mode turns on or off (Task 40).
   const innerBarNotes = $derived.by(() => {
     const t: BarNote[] = [];
-    if (problems.unknownShape !== null)
-      t.push({ kind: 'shape', danger: false, text: `${NOTE_TEXT.unknownShape}. ${NOTE_TEXT.unknownShapeFix}`, attrs: { 'data-shape-unknown': folder.id } });
-    if (problems.unreadableColour)
+    if (unreadableColour)
       t.push({ kind: 'colour', danger: false, text: NOTE_TEXT.unreadableColour, attrs: { 'data-colour-unreadable': folder.id } });
     const bgFailed = failedFor(folder.folder.background, $failedBackgroundPictures);
     if (bgFailed.length)
@@ -995,19 +986,10 @@
   {#if editing}<span class="sr-only" aria-live="polite" data-bg-failed-live={folder.id}>{bgFailedSaid}</span>{/if}
 {/snippet}
 
-{#snippet lookNotes(f: FolderItem, cls: string)}
-  {#if editing}
-    {@const p = lookProblems(f)}
-    {#if p.unknownShape !== null}
-      {@const full = `${NOTE_TEXT.unknownShape}. ${NOTE_TEXT.unknownShapeFix}`}
-      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title={cls === 'bar-note' ? undefined : full} use:revealNote={cls === 'bar-note' ? { text: full } : null}
-        >{NOTE_TEXT.unknownShape}</span
-      >
-    {/if}
-    {#if p.unreadableColour}
-      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id} title={cls === 'bar-note' ? undefined : NOTE_TEXT.unreadableColour}
-        use:revealNote={cls === 'bar-note' ? { text: NOTE_TEXT.unreadableColour } : null}>{NOTE_TEXT.unreadableColour}</span>
-    {/if}
+{#snippet lookNotes(cls: string)}
+  {#if editing && unreadableColour}
+    <span class="look-note {cls}" role="status" data-colour-unreadable={folder.id} title={cls === 'bar-note' ? undefined : NOTE_TEXT.unreadableColour}
+      use:revealNote={cls === 'bar-note' ? { text: NOTE_TEXT.unreadableColour } : null}>{NOTE_TEXT.unreadableColour}</span>
   {/if}
 {/snippet}
 
@@ -1375,9 +1357,9 @@
     </div>
     <!-- Edit mode: a failed background image, flagged on a tab outside the tile (never on its content). -->
     <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement="corner" />
-    {#if editing && (problems.unknownShape !== null || problems.unreadableColour)}
+    {#if editing && unreadableColour}
       <span class="tile-notes">
-        {@render lookNotes(folder, 'tile-note')}
+        {@render lookNotes('tile-note')}
       </span>
     {/if}
     {#if editing}
@@ -1437,7 +1419,7 @@
          shortens for the handle; this ruling deliberately ends Task 40's "nothing moves when edit mode turns on
          or off" for the name. The tick box sits inside the folder's top-left corner (Task 134), not in the bar; the bar keeps
          room for it before its icon and name (Task 134 part C). -->
-    <div class="folder-header" class:flat={!(tabbed && topTab)} class:editing class:w1={barWarnings >= 1} class:w2={barWarnings >= 2} class:w3={barWarnings >= 3} class:w4={barWarnings >= 4} class:view-note={barNotes.length > 0} data-folder-bar={folder.id}>
+    <div class="folder-header" class:flat={!(tabbed && topTab)} class:editing class:w1={barWarnings >= 1} class:w2={barWarnings >= 2} class:w3={barWarnings >= 3} class:view-note={barNotes.length > 0} data-folder-bar={folder.id}>
       {#if tabbed && topTab}
         <div
           class="shape-tab"
@@ -1472,7 +1454,7 @@
         {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
       </span>
       <!-- After the handle's slot, as the box's notes: the handle (drawn leftwards from it) never covers them. -->
-      {@render lookNotes(folder, 'bar-note')}
+      {@render lookNotes('bar-note')}
       {#if barNotes.length > 0}
         <!-- The box's notes when their strip doesn't fit beside a page (fix round 1): compact in the bar —
              after the edit handle's slot, so the handle (drawn leftwards from it) never covers their fix —
@@ -1633,7 +1615,7 @@
      room plus the 8 px gap) and the 8 px gap after the slot (41.2), + the 24 px minimise (65.2), + the icon with
      its gap (up to about 42: 107.2 — under that the icon goes).
      A bar holding a warning (a look note, the box's notes, the failed-background badge) keeps the warning. The
-     warnings are counted from the folder in both modes (.w1–.w4, barWarnings), though most are drawn in edit mode
+     warnings are counted from the folder in both modes (.w1–.w3, barWarnings), though most are drawn in edit mode
      only, so the icon gives way at the same widths in view and edit mode (Task 40 fix round 1, I1); in edit mode
      the − gives way sooner (Task 117, at the widths below), and in view mode it never does (Task 107). The
      look notes and the badge lead with a fixed "!" mark and show as much of their text as fits (an ellipsis),
@@ -1702,9 +1684,6 @@
     .folder-header.flat.w3 > h3 {
       min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-spacer)), calc(100% - 56px - var(--tick-spacer)));
     }
-    .folder-header.flat.w4 > h3 {
-      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-spacer)), calc(100% - 74px - var(--tick-spacer)));
-    }
   }
   @container bar (max-width: 65.1px) {
     .folder-header.flat.editing > .folder-controls {
@@ -1755,24 +1734,14 @@
       display: none;
     }
   }
-  @container bar (max-width: 309.1px) {
-    .folder-header.flat.w4 > .icon-slot {
-      display: none;
-    }
-  }
-  @container bar (max-width: 323.1px) {
-    .folder-header.flat.editing.w4 > .folder-controls {
-      display: none;
-    }
-  }
   /* View mode: the name gives way first, before anything after it moves (owner ruling 2026-11-20, "Full name when
-     viewing": the − always shows, in its place). The least width a warning keeps for the name (.w1–.w4 above) is
+     viewing": the − always shows, in its place). The least width a warning keeps for the name (.w1–.w3 above) is
      edit mode's, where the handle hangs over it; in view mode it would push a narrow bar's warning and − past the
      bar's content edge (b3-f at 120 px: the − 2 px into the padding). So in view mode the name gives way down to
      a 24 x 24 px target (WCAG 2.5.8), never less: it is the folder's close button and a Tab stop, and at 0 px its
      focus ring could not be seen (Task 117). By then the icon has gone, and only the warning marks drawn in view
      mode and the − are beside it, which a folder's real minimum widths still hold. */
-  .folder-header.flat:not(.editing):is(.w1, .w2, .w3, .w4) > h3,
+  .folder-header.flat:not(.editing):is(.w1, .w2, .w3) > h3,
   .folder-header.flat:not(.editing) > h3 {
     min-width: 24px;
   }
@@ -1797,7 +1766,7 @@
      a 24 px target), and the name — an ellipsis at most — is not drawn and leaves the Tab order, so no Tab stop
      has an unseen focus ring; the folder's own name (its group's label) still says it. */
   @container bar (max-width: 55.9px) {
-    .folder-header.flat:not(.editing):is(.w1, .w2, .w3, .w4) > h3,
+    .folder-header.flat:not(.editing):is(.w1, .w2, .w3) > h3,
     .folder-header.flat:not(.editing) > h3 {
       min-width: 0;
     }

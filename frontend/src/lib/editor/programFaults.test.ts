@@ -17,7 +17,7 @@ vi.mock('#lib/editor/treeOps.ts', async () => {
 });
 
 import { TreeOpError } from '#lib/editor/treeOps.ts';
-import { addNode, contentSizeProblem, shapeProblem, sizeTarget } from '#lib/editor/editorActions.ts';
+import { addNode, sizeTarget } from '#lib/editor/editorActions.ts';
 import { resizeTarget } from '#lib/editor/resize.ts';
 import { runSelectionAction, selectAllIn, selectionActions } from '#lib/editor/selectionActions.ts';
 import { toast } from '#lib/stores/toast.ts';
@@ -48,12 +48,10 @@ afterEach(() => vi.restoreAllMocks());
 
 const logged = () => log.mock.calls.flat().map(String).join(' ');
 
-describe('why a size, look or contents size is refused', () => {
+describe('why a size is refused', () => {
   const asked: [string, string, () => string | null, string][] = [
     ['a tile\'s Size', 'updateNode', () => { const t = sizeTarget(draft(), 'a', 'large'); return t.kind === 'invalid' ? t.reason : null; }, "That size isn't possible here."],
-    ['a resize, and Fit to contents', 'resolveContainer', () => { const t = resizeTarget(draft(), 'f1', 4, 4); return t.kind === 'invalid' ? t.reason : null; }, "That size isn't possible here."],
-    ["a folder's look", 'updateNode', () => shapeProblem(draft(), 'f1', 'simple-tab'), "That look isn't possible here."],
-    ["a folder's contents size", 'updateNode', () => contentSizeProblem(draft(), 'f1', 'large'), "That contents size isn't possible here."]
+    ['a resize, and Fit to contents', 'resolveContainer', () => { const t = resizeTarget(draft(), 'f1', 4, 4); return t.kind === 'invalid' ? t.reason : null; }, "That size isn't possible here."]
   ];
   it.each(asked)('%s: a program fault is never shown', (_what, op, ask, words) => {
     breaks(op);

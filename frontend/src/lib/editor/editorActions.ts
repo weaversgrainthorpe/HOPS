@@ -11,7 +11,7 @@ import type {
 import {
   TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, duplicateNode, firstFreeCell,
   insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderOpen,
-  addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside, refusalWords, resizedPlacement,
+  addTab, fitFolderMinimum, placeNode, pushAside, refusalWords, resizedPlacement,
   updateNode, updateTab
 } from './treeOps';
 import type {
@@ -468,7 +468,6 @@ export function editFolder(id: string, fields: FolderEdit): boolean {
   const { patch, cleared } = toPatch(rest as Record<string, unknown>);
   const part = toPatch(partFields as Record<string, unknown>);
   return apply('Edit folder', (dd) => {
-    assertFolderLook(part.patch);
     const withPart = Object.keys(part.patch).length ? { ...patch, folder: part.patch } : patch;
     let next = withoutFields(updateNode(dd, id, withPart as Partial<TreeItem>), id, cleared);
     if (part.cleared.length) next = withoutPartFields(next, id, part.cleared);
@@ -511,36 +510,6 @@ function withoutPartFields(d: TreeDashboard, id: string, cleared: string[]): Tre
  * its look, and its own size (it is one of the items of an own-size folder it sits in).
  */
 const LOOK_KEYS = ['contentSize', 'itemSizing', 'size', 'shape', 'tabPosition'];
-
-/**
- * Why folder `id` can't take look `shape` (and `tabPosition`), or null: an unknown name, or the folder
- * has gone. Its open box always grows to the new minimum (a tab has room across for any folder). The trial
- * run of the very op editFolder runs; the dialog shows it.
- */
-export function shapeProblem(d: TreeDashboard, id: string, shape: unknown, tabPosition?: unknown): string | null {
-  try {
-    const patch = { shape, ...(tabPosition !== undefined ? { tabPosition } : {}) };
-    assertFolderLook(patch);
-    fitFolderMinimum(updateNode(d, id, { folder: patch } as Partial<TreeItem>), id);
-    return null;
-  } catch (e) {
-    return refusalWords(e, "That look isn't possible here.");
-  }
-}
-
-/**
- * Why folder `id` can't take contents size `contentSize` (the folder has gone), or null. Its open box always
- * grows to the new smallest box (a tab has room across for any folder). The trial run of the very op
- * editFolder runs; the dialog shows it.
- */
-export function contentSizeProblem(d: TreeDashboard, id: string, contentSize: unknown): string | null {
-  try {
-    fitFolderMinimum(updateNode(d, id, { folder: { contentSize: sizeOf(contentSize) } } as Partial<TreeItem>), id);
-    return null;
-  } catch (e) {
-    return refusalWords(e, "That contents size isn't possible here.");
-  }
-}
 
 export function findIn(d: TreeDashboard, id: string): TreeItem | undefined {
   const loc = locate(d, id);

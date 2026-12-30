@@ -263,22 +263,10 @@ describe('a nested box always shows where it ends', () => {
   });
 });
 
-describe('unknown shape: drawn Rounded with a visible note in edit mode', () => {
-  it('view mode: Rounded, no note; edit mode: the note names the value', async () => {
-    const tree = [folder('o', kids(2), { folder: { shape: 'folder-tab' } }), folder('m', kids(1), { folder: { shape: 'blob', open: false }, placement: { x: 12, y: 0, w: 6, h: 8 } })];
-    const r = await renderTab(tree);
-    expect(shapeOfEl(el(r.container, 'o')).getAttribute('data-folder-shape')).toBe('rounded');
-    expect(r.container.querySelector('[data-shape-unknown]')).toBeNull();
-    r.unmount();
-    const e = await renderEditing(tree);
-    const n1 = el(e.container, 'o').querySelector('[data-shape-unknown]') as HTMLElement;
-    expect(n1.textContent).toMatch(/isn't one this HOPS knows, so it shows as Rounded/);
-    expect(n1.textContent).toMatch(/Rounded/i);
-    expect((el(e.container, 'm').querySelector('[data-shape-unknown]') as HTMLElement).textContent).toMatch(/isn't one this HOPS knows/);
-  });
-  it('a missing shape is plain Rounded (no note): the default for existing folders', async () => {
-    await renderEditing([folder('o', kids(2))]);
-    expect(document.querySelector('[data-shape-unknown]')).toBeNull();
+describe('a folder with no look of its own', () => {
+  it('is drawn Rounded, open and closed', async () => {
+    const { container } = await renderEditing([folder('o', kids(2)), folder('m', kids(1), { folder: { open: false }, placement: { x: 12, y: 0, w: 6, h: 8 } })]);
+    for (const id of ['o', 'm']) expect(shapeOfEl(el(container, id)).getAttribute('data-folder-shape'), id).toBe('rounded');
   });
 });
 

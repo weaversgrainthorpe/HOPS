@@ -4,8 +4,6 @@
  * badge (BackgroundFailedBadge) and a folder's size notes and their fix (folderNotes).
  */
 export const NOTE_TEXT = {
-  unknownShape: "This folder's look isn't one this HOPS knows, so it shows as Rounded",
-  unknownShapeFix: 'Pick a look in Edit folder › Look',
   unreadableColour: "Its colour can't be read, so the theme colour shows. Pick a colour in Edit folder.",
   backgroundFailed: "Background couldn't be loaded",
   /**

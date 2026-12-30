@@ -25,7 +25,7 @@
   import ActionButton from '../shared/ActionButton.svelte';
   import StatusCheckSetting from './StatusCheckSetting.svelte';
   import { type GateSetting, type StatusContext } from '#lib/editor/statusChecks.ts';
-  import { FOLDER_SHAPES, TAB_POSITIONS, hasTab, isFolderShape, sizeOf } from '#lib/layout/geometry.ts';
+  import { FOLDER_SHAPES, TAB_POSITIONS, hasTab, sizeOf } from '#lib/layout/geometry.ts';
   import { deriveFolderColours } from '#lib/layout/folderColours.ts';
   import { NO_OWN_ICON_NOTE } from '#lib/layout/folderIcon.ts';
   import LookPreview from './LookPreview.svelte';
@@ -47,10 +47,6 @@
     onMoveCopy?: () => void;
     /** The levels above the folder, so the status-check row can say when a gate above stops this one. */
     statusContext?: StatusContext;
-    /** Why this contents size can't be used here (no room for its smallest open box), or null. */
-    checkContentSize?: (size: ItemSize) => string | null;
-    /** Why this look can't be used here (an unknown one, or no room for its box to grow), or null. */
-    checkShape?: (shape: string, tabPosition: TabPosition) => string | null;
     /**
      * The dashboard the folder is on: its "Animated folder backgrounds" decides what the background
      * picker offers.
@@ -66,7 +62,7 @@
     fitOff?: string | null;
   }
   let {
-    folder, isNew = false, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkContentSize, checkShape,
+    folder, isNew = false, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext,
     dashboardId, onOpenDashboardSettings, onFit, fitOff = null
   }: Props = $props();
   let showBackgroundConfig = $state(false);
@@ -130,9 +126,7 @@
   // svelte-ignore state_referenced_locally
   let size = $state<ItemSize>(sizeOf(folder.size));
   // svelte-ignore state_referenced_locally
-  // An unknown stored look (e.g. the retired folder-tab) is kept, shown as unknown and refused on Save
-  // with the reason (editFolder) — never silently swapped for another look.
-  let shape = $state<string>(folder.folder.shape ?? 'rounded');
+  let shape = $state<FolderShape>(folder.folder.shape ?? 'rounded');
   // svelte-ignore state_referenced_locally
   let tabPosition = $state<TabPosition>(folder.folder.tabPosition === 'centre' || folder.folder.tabPosition === 'right' ? folder.folder.tabPosition : 'left');
   const TAB_POSITION_LABELS: Record<TabPosition, string> = { left: 'Left', centre: 'Centre', right: 'Right' };
@@ -149,8 +143,6 @@
   const colours = $derived(deriveFolderColours(color, textColor, themeSurface));
   /** An outlined folder is see-through: no opacity, and no fill to measure its text against. */
   const outlined = $derived(shape === 'folder-outline');
-  /** A look refused here (shown under the picker; Save is refused while it stands). */
-  const shapeError = $derived(checkShape ? checkShape(shape, tabPosition) : null);
   const SHAPE_LABELS: Record<FolderShape, string> = {
     rounded: 'Rounded', 'simple-tab': 'Simple tab', 'folder-flat': 'Folder (flat)', 'folder-paper': 'Folder with paper',
     'folder-outline': 'Folder (outlined)', 'folder-cartoon': 'Folder (cartoon)', 'folder-open': 'Folder (open flap)'
@@ -160,8 +152,6 @@
   let statusSetting = $state<GateSetting>(initialStatus);
   let showIconEditor = $state(false);
   let problem = $state('');
-  /** A contents size refused here (shown in the dialog; Save is refused while it stands). */
-  const contentSizeError = $derived(checkContentSize ? checkContentSize(contentSize) : null);
   let nameEl = $state<HTMLInputElement | null>(null);
   let colourBlock = $state<ColourBlock>();
   /**
@@ -212,8 +202,6 @@
       return;
     }
     problem = '';
-    if (contentSizeError) return; // shown under Contents size
-    if (shapeError) return; // shown under the look picker
     if (colourBlock?.refusal()) return; // shown under the colour code
     // The pictures picked for its background go into the draft now, with the background (never at the pick).
     for (const e of stagedBackground?.entries ?? []) addPictureEntry('backgrounds', e);
@@ -238,7 +226,7 @@
         showTitle,
         minimisedIcon: minimisedIcon === 'contents' ? undefined : minimisedIcon,
         itemSizing: itemSizing === 'own' ? 'own' : undefined,
-        shape: shape === 'rounded' ? undefined : (shape as FolderShape),
+        shape: shape === 'rounded' ? undefined : shape,
         tabPosition: tabPosition === 'left' ? undefined : tabPosition,
         contentSize: contentSize === 'medium' ? undefined : contentSize
       },
@@ -293,9 +281,6 @@
     <!-- The look sits right under the icon, before the colour and the background. -->
     <section class="dialog-section" aria-labelledby="folder-look-heading">
       <h3 id="folder-look-heading" class="part-title">Look</h3>
-      {#if !isFolderShape(shape)}
-        <p class="problem" role="status">This folder's look isn't one this HOPS knows, so it shows as Rounded. Pick a look below.</p>
-      {/if}
       <!-- Live previews of every look in this folder's colour and tab position, each on a light card.
            The previews are decoration; each radio is named by its label. -->
       <div class="shape-picker" role="radiogroup" aria-labelledby="folder-look-heading">
@@ -307,7 +292,6 @@
           </label>
         {/each}
       </div>
-      {#if shapeError}<p class="problem" role="alert">{shapeError}</p>{/if}
 
       {#if hasTab(shape)}
         <fieldset class="form-group tab-position">
@@ -366,9 +350,8 @@
         </div>
         <div class="one-size" class:off={itemSizing === 'own'}>
           <SizeSlider id="folder-content-size" label="Contents size" value={contentSize} onchange={(v) => (contentSize = v)}
-            disabled={itemSizing === 'own'} invalid={!!contentSizeError}
+            disabled={itemSizing === 'own'}
             hint={itemSizing === 'own' ? 'Used when everything inside is the same size.' : 'Every tile and folder inside is shown at this size.'} />
-          {#if contentSizeError}<p class="problem" role="alert">{contentSizeError}</p>{/if}
         </div>
       </fieldset>
 

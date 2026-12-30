@@ -1,6 +1,6 @@
 // The folder dialog's shape picker ("each folder picks its shape in its own
 // dialog"): live previews of the seven looks in the folder's colour, the tab
-// position (not for Rounded), the contrast warning, and the "needs more room" trial run.
+// position (not for Rounded) and the contrast warning.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import FolderEditModal from './FolderEditModal.svelte';
@@ -51,24 +51,6 @@ describe('the shape picker', () => {
     render(FolderEditModal, { folder: f({ folder: { shape: 'simple-tab', tabPosition: 'centre' } }), onSave: vi.fn(), onCancel: vi.fn() });
     const pos = within(screen.getByRole('radiogroup', { name: 'Tab position' }));
     expect((pos.getByRole('radio', { name: 'Centre' }) as HTMLInputElement).checked).toBe(true);
-  });
-  it('an unknown stored look is said, no look is ticked, and nothing is silently swapped', async () => {
-    const onSave = vi.fn();
-    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-tab' as never } }), onSave, onCancel: vi.fn() });
-    expect(screen.getByText(/isn't one this HOPS knows/).textContent).toMatch(/isn't one this HOPS knows/);
-    expect(looks().getAllByRole('radio').some((r) => (r as HTMLInputElement).checked)).toBe(false);
-  });
-  it('a look that needs more room than there is: the reason shows and Save is refused', async () => {
-    const onSave = vi.fn();
-    const checkShape = vi.fn((s: string) => (s === 'folder-open' ? 'No room to grow it here.' : null));
-    render(FolderEditModal, { folder: f({ folder: { shape: 'rounded' } }), onSave, onCancel: vi.fn(), checkShape });
-    await fireEvent.click(looks().getByRole('radio', { name: /open flap/ }));
-    expect(screen.getByText('No room to grow it here.')).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave).not.toHaveBeenCalled();
-    await fireEvent.click(looks().getByRole('radio', { name: /Folder \(flat\)/ }));
-    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave).toHaveBeenCalled();
   });
 });
 

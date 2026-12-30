@@ -1118,18 +1118,18 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(document.querySelector('[data-reveal-note]')).toBeNull();
   });
   it('a folder open in place: a warning in its bar is a button that shows its words over the page, as the outer folder\'s are (its parent cuts nothing off)', async () => {
-    allowOddConfigThisTest('a folder shape this HOPS does not know: the warning says so');
+    allowOddConfigThisTest('a folder colour that can\'t be read: the warning says so');
     failedBackgroundPictures.set(['preset:dark-gradient.jpg']);
     try {
       const { container } = await renderEditing([folder('f', [
-        sub('s', kids(2, 'x'), { folder: { shape: 'blob', background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } } }), kid('a')
+        sub('s', kids(2, 'x'), { color: 'blob', folder: { background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } } }), kid('a')
       ])]);
       openInPlace('d1', 'f', 's');
       await tick();
       const bar = inPlaceEl(container, 's')!.querySelector('.inplace-header') as HTMLElement;
       for (const [sel, words, danger] of [
         ['[data-bg-failed]', "Background couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…", true],
-        ['[data-shape-unknown]', `${NOTE_TEXT.unknownShape}. ${NOTE_TEXT.unknownShapeFix}`, false]
+        ['[data-colour-unreadable]', NOTE_TEXT.unreadableColour, false]
       ] as const) {
         const mark = bar.querySelector(sel) as HTMLElement;
         expect(mark.getAttribute('role'), sel).toBe('button');
