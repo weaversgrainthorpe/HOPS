@@ -691,9 +691,9 @@ func importRemovalLines(rm *store.Removal) []string {
 		return nil
 	}
 	n := len(rm.Pictures)
-	why := store.RemovalWhyBrackets(rm.Pictures[0].Reason)
+	why := store.RemovalWhyBrackets(rm.Pictures[0].Reason, rm.Pictures[0].Address)
 	for _, p := range rm.Pictures[1:] {
-		if store.RemovalWhyBrackets(p.Reason) != why {
+		if store.RemovalWhyBrackets(p.Reason, p.Address) != why {
 			why = "" // more than one reason: each picture's own line has its own
 		}
 	}

@@ -218,9 +218,20 @@ func eachRow(ctx context.Context, q querier, query string, fn func(s scanner) er
 	return rows.Err()
 }
 
-// RemovalWhy is why a picture was removed (one of RemovalReasons), in the listing's plain words.
-func RemovalWhy(reason string) string { return removalWhy(reason) }
+// RemovalWhy is why the picture at address was removed (one of RemovalReasons), in the listing's plain words.
+func RemovalWhy(reason, address string) string { return removalWhy(whyKind(reason, address)) }
 
 // RemovalWhyBrackets is why, in brackets after "HOPS couldn't copy …" (a space before them), as the conversion's lines
 // say it; "" when the reason says no more.
-func RemovalWhyBrackets(reason string) string { return removalWhyBrackets(reason) }
+func RemovalWhyBrackets(reason, address string) string {
+	return removalWhyBrackets(whyKind(reason, address))
+}
+
+// whyKind is reason, as the words need it: "missing" is said of the website that answered so. A file that wasn't among
+// the old data's own has the same reason, and no website said anything about it.
+func whyKind(reason, address string) string {
+	if reason == removalMissing && !isOutside(address) {
+		return ""
+	}
+	return reason
+}

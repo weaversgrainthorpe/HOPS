@@ -870,7 +870,7 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 		"icon "+bad+` site-error Your icons › "Broken"`, "icon "+bad+` site-error the icon category "Mine"`,
 		"icon "+bad+` site-error tab "Main" › tile "A"`, "icon "+onlyDoc+` site-error tab "Main" › tile "E"`)
 	wantRows(t, run.db, `SELECT copied_icons || ' ' || copied_backgrounds || ' ' || event FROM picture_removals`, "1 1 upgrade")
-	if w := run.words(ChangeListOutsideRemoved); !strings.Contains(w, `Icons: your icon "Broken" was a picture from a website, and HOPS couldn't copy it (the website said it isn't there)`) {
+	if w := run.words(ChangeListOutsideRemoved); !strings.Contains(w, `Icons: your icon "Broken" was a picture from a website, and HOPS couldn't copy it (the website answered with an error instead of the picture)`) {
 		t.Fatalf("%q", w)
 	}
 	if got := run.of(ChangePictureMerged); len(got) != 0 {

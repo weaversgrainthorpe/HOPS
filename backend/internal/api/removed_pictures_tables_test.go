@@ -42,7 +42,7 @@ func TestRemovedPicturesAreReadFromTheNewTables(t *testing.T) {
 	use := row["uses"].([]any)[0].(map[string]any)
 	if rec["event"] != "upgrade" || rec["at"] != hopstime.Stamp(time.UnixMilli(1_800_000_000_000)) || rec["removed"] != float64(1) ||
 		rec["copiedIcons"] != float64(2) || row["address"] != "https://pics.example.com/a.png" || row["picture"] != "icon" ||
-		row["why"] != store.RemovalWhy("unreached") || use["dashboard"] != "Home" || use["place"] != `the tile "Router" on the "Main" tab` {
+		row["why"] != store.RemovalWhy("unreached", "https://pics.example.com/a.png") || use["dashboard"] != "Home" || use["place"] != `the tile "Router" on the "Main" tab` {
 		t.Fatalf("%v", rec)
 	}
 	path := fmt.Sprintf("/api/pictures/removed/%d", id)

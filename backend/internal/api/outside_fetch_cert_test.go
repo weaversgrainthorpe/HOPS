@@ -65,7 +65,7 @@ func TestThePictureCopyChecksAnInternetSitesCertificate(t *testing.T) {
 	if ff, got := copyIt(); ff == nil || ff.Reason != "other" || ff.Detail != discovery.OwnNetworksIconReason || len(got) != 0 {
 		t.Errorf("couldn't tell home from the internet: %v, %d bytes, want refused as couldn't check and nothing copied", ff, len(got))
 	}
-	if why := store.RemovalWhy("other"); why != "HOPS couldn't copy it. "+plainerr.LogsHaveReason {
+	if why := store.RemovalWhy("other", "https://pictures.example.invalid/a.png"); why != "HOPS couldn't copy it. "+plainerr.LogsHaveReason {
 		t.Errorf("Settings › Database › Removed pictures says %q", why)
 	}
 }
@@ -152,5 +152,33 @@ func TestAPictureRefusedForItsCertificateIsNeverAskedOverHTTP(t *testing.T) {
 		}
 		_ = copies.Close()
 		_ = db.Close()
+	}
+}
+
+// Task 9.13s, R13s-5: a picture the website says isn't there (404, 410) and a website that answers with an error (500)
+// are each listed as what happened.
+func TestWhyAPictureWasntCopiedSaysWhatTheWebsiteAnswered(t *testing.T) {
+	status := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+	t.Cleanup(srv.Close)
+	address := srv.URL + "/a.png"
+	for code, want := range map[int][2]string{
+		404: {"missing", "the website said it isn't there"},
+		410: {"missing", "the website said it isn't there"},
+		500: {"site-error", "the website answered with an error instead of the picture"},
+		403: {"site-error", "the website answered with an error instead of the picture"},
+	} {
+		status = code
+		var ff *store.FetchFailed
+		if err := fetchOutsidePicture(context.Background(), address, io.Discard, nil); !errors.As(err, &ff) || ff.Reason != want[0] {
+			t.Fatalf("%d: %v, want the reason %q", code, err, want[0])
+		}
+		if why := store.RemovalWhy(ff.Reason, address); why != want[1] {
+			t.Errorf("%d is said as %q, want %q", code, why, want[1])
+		}
+	}
+	// A picture of the old data's own whose file wasn't there has the same reason, but no website said anything.
+	if why := store.RemovalWhy("missing", "/icons/a.png"); why != "HOPS couldn't copy it" {
+		t.Errorf("a file that wasn't there: %q", why)
 	}
 }

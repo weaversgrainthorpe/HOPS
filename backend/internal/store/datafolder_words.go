@@ -121,8 +121,10 @@ func removalWhy(reason string) string { return removalWhyOf(reason, some{1}) }
 // removalWhyOf words a removal reason, said of how many pictures (one sentence for one and for several).
 func removalWhyOf(reason string, s some) string {
 	switch reason {
-	case removalSiteError:
+	case removalMissing:
 		return s.pick("the website said it isn't there", "the websites said they aren't there")
+	case removalSiteError:
+		return s.pick("the website answered with an error instead of the picture", "the websites answered with errors instead of the pictures")
 	case removalNotPicture:
 		return s.pick("what the website sent isn't a picture HOPS can use", "what the websites sent aren't pictures HOPS can use")
 	case removalTooBig:

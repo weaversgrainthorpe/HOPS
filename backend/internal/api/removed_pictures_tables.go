@@ -62,7 +62,7 @@ func (r *Router) handleRemovedPicturesTables(w http.ResponseWriter, req *http.Re
 			CopiedIcons: l.CopiedIcons, CopiedBackgrounds: l.CopiedBackgrounds, Removed: len(l.Pictures),
 			Rows: make([]removedPictureTables, 0, len(l.Pictures))}
 		for _, p := range l.Pictures {
-			row := removedPictureTables{Address: p.Address, Why: store.RemovalWhy(p.Reason), Reason: p.Reason, Picture: p.Kind,
+			row := removedPictureTables{Address: p.Address, Why: store.RemovalWhy(p.Reason, p.Address), Reason: p.Reason, Picture: p.Kind,
 				Uses: make([]removedUse, 0, len(p.Uses))}
 			for _, u := range p.Uses {
 				row.Uses = append(row.Uses, removedUse{Dashboard: u.Dashboard, Place: u.Place, Now: u.Now})

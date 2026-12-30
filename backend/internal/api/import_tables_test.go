@@ -292,7 +292,7 @@ func TestImportTablesCopiesOutsidePicturesWithTheFetch(t *testing.T) {
 	if code != http.StatusOK || len(asked) != 1 || asked[0] != "http://192.0.2.1/sky.png" {
 		t.Fatalf("import: %d %v, fetched %v", code, out, asked)
 	}
-	if !strings.Contains(fmt.Sprint(out["notCarried"]), "HOPS couldn't copy 1 picture the file uses into HOPS, so it was removed. Where it was used is listed below, under You may want to look at") {
+	if !strings.Contains(fmt.Sprint(out["notCarried"]), "HOPS couldn't copy 1 picture the file uses into HOPS (the website said it isn't there), so it was removed. Where it was used is listed below, under You may want to look at") {
 		t.Fatalf("the result doesn't list the removed picture: %v", out)
 	}
 }

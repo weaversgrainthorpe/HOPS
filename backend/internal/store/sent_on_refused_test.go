@@ -16,10 +16,10 @@ const (
 )
 
 func TestAPictureWhoseWebsiteSentHOPSOnIsListedAsThat(t *testing.T) {
-	if got := RemovalWhy(removalRefusedRedirect); got != sentOnOne {
+	if got := RemovalWhy(removalRefusedRedirect, "https://pictures.example.com/a.png"); got != sentOnOne {
 		t.Errorf("Removed pictures' why: %q, want %q", got, sentOnOne)
 	}
-	if got := RemovalWhy(removalRefused); got != refusedWords {
+	if got := RemovalWhy(removalRefused, "https://pictures.example.com/a.png"); got != refusedWords {
 		t.Errorf("an address HOPS never connects to itself: %q, want %q", got, refusedWords)
 	}
 	tile := Change{Kind: ChangeOutsideRemoved, Place: tilePlace, Field: "icon", Reason: removalRefusedRedirect, ShowsNow: reasonGenericIcon}
@@ -54,7 +54,7 @@ func TestTheCopyKeepsARefusedRedirectAsItsReason(t *testing.T) {
 // it, in the upgrade's and restore's lines and in Removed pictures, for one and for several.
 func TestAPictureWithItsReasonInTheLogSaysWhereToRead(t *testing.T) {
 	const inLogs = "(Settings › Logs has the technical reason, until HOPS next restarts)"
-	if got, want := RemovalWhy(removalOther), "HOPS couldn't copy it. Settings › Logs has the technical reason, until HOPS next restarts"; got != want {
+	if got, want := RemovalWhy(removalOther, "https://pictures.example.com/a.png"), "HOPS couldn't copy it. Settings › Logs has the technical reason, until HOPS next restarts"; got != want {
 		t.Errorf("Removed pictures: %q, want %q", got, want)
 	}
 	tile := Change{Kind: ChangeOutsideRemoved, Place: Place{Kind: KindLink, Dashboard: "Home", Tab: "Apps", Name: "NAS"}, Field: "iconUrl", Reason: removalOther}
