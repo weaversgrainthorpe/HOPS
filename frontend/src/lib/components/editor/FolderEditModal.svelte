@@ -45,7 +45,10 @@
     onDelete?: () => void;
     onDuplicate?: () => void;
     onMoveCopy?: () => void;
-    /** The levels above the folder, so the status-check row can say when a gate above stops this one. */
+    /**
+     * The levels above the folder, so the status-check row can say when a gate above stops this one, and Starts shows
+     * only for a folder on a tab.
+     */
     statusContext?: StatusContext;
     /**
      * The dashboard the folder is on: its "Animated folder backgrounds" decides what the background
@@ -65,6 +68,8 @@
     folder, isNew = false, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext,
     dashboardId, onOpenDashboardSettings, onFit, fitOff = null
   }: Props = $props();
+  /** Inside a folder it is opened and minimised by whoever looks, so how it starts is never seen: not offered. */
+  const inFolder = $derived((statusContext?.folders.length ?? 0) > 0);
   let showBackgroundConfig = $state(false);
   // The dashboard's effective setting, as the folder surface reads it (unknown = off: a still first
   // image, which is what the picker then says). Live: changing it in Edit dashboard › Settings (into
@@ -320,18 +325,20 @@
 
     <section class="dialog-section" aria-labelledby="folder-display-heading">
       <h3 id="folder-display-heading" class="part-title">Display</h3>
-      <fieldset class="form-group">
-        <legend>Starts</legend>
-        <div class="choice-row">
-          <label class="choice">
-            <input type="radio" name="folder-starts" value={true} bind:group={open} /> Open
-          </label>
-          <label class="choice">
-            <input type="radio" name="folder-starts" value={false} bind:group={open} /> Minimised
-          </label>
-        </div>
-        <small>How the folder looks to anyone who hasn't opened or minimised it themselves.</small>
-      </fieldset>
+      {#if !inFolder}
+        <fieldset class="form-group">
+          <legend>Starts</legend>
+          <div class="choice-row">
+            <label class="choice">
+              <input type="radio" name="folder-starts" value={true} bind:group={open} /> Open
+            </label>
+            <label class="choice">
+              <input type="radio" name="folder-starts" value={false} bind:group={open} /> Minimised
+            </label>
+          </div>
+          <small>How the folder looks to anyone who hasn't opened or minimised it themselves.</small>
+        </fieldset>
+      {/if}
 
       <div class="form-group">
         <SizeSlider id="folder-size" label="Size when minimised" value={size} onchange={(v) => (size = v)}

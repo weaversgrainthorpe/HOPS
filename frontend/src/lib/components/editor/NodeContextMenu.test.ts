@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { boxOf } from '#lib/layout/geometry.ts';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
@@ -537,6 +537,43 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect('layout' in f1).toBe(false);
     expect(get(session)!.undo).toHaveLength(1);
     editMode.set(false);
+  });
+});
+
+// A folder inside a folder is opened by whoever looks: its own Starts would do nothing, and 2 set to Open stop a Save.
+describe('the folder dialog offers Starts only for a folder on a tab (R27-5)', () => {
+  const starts = () => screen.queryByRole('group', { name: 'Starts' });
+  async function dialog(what: { id: string } | { to: { tabId: string; folderId?: string } }) {
+    const d = home();
+    (d.tabs[0].items.find((n) => n.id === 'f1') as FolderItem).folder.items.push(folder('inner', undefined, []));
+    resetEditor();
+    setLayout([d]);
+    startSession();
+    editMode.set(true);
+    render(EditorDialogs, { tabId: 't1' });
+    editorDialog.set({ kind: 'folder', ...what });
+    await tick();
+    // The rest of the dialog is as it was.
+    expect(screen.getByRole('slider', { name: /Size when minimised/ })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'When open, its tiles are' })).toBeInTheDocument();
+  }
+  afterEach(() => editMode.set(false));
+
+  it('on a tab: shown', async () => {
+    await dialog({ id: 'f1' });
+    expect(starts()).toBeInTheDocument();
+  });
+  it('a new one on a tab: shown', async () => {
+    await dialog({ to: { tabId: 't1' } });
+    expect(starts()).toBeInTheDocument();
+  });
+  it('inside a folder: not shown', async () => {
+    await dialog({ id: 'inner' });
+    expect(starts()).toBeNull();
+  });
+  it('a new one inside a folder: not shown', async () => {
+    await dialog({ to: { tabId: 't1', folderId: 'f1' } });
+    expect(starts()).toBeNull();
   });
 });
 
