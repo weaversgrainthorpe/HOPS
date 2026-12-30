@@ -35,9 +35,10 @@ In HOPS:
 | @iconify/svelte | 5.1.0 | MIT License | Copyright (c) 2020-PRESENT Vjacheslav Trushkin |
 | @sveltejs/kit | 3.7.0 | MIT License | Copyright (c) 2020 [these people](https://github.com/sveltejs/kit/graphs/contributors) |
 | clsx | 2.1.1 | MIT License | Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com) |
+| devalue | 6.0.4 | MIT License | Copyright (c) 2018-19 [these people](https://github.com/rich-harris/devalue/graphs/contributors) |
 | dijkstrajs | 1.0.3 | MIT License | Copyright (C) 2008 Wyatt Baldwin <self@wyattbaldwin.com> |
-| esm-env | 1.2.2 | MIT License | Copyright 2022 Benjamin McCann |
 | qrcode | 1.5.4 | MIT License | Copyright (c) 2012 Ryan Day |
+| rolldown | 1.6.0 | MIT License | Copyright (c) 2024-present VoidZero Inc. & Contributors |
 | svelte | 5.57.3 | MIT License | Copyright (c) 2016-2025 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors) |
 | vite | 8.4.6 | MIT License | Copyright (c) 2019-present, VoidZero Inc. and Vite contributors |
 
