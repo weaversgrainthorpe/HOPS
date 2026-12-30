@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -140,6 +141,8 @@ type DashboardImported struct {
 // ImportedNames is the names of what an import added and of what it used that was already here.
 type ImportedNames struct {
 	Added, Reused []string
+	// AddedTo: for pictures, the names of the categories those added went to, each once; none when all went to Uploads.
+	AddedTo []string
 }
 
 // ImportMissing is an entry the import left out because its picture wasn't in the file.
@@ -803,6 +806,7 @@ func (im *importer) entries(l *fileList) error {
 			im.out.UnknownCategories = append(im.out.UnknownCategories, *unknown[ref])
 		}
 	}()
+	var to []string // the categories the pictures added went to
 	for _, a := range adds {
 		var added *Added
 		without(a.e.Category) // in a category this HOPS doesn't have: in Uploads (the door's rule for none)
@@ -816,7 +820,27 @@ func (im *importer) entries(l *fileList) error {
 			return err
 		}
 		l.refs[a.e.Ref] = added.Ref
+		if added.Reused { // as an upload keeps it, it is an icon already here
+			l.out.Reused = append(l.out.Reused, added.Name)
+			continue
+		}
 		l.out.Added = append(l.out.Added, added.Name)
+		c := cats[a.e.Category]
+		if c == "" {
+			c = l.list.uploads
+		}
+		if !slices.Contains(to, c) {
+			to = append(to, c)
+		}
+	}
+	if len(to) > 0 && !slices.Equal(to, []string{l.list.uploads}) {
+		for _, c := range to {
+			name, ok := CategoryNameOf(im.ctx, im.q, l.list.categories, c)
+			if !ok {
+				return failure(importFailed, "reading the name of the category "+trunc(c), nil)
+			}
+			l.out.AddedTo = append(l.out.AddedTo, name)
+		}
 	}
 	for _, c := range changes {
 		var cat any

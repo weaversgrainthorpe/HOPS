@@ -407,9 +407,8 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		say("Auto-match icons gave " + counted.Words(im.IconsMatched, "tile an icon that matches its name",
 			"tiles an icon that matches their names"))
 	}
-	if added := len(im.Icons.Added) + len(im.Backgrounds.Added); added > 0 {
-		say(picturesAddedWords(len(im.Icons.Added), len(im.Backgrounds.Added)))
-	}
+	say(picturesAddedWords(im.Icons, im.Backgrounds))
+	say(categoriesAddedWords(im.IconCategories.Added, im.BackgroundCategories.Added))
 	if im.IconMatchFailed != "" {
 		slog.Warn("import: Auto-match icons couldn't run", "component", "import", "detail", im.IconMatchFailed)
 	}

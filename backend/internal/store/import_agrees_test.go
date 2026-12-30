@@ -1,7 +1,10 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"slices"
 	"strings"
 	"testing"
@@ -90,5 +93,45 @@ func TestImportPreviewTakesALaterHOPSsBuiltIns(t *testing.T) {
 	}
 	if _, err := ImportFilePreview(context.Background(), created(t), []byte(gone)); err == nil {
 		t.Error("the preview offered a file with a built-in icon neither HOPS nor the file has")
+	}
+}
+
+// The result knows which categories the pictures it added went to (A04-3, R03-1: it always said Uploads).
+func TestImportKnowsWhereItsPicturesWent(t *testing.T) {
+	f := newExportFixture(t)
+	got := importFile(t, created(t), newPictures(t), fileBytes(t, f.export(t, ExportScope{DashboardID: "d"}).File))
+	if !slices.Equal(got.Icons.Added, []string{"Folder pic", "Plex"}) || !slices.Equal(got.Icons.AddedTo, []string{"Uploads", "Mine"}) {
+		t.Errorf("icons %+v, want Folder pic in Uploads and Plex in Mine", got.Icons)
+	}
+	if !slices.Equal(got.Backgrounds.Added, []string{"Sea"}) || len(got.Backgrounds.AddedTo) != 0 {
+		t.Errorf("backgrounds %+v, want Sea added in Uploads alone", got.Backgrounds)
+	}
+}
+
+// The same file imported twice, with an icon as an upload no longer keeps it (a big PNG, as an upgrade keeps your old
+// ones): the second import makes the very icon the first one added, so it added none, and says none (area 04, doubt 1).
+func TestImportASecondTimeAddsNoPictureAgain(t *testing.T) {
+	ctx := context.Background()
+	from, fp := created(t), newPictures(t)
+	var big bytes.Buffer
+	if err := png.Encode(&big, image.NewGray(image.Rect(0, 0, 300, 300))); err != nil {
+		t.Fatal(err)
+	}
+	a, err := fp.AddIcon(ctx, from, NewPicture{AddedBy: AddedByUpload, Bytes: big.Bytes(), Name: "Big"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, from, &Dashboard{ID: "d", Name: "Home", Path: "/home", Tabs: []*Tab{{ID: "t", Name: "Main", Look: Look{Icon: a.Ref},
+		Items: []*Item{}}}}, 0)
+	e, err := ExportFile(ctx, from, fp, ExportScope{}, exportAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, p, file := created(t), newPictures(t), fileBytes(t, e.File)
+	if got := importFile(t, db, p, file).Icons; !slices.Equal(got.Added, []string{"Big"}) {
+		t.Fatalf("the first import's icons %+v, want Big added", got)
+	}
+	if got := importFile(t, db, p, file).Icons; len(got.Added) != 0 || !slices.Equal(got.Reused, []string{"Big"}) {
+		t.Errorf("the second import's icons %+v, want Big reused and none added", got)
 	}
 }
