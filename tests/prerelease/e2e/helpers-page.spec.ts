@@ -25,7 +25,9 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	await expect(menuPc.getByText('backup')).toBeVisible();
 	await expect(menuPc.getByTestId('scripts')).toContainText(/1 script in \/home\/jo\/HOPS actions, as of /);
 	await expect(menuPc.locator('.facts')).toContainText('as of its last hello, ');
-	await expect(page.getByRole('button', { name: /Refresh/ })).toHaveCount(0);
+	// The computers update by themselves; only a computer's scripts have a Refresh.
+	await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toHaveCount(0);
+	await expect(menuPc.getByRole('button', { name: 'Refresh the scripts on menu-pc' })).toBeVisible();
 
 	const manage = menuPc.getByRole('button', { name: /^Manage/ });
 	await manage.focus();

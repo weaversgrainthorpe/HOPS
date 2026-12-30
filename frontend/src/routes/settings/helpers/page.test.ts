@@ -143,7 +143,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('/settings/helpers: how it works', () => {
-	it('says how remote script tiles work in 3 steps, and has no Refresh button (it updates by itself)', async () => {
+	it('says how remote script tiles work in 3 steps, and the computers have no Refresh button (they update by themselves)', async () => {
 		render(Page);
 		const how = screen.getByRole('list', { name: 'How remote script tiles work' });
 		expect(within(how).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -152,7 +152,7 @@ describe('/settings/helpers: how it works', () => {
 			'3 · Make a tileAdd a remote script tile and pick the computer and script.'
 		]);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		expect(screen.queryByRole('button', { name: /Refresh/ })).toBeNull();
+		for (const b of screen.queryAllByRole('button', { name: /Refresh/ })) expect(b.closest('[data-testid="scripts"]'), 'only a scripts list has one').not.toBeNull();
 		expect(screen.getByText('Updates by itself')).toBeTruthy();
 	});
 });
@@ -655,6 +655,42 @@ describe('/settings/helpers: your computers', () => {
 		await waitFor(() => expect(pg.getByText('backup')).toBeTruthy());
 		expect(calls()).toBe(before + 1);
 		expect(pg.queryByText(problem)).toBeNull();
+	});
+
+	// A33-3: a list that came is asked for again only when the computer reconnects, so after putting a script in the
+	// folder (what the page says to do) nothing but a reload showed it.
+	it('a list that came has a Refresh, which asks that computer again and shows a script added since', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		const pg = within(row('pgdev'));
+		await pg.findByText(/^No scripts in/);
+		const calls = (id: string) => api.getHelperActions.mock.calls.filter(([i]) => i === id).length;
+		const others = calls('c3');
+		let answer: (v: unknown) => void = () => {};
+		api.getHelperActions.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+		const refresh = pg.getByRole('button', { name: 'Refresh the scripts on pgdev' }) as HTMLButtonElement;
+		expect(refresh.textContent?.trim()).toBe('Refresh');
+		await fireEvent.click(refresh);
+		// Busy while it asks, the last answer still shown with its time.
+		expect(refresh.disabled).toBe(true);
+		expect(pg.getByText(/^No scripts in/)).toBeTruthy();
+		answer({ listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, at: iso(Date.now()) });
+		expect(await pg.findByText('backup')).toBeTruthy();
+		expect(calls('a1')).toBe(2);
+		expect(calls('c3')).toBe(others);
+		// Refreshed again when the computer can't be reached: that is said, never the old list.
+		api.getHelperActions.mockRejectedValueOnce(new Error('HOPS is busy'));
+		await fireEvent.click(pg.getByRole('button', { name: 'Refresh the scripts on pgdev' }));
+		expect(await pg.findByText(/Couldn't get its scripts: HOPS is busy/)).toBeTruthy();
+		expect(pg.queryByText('backup')).toBeNull();
+	});
+
+	it("a folder the helper can't read has a Refresh too", async () => {
+		api.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [], folderError: "The HOPS helper can't read the HOPS actions folder /x." }, at: iso(Date.now()) });
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await within(row('pgdev')).findByText(/can't read the HOPS actions folder/);
+		expect(within(row('pgdev')).getByRole('button', { name: 'Refresh the scripts on pgdev' })).toBeTruthy();
 	});
 
 	it('a failed script request has Retry too', async () => {

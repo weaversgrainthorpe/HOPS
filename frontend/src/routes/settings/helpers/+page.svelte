@@ -972,13 +972,17 @@
                   <div><ActionButton action="retry" small busy={a.loading} onclick={() => void fetchActions(c.id)} /></div>
                 {:else}
                   {@const l = v.listing}
-                  {#if l.folderError}
-                    <p class="field-error">{l.folderError}</p>
-                  {:else if l.actions.length}
-                    <p class="small muted">{plural(l.actions.length, 'script')} in <span class="path">{l.folder}</span>, as of {when(v.at)}</p>
-                  {:else}
-                    <p class="small muted">No scripts in <span class="path">{l.folder}</span> yet, as of {when(v.at)}</p>
-                  {/if}
+                  <div class="row">
+                    {#if l.folderError}
+                      <p class="field-error">{l.folderError}</p>
+                    {:else if l.actions.length}
+                      <p class="small muted">{plural(l.actions.length, 'script')} in <span class="path">{l.folder}</span>, as of {when(v.at)}</p>
+                    {:else}
+                      <p class="small muted">No scripts in <span class="path">{l.folder}</span> yet, as of {when(v.at)}</p>
+                    {/if}
+                    <!-- The computers update by themselves; a script put in the folder shows only when this is asked again. -->
+                    <Button variant="secondary" size="small" icon="mdi:sync" loading={a.loading} ariaLabel="Refresh the scripts on {c.name}" onclick={() => void fetchActions(c.id)}>Refresh</Button>
+                  </div>
                   {#if l.actions.length}
                     <ul class="chips" aria-label="Scripts on {c.name}">
                       {#each l.actions as s (s.file)}
