@@ -983,7 +983,8 @@ func (d *decider) fromKeptCopy(in *hopsfind.Install) string {
 	p.gap()
 	out := d.Layout.OldData()
 	p.say("To have a HOPS with that data:")
-	p.steps(step{prose("Make a copy of it that stays:"), d.sys().copyOf(in.DataDir, out)},
+	p.steps(step{words("Make a copy of it that stays. If it says that the folder is there already, that one is from before: "+
+		"use another name in place of %s, each time, here and in step 2:", out), d.sys().copyOf(in.DataDir, out)},
 		step{prose("Use that copy:"), typed(d.from(out, in).String())})
 	return p.done()
 }
@@ -1174,6 +1175,15 @@ func (d *decider) filesInPlace(told bool) string {
 	return p.done()
 }
 
+// copyInPlace is the step that puts a copy of what a link leads to in the place of the link, which is called a link or a junction. Typed again
+// after a copy that stopped partway, its line does nothing, and what is left of that copy is deleted first.
+func (d *decider) copyInPlace(called prose, link, target string) step {
+	return step{words("Put a copy in the place of the %s. If it says there is no such file, the disk that it is on isn't connected: connect that first.", called),
+		d.sys().inPlaceOf(link, target),
+		prose("If it says that there is already something there, that is a copy that wasn't finished. This deletes it, and then you type the line above again:"),
+		d.sys().removeCopy(link)}
+}
+
 // unfit refuses data that can't be copied; why is Measure's reason, nil when there is none.
 func (d *decider) unfit(in *hopsfind.Install, why error) string {
 	var p page
@@ -1198,8 +1208,7 @@ func (d *decider) unfit(in *hopsfind.Install, why error) string {
 			steps = append(steps, d.sys().stopByHand("Stop HOPS", in.PID))
 		}
 		p.steps(append(steps,
-			step{words("Put a copy in the place of the %s. If it says there is no such file, the disk that it is on isn't connected: connect that first.", called),
-				d.sys().inPlaceOf(link.Link, link.Target)},
+			d.copyInPlace(called, link.Link, link.Target),
 			d.upgradeFrom(in.DataDir, in))...)
 		p.gap()
 		p.say("If there is another %s like it, the line in the last step names that one, and you do the same again.", called)

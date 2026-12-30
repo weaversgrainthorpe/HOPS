@@ -18,7 +18,7 @@ func (macWords) toStart(user string) prose {
 	if user == "" {
 		return "To start it, " + typeThis
 	}
-	return words("To start it, sign in as %s and "+typeThis, user)
+	return toStartAs(user) + " " + typeThis
 }
 
 func (macWords) starts() prose {

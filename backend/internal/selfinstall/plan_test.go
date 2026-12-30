@@ -427,6 +427,7 @@ func decisions() []decision {
 			"If it lists nothing", "more than 1", "sudo systemctl disable --now dashboards.service"}},
 		{name: "link-out", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", &LinkOut{"/home/sam/HOPS/data/my icons", "/mnt/pictures", "/home/sam/HOPS/data"})), want: Refuse,
 			says: []string{`"/home/sam/HOPS/data/my icons"`, "'/home/sam/HOPS/data/my icons'", "sudo cp -a /mnt/pictures ", "Nothing was changed",
+				"If it says that there is already something there, that is a copy that wasn't finished. This deletes it, and then you type the line above again: sudo rm -r '/home/sam/HOPS/data/my icons.copy' 3. ",
 				"you do the same again. If you don't need what the link points to any more, delete the link instead. This deletes only the link, not what it points to. " +
 					"Then type the command again: sudo rm '/home/sam/HOPS/data/my icons' " + theLine}, saysNo: []string{"<", "dmesg"}},
 		{name: "data-with-a-pipe", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", &NotAFile{"/home/sam/HOPS/data/feed"})), want: Refuse,
@@ -477,7 +478,8 @@ func decisions() []decision {
 		{name: "from-a-folder-disk-away", facts: change(facts(diskAway, onlyFolder("/srv/x")), empty("/mnt/disk/hops")), o: from("/srv/x"),
 			want: Move, asks: true, says: []string{"the service hops, which is off", "/mnt/disk/hops", "file and the changes made to it are kept in /opt/hops/previous"}, saysNo: []string{"left alone"}},
 		{name: "from-the-kept-copy", facts: facts(onlyFolder("/var/lib/hops.previous")), o: from("/var/lib/hops.previous"), want: Refuse,
-			says: []string{"sudo cp -a /var/lib/hops.previous /var/lib/hops-old-data", theLine + " -s -- --from /var/lib/hops-old-data", "Nothing was changed"}},
+			says: []string{"If it says that the folder is there already, that one is from before: use another name in place of /var/lib/hops-old-data, each time, here and in step 2: " +
+				"sudo mkdir -m 700 /var/lib/hops-old-data && sudo cp -a /var/lib/hops.previous/. /var/lib/hops-old-data/ 2. ", theLine + " -s -- --from /var/lib/hops-old-data", "Nothing was changed"}},
 		{name: "from-and-another-turned-off", facts: facts(with(unknownFolder, func(in *hopsfind.Install) { in.PID, in.Enabled = 0, false }), onlyFolder("/srv/hops/data")),
 			o: from("/srv/hops/data"), want: Move, asks: true, says: []string{"left alone: HOPS in /srv/hops"}},
 		{name: "from-and-a-container", facts: facts(onlyFolder("/srv/old/data"), container()), o: from("/srv/old/data"), want: Move, asks: true,

@@ -221,6 +221,13 @@ func TestCommand_NoSudo(t *testing.T) {
 			t.Errorf("sudo %v, and the log is:\n%s", sudo, text)
 		}
 	}
+	// Whoever types the line that starts a HOPS that ran as root has to be root, which is so already where there is no sudo.
+	for noSudo, says := range map[bool]string{false: "To start it, type sudo -i and press Enter, then type: cd /home/sam/hops && ", true: "To start it, type: cd /home/sam/hops && "} {
+		w := newWindow(t, "by hand", "y")
+		w.asRoot()
+		w.bad["3.2.0"], w.noSudo = "dies", noSudo
+		w.ends("as root", exitNot, true, says)
+	}
 	// Whoever isn't root is told what gives them the rights, also when it can't be seen here.
 	w := newWindow(t, "move")
 	w.notRoot, w.noSudo = true, true

@@ -229,11 +229,13 @@ func (w *work) aboutGoingBack(p *page) {
 	case UpgradeInPlace:
 		p.gap()
 		is, in, next := prose("is kept"), w.l.Kept(), "replaces both"
-		if w.old.Program != w.l.Program() {
+		back, at := prose("The guide says how to go back to it, under Rolling back:"), guide
+		if w.old.Program != w.l.Program() { // the guide has no steps for this
 			is, in, next = "is still", filepath.Dir(w.old.Program), "replaces the copy, and leaves the old program where it is"
+			back, at = "To go back to it, ask for help here, and say where both of them are:", questions
 		}
-		p.say("%s %s in %s, and a copy of your data from just before this in %s. The guide says how to go back to it, under Rolling back:", capital(w.oldName()), is, in, Previous(w.data))
-		p.run(guide)
+		p.say("%s %s in %s, and a copy of your data from just before this in %s. %s", capital(w.oldName()), is, in, Previous(w.data), back)
+		p.run(at)
 		p.say("What you change in HOPS from now on isn't in that copy. You don't have to delete the old program or that copy: the next upgrade %s.", prose(next))
 	case UseDataInPlace:
 		p.gap()
@@ -506,7 +508,13 @@ func (w *work) lineToStart(p *page, service aService) {
 }
 
 // typeAs is who has to type the line that starts a HOPS by hand.
-func (w *work) typeAs() prose { return w.system().toStart(w.old.User) }
+func (w *work) typeAs() prose {
+	user := w.old.User
+	if user == rootAccount && !w.sys.Sudo() { // whoever reads this is root already
+		user = ""
+	}
+	return w.system().toStart(user)
+}
 
 // startLine is what the old HOPS was started with by hand.
 func (w *work) startLine() string { return w.system().startLine(&w.old) }

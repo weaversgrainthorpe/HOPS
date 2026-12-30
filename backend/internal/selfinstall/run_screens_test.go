@@ -38,6 +38,13 @@ func dies(r *trial) {
 	r.run(false)
 }
 
+// asRoot has the HOPS that was started by hand run as root, as "sudo ./hops" does.
+func (r *trial) asRoot() {
+	r.p.Old.User = "root"
+	delete(r.runs, "903")
+	r.begin("903", *r.p.Old)
+}
+
 func screens() []screen {
 	return []screen{
 		{"new-install", "fresh", works},
@@ -86,6 +93,7 @@ func screens() []screen {
 		{"failed-new-install", "fresh", dies},
 		{"failed-move", "move", dies},
 		{"failed-by-hand", "by hand", dies},
+		{"failed-by-hand-as-root", "by hand", func(r *trial) { r.asRoot(); dies(r) }},
 		{"failed-upgrade", "upgrade", func(r *trial) { r.bad["3.2.0"] = "unsafe"; r.run(false) }},
 		{"failed-data-in-place", "data", dies},
 		{"failed-repair-was-not-running", "repair", dies},

@@ -74,7 +74,7 @@ type systemWords interface {
 	findData(kept string) typed
 	// move is for a folder. It fails when to is there already: it never ends up inside it.
 	move(from, to string) typed
-	// copyOf copies a folder to one that isn't there, with the rights on it.
+	// copyOf copies a folder to one that isn't there, with the rights on it. It fails when to is there already.
 	copyOf(from, to string) typed
 	// remove deletes a file or a link, and never what a link points to.
 	remove(path string) typed
@@ -85,8 +85,10 @@ type systemWords interface {
 	intoNew(folder string, files []string) typed
 	// into moves them to a folder that is there.
 	into(folder string, files []string) typed
-	// inPlaceOf puts a copy of what a link points to in the place of the link.
+	// inPlaceOf puts a copy of what a link points to in the place of the link. It says so and does nothing when a copy that wasn't finished is
+	// still beside the link, which removeCopy deletes.
 	inPlaceOf(link, target string) typed
+	removeCopy(link string) typed
 	// swap moves all that is in the folder data to the new folder away, and copies what is in from to data.
 	swap(data, away, from string) typed
 	// giveBack are the lines that give a data folder back to those it belonged to.
@@ -111,6 +113,12 @@ type systemWords interface {
 	begins(log string, ifOff prose) prose
 	still() prose
 }
+
+// notCopied is what the line of inPlaceOf shows when it does nothing, before the path that is in the way.
+const notCopied = "Not copied: there is already something at "
+
+// rootAccount is root's name on Linux and a Mac.
+const rootAccount = "root"
 
 // words are the system's own.
 func (s System) words() systemWords {

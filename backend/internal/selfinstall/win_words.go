@@ -313,8 +313,11 @@ func (winWords) into(folder string, files []string) typed {
 }
 func (w winWords) inPlaceOf(link, target string) typed {
 	_, name := winSplit(link)
-	return ps("Copy-Item -LiteralPath %s -Destination %s -Recurse -Force -ErrorAction Stop; %s; Rename-Item -LiteralPath %[2]s -NewName %[4]s",
-		psText(target), psText(link+".copy"), w.remove(link), psText(name))
+	return ps("if (Test-Path -LiteralPath %s) { %s } else { Copy-Item -LiteralPath %s -Destination %[1]s -Recurse -Force -ErrorAction Stop; %[4]s; Rename-Item -LiteralPath %[1]s -NewName %[5]s }",
+		psText(link+".copy"), psText(notCopied+link+".copy"), psText(target), w.remove(link), psText(name))
+}
+func (winWords) removeCopy(link string) typed {
+	return ps("Remove-Item -LiteralPath %s -Recurse -Force", psText(link+".copy"))
 }
 func (winWords) swap(data, away, from string) typed {
 	return ps("New-Item -ItemType Directory -Path %s -ErrorAction Stop; %s; Get-ChildItem -LiteralPath %s -Force | Move-Item -Destination %[1]s -ErrorAction Stop; robocopy %[4]s %[3]s /E /R:2 /W:2",

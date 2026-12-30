@@ -584,7 +584,7 @@ func (p *page) aboutJunction(j *Junction) {
 // junctionInPlace is what to do about one in the standard data folder when no HOPS was found.
 func (d *decider) junctionInPlace(p *page, j *Junction) {
 	p.say("These steps put what it leads to in the data folder, and go on:")
-	p.steps(step{prose("Put a copy in the place of the junction. If it says there is no such file, the disk that it is on isn't connected: connect that first."), d.sys().inPlaceOf(j.Path, j.Target)},
+	p.steps(d.copyInPlace("junction", j.Path, j.Target),
 		step{prose("Run this command again:"), typed(d.again().String())})
 	p.gap()
 	p.say("If you don't need what the junction leads to any more, delete the junction instead. This deletes only the junction, not what it leads to. Then type the command again:")
