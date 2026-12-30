@@ -109,17 +109,7 @@ func TestMigrateV2_WritesM5Form(t *testing.T) {
 				t.Error("gridUnit written; layoutVersion replaces it")
 			}
 			for _, d := range list(t, doc, "dashboards") {
-				for _, k := range []string{"defaultLayout", "layout", "designWidth"} {
-					if _, has := d[k]; has {
-						t.Errorf("dashboard %v has %q", d["id"], k)
-					}
-				}
 				for _, tab := range list(t, d, "tabs") {
-					for _, k := range []string{"layout", "designWidth"} {
-						if _, has := tab[k]; has {
-							t.Errorf("tab %v has %q", tab["id"], k)
-						}
-					}
 					eq(t, tab["root"].(Obj)["columns"], RootColumns, "root columns")
 				}
 			}
@@ -229,10 +219,6 @@ func TestVerifyIDs_RefusesNonCurrentShapes(t *testing.T) {
 			f := rootKids(d)[1].(Obj)
 			f["content"].(Obj)["children"] = []any{currentTile("a", "medium", 0, 0)}
 		}, "placement"},
-		"free tab":                   {func(d Obj) { tabOf(d)["layout"] = "free" }, "layout"},
-		"tab designWidth":            {func(d Obj) { tabOf(d)["designWidth"] = 1280 }, "designWidth"},
-		"dashboard defaultLayout":    {func(d Obj) { d["defaultLayout"] = "grid" }, "defaultLayout"},
-		"folder layout":              {func(d Obj) { rootKids(d)[1].(Obj)["layout"] = "grid" }, "layout"},
 		"folder columns":             {func(d Obj) { rootKids(d)[1].(Obj)["content"].(Obj)["columns"] = 8 }, "columns"},
 		"root not 48":                {func(d Obj) { tabOf(d)["root"].(Obj)["columns"] = 12 }, "columns"},
 		"unknown tile size":          {func(d Obj) { rootKids(d)[0].(Obj)["size"] = "custom" }, "size"},

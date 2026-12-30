@@ -15,9 +15,8 @@ import (
 // or a newer HOPS's) is refused visibly, never guessed at.
 //
 // The current form (layoutVersion 3: the one folder model on a 48-column grid
-// with five square sizes, and inner folders' open size):
-//   - every tab is a grid tab: its root has RootColumns columns and no
-//     `layout` or `designWidth`; a dashboard has no `defaultLayout`;
+// with five square sizes):
+//   - every tab is a grid tab: its root has RootColumns columns;
 //   - a tab-level tile is exactly a square of its `size`'s span: Small 2×2,
 //     Small+ 3×3, Medium 4×4, Medium+ 6×6 or Large 8×8 cells (a missing size
 //     is Medium), except a wide note (Task 108): a note tile wider than its
@@ -29,8 +28,8 @@ import (
 //     colour), Task 111; and its `noteTail` (NoteTails), `notePinAt`
 //     (NotePinAts), `noteFold` (NoteFolds) and `noteDroop` (true or
 //     false), Task 139;
-//   - a folder has `size` and `contentSize` (one of ItemSizes), no
-//     `layout`, and its content has no `columns`: its children are an
+//   - a folder has `size` and `contentSize` (one of ItemSizes), and its
+//     content has no `columns`: its children are an
 //     ordered list with no placements;
 //   - at most one folder inside any one folder is open (display "expanded");
 //   - a folder's `shape`, when present, is one of FolderShapes and its

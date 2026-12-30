@@ -2,7 +2,7 @@
   "unknownTop": {"keep": true},
   "dashboards": [
     {
-      "id": "d1", "name": "Messy", "revision": 99, "settings": {"x": 1}, "defaultLayout": "list", "weird": null,
+      "id": "d1", "name": "Messy", "revision": 99, "settings": {"x": 1}, "weird": null,
       "tabs": [
         {"id": "t1", "name": "NullGroups", "groups": null, "tabExtra": "x"},
         {"id": "t2", "name": "NoGroupsKey", "background": {"type": "image", "value": "u"}},

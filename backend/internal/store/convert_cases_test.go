@@ -480,6 +480,25 @@ func TestConvertUnknownFields(t *testing.T) {
 		t.Fatalf("%+v %q", c, c.Words())
 	}
 	changeOf(t, got, "d", "futureKey")
+
+	// A key that no released HOPS wrote (A17-6) is one of them, wherever it is put, in 3.1's form too.
+	doc := rawFixture(t, "configdoc/testdata/v2_basic.v31.json")
+	d := doc["dashboards"].([]any)[0].(configdoc.Obj)
+	tab := d["tabs"].([]any)[0].(configdoc.Obj)
+	folder := tab["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
+	tile := folder["content"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
+	keys := map[string]configdoc.Obj{"defaultLayout": d, "layout": tab, "designWidth": tab, "backgroundEnabled": tab, "openSize": folder,
+		"collapsed": folder, "displayStyle": folder, "width": folder, "_sourceGroupId": folder}
+	for k, at := range keys {
+		at[k] = "x"
+	}
+	tile["_sourceGroupId"] = "g9" // HOPS 2's drag tag: a leftover, counted
+	got = mustConvert(t, doc, nil)
+	for k, at := range keys {
+		if c := changeOf(t, got, at["id"].(string), k); c.Kind != ChangeUnknownField {
+			t.Errorf("%s: listed as %s: %s", k, c.Kind, c.Words())
+		}
+	}
 }
 
 // Every kind of change has words of its own (none falls through to the "changed (kind)" catch-all).

@@ -59,7 +59,6 @@ func TestImportTablesOldExportRefusals(t *testing.T) {
 	c := newClient(t, h)
 	before, backups := tablesDump(t, db), backupsMade(t, r)
 	shape := map[string]func(cfg map[string]any){
-		"free-layout key": func(c map[string]any) { dashOf(c)["defaultLayout"] = "free" },
 		"placed folder child": func(c map[string]any) {
 			f := cfgFirstFolder(t, c)
 			tile := f["content"].(map[string]any)["children"].([]any)[0].(map[string]any)
@@ -81,23 +80,17 @@ func TestImportTablesOldExportRefusals(t *testing.T) {
 	}
 
 	// A tab background switched off by a key 3.0 dropped.
-	for _, k := range []string{"perTabBackgrounds", "backgroundEnabled"} {
-		cfg := v31CfgOf(t, "v2_basic.v31.json")
-		d := dashOf(cfg)
-		tab := d["tabs"].([]any)[0].(map[string]any)
-		tab["background"] = map[string]any{"type": "image", "value": "/x.jpg", "fit": "cover"}
-		if k == "perTabBackgrounds" {
-			d[k] = false
-		} else {
-			tab[k] = false
-		}
-		logs := problemLog(t)
-		code, resp := c.importFile(v3ExportOf(t, cfg))
-		if code != http.StatusBadRequest {
-			t.Errorf("%s: %d %v, want 400", k, code, resp)
-		}
-		refusedByTheCheck(t, k, fmt.Sprint(resp["error"]), logs, k)
+	const k = "perTabBackgrounds"
+	cfg := v31CfgOf(t, "v2_basic.v31.json")
+	d := dashOf(cfg)
+	d["tabs"].([]any)[0].(map[string]any)["background"] = map[string]any{"type": "image", "value": "/x.jpg", "fit": "cover"}
+	d[k] = false
+	logs := problemLog(t)
+	code, resp := c.importFile(v3ExportOf(t, cfg))
+	if code != http.StatusBadRequest {
+		t.Errorf("%s: %d %v, want 400", k, code, resp)
 	}
+	refusedByTheCheck(t, k, fmt.Sprint(resp["error"]), logs, k)
 
 	// Nested deeper than HOPS draws.
 	leaf := map[string]any{"kind": "tile", "id": "deep-tile", "name": "Deep", "url": "https://deep.example", "size": "medium"}

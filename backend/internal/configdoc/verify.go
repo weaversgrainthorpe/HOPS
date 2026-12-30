@@ -184,12 +184,10 @@ func VerifyMigrationFull(v2, v3 Obj, renames []Rename, sizes []SizeChange) error
 		v.compareLevel("dashboard", "document", "dashboards", v2d, v3d, "", func(a, b Obj, id, path string) {
 			// revision and settings are converter-owned: the converter
 			// deliberately overwrites any v2 value, so skip the
-			// equality check but still require them well-formed. A v2
-			// defaultLayout is dropped (every tab is a grid tab; checkIDs
-			// requires it gone).
+			// equality check but still require them well-formed.
 			// perTabBackgrounds is retired into the tabs' background form
 			// (checked per tab in compareTabs) and must be gone.
-			v.compareKeys("dashboard "+id, a, b, "tabs", "revision", "settings", "defaultLayout", legacyPerTabKey)
+			v.compareKeys("dashboard "+id, a, b, "tabs", "revision", "settings", legacyPerTabKey)
 			if _, has := b[legacyPerTabKey]; has {
 				v.add("dashboard %q: key %q is still present", id, legacyPerTabKey)
 			}
@@ -224,12 +222,7 @@ func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {
 	v.compareLevel("tab", "dashboard "+dashID, dashPath+".tabs", v2t, v3t, "", func(ta, tb Obj, tid, tpath string) {
 		// The background is v2's, plus inherit:true when the dashboard's
 		// perTabBackgrounds was off; nothing else about it may differ.
-		// A tab's layout and designWidth are dropped (every tab is a grid
-		// tab; checkIDs requires them gone).
-		v.compareKeys("tab "+tid, ta, tb, "groups", "background", legacyEnabledKey, "layout", "designWidth")
-		if _, has := tb[legacyEnabledKey]; has {
-			v.add("tab %q: key %q is still present", tid, legacyEnabledKey)
-		}
+		v.compareKeys("tab "+tid, ta, tb, "groups", "background")
 		v.checkBackgroundKept("tab "+tid, ta, tb, !active)
 		v2g, _ := asList(ta["groups"])
 		root, _ := tb["root"].(Obj)
@@ -238,11 +231,10 @@ func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {
 			return // reported by checkIDs
 		}
 		v.compareLevel("group", "tab "+tid, tpath+".groups", v2g, v3g, "folder", func(ga, gb Obj, gid, gpath string) {
-			// A folder has no layout of its own (checkIDs requires it gone).
 			// width, displayStyle and collapsed are mapped to placement, shape and
 			// display by the converter and must be gone: a stale second copy
 			// could disagree with the v3 field.
-			groupSkip := []string{"entries", "layout", "width", "displayStyle", "collapsed"}
+			groupSkip := []string{"entries", "width", "displayStyle", "collapsed"}
 			v.compareKeys("group "+gid, ga, gb, groupSkip...)
 			v.noKeys("folder "+gid, gb, "width", "displayStyle", "collapsed")
 			wantDisplay := "expanded"
@@ -261,9 +253,9 @@ func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {
 			v.compareLevel("entry", "group "+gid, gpath+".entries", v2e, v3e, "tile", func(ea, eb Obj, eid, epath string) {
 				sc, normalised := v.sizes[epath]
 				v.compareStatusCheck(eid, ea, eb)
-				v.noKeys("tile "+eid, eb, "_sourceGroupId")
+				v.noKeys("tile "+eid, eb, dragTagKey)
 				if !normalised {
-					v.compareKeys("entry "+eid, ea, eb, "statusCheck", "_sourceGroupId")
+					v.compareKeys("entry "+eid, ea, eb, "statusCheck", dragTagKey)
 					if _, had := ea["size"]; !had {
 						if _, has := eb["size"]; has {
 							v.add("entry %s: key \"size\" was added (%s) without a reported size change", eid, trunc(show(eb["size"])))
@@ -274,7 +266,7 @@ func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {
 				// Exactly this reported tile's unknown size became
 				// Medium; everything else about it is unchanged.
 				v.usedSizes[epath] = true
-				v.compareKeys("entry "+eid, ea, eb, "size", "statusCheck", "_sourceGroupId")
+				v.compareKeys("entry "+eid, ea, eb, "size", "statusCheck", dragTagKey)
 				if known := legacySizeKnown(ea["size"]); known || show(ea["size"]) != show(sc.OldSize) {
 					v.add("size change %s: v2 size is %s, reported %s (only an unknown size may be normalised)", epath, trunc(show(ea["size"])), trunc(show(sc.OldSize)))
 				}
@@ -512,7 +504,7 @@ func (v *verifier) checkIDs(doc Obj) {
 		dn := note(fmt.Sprintf("dashboard[%d]", i), dm)
 		dash, _ = dm["id"].(string)
 		v.checkBackground(dn, dm)
-		v.noKeys(dn, dm, "defaultLayout", legacyPerTabKey)
+		v.noKeys(dn, dm, legacyPerTabKey)
 		tabs, ok := asList(dm["tabs"])
 		if !ok {
 			v.add("%s: tabs is %T, want array", dn, dm["tabs"])
@@ -526,7 +518,6 @@ func (v *verifier) checkIDs(doc Obj) {
 			}
 			tn := note(fmt.Sprintf("tab[%d]", j), tm)
 			v.checkBackground(tn, tm)
-			v.noKeys(tn, tm, "layout", "designWidth", legacyEnabledKey)
 			v.checkTextColor(tn, tm)
 			root, ok := tm["root"].(Obj)
 			if !ok {
@@ -541,9 +532,8 @@ func (v *verifier) checkIDs(doc Obj) {
 	}
 }
 
-// noKeys reports each of keys that o carries: settings of the removed free
-// layout and per-container grids and the retired per-tab background
-// switches, which the current form never has.
+// noKeys reports each of keys that o carries: HOPS 2's keys the conversion maps or drops, and a folder's own grid
+// (3.0 and 3.1 had none), which the current form never has.
 func (v *verifier) noKeys(where string, o Obj, keys ...string) {
 	for _, k := range keys {
 		if _, has := o[k]; has {
@@ -584,7 +574,6 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 		case "folder":
 			v.checkBackground(n, km)
 			v.checkItemText(n, km)
-			v.noKeys(n, km, "layout")
 			v.checkFolderShape(n, km)
 			v.checkMaxTiles(n, km)
 			if d, has := km["display"]; has && d != "expanded" && d != "collapsed" {

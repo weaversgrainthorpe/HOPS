@@ -9,7 +9,7 @@ import (
 // Task 5.B1b, W1: the report's "N settings left over from HOPS 2, which HOPS 3 never used" counts only keys HOPS 2
 // wrote that no HOPS 3 release wrote itself, and only what HOPS 3 never used. A setup 3.1 made itself (its Sample, its
 // editor's order, a status check's type and interval, a place's z) has none; 3.0 data an early 3.0 build carried over
-// from HOPS 2 has HOPS 2's own group keys and dashboard colour; HOPS 2 data has those, and HOPS 2's interval and
+// from HOPS 2 has HOPS 2's own drag tag and dashboard colour; HOPS 2 data has those, and HOPS 2's interval and
 // showStatus (3.0 and 3.1 wrote those too, so only HOPS 2's count).
 func leftoversOf(t *testing.T, doc configdoc.Obj) int {
 	t.Helper()
@@ -51,15 +51,15 @@ func TestLeftoversCountOnlyHOPS2sOwn(t *testing.T) {
 		}
 	})
 	t.Run("3.0 data carrying HOPS 2's own keys: counted", func(t *testing.T) {
-		// What an early 3.0 build carried over from HOPS 2 unconverted (configdoc legacyKeys) and HOPS 2's dashboard
-		// colour (3.1's known fields: "v2 dashboard colour; carried, unused").
+		// HOPS 2's drag tag on a tile (configdoc dragTagKey) and its dashboard colour, which 3.0 and 3.1 carried over
+		// (3.1's known fields: "v2 dashboard colour; carried, unused").
 		doc := rawFixture(t, "configdoc/testdata/v2_basic.v31.json")
 		d := doc["dashboards"].([]any)[0].(map[string]any)
 		d["theme"] = map[string]any{"color": "#223344", "opacity": 0.8}
 		g := d["tabs"].([]any)[0].(map[string]any)["root"].(map[string]any)["children"].([]any)[0].(map[string]any)
-		g["collapsed"], g["displayStyle"], g["width"], g["_sourceGroupId"] = true, "folder", "third", "g9"
-		if n := leftoversOf(t, doc); n != 5 {
-			t.Errorf("%d leftovers counted, want 5 (4 group keys and the dashboard colour)", n)
+		g["content"].(map[string]any)["children"].([]any)[0].(map[string]any)["_sourceGroupId"] = "g9"
+		if n := leftoversOf(t, doc); n != 2 {
+			t.Errorf("%d leftovers counted, want 2 (the drag tag and the dashboard colour)", n)
 		}
 	})
 	t.Run("HOPS 2 data: HOPS 2's interval, showStatus and dashboard colour", func(t *testing.T) {

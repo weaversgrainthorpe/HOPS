@@ -304,9 +304,6 @@ func TestVerify_BackgroundFinalForm(t *testing.T) {
 		"active tab made inherit": {"testdata/v2_basic.json", func(d Obj) {
 			tabN(d, 0)["background"].(Obj)["inherit"] = true
 		}, "inherit"},
-		"mirror written": {"testdata/v2_basic.json", func(d Obj) {
-			tabN(d, 0)["backgroundEnabled"] = true
-		}, "backgroundEnabled"},
 		"switch kept": {"testdata/v2_basic.json", func(d Obj) {
 			dash0(d)["perTabBackgrounds"] = true
 		}, "perTabBackgrounds"},
