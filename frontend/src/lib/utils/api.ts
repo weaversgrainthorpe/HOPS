@@ -1729,9 +1729,10 @@ export async function deleteLeftoverPictures(files: BackupLeftover[]): Promise<L
   return resp as LeftoversDeleted;
 }
 
-/** The pictures a backup uses whose files are missing or were changed: its download would be without them. */
-export async function checkBackupImages(name: string): Promise<BackupPicturesPlan> {
-  const resp = await fetchAPI(`/backups/${encodeURIComponent(name)}?images=1`);
+/** The pictures a backup uses whose files are missing or were changed: its download would be without them. after: asked
+ *  once its download was started, which HOPS lets end first; a download that failed is then a 422 saying why. */
+export async function checkBackupImages(name: string, after = false): Promise<BackupPicturesPlan> {
+  const resp = await fetchAPI(`/backups/${encodeURIComponent(name)}?images=1${after ? '&after=1' : ''}`);
   if (!resp || !Array.isArray(resp.missing)) {
     throw new Error("HOPS sent a picture check this page can't read. Reload the page.");
   }

@@ -550,28 +550,31 @@
     await loadBackups();
   }
 
-  // The download itself is the link (the browser saves the .zip); alongside it, the images the
-  // archive can't include are checked and said, so a download never silently lacks images.
+  // The download itself is the link (the browser saves the .zip), so the page never sees HOPS's answer to it: alongside
+  // it, the images the archive can't include are checked and said, so a download never silently lacks images; and once
+  // it has ended, HOPS is asked again, which says why when it failed.
   async function handleDownload(backup: BackupRow) {
     clearSaid();
     actionWarning = '';
     const label = backupLabel(backup);
     const missing = new Set<string>();
-    const check = async () => {
-      const r = await checkBackupImages(backup.name);
+    const check = async (after: boolean) => {
+      const r = await checkBackupImages(backup.name, after);
       r.missing.forEach((m) => missing.add(m));
-      actionWarning = missing.size > 0
-        ? `The download of ${label} lacks ${countWords(missing.size, 'picture')} it uses: ${missing.size === 1 ? 'its file is missing or was changed' : 'their files are missing or were changed'}, so after a restore HOPS shows its placeholder there.`
-        : '';
+      // Nothing missing leaves the line alone: the answer after a big backup's download can come late.
+      if (missing.size > 0) actionWarning = `The download of ${label} lacks ${countWords(missing.size, 'picture')} it uses: ${missing.size === 1 ? 'its file is missing or was changed' : 'their files are missing or were changed'}, so after a restore HOPS shows its placeholder there.`;
     };
     try {
-      await check();
+      await check(false).catch((err) => {
+        if (httpStatusOf(err) === 422) throw err; // anything else: asked again below, which says it
+      });
       // Checked again once the download has been built: an image deleted meanwhile is said too.
       await new Promise((r) => setTimeout(r, 1500));
-      await check();
+      await check(true);
     } catch (err) {
       if (httpStatusOf(err) === 422) {
-        // Refused as damaged (review 2, R2-2): HOPS's own words, and the list read again so the row shows it.
+        // The download failed, or was refused as damaged (review 2, R2-2): HOPS's own words, and the list read again
+        // so the row shows it.
         actionError = errorReason(err);
         toast.error(actionError);
         await loadBackups({ quiet: true });

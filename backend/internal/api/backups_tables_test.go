@@ -303,6 +303,59 @@ func TestBackupsTablesCleanupFailureIsSaid(t *testing.T) {
 	}
 }
 
+// Task 9.01's review, finding 1: Download is a link, so the page never sees HOPS's answer to it. The question the page
+// asks after it (after=1) answers why that download failed, once; a later download that worked leaves nothing to say, and
+// the question asked beside a download (before HOPS can know) never answers with an earlier one's failure.
+func TestTheQuestionAfterADownloadSaysWhyItFailed(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	name := made["name"].(string)
+	file := filepath.Join(r.backups.Dir(), name)
+	download := func() (int, string) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/"+name, nil, session, csrf))
+		return w.Code, w.Body.String()
+	}
+	ask := func(q string) (int, map[string]any) {
+		code, got, _ := getJSON(t, h, "/api/backups/"+name+"?images=1"+q, session)
+		return code, got
+	}
+	fails := func() string {
+		t.Helper()
+		if err := os.Rename(file, file+".away"); err != nil {
+			t.Fatal(err)
+		}
+		code, body := download()
+		if err := os.Rename(file+".away", file); err != nil {
+			t.Fatal(err)
+		}
+		if code == http.StatusOK {
+			t.Fatal("the download worked without its file")
+		}
+		return body
+	}
+	body := fails()
+	if code, got := ask(""); code != http.StatusOK {
+		t.Errorf("the question beside a download answers with an earlier one's failure: %d %v", code, got)
+	}
+	code, got := ask("&after=1")
+	if why := fmt_(got["error"]); code != http.StatusUnprocessableEntity || !strings.Contains(why, "file isn't in HOPS's backups folder any more, so nothing was downloaded") ||
+		!strings.Contains(body, why) {
+		t.Errorf("after the failed download: %d %v; the download's own answer: %s", code, got, body)
+	}
+	if code, got := ask("&after=1"); code != http.StatusOK {
+		t.Errorf("said twice: %d %v", code, got)
+	}
+	fails()
+	if code, _ := download(); code != http.StatusOK {
+		t.Fatalf("the download with its file back: %d", code)
+	}
+	if code, got := ask("&after=1"); code != http.StatusOK || len(got["missing"].([]any)) != 0 {
+		t.Errorf("after a download that worked: %d %v", code, got)
+	}
+}
+
 // Download gives one file holding the database with no password or secret in it; adding that file back lists it
 // with its own made-at time, pinned. A file that isn't a HOPS backup is refused, saying so, and nothing is stored.
 func TestBackupsTablesDownloadAndAddFromAFile(t *testing.T) {
