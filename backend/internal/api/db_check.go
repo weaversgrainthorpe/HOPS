@@ -50,6 +50,13 @@ func damagedCopyDownloadName(file string, asItIs bool) string {
 // it and the others (its WAL, or a set-aside restore's journal) name with their own ending. One it can't send to the
 // end is a failed download (stopDownload), never a short .zip that passes for a whole one.
 func sendZip(w http.ResponseWriter, archive string, files []string, name string) {
+	var size int64
+	for _, f := range files {
+		if fi, err := os.Stat(f); err == nil { // one that can't be read stops the download below
+			size += fi.Size()
+		}
+	}
+	allowLongTransfer(w, size) // as a backup's own download
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+archive+`"`)
 	w.Header().Set("Cache-Control", "no-store")

@@ -603,6 +603,13 @@ func (r *Router) downloadBackupLeftover(w http.ResponseWriter, req *http.Request
 		return
 	}
 	defer func() { _ = f.Close() }() // only read
+	fi, err := f.Stat()
+	if err != nil {
+		logRaw("backups: couldn't read a leftover backup file's size", err)
+		writeJSONError(w, plainFailureNext("Couldn't download the file", err, "Reload the page and try again."), http.StatusInternalServerError)
+		return
+	}
+	allowLongTransfer(w, fi.Size()) // as a backup's own download
 	ext := "db"
 	if strings.HasSuffix(name, ".gz") {
 		ext = "db.gz"
