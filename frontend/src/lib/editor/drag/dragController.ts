@@ -510,9 +510,9 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboa
   const moving = state.copy ? new Set<string>() : idSet;
 
   // The grabbed item's top-left cell: the ghost's top-left, rounded to the nearest cell. The ghost is
-  // the grabbed item's size, or over a tab for items from a folder the group's (ownTabCells).
+  // the grabbed item's size, or for items from a folder the group's (ownTabCells).
   const grab = state.grab ?? { fx: 0, fy: 0 };
-  const ghostCells = (to.folderId === undefined ? ownTabCells(state, draft) : undefined) ?? sizes[0];
+  const ghostCells = ownTabCells(state, draft) ?? sizes[0];
   const gw = Math.min(ghostCells.w, cols), gh = ghostCells.h;
   const x0 = Math.round((hit.dx - grab.fx * gw * m.unitPx) / m.unitPx);
   const y0 = Math.round((hit.dy - grab.fy * gh * m.rowPx) / m.rowPx);
@@ -655,8 +655,9 @@ function stackMarker(slot: ReturnType<typeof stackSlot>, origin: { left: number;
 }
 
 /**
- * Stacked (phone) layout: the drop goes at a place in the container's READING ORDER — before or
- * after the nearest item (stackSlot). stacked.stackPlans proposes stored placements; each is
+ * Stacked (phone) layout, a tab's only (a folder always draws its page): the drop goes at a place in
+ * its READING ORDER — before or after the nearest item (stackSlot), or back in the dragged item's own
+ * place when the pointer is over it. stacked.stackPlans proposes stored placements; each is
  * trial-run through the very op the commit runs, and only one whose result shows exactly the
  * wanted order is taken (so the drop lands where the marker is, or the target is invalid).
  */
@@ -679,19 +680,6 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
   const slot = own ? { id: own.id, box: own, after: false } : stackSlot(hit, new Set(others));
   const index = own ? -1 : slot ? others.indexOf(slot.id) + (slot.after ? 1 : 0) : others.length;
   const marker = stackMarker(slot, hit.container ?? { left: 0, top: 0 });
-  if (r.kind === 'folder') {
-    // A folder is ordered: the index is the drop, nothing is placed.
-    const t = memoised(JSON.stringify(['stack-folder', ids, state.copy, to, index]), draft, () => {
-      try {
-        if (state.copy) copyNodes(draft, ids, to, index, documentIds());
-        else moveBetween(draft, ids, to, index);
-        return { kind: 'place', to, at: [], push: new Map(), index, ids } as DropTarget;
-      } catch (e) {
-        return invalid(refusalWords(e, "That can't go there."));
-      }
-    });
-    return t.kind === 'place' ? { ...t, marker } : t;
-  }
   const target = memoised(JSON.stringify(['stack', ids, state.copy, to, index]), draft, () => {
     // The order it already has: its own place, gaps and all (commitDrop's `unchanged` then changes nothing).
     const same = !state.copy && [...others.slice(0, index), ...ids, ...others.slice(index)].join('\u0000') === now.join('\u0000');

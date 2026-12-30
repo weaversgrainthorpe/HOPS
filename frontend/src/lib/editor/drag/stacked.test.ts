@@ -310,14 +310,6 @@ describe('stacked (phone) drag: folders, merge and other tabs', () => {
     expect(orderOf(draft(), 't1', 'fe')).toEqual([]);
   });
 
-  it('into an expanded folder\'s stacked content at a position', () => {
-    where = { ref: { tabId: 't1', folderId: 'fe' }, metrics: STACK, layout: 'stacked' };
-    boxes = [{ id: 'e1', box: { left: 0, top: 0, width: 120, height: 120 } }];
-    dragTo('a', [60, 60], [10, 60]); // before e1
-    drop(10, 60);
-    expect(orderOf(draft(), 't1', 'fe')).toEqual(['a', 'e1']);
-  });
-
   it('holding over a tile\'s centre merges into a new folder', () => {
     dragTo('a', [60, 60], [180, 60]);
     expect(get(drag)!.target?.kind).toBe('place');
@@ -466,6 +458,9 @@ describe('phone editing rules', () => {
     expect(container.querySelector('.container-stacked')).not.toBeNull();
     expect(container.querySelector('[data-resize]')).toBeNull();
     expect(tb.getByText('Resizing needs a wider screen')).toBeInTheDocument();
+    // The tab alone is stacked: an open folder on it still draws its own page (A26-7).
+    expect(Array.from(container.querySelectorAll('.container-stacked')).map((x) => x.getAttribute('data-container-id'))).toEqual(['t1']);
+    expect(container.querySelector('[data-container-id="fe"]')).toHaveClass('container-flow');
   });
 });
 
@@ -489,18 +484,6 @@ describe('stacked (phone) drag: a ticked group (multi-select, Task 6)', () => {
     expect(size('a')).toEqual(before.a);
     expect(size('fe')).toEqual(before.fe);
     expect(size('fe')).not.toEqual(size('a'));
-    expect(get(session)!.undo.length).toBe(1);
-  });
-
-  it('a group on a stacked folder goes in at the marker in reading order', () => {
-    toggleNode('c', true);
-    toggleNode('a', true);
-    where = { ref: { tabId: 't1', folderId: 'fe' }, metrics: STACK, layout: 'stacked' };
-    boxes = [{ id: 'e1', box: { left: 0, top: 0, width: 120, height: 120 } }];
-    dragTo('c', [300, 60], [100, 60]); // the right half of e1: after it
-    expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 1, ids: ['a', 'c'] });
-    drop(100, 60);
-    expect(orderOf(draft(), 't1', 'fe')).toEqual(['e1', 'a', 'c']);
     expect(get(session)!.undo.length).toBe(1);
   });
 });
