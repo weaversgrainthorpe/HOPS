@@ -196,12 +196,6 @@ type Sys interface {
 	Unpair(hops, helperID, secret string) error
 	// Version runs binary --version.
 	Version(binary string) (string, error)
-	// StopLeftRuns (macOS, as root, at uninstall) stops what is left of
-	// the runs recorded in the state folder's runs.json, by a helper that
-	// was killed outright, for the account that owns that folder only.
-	// It says what it did ("" if nothing); scripts it couldn't stop are an
-	// error. Elsewhere: nothing.
-	StopLeftRuns(stateDir string) (string, error)
 	// MakeRootDir (macOS) makes dir, whose parent exists, owned by root
 	// (root:wheel, 0755).
 	MakeRootDir(dir string) error
@@ -264,7 +258,7 @@ const (
 // On macOS the helper's logs are in macLogDir, where Console shows them:
 // a folder only root may change, holding stderr.log (launchd's
 // StandardErrorPath, the account's file, which the account can't swap for
-// a link) and the account's own state folder (helper.log, lock, runs.json).
+// a link) and the account's own state folder (helper.log, lock).
 const (
 	macLogDir   = "/Library/Logs/HOPS helper"
 	macStateDir = macLogDir + "/state"
@@ -1346,13 +1340,6 @@ func Uninstall(sys Sys) (Result, error) {
 		res.Text = notInstalledTxt + "\n" + fmt.Sprintf(notAskedText, "nothing of the HOPS helper is here to ask with")
 		return res, nil
 	}
-	// With the service gone, scripts a killed helper left running are
-	// stopped before their record goes with the log folder.
-	left, err := sys.StopLeftRuns(lay.StateDir)
-	if err != nil {
-		errs = append(errs, fmt.Errorf("stopping the scripts a stopped helper left running: %w", err))
-	}
-
 	var rec installRecord
 	var prev settings.Settings
 	notAsked := "its settings weren't there" // why HOPS can't be asked, when it can't
@@ -1463,9 +1450,6 @@ func Uninstall(sys Sys) (Result, error) {
 		return res, errors.New(joinLines(UninstallFailedText+errors.Join(errs...).Error(), listed))
 	}
 	res.Text = final
-	if left != "" {
-		res.Text = "Before that: " + left + ".\n" + final
-	}
 	if res.Later {
 		res.Text = joinLines("The HOPS helper's service and settings are removed. Its program is deleted as soon as this command ends; a message will say when that's done.", listed)
 	}

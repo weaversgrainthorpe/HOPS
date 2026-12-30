@@ -134,11 +134,6 @@ type Runner struct {
 	// before the process starts. Nil in the product.
 	beforeLaunch func(runID string)
 
-	// ledger and procs (macOS): each run is recorded before it goes on,
-	// so a helper killed outright can be cleaned up after. Nil elsewhere.
-	ledger *Ledger
-	procs  ProcTable
-
 	mu     sync.Mutex
 	runs   map[string]*run
 	active map[string]*run // tile key -> its active run
@@ -183,37 +178,6 @@ func New(capBytes int) *Runner {
 		runs:       map[string]*run{},
 		active:     map[string]*run{},
 	}
-}
-
-// UseLedger has the runner record each run in l (looked up in procs)
-// before letting it go on, and drop the record once it is over. A run that
-// can't be recorded is stopped at once and ends could-not-start. Call it
-// before the first Start.
-func (r *Runner) UseLedger(l *Ledger, procs ProcTable) {
-	r.ledger, r.procs = l, procs
-}
-
-// record writes the run's Record: the script's start time and user from
-// the kernel's entry for it (there even if it has already exited, as it
-// isn't reaped yet), the helper's own session (which the script inherits),
-// and the computer's boot time.
-func (r *Runner) record(ru *run, pid int) error {
-	p, ok, err := r.procs.Proc(pid)
-	if err == nil && !ok {
-		err = errors.New("the kernel has no entry for the script's process")
-	}
-	if err != nil {
-		return fmt.Errorf("reading the script's process: %w", err)
-	}
-	sid, err := r.procs.Session()
-	if err != nil {
-		return fmt.Errorf("reading the helper's session: %w", err)
-	}
-	boot, err := r.procs.Boot()
-	if err != nil {
-		return fmt.Errorf("reading when this computer started: %w", err)
-	}
-	return r.ledger.Put(Record{RunID: ru.id, Action: ru.action, Pgid: pid, LeaderStart: p.Start, Sid: sid, UID: p.UID, Boot: boot})
 }
 
 func newID() (string, error) {
@@ -374,27 +338,6 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 		}
 		return fail(StatusCouldNotStart, r.cantStartWords(a.File))
 	}
-	if r.ledger != nil {
-		if err := r.record(ru, cmd.Process.Pid); err != nil {
-			// Fail closed: a run with no record could outlive a helper
-			// that is killed, with nothing left to stop it. The script is
-			// reaped while it is stopped, as wait does for any stop: an
-			// unreaped script still counts as its group's member, so the
-			// stop would wrongly say it is still running.
-			reaped := make(chan struct{})
-			go func() { cmd.Wait(); close(reaped) }()
-			serr := tree.stop(killGrace)
-			<-reaped
-			outW.Flush()
-			errW.Flush()
-			ru.startDetail = "couldn't record it: " + err.Error()
-			if serr != nil {
-				ru.startDetail += "; couldn't stop it: " + serr.Error()
-				return fail(StatusCouldNotStart, "The HOPS helper couldn't record this run, and couldn't stop the script either, so it may still be running on that computer. Check that computer and stop it there; "+r.LogWords()+" says why.")
-			}
-			return fail(StatusCouldNotStart, "The HOPS helper couldn't record this run, so it stopped the script at once. Try again; if it keeps happening, "+r.LogWords()+" says why.")
-		}
-	}
 	return cmd, outW, errW, tree, "", ""
 }
 
@@ -497,12 +440,6 @@ func (r *Runner) wait(ru *run, cmd *exec.Cmd, outW, errW *lineWriter) {
 	if err := ru.tree.close(stopReason == ""); err != nil {
 		r.logf("Couldn't release run %s's processes (%q): %v", ru.id, ru.action, err)
 		addNote("The HOPS helper couldn't finish tidying up after this run, so a program the script left open on that computer may close when the helper next stops or restarts; " + r.LogWords() + " says why.")
-	}
-	if r.ledger != nil {
-		if err := r.ledger.Remove(ru.id); err != nil {
-			r.logf("Couldn't take run %s (%q) out of the record of running scripts; the next start of the helper checks it: %v", ru.id, ru.action, err)
-			addNote("The HOPS helper couldn't clear its own note of this run. There's nothing to do: it checks the note again the next time it starts; " + r.LogWords() + " says why.")
-		}
 	}
 
 	r.mu.Lock()

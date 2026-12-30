@@ -185,13 +185,6 @@ func serve(args []string) int {
 	if err := dev.check(); err != nil {
 		return fail("%v", err)
 	}
-	// macOS: the helper leads its session, so the scripts it starts carry
-	// its session id even after it is gone (see runner.Sweep).
-	procs := runner.SystemProcs()
-	if procs != nil {
-		runner.LeadSession()
-	}
-
 	// The service names its settings file, so it never depends on the
 	// account's HOME or profile folders being set up for it.
 	settingsPath := *settingsFlag
@@ -254,25 +247,6 @@ func serve(args []string) int {
 		defer func() { fileLog = nil; log.SetOutput(logfile.Stamped(os.Stderr)) }()
 	}
 
-	// macOS: what a helper killed outright left running is stopped first,
-	// before anything else can stop this start (settings, pairing). Only
-	// the copy holding the lock gets here, so it never stops a live
-	// helper's scripts.
-	var ledger *runner.Ledger
-	if procs != nil {
-		l, err := runner.OpenLedger(filepath.Join(stateDir, runner.LedgerFile))
-		if err != nil {
-			log.Print(err)
-		}
-		if l == nil {
-			return fail("The HOPS helper can't start: it can't keep a record of the scripts it runs.")
-		}
-		if text := runner.Sweep(l, procs, nil, time.Sleep).Text(); text != "" {
-			log.Printf("Checked the scripts the last HOPS helper recorded: %s.", text)
-		}
-		ledger = l
-	}
-
 	store, err := settings.Open(settingsPath)
 	if err != nil {
 		return fail("The HOPS helper can't start: %v", err)
@@ -302,9 +276,6 @@ func serve(args []string) int {
 	s := store.Get()
 	rn := runner.New(outputCap)
 	rn.LogPath = logPath
-	if ledger != nil {
-		rn.UseLedger(ledger, procs)
-	}
 	c := &link.Client{
 		HOPS: s.HOPS, HelperID: s.HelperID, Secret: s.Secret,
 		Runner: rn, Folder: store.Folder, Hello: hello, TimeScale: dev.timeScale(),

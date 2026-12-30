@@ -1698,33 +1698,6 @@ func TestMacProtectedFolderWarns(t *testing.T) {
 	}
 }
 
-// Uninstall on a Mac stops what a killed helper left running, before the
-// log folder (and its record of runs) goes, and says so; scripts it
-// couldn't stop make the uninstall say it didn't fully work.
-func TestMacUninstallStopsLeftRuns(t *testing.T) {
-	f := macBox(t)
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	f.leftText = "stopped 1 script(s) the last helper left running: backup"
-	res, err := Uninstall(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(f.swept, []string{"/Library/Logs/HOPS helper/state"}) {
-		t.Errorf("swept %q", f.swept)
-	}
-	if !strings.HasPrefix(res.Text, "Before that: stopped 1 script(s) the last helper left running: backup.\n"+UninstalledText) {
-		t.Errorf("text %q", res.Text)
-	}
-	g := macBox(t)
-	Install(firstLine(), g)
-	g.leftErr = errors.New("these couldn't be stopped: backup (pid 812)")
-	if _, err := Uninstall(g); err == nil || !strings.Contains(err.Error(), "pid 812") {
-		t.Errorf("err %v", err)
-	}
-}
-
 // L5: on a Mac the helper's own folders are recognised whatever the case
 // (its disk ignores case), so the log folder can't become the HOPS
 // actions folder.

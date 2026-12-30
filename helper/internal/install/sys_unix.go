@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/user"
@@ -18,7 +17,6 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
-	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
 )
 
 type osSys struct{}
@@ -491,63 +489,6 @@ func (osSys) Unpair(hops, helperID, secret string) error {
 }
 
 func (osSys) Version(binary string) (string, error) { return programVersion(binary) }
-
-// StopLeftRuns: on macOS, the record in the state folder is read without
-// following a link (it is in the account's folder), and only processes of
-// the folder's owner are ever stopped, so a forged record can at most stop
-// what the account itself could. On Linux systemd ended them already.
-func (osSys) StopLeftRuns(stateDir string) (string, error) {
-	procs := runner.SystemProcs()
-	if procs == nil {
-		return "", nil
-	}
-	st, err := os.Lstat(stateDir)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	sys, ok := st.Sys().(*syscall.Stat_t)
-	if !st.IsDir() || !ok {
-		return "", nil
-	}
-	raw, err := readNoFollow(filepath.Join(stateDir, runner.LedgerFile), 1<<20)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("reading %s: %w", runner.LedgerFile, err)
-	}
-	l, err := runner.ReadLedger(raw)
-	if err != nil {
-		return "", fmt.Errorf("%s is damaged (%v), so scripts it names weren't checked", runner.LedgerFile, err)
-	}
-	owner := sys.Uid
-	res := runner.Sweep(l, procs, func(uid uint32) bool { return uid == owner }, time.Sleep)
-	if len(res.Left) > 0 {
-		return "", errors.New(res.Text())
-	}
-	return res.Text(), nil
-}
-
-// readNoFollow reads a plain file of at most max bytes, refusing a link
-// (or a FIFO, which would hang the read).
-func readNoFollow(p string, max int64) ([]byte, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() {
-		return nil, errors.New("it isn't a plain file")
-	}
-	return io.ReadAll(io.LimitReader(f, max))
-}
 
 // MakeRootDir: dir, root:wheel 0755 (made with umask, then set). One
 // already there is os.ErrExist.
