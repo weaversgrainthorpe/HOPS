@@ -335,7 +335,7 @@ func TestStartNewFormVersionCheck(t *testing.T) {
 // older data: what it says about the data ("didn't change it") stays true, as nothing after it runs (no start-up backup
 // with its clean-up, no status checks that write their results).
 func TestARefusedStartOnNewFormDataEndsOnThePage(t *testing.T) {
-	stopped := "1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops)"
+	stopped := "1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops)"
 	for name, c := range map[string]struct {
 		lastRun string
 		blocked bool // something that isn't a folder is where the backups go
@@ -442,7 +442,7 @@ func TestStartRefusesA32DevelopmentBuildsData(t *testing.T) {
 	}
 	const lead = "HOPS can't start: This data was last used by a HOPS this one doesn't know (perhaps a newer one), so " +
 		"HOPS didn't change it."
-	step := "1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops), then start the " +
+	step := "1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops), then start the " +
 		"newer HOPS that last used this data folder (" + dir + ") again. Nothing in it was changed."
 	if sw.Unsafe.Lead != lead || len(sw.Unsafe.Steps) != 1 || sw.Unsafe.Steps[0] != step {
 		t.Fatalf("lead %q, steps %q", sw.Unsafe.Lead, sw.Unsafe.Steps)

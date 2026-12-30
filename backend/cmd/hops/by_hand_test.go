@@ -14,6 +14,17 @@ import (
 // always did.
 func TestCantStart_WindowsWords(t *testing.T) {
 	win := howByHand("windows")
+	// Each says how to start HOPS again too, as the step often ends with that (R18-6). The lines are DEPLOY.md's.
+	theGuideHas(t, "DEPLOY.md", "#### Windows", "Stop-Service HOPSServer", "Start-Service HOPSServer")
+	if want := "Stop HOPS the way you installed it (for the Windows service HOPS server: " + winOpen + ", and type Stop-Service HOPSServer; " +
+		"to start that service after that, type Start-Service HOPSServer)"; win.stop != want {
+		t.Errorf("stop:\n got %s\nwant %s", win.stop, want)
+	}
+	theGuideHas(t, "DEPLOY.md", "#### Linux", "sudo systemctl stop hops", "sudo systemctl start hops")
+	if want := "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type " +
+		"sudo systemctl start hops)"; howByHand("linux").stop != want {
+		t.Errorf("stop:\n got %s\nwant %s", howByHand("linux").stop, want)
+	}
 	for what, c := range map[string]struct{ got, line string }{"stop": {win.stop, "Stop-Service HOPSServer"}, "restart": {win.restart, "Restart-Service HOPSServer"}} {
 		for _, want := range []string{"HOPS the way you installed it (for the Windows service HOPS server: " + winOpen + ", and type ", c.line} {
 			if !strings.Contains(c.got, want) {

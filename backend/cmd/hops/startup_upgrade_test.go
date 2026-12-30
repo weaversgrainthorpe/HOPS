@@ -103,10 +103,10 @@ func TestTheCantStartPageSaysWhatToDoOnce(t *testing.T) {
 		step string
 	}{
 		{"a new install", newInstall, "HOPS can't start: HOPS couldn't make its database for a new install, so nothing was made.",
-			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops). Start HOPS again; if it " +
+			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops). Start HOPS again; if it " +
 				"keeps happening, check that HOPS is allowed to use its data folder and that the disk it is on is working."},
 		{"another failure", errors.New("boom"), "HOPS can't start: HOPS couldn't check its data before starting, so it didn't change anything.",
-			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops). Start HOPS again to try " +
+			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops). Start HOPS again to try " +
 				"once more. If it happens again, check that HOPS is allowed to use its data folder and that the disk it is on is working."},
 	} {
 		page := refusedStart("/data", "/data/hops.db", failedOutcome(c.err))

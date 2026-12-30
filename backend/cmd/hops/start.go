@@ -238,7 +238,8 @@ func upgradeReason(running string) string {
 	return backupname.UpgradeReason(running)
 }
 
-// byHand is how the "can't start" pages say to do something by hand, on each system.
+// byHand is how the "can't start" pages say to do something by hand, on each system. stop has how to start HOPS again too: what to
+// do in between is said after it, and often ends with that.
 type byHand struct {
 	stop, restart string
 	terminal      string // where a line is typed
@@ -268,13 +269,14 @@ func howByHand(goos string) byHand {
 	case "windows":
 		const window = `open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes)`
 		return byHand{
-			stop:     "Stop HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Stop-Service " + serviceName + ")",
+			stop: "Stop HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Stop-Service " + serviceName +
+				"; to start that service after that, type Start-Service " + serviceName + ")",
 			restart:  "Restart HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Restart-Service " + serviceName + ")",
 			terminal: window, thenStop: " (Stop-Service " + serviceName + ")", thenStart: " (Start-Service " + serviceName + ")",
 		}
 	}
 	return byHand{
-		stop:     "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops)",
+		stop:     "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops)",
 		restart:  "Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops)",
 		terminal: "open a terminal",
 	}
