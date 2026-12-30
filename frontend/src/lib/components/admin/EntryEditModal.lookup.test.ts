@@ -397,6 +397,32 @@ describe("EntryEditModal and the page's own icon", () => {
     resetEditor();
   });
 
+  // R38-1: the browser's Back (or editing ending by itself) closes the dialog all the same, whatever holds it.
+  it('the dialog closed under the wait (the browser\'s Back), and another tile opened: the answer changes neither tile', async () => {
+    resetEditor();
+    setLayout();
+    startSession();
+    const hops = waiting();
+    render(EditorDialogs, { tabId: 't1' });
+    editorDialog.set({ kind: 'tile', id: 'a' });
+    await tick();
+    await fireEvent.input(name(), { target: { value: 'Box' } });
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.click(button(/^Save/));
+    await waitFor(() => expect(saveFound).toHaveBeenCalled());
+    editorDialog.set(null);
+    await tick();
+    editorDialog.set({ kind: 'tile', id: 'b' });
+    await tick();
+    hops.answer();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(nodeIn(draft(), 'b')).toEqual(nodeIn(home(), 'b'));
+    expect(nodeIn(draft(), 'a')).toEqual(nodeIn(home(), 'a'));
+    expect(get(editorDialog)).toEqual({ kind: 'tile', id: 'b' });
+    resetEditor();
+  });
+
   it('a cancelled dialog saves nothing', async () => {
     const onCancel = vi.fn();
     render(EntryEditModal, { entry: blank, onSave: vi.fn(), onCancel });

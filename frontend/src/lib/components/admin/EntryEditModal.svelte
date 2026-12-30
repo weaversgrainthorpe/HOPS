@@ -3,7 +3,7 @@
   import Button from '#lib/components/shared/Button.svelte';
   import AmountField from '#lib/components/shared/AmountField.svelte';
   import type { TileItem } from '#lib/types/index.ts';
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
@@ -634,6 +634,11 @@
   let nameProblem = $state('');
   let pinPicker = $state<ColorPicker>();
   let colourBlock = $state<ColourBlock>();
+  // The dialog has gone (the browser's Back, or editing ended): a save still waiting for its icon must not land on the
+  // tile opened next.
+  let gone = false;
+  onDestroy(() => (gone = true));
+
   async function handleSave() {
     if (iconSaving) return;
     iconSaveError = '';
@@ -653,6 +658,7 @@
       } finally {
         iconSaving = false;
       }
+      if (gone) return;
     }
     finishSave();
   }
