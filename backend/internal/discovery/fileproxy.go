@@ -137,12 +137,12 @@ func (c *pairCollector) notHost(tok string, block bool) {
 	c.notHosts[a.Host] = c.notHosts[a.Host] || block
 }
 
-// dropNotHosts takes the names in notHosts out of addrs.
+// dropNotHosts takes the names in notHosts out of addrs, in place: the list can be as big as the file.
 func (c *pairCollector) dropNotHosts(addrs []FileAddress) []FileAddress {
 	if len(c.notHosts) == 0 {
 		return addrs
 	}
-	return slices.DeleteFunc(slices.Clone(addrs), func(a FileAddress) bool {
+	return slices.DeleteFunc(addrs, func(a FileAddress) bool {
 		block, ok := c.notHosts[a.Host]
 		return ok && a.Scheme != "" && (block || c.sites() > 0)
 	})
