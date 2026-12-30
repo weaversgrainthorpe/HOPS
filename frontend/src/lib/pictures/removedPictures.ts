@@ -1,6 +1,6 @@
 /**
  * Task 195: the pictures HOPS removed because it couldn't copy them in (Settings › Database › Removed
- * pictures). When old data arrives (the first start after an update or a restore, or an import), HOPS
+ * pictures). When old data arrives (the first start after an upgrade or a restore, or an import), HOPS
  * tries once to copy each icon or background picture at a web address on another site into HOPS; those
  * it couldn't copy were removed. This module words the list and builds its downloads (a text file and a
  * CSV). Every time in a file is written as the downloaded log writes it (isoStamp): in the HOPS time zone,
@@ -17,7 +17,7 @@ import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '#lib/icons/iconManage.t
 export const REMOVED_PICTURES_HREF = '/settings/database/removed-pictures';
 
 /**
- * What brought a pass, as its heading begins: "When HOPS was updated", "When "x.json" was imported". A pass whose
+ * What brought a pass, as its heading begins: "When HOPS was upgraded", "When "x.json" was imported". A pass whose
  * event this page doesn't know (the database takes only these three, so only a database changed outside HOPS has one)
  * says so in the same shape, rather than giving a reason that may be wrong (its time is still shown); the words read
  * before its time in the heading and before "HOPS removed these pictures" in the Delete button's question (W11, w312b).
@@ -25,7 +25,7 @@ export const REMOVED_PICTURES_HREF = '/settings/database/removed-pictures';
 export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 	switch (rec.event) {
 		case 'upgrade':
-			return 'When HOPS was updated';
+			return 'When HOPS was upgraded';
 		case 'restore':
 			return 'When a backup was restored';
 		case 'import':

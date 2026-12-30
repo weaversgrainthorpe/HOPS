@@ -92,8 +92,8 @@
   </div>
 </header>
 <p class="lede">
-  HOPS shows only its own copy of a picture. When older data arrives (the first start after an update or a restore, or an
-  import), HOPS tries once to copy each icon or background at a web address on another site into HOPS. Only if an update
+  HOPS shows only its own copy of a picture. When older data arrives (the first start after an upgrade or a restore, or an
+  import), HOPS tries once to copy each icon or background at a web address on another site into HOPS. Only if an upgrade
   didn't finish does it try once more, at the next start. After that it never tries again by itself. The ones it
   couldn't copy were removed, and are listed here with why and where they were used, until you delete the
   list. Where an icon was removed, a tile shows HOPS's plain icon, and a folder, tab or category has no icon; where a

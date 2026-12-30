@@ -36,15 +36,15 @@ describe('removed pictures', () => {
 
 	it('names what brought each pass', () => {
 		expect(eventWords(rec)).toBe('When "home.json" was imported');
-		expect(eventWords({ event: 'upgrade' })).toBe('When HOPS was updated');
+		expect(eventWords({ event: 'upgrade' })).toBe('When HOPS was upgraded');
 		expect(eventWords({ event: 'restore' })).toBe('When a backup was restored');
 	});
 
 	it("says it doesn't know why for an event it doesn't know, never a reason that may be wrong", () => {
 		const odd = { event: 'something-new' } as unknown as Pick<RemovedRecord, 'event' | 'file'>;
-		// Worded as its siblings are ("When HOPS was updated"), read before the list's time and before "HOPS removed these pictures" (w312b).
+		// Worded as its siblings are ("When HOPS was upgraded"), read before the list's time and before "HOPS removed these pictures" (w312b).
 		expect(eventWords(odd)).toBe("When HOPS did something this list doesn't name");
-		expect(eventWords(odd)).not.toContain('updated');
+		expect(eventWords(odd)).not.toContain('upgraded');
 	});
 
 	it('says what was copied in and where it went, and what was removed; a capped list says so', () => {

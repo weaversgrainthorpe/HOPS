@@ -48,8 +48,10 @@ describe('Removed pictures', () => {
 		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [], fetchedAt: '2026-11-27T15:00:00Z' });
 		const { container } = render(Page);
 		const lede = container.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ').trim();
+		// Task 9.32 (A32-17): "upgrade", as Backups, Help and the guides say it.
+		expect(lede).toContain('(the first start after an upgrade or a restore, or an import)');
 		expect(lede).toContain(
-			'HOPS tries once to copy each icon or background at a web address on another site into HOPS. Only if an update ' +
+			'HOPS tries once to copy each icon or background at a web address on another site into HOPS. Only if an upgrade ' +
 				"didn't finish does it try once more, at the next start. After that it never tries again by itself. The ones it couldn't copy were removed"
 		);
 	});
@@ -58,7 +60,7 @@ describe('Removed pictures', () => {
 		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [rec], fetchedAt: '2026-11-27T15:00:00Z' });
 		render(Page);
 		const list = await screen.findByTestId('removed-pictures');
-		expect(list.querySelector('h3')?.textContent).toMatch(/^When HOPS was updated, .*2026/);
+		expect(list.querySelector('h3')?.textContent).toMatch(/^When HOPS was upgraded, .*2026/);
 		expect(list.textContent).toContain('Copied 1 picture into HOPS, to Uploads in Settings › Icons. Removed 1 picture.');
 		expect(list.textContent).toContain('https://192.0.2.10/logo.png');
 		expect(list.textContent).toContain("Icon removed: The site said this picture isn't there. What used it has no icon now.");
@@ -67,7 +69,7 @@ describe('Removed pictures', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
 		const calls = vi.mocked(downloadBlob).mock.calls;
 		expect(calls.map((c) => c[1])).toEqual([expect.stringMatching(/^hops-removed-pictures-\d{4}-\d{2}-\d{2}\.txt$/), expect.stringMatching(/^hops-removed-pictures-\d{4}-\d{2}-\d{2}\.csv$/)]);
-		expect(await (calls[1][0] as Blob).text()).toContain('2026-11-27T14:02:00.000+00:00,When HOPS was updated,Icon,https://192.0.2.10/logo.png');
+		expect(await (calls[1][0] as Blob).text()).toContain('2026-11-27T14:02:00.000+00:00,When HOPS was upgraded,Icon,https://192.0.2.10/logo.png');
 	});
 
 	// Owner, 2026-12-10: on the new tables' lists, a place still there has Locate (and Edit… on a
