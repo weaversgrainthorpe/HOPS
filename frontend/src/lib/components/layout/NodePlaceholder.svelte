@@ -24,7 +24,7 @@
 <div class="node-placeholder" role="alert" data-node-id={id} {style}>
   <strong>{what} can't be shown</strong>
   {#if $isAuthenticated}
-    <span class="reason">Its saved position or contents are damaged. To delete it, click the pencil in the top bar, right-click it and choose Delete; or restore an earlier backup in Settings (the gear) › Backups.</span>
+    <span class="reason">Its saved position or contents are damaged. Restore an earlier backup in Settings (the gear) › Backups.</span>
   {/if}
 </div>
 
