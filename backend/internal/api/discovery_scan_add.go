@@ -304,8 +304,8 @@ func (r *Router) pageIconsFor(req *http.Request, rows []store.ShownResult, tiles
 }
 
 // usablePageIcon is a page's own picture as HOPS keeps an icon (preparedIcon, by what its bytes are), when the
-// door takes it (store.TakesIcon); false for one no icon can be (a BMP, a damaged SVG, a video...): its tile is
-// added without it, said (pageIconUnusableNote), the why logged.
+// door takes it (store.TakesIcon); false for one no icon can be (a BMP, a damaged SVG, a video...), the why logged:
+// Add leaves it out and says so (pageIconUnusableNote), and the lookup and the page icon's answer never offer it.
 func (r *Router) usablePageIcon(data []byte) ([]byte, bool) {
 	err := errors.New("its bytes are no icon picture")
 	if iconBytesKind(data) != "" {
@@ -316,7 +316,7 @@ func (r *Router) usablePageIcon(data []byte) ([]byte, bool) {
 			}
 		}
 	}
-	slog.Info("discovery: Add left out a page's icon it can't use; its tile is added without it", "component", "discovery",
+	slog.Info("left out a page's icon HOPS can't use", "component", "discovery",
 		"reason", plainWordsOf(err))
 	return nil, false
 }

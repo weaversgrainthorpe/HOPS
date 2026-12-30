@@ -84,11 +84,25 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 	}
 	deps.HasPackagedIcon = hasPackagedIcon
 	res := discovery.LookupURL(req.Context(), u, deps)
+	if res.IconSource == discovery.IconFromPage && !r.savablePageIcon(res.IconURL) {
+		// The site has an icon, but Save would refuse it: said now, never offered.
+		res.IconURL, res.IconSource, res.IconProblem = "", "", discovery.IconUnreadable
+	}
 	res.Warnings = append(warnings, res.Warnings...)
 	for _, w := range res.Warnings {
 		slog.Warn("address lookup: "+w, "component", "api", "host", res.Host)
 	}
 	writeJSON(w, res)
+}
+
+// savablePageIcon: the page's own icon (a data: address) is one Save takes (picturesAddDataURL).
+func (r *Router) savablePageIcon(dataURL string) bool {
+	_, data, err := decodeImageDataURL(dataURL)
+	if err != nil {
+		return false
+	}
+	_, ok := r.usablePageIcon(data)
+	return ok
 }
 
 // hasPackagedIcon says whether a Dashboard Icon of that bare name ships with

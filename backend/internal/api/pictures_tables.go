@@ -213,8 +213,7 @@ func (r *Router) preparedIcon(data []byte, subject string) ([]byte, error) {
 		// No picture at all: said in the icon upload's own words, which name every kind it takes (ICO too).
 		return nil, errors.New(unreadable(subject))
 	}
-	out, _, err := r.prepareFoundPicture(kind, data, subject)
-	return out, err
+	return r.prepareFoundPicture(kind, data, subject)
 }
 
 // iconBytesKind is the kind of icon data IS, told from its bytes (store.IconKind, which an import uses too).
@@ -225,7 +224,7 @@ var iconBytesKind = store.IconKind
 func (r *Router) picturesAddDataURL(w http.ResponseWriter, req *http.Request, k pictureRoutes, by string, body pictureDataBody) {
 	ct, data, err := decodeImageDataURL(body.DataURL)
 	if err != nil {
-		writeJSONError(w, fmt.Sprintf("The %s couldn't be added: %s. Click Preview again.", k.what, strings.Replace(err.Error(), pageIconSubject, "the "+k.what, 1)), http.StatusBadRequest)
+		writeJSONError(w, fmt.Sprintf("The %s couldn't be added: %s.", k.what, strings.Replace(err.Error(), pageIconSubject, "the "+k.what, 1)), http.StatusBadRequest)
 		return
 	}
 	if limit := int64(r.settings.Int(k.upload.key)); int64(len(data)) > limit {

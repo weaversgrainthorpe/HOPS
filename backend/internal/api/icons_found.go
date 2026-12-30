@@ -29,14 +29,12 @@ const (
 	pictureSubject  = "the icon"
 )
 
-// prepareFoundPicture runs an upload's checks on a found picture (the size
-// limit, the types, the header check) and returns the file to store: an SVG
-// as it is, anything else re-encoded as a 128×128 PNG. subject names the
-// picture in the words ("the page's icon", "the picture").
-func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]byte, string, error) {
+// prepareFoundPicture runs an upload's checks on a raster picture of kind ct (the size limit, the header check) and
+// returns the file to store: a 128×128 PNG. subject names the picture in the words ("the page's icon", "the icon").
+func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]byte, error) {
 	limit := int64(r.settings.Int(uploadIcon.key))
 	if int64(len(data)) > limit {
-		return nil, "", fmt.Errorf("%s is %s, larger than the largest %s (%s; Settings › Global settings › Uploads)", subject, formatMB(int64(len(data))), uploadIcon.largest, formatMB(limit))
+		return nil, fmt.Errorf("%s is %s, larger than the largest %s (%s; Settings › Global settings › Uploads)", subject, formatMB(int64(len(data))), uploadIcon.largest, formatMB(limit))
 	}
 	// The upload's checks (store.IconAsUploaded, which an import runs too), worded for subject.
 	out, err := store.IconAsUploaded(ct, data)
@@ -44,13 +42,11 @@ func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]
 	case errors.Is(err, store.ErrImageTooLarge):
 		// Already in words ("its size (…) is too large: …"), which follow each caller's own lead ("This icon can't be
 		// used: …"): never a second lead of its own (pen test C4).
-		return nil, "", err
+		return nil, err
 	case err != nil:
-		return nil, "", foundErr(unreadable(subject), err)
-	case ct == "image/svg+xml":
-		return out, ".svg", nil
+		return nil, foundErr(unreadable(subject), err)
 	}
-	return out, ".png", nil
+	return out, nil
 }
 
 // unreadable is what an admin is told when the picture can't be read (the
@@ -65,7 +61,8 @@ func foundErr(words string, raw error) error {
 	return errors.New(words)
 }
 
-// decodeImageDataURL splits a base64 data:image address into its type and bytes.
+// decodeImageDataURL splits a base64 data:image address into its type and bytes. The type is the word the site used
+// ("image/ico", "image/jpg"): what an icon is, its bytes say (preparedIcon).
 func decodeImageDataURL(s string) (string, []byte, error) {
 	rest, ok := strings.CutPrefix(strings.TrimSpace(s), "data:")
 	if !ok {
@@ -79,10 +76,8 @@ func decodeImageDataURL(s string) (string, []byte, error) {
 	if i := strings.Index(ct, ";"); i >= 0 {
 		ct = ct[:i]
 	}
-	switch ct {
-	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon":
-	default:
-		return "", nil, fmt.Errorf("the page's icon is of a type HOPS can't use (%s); HOPS takes PNG, JPEG, GIF, WebP, SVG and ICO", ct)
+	if !strings.HasPrefix(ct, "image/") {
+		return "", nil, errors.New("the page's icon is not an image")
 	}
 	data, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil || len(data) == 0 {
@@ -131,9 +126,14 @@ func (r *Router) previewIconAddress(w http.ResponseWriter, req *http.Request, ra
 		return
 	}
 	// The same checks Add runs, so a picture that can't be used is said now.
-	if _, _, err := r.prepareFoundPicture(img.ContentType, img.Data, pictureSubject); err != nil {
+	icon, err := r.preparedIcon(img.Data, pictureSubject)
+	if err != nil {
 		// One lead, said once, as the background's From address says it (tenet 12; pen test C4).
 		writeJSONError(w, "That icon can't be used: "+strings.TrimSuffix(err.Error(), ".")+". Choose another icon.", http.StatusBadRequest)
+		return
+	}
+	if err := store.TakesIcon(icon); err != nil {
+		pictureError(w, err, "add the icon") // the door's own refusal, as Add says it
 		return
 	}
 	writeJSON(w, map[string]interface{}{

@@ -45,8 +45,6 @@ func heldPictures(t *testing.T, held map[int64]discovery.FoundIcon) {
 }
 
 var (
-	// icoBytes: an ICO file's header (the bytes tell it is an ICO).
-	icoBytes = append([]byte{0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0}, bytes.Repeat([]byte{0}, 40)...)
 	svgBytes = []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>`)
 )
 
@@ -54,6 +52,7 @@ func TestAHeldPageIconIsServedByHOPSItself(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	t.Cleanup(r.discoveryOrch.Stop)
 	png := solidPNG(t, color.White)
+	icoBytes := ico(png, 16, 16) // a whole ICO file
 	ids := latestRows(t, r,
 		store.NewResult{Name: "PNG", URL: "http://192.0.2.5/", PageIconURL: "http://192.0.2.5/favicon.png"},
 		store.NewResult{Name: "ICO", URL: "http://192.0.2.6/", PageIconURL: "http://192.0.2.6/favicon.ico"},

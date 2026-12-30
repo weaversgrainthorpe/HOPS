@@ -15,19 +15,21 @@ import (
 // bytes) into the icon library's "Discovered", and the tile uses
 // the library's address, never the device's.
 
+// ico is an ICO file holding one picture, w × h.
+func ico(pic []byte, w, h byte) []byte {
+	var b bytes.Buffer
+	_ = binary.Write(&b, binary.LittleEndian, []uint16{0, 1, 1})
+	b.Write([]byte{w, h, 0, 0})
+	_ = binary.Write(&b, binary.LittleEndian, []uint16{1, 32})
+	_ = binary.Write(&b, binary.LittleEndian, []uint32{uint32(len(pic)), 22})
+	b.Write(pic)
+	return b.Bytes()
+}
+
 // ICO favicons (the usual kind), through the upload's checks a found icon runs (store.IconAsUploaded): a PNG inside
 // is used as it is, a bitmap is read.
 func TestFoundIcon_ICO(t *testing.T) {
 	inner := solidPNG(t, color.RGBA{0, 0, 255, 255})
-	ico := func(pic []byte, w, h byte) []byte {
-		var b bytes.Buffer
-		_ = binary.Write(&b, binary.LittleEndian, []uint16{0, 1, 1})
-		b.Write([]byte{w, h, 0, 0})
-		_ = binary.Write(&b, binary.LittleEndian, []uint16{1, 32})
-		_ = binary.Write(&b, binary.LittleEndian, []uint32{uint32(len(pic)), 22})
-		b.Write(pic)
-		return b.Bytes()
-	}
 	if got, err := store.IconAsUploaded("image/x-icon", ico(inner, 16, 16)); err != nil || !bytes.Equal(got, inner) {
 		t.Fatalf("PNG in ICO: %v", err)
 	}

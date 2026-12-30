@@ -91,9 +91,9 @@ func (r *Router) handleScanPageIcon(w http.ResponseWriter, req *http.Request, id
 		return
 	}
 	// The held picture is a whole one of at most the scan's favicon cap (32 KB), well under the smallest icon upload
-	// limit (1 MB), so only its kind is checked here.
+	// limit (1 MB). One that Create detector's Save would refuse is never offered (usablePageIcon).
 	kind := iconBytesKind(f.Body)
-	if kind == "" {
+	if _, ok := r.usablePageIcon(f.Body); !ok {
 		writeJSONError(w, pageIconUnusableText, http.StatusNotFound)
 		return
 	}
