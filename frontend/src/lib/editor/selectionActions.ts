@@ -274,7 +274,10 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
     const why = r.noTiles
       ? `Size sets the size of tiles, and the selection has ${f === 1 ? 'a folder with no tiles in it' : `${countWords(f, 'folder')} with no tiles in them`}`
       : oneSize;
-    const how = r.noTiles ? " To change a folder's own size, right-click it, choose Edit… and change Size when minimised." : '';
+    // With several ticked, a right-click gives the menu for all of them, which has no Edit….
+    const how = r.noTiles
+      ? ` To change a folder's own size, ${ids.length > 1 ? 'untick the others, ' : ''}right-click it, choose Edit… and change Size when minimised.`
+      : '';
     toast.error(`${why}: nothing was changed.${how}`);
     return false;
   }

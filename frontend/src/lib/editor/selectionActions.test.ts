@@ -551,6 +551,17 @@ describe('Size for the selection', () => {
     ]);
   });
 
+  // With several ticked, a right-click gives the menu for all of them, which has no Edit….
+  it('several folders with no tiles in them: says to untick the others first (R27-3)', () => {
+    expect(apply('Another empty folder', (d) => ({ ...d, tabs: d.tabs.map((t, i) => (i === 0 ? { ...t, items: [...t.items, folder('E2', p(30, 30, 6, 8), [])] } : t)) }))).toBe(true);
+    const t = collectToasts();
+    expect(setSizeForSelection(['E', 'E2'], 'small')).toBe(false);
+    t.stop();
+    expect(t.list.map((x) => [x.type, x.message])).toEqual([
+      ['error', "Size sets the size of tiles, and the selection has 2 folders with no tiles in them: nothing was changed. To change a folder's own size, untick the others, right-click it, choose Edit… and change Size when minimised."]
+    ]);
+  });
+
   /** F and G inside it each at their own size, so the tiles inside them show the size they are given. */
   function ownSizes(): void {
     const own = (n: TreeItem): TreeItem =>
