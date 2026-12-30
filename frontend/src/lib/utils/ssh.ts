@@ -95,6 +95,25 @@ export function parseSshUrl(url: string): SshFields | null {
 	}
 }
 
+/** The fields behind an ssh:// URL that says nothing more than they do (no password, path, ? or #), or null. */
+function wholeSshFields(url: string): SshFields | null {
+	const f = parseSshUrl(url);
+	if (!f) return null;
+	const u = new URL(url.trim());
+	return u.password === '' && /^\/?$/.test(u.pathname) && u.search === '' && u.hash === '' ? f : null;
+}
+
+/**
+ * True when the tile dialog's SSH fields (a host and port at home, a host and port away, one user) hold a tile's
+ * addresses in full, so that saving the fields loses nothing.
+ */
+export function sshFieldsHold(url: string | undefined, awayUrl: string | undefined): boolean {
+	const home = wholeSshFields(url ?? '');
+	if (!home) return false;
+	if (!awayUrl || awayUrl.trim() === '') return true;
+	return wholeSshFields(awayUrl)?.user === home.user;
+}
+
 /**
  * Opens an ssh:// URL in place, without a new tab: the current window
  * navigates to it and the browser hands it to the OS's SSH app, so the

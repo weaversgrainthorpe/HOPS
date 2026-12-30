@@ -192,6 +192,45 @@ describe('EntryEditModal URL check', () => {
   });
 });
 
+// Task 9.31 (A31-2): the SSH fields hold a host, a port and one user. A tile with an ssh:// address they can't hold in
+// full (made as a Link tile) opens as a Link, so changing something else on it never drops or rewrites an address.
+describe('EntryEditModal: a tile with an ssh:// address keeps both its addresses', () => {
+  const type = () => document.querySelector<HTMLSelectElement>('#entry-type')!.value;
+
+  /** Opens the tile, changes only its name and saves: the Tile type shown and the addresses saved. */
+  async function rename(url: string, awayUrl?: string) {
+    const { onSave } = open({ ...entry, link: { url, awayUrl, statusCheck: false } });
+    await tick();
+    const shown = type();
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Renamed' } });
+    await save();
+    expect(onSave).toHaveBeenCalledOnce();
+    const link = (onSave.mock.calls[0][0] as TileItem).link!;
+    cleanup();
+    return { shown, url: link.url, awayUrl: link.awayUrl };
+  }
+
+  it('an away address that is a web page, or that signs in as another user, is kept', async () => {
+    for (const away of ['https://guac.example.com', 'ssh://admin@nas.example.net', 'ssh://nas.example.net']) {
+      expect(await rename('ssh://pi@nas.lan', away)).toEqual({ shown: 'link', url: 'ssh://pi@nas.lan', awayUrl: away });
+    }
+  });
+
+  it('an ssh:// address with more in it than a host, a port and a user is kept whole', async () => {
+    for (const url of ['ssh://nas.lan/x', 'ssh://pi:pw@nas.lan', 'ssh://nas.lan?x=1', 'ssh://nas.lan#x']) {
+      expect(await rename(url)).toEqual({ shown: 'link', url, awayUrl: undefined });
+    }
+    expect(await rename('ssh://nas.lan', 'ssh://nas.example.net/x')).toEqual({ shown: 'link', url: 'ssh://nas.lan', awayUrl: 'ssh://nas.example.net/x' });
+  });
+
+  it('a tile the SSH fields hold in full still opens as SSH', async () => {
+    expect(await rename('ssh://pi@nas.lan:2222', 'ssh://pi@nas.example.net')).toEqual({ shown: 'ssh', url: 'ssh://pi@nas.lan:2222', awayUrl: 'ssh://pi@nas.example.net' });
+    expect(await rename('ssh://nas.lan')).toEqual({ shown: 'ssh', url: 'ssh://nas.lan', awayUrl: undefined });
+    // Port 22 written out, or a lone / at the end, says nothing the fields don't.
+    expect((await rename('ssh://pi@nas.lan:22/')).shown).toBe('ssh');
+  });
+});
+
 // Item 19: the tile dialog matches the folder dialog's sections, order and words; tiles get Text
 // colour (the same control and warning) and a Duplicate button.
 describe('EntryEditModal sections, words and Text colour', () => {

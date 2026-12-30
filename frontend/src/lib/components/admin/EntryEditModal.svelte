@@ -18,7 +18,7 @@
   import { OPEN_MODES } from '#lib/generated/lists.ts';
   import { OPEN_MODE_WORDS } from '#lib/utils/openModeWords.ts';
   import { tileSizeOf, type TileSize } from '#lib/editor/editorActions.ts';
-  import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '#lib/utils/ssh.ts';
+  import { isSshUrl, parseSshUrl, buildSshUrl, sshFieldsHold, validateSsh, SSH_DEFAULT_PORT } from '#lib/utils/ssh.ts';
   import { awayUrlProblem, linkUrlProblem } from '#lib/utils/tileUrl.ts';
   import ColourBlock from '../editor/ColourBlock.svelte';
   import TileIconField from './TileIconField.svelte';
@@ -219,12 +219,13 @@
 
   // The Tile type dropdown: Link, SSH (a link tile whose ssh:// URL is built from
   // Host/Port/User), Remote script (kind script: runs a script on a computer through the HOPS helper there) or Note.
-  // A link tile whose URL starts with ssh:// opens as SSH.
+  // A link tile whose URL starts with ssh:// opens as SSH when the SSH fields hold both its addresses in full;
+  // otherwise as a Link, where both show as they are and nothing is lost at Save.
   type Kind = 'link' | 'ssh' | 'script' | 'note';
   function kindOf(e: TileItem): Kind {
     if (e.kind === 'note') return 'note';
     if (e.kind === 'script') return 'script';
-    return isSshUrl(e.link?.url) ? 'ssh' : 'link';
+    return sshFieldsHold(e.link?.url, e.link?.awayUrl) ? 'ssh' : 'link';
   }
 
   // --- Remote script fields (kind script, its script part). No time limit is stored as absent; the rest is always
