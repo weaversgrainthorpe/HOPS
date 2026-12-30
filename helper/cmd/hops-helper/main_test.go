@@ -69,18 +69,32 @@ func TestDefaultFolderFlag(t *testing.T) {
 	}
 }
 
-func TestSecondStartRefused(t *testing.T) {
+// "hops-helper run" typed by hand is refused, pointing at the service and its
+// log, and leaves nothing behind (A22-2).
+func TestRunByHandRefused(t *testing.T) {
 	cfg := sandbox(t)
-	lock, err := instance.Acquire(filepath.Join(cfg, "hops-helper", "helper.lock"))
+	code, _, errOut := capture(t, "run")
+	want := "The HOPS helper runs as a service, which starts with this computer, so there is nothing to start by hand. Its log is "
+	if code != 2 || !strings.HasPrefix(errOut, want) || !strings.Contains(errOut, "helper.log") {
+		t.Errorf("exit %d, said %q", code, errOut)
+	}
+	if left, _ := os.ReadDir(cfg); len(left) != 0 {
+		t.Errorf("left %v in the account's config folder", left)
+	}
+}
+
+func TestSecondStartRefused(t *testing.T) {
+	dir := t.TempDir()
+	lock, err := instance.Acquire(filepath.Join(dir, "helper.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lock.Release()
-	if code, _, errOut := capture(t, "run"); code != 1 || errOut != "The HOPS helper is already running\n" {
+	if code, _, errOut := capture(t, "run", "--settings", filepath.Join(dir, "settings.json")); code != 1 || errOut != "The HOPS helper is already running\n" {
 		t.Errorf("exit %d, said %q", code, errOut)
 	}
 	// The refusal is in helper.log too.
-	b, err := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
+	b, err := os.ReadFile(filepath.Join(dir, "helper.log"))
 	if err != nil || !strings.Contains(string(b), "The HOPS helper is already running") {
 		t.Errorf("helper.log %q, %v", b, err)
 	}
@@ -195,7 +209,7 @@ func TestRunUsesSettingsFlag(t *testing.T) {
 // A helper HOPS has removed logs why and exits 0, so a service manager
 // that restarts only on failure leaves it stopped.
 func TestRemovedHelperExitsZero(t *testing.T) {
-	cfg := sandbox(t)
+	file := filepath.Join(t.TempDir(), "settings.json")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/helpers/link" {
 			t.Errorf("%s %s", r.Method, r.URL.Path)
@@ -204,7 +218,7 @@ func TestRemovedHelperExitsZero(t *testing.T) {
 		io.WriteString(w, `{"error":"helper-removed"}`)
 	}))
 	defer srv.Close()
-	st, err := settings.Open(filepath.Join(cfg, "hops-helper", "settings.json"))
+	st, err := settings.Open(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,11 +228,11 @@ func TestRemovedHelperExitsZero(t *testing.T) {
 	if err := st.SetFolder(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errOut := capture(t, "run")
+	code, _, errOut := capture(t, "run", "--settings", file)
 	if code != 0 || !strings.Contains(errOut, "HOPS no longer knows this helper") {
 		t.Errorf("exit %d, said %q", code, errOut)
 	}
-	b, _ := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
+	b, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "helper.log"))
 	if !strings.Contains(string(b), "HOPS no longer knows this helper") {
 		t.Errorf("helper.log %q", b)
 	}

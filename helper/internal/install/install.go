@@ -836,6 +836,15 @@ func sentence(msg string) string {
 	return msg + "."
 }
 
+// ByHandText answers someone who types the service's own command.
+func ByHandText(sys Sys) string {
+	text := "The HOPS helper runs as a service, which starts with this computer, so there is nothing to start by hand."
+	if lay, err := layoutFor(sys.GOOS(), sys); err == nil {
+		text += " " + logHint(sys.GOOS(), lay)
+	}
+	return text
+}
+
 func logHint(goos string, lay layout) string {
 	l := joinPath(goos, lay.StateDir, "helper.log")
 	switch goos {

@@ -5,8 +5,7 @@
 // The file holds {hops, helperId, secret, folder}. The installed service
 // names it with "run --settings" (Linux /etc/hops-helper/settings.json,
 // Windows %ProgramData%\HOPS helper\settings.json): the install writes it
-// as the administrator and the service only reads it. Without that flag
-// it is os.UserConfigDir()/hops-helper/settings.json. Only the helper writes it (mode 0600),
+// as the administrator and the service only reads it. Only the helper writes it (mode 0600),
 // always atomically (a temporary file, synced, then renamed over the old
 // one), so a crash or a full disk never leaves half a file. Nobody is ever
 // asked to edit it: the install line sets it.
@@ -41,15 +40,6 @@ type Store struct {
 
 	mu sync.Mutex
 	s  Settings
-}
-
-// DefaultPath is os.UserConfigDir()/hops-helper/settings.json.
-func DefaultPath() (string, error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", fmt.Errorf("finding the settings folder: %w", err)
-	}
-	return filepath.Join(dir, "hops-helper", "settings.json"), nil
 }
 
 // ErrDamaged: the file isn't valid settings.

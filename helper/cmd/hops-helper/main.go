@@ -4,7 +4,7 @@
 // computer's HOPS actions folder when a tile in HOPS asks. Nothing on this
 // computer listens on the network.
 //
-//	hops-helper run [--settings FILE --state DIR]   the service itself (the install sets it up)
+//	hops-helper run --settings FILE --state DIR     the service itself (the install sets it up)
 //	hops-helper install ...  install on this computer (from HOPS's install line)
 //	hops-helper uninstall    remove it (the HOPS actions folder is kept)
 //	hops-helper --version
@@ -148,7 +148,7 @@ func run(args []string) int {
 	return 2
 }
 
-// newSys is the system the install works on; tests never reach it.
+// newSys is the system the install works on; no test installs on it.
 var newSys = install.OS
 
 // installOptions reads the install line's options. code >= 0: stop with
@@ -191,15 +191,9 @@ func serve(args []string) int {
 		return fail("%v", err)
 	}
 	// The service names its settings file, so it never depends on the
-	// account's HOME or profile folders being set up for it.
+	// account's HOME or profile folders being set up for it. Without it,
+	// someone typed the command: the service is what runs the helper.
 	settingsPath := *settingsFlag
-	if settingsPath == "" {
-		p, err := settings.DefaultPath()
-		if err != nil {
-			return fail("The HOPS helper can't start: %v", err)
-		}
-		settingsPath = p
-	}
 	devDir := ""
 	if dir, cleanup, err := dev.configDir(); err != nil {
 		return fail("%v", err)
@@ -207,6 +201,10 @@ func serve(args []string) int {
 		settingsPath = filepath.Join(dir, "settings.json")
 		devDir = dir
 		defer cleanup()
+	}
+	if settingsPath == "" {
+		fmt.Fprintln(os.Stderr, install.ByHandText(newSys()))
+		return 2
 	}
 	// The helper always writes its own log (a service has no terminal).
 	// Only the copy holding the lock may rotate it; a refused copy adds a

@@ -1589,6 +1589,20 @@ func TestGroupLookupFailureRefuses(t *testing.T) {
 	}
 }
 
+// "run" typed by hand names each system's own log (A22-2).
+func TestByHandText(t *testing.T) {
+	const service = "The HOPS helper runs as a service, which starts with this computer, so there is nothing to start by hand. Its log is "
+	for goos, want := range map[string]string{
+		"linux":   "/var/lib/hops-helper/helper.log (and: journalctl -u hops-helper).",
+		"windows": `C:\ProgramData\HOPS helper\state\helper.log.`,
+		"darwin":  "/Library/Logs/HOPS helper/state/helper.log (and /Library/Logs/HOPS helper/stderr.log, and: sudo launchctl print system/lan.hops.helper).",
+	} {
+		if got := ByHandText(newFake(t, goos)); got != service+want {
+			t.Errorf("%s: %q", goos, got)
+		}
+	}
+}
+
 // macOS: as on Linux, the sudo user's account, root refused without
 // --as-root, the settings in /etc/hops-helper for the hops-helper group;
 // the log folder made for the account in /Library/Logs; a LaunchDaemon.
