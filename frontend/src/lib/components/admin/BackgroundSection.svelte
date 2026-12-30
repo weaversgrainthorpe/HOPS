@@ -1,10 +1,33 @@
 <script lang="ts" module>
-  import { BACKGROUND_FITS, type BackgroundFit } from '#lib/generated/lists.ts';
+  import { BACKGROUND_FITS, BACKGROUND_TRANSITIONS, type BackgroundFit, type TransitionName } from '#lib/generated/lists.ts';
   /** Each picture fit's button, in the server's order (store.BackgroundFits). */
   const FIT_LOOKS: Record<BackgroundFit, { icon: string; label: string }> = {
     cover: { icon: 'mdi:arrow-expand-all', label: 'Cover' },
     contain: { icon: 'mdi:fit-to-screen', label: 'Contain' },
     fill: { icon: 'mdi:arrow-expand', label: 'Fill' }
+  };
+  /** Each transition effect's button, in the server's order (store.BackgroundTransitions); the preview names it the same. */
+  const TRANSITION_LOOKS: Record<TransitionName, { icon: string; label: string }> = {
+    crossfade: { icon: 'mdi:blur', label: 'Crossfade' },
+    slide: { icon: 'mdi:arrow-right-bold', label: 'Slide' },
+    'slide-up': { icon: 'mdi:arrow-up-bold', label: 'Slide up' },
+    'slide-down': { icon: 'mdi:arrow-down-bold', label: 'Slide down' },
+    zoom: { icon: 'mdi:magnify-plus', label: 'Zoom in' },
+    'zoom-out': { icon: 'mdi:magnify-minus', label: 'Zoom out' },
+    'fade-black': { icon: 'mdi:circle', label: 'Fade black' },
+    blur: { icon: 'mdi:blur-radial', label: 'Blur' },
+    flip: { icon: 'mdi:rotate-3d-variant', label: 'Flip' },
+    swirl: { icon: 'mdi:rotate-right', label: 'Swirl' },
+    wipe: { icon: 'mdi:chevron-double-right', label: 'Wipe' },
+    curtain: { icon: 'mdi:curtains', label: 'Curtain' },
+    circle: { icon: 'mdi:circle-outline', label: 'Circle' },
+    diamond: { icon: 'mdi:rhombus-outline', label: 'Diamond' },
+    dissolve: { icon: 'mdi:grain', label: 'Dissolve' },
+    flash: { icon: 'mdi:white-balance-sunny', label: 'Flash' },
+    glitch: { icon: 'mdi:television-classic', label: 'Glitch' },
+    kenburns: { icon: 'mdi:movie', label: 'Ken Burns' },
+    none: { icon: 'mdi:flash-off', label: 'Instant' },
+    random: { icon: 'mdi:shuffle-variant', label: 'Random' }
   };
   /** Per-level wording. The dialog title lives here; the on/off wording is in the markup. */
   export const LEVEL_TEXT = {
@@ -38,7 +61,7 @@
   import { amountProblem, unitText } from '#lib/settings/units.ts';
   import { untrack } from 'svelte';
   import { isSafeBackgroundUrl, cssUrl } from '#lib/components/background/backgroundUrl.ts';
-  import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '#lib/components/background/backgroundTransitions.ts';
+  import { randomTransition, slideshowTransition } from '#lib/components/background/backgroundTransitions.ts';
   import { config } from '#lib/stores/config.ts';
   import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '#lib/backgrounds/backgroundPointer.ts';
   import {
@@ -168,14 +191,6 @@
   const intervalProblem = $derived(amountProblem(intervalText, { min: INTERVAL_MIN, max: INTERVAL_MAX, unit: 'seconds' }));
   // svelte-ignore state_referenced_locally
   let transitionEffect = $state<TransitionName>(slideshowTransition(background?.transition));
-  // A stored name HOPS can't draw is shown as Crossfade and saved that way — and the picker says so.
-  // svelte-ignore state_referenced_locally
-  const transitionNormalised =
-    background?.kind === 'slideshow' && !isKnownTransition(background.transition) ? String(background.transition) : null;
-  // An old name HOPS itself stored (3.0.0's Sample stored "fade") is shown as the effect it stands for
-  // and saved under its current name, with no note: it isn't unknown.
-  // svelte-ignore state_referenced_locally
-  const transitionRenamed = background?.kind === 'slideshow' && isTransitionAlias(background.transition);
 
   let currentRandomTransition = $state(randomTransition());
   // Resolves 'random' to a concrete transition for the preview render.
@@ -184,26 +199,14 @@
   let effectiveTransition = $derived(transitionEffect === 'random' ? currentRandomTransition : transitionEffect);
   // svelte-ignore state_referenced_locally
   // Absent = the default (DURATION_DEFAULT): its Reset sets it absent (decision 5).
-  let transitionDuration = $state<number | undefined>(
-    background?.transitionDuration === undefined ? undefined : clampDuration(background.transitionDuration)
-  );
-  // A stored timing outside the bounds is shown clamped and saved clamped — and the
-  // picker says so (never a silent change).
-  // A stored timing HOPS can't read as a number (text, 0, missing) is not "too fast" or "too slow":
-  // it is said as unusable (Task 106 fix round 1, M1).
-  const usableTiming = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v !== 0;
-  // svelte-ignore state_referenced_locally
-  const intervalUsable = usableTiming(background?.interval);
-  // svelte-ignore state_referenced_locally
-  const durationUsable = usableTiming(background?.transitionDuration);
+  let transitionDuration = $state<number | undefined>(background?.transitionDuration);
+  // A stored interval outside the bounds (an old slideshow's 1 to 4 seconds, or over an hour) is shown clamped and
+  // saved clamped, and the picker says so (never a silent change). A transition and its time are always ones HOPS can
+  // use: the database takes no other.
   // svelte-ignore state_referenced_locally
   const intervalNormalised =
     background?.kind === 'slideshow' && background.interval !== undefined && background.interval !== clampInterval(background.interval)
-      ? String(background.interval) : null;
-  // svelte-ignore state_referenced_locally
-  const durationNormalised =
-    background?.kind === 'slideshow' && background.transitionDuration !== undefined && background.transitionDuration !== transitionDuration
-      ? String(background.transitionDuration) : null;
+      ? background.interval : null;
   // svelte-ignore state_referenced_locally
   // Absent = the defaults (0.7 and 10); Reset sets them absent (decision 5).
   let overlayOpacity = $state<number | undefined>(background?.overlayOpacity);
@@ -341,10 +344,10 @@
       if (caps.interval && (owns(slideshowInterval !== initial.interval) || intervalNormalised !== null)) {
         out.interval = slideshowInterval;
       }
-      if (caps.transitionPicker && (owns(transitionEffect !== initial.transition) || transitionNormalised !== null || transitionRenamed)) {
+      if (caps.transitionPicker && owns(transitionEffect !== initial.transition)) {
         out.transition = transitionEffect;
       }
-      if (caps.duration && (owns(transitionDuration !== initial.transitionDuration) || durationNormalised !== null)) {
+      if (caps.duration && owns(transitionDuration !== initial.transitionDuration)) {
         if (transitionDuration === undefined) delete out.transitionDuration;
         else out.transitionDuration = transitionDuration;
       }
@@ -656,7 +659,7 @@
     <p class="hint" id="interval-hint">{BACKGROUND_HINTS.interval(INTERVAL_MIN, INTERVAL_MAX)}</p>
     {#if intervalNormalised !== null}
       <p class="alert-warning field-note" role="status">
-        {#if !intervalUsable}This slideshow's saved interval isn't a number HOPS can use, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.{:else}This slideshow was set to change every {formatCount(Number(intervalNormalised))} {Number(intervalNormalised) === 1 ? 'second' : 'seconds'}, {Number(intervalNormalised) < INTERVAL_MIN ? 'faster' : 'slower'} than HOPS allows, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.{/if}
+        This slideshow was set to change every {countWords(intervalNormalised, 'second')}, {intervalNormalised < INTERVAL_MIN ? 'faster' : 'slower'} than HOPS allows, so it now changes every {countWords(clampInterval(intervalNormalised), 'second')}. Save to keep that.
       </p>
     {/if}
   </div>
@@ -667,95 +670,16 @@
     <!-- svelte-ignore a11y_label_has_associated_control -->
     <label id="transition-effect-label">Transition effect</label>
     <div class="transition-buttons" role="group" aria-labelledby="transition-effect-label" aria-describedby="transition-effect-hint">
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'crossfade'} aria-pressed={transitionEffect === 'crossfade'} onclick={() => transitionEffect = 'crossfade'}>
-        <Icon icon="mdi:blur" width="20" />
-        <span>Crossfade</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'slide'} aria-pressed={transitionEffect === 'slide'} onclick={() => transitionEffect = 'slide'}>
-        <Icon icon="mdi:arrow-right-bold" width="20" />
-        <span>Slide</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'slide-up'} aria-pressed={transitionEffect === 'slide-up'} onclick={() => transitionEffect = 'slide-up'}>
-        <Icon icon="mdi:arrow-up-bold" width="20" />
-        <span>Slide up</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'slide-down'} aria-pressed={transitionEffect === 'slide-down'} onclick={() => transitionEffect = 'slide-down'}>
-        <Icon icon="mdi:arrow-down-bold" width="20" />
-        <span>Slide down</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'zoom'} aria-pressed={transitionEffect === 'zoom'} onclick={() => transitionEffect = 'zoom'}>
-        <Icon icon="mdi:magnify-plus" width="20" />
-        <span>Zoom in</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'zoom-out'} aria-pressed={transitionEffect === 'zoom-out'} onclick={() => transitionEffect = 'zoom-out'}>
-        <Icon icon="mdi:magnify-minus" width="20" />
-        <span>Zoom out</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'fade-black'} aria-pressed={transitionEffect === 'fade-black'} onclick={() => transitionEffect = 'fade-black'}>
-        <Icon icon="mdi:circle" width="20" />
-        <span>Fade black</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'blur'} aria-pressed={transitionEffect === 'blur'} onclick={() => transitionEffect = 'blur'}>
-        <Icon icon="mdi:blur-radial" width="20" />
-        <span>Blur</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'flip'} aria-pressed={transitionEffect === 'flip'} onclick={() => transitionEffect = 'flip'}>
-        <Icon icon="mdi:rotate-3d-variant" width="20" />
-        <span>Flip</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'swirl'} aria-pressed={transitionEffect === 'swirl'} onclick={() => transitionEffect = 'swirl'}>
-        <Icon icon="mdi:rotate-right" width="20" />
-        <span>Swirl</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'wipe'} aria-pressed={transitionEffect === 'wipe'} onclick={() => transitionEffect = 'wipe'}>
-        <Icon icon="mdi:chevron-double-right" width="20" />
-        <span>Wipe</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'curtain'} aria-pressed={transitionEffect === 'curtain'} onclick={() => transitionEffect = 'curtain'}>
-        <Icon icon="mdi:curtains" width="20" />
-        <span>Curtain</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'circle'} aria-pressed={transitionEffect === 'circle'} onclick={() => transitionEffect = 'circle'}>
-        <Icon icon="mdi:circle-outline" width="20" />
-        <span>Circle</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'diamond'} aria-pressed={transitionEffect === 'diamond'} onclick={() => transitionEffect = 'diamond'}>
-        <Icon icon="mdi:rhombus-outline" width="20" />
-        <span>Diamond</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'dissolve'} aria-pressed={transitionEffect === 'dissolve'} onclick={() => transitionEffect = 'dissolve'}>
-        <Icon icon="mdi:grain" width="20" />
-        <span>Dissolve</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'flash'} aria-pressed={transitionEffect === 'flash'} onclick={() => transitionEffect = 'flash'}>
-        <Icon icon="mdi:white-balance-sunny" width="20" />
-        <span>Flash</span>
-      </button>
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'glitch'} aria-pressed={transitionEffect === 'glitch'} onclick={() => transitionEffect = 'glitch'}>
-        <Icon icon="mdi:television-classic" width="20" />
-        <span>Glitch</span>
-      </button>
-      {#if caps.kenBurns}
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'kenburns'} aria-pressed={transitionEffect === 'kenburns'} onclick={() => transitionEffect = 'kenburns'}>
-        <Icon icon="mdi:movie" width="20" />
-        <span>Ken Burns</span>
-      </button>
-      {/if}
-      <button type="button" class="transition-btn" class:active={transitionEffect === 'none'} aria-pressed={transitionEffect === 'none'} onclick={() => transitionEffect = 'none'}>
-        <Icon icon="mdi:flash-off" width="20" />
-        <span>Instant</span>
-      </button>
-      <button type="button" class="transition-btn special" class:active={transitionEffect === 'random'} aria-pressed={transitionEffect === 'random'} onclick={() => transitionEffect = 'random'}>
-        <Icon icon="mdi:shuffle-variant" width="20" />
-        <span>Random</span>
-      </button>
+      {#each BACKGROUND_TRANSITIONS as t (t)}
+        {#if t !== 'kenburns' || caps.kenBurns}
+          <button type="button" class="transition-btn" class:special={t === 'random'} class:active={transitionEffect === t} aria-pressed={transitionEffect === t} onclick={() => (transitionEffect = t)}>
+            <Icon icon={TRANSITION_LOOKS[t].icon} width="20" />
+            <span>{TRANSITION_LOOKS[t].label}</span>
+          </button>
+        {/if}
+      {/each}
     </div>
     <p class="hint" id="transition-effect-hint">{BACKGROUND_HINTS.transition}</p>
-    {#if transitionNormalised !== null}
-      <p class="alert-warning field-note" role="status">
-        This slideshow's saved transition ("{transitionNormalised}") isn't one HOPS knows, so it now uses Crossfade. Save to keep that.
-      </p>
-    {/if}
   </div>
   {/if}
 
@@ -777,18 +701,13 @@
       disabled={transitionEffect === 'none'}
       onSelect={(v) => (transitionDuration = v)}
     />
-    {#if durationNormalised !== null}
-      <p class="alert-warning field-note" role="status">
-        {#if !durationUsable}This slideshow's saved transition time isn't a number HOPS can use, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.{:else}This slideshow's transition was set to take {formatCount(Number(durationNormalised))} {Number(durationNormalised) === 1 ? 'second' : 'seconds'}, {Number(durationNormalised) < DURATION_MIN ? 'shorter' : 'longer'} than HOPS allows, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.{/if}
-      </p>
-    {/if}
   </div>
   {/if}
 
   <!-- Transition preview - positioned right after effect selection -->
   {#if caps.transitionPicker && slideshowImages.length > 1}
     <div class="transition-preview">
-      <label><Icon icon="mdi:eye" width="16" /> Transition preview ({transitionEffect}{transitionEffect === 'random' ? ` → ${effectiveTransition}` : ''})</label>
+      <label><Icon icon="mdi:eye" width="16" /> Transition preview ({TRANSITION_LOOKS[transitionEffect].label}{transitionEffect === 'random' ? ` → ${TRANSITION_LOOKS[effectiveTransition].label}` : ''})</label>
       <div class="preview-container">
         <div
           class="preview-layer layer-1 transition-{effectiveTransition}"
@@ -840,7 +759,7 @@
             {#if isSafeBackgroundUrl(addr(imageUrl))}
               <img src={presetUrl(addr(imageUrl))} alt="Slide {index + 1}" />
             {:else}
-              <span class="unsafe-note" title={imageUrl}>Can't be used</span>
+              <span class="unsafe-note" title={knownName(imageUrl) || undefined}>Can't be used</span>
             {/if}
             <button type="button" class="remove-btn" onclick={() => handleRemoveFromSlideshow(index)} title="Remove background {index + 1}" aria-label="Remove background {index + 1}">
               <Icon icon="mdi:close" width="16" />
@@ -850,7 +769,7 @@
         {/each}
       </div>
     {:else}
-      <EmptyState text="No backgrounds chosen yet. Click Add to slideshow on built-in ones below." />
+      <EmptyState text="No backgrounds chosen yet. Click Add to slideshow on the ones you want below." />
     {/if}
     {#if unsafeImages.length > 0}
       {@const named = unsafeImages.map(knownName).filter((n) => n !== '')}
@@ -875,8 +794,8 @@
       dialogZ="var(--z-modal-critical)"
     >
       {#snippet belowToolbar()}
-        <!-- Categories are renamed and deleted on Settings › Backgrounds (the one rule for pickers): a new
-             browser tab, so this dialog and its unsaved changes stay as they are. -->
+        <!-- Categories are renamed and deleted on Settings › Backgrounds (the one rule for pickers): said in words, not
+             a link, so this dialog and its unsaved changes stay as they are. -->
         {#if manageLink}<ManageLink to="backgrounds" />{/if}
       {/snippet}
     </PictureList>
@@ -979,12 +898,6 @@
     margin-top: 0.5rem;
   }
 
-  .label-hint {
-    font-weight: 400;
-    color: var(--text-secondary);
-    font-size: var(--font-small);
-  }
-
   /*
    * The section's own fields (URL, colour, interval, category) have the global field look (app.css:
    * background, size, border), like every other dialog. Their text and placeholder colours are the
@@ -1078,17 +991,6 @@
     object-fit: cover;
   }
 
-  /* A picture HOPS couldn't copy: its place, never the picture from the other site (Task 166). */
-  .not-copied-preview {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    background: var(--bg-secondary);
-    color: var(--text-secondary);
-  }
-
   .image-index {
     position: absolute;
     bottom: 0.25rem;
@@ -1111,12 +1013,6 @@
     border-radius: 0.25rem;
     padding: 0.25rem;
     cursor: pointer;
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-
-  .selected-image:hover .remove-btn {
-    opacity: 1;
   }
 
   .gallery-section {
@@ -1166,10 +1062,6 @@
 
   .muted {
     color: var(--text-secondary);
-  }
-
-  .small {
-    font-size: var(--font-small);
   }
 
   /* .btn-primary, .btn-secondary and .spin styles are defined globally in app.css */

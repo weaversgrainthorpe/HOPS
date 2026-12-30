@@ -9,6 +9,8 @@ import {
   type BackgroundCase
 } from '#lib/components/background/backgroundCapabilities.ts';
 import type { Background } from '#lib/types/index.ts';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { pictureList, pictureRow, listCategory } from '../../../test/pictureListFixture';
 
 // The dialog renders ONLY from the capability table. For every level x context x form
@@ -135,7 +137,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
       const caps = backgroundCapabilities(c.level, c.runtime, c.form);
       if (caps.interval && caps.overlay) continue;
       // Out-of-range stored timing would be clamped by a visible control; hidden, it is kept as is.
-      const bg: Background = { ...bgFor(c), interval: 1, transitionDuration: 99 };
+      const bg: Background = { ...bgFor(c), interval: 1, transitionDuration: 4.75 };
       const { component, unmount } = render(BackgroundSection, { level: c.level, runtime: c.runtime, background: structuredClone(bg) });
       if (!caps.interval) expect(screen.queryByText(/is outside/)).toBeNull();
       const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
@@ -149,33 +151,10 @@ describe('BackgroundSection renders exactly the capability table', () => {
     }
   });
 
-  it('the old name "fade" (3.0.0 Sample) is shown as Crossfade with no note, and saved as crossfade', async () => {
-    const bg: Background = { ...slideshow(), transition: 'fade' as Background['transition'] };
-    const { component } = render(BackgroundSection, {
-      level: 'dashboard', runtime: { folderAnimationsOn: true, reducedMotion: false }, background: structuredClone(bg)
-    });
-    expect(screen.getByRole('button', { name: 'Crossfade' }).classList.contains('active')).toBe(true);
-    expect(screen.queryByText(/isn't one HOPS knows/)).toBeNull();
-    const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
-    expect(r.value).toMatchObject({ transition: 'crossfade' });
-  });
-
-  it('an unknown stored transition is shown as Crossfade, said so, and saved as crossfade', async () => {
-    const bg: Background = { ...slideshow(), transition: 'sparkle' as Background['transition'] };
-    const { component } = render(BackgroundSection, {
-      level: 'dashboard', runtime: { folderAnimationsOn: true, reducedMotion: false }, background: structuredClone(bg)
-    });
-    expect(screen.getByRole('button', { name: 'Crossfade' }).classList.contains('active')).toBe(true);
-    expect(screen.getByText(/saved transition \("sparkle"\) isn't one HOPS knows, so it now uses Crossfade/)).toBeTruthy();
-    const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
-    expect(r.value).toMatchObject({ transition: 'crossfade' });
-  });
-
-  it('a known stored transition shows no note and saves unchanged', () => {
+  it('a stored transition saves unchanged', () => {
     const { component } = render(BackgroundSection, {
       level: 'dashboard', runtime: { folderAnimationsOn: true, reducedMotion: false }, background: slideshow()
     });
-    expect(screen.queryByText(/isn't one HOPS knows/)).toBeNull();
     const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
     expect(r.value).toMatchObject({ transition: 'kenburns' });
   });
@@ -197,6 +176,51 @@ describe('BackgroundSection renders exactly the capability table', () => {
     const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
     expect(r.ok).toBe(true);
     expect(r.value).toMatchObject({ kind: 'slideshow', interval: 77, transition: 'flip', transitionDuration: 3, images: [IMGS[1]] });
+  });
+});
+
+describe('a slideshow: its effects and its backgrounds, in the words on screen', () => {
+  const show = (over: Partial<Background> = {}) =>
+    render(BackgroundSection, { level: 'dashboard', runtime: { folderAnimationsOn: true, reducedMotion: false }, background: { ...slideshow(), ...over } as Background });
+  const preview = () => screen.getByText(/^\s*Transition preview/).textContent?.trim();
+
+  it("the preview names the effect as its button does, never by HOPS's own name for it", async () => {
+    show({ transition: 'fade-black' });
+    expect(preview()).toBe('Transition preview (Fade black)');
+    const names = within(screen.getByRole('group', { name: 'Transition effect' })).getAllByRole('button').map((b) => b.textContent?.trim() ?? '');
+    expect(names).toEqual([
+      'Crossfade', 'Slide', 'Slide up', 'Slide down', 'Zoom in', 'Zoom out', 'Fade black', 'Blur', 'Flip', 'Swirl', 'Wipe', 'Curtain',
+      'Circle', 'Diamond', 'Dissolve', 'Flash', 'Glitch', 'Ken Burns', 'Instant', 'Random'
+    ]);
+    for (const name of ['Ken Burns', 'Instant']) {
+      await fireEvent.click(screen.getByRole('button', { name }));
+      expect(preview()).toBe(`Transition preview (${name})`);
+    }
+    await fireEvent.click(screen.getByRole('button', { name: 'Random' }));
+    const now = /^Transition preview \(Random → (.+)\)$/.exec(preview() ?? '')?.[1];
+    expect(names).toContain(now);
+  });
+
+  it('a background no longer in HOPS never shows its inner name, not even on hover', () => {
+    show({ images: [IMGS[0], 'yours:404'] });
+    expect(screen.getByText("Can't be used").getAttribute('title')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('yours:404');
+  });
+
+  it('with none chosen yet, it points to every background below, yours too', () => {
+    show({ images: [] });
+    expect(screen.getByText('No backgrounds chosen yet. Click Add to slideshow on the ones you want below.')).toBeTruthy();
+  });
+
+  // The × is how a background leaves the slideshow, and the refusal names it: it shows without a mouse over the picture,
+  // so the keyboard (its focus ring is part of it) and a touch screen find it.
+  it('the × on each background always shows', () => {
+    show();
+    expect(screen.getAllByRole('button', { name: /^Remove background \d$/ })).toHaveLength(2);
+    const css = readFileSync(resolve(process.cwd(), 'src/lib/components/admin/BackgroundSection.svelte'), 'utf8').split('<style')[1] ?? '';
+    const rule = /\.remove-btn\s*\{([^}]*)\}/.exec(css)?.[1];
+    expect(rule).toBeDefined();
+    expect(rule).not.toMatch(/opacity|visibility|display/);
   });
 });
 

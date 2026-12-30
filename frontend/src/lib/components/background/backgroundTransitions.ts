@@ -1,11 +1,6 @@
-// Slideshow transition names. A stored name is never rejected (an odd value must not block an
-// import or a migration); an unknown one is used as crossfade here, where it is rendered and
-// picked. Without that, the layers get class transition-<unknown>, which has no .visible rule, and
-// both stay at opacity 0: an invisible slideshow.
-//
-// An old name HOPS itself once stored is an alias, not an unknown name: it is drawn as the name it
-// stands for and saved as that, with no warning. HOPS 3.0.0's own Sample stored "fade" (crossfade);
-// it is the only one: the effect names have not changed since 1.5.
+// Slideshow transition names. HOPS stores only the ones it knows (the upgrade and every import turn an old
+// or unknown one into crossfade); none stored is crossfade. Anything else is drawn as crossfade too: the layers
+// would get class transition-<unknown>, which has no .visible rule, and both would stay at opacity 0.
 
 import { BACKGROUND_TRANSITIONS, type TransitionName } from '#lib/generated/lists.ts';
 
@@ -22,26 +17,10 @@ export const TRANSITION_DEFAULT = 'crossfade';
 export const RANDOM_POOL: readonly TransitionName[] = BACKGROUND_TRANSITIONS.filter((t) => t !== 'random' && t !== 'none');
 const KNOWN = new Set<string>(BACKGROUND_TRANSITIONS);
 
-/** Old names HOPS once stored -> the name each stands for (exact, case-sensitive matches only). */
-export const TRANSITION_ALIASES: Readonly<Record<string, TransitionName>> = Object.freeze({ fade: 'crossfade' });
-
-const aliasOf = (v: unknown): TransitionName | undefined =>
-  typeof v === 'string' && Object.prototype.hasOwnProperty.call(TRANSITION_ALIASES, v) ? TRANSITION_ALIASES[v] : undefined;
-
-/** True for an old name HOPS once stored (drawn and saved as its current name, without a warning). */
-export function isTransitionAlias(v: unknown): boolean {
-  return aliasOf(v) !== undefined;
-}
-
-/** True for a name HOPS can draw, an old alias included; absent counts as known (it means the default). */
-export function isKnownTransition(v: unknown): boolean {
-  return v === undefined || v === null || v === '' || (typeof v === 'string' && KNOWN.has(v)) || isTransitionAlias(v);
-}
-
-/** The stored name if HOPS knows it, the current name for an old alias, else crossfade. */
+/** The stored name if HOPS knows it, else crossfade. */
 export function slideshowTransition(v: unknown): TransitionName {
   if (typeof v === 'string' && KNOWN.has(v)) return v as TransitionName;
-  return aliasOf(v) ?? TRANSITION_DEFAULT;
+  return TRANSITION_DEFAULT;
 }
 
 /** A random concrete effect for 'random'. */
