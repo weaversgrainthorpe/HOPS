@@ -15,6 +15,7 @@
   // strip), this one included for Copy. The same pre-checks: size limits (tabs and items per
   // dashboard), being edited elsewhere, busy, and Save first while the draft has unsaved changes; a
   // move never leaves this dashboard without a tab.
+  import { onDestroy } from 'svelte';
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from './DestinationTree.svelte';
@@ -130,6 +131,13 @@
   let gone = $state(false);
   let busy = $state(false);
   let saving = $state(false);
+  // The dialog has gone (the browser's Back, or editing ended): a move or copy still on its way must not close the
+  // dialog opened next.
+  let closed = false;
+  onDestroy(() => (closed = true));
+  const done = () => {
+    if (!closed) onClose();
+  };
   const count = $derived(
     tabMode
       ? tabs.length === 1 ? 'this tab' : `these ${countWords(tabs.length, 'tab')}`
@@ -194,12 +202,12 @@
     if (!r || !s || busy) return;
     if (tabMode) {
       if (r.dashboardId === s.dashboardId) {
-        if (mode === 'copy') copyTabsHere(tabIds, { onDone: onClose });
+        if (mode === 'copy') copyTabsHere(tabIds, { onDone: done });
         return;
       }
       busy = true;
       try {
-        await transferTabs(tabIds, mode, r.dashboardId, { onDone: onClose });
+        await transferTabs(tabIds, mode, r.dashboardId, { onDone: done });
       } finally {
         busy = false;
       }
@@ -207,19 +215,21 @@
     }
     const to = destRef(r);
     if (r.dashboardId === s.dashboardId) {
-      moveOrCopyHere(targets, mode, to, { onDone: onClose });
+      moveOrCopyHere(targets, mode, to, { onDone: done });
       return;
     }
     busy = true;
     try {
-      await transferSelection(targets, mode, r.dashboardId, to, { onDone: onClose });
+      await transferSelection(targets, mode, r.dashboardId, to, { onDone: done });
     } finally {
       busy = false;
     }
   }
 </script>
 
-<Modal id="move-copy" title="Move or copy" titleIcon="mdi:folder-move-outline" onClose={onClose} size="medium">
+<!-- While its move, copy or Save is on its way it can't be closed (Cancel, ×, a click outside, Escape), as Edit
+     dashboard while it saves: closing wouldn't stop it. -->
+<Modal id="move-copy" title="Move or copy" titleIcon="mdi:folder-move-outline" onClose={onClose} onBeforeClose={() => !busy && !saving} size="medium">
   <div class="body">
     <span class="field-label" id="move-copy-lbl">Destination</span>
     {#if tabMode}
@@ -271,7 +281,7 @@
   </div>
   {#snippet footer()}
     <div class="actions">
-      <ActionButton action="cancel" onclick={onClose} />
+      <ActionButton action="cancel" onclick={onClose} disabled={busy || saving} />
       <ActionButton action="copy" disabled={copyOff} onclick={() => go('copy')} />
       <Button variant="primary" disabled={moveOff} onclick={() => go('move')}>
         <Icon icon="mdi:folder-move" width="18" />Move
