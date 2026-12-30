@@ -78,7 +78,7 @@ if [[ ${STUB_OLD_RELEASE:-} == 1 ]]; then cp "$STUB_DIR/served-old/$src" "$out";
 if [[ $src == install.sh && ${STUB_TAMPER:-} == 1 ]]; then echo "# tampered" >> "$out"; fi
 if [[ $src == install.sh && ${STUB_EMPTY_FILE:-} == 1 ]]; then : > "$out"; fi
 if [[ $src == SHA256SUMS && ${STUB_NOT_LISTED:-} == 1 ]]; then echo "0000 hops-linux-amd64" > "$out"; fi'
-stub id 'if [[ ${1:-} == -u ]]; then echo 0; else /usr/bin/id "$@"; fi'
+stub id 'if [[ ${1:-} == -u ]]; then echo "${STUB_UID:-0}"; else /usr/bin/id "$@"; fi'
 stub ip 'exit 0'
 stub uname 'echo "${STUB_MACHINE:-x86_64}"'
 stub mktemp '/usr/bin/mktemp "$@"'
@@ -97,6 +97,7 @@ runit() {
     STUB_FAIL="${STUB_FAIL:-}" STUB_OLD_RELEASE="${STUB_OLD_RELEASE:-}" STUB_HOPS_VERSION="${STUB_HOPS_VERSION:-3.2.0}" STUB_INSTALL_RC="${STUB_INSTALL_RC:-0}" STUB_TAMPER="${STUB_TAMPER:-}" \
     STUB_EMPTY_INDEX="${STUB_EMPTY_INDEX:-}" STUB_VZTMPL="${STUB_VZTMPL:-}" STUB_STOP="${STUB_STOP:-}" STUB_MACHINE="${STUB_MACHINE:-}" \
     STUB_NO_ANSWER="${STUB_NO_ANSWER:-}" STUB_EMPTY_FILE="${STUB_EMPTY_FILE:-}" STUB_NOT_LISTED="${STUB_NOT_LISTED:-}" STUB_NET="${STUB_NET:-}" \
+    STUB_UID="${STUB_UID:-}" \
     bash "${RUN_SCRIPT:-$SCRIPT}" "$@" < /dev/null > "$work/$name.out" 2>&1 || rc=$?
   if [[ $rc != "$want" ]]; then
     bad "$name: exit $rc, wanted $want"; sed 's/^/    /' "$work/$name.out"; return 1
@@ -321,6 +322,12 @@ if runit quote_key 0 --yes --url $U --ssh-key "$work/sams.pub"; then
   has quote_key log "^pct create 105 .*--ssh-public-keys $work/sams\\.pub$" && ok "a key with a ' in its comment is used"; fi
 if STUB_MACHINE=aarch64 runit arm 1 --yes --url $U; then
   says arm "$NOTHING" '^This script only works on a Proxmox server with an Intel or AMD processor, and this one has another kind\.$' 'DEPLOY\.md#hops-in-a-container-you-already-have$'; fi
+ROOT="^This script has to be run by root, and this window is signed in as somebody else\\.$"
+if STUB_UID=1000 runit not_root 1 --yes --url $U; then says not_root "$NOTHING" "$ROOT" '^Sign in to the Proxmox web page as root, '; fi
+# An ordinary account doesn't find Proxmox's commands: they are in /usr/sbin.
+mkdir "$work/ordinary" && cp "$stubs/id" "$work/ordinary/"
+rc=0; env PATH="$work/ordinary:/usr/bin:/bin" STUB_LOG="$work/ordinary.log" STUB_UID=1000 bash "$SCRIPT" --yes > "$work/ordinary.out" 2>&1 < /dev/null || rc=$?
+if [[ $rc != 1 ]]; then bad "ordinary: exit $rc, wanted 1"; else says ordinary "$NOTHING" "$ROOT"; fi
 if STUB_FAIL="ip link" runit no_bridge 1 --yes --url $U --bridge vmbr9; then
   says no_bridge "$NOTHING" '^This server has no network bridge "vmbr9"\.$'; fi
 if STUB_FAIL="pvesh get /cluster/nextid" runit no_id 1 --yes --url $U; then

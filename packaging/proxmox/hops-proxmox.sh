@@ -178,6 +178,16 @@ query() {
 
 # ---- preflight -------------------------------------------------------------
 
+# First, as an ordinary account doesn't find Proxmox's commands. (Where nothing is found, not even id, the next check says so.)
+if [[ $(id -u 2>/dev/null) -ne 0 ]]; then
+  if (( dry )); then
+    warn "not root; a real run needs root"
+  else
+    fail "This script has to be run by root, and this window is signed in as somebody else." \
+      "Sign in to the Proxmox web page as root, click your server's name on the left, then Shell, and run the command there."
+  fi
+fi
+
 is_pve=1
 for c in pveversion pct pveam pvesm pvesh; do
   command -v "$c" >/dev/null 2>&1 || is_pve=0
@@ -194,14 +204,6 @@ if (( ! is_pve )); then
   fi
 else
   log "Proxmox: $pve_ver"
-fi
-if [[ $(id -u) -ne 0 ]]; then
-  if (( dry )); then
-    warn "not root; a real run needs root"
-  else
-    fail "This script has to be run by root, and this window is signed in as somebody else." \
-      "Sign in to the Proxmox web page as root, click your server's name on the left, then Shell, and run the command there."
-  fi
 fi
 [[ $(uname -m) == x86_64 ]] || fail "This script only works on a Proxmox server with an Intel or AMD processor, and this one has another kind." \
   "On a 64-bit ARM processor, make a Debian container yourself and install HOPS in it. The guide says how:" \
