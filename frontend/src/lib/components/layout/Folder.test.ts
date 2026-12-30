@@ -768,16 +768,22 @@ describe('a minimised folder can show its own icon', () => {
     expect(own.style.backgroundColor).toBe('rgb(51, 102, 153)');
     expect(own.classList.contains('has-bg')).toBe(true);
   });
-  it('the own colour of a brand icon is shifted only where it is lost on the folder or its icon background (A30-6, R29-6)', async () => {
-    addIcon('simple-icons:github', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 });
-    const [r, g, b] = parseHex(brandColourOn('simple-icons:github', '#1e293b')!)!; // the dark theme's surface
-    const SHIFTED = `rgb(${r}, ${g}, ${b})`;
-    expect(SHIFTED).not.toBe('rgb(24, 23, 23)');
-    for (const [extra, colour] of [[{}, SHIFTED], [{ color: '#ffffff' }, 'rgb(24, 23, 23)'], [{ iconBgColor: '#ffffff' }, 'rgb(24, 23, 23)']] as const) {
-      const { container, unmount } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'simple-icons:github', ...extra })]);
-      expect((tileOf(container).querySelector('[data-own-icon] svg') as SVGElement).style.color, JSON.stringify(extra)).toBe(colour);
+  it('a brand icon lost on the folder or its icon background: a coloured one is shifted, a black one drawn as a plain icon (A30-6, R29-6, R29-7)', async () => {
+    const css = (hex: string) => `rgb(${parseHex(hex)!.join(', ')})`;
+    const drawn = async (name: string, extra: object) => {
+      addIcon(`simple-icons:${name}`, { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 });
+      const { container, unmount } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: `simple-icons:${name}`, ...extra })]);
+      const colour = (tileOf(container).querySelector('[data-own-icon] svg') as SVGElement).style.color;
       unmount();
-    }
+      return colour;
+    };
+    expect(await drawn('github', {})).toBe('');
+    for (const extra of [{ color: '#ffffff' }, { iconBgColor: '#ffffff' }]) expect(await drawn('github', extra), JSON.stringify(extra)).toBe(css('#181717'));
+    const slack = brandColourOn('simple-icons:slack', '#1e293b', '#ffffff')!; // the dark theme's surface
+    expect(slack.toLowerCase()).not.toBe('#4a154b');
+    expect(await drawn('slack', {})).toBe(css(slack));
+    // The folder's own text colour is no better there (Dark text on the dark theme): shifted, never lost.
+    expect(await drawn('github', { textColor: 'dark' })).not.toBe('');
   });
   it('one of your pictures is drawn as its picture, never as an iconify icon too (one pointer)', async () => {
     const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'yours:f' })]);

@@ -352,7 +352,7 @@
   const coloured = $derived(!text.themed);
   // What is behind its icon (Task 115): its icon background, else its colour as drawn, else (none, or
   // see-through) the theme's. A built-in icon is drawn in its light or dark version to suit it.
-  // A brand icon's own colour is shifted as far as it needs to stand out from it (A30-6).
+  // A brand icon's own colour is shifted as far as it needs to stand out from it; a black, white or grey one gives way (A30-6).
   const iconSurface = $derived<IconSurface>({ color: coloured ? text.fill : null, opacity: Number(bgOpacity), iconBgColor: entry.iconBgColor, iconBgOpacity: Number(iconOpacity) });
   const iconOn = $derived(iconBackdrop(iconSurface, $themeBackdrop));
 
@@ -387,7 +387,7 @@
       {#if drawn.address}
         <img use:chosenIconOnError={drawn.address} src={iconSrc(drawn.address, iconOn)} alt="" />
       {:else}
-        <ColoredIcon icon={drawn.name || 'mdi:application'} width="100%" behind={colourBehind(iconSurface)} />
+        <ColoredIcon icon={drawn.name || 'mdi:application'} width="100%" behind={colourBehind(iconSurface)} plain={coloured ? text.text : null} />
       {/if}
     </div>
     {#if isScript}{@render runMarks()}{/if}

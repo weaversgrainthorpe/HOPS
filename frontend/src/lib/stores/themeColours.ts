@@ -257,6 +257,9 @@ export const THEME_PRESET_IDS: readonly string[] = Object.keys(themePresets);
 /** Text on every button and surface (app.css --text-primary): the same in every preset. */
 export const TEXT_PRIMARY = { dark: '#f1f5f9', light: '#0f172a' } as const;
 
+/** A tile's plain icon on the theme's own surface (--accent-text): the same in every preset. */
+export const PLAIN_ICON = { dark: modeTokens.dark['--accent-text'], light: modeTokens.light['--accent-text'] } as const;
+
 function channels(h: string): number[] {
   return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 }

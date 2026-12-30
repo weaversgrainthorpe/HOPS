@@ -1,4 +1,4 @@
-import { parseHex, rgbHex, standOutOn } from './colorContrast';
+import { contrastRatio, parseHex, rgbHex, standOutOn, type Rgb } from './colorContrast';
 
 // Brand colors for Simple Icons
 // These are the official brand colors from https://simpleicons.org/
@@ -148,12 +148,25 @@ export const ICON_COLORS: Record<string, string> = {
 /** The least a brand's colour must stand out from what is behind the icon (WCAG, a picture that carries meaning). */
 const MIN_ICON_CONTRAST = 3;
 
+/** The most HSL saturation black, white and grey have: the brands' colours leave a gap from 0.16 (a dark slate) to 0.28 (a violet). */
+const COLOURLESS_UP_TO = 0.2;
+
+/** Whether a colour is black, white or a grey: it has no colour of its own to keep. */
+export function isColourless(c: Rgb): boolean {
+  const max = Math.max(...c), min = Math.min(...c);
+  return max === min || (max - min) / (255 - Math.abs(max + min - 255)) <= COLOURLESS_UP_TO;
+}
+
 /**
  * The colour a brand's icon is drawn in on `behind`: its brand's own, made lighter or darker only as far as it needs
- * to stand out there. Undefined: an icon with no brand colour.
+ * to stand out there. Undefined: drawn as a plain icon is there, in `plain`. That is an icon with no brand colour, or a
+ * black, white or grey brand that is lost there while `plain` isn't.
  */
-export function brandColourOn(iconName: string, behind: string): string | undefined {
+export function brandColourOn(iconName: string, behind: string, plain: string): string | undefined {
   const brand = ICON_COLORS[iconName];
   const its = parseHex(brand), on = parseHex(behind);
-  return its && on ? rgbHex(standOutOn(its, on, MIN_ICON_CONTRAST)) : brand;
+  if (!its || !on) return brand;
+  if (contrastRatio(brand, behind) >= MIN_ICON_CONTRAST) return brand;
+  if (isColourless(its) && contrastRatio(plain, behind) >= MIN_ICON_CONTRAST) return undefined;
+  return rgbHex(standOutOn(its, on, MIN_ICON_CONTRAST));
 }
