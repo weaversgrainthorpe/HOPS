@@ -8,7 +8,9 @@ import EditorDialogs from './EditorDialogs.svelte';
 import FolderEditModal from './FolderEditModal.svelte';
 import { editorDialog, editorMenu } from '#lib/editor/editorUi.ts';
 import { editMode } from '#lib/stores/editMode.ts';
-import { dirty, session, undo } from '#lib/stores/editSession.ts';
+import { apply, dirty, session, undo } from '#lib/stores/editSession.ts';
+import { initEditModeIdleWatcher } from '#lib/stores/editModeIdleWatcher.ts';
+import { confirmModalState } from '#lib/stores/confirmModal.ts';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfirm, p, noRequestsButSettingsRead, folder, tile, at } from './editorTestKit';
 import type { FolderItem, TileItem } from '#lib/types/layout.ts';
 import { folderMinCells } from '#lib/layout/geometry.ts';
@@ -426,6 +428,52 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
       await answerConfirm(true);
       expect(nodeIn(draft(), 'b')).toBeUndefined();
     });
+  });
+});
+
+// Task 9.34, A34-1: text typed in an open dialog isn't in the draft yet, so the idle timeout must not end
+// edit mode under it: the dialog would close and take the text with it, with nothing asked.
+describe('the idle timeout while a dialog is open', () => {
+  const IDLE = 15 * 60 * 1000 + 10; // the default, 15 minutes
+  async function editingAndIdleWatched() {
+    vi.useFakeTimers();
+    initEditModeIdleWatcher();
+    editMode.set(false);
+    startSession();
+    editMode.set(true);
+    await vi.advanceTimersByTimeAsync(0);
+    render(EditorDialogs, { tabId: 't1' });
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('Add tile keeps its typed text, however long; once it is closed, edit mode times out as before', async () => {
+    await editingAndIdleWatched();
+    editorDialog.set({ kind: 'tile', to: { tabId: 't1' } });
+    await vi.advanceTimersByTimeAsync(0);
+    await fireEvent.input(screen.getByLabelText(/^Address/), { target: { value: 'https://typed.test' } });
+    await vi.advanceTimersByTimeAsync(3 * IDLE);
+    expect(get(editMode)).toBe(true);
+    expect((screen.getByLabelText(/^Address/) as HTMLInputElement).value).toBe('https://typed.test');
+
+    editorDialog.set(null);
+    await vi.advanceTimersByTimeAsync(IDLE);
+    expect(get(editMode)).toBe(false);
+  });
+
+  it('with unsaved changes too: no question over the dialog; it is asked once the dialog is closed', async () => {
+    await editingAndIdleWatched();
+    apply('Rename', (d) => ({ ...d, name: 'Renamed' }));
+    editorDialog.set({ kind: 'folder', id: 'f1' });
+    await vi.advanceTimersByTimeAsync(0);
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Typed' } });
+    await vi.advanceTimersByTimeAsync(IDLE);
+    expect(get(confirmModalState).isOpen).toBe(false);
+    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Typed');
+
+    editorDialog.set(null);
+    await vi.advanceTimersByTimeAsync(IDLE);
+    expect(get(confirmModalState).isOpen).toBe(true);
+    expect(get(dirty)).toBe(true);
   });
 });
 
