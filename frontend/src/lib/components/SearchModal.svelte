@@ -16,7 +16,7 @@
   import { portal } from '#lib/utils/portal.ts';
   import { backdropClose } from '#lib/utils/backdropClose.ts';
   import { named } from '#lib/utils/untitled.ts';
-  import { safeOpenUrl, isValidUrl } from '#lib/utils/url.ts';
+  import { safeOpenUrl, tileUrlProblem } from '#lib/utils/url.ts';
   import { isSshUrl, openSshInPlace } from '#lib/utils/ssh.ts';
   import { buildSearchIndex, rankSearch, SEARCH_KINDS, type SearchItem, type SearchKind, type DashboardGrouping } from '#lib/utils/searchIndex.ts';
   import { loadKinds, saveKinds, toggleKind, allKinds, allOn, lastKindReason, noMatchParts, kindFilterNote, KIND_LABEL } from '#lib/utils/searchFilter.ts';
@@ -182,9 +182,11 @@
     if (e.kind === 'script' || e.link?.openMode === 'iframe' || e.link?.openMode === 'popup') return showResult(r, true);
     // Home/Away: the same address a click would open (tileUrl.ts).
     const url = tileOpenUrl(e, get(awayMode));
+    // One that can't open is clicked on its dashboard too, so its own message says why; not a use of it (A29-1).
+    if (tileUrlProblem(url)) return showResult(r, true);
     recordTileOpen(r.dashboardId, e.id);
     if (isSshUrl(url)) {
-      if (isValidUrl(url)) openSshInPlace(url);
+      openSshInPlace(url);
       onClose();
       return;
     }

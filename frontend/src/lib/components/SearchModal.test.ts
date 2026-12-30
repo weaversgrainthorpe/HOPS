@@ -21,6 +21,8 @@ import { editMode } from '#lib/stores/editMode.ts';
 import { revealRequest } from '#lib/stores/reveal.ts';
 import { folderViewFor, resetFolderViewsForTests } from '#lib/stores/folderView.ts';
 import { openInPlaceFor, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { loadRecent } from '#lib/utils/recentTiles.ts';
 import type { Config } from '#lib/types/index.ts';
 import type { TreeDashboard } from '#lib/types/layout.ts';
 
@@ -284,6 +286,27 @@ describe('SearchModal open vs show', () => {
     await key({ key: 'Enter' });
     expect(safeOpenUrl).not.toHaveBeenCalled();
     expect(get(revealRequest)).toMatchObject({ tileId: 's1', kind: 'tile', activate: true });
+  });
+
+  // A29-1: the upgrade keeps a 2.x tile's address HOPS doesn't open, and a tile may have none: Enter says so, as a click does.
+  it.each([
+    ['rdp://pc.lan', "its address isn't a web, FTP, SSH or email address. Edit the tile and fix its address"],
+    ['ssh://', "its address isn't a web, FTP, SSH or email address. Edit the tile and fix its address"],
+    ['', 'it has no address yet. Edit the tile and add one']
+  ])('Enter on a tile that can\'t open (address "%s") shows it with its own message, and it isn\'t counted as used', async (url, why) => {
+    const said = vi.spyOn(toast, 'error');
+    const doc = { ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('old', 'Old PC', { link: { url, statusCheck: false } })] }] };
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [doc] } as Config);
+    render(Dashboard, { dashboard: doc });
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('old');
+    await key({ key: 'Enter' });
+    await vi.waitFor(() => expect(said).toHaveBeenCalledWith(`"Old PC" didn't open: ${why}.`));
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(safeOpenUrl).not.toHaveBeenCalled();
+    expect(loadRecent('d1')).toEqual([]);
+    said.mockRestore();
   });
 
   it('Shift+Enter shows it: tab, folder chain and tile in the reveal request', async () => {
