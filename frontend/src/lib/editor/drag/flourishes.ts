@@ -458,14 +458,13 @@ function enclosingNodeIds(el: HTMLElement): string[] {
 
 let stopEditFlourish: (() => void) | null = null;
 
-/** Every node by id, as its own JSON (a folder without its contents: a change inside it is its items'). */
+/** Every node by id, as its own JSON (a folder with its items' ids alone: their order is its own, a change to one is that item's). */
 function shallowNodes(d: TreeDashboard): Map<string, string> {
   const out = new Map<string, string>();
   const walk = (items: TreeItem[] | undefined) => {
     for (const n of Array.isArray(items) ? items : []) {
       if (!n || typeof (n as { id?: unknown }).id !== 'string') continue;
-      const { content: _content, ...own } = n as unknown as Record<string, unknown>;
-      out.set(n.id, JSON.stringify(own));
+      out.set(n.id, JSON.stringify(n.kind === 'folder' ? { ...n, folder: { ...n.folder, items: n.folder?.items?.map((x) => x?.id) } } : n));
       if (n.kind === 'folder') walk(n.folder?.items);
     }
   };

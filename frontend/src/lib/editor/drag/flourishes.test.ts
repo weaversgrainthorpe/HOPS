@@ -487,8 +487,8 @@ describe('15. undo / redo show what changed', () => {
   afterEach(() => stop());
 
   /** A drawn tile with its face (data-item-face, positioned, as the tile's button is). */
-  function tileNode(id: string, b: Box): { el: HTMLElement; face: HTMLElement } {
-    const el = node(id, b);
+  function tileNode(id: string, b: Box, parent?: HTMLElement): { el: HTMLElement; face: HTMLElement } {
+    const el = node(id, b, parent);
     const face = document.createElement('button');
     face.setAttribute('data-item-face', '');
     face.style.position = 'relative';
@@ -541,6 +541,48 @@ describe('15. undo / redo show what changed', () => {
     redo();
     flush();
     expect(glows().map((g) => g.el.parentElement)).toEqual([t.face]);
+  });
+
+  describe('a change inside a folder (A26-2)', () => {
+    /** f1 holds a folder g, which holds x and y: all drawn, f1 and g with their items inside. */
+    function drawn(): void {
+      const [d, o] = withAnimations('on');
+      const f1 = d.tabs[0].items.find((n) => n.id === 'f1') as { folder: { items: TreeItem[] } };
+      f1.folder.items = [folder('g', undefined, [tile('x'), tile('y2')]), tile('z')];
+      resetEditor();
+      setLayout([d, o]);
+      startSession('d1');
+      const f = tileNode('f1', B(0, 200, 400, 400));
+      const g = tileNode('g', B(10, 210, 200, 200), f.el);
+      tileNode('x', B(20, 220, 50, 50), g.el);
+      tileNode('y2', B(80, 220, 50, 50), g.el);
+    }
+    const inG = (change: (items: TreeItem[]) => TreeItem[]) => (d: TreeDashboard): TreeDashboard => {
+      const c = structuredClone(d);
+      const f = c.tabs[0].items.find((n) => n.id === 'f1') as { folder: { items: TreeItem[] } };
+      const g = f.folder.items[0] as unknown as { folder: { items: TreeItem[] } };
+      g.folder.items = change(g.folder.items);
+      return c;
+    };
+    const glowing = (): (string | null | undefined)[] => {
+      flush();
+      calls = [];
+      undo();
+      flush();
+      return glows().map((g) => g.el.closest('[data-node-id]')?.getAttribute('data-node-id'));
+    };
+
+    it("a tile's new name: the tile alone glows, not the folders around it", () => {
+      drawn();
+      apply('Rename', inG((items) => items.map((n) => (n.id === 'x' ? { ...n, name: 'Renamed' } : n))));
+      expect(glowing()).toEqual(['x']);
+    });
+
+    it('a new order inside a folder: that folder alone glows, as the order is its own, not the folder around it', () => {
+      drawn();
+      apply('Move', inG((items) => [...items].reverse()));
+      expect(glowing()).toEqual(['g']);
+    });
   });
 
   it('an item off screen, or not drawn (another tab), shows nothing', () => {
