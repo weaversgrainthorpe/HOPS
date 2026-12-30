@@ -589,7 +589,7 @@ func dockerSteps() []string {
 
 func settingsSteps(goos, dataDir, program string) []string {
 	how := howByHand(goos)
-	inQuotes, refused := "", ""
+	refused := ""
 	installed := func(on selfinstall.System) bool {
 		l := selfinstall.Layout{On: on}
 		return program == l.Program() && dataDir == l.Data()
@@ -601,19 +601,19 @@ func settingsSteps(goos, dataDir, program string) []string {
 		if installed(selfinstall.Linux) {
 			return installedLinuxSteps()
 		}
-		program, inQuotes = hopsfind.ShellQuote(program), ", in quotes"
+		program = hopsfind.ShellQuote(program)
 		refused = " If a line is refused for lack of rights, type sudo and a space before it." // it depends on whose folder it is
 	case "darwin":
 		if installed(selfinstall.Mac) {
 			return installedMacSteps(how)
 		}
-		program, inQuotes = hopsfind.ShellQuote(program), ", in quotes"
+		program = hopsfind.ShellQuote(program)
 	}
 	db, backups := filepath.Join(dataDir, "hops.db"), filepath.Join(dataDir, "backups")
 	return []string{
 		"1. " + how.restart + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS" + how.thenStop + ", and copy " + db + " somewhere safe: it may still hold what you changed since the backup.",
-		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name" + inQuotes + ". It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else." + refused,
+		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name, in quotes. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else." + refused,
 		"4. In " + dataDir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dataDir + " and rename it hops.db.",
 		"5. A backup holds no admin password. In the same terminal, run " + program + " " + resetPasswordCommand + " and note the temporary password it prints.",
 		"6. Start HOPS" + how.thenStart + " and sign in with it. HOPS asks you to choose a new password.",

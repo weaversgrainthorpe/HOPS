@@ -23,7 +23,7 @@ func TestCantStart_WindowsWords(t *testing.T) {
 	}
 	steps := settingsSteps("windows", `C:\ProgramData\HOPS`, `C:\Program Files\HOPS\hops.exe`)
 	all := strings.Join(steps, "\n")
-	for _, want := range []string{"1. " + win.restart + ". ", "stop HOPS (Stop-Service HOPSServer)", "On the computer that runs HOPS, " + winOpen + " and unpack", `run & 'C:\Program Files\HOPS\hops.exe' unpack-backup followed by`,
+	for _, want := range []string{"1. " + win.restart + ". ", "stop HOPS (Stop-Service HOPSServer)", "On the computer that runs HOPS, " + winOpen + " and unpack", `run & 'C:\Program Files\HOPS\hops.exe' unpack-backup followed by that file's full name, in quotes. It`,
 		`run & 'C:\Program Files\HOPS\hops.exe' reset-password and`, "6. Start HOPS (Start-Service HOPSServer) and sign in"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("%q isn't in\n%s", want, all)
