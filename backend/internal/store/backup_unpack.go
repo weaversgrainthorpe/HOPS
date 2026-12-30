@@ -119,7 +119,7 @@ func openPlainBackup(folder *os.Root, name string, asRoot bool) (*os.File, error
 		return nil, asOpen(err)
 	case is.Mode()&fs.ModeSymlink != 0:
 		return nil, &NotAPlainBackup{Why: "it is a link to another file"}
-	case !is.Mode().IsRegular():
+	case !isPlainFile(is.Mode()):
 		return nil, &NotAPlainBackup{Why: "it isn't a plain file"}
 	}
 	f, err := folder.OpenFile(name, os.O_RDONLY|noFollow|noWait, 0)
@@ -140,6 +140,11 @@ func openPlainBackup(folder *os.Root, name string, asRoot bool) (*os.File, error
 	}
 	return f, nil
 }
+
+// isPlainFile: neither a folder, a link, a pipe nor a device. A file in a OneDrive folder on Windows, which Go calls irregular,
+// is one. (Go calls a junction there irregular too: it opens as the folder it leads to, never as the same file, so
+// openPlainBackup still refuses it.)
+func isPlainFile(m fs.FileMode) bool { return m.Type()&^fs.ModeIrregular == 0 }
 
 // asOpen names a failure to look at, open or make a file in an opened folder as os.Open does ("open"), for whoever words it.
 func asOpen(err error) error {
