@@ -184,7 +184,6 @@
           pointerOf.push(u.pointer);
         } else report(u.pointer);
       }
-      const failed = new Set<number>();
       let current = -1;
       /** The first image's preload is in flight. */
       let firstLoading = false;
@@ -204,9 +203,8 @@
         allFailed = true;
       };
 
-      /** Show the first usable image that loads, from index i on (skipping known failures). */
+      /** Show the first usable image that loads, from index i on. */
       const showFirst = (i: number) => {
-        while (i < usable.length && failed.has(i)) i++;
         if (i >= usable.length) return giveUp();
         firstLoading = true;
         preload(usable[i], () => {
@@ -218,31 +216,23 @@
           loaded(pointerOf[i]);
           if (running()) startInterval();
         }, () => {
-          failed.add(i);
           report(pointerOf[i]);
           showFirst(i + 1);
         });
       };
 
-      /** Preload the next good slide after `from`, then swap to it. */
+      /**
+       * Preload the slide after `from`, then swap to it; one that fails is passed over for the one after it. When none
+       * loads, the current one stays until the next is due, and they are tried again then: HOPS may only have been
+       * away for a moment, so no failure is remembered.
+       */
       const tryNext = (from: number) => {
-        let next = -1;
-        for (let step = 1; step < usable.length; step++) {
-          const j = (from + step) % usable.length;
-          if (j === current) break;
-          if (!failed.has(j)) { next = j; break; }
-        }
-        if (next < 0) {
-          // Only the current slide still loads: keep it, stop rotating.
-          if (intervalId !== undefined) clearInterval(intervalId);
-          intervalId = undefined;
-          return;
-        }
+        const next = (from + 1) % usable.length;
+        if (next === current) return;
         preload(usable[next], () => {
           swapTo(next);
           loaded(pointerOf[next]);
         }, () => {
-          failed.add(next);
           report(pointerOf[next]);
           tryNext(next);
         });

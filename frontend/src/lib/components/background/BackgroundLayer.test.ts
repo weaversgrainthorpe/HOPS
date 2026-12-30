@@ -361,6 +361,62 @@ describe('BackgroundLayer', () => {
     expect(visibleImage(container)).toBe('url("/pictures/c.jpg")');
   });
 
+  // Task 9.39 (A39-1): HOPS can't be reached for some seconds just as the next background is due. Nothing kept a list
+  // of those that failed may stop the slideshow: once HOPS is back it goes on, with every background.
+  it('HOPS away for a moment as the next background is due: the slideshow goes on once it is back', async () => {
+    const onError = vi.fn();
+    const { container } = render(BackgroundLayer, {
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg', '/pictures/c.jpg']),
+      scope: 'viewport',
+      animate: true,
+      onError
+    });
+    await settle();
+    img('/pictures/a.jpg').load();
+    await settle();
+    vi.advanceTimersByTime(10_000);
+    img('/pictures/b.jpg').fail();
+    img('/pictures/c.jpg').fail();
+    await settle();
+    // The one shown stays, both are reported, and nothing is asked for again before the next one is due.
+    expect(visibleImage(container)).toBe('url("/pictures/a.jpg")');
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([pic('/pictures/b.jpg'), pic('/pictures/c.jpg')]);
+    const asked = FakeImage.all.length;
+    vi.advanceTimersByTime(9_999);
+    expect(FakeImage.all.length).toBe(asked);
+    // HOPS is back.
+    for (const next of ['b', 'c', 'a', 'b']) {
+      FakeImage.all = [];
+      vi.advanceTimersByTime(10_000);
+      img(`/pictures/${next}.jpg`).load();
+      await settle();
+      expect(visibleImage(container)).toBe(`url("/pictures/${next}.jpg")`);
+    }
+  });
+
+  it('those that failed while HOPS was away are tried again when their turn comes, though others still show', async () => {
+    const { container } = render(BackgroundLayer, {
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg', '/pictures/c.jpg']),
+      scope: 'viewport',
+      animate: true
+    });
+    await settle();
+    img('/pictures/a.jpg').load();
+    await settle();
+    // b fails; c shows (this browser had kept it); a; then b's turn again.
+    vi.advanceTimersByTime(10_000);
+    img('/pictures/b.jpg').fail();
+    img('/pictures/c.jpg').load();
+    await settle();
+    for (const next of ['a', 'b']) {
+      FakeImage.all = [];
+      vi.advanceTimersByTime(10_000);
+      img(`/pictures/${next}.jpg`).load();
+      await settle();
+      expect(visibleImage(container)).toBe(`url("/pictures/${next}.jpg")`);
+    }
+  });
+
   it('an invalid url calls onError and shows the fallback colour', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
