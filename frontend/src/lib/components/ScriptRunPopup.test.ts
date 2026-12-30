@@ -287,6 +287,17 @@ describe('ScriptRunPopup: accessibility (I-4) and starting (I-2)', () => {
 });
 
 describe('ScriptRunPopup: trimming', () => {
+	// A29-7 (R30): the counts and sizes of the notes have commas, as every count in HOPS.
+	it('the counts and sizes in the trim notes are written in the one number style', async () => {
+		const { runs, streams } = setup({ maxLines: 2 });
+		await runs.run(tileInfo(tile(), 'd1'));
+		const on = streams.get('r1')!;
+		for (let i = 1; i <= 1502; i++) on({ type: 'out', seq: i, line: 'x'.repeat(1023) });
+		await waitFor(() => expect(screen.getByTestId('run-window-trimmed').textContent).toContain('trimmed here: 1,500 lines, about 1,500 KB (this window keeps the last 2 lines)'));
+		on({ type: 'out', seq: 2000, line: 'q'.repeat(64 * 1024 + 1200 * 1024) });
+		on({ type: 'out', seq: 2001, line: 'q'.repeat(64 * 1024 + 1024) });
+		await waitFor(() => expect(screen.getByTestId('run-line-cut').textContent?.trim()).toBe("2 lines longer than 64 KB were cut here: about 1,201 KB of them isn't shown."));
+	});
 	it('the trim notes name what trimmed: lines, size, cut lines', async () => {
 		const { runs, streams } = setup({ maxLines: 2, maxBytes: 65_000 });
 		await runs.run(tileInfo(tile(), 'd1'));

@@ -8,7 +8,7 @@
   import Modal from './shared/Modal.svelte';
   import { scriptRuns, runStatus, type Runs } from '#lib/helper/runs.ts';
   import { formatElapsed, hopsNow } from '#lib/utils/dateTime.ts';
-  import { formatCount } from '#lib/utils/formatCount.ts';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
 
   interface Props {
     /** The page's runs (tests pass their own). */
@@ -128,12 +128,12 @@
         {#if run.trimNote}<p class="note" data-testid="run-trimmed">{run.trimNote}</p>{/if}
         {#if run.hiddenLines > 0}
           <p class="note" data-testid="run-window-trimmed">
-            … earlier output trimmed here: {run.hiddenLines} line{run.hiddenLines === 1 ? '' : 's'}, about {Math.max(1, Math.round(run.hiddenBytes / 1024))} KB (this window keeps {keepsText}).
+            … earlier output trimmed here: {countWords(run.hiddenLines, 'line')}, about {formatCount(Math.max(1, Math.round(run.hiddenBytes / 1024)))} KB (this window keeps {keepsText}).
           </p>
         {/if}
         {#if run.cutLines > 0}
           <p class="note" data-testid="run-line-cut">
-            {run.cutLines} line{run.cutLines === 1 ? '' : 's'} longer than 64 KB {run.cutLines === 1 ? 'was' : 'were'} cut here: about {Math.max(1, Math.round(run.cutChars / 1024))} KB of {run.cutLines === 1 ? 'it' : 'them'} isn't shown.
+            {countWords(run.cutLines, 'line')} longer than 64 KB {run.cutLines === 1 ? 'was' : 'were'} cut here: about {formatCount(Math.max(1, Math.round(run.cutChars / 1024)))} KB of {run.cutLines === 1 ? 'it' : 'them'} isn't shown.
           </p>
         {/if}
         <!-- aria-live off: a flood of lines would drown a screen reader; the status bar above says the end.
