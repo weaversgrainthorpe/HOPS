@@ -272,13 +272,16 @@ func anyPortHeaders(r *anyPortRule) []string {
 // bundledAnyPort is the any-port rule of the built-in detector id, or nil.
 // A changed copy of that built-in keeps it (compileDetector):
 // the copy model has no field for it, and it isn't the admin's to edit.
-func bundledAnyPort(id string) *anyPortRule {
+func bundledAnyPort(id string) *anyPortRule { return builtIn(id).anyPort }
+
+// builtIn is HOPS's own definition of the built-in detector id (an empty one: there is none).
+func builtIn(id string) httpFingerprintDetector {
 	for _, d := range bundledDetectors() {
 		if hp, ok := d.(httpFingerprintDetector); ok && hp.id == id {
-			return hp.anyPort
+			return hp
 		}
 	}
-	return nil
+	return httpFingerprintDetector{}
 }
 
 // BundledAnyPort: the built-in detector id (or a customised copy of it)
@@ -370,14 +373,18 @@ func nonNilStrings(s []string) []string {
 // almost all of them still set <title>AppName</title> in the static
 // shell. Title matching catches what body-string matching misses.
 type httpFingerprintDetector struct {
-	id            string
-	name          string
-	icon          string
-	category      string // category slug (see categories.go); blank → "other"
-	description   string
-	ports         []int    // candidate ports to inspect
-	paths         []string // extra paths to GET if root doesn't match (optional)
-	urlPath       string   // path appended to the suggested URL (defaults to /)
+	id          string
+	name        string
+	icon        string
+	category    string // category slug (see categories.go); blank → "other"
+	description string
+	ports       []int    // candidate ports to inspect
+	paths       []string // extra paths to GET if root doesn't match (optional)
+	urlPath     string   // path appended to the suggested URL (defaults to /)
+	// ownFolder: urlPath is a folder the app may or may not be in (pgAdmin is
+	// at / in its own container, at /pgadmin4/ behind a proxy): its tile opens
+	// the page the app was found on (emit). Bundled-only.
+	ownFolder     bool
 	bodyContains  []string // any of these in body → match (case-sensitive bytes)
 	titleContains []string // any of these in <title> → match (case-insensitive)
 	// headerKeys: any entry matching → match. A bare key ("x-plex-
@@ -446,12 +453,12 @@ func (d httpFingerprintDetector) Name() string { return d.name }
 func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 	var hit *EmittedHit
 	for _, port := range d.ports {
-		snap, certOnly := d.matchPort(ctx, p, port)
+		snap, at, certOnly := d.matchPort(ctx, p, port)
 		if snap == nil {
 			continue
 		}
 		if hit == nil {
-			h := d.emit(p, port, snap, certOnly)
+			h := d.emit(p, port, snap, at, certOnly)
 			hit = &h
 		} else {
 			hit.AlsoPorts = append(hit.AlsoPorts, port)
@@ -472,7 +479,7 @@ func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit
 				continue
 			}
 			if snap := d.matchAnyPort(p, port); snap != nil {
-				out = append(out, d.emit(p, port, snap, false))
+				out = append(out, d.emit(p, port, snap, "/", false))
 			}
 		}
 	}
@@ -481,12 +488,13 @@ func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit
 
 // matchPort returns the response on port that this detector matched, or
 // nil: the pre-fetched GET /, then the page a root redirect points at,
-// then the detector's extra paths. certOnly is true when the only rule
-// that matched was a certificate-name rule.
-func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port int) (*HTTPSnapshot, bool) {
-	snap := p.HTTPResponses[port]
+// then the detector's extra paths. at is where: that extra path, else "/"
+// (which leads to the page a redirect points at). certOnly is true when the
+// only rule that matched was a certificate-name rule.
+func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port int) (snap *HTTPSnapshot, at string, certOnly bool) {
+	snap = p.HTTPResponses[port]
 	if c, k := d.matchKinds(snap); c || k {
-		return snap, !c
+		return snap, "/", !c
 	}
 	// Many apps answer / with a bare redirect to their real first
 	// page — a fresh Home Assistant to /onboarding.html, AdGuard
@@ -494,7 +502,7 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 	// (fetched once per probe and shared by every detector).
 	if s := followRootRedirect(ctx, p, port, snap); s != nil {
 		if c, k := d.matchKinds(s); c || k {
-			return s, !c
+			return s, "/", !c
 		}
 	}
 	// Fall through to per-detector additional paths. A rejected status's
@@ -514,10 +522,10 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 			continue
 		}
 		if c, k := d.matchKinds(s); c || k {
-			return s, !c
+			return s, path, !c
 		}
 	}
-	return nil, false
+	return nil, "", false
 }
 
 // followRootRedirect returns the page a same-host root redirect points
@@ -598,12 +606,16 @@ func headerSignatureMatches(headers map[string]string, sig string) bool {
 	return strings.Contains(strings.ToLower(got), want)
 }
 
-func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, certOnly bool) EmittedHit {
+// emit is the hit for port, whose page snap matched at the path at (matchPort).
+func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, at string, certOnly bool) EmittedHit {
 	scheme := "http"
 	if p.tlsFor(port) {
 		scheme = "https"
 	}
 	urlPath := d.urlPath
+	if d.ownFolder && !strings.HasPrefix(at, urlPath) {
+		urlPath = at
+	}
 	if urlPath == "" {
 		urlPath = "/"
 	}

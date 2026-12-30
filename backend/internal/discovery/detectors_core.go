@@ -666,6 +666,8 @@ func bundledDetectors() []Detector {
 			description:   "Guacamole remote desktop gateway",
 			ports:         []int{8080, 80, 443},
 			paths:         []string{"/guacamole/", "/guacamole/#/"},
+			urlPath:       "/guacamole/",
+			ownFolder:     true,
 			titleContains: []string{"Guacamole", "Apache Guacamole"},
 			bodyContains:  []string{"Guacamole", "guacamole"},
 			confidence:    ConfidenceHigh,
@@ -697,6 +699,8 @@ func bundledDetectors() []Detector {
 			// a tiny JS shell that pulls in /ViewPower/images/waiting.gif
 			// and /ViewPower/isInitialized — both unambiguous strings.
 			paths:        []string{"/ViewPower/", "/ViewPower/isInitialized"},
+			urlPath:      "/ViewPower/",
+			ownFolder:    true,
 			bodyContains: []string{"ViewPower", "/ViewPower/"},
 			confidence:   ConfidenceHigh,
 		},
@@ -714,12 +718,11 @@ func bundledDetectors() []Detector {
 			// pgAdmin is usually reverse-proxied under /pgadmin4; the
 			// root path can be the reverse-proxy's default. We try
 			// both / and /pgadmin4/ to cover direct and proxied
-			// installs, plus the login redirect target. urlPath
-			// pins the *landing* URL so the dashboard tile opens
-			// the right path even when the detector matched on
-			// /pgadmin4/login.
+			// installs, plus the login redirect target. The tile opens
+			// /pgadmin4/ only when it was found there (ownFolder).
 			paths:         []string{"/pgadmin4/", "/pgadmin4/login", "/login"},
 			urlPath:       "/pgadmin4/",
+			ownFolder:     true,
 			titleContains: []string{"pgAdmin"},
 			bodyContains:  []string{"pgAdmin 4", "pgAdmin4", "pga4_session", "pgadmin4"},
 			confidence:    ConfidenceHigh,
@@ -730,6 +733,7 @@ func bundledDetectors() []Detector {
 			ports:         []int{80, 443, 8080},
 			paths:         []string{"/phpmyadmin/", "/phpmyadmin/index.php"},
 			urlPath:       "/phpmyadmin/",
+			ownFolder:     true,
 			titleContains: []string{"phpMyAdmin"},
 			bodyContains:  []string{"phpMyAdmin", "pma_password"},
 			confidence:    ConfidenceHigh,
@@ -740,6 +744,7 @@ func bundledDetectors() []Detector {
 			ports:         []int{80, 443, 8080},
 			paths:         []string{"/adminer/", "/adminer.php"},
 			urlPath:       "/adminer/",
+			ownFolder:     true,
 			titleContains: []string{"Adminer"},
 			bodyContains:  []string{"Adminer", "adminer"},
 			confidence:    ConfidenceHigh,

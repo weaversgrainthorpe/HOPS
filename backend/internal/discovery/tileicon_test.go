@@ -29,7 +29,7 @@ func hitName(t *testing.T, srvURL string, dets []Detector) string {
 			continue
 		}
 		if content, _ := hp.matchKinds(snap); content {
-			return hp.emit(&Probe{Host: u.Hostname()}, 80, snap, false).SuggestedName
+			return hp.emit(&Probe{Host: u.Hostname()}, 80, snap, "/", false).SuggestedName
 		}
 	}
 	return ""
