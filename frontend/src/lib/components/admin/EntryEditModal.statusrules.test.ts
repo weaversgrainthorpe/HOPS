@@ -106,6 +106,17 @@ describe('EntryEditModal status rules', () => {
     expect(saved(onSave)).toEqual({ url: 'http://x.test', statusCheck: true, upCodes: [{ from: 200, to: 299 }] });
   });
 
+  it('an emptied list under "Only these answer codes" is never saved as Normal: Save is off until it is one or the other (A35-3)', async () => {
+    const onSave = await open({ ...base, link: { url: 'http://x.test', statusCheck: true, upCodes: [{ from: 404, to: 404 }] } });
+    await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: '' } });
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('radio', { name: /^Normal/ }));
+    await save();
+    expect(saved(onSave)).toEqual({ url: 'http://x.test', statusCheck: true });
+  });
+
   it('an ssh:// URL hides the two web-only controls and leaves their stored values alone', async () => {
     const onSave = await open({
       ...base, link: { url: 'ssh://host', statusCheck: true, upCodes: [{ from: 404, to: 404 }], mustContain: 'x' }

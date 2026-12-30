@@ -65,6 +65,19 @@ describe('StatusCheckRules', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('an empty list under "Only these answer codes" is refused in words, and a code clears it (A35-3)', async () => {
+    mount();
+    await fireEvent.click(screen.getByRole('radio', { name: 'Only these answer codes' }));
+    expect(screen.getByRole('alert').textContent).toBe('Enter at least one answer code, or choose Normal');
+    await fireEvent.input(codes()!, { target: { value: '   ' } });
+    expect(screen.getByRole('alert').textContent).toBe('Enter at least one answer code, or choose Normal');
+    await fireEvent.input(codes()!, { target: { value: '404' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    await fireEvent.input(codes()!, { target: { value: '' } });
+    await fireEvent.click(screen.getByRole('radio', { name: /^Normal/ }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('an ssh tile ignores an invalid hidden code list', () => {
     mount({ ssh: true, upMode: 'custom', upCodes: 'abc' });
     expect(screen.queryByRole('alert')).toBeNull();
