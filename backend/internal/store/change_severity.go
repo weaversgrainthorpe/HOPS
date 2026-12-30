@@ -16,7 +16,7 @@ import (
 
 // infoKinds are the kinds whose every line needs nothing from the reader.
 var infoKinds = map[string]bool{
-	ChangeHidden: true, ChangeLeftovers: true, ChangeRounded: true, ChangeColourWritten: true, ChangeFolderColour: true,
+	ChangeHidden: true, ChangeLeftovers: true, ChangeRounded: true, ChangeColourWritten: true,
 	ChangePictureMerged: true, ChangePictureFromData: true, ChangeOutsideCopied: true, ChangeOutsideBuiltIn: true,
 	ChangeOldName: true, ChangeUnknownField: true, ChangeInnerClosed: true, ChangeScriptSignedInOnly: true,
 	ChangeSettingsAtDefault: true, ChangeBuiltInKept: true, ChangeEntryMerged: true,

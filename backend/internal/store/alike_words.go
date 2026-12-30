@@ -97,7 +97,7 @@ var severalSteps = map[string][]string{
 	ChangeClamped:             {"To change it: ", "To change them: "},
 	ChangeSizeSet:             {"To change it: ", "To change them: "},
 	ChangeColourDropped:       {"To choose a colour: ", "To choose their colours: ", "To choose another: ", "To choose others: "},
-	ChangeFolderColourDropped: {"To give it a colour: ", "To give each a colour: ", "If it looks different, to change its colour: ", "If they look different, to change their colours: "},
+	ChangeFolderColourDropped: {"To choose its colour: ", "To choose their colours: "},
 	ChangePictureMissing:      {"To choose another: ", "To choose others: "},
 	ChangePictureUnusable:     {"To choose another: ", "To choose others: "},
 	ChangeOutsideRemoved:      {"To choose another: ", "To choose others: "},

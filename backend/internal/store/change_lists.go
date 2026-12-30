@@ -9,7 +9,7 @@ package store
 var ChangeKinds = []string{
 	// 2.1, the document
 	ChangeHidden, ChangeLeftovers, ChangeClamped, ChangeRounded, ChangeColourWritten,
-	ChangeColourDropped, ChangeFolderColour, ChangeFolderColourDropped, ChangePictureMerged, ChangePictureMissing,
+	ChangeColourDropped, ChangeFolderColourDropped, ChangePictureMerged, ChangePictureMissing,
 	ChangePictureUnusable, ChangePictureFromData, ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn,
 	ChangeBuiltInMissing, ChangeUnknownValue, ChangeNoAddress, ChangeOldName, ChangeUnknownField, ChangeAddressGiven,
 	ChangeNoDashboards, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
@@ -39,11 +39,10 @@ var changeReasonKeys = []string{
 	reasonNoIconToShow, reasonPictureIconShown, reasonLeftOff, reasonTitleOff, reasonNoteOpensNothing,
 	reasonTileSquare, reasonShapeNoTab, reasonFolderIconHidden,
 	reasonUseBehind, reasonColourNoPictures, reasonPictureOne, reasonSlideshowOwn, reasonUnknownKind, reasonColourNoFit, reasonColourFilled, reasonSeeThrough,
-	reasonNotSlideshow, reasonNoPictureChosen, reasonWentWithColour, reasonGenericIcon, reasonBehind, reasonSlideGone,
+	reasonNotSlideshow, reasonNoPictureChosen, reasonGenericIcon, reasonBehind, reasonSlideGone,
 	reasonSlideshowEmpty, reasonReadStopped, reasonReadOpen, reasonReadLink, reasonReadCheckOff, reasonReadCrossfade,
-	reasonReadBehind, reasonReadGlobal, reasonNotAPicture, reasonUnreadable, reasonTooBig, reasonOpacityCarried,
-	reasonOwnOpacityKept, reasonHasOwnColour, reasonNoAddress, reasonAddressTaken, reasonAddressTakenAgain, reasonAddressUnusable,
-	reasonAddressOnePart,
+	reasonReadBehind, reasonReadGlobal, reasonNotAPicture, reasonUnreadable, reasonTooBig,
+	reasonNoAddress, reasonAddressTaken, reasonAddressTakenAgain, reasonAddressUnusable, reasonAddressOnePart,
 	reasonUnknownSetting, reasonSameNetwork, reasonSecondAdmin, reasonNoName,
 	reasonNameShortened, reasonIconUnknown, reasonBuiltInGone, reasonBuiltInNowYours, reasonIconColourGone, reasonTooMany,
 	reasonConfidence, reasonCategoryUnknown, reasonBadPort, reasonFaviconGone, reasonBaseUnknown, reasonEmptySignature,

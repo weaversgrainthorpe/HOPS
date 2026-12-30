@@ -49,11 +49,7 @@ const (
 	ChangeColourWritten = "colour-written"
 	// ChangeColourDropped: a colour HOPS can't read, removed; or (reasonSeeThrough) the see-through part of one it keeps.
 	ChangeColourDropped = "colour-dropped"
-	// ChangeFolderColour: an old colour background turned into the folder's own colour. Reason says
-	// what happened to its opacity (reasonOpacityCarried, reasonOwnOpacityKept, or none).
-	ChangeFolderColour = "folder-colour"
-	// ChangeFolderColourDropped: an old colour background dropped (reasonHasOwnColour,
-	// reasonUnreadable).
+	// ChangeFolderColourDropped: a folder's colour background, which no released HOPS made, removed (Old is its colour).
 	ChangeFolderColourDropped = "folder-colour-dropped"
 	// ChangePictureMerged: a picture identical to one already in the list; that entry (New) is used.
 	ChangePictureMerged = "picture-merged"
@@ -332,7 +328,6 @@ const (
 	reasonSeeThrough       = "colour-see-through"
 	reasonNotSlideshow     = "not-slideshow"
 	reasonNoPictureChosen  = "no-picture-chosen"
-	reasonWentWithColour   = "went-with-colour"
 	// What shows now (pictures removed).
 	reasonGenericIcon    = "generic-icon"
 	reasonBehind         = "behind"
@@ -350,10 +345,6 @@ const (
 	reasonNotAPicture = "not-picture" // one spelling with the removed-pictures reason (batch-2 review, W4)
 	reasonUnreadable  = "unreadable"
 	reasonTooBig      = "too-big"
-	// The folder colour ruling.
-	reasonOpacityCarried = "opacity-carried"
-	reasonOwnOpacityKept = "own-opacity-kept"
-	reasonHasOwnColour   = "has-own-colour"
 	// A dashboard's address.
 	reasonNoAddress         = "no-address"
 	reasonAddressTaken      = "address-taken"
@@ -385,7 +376,6 @@ var changeReasonWords = map[string]string{
 	reasonColourFilled:     "it had no colour, so HOPS showed dark slate",
 	reasonNotSlideshow:     "only a slideshow moves from background to background",
 	reasonNoPictureChosen:  "it had no background chosen",
-	reasonWentWithColour:   "it went with the old colour background, which couldn't be used",
 	reasonGenericIcon:      "HOPS now shows its plain icon",
 	reasonBehind:           "it now shows what's behind it",
 	reasonSlideGone:        "its slideshow goes on without it",
@@ -702,23 +692,9 @@ func WordsFor(c Change) string {
 		}
 		return lineAt(c.Place, thing+" had "+what+" set to a colour HOPS couldn't read, so it was removed and the default "+
 			"colour shows instead. To choose a colour: "+editWords(c.Place))
-	case ChangeFolderColour:
-		w := thing + " had an old colour background, which is now its own colour"
-		switch c.Reason {
-		case reasonOpacityCarried:
-			w += ", at " + valueWords("opacity", c.New) + " opacity, as the background showed it"
-		case reasonOwnOpacityKept:
-			w += ", at its own opacity (" + valueWords("opacity", c.New) + ")"
-		}
-		return lineAt(c.Place, w+". "+looksTheSame(c)+". "+nothingToDo)
 	case ChangeFolderColourDropped:
-		if c.Reason == reasonUnreadable {
-			return lineAt(c.Place, thing+" had an old colour background whose colour HOPS couldn't read, so it was removed. "+
-				"To give it a colour: "+editWords(c.Place)+", and choose Colour")
-		}
-		return lineAt(c.Place, thing+" had both a colour of its own and an old colour background. HOPS 3.2.0 keeps its own "+
-			"colour, so the old background was removed. If it looks different, to change its colour: "+editWords(c.Place)+
-			", and choose Colour")
+		return lineAt(c.Place, thing+" had a colour background, which folders don't have in HOPS 3.2.0, so it was removed. "+
+			"To choose its colour: "+editWords(c.Place)+", and choose Colour")
 	case ChangePictureMerged:
 		return lineAt(c.Place, pic+" used a picture that is the same as "+quotedText(textOf(c.New))+" in "+yoursList(c)+
 			", so HOPS keeps one copy and uses it here too. "+looksTheSame(c)+". "+nothingToDo)

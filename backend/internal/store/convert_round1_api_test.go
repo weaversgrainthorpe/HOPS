@@ -30,8 +30,7 @@ func TestRound1ChangesAreFacts(t *testing.T) {
 			}
 			if c.Reason != "" {
 				if _, ok := changeReasonWords[c.Reason]; !ok && c.Reason != reasonNotAPicture && c.Reason != reasonUnreadable &&
-					c.Reason != reasonTooBig && c.Reason != reasonOpacityCarried && c.Reason != reasonOwnOpacityKept &&
-					c.Reason != reasonHasOwnColour && c.Reason != reasonNoAddress && c.Reason != reasonAddressTaken &&
+					c.Reason != reasonTooBig && c.Reason != reasonNoAddress && c.Reason != reasonAddressTaken &&
 					c.Reason != reasonAddressTakenAgain && c.Reason != reasonAddressUnusable {
 					t.Errorf("%s: reason %q has no words", name, c.Reason)
 				}
@@ -120,19 +119,18 @@ func TestRound1V2LayoutUpgradeListed(t *testing.T) {
 	}
 }
 
-// M8: the meaning test excuses a difference only with a change that names that value: an opacity that
-// changed is not excused by the folder colour change unless that change says it carried the opacity.
+// M8: the meaning test excuses a difference only with a change that names that value: a folder's opacity that changed
+// is not excused by its background's change.
 func TestRound1MeaningNeedsTheValuesOwnChange(t *testing.T) {
 	m := &meaning{t: t, listed: map[string]map[string][]Change{"f": {"background": {
-		{Kind: ChangeFolderColour, ID: "f", Field: "background", Reason: reasonOwnOpacityKept}}}}, used: map[string]bool{}}
-	m.same("f", "opacity", 0.3, 0.5, "opacity", "background:"+reasonOpacityCarried)
+		{Kind: ChangeFolderColourDropped, ID: "f", Field: "background"}}}}, used: map[string]bool{}}
+	m.same("f", "opacity", 0.3, 0.5, "opacity")
 	if len(m.bad) != 1 {
-		t.Fatalf("an opacity changed by a change that kept it was excused: %v", m.bad)
+		t.Fatalf("an opacity was excused by the background's change: %v", m.bad)
 	}
-	m.listed["f"]["background"][0].Reason = reasonOpacityCarried
 	m.bad = nil
-	m.same("f", "opacity", nil, 0.5, "opacity", "background:"+reasonOpacityCarried)
+	m.same("f", "background", "color", nil, "type", "background")
 	if len(m.bad) != 0 {
-		t.Fatalf("a carried opacity wasn't excused: %v", m.bad)
+		t.Fatalf("the background's own change didn't excuse it: %v", m.bad)
 	}
 }

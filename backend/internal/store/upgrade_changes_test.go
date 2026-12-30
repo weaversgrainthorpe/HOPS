@@ -196,8 +196,8 @@ func TestEveryReasonIsListed(t *testing.T) {
 			})
 		}
 	}
-	if found < 80 {
-		t.Fatalf("GUARD COULDN'T CHECK: found only %d reason constants", found)
+	if found < len(changeReasonKeys) {
+		t.Fatalf("GUARD COULDN'T CHECK: found only %d reason constants for the %d listed", found, len(changeReasonKeys))
 	}
 }
 

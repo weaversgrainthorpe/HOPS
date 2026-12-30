@@ -33,8 +33,8 @@ import (
 //     wrote, is refused by the import: import_old.go).
 //   - The last step (convertDocument) turns that one form into the model: kinds; icons and
 //     backgrounds to pointers, a picture of yours through the one door (pictures.go); backgrounds to
-//     choices; decision 4's hidden values dropped; the 2.x leftovers removed; an old folder colour
-//     background turned into the folder's colour (ruling "folder colour"); colours to #rgb/#rrggbb or
+//     choices; decision 4's hidden values dropped; the 2.x leftovers removed; a folder's
+//     colour background removed (no released HOPS made one); colours to #rgb/#rrggbb or
 //     dropped; values clamped. Every one is a Change, a fact (convert_words.go): nothing is dropped
 //     quietly (R2). Every key of the document is taken as it is read, and a key nobody read is listed
 //     as a setting HOPS doesn't know.
@@ -1503,32 +1503,7 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 		}
 		it.Placement.W, it.Placement.H = *w0, *h0
 	}
-	// Ruling "folder colour" (owner: "Upgrade converts it (Recommended)"): an old colour background
-	// becomes the folder's own colour only when it has none yet; otherwise it is dropped. Either way
-	// it is listed. Its opacity (controller, 2026-11-29): the folder's own, when it has one, is kept;
-	// only when it has none does the background's (below full) come with it, as "Use as folder
-	// colour" did. The listing says which.
-	bg := c.background(x, true)
-	if bg != nil && bg.Kind == BackgroundColour {
-		ch := x.change(ChangeFolderColour, "background")
-		switch {
-		case it.Color != "":
-			ch.Kind, ch.Reason, ch.Old = ChangeFolderColourDropped, reasonHasOwnColour, bg.Color
-		default:
-			it.Color, ch.Old = bg.Color, bg.Color
-			switch {
-			case it.Opacity != nil:
-				ch.Reason, ch.New = reasonOwnOpacityKept, *it.Opacity
-			case bg.Opacity != nil && *bg.Opacity < 1:
-				op := *bg.Opacity
-				it.Opacity = &op
-				ch.Reason, ch.New = reasonOpacityCarried, op
-			}
-		}
-		c.note(ch)
-		bg = nil
-	}
-	f.Background = bg
+	f.Background = c.background(x, true)
 	if content := x.sub("content", x.place); content != nil {
 		content.take("columns")
 		items, err := c.items(content, tab, it)
@@ -1548,8 +1523,8 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 var bgFields = []string{"type", "value", "images", "opacity", "fit", "interval", "transition", "transitionDuration",
 	"overlayOpacity", "overlayBlur"}
 
-// background reads x's background. folder: a colour background is handed back for the folder-colour
-// ruling (its colour still read and checked).
+// background reads x's background. folder: it has no colour background. No released HOPS made one, so only a file edited
+// by hand holds one: it is removed, whatever was set on it, and listed in one line (owner, 2026-12-30).
 func (c *converter) background(x *rd, folder bool) *Background {
 	bp := x.place
 	bp.Part = PartBackground
@@ -1571,6 +1546,13 @@ func (c *converter) background(x *rd, folder bool) *Background {
 	}
 	kind := b.text("type")
 	value := b.text("value")
+	if folder && kind == "color" {
+		ch := x.change(ChangeFolderColourDropped, "background")
+		ch.Old = value
+		c.note(ch)
+		clear(b.o)
+		return nil
+	}
 	var imgs []any
 	if v := b.take("images"); v != nil {
 		if l, ok := v.([]any); ok {
@@ -1583,18 +1565,6 @@ func (c *converter) background(x *rd, folder bool) *Background {
 		if !empty(v) {
 			b.hidden(k, reason, v)
 		}
-	}
-	if kind == "color" && folder && !IsColour(strings.ToLower(strings.TrimSpace(value))) {
-		// Ruling "folder colour": one that can't be read can't become the folder's colour; what went with
-		// it is listed too.
-		ch := x.change(ChangeFolderColourDropped, "background")
-		ch.Reason, ch.Old = reasonUnreadable, value
-		c.note(ch)
-		for _, k := range bgFields[3:] {
-			hide(k, reasonWentWithColour, b.take(k))
-		}
-		hide("images", reasonWentWithColour, imgs)
-		return nil
 	}
 	out := &Background{Opacity: b.float("opacity", "background_choices", "opacity")}
 	switch kind {

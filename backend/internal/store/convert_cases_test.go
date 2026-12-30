@@ -119,32 +119,36 @@ func dash(t *testing.T, got *converted) *Dashboard {
 	return tr.Dashboard
 }
 
-// Ruling "folder colour": an old colour background becomes the folder's colour only when it has none;
-// otherwise it is dropped; either way it is listed.
-func TestConvertFolderColour(t *testing.T) {
-	got := mustConvert(t, doc3(t, folder3("a", "0", `"background": {"type": "color", "value": "#AB3", "opacity": 0.5}`, "")+", "+
-		folder3("b", "14", `"color": "#123456", "background": {"type": "color", "value": "#ab3"}`, "")+", "+
-		folder3("c", "28", `"background": {"type": "color", "value": "teal"}`, ""), ""), nil)
-	a := itemOf(t, got, "a")
-	if a.Color != "#ab3" || a.Opacity == nil || *a.Opacity != 0.5 || a.Folder.Background != nil {
-		t.Fatalf("a: colour %q opacity %v background %+v, want #ab3 at 0.5 and no background", a.Color, a.Opacity, a.Folder.Background)
-	}
-	if c := changeOf(t, got, "a", "background"); c.Kind != ChangeFolderColour || !strings.Contains(c.Words(), "had an old colour background, which is now its own colour") {
-		t.Fatalf("a: %+v %s", c, c.Words())
-	}
-	b := itemOf(t, got, "b")
-	if b.Color != "#123456" || b.Folder.Background != nil {
-		t.Fatalf("b: colour %q background %+v, want its own colour kept and the background gone", b.Color, b.Folder.Background)
-	}
-	if c := changeOf(t, got, "b", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "had both a colour of its own and an old colour background. HOPS 3.2.0 keeps its own colour") {
-		t.Fatalf("b: %+v %s", c, c.Words())
-	}
-	cc := itemOf(t, got, "c")
-	if cc.Color != "" || cc.Folder.Background != nil {
-		t.Fatalf("c: colour %q background %+v", cc.Color, cc.Folder.Background)
-	}
-	if c := changeOf(t, got, "c", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "had an old colour background whose colour HOPS couldn't read, so it was removed. To give it a colour:") || strings.Contains(c.Words(), "teal") {
-		t.Fatalf("c: %+v %s", c, c.Words())
+// A folder has no colour background. No released HOPS made one (3.0.0 to 3.1.0 offered a folder's background pictures
+// only, HOPS 2's groups had no background), so only a file edited by hand holds one: it is removed and listed in one
+// line, whatever was set on it, and the folder keeps its own colour and opacity (Task 9.02, A02-9; owner 2026-12-30).
+func TestConvertRemovesAFoldersColourBackground(t *testing.T) {
+	for _, layout := range []float64{2, 3} { // HOPS 3.1.0's, and the one it is upgraded to
+		doc := doc3(t, folder3("a", "0", `"background": {"type": "color", "value": "#AB3", "opacity": 0.5, "overlayOpacity": 0.4, "fit": "cover"}`, "")+", "+
+			folder3("b", "0,20", `"color": "#123456", "opacity": 0.3, "background": {"type": "color", "value": "blurple"}`, ""), "")
+		doc["layoutVersion"] = layout
+		if layout == 2 {
+			doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["columns"] = 24.0
+		}
+		got := mustConvert(t, doc, nil)
+		for id, colour := range map[string]string{"a": "", "b": "#123456"} {
+			it := itemOf(t, got, id)
+			if it.Folder.Background != nil || it.Color != colour || (it.Opacity != nil) != (id == "b") {
+				t.Errorf("layout %v, %s: background %+v, colour %q, opacity %v", layout, id, it.Folder.Background, it.Color, it.Opacity)
+			}
+			lines := 0
+			for _, c := range got.conv.Changes {
+				if c.ID == id && c.Kind != ChangeFolderGrown {
+					lines++
+				}
+			}
+			want := `Dashboard "Home", tab "Main": the folder "` + strings.ToUpper(id) + `" had a colour background, which folders don't have in ` +
+				`HOPS 3.2.0, so it was removed. To choose its colour: open the dashboard, click the pencil in the top bar, then ` +
+				`the folder's pencil, and choose Colour`
+			if c := changeOf(t, got, id, "background"); lines != 1 || c.Kind != ChangeFolderColourDropped || c.Words() != want {
+				t.Errorf("layout %v, %s: %d lines, %q\nwant 1, %q", layout, id, lines, c.Words(), want)
+			}
+		}
 	}
 }
 
