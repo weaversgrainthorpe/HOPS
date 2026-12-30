@@ -257,6 +257,8 @@
     />
     {#if gone}
       <p class="why" role="status">That destination no longer exists. Choose another.</p>
+    {:else if chosen && !dest}
+      <p class="why" role="status">The destination you chose is inside a row you closed. Open that row, or choose another destination.</p>
     {/if}
     {#if editingReason}
       <p class="why" role="status">{editingReason}</p>

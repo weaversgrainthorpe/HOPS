@@ -195,6 +195,22 @@ describe('MoveCopyDialog tree picker', () => {
     expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
   });
 
+  it('a chosen destination hidden by closing the row it is in: Move and Copy are off and the dialog says why', async () => {
+    const note = 'The destination you chose is inside a row you closed. Open that row, or choose another destination.';
+    render(MoveCopyDialog, { ids: ['a'], onClose });
+    await expand(/^Main/);
+    await fireEvent.click(item(/^F1/));
+    expect(screen.queryByText(note)).toBeNull();
+    await fireEvent.keyDown(item(/^Main/), { key: 'ArrowLeft' });
+    expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
+    expect(screen.getByText(note)).toHaveAttribute('role', 'status');
+    // Open again: the choice is still there.
+    await expand(/^Main/);
+    expect(screen.queryByText(note)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Move$/ })).toBeEnabled();
+  });
+
   it('dashboard rows are never selectable (aria-disabled)', () => {
     render(MoveCopyDialog, { ids: ['a'], onClose });
     expect(item(/^Home/)).toHaveAttribute('aria-disabled', 'true');
