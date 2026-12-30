@@ -7,11 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 	"unsafe"
 
@@ -419,24 +417,14 @@ func (osSys) Unpair(hops, helperID, secret string) error {
 
 func (osSys) Version(binary string) (string, error) { return programVersion(binary) }
 
-// createNoWindow keeps the hidden PowerShell from opening a console.
-const createNoWindow = 0x08000000
-
-// RemoveLater: a running program can't delete itself on Windows, so a
-// hidden Windows PowerShell (from System32, never from PATH) waits for this
-// one to exit, deletes it and its folder, and then shows finalMsg, or names
-// what it couldn't remove.
-func (osSys) RemoveLater(binary, finalMsg string) error {
-	sys, err := systemDir()
+// RemoveAtRestart marks p for Windows to delete when it next starts
+// (administrators only; a folder goes only if it is empty then).
+func (osSys) RemoveAtRestart(p string) error {
+	u, err := windows.UTF16PtrFromString(p)
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(powershellPath(sys), removeLaterArgs(os.Getpid(), binary, finalMsg)...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("starting PowerShell to delete the program after this ends: %w", err)
-	}
-	return cmd.Process.Release()
+	return windows.MoveFileEx(u, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
 }
 
 // MakeRootDir: macOS only.

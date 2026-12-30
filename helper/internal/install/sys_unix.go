@@ -499,8 +499,8 @@ func (osSys) MakeRootDir(dir string) error {
 	return errors.Join(os.Lchown(dir, 0, 0), os.Chmod(dir, 0o755))
 }
 
-func (osSys) RemoveLater(string, string) error {
-	return errors.New("removing a program later is only needed on Windows")
+func (osSys) RemoveAtRestart(string) error {
+	return errors.New("removing a program at the next restart is only needed on Windows")
 }
 
 func (osSys) Sleep(d time.Duration) { time.Sleep(d) }

@@ -37,11 +37,12 @@ type fakeSys struct {
 	unpairErr          error
 	progressAtUnpair   []string // progressLog's last line at each Unpair
 
-	version    string   // what the installed program says it is
-	versionRan []string // each program Version ran
-	rootDirs   []string // folders MakeRootDir made
-	removeLate []string
-	selfIsBin  bool
+	version      string   // what the installed program says it is
+	versionRan   []string // each program Version ran
+	rootDirs     []string // folders MakeRootDir made
+	atRestart    []string // what Windows is to delete at the next restart
+	atRestartErr error
+	selfIsBin    bool
 
 	// What was done as the administrator, and as the account.
 	untrusted    map[string]bool   // folders that exist but aren't the administrator's
@@ -402,8 +403,11 @@ func (f *fakeSys) MakeRootDir(dir string) error {
 	f.rootDirs = append(f.rootDirs, dir)
 	return nil
 }
-func (f *fakeSys) RemoveLater(binary, msg string) error {
-	f.removeLate = append(f.removeLate, binary, msg)
+func (f *fakeSys) RemoveAtRestart(p string) error {
+	if f.atRestartErr != nil {
+		return f.atRestartErr
+	}
+	f.atRestart = append(f.atRestart, p)
 	return nil
 }
 func (f *fakeSys) Sleep(time.Duration) {}

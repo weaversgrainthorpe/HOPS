@@ -1172,8 +1172,10 @@ func TestUninstallKeepsFolder(t *testing.T) {
 	}
 }
 
-// Run by the installed program itself on Windows, the program is deleted
-// after it exits, by a process that then shows the final message.
+// Run by the installed program itself, which Windows can't delete while it
+// runs: Windows deletes it, and its folder, when the computer next restarts.
+// No PowerShell is started for it (security software takes one that is hidden
+// for malware, Task 5.A8g).
 func TestWindowsUninstallByTheInstalledProgram(t *testing.T) {
 	f := windowsBox(t)
 	if _, err := Install(firstLine(), f); err != nil {
@@ -1184,13 +1186,22 @@ func TestWindowsUninstallByTheInstalledProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Later || len(f.removeLate) != 2 || f.removeLate[0] != f.binary() ||
-		f.removeLate[1] != UninstalledText+`C:\Users\jo\OneDrive\Documents\HOPS actions`+"\n\n"+unlistedText ||
-		!strings.HasSuffix(res.Text, "\n"+unlistedText) {
-		t.Errorf("result %+v, remove later %q", res, f.removeLate)
+	want := UninstalledText + `C:\Users\jo\OneDrive\Documents\HOPS actions` + "\nIts program goes when this computer next restarts.\n\n" + unlistedText
+	if res.Text != want {
+		t.Errorf("text %q, want %q", res.Text, want)
 	}
 	if f.exists(dirPath("windows", settingsOf("windows"))) {
 		t.Error("settings left")
+	}
+	// The program is set aside under another name first, so a helper installed
+	// again before that restart isn't deleted by it.
+	dir := f.Local(dirPath("windows", f.binary()))
+	if f.exists(f.binary()) || len(f.atRestart) != 2 || filepath.Dir(f.atRestart[0]) != dir || f.atRestart[1] != dir ||
+		f.atRestart[0] == f.Local(f.binary()) {
+		t.Errorf("deleted at the next restart: %q", f.atRestart)
+	}
+	if _, err := os.Stat(f.atRestart[0]); err != nil {
+		t.Errorf("set aside: %v", err)
 	}
 }
 
@@ -1205,8 +1216,8 @@ func TestWindowsUninstallFromACopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Later || len(f.removeLate) != 0 || !strings.HasPrefix(res.Text, UninstalledText) {
-		t.Errorf("result %+v, remove later %q", res, f.removeLate)
+	if len(f.atRestart) != 0 || !strings.HasPrefix(res.Text, UninstalledText) {
+		t.Errorf("result %+v, at the next restart %q", res, f.atRestart)
 	}
 	if f.exists(f.binary()) || f.exists(dirPath("windows", f.binary())) {
 		t.Error("the program or its folder is left")
@@ -1984,48 +1995,41 @@ func TestMacUninstallRemovesOldBinaryToo(t *testing.T) {
 	}
 }
 
-// W3: the end-of-uninstall pop-up on Windows keeps "uninstalled, folder
-// kept" and whether HOPS still lists the computer as separate paragraphs,
-// whatever HOPS answered, and when something failed too.
-func TestWindowsPopUpKeepsSentencesApart(t *testing.T) {
-	folder := `C:\Users\jo\OneDrive\Documents\HOPS actions`
-	for _, c := range []struct {
-		err  error
-		want string
-	}{
-		{nil, unlistedText},
-		{link.ErrEstablished, stillListedText},
-		{errors.New("HOPS couldn't remove it: database is locked."), mayListText},
-		{link.Unreachable(testHOPS, refusedErr()), "Couldn't reach HOPS at " + testHOPS + ": nothing answered"},
-	} {
-		f := windowsBox(t)
-		if _, err := Install(firstLine(), f); err != nil {
-			t.Fatal(err)
-		}
-		f.selfIsBin = true
-		f.unpairErr = c.err
-		if _, err := Uninstall(f); err != nil {
-			t.Fatal(err)
-		}
-		if len(f.removeLate) != 2 || !strings.HasPrefix(f.removeLate[1], UninstalledText+folder+"\n\n"+c.want) {
-			t.Errorf("%v: pop-up %q", c.err, f.removeLate)
-		}
-	}
-}
-
-// W3: a step that failed is its own paragraph in the pop-up too.
-func TestWindowsPopUpFailureKeepsSentencesApart(t *testing.T) {
+// A step that failed is said when the installed program uninstalls itself
+// too, and its program still goes at the next restart.
+func TestWindowsUninstallByItselfSaysWhatFailed(t *testing.T) {
 	f := windowsBox(t)
 	if _, err := Install(firstLine(), f); err != nil {
 		t.Fatal(err)
 	}
 	f.selfIsBin = true
-	f.svc.stopErr = errors.New("the helper wouldn't stop")
 	f.svc.removeErr = errors.New("access denied")
-	Uninstall(f)
-	if len(f.removeLate) != 2 || !strings.HasPrefix(f.removeLate[1], UninstallFailedText) ||
-		!strings.HasSuffix(f.removeLate[1], "\n\n"+unlistedText) || strings.Count(f.removeLate[1], "\n\n") != 1 {
-		t.Errorf("pop-up %q", f.removeLate)
+	if _, err := Uninstall(f); err == nil || !strings.HasPrefix(err.Error(), UninstallFailedText+"removing the service: access denied") ||
+		!strings.HasSuffix(err.Error(), "\n"+unlistedText) || len(f.atRestart) != 2 {
+		t.Errorf("err %v, at the next restart %q", err, f.atRestart)
+	}
+	// A file of the person's in the program's folder is named: it stays.
+	h := windowsBox(t)
+	if _, err := Install(firstLine(), h); err != nil {
+		t.Fatal(err)
+	}
+	h.selfIsBin = true
+	mine := filepath.Join(h.Local(`C:\Program Files\HOPS helper`), "mine.txt")
+	if err := os.WriteFile(mine, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uninstall(h); err == nil || !strings.Contains(err.Error(), "these are left, for you to delete: "+mine+"\n") {
+		t.Errorf("own file in the folder: err %v", err)
+	}
+	// Windows refuses to delete it later: that is said, with what is left.
+	g := windowsBox(t)
+	if _, err := Install(firstLine(), g); err != nil {
+		t.Fatal(err)
+	}
+	g.selfIsBin, g.atRestartErr = true, errors.New("access denied")
+	if _, err := Uninstall(g); err == nil || !strings.Contains(err.Error(), "this is left, for you to delete once this computer has restarted: "+
+		g.Local(`C:\Program Files\HOPS helper`)) {
+		t.Errorf("not marked: err %v", err)
 	}
 }
 

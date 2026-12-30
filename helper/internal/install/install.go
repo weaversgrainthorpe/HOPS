@@ -91,7 +91,6 @@ type Result struct {
 	New       bool     // with MovedFrom: HOPS there didn't know it, so it is a new computer in it
 	Examples  []string // the example scripts this install put there
 	Warning   string   // something to tell although it worked
-	Later     bool     // Windows: the program is deleted once this one exits
 	// MovedBinary (macOS) is the old place of the program, when this
 	// install moved it from there.
 	MovedBinary string
@@ -200,10 +199,10 @@ type Sys interface {
 	// MakeRootDir (macOS) makes dir, whose parent exists, owned by root
 	// (root:wheel, 0755).
 	MakeRootDir(dir string) error
-	// RemoveLater deletes binary (and its folder) once this program has
-	// exited, then shows finalMsg (Windows, where a running program can't
-	// delete itself).
-	RemoveLater(binary, finalMsg string) error
+	// RemoveAtRestart has the system delete p (a file, or a folder that is
+	// empty by then) when this computer next restarts (Windows, where a
+	// running program can't delete itself).
+	RemoveAtRestart(p string) error
 	Sleep(d time.Duration)
 }
 
@@ -1439,24 +1438,17 @@ func Uninstall(sys Sys) (Result, error) {
 		listed = fmt.Sprintf(notAskedText, notAsked)
 	}
 
-	final := "The HOPS helper is uninstalled."
+	res.Text = "The HOPS helper is uninstalled."
 	if res.Folder != "" {
-		final = UninstalledText + res.Folder
+		res.Text = UninstalledText + res.Folder
 	}
-	// W3: whether HOPS still lists the computer is its own paragraph (the
-	// pop-up on Windows wraps a long folder path into the next sentence).
-	final += "\n\n" + listed
 	if berr == nil {
 		self, _ := sys.Self()
 		if goos == "windows" && self != "" && samePath(goos, self, sys.Local(lay.Binary)) {
-			msg := final
-			if len(errs) > 0 {
-				msg = UninstallFailedText + errors.Join(errs...).Error() + "\n\n" + listed
-			}
-			if err := sys.RemoveLater(lay.Binary, msg); err != nil {
+			if err := removeAtRestart(sys.Local(lay.Binary), sys.RemoveAtRestart); err != nil {
 				errs = append(errs, err)
 			} else {
-				res.Later = true
+				res.Text += "\nIts program goes when this computer next restarts."
 			}
 		} else if err := removeProgram(goos, sys, lay.Binary); err != nil {
 			errs = append(errs, fmt.Errorf("removing %s: %w", lay.Binary, err))
@@ -1471,12 +1463,10 @@ func Uninstall(sys Sys) (Result, error) {
 		os.Remove(sys.Local(dirPath(goos, lay.Binary)))
 	}
 	if len(errs) > 0 {
+		res.Text = ""
 		return res, errors.New(joinLines(UninstallFailedText+errors.Join(errs...).Error(), listed))
 	}
-	res.Text = final
-	if res.Later {
-		res.Text = joinLines("The HOPS helper's service and settings are removed. Its program is deleted as soon as this command ends; a message will say when that's done.", listed)
-	}
+	res.Text += "\n\n" + listed
 	return res, nil
 }
 
