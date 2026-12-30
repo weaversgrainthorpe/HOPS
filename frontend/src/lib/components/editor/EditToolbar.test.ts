@@ -24,7 +24,7 @@ import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm } fr
 import * as kit from './editorTestKit';
 import type { FolderItem, TreeItem } from '#lib/types/layout.ts';
 import type { Background } from '#lib/types/index.ts';
-import { reportBackgroundError, clearBackgroundErrors } from '#lib/stores/backgroundErrors.ts';
+import { reportBackgroundError, failedBackgroundPictures } from '#lib/stores/backgroundErrors.ts';
 
 const rename = (id: string, name: string) =>
   apply('Rename', (d) => updateNode(d, id, { name } as Partial<TreeItem>));
@@ -254,7 +254,7 @@ describe('EditToolbar', () => {
   });
 
   it('shows a failed dashboard / tab background as a compact warning inside the toolbar (never silent)', async () => {
-    clearBackgroundErrors();
+    failedBackgroundPictures.set([]);
     // Phase 3.2b step 13: a picture is a pointer, and a failure is reported by it.
     const bg = (picture: string) => ({ kind: 'picture', picture }) as Background;
     const r = render(EditToolbar, {
@@ -271,7 +271,7 @@ describe('EditToolbar', () => {
     await tick();
     expect(bar.querySelector('[data-bg-failed="tab"]')?.textContent).toContain("couldn't be loaded");
     r.unmount();
-    clearBackgroundErrors();
+    failedBackgroundPictures.set([]);
   });
 
   it('Add tab calls its handler', async () => {

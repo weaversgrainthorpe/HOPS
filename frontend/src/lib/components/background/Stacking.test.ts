@@ -12,7 +12,7 @@ import { editMode } from '#lib/stores/editMode.ts';
 import { isAuthenticated } from '#lib/stores/auth.ts';
 import { resetFolderViewsForTests } from '#lib/stores/folderView.ts';
 import { openInPlace, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
-import { failedBackgroundPictures, clearBackgroundErrors } from '#lib/stores/backgroundErrors.ts';
+import { failedBackgroundPictures } from '#lib/stores/backgroundErrors.ts';
 import { begin, resetEditSessionForTests } from '#lib/stores/editSession.ts';
 import type { Background } from '#lib/types/index.ts';
 import type { TreeDashboard, TreeTab } from '#lib/types/layout.ts';
@@ -109,7 +109,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   resetEditSessionForTests();
-  clearBackgroundErrors();
+  failedBackgroundPictures.set([]);
   localStorage.clear();
   resetFolderViewsForTests();
   editMode.set(false);
@@ -125,7 +125,7 @@ afterEach(() => {
   editMode.set(false);
   isAuthenticated.set(false);
   config.set(null);
-  clearBackgroundErrors();
+  failedBackgroundPictures.set([]);
 });
 
 // ---- dashboard + tab --------------------------------------------------------

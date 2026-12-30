@@ -16,9 +16,7 @@ async function loadWithServerVersion(version: string) {
 }
 
 describe('uiVersionMismatch', () => {
-  afterEach(async () => {
-    const mod = await import('./network');
-    mod.stopNetworkWatcher();
+  afterEach(() => {
     vi.unstubAllGlobals();
   });
 
@@ -44,9 +42,7 @@ describe('uiVersionMismatch', () => {
 });
 
 describe('the reachable callback', () => {
-  afterEach(async () => {
-    const mod = await import('./network');
-    mod.stopNetworkWatcher();
+  afterEach(() => {
     vi.unstubAllGlobals();
   });
 
@@ -82,9 +78,7 @@ describe('the reachable callback', () => {
 
 // Review M5: an older, slower failed probe can't undo a newer success.
 describe('overlapping probes', () => {
-  afterEach(async () => {
-    const mod = await import('./network');
-    mod.stopNetworkWatcher();
+  afterEach(() => {
     vi.unstubAllGlobals();
   });
 
@@ -112,9 +106,7 @@ describe('overlapping probes', () => {
 
 // Task 5.A8b, W9: the banner follows the probe of the server, never the browser's guess (navigator.onLine).
 describe('the browser\'s own guess', () => {
-  afterEach(async () => {
-    const mod = await import('./network');
-    mod.stopNetworkWatcher();
+  afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
