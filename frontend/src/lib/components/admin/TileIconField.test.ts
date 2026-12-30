@@ -168,9 +168,38 @@ describe('TileIconField: a deleted picture is never kept (R2)', () => {
 			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
 			expect(screen.queryByTestId('icon-summary-image')).toBeNull();
 			expect(screen.getByTestId('icon-summary-text').textContent).toContain('Icon deleted');
-			expect(screen.getByTestId('icon-deleted-note').textContent).toBe('That icon ("Alpha") was deleted. Choose another, or No icon.');
+			expect(screen.getByTestId('icon-deleted-note').textContent).toBe('That icon ("Alpha") was deleted, so this tile shows its default icon. Click Edit icon and pick another, or click No icon.');
+			expect(screen.getByRole('button', { name: 'No icon' })).toBeTruthy();
 		});
 	}
+});
+
+// A message never names a button that isn't there (R5): where an empty icon is no icon, No icon isn't offered.
+describe('TileIconField: a deleted picture where nothing chosen means no icon', () => {
+	it('a folder: it has no icon now, in the icon editor and after it, and what to click to give it one', async () => {
+		server.rows = [structuredClone(alpha)];
+		api.getPictureUsage.mockResolvedValue(pictureUsage({ 'yours:1': [{ kind: 'folder', id: 'f1', name: 'Media', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] }));
+		api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha".', changed: 1 });
+		render(TileIconField, { props: { pointer: 'yours:1', entry: alpha.entry, pointerFor: 'this folder', emptyIsNoIcon: true } });
+		await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+		const edit = await screen.findByRole('dialog', { name: 'Edit icon' });
+		await fireEvent.click(within(edit).getByRole('button', { name: /Browse/ }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Delete Alpha' }));
+		const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+		server.rows = [];
+		await fireEvent.click(within(del).getByRole('button', { name: 'Delete anyway' }));
+		expect((await screen.findByTestId('icon-deleted-notice')).textContent).toBe(
+			'The icon "Alpha" was deleted from your icons, so this has no icon now. Choose another icon if you want one.'
+		);
+		await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
+		await fireEvent.click(within(edit).getByRole('button', { name: 'Cancel' }));
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
+		expect(screen.getByTestId('icon-deleted-note').textContent).toBe(
+			'That icon ("Alpha") was deleted, so this folder has no icon now. To give it one, click Choose an icon.'
+		);
+		expect(screen.getByRole('button', { name: /Choose an icon/ })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'No icon' })).toBeNull();
+	});
 });
 
 describe('TileIconField: a name typed instead of the icon in use (A24-9)', () => {

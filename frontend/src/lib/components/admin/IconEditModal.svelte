@@ -50,6 +50,8 @@
     iconBgColor?: string;
     /** Offer the icon background colour (off where the thing stores one icon and no colour: detectors, Discovery categories). */
     background?: boolean;
+    /** Nothing chosen means no icon (as TileIconField's), not a tile's default icon: what a deleted icon leaves. */
+    emptyIsNoIcon?: boolean;
     onIconChange: (icon: string | undefined) => void;
     onIconUrlChange: (iconUrl: string | undefined) => void;
     onIconBgColorChange: (c: string | undefined) => void;
@@ -79,6 +81,7 @@
     pointer,
     iconBgColor,
     background = true,
+    emptyIsNoIcon = false,
     onIconChange,
     onIconUrlChange,
     onIconBgColorChange,
@@ -459,7 +462,7 @@
   }
 
   // The picture this dialog uses (picked here, or the one it was opened with: by its pointer or its picture) was
-  // deleted in the icon picker: said here, nothing is marked Chosen, and the default icon is used.
+  // deleted in the icon picker: said here, nothing is marked Chosen, and the default icon (or none) is used.
   let deletedNotice = $state('');
   function pictureDeleted(row: PictureRow) {
     onPictureDeleted?.(row);
@@ -471,7 +474,7 @@
     onEntryChange?.(undefined);
     pickedRef = '';
     iconSearch = '';
-    deletedNotice = `The icon "${pickedName}" was deleted from your icons, so this uses its default icon now. Choose another icon if you want one.`;
+    deletedNotice = `The icon "${pickedName}" was deleted from your icons, so this ${emptyIsNoIcon ? 'has no icon' : 'uses its default icon'} now. Choose another icon if you want one.`;
   }
 
   async function handleIconUpload(files: File[]) {

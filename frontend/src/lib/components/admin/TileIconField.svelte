@@ -46,7 +46,7 @@
      * it to the draft's icons list as it is (a dashboard's) on Save. Undefined when the pick has none (a set icon).
      */
     entry?: PictureEntry;
-    /** What the icon is for ("this tile", "this detector"): what the found icon's note says is saved. */
+    /** What the icon is for ("this tile", "this detector"): named in the found and the deleted icon's notes. */
     pointerFor?: string;
     /**
      * The page's own icon an address lookup offers (a data:image address), shown while the pointer
@@ -240,7 +240,9 @@
 {/if}
 
 {#if deletedPicture}
-  <p class="alert-warning field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted. Choose another, or No icon.</p>
+  <p class="alert-warning field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted, so {emptyIsNoIcon
+      ? `${pointerFor} has no icon now. To give it one, click Choose an icon.`
+      : `${pointerFor} shows its default icon. Click Edit icon and pick another, or click No icon.`}</p>
 {/if}
 
 {#if missing && !deletedPicture}
@@ -266,6 +268,7 @@
     pointer={!pageChosen ? pointer : undefined}
     iconBgColor={draft.iconBgColor}
     {background}
+    {emptyIsNoIcon}
     onIconChange={(v) => { draft.icon = v ?? ''; if (v) draft.noIcon = undefined; }}
     onIconUrlChange={(v) => { draft.iconUrl = v; if (v) draft.noIcon = undefined; }}
     onEntryChange={(e) => (draft.entry = e)}
