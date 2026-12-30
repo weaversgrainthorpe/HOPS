@@ -342,7 +342,7 @@
   }
 
   .icon-summary:hover {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     background: var(--bg-tertiary);
   }
 

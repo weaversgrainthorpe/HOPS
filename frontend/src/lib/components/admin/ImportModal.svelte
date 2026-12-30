@@ -509,7 +509,7 @@
   }
 
   .row-choice input[type="radio"] {
-    accent-color: var(--accent);
+    accent-color: var(--accent-solid);
   }
 
 
@@ -559,7 +559,7 @@
   }
 
   .checkbox-option:hover {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
   }
 
   .checkbox-description {

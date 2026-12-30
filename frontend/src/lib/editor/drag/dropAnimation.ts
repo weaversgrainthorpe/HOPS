@@ -337,7 +337,7 @@ function ghost(box: Box, label: string, kind: string): HTMLElement {
     // Below dialogs (ruling 3: no animation is ever drawn over one), above the page, navbar and toolbar.
     'box-sizing:border-box', 'pointer-events:none', 'z-index:calc(var(--z-modal, 1000) - 10)',
     'display:flex', 'align-items:center', 'justify-content:center', 'padding:0.25rem',
-    'border-radius:0.75rem', 'border:2px solid var(--accent)',
+    'border-radius:0.75rem', 'border:2px solid var(--accent-solid)',
     'background:color-mix(in srgb, var(--bg-secondary) 85%, transparent)', 'color:var(--text-primary)',
     'box-shadow:0 8px 24px rgba(0,0,0,0.3)', 'opacity:0.9', 'transform-origin:50% 50%', 'will-change:transform,opacity'
   ].join(';');

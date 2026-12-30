@@ -88,7 +88,7 @@
 
   /* Changed and not saved: an accent edge down the row's left side. */
   .row.dirty {
-    box-shadow: inset 3px 0 0 var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent-solid);
   }
 
   /* Can't be changed for now (owner, 2026-12-12): the name, its reason, its tags, the explanation and the notes keep

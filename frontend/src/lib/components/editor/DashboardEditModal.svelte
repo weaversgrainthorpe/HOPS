@@ -403,7 +403,7 @@
 <style>
   /* The setting a folder picker's note pointed to. */
   [role='tabpanel'] :global(.row.asked-for) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: -2px;
     border-radius: 0.375rem;
   }
@@ -440,7 +440,7 @@
   }
   .tabs button.active {
     color: var(--accent-text);
-    border-bottom-color: var(--accent);
+    border-bottom-color: var(--accent-solid);
   }
   .tabs button:focus-visible {
     outline: 2px solid var(--accent-solid);

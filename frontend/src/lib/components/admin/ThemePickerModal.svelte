@@ -262,12 +262,12 @@
 
   .mode-card:hover {
     background: var(--bg-tertiary);
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
   }
 
   .mode-card.selected {
     background: var(--bg-tertiary);
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
   }
 
   .mode-info {
@@ -311,13 +311,13 @@
 
   .preset-card:hover {
     background: var(--bg-tertiary);
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     transform: translateY(-2px);
   }
 
   .preset-card.selected {
     background: var(--bg-tertiary);
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
   }
 
   .preset-preview {

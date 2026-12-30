@@ -93,7 +93,7 @@
     font-weight: 600;
   }
   .crumb.holding {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     color: var(--accent-text);
   }
   .sep {

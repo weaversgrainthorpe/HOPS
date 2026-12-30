@@ -307,15 +307,15 @@
   }
 
   .color-swatch.selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+    border-color: var(--accent-solid);
+    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent-solid);
   }
 
   .color-swatch.none.selected,
   .color-swatch.bordered.selected {
     border-style: solid;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+    border-color: var(--accent-solid);
+    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent-solid);
   }
 
   /* Custom colour row */
@@ -378,8 +378,8 @@
   }
 
   .custom-picker-swatch.selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+    border-color: var(--accent-solid);
+    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent-solid);
   }
 
   .custom-picker-text {

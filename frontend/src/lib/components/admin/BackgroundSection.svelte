@@ -950,7 +950,7 @@
 
   .type-btn:hover, .fit-btn:hover, .transition-btn:hover {
     background: var(--bg-primary);
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     color: var(--text-primary);
   }
 

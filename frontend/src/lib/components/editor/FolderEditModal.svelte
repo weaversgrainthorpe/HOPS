@@ -520,7 +520,7 @@
     text-align: center;
   }
   .shape-choice.chosen {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     background: color-mix(in srgb, var(--accent-solid) 12%, transparent);
   }
   .shape-choice:focus-within {

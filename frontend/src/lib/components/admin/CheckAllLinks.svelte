@@ -758,7 +758,7 @@
     margin-top: 0.6rem;
     padding: 0.6rem 0.8rem;
     border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
+    border-left: 3px solid var(--accent-solid);
     border-radius: 0.4rem;
   }
   .headline {
