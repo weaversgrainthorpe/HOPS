@@ -691,14 +691,14 @@ func importRemovalLines(rm *store.Removal) []string {
 		return nil
 	}
 	n := len(rm.Pictures)
-	why := store.RemovalWhy(rm.Pictures[0].Reason)
+	why := store.RemovalWhyOf(rm.Pictures[0].Reason, n)
 	for _, p := range rm.Pictures[1:] {
-		if store.RemovalWhy(p.Reason) != why {
+		if store.RemovalWhyOf(p.Reason, n) != why {
 			why = ""
 		}
 	}
-	if why == store.RemovalWhy("other") {
-		why = "" // "HOPS couldn't copy it": nothing more to say
+	if why == store.RemovalWhyOf("other", n) {
+		why = "" // "HOPS couldn't copy them": nothing more to say
 	}
 	if why != "" {
 		why = " (" + why + ")"

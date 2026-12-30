@@ -297,6 +297,28 @@ func TestImportTablesCopiesOutsidePicturesWithTheFetch(t *testing.T) {
 	}
 }
 
+// Task 9.06 (R06-3): why the pictures were removed is said of as many as there were.
+func TestImportRemovalLineAgreesInNumber(t *testing.T) {
+	line := func(reasons ...string) string {
+		rm := &store.Removal{}
+		for _, r := range reasons {
+			rm.Pictures = append(rm.Pictures, store.RemovedPicture{Kind: "icon", Reason: r})
+		}
+		return strings.Join(importRemovalLines(rm), "\n")
+	}
+	for _, c := range []struct{ got, want string }{
+		{line("too-big"), "HOPS couldn't copy 1 picture the file uses into HOPS (it is bigger than HOPS takes), so it was removed. "},
+		{line("too-big", "too-big"), "HOPS couldn't copy 2 pictures the file uses into HOPS (they are bigger than HOPS takes), so they were removed. "},
+		{line("unreached", "unreached"), "(HOPS couldn't reach the websites), so they were removed. "},
+		{line("other", "other"), "HOPS couldn't copy 2 pictures the file uses into HOPS, so they were removed. "},
+		{line("too-big", "unreached"), "HOPS couldn't copy 2 pictures the file uses into HOPS, so they were removed. "},
+	} {
+		if !strings.Contains(c.got, c.want) {
+			t.Errorf("got %q\nwant %q", c.got, c.want)
+		}
+	}
+}
+
 // A database file Import can't read as Heimdall's (a HOPS backup, another database, a damaged one) is refused in
 // plain words that say where a backup goes (400, as the old import answered), never a fault to report; at the preview
 // (which the page shows as "HOPS can't import this file") and at the import alike. Nothing changes.
