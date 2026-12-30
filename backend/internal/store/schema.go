@@ -60,8 +60,8 @@ func (k Check) Name(table string) string { return table + ": " + k.Rule }
 // DDL is the table's CREATE TABLE and CREATE INDEX statements.
 func (t Table) DDL() []string { return append([]string{t.create(t.Name)}, t.Indexes...) }
 
-// create is the CREATE TABLE text under the given name (a rebuild makes the new table under a
-// working name first); the rules keep the table's own name.
+// create is the CREATE TABLE text under the given name (a table changed later is made under a
+// working name first, then renamed); the rules keep the table's own name.
 //
 // A note is written after its line's comma, as an SQL comment ("-- …"), which SQLite keeps in the schema as written,
 // so the database's own text says why (owner, 2026-12-15). A comment is no rule: it changes nothing SQLite checks.

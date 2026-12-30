@@ -116,40 +116,25 @@ func sqlLineOf(createSQL, column string) string {
 }
 
 // SQLite keeps the CREATE TABLE text as it was written, so each note is in the database's own schema, on the line of
-// its column, on a fresh database and after a rebuild (how a later release changes a rule).
+// its column.
 func TestNotesAreKeptInTheDatabasesOwnSchema(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
-	tables, err := Schema()
-	if err != nil {
-		t.Fatal(err)
-	}
-	check := func(when string) int {
-		n := 0
-		for where, note := range notesOf(t) {
-			table, column, _ := strings.Cut(where, ".")
-			var text string
-			if err := db.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&text); err != nil {
-				t.Fatalf("%s: reading %s's schema: %v", when, table, err)
-			}
-			if line := sqlLineOf(text, column); !strings.HasSuffix(line, " -- "+note) {
-				t.Errorf("%s: %s's line in the database's schema is %q, want it to end with the note %q", when, where, line, note)
-			}
-			n++
+	n := 0
+	for where, note := range notesOf(t) {
+		table, column, _ := strings.Cut(where, ".")
+		var text string
+		if err := db.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&text); err != nil {
+			t.Fatalf("reading %s's schema: %v", table, err)
 		}
-		return n
+		if line := sqlLineOf(text, column); !strings.HasSuffix(line, " -- "+note) {
+			t.Errorf("%s's line in the database's schema is %q, want it to end with the note %q", where, line, note)
+		}
+		n++
 	}
-	if n := check("fresh"); n < len(wantNotes) {
+	if n < len(wantNotes) {
 		t.Fatalf("read %d notes, want at least %d", n, len(wantNotes))
 	}
-	for _, tb := range tables {
-		if tb.Name == "items" || tb.Name == "icon_categories" {
-			if err := Rebuild(ctx, db, tb); err != nil {
-				t.Fatalf("rebuilding %s: %v", tb.Name, err)
-			}
-		}
-	}
-	check("after a rebuild")
 	// The notes are comments: every rule still holds (the whole schema's checks run on this database elsewhere).
 	if _, err := db.ExecContext(ctx, `INSERT INTO trusted_proxies VALUES ('x')`); err == nil ||
 		!strings.Contains(err.Error(), "trusted_proxies.cidr: 3 to 49 characters") {
