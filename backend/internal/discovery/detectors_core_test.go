@@ -499,7 +499,7 @@ func TestBundledDetectorsWellFormed(t *testing.T) {
 	}
 	// The passive answers' own icons (mDNS, SNMP, SSDP) are pointers too; mDNS names two apps.
 	for _, svc := range []string{"_homeassistant._tcp.local.", "_plex._tcp.local."} {
-		_, icon, _, _ := mdnsSuggest("192.0.2.1", "", mdnsInstance{Service: svc})
+		_, icon, _ := mdnsSuggest("192.0.2.1", "", mdnsInstance{Service: svc})
 		checkIconShips(t, "mDNS "+svc, icon, kept)
 	}
 	// Every icon a passive answer can be given, read from where each is chosen: a result is written into the

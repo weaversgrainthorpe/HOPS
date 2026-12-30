@@ -1488,15 +1488,14 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 	}
 
 	for _, inst := range hints.MDNSFor(host) {
-		name, icon, desc, url := mdnsSuggest(host, hostname, inst)
+		name, icon, url := mdnsSuggest(host, hostname, inst)
 		save(scanfacts.NewResult{Port: inst.Port, URL: url, Detector: MDNSDetectorID,
-			Category: categoryForMDNSService(inst.Service), Name: name, Description: desc, Icon: icon})
+			Category: categoryForMDNSService(inst.Service), Name: name, Icon: icon})
 	}
 
 	if snmp, ok := hints.SNMPFor(host); ok {
-		name, icon, cat, desc := snmpSuggest(snmp)
-		save(scanfacts.NewResult{URL: "http://" + host, Detector: SNMPDetectorID, Category: cat, Name: name,
-			Description: desc, Icon: icon})
+		name, icon, cat := snmpSuggest(snmp)
+		save(scanfacts.NewResult{URL: "http://" + host, Detector: SNMPDetectorID, Category: cat, Name: name, Icon: icon})
 	}
 
 	for _, dev := range hints.SSDPFor(host) {
@@ -1511,8 +1510,9 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 
 // mdnsSuggest picks a sensible tile name / icon / URL from one mDNS
 // service instance. Falls back to generic strings when we don't have a
-// specific mapping; the curate UI lets the admin edit either.
-func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, desc, url string) {
+// specific mapping; the curate UI lets the admin edit either. No description:
+// a tile's is shown to visitors, and all HOPS knows is the protocol's words.
+func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, url string) {
 	name = inst.Instance
 	if name == "" {
 		if hostname != "" {
@@ -1521,7 +1521,6 @@ func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, desc, ur
 			name = host
 		}
 	}
-	desc = "mDNS: " + inst.Service
 	switch inst.Service {
 	case "_http._tcp.local.", "_https._tcp.local.":
 		scheme := "http"

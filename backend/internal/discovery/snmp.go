@@ -15,7 +15,7 @@ import (
 )
 
 // Minimal SNMPv2c GET probe — the bare slice of the protocol needed to
-// pull sysDescr / sysName / sysLocation from a host using the "public"
+// pull sysDescr / sysName from a host using the "public"
 // community string. SNMP catches a useful class of homelab gear that
 // the rest of discovery misses: network printers, managed switches,
 // UPS units, server out-of-band controllers (iLO / iDRAC / IPMI).
@@ -53,10 +53,9 @@ const (
 // snmpResult is the subset of sysX OIDs we surface as a tile. Empty
 // strings for fields the device didn't answer or doesn't support.
 type snmpResult struct {
-	Host        string
-	SysDescr    string
-	SysName     string
-	SysLocation string
+	Host     string
+	SysDescr string
+	SysName  string
 }
 
 // dialUDP opens the per-host SNMP socket (a var so tests can make it fail).
@@ -140,7 +139,7 @@ func snmpProbeHosts(ctx context.Context, hosts []string) ([]snmpResult, error) {
 }
 
 // snmpGetSysInfo issues a single SNMP GetRequest for sysDescr + sysName
-// + sysLocation and parses the response. Returns ok=false when the host
+// and parses the response. Returns ok=false when the host
 // gives no usable answer (timeout, no response, malformed reply,
 // non-string value) — that's "no SNMP here". Returns an error only when the
 // request couldn't be sent from this side (socket or write failure).
@@ -167,7 +166,6 @@ func snmpGetSysInfo(ctx context.Context, host string) (snmpResult, bool, error) 
 	oids := [][]int{
 		{1, 3, 6, 1, 2, 1, 1, 1, 0}, // sysDescr
 		{1, 3, 6, 1, 2, 1, 1, 5, 0}, // sysName
-		{1, 3, 6, 1, 2, 1, 1, 6, 0}, // sysLocation
 	}
 	reqID := int32(randUint32() & 0x7fffffff)
 	req, err := buildSNMPGetRequest(reqID, snmpCommunity, oids)
@@ -194,20 +192,17 @@ func snmpGetSysInfo(ctx context.Context, host string) (snmpResult, bool, error) 
 	if len(vals) > 1 {
 		out.SysName = vals[1]
 	}
-	if len(vals) > 2 {
-		out.SysLocation = vals[2]
-	}
 	// Sanitise — sysDescr can be 200+ chars of vendor copy.
 	out.SysDescr = clipString(out.SysDescr, 200)
 	out.SysName = clipString(out.SysName, 80)
-	out.SysLocation = clipString(out.SysLocation, 80)
 	return out, true, nil
 }
 
 // snmpSuggest maps an SNMP sysDescr string to a tile suggestion. The
 // substring match keeps it cheap; admin can edit anything in the curate
-// UI.
-func snmpSuggest(r snmpResult) (name, icon, category, desc string) {
+// UI. No description: the system text is a switch's or printer's own technical
+// words, and a tile's description is shown to visitors.
+func snmpSuggest(r snmpResult) (name, icon, category string) {
 	name = r.SysName
 	if name == "" {
 		// Take the first short word of sysDescr.
@@ -218,34 +213,30 @@ func snmpSuggest(r snmpResult) (name, icon, category, desc string) {
 			name = r.Host
 		}
 	}
-	desc = r.SysDescr
-	if r.SysLocation != "" {
-		desc += " — " + r.SysLocation
-	}
 
 	lower := strings.ToLower(r.SysDescr + " " + r.SysName)
 	switch {
 	case strings.Contains(lower, "printer"), strings.Contains(lower, "hp laserjet"),
 		strings.Contains(lower, "jetdirect"), strings.Contains(lower, "brother"),
 		strings.Contains(lower, "epson"), strings.Contains(lower, "canon ij"):
-		return name, "mdi:printer", CategoryDocuments, desc
+		return name, "mdi:printer", CategoryDocuments
 	case strings.Contains(lower, "ups "), strings.Contains(lower, "smart-ups"),
 		strings.Contains(lower, "back-ups"), strings.Contains(lower, "apc "):
-		return name, "mdi:battery-charging", CategoryMonitoring, desc
+		return name, "mdi:battery-charging", CategoryMonitoring
 	case strings.Contains(lower, "switch"), strings.Contains(lower, "cisco"),
 		strings.Contains(lower, "juniper"), strings.Contains(lower, "ubiquiti"),
 		strings.Contains(lower, "mikrotik"), strings.Contains(lower, "edgeswitch"):
-		return name, "mdi:switch", CategoryNetwork, desc
+		return name, "mdi:switch", CategoryNetwork
 	case strings.Contains(lower, "router"), strings.Contains(lower, "openwrt"),
 		strings.Contains(lower, "edgerouter"):
-		return name, "mdi:router-network", CategoryNetwork, desc
+		return name, "mdi:router-network", CategoryNetwork
 	case strings.Contains(lower, "ilo"), strings.Contains(lower, "idrac"),
 		strings.Contains(lower, "ipmi"), strings.Contains(lower, "bmc"):
-		return name, "mdi:server", CategoryVirtualization, desc
+		return name, "mdi:server", CategoryVirtualization
 	case strings.Contains(lower, "synology"), strings.Contains(lower, "diskstation"):
-		return name, "app:synology", CategoryStorage, desc
+		return name, "app:synology", CategoryStorage
 	}
-	return name, "mdi:lan", CategoryNetwork, desc
+	return name, "mdi:lan", CategoryNetwork
 }
 
 // --- BER / ASN.1 marshalling ----------------------------------------------

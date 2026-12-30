@@ -312,7 +312,8 @@ func parseSSDPDeviceXML(body []byte) ssdpDevice {
 
 // ssdpSuggest picks a tile name / icon / category from a discovered
 // device. The deviceType URN is the main signal; manufacturer is a
-// good icon hint for well-known brands.
+// good icon hint for well-known brands. The description is the manufacturer
+// and model, or none: a tile's description is shown to visitors.
 func ssdpSuggest(dev ssdpDevice) (name, icon, category, desc string) {
 	name = dev.FriendlyName
 	if name == "" {
@@ -321,7 +322,6 @@ func ssdpSuggest(dev ssdpDevice) (name, icon, category, desc string) {
 	if name == "" {
 		name = "UPnP device"
 	}
-	desc = "UPnP / SSDP discovery"
 	if dev.Manufacturer != "" {
 		desc = dev.Manufacturer
 		if dev.ModelName != "" {
