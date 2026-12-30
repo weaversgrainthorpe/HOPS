@@ -91,7 +91,8 @@
 
   /** The picked picture's name (its label: "Your icon: <name>"). */
   let pickedName = $state('');
-  /** The ref picked last, at first the one the dialog was opened with (a delete in the picker is checked against it). */
+  /** The ref picked last, at first the one the dialog was opened with, '' once a name is typed instead (the picker marks
+   *  it Chosen, and a delete there is checked against it). */
   // svelte-ignore state_referenced_locally
   let pickedRef = $state(pointer ?? '');
   /** A row was picked: the picture (or set icon) it draws, and its entry for the caller. */
@@ -323,7 +324,7 @@
     if (namedPick) return '';
     if (sameNamed.length > 1) return `Several icons are called "${name}": click the name you typed, then the one you want in the list below it.`;
     const web = /^https?:\/\//i.test(name)
-      ? ' To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
+      ? ' To use a picture from a web address, click Browse, then From address, and paste the web address there.'
       : '';
     return `"${name}" isn't the name of one of your icons or of an icon that comes with HOPS. Type part of a name to see the icons that have it, or click Browse to pick one.${web}`;
   }
@@ -500,6 +501,7 @@
       pickedName = a.entry.name ?? '';
       pickedRef = a.entry.ref;
       iconSearch = '';
+      deletedNotice = '';
       toast.success(addedText(a, `Uploaded "${pickedName}" to ${UPLOADS_PLACE}`));
     } catch (err) {
       uploadError = err instanceof Error ? err.message : "Couldn't upload the file";
@@ -551,7 +553,7 @@
           aria-activedescendant={hasActive ? `icon-suggest-${activeIndex}` : undefined}
           aria-describedby="icon-suggest-status icon-preview-status"
           bind:value={iconSearch}
-          oninput={() => { deletedNotice = ''; if (iconUrl) onIconUrlChange(undefined); onEntryChange?.(undefined); openSuggestions(); }}
+          oninput={() => { deletedNotice = ''; pickedRef = ''; if (iconUrl) onIconUrlChange(undefined); onEntryChange?.(undefined); openSuggestions(); }}
           onkeydown={handleIconKeydown}
           onblur={fieldBlurred}
           onclick={() => { if (sameNamed.length > 1 && !listShown) openSuggestions(); }}

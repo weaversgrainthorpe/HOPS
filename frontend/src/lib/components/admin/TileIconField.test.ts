@@ -98,6 +98,30 @@ describe('TileIconField: a deleted picture is never kept (R2)', () => {
 	}
 });
 
+describe('TileIconField: a name typed instead of the icon in use (A24-9)', () => {
+	it('Browse marks nothing Chosen, and deleting the old icon there leaves the typed name, which Save keeps', async () => {
+		server.rows = [structuredClone(alpha)];
+		api.getPictureUsage.mockResolvedValue(pictureUsage({ 'yours:1': [{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] }));
+		api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha".', changed: 1 });
+		render(TileIconField, { props: { pointer: 'yours:1', entry: alpha.entry, pointerFor: 'this tile' } });
+		const dlg = await typeIn('mdi:server');
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
+		await screen.findByRole('button', { name: 'Choose Alpha' });
+		expect(document.querySelector('[data-chosen]')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
+		const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+		server.rows = [];
+		await fireEvent.click(within(del).getByRole('button', { name: 'Delete anyway' }));
+		await waitFor(() => expect(screen.queryByRole('button', { name: 'Choose Alpha' })).toBeNull());
+		await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
+		expect((within(dlg).getByRole('combobox') as HTMLInputElement).value).toBe('mdi:server');
+		expect(screen.queryByTestId('icon-deleted-notice')).toBeNull();
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+	});
+});
+
 // Phase 3.2b step 12 (controller ruling, 2026-12-01): a dashboard's tile, folder or tab holds ONE icon pointer. Rework
 // 3.4 (owner ruling): the picker gives a pointer, so a pick of one of yours from the picker is used as its pointer
 // (`yours:<id>`, with its entry), at once, with no refusal; the old "until phase 3.4" refusal is gone on purpose.

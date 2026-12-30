@@ -84,6 +84,24 @@ describe('IconEditModal', () => {
 		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'mdi:server' } });
 		await waitFor(() => expect(screen.queryByTestId('icon-deleted-notice')).toBeNull());
 	});
+
+	it('a picture uploaded after the icon in use was deleted: the notice about the deleted one goes (A24-10)', async () => {
+		api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha".', changed: 1 });
+		open();
+		await fireEvent.click(screen.getByRole('button', { name: /Browse/ }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Delete Alpha' }));
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+		server.rows = [];
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
+		await screen.findByTestId('icon-deleted-notice');
+		await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
+		api.uploadPicture.mockResolvedValue({ entry: { ref: 'yours:2', name: 'pic', address: '/pictures/2.png' }, reused: false });
+		await fireEvent.change(screen.getByLabelText('Upload custom icon image'), {
+			target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'pic.png', { type: 'image/png' })] }
+		});
+		await waitFor(() => expect(api.uploadPicture).toHaveBeenCalled());
+		await waitFor(() => expect(screen.queryByTestId('icon-deleted-notice')).toBeNull());
+	});
 });
 
 // Controller ruling 2026-12-03: the name box's type-ahead asks the server for its own order (sort best: the exact
@@ -221,8 +239,9 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 		await fireEvent.input(input, { target: { value: 'https://cdn.example.com/a.png' } });
 		await fireEvent.blur(input);
 		expect(document.getElementById('icon-preview-status')?.textContent).toContain(
-			'To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
+			'click Browse to pick one. To use a picture from a web address, click Browse, then From address, and paste the web address there.'
 		);
+		expect(document.getElementById('icon-preview-status')?.textContent).not.toContain('Settings'); // nothing that leaves the edit (A24-11)
 	});
 	// Task 5.A8b, W4: the name of one of your icons, which the list under the box offers, is that icon: never refused.
 	it('the typed name of one of your icons is that icon, on leaving the box and on Save', async () => {
