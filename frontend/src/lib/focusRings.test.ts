@@ -62,6 +62,12 @@ const CHOSEN: [file: string, selector: string][] = [
   ['routes/settings/discovery/new/+page.svelte', '.intensity-card.active']
 ];
 
+/** Rings drawn inside a row that has a fill of its own, where --accent-solid is lost: each takes a colour seen on it. */
+const ON_A_FILL: [file: string, selector: string, colour: string][] = [
+  // The chosen row's fill is --accent-solid itself: the ring is the colour of its text.
+  ['lib/components/editor/DestinationTree.svelte', '.row.sel:focus-visible', '--on-accent']
+];
+
 describe('the keyboard focus ring is seen on every theme', () => {
   const files = styled(SRC).map((f) => ({ file: f.slice(SRC.length + 1), text: readFileSync(f, 'utf8') }));
   const all = files.filter(({ file }) => !file.endsWith('.ts')).flatMap(({ file, text }) => rules(file, text).map((r) => ({ file, ...r })));
@@ -78,6 +84,12 @@ describe('the keyboard focus ring is seen on every theme', () => {
     const found = all.filter((r) => r.file === file && r.selector === selector);
     expect(found.length).toBeGreaterThan(0);
     expect(found.filter((r) => GRADIENT_LINE.test(r.body))).toEqual([]);
+  });
+
+  it.each(ON_A_FILL)('%s: %s has its ring in %s', (file, selector, colour) => {
+    const found = all.filter((r) => r.file === file && r.selector === selector && drawsALine(r.body));
+    expect(found.length).toBeGreaterThan(0);
+    for (const r of found) expect(r.body).toMatch(new RegExp(`(?:outline|box-shadow)[a-z-]*:[^;]*var\\(${colour}\\)`));
   });
 
   it.each(CHOSEN)('%s: %s is marked with a line in --accent-solid', (file, selector) => {
