@@ -2,6 +2,8 @@ package api
 
 import (
 	"archive/zip"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -45,11 +47,16 @@ func damagedCopyDownloadName(file string, asItIs bool) string {
 }
 
 // sendZip sends files as the .zip archive, the first one named name inside
-// it and the others (its WAL, or a set-aside restore's journal) name with their own ending.
+// it and the others (its WAL, or a set-aside restore's journal) name with their own ending. One it can't send to the
+// end is a failed download (stopDownload), never a short .zip that passes for a whole one.
 func sendZip(w http.ResponseWriter, archive string, files []string, name string) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+archive+`"`)
 	w.Header().Set("Cache-Control", "no-store")
+	// The answer starts before the first read: one that fails is then an answer cut off, never HOPS out of reach.
+	if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		stopDownload("backup", fmt.Errorf("a damaged copy (%s): %w", name, err))
+	}
 	zw := zip.NewWriter(w)
 	for i, f := range files {
 		inside := name
@@ -57,13 +64,11 @@ func sendZip(w http.ResponseWriter, archive string, files []string, name string)
 			inside = name + strings.TrimPrefix(f, files[0])
 		}
 		if err := addFileToZip(zw, f, inside); err != nil {
-			// The headers are sent: the download is cut short, which the browser shows as failed.
-			logRaw("backups: couldn't send a damaged copy", err, "name", name)
-			return
+			stopDownload("backup", fmt.Errorf("a damaged copy (%s): %w", name, err))
 		}
 	}
 	if err := zw.Close(); err != nil {
-		logRaw("backups: couldn't finish sending a damaged copy", err, "name", name)
+		stopDownload("backup", fmt.Errorf("the end of a damaged copy (%s): %w", name, err))
 	}
 }
 
