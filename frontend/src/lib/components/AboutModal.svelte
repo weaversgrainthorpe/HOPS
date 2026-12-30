@@ -226,7 +226,7 @@
 
     <div class="credits">
       <p class="authors">Created by Jonathan Brown with Claude (Anthropic)</p>
-      <p>Built with SvelteKit 2, Svelte 5, Go, and SQLite</p>
+      <p>Built with SvelteKit 3, Svelte 5, Go, and SQLite</p>
       <!-- What HOPS is built from, each under its own licence: the link downloads THIRD_PARTY_NOTICES.md and
            every licence's text from this HOPS itself (GET /api/licences), so it is no outside link and opens no
            tab. Font Awesome Free's CC BY 4.0 requires its credit to be shown, so it is named under it, with an
