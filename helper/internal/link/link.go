@@ -52,7 +52,7 @@ var (
 	// ErrRemoved: HOPS no longer knows this helper (it was removed there,
 	// or this HOPS never paired it). The helper stops trying.
 	ErrRemoved = errors.New("HOPS no longer knows this helper: it was removed in Settings › HOPS helpers. " +
-		"Run the install command from HOPS again (Settings › HOPS helpers › Add a computer) to link it.")
+		"To link it again, get a new command in HOPS (Settings › HOPS helpers › Add a computer) and run it on this computer.")
 	// ErrCodeInvalid: the pairing code is unknown, used or expired.
 	ErrCodeInvalid = errors.New("This command has been used or is over an hour old. " +
 		"Get a new one in HOPS: Settings › HOPS helpers › Add a computer.")

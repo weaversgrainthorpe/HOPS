@@ -767,6 +767,11 @@ func TestRemovedStops(t *testing.T) {
 	if !errors.Is(err, ErrRemoved) {
 		t.Fatalf("Run = %v, want ErrRemoved", err)
 	}
+	// helper.log has it. The command that linked this computer is used up, so it asks for a new one (R22-2).
+	if want := "HOPS no longer knows this helper: it was removed in Settings › HOPS helpers. To link it again, get a new command in " +
+		"HOPS (Settings › HOPS helpers › Add a computer) and run it on this computer."; err.Error() != want {
+		t.Errorf("it says %q, want %q", err, want)
+	}
 	f.mu.Lock()
 	tries := len(f.auths)
 	f.mu.Unlock()
