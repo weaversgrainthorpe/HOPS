@@ -76,6 +76,12 @@ describe('DeadLinks states', () => {
     config.set(null);
   });
 
+  it('the count of checked tiles has the one number style', async () => {
+    vi.mocked(api.getDeadLinks).mockResolvedValue(report(true, 1200));
+    const { container } = render(DeadLinks);
+    expect(squash((await stateOf(container, 'none-dead')).textContent)).toMatch(/^No dead links among the 1,200 tiles with a status check on\./);
+  });
+
   it('tiles checked, none dead: says so, with how far back the history goes', async () => {
     vi.mocked(api.getDeadLinks).mockResolvedValue(report(true, 2));
     const { container } = render(DeadLinks);

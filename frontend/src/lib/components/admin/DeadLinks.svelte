@@ -19,7 +19,7 @@
   import { reportPath } from '#lib/editor/reportActions.ts';
   import { config } from '#lib/stores/config.ts';
   import { findBlocked } from '#lib/editor/blockedStatusChecks.ts';
-  import { formatCount } from '#lib/utils/formatCount.ts';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
 
   /** Tiles set to On that a dashboard, tab or folder set to Off stops: "nothing is checked" is then not for want of a tile that is On. */
   const blocked = $derived(findBlocked(($config?.dashboards ?? []).filter((d) => d.partial !== true)).length);
@@ -107,7 +107,7 @@
       </EmptyState>
     {:else if report.links.length === 0}
       <EmptyState data-state="none-dead">
-        No dead links among the {report.checkedTiles === 1 ? '1 tile' : `${report.checkedTiles} tiles`} with a status check on.
+        No dead links among the {countWords(report.checkedTiles, 'tile')} with a status check on.
         Tiles without a status check aren't watched — use Check all links now to test them all.
       </EmptyState>
     {:else}

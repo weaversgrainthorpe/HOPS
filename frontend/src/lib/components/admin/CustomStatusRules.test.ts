@@ -20,12 +20,12 @@ afterEach(() => { config.set(null); configError.set(null); });
 
 describe('CustomStatusRules', () => {
   it('shows heading, path and the rules in words', () => {
-    set({ kind: 'folder', id: 'f', name: 'Fol', folder: { items: [tile('a', { statusCheck: true, timeoutSeconds: 20, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }], mustContain: 'Welcome' })], open: false, showTitle: true, stopsStatusChecks: false } });
+    set({ kind: 'folder', id: 'f', name: 'Fol', folder: { items: [tile('a', { statusCheck: true, timeoutSeconds: 90, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }], mustContain: 'Welcome' })], open: false, showTitle: true, stopsStatusChecks: false } });
     render(CustomStatusRules);
     expect(screen.getByRole('heading', { name: 'Tiles with their own status rules' })).toBeTruthy();
     const row = screen.getByTestId('csr-row');
     expect(row).toHaveTextContent('Home › Main › Fol');
-    expect(row).toHaveTextContent('Waits 20 s for an answer');
+    expect(row).toHaveTextContent('Waits 1 minute 30 seconds for an answer');
     expect(row).toHaveTextContent('Only these answer codes: 200-299, 404');
     expect(row).toHaveTextContent('Must contain: "Welcome"');
     expect(row).not.toHaveTextContent('Check is off');

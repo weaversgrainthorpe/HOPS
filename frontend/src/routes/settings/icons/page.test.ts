@@ -894,12 +894,12 @@ describe('/settings/icons', () => {
 	});
 
 	it('a category that gained icons since loading asks where they go', async () => {
-		api.deletePictureCategory.mockRejectedValueOnce(new CategoryNotEmptyError('has icons', 4));
+		api.deletePictureCategory.mockRejectedValueOnce(new CategoryNotEmptyError('has icons', 1200));
 		render(Page);
 		await openManager();
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
-		expect(dlg.textContent).toContain('"Spare" has 4 icons');
+		expect(dlg.textContent).toContain('"Spare" has 1,200 icons');
 	});
 
 	it('uploads go to the built-in Uploads category (no category is sent: the server puts every upload there)', async () => {

@@ -2,6 +2,7 @@
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
   import { named } from '#lib/utils/untitled.ts';
+  import { bigAmount } from '#lib/settings/units.ts';
   // Settings › Dashboards › Blocked status checks, second section: every tile (any depth) with at
   // least one of its own status rules. A report only: each row opens the tile on its dashboard.
   import { config, configError, dashboardHref, loadConfig } from '#lib/stores/config.ts';
@@ -27,7 +28,7 @@
   });
   function rulesText(r: CustomRulesRow): string {
     const out: string[] = [];
-    if (r.timeoutSeconds !== undefined) out.push(`Waits ${r.timeoutSeconds} s for an answer`);
+    if (r.timeoutSeconds !== undefined) out.push(`Waits ${bigAmount('second', r.timeoutSeconds)} for an answer`);
     if (r.upCodes !== undefined) out.push(`Only these answer codes: ${r.upCodes}`);
     if (r.mustContain !== undefined) out.push(`Must contain: "${r.mustContain}"`);
     return out.join(' · ');

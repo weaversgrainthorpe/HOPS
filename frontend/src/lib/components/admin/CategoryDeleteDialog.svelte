@@ -16,6 +16,7 @@
   import { toast } from '#lib/stores/toast.ts';
   import { confirm } from '#lib/stores/confirmModal.ts';
   import { CategoryNotEmptyError } from '#lib/utils/api.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
 
   type Category = { id: string; name: string };
 
@@ -58,7 +59,6 @@
   const movedWhat = $derived(words?.moved ?? `its ${noun.many}`);
 
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
-  const many = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   // Where its contents go by default: Uploads, else the first other category.
   const moveTarget = (fromId: string) =>
@@ -130,7 +130,7 @@
   {@const cd = open}
   <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:alert-circle-outline" onClose={() => (open = null)} size="small" initialFocus=".close-btn">
     <form id="category-delete-form" class="dialog-form" onsubmit={(e) => { e.preventDefault(); void run(cd.category, target); }}>
-      <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${many(cd.count)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
+      <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${countWords(cd.count, noun.one, noun.many)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
       <div class="field">
         <label for="category-delete-target">{fieldLabel}</label>
         <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} {firstIds} bind:value={target} />
