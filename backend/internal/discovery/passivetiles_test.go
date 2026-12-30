@@ -53,3 +53,13 @@ func TestADevicesDescriptionIsNeverTechnical(t *testing.T) {
 		}
 	}
 }
+
+// Task 9.13, A13-09: a server that announces SSH on a port of its own keeps it, so its tile doesn't open port 22.
+func TestAnAnnouncedSSHPortIsKept(t *testing.T) {
+	for port, want := range map[int]string{2222: "ssh://192.0.2.30:2222", 22: "ssh://192.0.2.30", 0: "ssh://192.0.2.30"} {
+		_, _, link := mdnsSuggest("192.0.2.30", "server", mdnsInstance{Service: "_ssh._tcp.local.", Instance: "server", Port: port})
+		if link != want {
+			t.Errorf("SSH announced on port %d: %q, want %q", port, link, want)
+		}
+	}
+}

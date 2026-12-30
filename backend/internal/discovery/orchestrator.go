@@ -1567,7 +1567,7 @@ func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, url stri
 		url = "http://" + host
 	case "_ssh._tcp.local.":
 		icon = "mdi:ssh"
-		url = "ssh://" + host
+		url = constructURL("ssh", host, inst.Port)
 	case "_printer._tcp.local.", "_ipp._tcp.local.":
 		icon = "mdi:printer"
 		url = constructURL("http", host, inst.Port)
@@ -1583,7 +1583,7 @@ func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, url stri
 }
 
 func constructURL(scheme, host string, port int) string {
-	if port <= 0 || (scheme == "http" && port == 80) || (scheme == "https" && port == 443) {
+	if port <= 0 || (scheme == "http" && port == 80) || (scheme == "https" && port == 443) || (scheme == "ssh" && port == 22) {
 		return scheme + "://" + host
 	}
 	return fmt.Sprintf("%s://%s:%d", scheme, host, port)
