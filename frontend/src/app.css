@@ -405,23 +405,6 @@ a:focus-visible {
   border: 0;
 }
 
-/* A button's word that folds away on narrow screens (the edit toolbar's less-used buttons): shown
-   wider than the phone width (480 px, rulebook 61), then hidden as .sr-only is, the button keeping its
-   aria-label and tip. */
-@media (max-width: 480px) {
-  .label-folds {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-}
-
 /* Wrap wide tables in <div class="table-scroll"> so the table can
    overflow horizontally inside its own scroll container instead of
    forcing the whole page to scroll sideways on phones/tablets. */
