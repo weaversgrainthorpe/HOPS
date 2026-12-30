@@ -370,3 +370,16 @@ func TestFileCheckLookupsUseTheSharedPacer(t *testing.T) {
 		t.Fatal("the file check's lookups must wait on the shared HomeDNSPacer by default")
 	}
 }
+
+// Task 9.12, R12-3: a name with one of the 6 home endings is a home one without a lookup; a name with another ending, or
+// with one of them only inside it, isn't.
+func TestHomeEndings(t *testing.T) {
+	for host, want := range map[string]bool{
+		"nas.lan": true, "nas.local": true, "nas.home.arpa": true, "nas.internal": true, "nas.home": true,
+		"nas.localdomain": true, "nas.example.com": false, "nas.lan.example.com": false,
+	} {
+		if got := hasHomeSuffix(host); got != want {
+			t.Errorf("%s: a home name %v, want %v", host, got, want)
+		}
+	}
+}
