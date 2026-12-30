@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"io/fs"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -489,5 +490,11 @@ func ConvertFromHeimdall(jsonData []byte) ([]byte, []Note, error) {
 		}
 		apps = append(apps, a)
 	}
-	return buildHeimdall(apps, heimdallSource{export: true, notes: fields.notes()})
+	notes := fields.notes()
+	if !slices.ContainsFunc(raw, func(app map[string]any) bool { _, has := app["tags"]; return has }) {
+		notes = append(notes, checkNote("This Heimdall export doesn't say which tags its apps are in or which are pinned, so there are no folders for them. "+
+			"To bring those in, import Heimdall's database, app.sqlite, instead: stop Heimdall and copy the file from its www folder "+
+			"(/config/www/app.sqlite in its Docker image)."))
+	}
+	return buildHeimdall(apps, heimdallSource{export: true, notes: notes})
 }

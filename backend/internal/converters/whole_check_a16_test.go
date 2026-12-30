@@ -192,3 +192,24 @@ func TestHomerPageIconIsNotItsLogo(t *testing.T) {
 		}
 	}
 }
+
+// A16-3: a Heimdall export that says nothing of tags (an old one) loses the tag folders, so the import says so, and what
+// brings them in.
+func TestHeimdallExportWithoutTagsSaysSo(t *testing.T) {
+	const want = "This Heimdall export doesn't say which tags its apps are in or which are pinned, so there are no folders for them. " +
+		"To bring those in, import Heimdall's database, app.sqlite, instead: stop Heimdall and copy the file from its www folder " +
+		"(/config/www/app.sqlite in its Docker image)."
+	const plex, unifi = `{"title":"Plex","url":"https://plex.example.lan"`, `{"title":"UniFi","url":"https://unifi.example.lan"`
+	_, notes, err := ConvertFromHeimdall([]byte("[" + plex + "}," + unifi + "}]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || notes[0] != checkNote(want) {
+		t.Errorf("got  %q\nwant %q", texts(notes), want)
+	}
+	// One app with the key is enough: this Heimdall does say, so its other apps have no tags.
+	_, notes, err = ConvertFromHeimdall([]byte("[" + plex + `,"tags":[]},` + unifi + "}]"))
+	if err != nil || len(notes) != 0 {
+		t.Errorf("an export that says: %q, %v", texts(notes), err)
+	}
+}
