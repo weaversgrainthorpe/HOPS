@@ -11,7 +11,7 @@ import type { Item as WireItem, Script } from '../../../frontend/src/lib/generat
 // helper's temporary actions folder. Covers: the editor's Computer and Script lists, its In short line and
 // a new tile starting on Only people signed in to HOPS; Run and
 // Confirm-then-run; the pop-up (where it runs, lines, red errors, timer, Stop, each end in its status bar, Run again); toasts with the output
-// off; one run per tile; a reload reattaching with one stream; a second browser seeing the same run;
+// off; one run per tile; a reload reattaching; a second browser seeing the same run;
 // a signed-out viewer (an open tile runs, a signed-in-only one shows nothing); 5 MiB of output; the
 // tiles' computer dots (green; red for a second computer, paired through HOPS's routes, that never connects; none
 // signed out); and the helper gone (dots red, "isn't connected").
@@ -335,7 +335,7 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 		await closePopup(page, 'Careful');
 	});
 
-	test('two clicks give one run; a reload reattaches with ONE stream; a second browser sees the same run; the end toast', async ({ browser }) => {
+	test('two clicks give one run; a reload reattaches, with no output stream while its window is closed; a second browser sees the same run; the end toast', async ({ browser }) => {
 		await page.goto(dash.path);
 		let starts = 0;
 		page.on('request', (r) => {
@@ -365,7 +365,8 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 			await expect(popup(p2, 'Waiter').getByRole('log', { name: 'Output' })).toContainText('waiting');
 			await closePopup(p2, 'Waiter');
 
-			// A reload here: the marker is back, following the run with one stream, and the end comes as a toast.
+			// A reload here: the marker is back and the end comes as a toast, both from HOPS's list. No output stream is
+			// held open for a window that isn't (a browser allows 6 connections to one HOPS on plain http).
 			const streams: string[] = [];
 			const count = (r: Request) => {
 				if (isStream(r)) streams.push(r.url());
@@ -377,7 +378,7 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 			await expect(marker(page, 't-wait')).toHaveCount(0);
 			await page.waitForTimeout(1000);
 			page.off('request', count);
-			expect(streams).toHaveLength(1);
+			expect(streams).toHaveLength(0);
 			// The other browser shows the end too.
 			await expect(toastWith(p2, '"Waiter" finished')).toBeVisible({ timeout: 10_000 });
 			expect(starts).toBe(1);

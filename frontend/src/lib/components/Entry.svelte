@@ -126,7 +126,7 @@
   // toast came once per browser tab session).
   const checkProblem = $derived(scriptKey && !inEditor && !scriptRunning ? $reattachProblem : null);
   // HOPS runs this tile's script but won't send its output to this page for now (too many streams or
-  // viewers): a quiet marker with the reason while it lasts (the toast came once).
+  // viewers): a quiet marker with the reason while it lasts (its pop-up says it too).
   const refusedNote = $derived(!inEditor && scriptRun?.phase === 'lost' && scriptRun.refused ? scriptRun.error ?? null : null);
   // The tile tells the page's runs what it is (its name for a run found from HOPS's list)…
   $effect(() => {

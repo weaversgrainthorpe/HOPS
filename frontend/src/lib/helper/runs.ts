@@ -7,8 +7,11 @@
 //   leaves the script running (the tile shows a running marker) and the end comes as a toast.
 // - With it off: "'<name>' is running…", then a toast at the end. Failures always show.
 // - Each page showing a dashboard with remote script tiles asks HOPS what runs there (once at once,
-//   then every pollMs while the page is visible), so runs started from other browsers show their
+//   then every pollMs while the page is visible or a run goes on), so runs started from other browsers show their
 //   marker and their end toast here too, and a reload reattaches.
+// - Only the run whose pop-up is open has its output streamed: a browser allows 6 connections to one
+//   HOPS on plain http, all its tabs together, so one for each running script could leave none for
+//   anything else. Every other run's end comes from that list.
 // - Refusals (computer offline, not set up here, sign in needed, HOPS busy, too many starts…) each
 //   have their own words, in the pop-up or as a toast.
 //
@@ -383,8 +386,11 @@ export function vanishedShown(name: string, run: { bootId?: string; startedAt: n
 	return restarted;
 }
 
-/** Stream refusals that last a while: said once, asked again only after a wait. */
+/** Stream refusals that last a while: asked again only after a wait. */
 const REFUSALS = new Set(['too-many-streams', 'too-many-viewers']);
+
+/** Looks in a row with no answer from HOPS (30 seconds) before the page says it lost touch with what it follows. */
+const LOOKS_UNTIL_LOST = 6;
 
 const both = (s: Shown) => (s.reason ? `${s.message} ${s.reason}` : s.message);
 
@@ -428,17 +434,17 @@ export function createRuns(deps: RunsDeps): Runs {
 	const reattachProblem = writable<Shown | null>(null);
 	const tiles = new Map<string, ScriptTileInfo>();
 	const busy = new Set<string>(); // asking to confirm, or starting
-	/** The stop function of each followed stream, by tileKey. */
+	/** The stop function of the open pop-up's stream, by tileKey. */
 	const streams = new Map<string, () => void>();
 	/** Run ids this page has followed or said the end of: a later list never toasts them again. */
 	const seen = new Set<string>();
-	/** Dashboards on the page: how many tiles hold each, its timer, and a pending let-go. */
-	const dashboards = new Map<string, { refs: number; timer?: ReturnType<typeof setInterval>; closing?: ReturnType<typeof setTimeout> }>();
+	/** Dashboards on the page: how many tiles hold each, looks since HOPS last answered, its timer, and a pending let-go. */
+	const dashboards = new Map<string, { refs: number; unanswered: number; timer?: ReturnType<typeof setInterval>; closing?: ReturnType<typeof setTimeout> }>();
 	/** Dashboards HOPS has answered for (their first list is "after a reload"), and looks under way. */
 	const listed = new Set<string>();
 	const asking = new Map<string, Promise<void>>();
-	/** Runs whose stream HOPS refused (too many streams or viewers): the code, and when to ask again. */
-	const refused = new Map<string, { code: string; delay: number; until: number }>();
+	/** Runs whose stream HOPS refused (too many streams or viewers): when to ask again. */
+	const refused = new Map<string, { delay: number; until: number }>();
 	const retry = deps.refusedRetryMs ?? { first: 15_000, max: 60_000 };
 	const maxLines = deps.maxLines ?? 2000;
 	const maxBytes = deps.maxBytes ?? 1024 * 1024;
@@ -466,7 +472,9 @@ export function createRuns(deps: RunsDeps): Runs {
 			// nsf: allow With storage blocked, an end during a reload isn't said again; the run itself is unaffected.
 		}
 	}
+	/** This page follows the run from now on (its end is said here, once). */
 	function follow(runId: string) {
+		seen.add(runId);
 		const s = following();
 		s.add(runId);
 		setFollowing(s);
@@ -493,6 +501,9 @@ export function createRuns(deps: RunsDeps): Runs {
 	}
 	const isActive = (r: TileRun | undefined) => !!r && (r.phase === 'starting' || r.phase === 'running');
 	const popupOpenFor = (key: string) => get(popup)?.key === key;
+	/** Running, and not streamed: its end comes from the list. */
+	const byList = (r: TileRun) => r.phase === 'running' && !streams.has(r.key);
+	const byListOn = (dashboardId: string) => Object.values(get(runs)).filter((r) => r.key.startsWith(`${dashboardId}/`) && byList(r));
 	/** Whether a run's lines are kept at all: only while its tile shows the output. */
 	const keepsOutput = (key: string) => tiles.get(key)?.showOutput ?? get(runs)[key]?.showOutput ?? true;
 	const noOutput = {
@@ -527,11 +538,31 @@ export function createRuns(deps: RunsDeps): Runs {
 		else deps.toast.error(`${q}: ${endText(e, r)}`, 10000);
 	}
 
-	/** Follow a run's output: lines are batched (flushMs), the end and errors go through at once. */
+	/** Shows a tile's pop-up (null: none), and streams its run, no other. */
+	function showPopup(key: string | null) {
+		const was = get(popup)?.key;
+		if (was && was !== key) stopStream(was);
+		popup.set(key ? { kind: 'run', key } : null);
+		const r = key ? get(runs)[key] : undefined;
+		if (r?.runId && byList(r)) watch(r.key, r.runId);
+	}
+
+	/** This page lost touch with a run: said in its pop-up, or as a toast when that isn't open. */
+	function lose(r: TileRun, error: Shown) {
+		if (r.runId) {
+			refused.delete(r.runId);
+			unfollow(r.runId);
+		}
+		update(r.key, (x) => (x.runId === r.runId ? { ...x, phase: 'lost', error, stopping: false, refused: false } : x));
+		if (!popupOpenFor(r.key)) deps.toast.error(error.message.includes(`"${r.name}"`) ? both(error) : `"${r.name}": ${both(error)}`, 10000);
+	}
+
+	/** Stream the open pop-up's run: lines are batched (flushMs), the end and errors go through at once. */
 	function watch(key: string, runId: string) {
 		stopStream(key);
-		follow(runId);
-		seen.add(runId);
+		let closed = false;
+		// HOPS sends the output from its start: the first lines replace what an earlier window kept.
+		let first = true;
 		let pending: OutLine[] = [];
 		let pendingBytes = 0;
 		let pendingNote: string | undefined;
@@ -553,6 +584,8 @@ export function createRuns(deps: RunsDeps): Runs {
 			pendingCutChars = 0;
 			update(key, (r) => {
 				if (r.runId !== runId) return r;
+				if (first) r = { ...r, ...noOutput };
+				first = false;
 				let lines = r.lines.concat(add);
 				let bytes = r.keptBytes + addBytes;
 				let drop = 0;
@@ -581,6 +614,7 @@ export function createRuns(deps: RunsDeps): Runs {
 			});
 		};
 		const stop = deps.streamRun(runId, (e) => {
+			if (closed) return;
 			if (e.type !== 'error' && refused.delete(runId)) update(key, (x) => (x.runId === runId ? { ...x, refused: false } : x));
 			if (e.type === 'out' || e.type === 'err' || e.type === 'trimmed') {
 				if (!keepsOutput(key)) return; // output off: nothing kept, only the end
@@ -606,39 +640,33 @@ export function createRuns(deps: RunsDeps): Runs {
 				const { type: _t, seq: _s, ...info } = e;
 				streams.delete(key);
 				unfollow(runId);
-				if (popupOpenFor(key)) {
-					update(key, (x) => ({ ...x, phase: 'ended', end: info, stopping: false }));
-				} else {
-					// Shown as a toast: nothing left to show, so only the end is kept.
-					update(key, (x) => ({ ...x, phase: 'ended', end: info, stopping: false, ...noOutput }));
-					endToast(r, info);
-				}
+				update(key, (x) => ({ ...x, phase: 'ended', end: info, stopping: false }));
 				return;
 			}
 			if (e.type !== 'error') return;
 			streams.delete(key);
 			const code = e.error instanceof RunError ? e.error.code : '';
 			if (REFUSALS.has(code)) {
-				// HOPS won't send it to this page for now: said once (and again only if the reason changes),
-				// the tile keeps a quiet marker with the reason, and the list asks again after a wait.
+				// HOPS won't send it to this page for now: the pop-up says so, and the list asks again after a wait.
 				const prev = refused.get(runId);
 				const delay = prev ? Math.min(prev.delay * 2, retry.max) : retry.first;
-				refused.set(runId, { code, delay, until: deps.now() + delay });
+				refused.set(runId, { delay, until: deps.now() + delay });
 				const err = shownFor(e.error, r, deps.signedIn(), 'follow');
 				update(key, (x) => ({ ...x, phase: 'lost', error: err, stopping: false, refused: true }));
-				if ((!prev || prev.code !== code) && !popupOpenFor(key)) deps.toast.error(`"${r.name}": ${both(err)}`, 10000);
 				return;
 			}
-			unfollow(runId);
 			if (code === 'sign-in-needed' && deps.signedIn()) deps.sessionExpired?.();
 			const err =
 				code === 'run-unknown'
 					? { ...vanishedShown(r.name, r, (e.error as RunError).bootId, deps.now()), vanished: true }
 					: shownFor(e.error, r, deps.signedIn(), 'follow');
-			update(key, (x) => ({ ...x, phase: 'lost', error: err, stopping: false }));
-			if (!popupOpenFor(key)) deps.toast.error(err.message.includes(`"${r.name}"`) ? both(err) : `"${r.name}": ${both(err)}`, 10000);
+			lose(r, err);
 		});
-		streams.set(key, stop);
+		streams.set(key, () => {
+			closed = true;
+			clearTimeout(timer);
+			stop();
+		});
 	}
 
 	/** A start that didn't happen: in the pop-up (output on) or as a toast; always shown. */
@@ -652,7 +680,7 @@ export function createRuns(deps: RunsDeps): Runs {
 		runs.update((all) => ({ ...all, [info.key]: { ...blankRun(info, deps.now()), phase: 'failed-to-start', error: err, computer } }));
 		// The page thought it was signed in: the app's session-expired flow says so (and its toast is the one).
 		if (expired) deps.sessionExpired?.();
-		if (info.showOutput) popup.set({ kind: 'run', key: info.key });
+		if (info.showOutput) showPopup(info.key);
 		else if (!expired) deps.toast.error(err.message.includes(`"${info.name}"`) ? both(err) : `"${info.name}" didn't run: ${both(err)}`, 10000);
 	}
 
@@ -673,7 +701,7 @@ export function createRuns(deps: RunsDeps): Runs {
 		if (busy.has(info.key) || isActive(current)) {
 			// Starting or running: show it again (never a silent no-op). While the confirm question is open
 			// there is no run yet, and the question itself is on screen.
-			if (current && isActive(current)) popup.set({ kind: 'run', key: info.key });
+			if (current && isActive(current)) showPopup(info.key);
 			return;
 		}
 		busy.add(info.key);
@@ -714,7 +742,7 @@ export function createRuns(deps: RunsDeps): Runs {
 			stopStream(info.key);
 			runs.update((all) => ({ ...all, [info.key]: { ...blankRun(info, deps.now()), ...(computerName ? { computer: computerName } : {}) } }));
 			// Shown at once, before HOPS answers.
-			if (info.showOutput) popup.set({ kind: 'run', key: info.key });
+			if (info.showOutput) showPopup(info.key);
 			let started: { runId: string; existing: boolean; bootId?: string };
 			try {
 				started = await deps.startRun(info.tileId, info.dashboardId);
@@ -734,7 +762,8 @@ export function createRuns(deps: RunsDeps): Runs {
 				...(startedAt !== undefined ? { startedAt } : {})
 			}));
 			if (!info.showOutput) deps.toast.info(`"${info.name}" is running…`);
-			watch(info.key, started.runId);
+			follow(started.runId);
+			if (popupOpenFor(info.key)) watch(info.key, started.runId);
 		} finally {
 			busy.delete(info.key);
 		}
@@ -743,6 +772,7 @@ export function createRuns(deps: RunsDeps): Runs {
 	async function list(dashboardId: string): Promise<void> {
 		const initial = !listed.has(dashboardId);
 		const askedSignedIn = deps.signedIn();
+		const before = get(runs);
 		let found: RunInfo[];
 		try {
 			found = await deps.activeRuns(dashboardId);
@@ -756,6 +786,8 @@ export function createRuns(deps: RunsDeps): Runs {
 			}
 			return;
 		}
+		const d = dashboards.get(dashboardId);
+		if (d) d.unanswered = 0;
 		const signedIn = deps.signedIn();
 		// Signed out while HOPS was asked: the answer is the admin's, so it isn't used. The next look asks as a visitor.
 		if (askedSignedIn && !signedIn) return;
@@ -764,16 +796,17 @@ export function createRuns(deps: RunsDeps): Runs {
 		const followed = following();
 		const answerBoot = deps.bootId?.();
 		const listedIds = new Set(found.map((ri) => ri.runId));
-		// A run this page lost touch with (the stream gave up, e.g. through a long HOPS restart, or HOPS
-		// refused it) that HOPS no longer lists: it vanished. Worded by the boot id, so a restart reads as
-		// one. A signed-in-only tile's run missing while the page believes it is signed in may only mean the
+		// A run this page follows by this list, or lost touch with (the stream gave up, e.g. through a long HOPS
+		// restart, or HOPS refused it), that HOPS no longer lists: it vanished. Worded by the boot id, so a
+		// restart reads as one. A signed-in-only tile's run missing while the page believes it is signed in may only mean the
 		// session ended: HOPS is asked first (an ended session goes through the session-expired flow and
 		// its runs go quietly; no answer: judged at the next look).
 		let session: 'signed-in' | 'signed-out' | 'unknown' | undefined;
 		for (const r of Object.values(get(runs))) {
-			if (!r.key.startsWith(`${dashboardId}/`) || r.phase !== 'lost' || !r.runId || listedIds.has(r.runId)) continue;
-			if (r.error && r.error.vanished) continue;
-			if (tiles.get(r.key)?.signedInOnly && signedIn) {
+			if (!r.key.startsWith(`${dashboardId}/`) || !r.runId || listedIds.has(r.runId)) continue;
+			if (r.phase === 'lost' ? r.error?.vanished : !byList(r)) continue;
+			if (before[r.key]?.runId !== r.runId) continue; // started after HOPS was asked: this list can't hold it
+			if (tiles.get(r.key)?.signedInOnly !== false && signedIn) {
 				session ??= deps.checkSession ? await deps.checkSession() : 'signed-in';
 				if (session === 'unknown') continue;
 				if (session === 'signed-out') {
@@ -782,11 +815,7 @@ export function createRuns(deps: RunsDeps): Runs {
 					continue;
 				}
 			}
-			const shown = { ...vanishedShown(r.name, r, answerBoot, deps.now()), vanished: true };
-			refused.delete(r.runId);
-			unfollow(r.runId);
-			update(r.key, (x) => ({ ...x, error: shown, refused: false }));
-			if (!popupOpenFor(r.key)) deps.toast.error(both(shown), 10000);
+			lose(r, { ...vanishedShown(r.name, r, answerBoot, deps.now()), vanished: true });
 		}
 		for (const ri of found) {
 			const key = `${dashboardId}/${ri.tileId}`;
@@ -800,7 +829,9 @@ export function createRuns(deps: RunsDeps): Runs {
 			if (local && local.runId === ri.runId && ri.computerName && local.computer !== ri.computerName) update(key, (x) => ({ ...x, computer: ri.computerName }));
 			if (ri.state === 'running') {
 				if (isActive(local) || busy.has(key)) continue;
-				// A refused stream is asked again only after its wait (the marker stays meanwhile).
+				// A refused stream is asked again only after its wait; with its pop-up closed, none is needed.
+				const open = popupOpenFor(key);
+				if (!open) refused.delete(ri.runId);
 				const wait = refused.get(ri.runId);
 				if (local?.runId === ri.runId && wait && wait.until > deps.now()) continue;
 				const started = Date.parse(ri.startedAt);
@@ -818,14 +849,14 @@ export function createRuns(deps: RunsDeps): Runs {
 						...(wait ? { refused: true } : {})
 					}
 				}));
-				watch(key, ri.runId);
-			} else if (ri.end && local?.runId === ri.runId && local.phase === 'lost') {
-				// Its stream was refused or lost, and HOPS has its end: said now, once.
+				follow(ri.runId);
+				if (open) watch(key, ri.runId);
+			} else if (ri.end && local?.runId === ri.runId && (local.phase === 'lost' || byList(local))) {
+				// Followed by this list, or its stream was refused or lost, and HOPS has its end: said now, once.
 				refused.delete(ri.runId);
 				unfollow(ri.runId);
-				seen.add(ri.runId);
 				const end = ri.end;
-				update(key, (x) => ({ ...x, phase: 'ended', end, error: undefined, refused: false, ...(popupOpenFor(key) ? {} : noOutput) }));
+				update(key, (x) => ({ ...x, phase: 'ended', end, error: undefined, stopping: false, refused: false, ...(popupOpenFor(key) ? {} : noOutput) }));
 				if (!popupOpenFor(key)) endToast({ name, action: ri.action, stopAfterMinutes: t?.stopAfterMinutes }, end);
 			} else if (ri.end && !seen.has(ri.runId)) {
 				seen.add(ri.runId);
@@ -867,7 +898,7 @@ export function createRuns(deps: RunsDeps): Runs {
 
 	function closePopup() {
 		const p = get(popup);
-		popup.set(null);
+		showPopup(null);
 		// A run whose end (or failure) has been seen: its output goes; only the end is kept.
 		if (p) {
 			const r = get(runs)[p.key];
@@ -906,9 +937,10 @@ export function createRuns(deps: RunsDeps): Runs {
 		watchDashboard(dashboardId) {
 			let d = dashboards.get(dashboardId);
 			if (!d) {
-				d = { refs: 0 };
+				d = { refs: 0, unanswered: 0 };
 				dashboards.set(dashboardId, d);
 			}
+			const held = d;
 			d.refs++;
 			if (d.closing) {
 				// Let go and taken again at once (a tile redrawn): the same looks carry on.
@@ -917,7 +949,13 @@ export function createRuns(deps: RunsDeps): Runs {
 			} else if (d.refs === 1) {
 				void refresh(dashboardId);
 				d.timer = setInterval(() => {
-					if (deps.visible && !deps.visible()) return;
+					const going = byListOn(dashboardId);
+					// A hidden page asks only while a run goes on: HOPS keeps its end 10 minutes.
+					if (deps.visible && !deps.visible() && going.length === 0) return;
+					if (++held.unanswered > LOOKS_UNTIL_LOST) {
+						const error = new RunError('stream-lost', { reason: get(reattachProblem)?.message });
+						for (const r of going) lose(r, shownFor(error, r, deps.signedIn(), 'follow'));
+					}
 					void refresh(dashboardId);
 				}, pollMs);
 			}
