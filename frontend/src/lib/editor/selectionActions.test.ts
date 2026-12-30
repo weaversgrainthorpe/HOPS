@@ -10,7 +10,7 @@ import { resetStatusBaseCache } from '#lib/stores/statusCheckBase.ts';
 import { get } from 'svelte/store';
 import {
   describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors, selectAllIn,
-  setSizeForSelection, setStatusChecksForSelection, sizeAll, statusAll, selectionActions
+  runSelectionAction, setSizeForSelection, setStatusChecksForSelection, sizeAll, statusAll, selectionActions, type SelectionAction
 } from './selectionActions';
 import { apply, holdBusy, redo, session, undo } from '#lib/stores/editSession.ts';
 import { confirmModalState } from '#lib/stores/confirmModal.ts';
@@ -22,6 +22,8 @@ import { openInPlace, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.t
 import type { FolderItem } from '#lib/types/layout.ts';
 import { folderMinCells } from '#lib/layout/geometry.ts';
 import { toast } from '#lib/stores/toast.ts';
+import { TreeOpError } from '#lib/editor/treeOps.ts';
+import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p, at } from '#lib/components/editor/editorTestKit.ts';
 import type { TreeDashboard, TreeItem, GridBox, TileItem } from '#lib/types/layout.ts';
@@ -918,6 +920,32 @@ describe('selectAllIn', () => {
 });
 
 // Review 1 of Task 179, finding 2: every count in these messages is in the one number style (formatCount).
+describe('an action that breaks (A35-4)', () => {
+  const broken = (e: Error): SelectionAction => ({
+    id: 'fit', label: 'Fit to contents…', icon: '', changes: false, disabledReason: null, run: () => { throw e; },
+    choices: [{ label: 'On', run: () => Promise.reject(e) }]
+  });
+  it("says so in HOPS's words: the program's own text only in the console; a refusal of HOPS's keeps its reason", async () => {
+    const error = vi.spyOn(toast, 'error');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const a = broken(new TypeError("Cannot read properties of undefined (reading 'x')"));
+      expect(await runSelectionAction(a)).toBe(false);
+      expect(await runSelectionAction(a, a.choices![0])).toBe(false);
+      expect(await runSelectionAction(broken(new TreeOpError('That folder no longer exists.')))).toBe(false);
+      expect(error.mock.calls.map((c) => c[0])).toEqual([
+        `Couldn't do "Fit to contents". Try again; ${IF_IT_KEEPS_HAPPENING}.`,
+        `Couldn't do "Fit to contents: On". Try again; ${IF_IT_KEEPS_HAPPENING}.`,
+        'Couldn\'t do "Fit to contents": That folder no longer exists.'
+      ]);
+      expect(log).toHaveBeenCalledTimes(3);
+    } finally {
+      error.mockRestore();
+      log.mockRestore();
+    }
+  });
+});
+
 describe('selection messages over 999 items', () => {
   const many = (n: number): TreeDashboard => ({ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,

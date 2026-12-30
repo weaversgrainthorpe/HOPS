@@ -40,6 +40,7 @@ import { editMode } from '#lib/stores/editMode.ts';
 import EditorDialogs from './EditorDialogs.svelte';
 import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p } from './editorTestKit';
 import { toast } from '#lib/stores/toast.ts';
+import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 import { confirmModalState } from '#lib/stores/confirmModal.ts';
 import type { FolderItem } from '#lib/types/layout.ts';
 
@@ -48,6 +49,7 @@ function open(target: MenuRequest['target']) {
   const r = render(NodeContextMenu, { request: { x: 40, y: 50, target }, onClose });
   return { ...r, onClose };
 }
+const broken = () => { throw new TypeError("Cannot read properties of undefined (reading 'x')"); };
 const item = (name: RegExp | string) => screen.getByRole('menuitem', { name });
 
 beforeEach(() => {
@@ -390,6 +392,26 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(info).toHaveBeenCalledWith('Nothing to paste: copy or cut a tile or folder first.');
     expect(draft()).toBe(before);
     info.mockRestore();
+  });
+
+  // A35-4: an item that breaks outside the draft (its dialog doesn't open), and one whose change to the draft breaks.
+  it.each([
+    ['Edit…', () => vi.spyOn(editorDialog, 'set').mockImplementationOnce(broken), 'Couldn\'t do "Edit".'],
+    ['Duplicate', () => vi.mocked(ops.duplicateNode).mockImplementationOnce(broken), "Couldn't make that change."]
+  ])("%s that breaks says so in HOPS's words, never the program's own text", async (name, breakIt, words) => {
+    const error = vi.spyOn(toast, 'error');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    open({ kind: 'node', id: 'a' });
+    breakIt();
+    try {
+      await fireEvent.click(item(name));
+      await vi.waitFor(() => expect(error).toHaveBeenCalled());
+      expect(error.mock.calls.map((c) => c[0])).toEqual([`${words} Try again; ${IF_IT_KEEPS_HAPPENING}.`]);
+      expect(log.mock.calls.flat().map(String).join(' ')).toContain('Cannot read properties');
+    } finally {
+      error.mockRestore();
+      log.mockRestore();
+    }
   });
 
   it('Move or copy to… opens the move/copy dialog for the selection', async () => {

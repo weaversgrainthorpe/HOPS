@@ -7,6 +7,7 @@ import type { FolderPart, ItemSize, TreeDashboard, TreeItem, GridBox, TileItem }
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '#lib/stores/editSession.ts';
 import { findLayoutDashboard, layoutDoc } from '#lib/stores/config.ts';
 import { errorReasonShort } from '#lib/utils/errors.ts';
+import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
 import { clearSelection, selectOnly, selectTabsOnly, selectionInDraft, selectionNotice, showTabKeepingSelection } from '#lib/stores/nodeSelection.ts';
@@ -1010,6 +1011,16 @@ export function actionTitle(a: SelectionAction): string | undefined {
 }
 
 /**
+ * An action or menu item broke: said by its on-screen name. A refusal of HOPS's own (TreeOpError) keeps its reason;
+ * any other error is the program's own text, which goes to the browser's console only.
+ */
+export function sayActionFailed(label: string, err: unknown): void {
+  const what = `Couldn't do "${label.replace(/…$/, '')}"`;
+  console.error(what, err);
+  toast.error(err instanceof TreeOpError ? `${what}: ${err.message}` : `${what}. Try again; ${IF_IT_KEEPS_HAPPENING}.`);
+}
+
+/**
  * Run action `a` (or its `choice`), from the bar or the menu alike. One that is off says why (never a
  * silent no-op); while the editor is busy one that changes the draft is refused at once with that
  * reason; a failure is said. Returns false when it did not run.
@@ -1020,14 +1031,12 @@ export async function runSelectionAction(a: SelectionAction, choice?: SelectionC
     return false;
   }
   if (a.changes && refusedWhileBusy()) return false;
-  const label = choice ? `${a.label}: ${choice.label}` : a.label;
+  const label = choice ? `${a.label.replace(/…$/, '')}: ${choice.label}` : a.label;
   try {
     await (choice ? choice.run() : a.run?.());
     return true;
   } catch (err) {
-    // Never fail silently.
-    console.error(`Couldn't run ${label}`, err);
-    toast.error(`Couldn't ${label.replace(/…$/, '').replace(/^./, (c) => c.toLowerCase())}: ${err instanceof Error ? err.message : String(err)}`);
+    sayActionFailed(label, err);
     return false;
   }
 }

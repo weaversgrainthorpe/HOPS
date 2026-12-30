@@ -22,6 +22,7 @@ import {
 import { confirm, confirmChoice, type ConfirmChoice } from './confirmModal';
 import { toast } from './toast';
 import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED } from '#lib/utils/errors.ts';
+import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 import { NOT_EDITING } from '#lib/editor/editWords.ts';
 import { named } from '#lib/utils/untitled.ts';
 
@@ -530,8 +531,9 @@ export function apply(
     if (e instanceof TreeOpError) {
       toast.error(e.message);
     } else {
-      logError(`Edit "${label}"`, e);
-      toast.error(e instanceof Error && e.message ? `That change failed: ${e.message}` : 'That change failed.');
+      // The program's own text: in the browser's console only, never on screen.
+      console.error(`Edit "${label}"`, e);
+      toast.error(`Couldn't make that change. Try again; ${IF_IT_KEEPS_HAPPENING}.`);
     }
     return false;
   }
