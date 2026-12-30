@@ -7,7 +7,7 @@ vi.mock('#lib/utils/api.ts', async () => {
 });
 vi.mock('#lib/utils/errors.ts', async (orig) => ({ ...(await orig<typeof import('#lib/utils/errors.ts')>()), logError: vi.fn() }));
 
-import { getDashboardSettings, listSettings, type DashboardSettingsResponse } from '#lib/utils/api.ts';
+import { getDashboardSettings, listSettings, MigrationFailedError, type DashboardSettingsResponse } from '#lib/utils/api.ts';
 import { statusBaseFor, freshStatusBaseFor, settledStatusBase, refreshStatusBase, refreshAllStatusBases, resetStatusBaseCache } from './statusCheckBase';
 
 const resp = (override: boolean | null) =>
@@ -84,6 +84,13 @@ describe('statusCheckBase', () => {
     const s = statusBaseFor('d1');
     await flush();
     expect(get(s)).toEqual({ state: 'error', message: 'boom' });
+  });
+
+  it("dashboards HOPS couldn't update are said in the error's own plain words (Task 9.34, A34-11)", async () => {
+    vi.mocked(getDashboardSettings).mockRejectedValue(new MigrationFailedError('upgrade'));
+    const s = statusBaseFor('d1');
+    await flush();
+    expect(get(s)).toEqual({ state: 'error', message: "HOPS couldn't update your saved dashboards to this version" });
   });
 
   it('a dashboard stored as false is Disabled; a missing global setting is an error, not a guess', async () => {
