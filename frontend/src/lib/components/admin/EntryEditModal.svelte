@@ -1157,7 +1157,7 @@
         <TileIconField bind:pointer={editedEntry.icon} bind:entry={iconEntry} pointerFor={isNote ? 'this note' : 'this tile'}
           bind:iconBgColor={editedEntry.iconBgColor}
           bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
-          found={foundOffered ? foundIcon : undefined} page={forRow ? pageIcon : undefined}
+          found={!forRow && kind === 'link' ? foundIcon : undefined} page={forRow ? pageIcon : undefined}
           emptyPointer={forRow ? rowHopsIcon : ''} />
       </div>
 

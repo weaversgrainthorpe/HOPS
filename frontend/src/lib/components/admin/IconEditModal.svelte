@@ -52,6 +52,8 @@
     background?: boolean;
     /** Nothing chosen means no icon (as TileIconField's), not a tile's default icon: what a deleted icon leaves. */
     emptyIsNoIcon?: boolean;
+    /** The icon that takes a deleted one's place, in words ("the page's own icon"); '' when it is the default icon, or none. */
+    fallback?: string;
     onIconChange: (icon: string | undefined) => void;
     onIconUrlChange: (iconUrl: string | undefined) => void;
     onIconBgColorChange: (c: string | undefined) => void;
@@ -82,6 +84,7 @@
     iconBgColor,
     background = true,
     emptyIsNoIcon = false,
+    fallback = '',
     onIconChange,
     onIconUrlChange,
     onIconBgColorChange,
@@ -474,7 +477,7 @@
     onEntryChange?.(undefined);
     pickedRef = '';
     iconSearch = '';
-    deletedNotice = `The icon "${pickedName}" was deleted from your icons, so this ${emptyIsNoIcon ? 'has no icon' : 'uses its default icon'} now. Choose another icon if you want one.`;
+    deletedNotice = `The icon "${pickedName}" was deleted from your icons, so this ${fallback ? `now gets ${fallback}` : emptyIsNoIcon ? 'has no icon now' : 'uses its default icon now'}. Choose another icon if you want one.`;
   }
 
   async function handleIconUpload(files: File[]) {

@@ -619,7 +619,7 @@
 
         <span class="field-label">Icon</span>
         <TileIconField bind:pointer={icon} pointerFor="this tile" bind:iconBgColor ownerName={name}
-          bind:entry={iconEntry} found={foundOffered ? found : undefined} />
+          bind:entry={iconEntry} {found} />
 
         {#if error}<p class="error" role="alert" id="add-error">{error}</p>{/if}
         {#if handoffFailed}

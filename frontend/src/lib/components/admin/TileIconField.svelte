@@ -84,6 +84,12 @@
   /** "the tile", "the detector": as the found icon's note names it. */
   const owner = $derived(pointerFor.replace(/^this /, 'the '));
 
+  /**
+   * The icon that takes the place of a deleted (or cleared) one, in the notes' words: a Discovery result's own icon
+   * from HOPS, or the one a lookup found on the page. "": none, so the default icon shows, or no icon.
+   */
+  const fallback = $derived(emptyPointer && emptyPointer !== PAGE_ICON ? 'the icon HOPS found for it' : emptyPointer || found ? "the page's own icon" : '');
+
   // A dashboard's pointer, drawn (a built-in by its key, one of yours from the dashboard's entries), and as the
   // fields the picker shows. One this HOPS can't draw shows as nothing chosen, and is kept until another is picked.
   const ownIconEntries = iconEntriesGetter();
@@ -128,20 +134,23 @@
   });
   /**
    * The picture this field holds was deleted (in the icon picker): it never keeps pointing at it, whether the
-   * icon dialog is then saved or cancelled. It is shown as missing, with what to do, until another icon (or No
-   * icon) is chosen — never quietly swapped for the default.
+   * icon dialog is then saved or cancelled. It is shown as missing (or, where another icon takes its place, that one
+   * is drawn), with what to do, until an icon (or No icon) is chosen: never quietly swapped.
    */
   let deletedPicture = $state('');
+  const deletedToNothing = $derived(!!deletedPicture && !fallback);
   function pictureDeleted(row: PictureRow) {
     const ref = row.entry.ref;
     if (draft.entry?.ref === ref) draft.entry = undefined;
     if (ref !== pointer) return;
     deletedPicture = pointerName || row.name || 'your icon';
-    pointer = undefined;
+    pointer = emptyPointer || undefined;
     entry = undefined;
   }
+  // Another icon was given to the field from outside, such as by a lookup. (A choice made here clears it itself: it may
+  // be the very icon that took the deleted one's place.)
   $effect(() => {
-    if (curIcon || curUrl || curNoIcon) deletedPicture = '';
+    if ((pointer ?? '').trim() && pointer !== emptyPointer) deletedPicture = '';
   });
 
   function saveDraft() {
@@ -155,14 +164,19 @@
     else if (draft.entry) {
       pointer = draft.entry.ref;
       entry = draft.entry;
+      deletedPicture = '';
     }
     // A set icon typed by its name; none (cleared by hand) is what an empty icon is here.
-    else pointer = draft.icon?.trim() || emptyPointer || undefined;
+    else {
+      if (draft.icon?.trim()) deletedPicture = '';
+      pointer = draft.icon?.trim() || emptyPointer || undefined;
+    }
   }
 
   function choosePageIcon() {
     pointer = PAGE_ICON;
     entry = undefined;
+    deletedPicture = '';
     pageNotLoaded = false;
   }
 
@@ -171,6 +185,7 @@
   const pageOffered = $derived(!!page && !pageChosen);
 
   function chooseNoIcon() {
+    deletedPicture = '';
     pointer = emptyIsNoIcon ? undefined : NO_ICON;
     if (emptyIsNoIcon && found) found = '';
   }
@@ -182,7 +197,7 @@
           class:has-bg={iconBgColor && !nothingChosen}
           class:no-icon={nothingChosen}
           style:background-color={nothingChosen ? undefined : iconBgColor}>
-      {#if deletedPicture}
+      {#if deletedToNothing}
         <!-- The picture it held was deleted: the "unavailable" mark (as a background that can't be shown). -->
         <span class="missing" role="img" aria-label="Icon deleted"><Icon icon="mdi:image-off-outline" width="28" /></span>
       {:else if nothingChosen}
@@ -198,7 +213,7 @@
       {/if}
     </span>
     <span class="icon-summary-text" data-testid="icon-summary-text">
-      {#if deletedPicture}
+      {#if deletedToNothing}
         Icon deleted
       {:else if missing}
         Icon missing
@@ -235,12 +250,14 @@
   {/if}
 </div>
 
-{#if pageChosen && !deletedPicture && (!curUrl || pageNotLoaded)}
+{#if pageChosen && (!curUrl || pageNotLoaded)}
   <small class="found-note" data-testid="page-icon-note">{curUrl ? page?.notLoaded : page?.notShown}</small>
 {/if}
 
 {#if deletedPicture}
-  <p class="alert-warning field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted, so {emptyIsNoIcon
+  <p class="alert-warning field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted, so {fallback
+      ? `${pointerFor} gets ${fallback}. Click Edit icon and pick another, or click No icon.`
+      : emptyIsNoIcon
       ? `${pointerFor} has no icon now. To give it one, click Choose an icon.`
       : `${pointerFor} shows its default icon. Click Edit icon and pick another, or click No icon.`}</p>
 {/if}
@@ -250,7 +267,7 @@
   <p class="alert-warning field-note" role="status" data-testid="icon-missing-note">HOPS doesn't have this icon any more, so its plain icon shows. Click Edit icon and pick another, or click No icon.</p>
 {/if}
 
-{#if foundShown && !deletedPicture}
+{#if foundShown}
   <small class="found-note" data-testid="found-icon-note">Added to {DISCOVERED_PLACE} when {owner} is saved, and {owner} uses it from there.</small>
 {/if}
 
@@ -269,6 +286,7 @@
     iconBgColor={draft.iconBgColor}
     {background}
     {emptyIsNoIcon}
+    {fallback}
     onIconChange={(v) => { draft.icon = v ?? ''; if (v) draft.noIcon = undefined; }}
     onIconUrlChange={(v) => { draft.iconUrl = v; if (v) draft.noIcon = undefined; }}
     onEntryChange={(e) => (draft.entry = e)}

@@ -202,6 +202,75 @@ describe('TileIconField: a deleted picture where nothing chosen means no icon', 
 	});
 });
 
+// R25-1: where the field has another icon to fall back to, it isn't "default" or none that shows, and the notes say which.
+describe('TileIconField: a deleted picture where another icon takes its place', () => {
+	const found = 'data:image/png;base64,iVBORw0KGgo=';
+	const page = { address: '/api/discovery/scan/results/5/page-icon', notShown: 'Not held.', notLoaded: 'Not loaded.' };
+	/** Edit icon, Browse, Alpha deleted there (picked first when `pick`), and the picker closed: back in Edit icon. */
+	async function deleteAlpha(pick = false) {
+		server.rows = [structuredClone(alpha)];
+		api.getPictureUsage.mockResolvedValue(pictureUsage({ 'yours:1': [{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] }));
+		api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha".', changed: 1 });
+		await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+		const edit = await screen.findByRole('dialog', { name: 'Edit icon' });
+		if (pick) {
+			await fireEvent.click(within(edit).getByRole('button', { name: /Browse/ }));
+			await fireEvent.click(await screen.findByRole('button', { name: 'Choose Alpha' }));
+		}
+		await fireEvent.click(within(edit).getByRole('button', { name: /Browse/ }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Delete Alpha' }));
+		const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+		server.rows = [];
+		await fireEvent.click(within(del).getByRole('button', { name: 'Delete anyway' }));
+		await screen.findByTestId('icon-deleted-notice');
+		await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
+		return edit;
+	}
+	async function leave(edit: HTMLElement, by: string) {
+		await fireEvent.click(within(edit).getByRole('button', { name: by }));
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
+	}
+	const cases = [
+		["a Discovery result's tile, with the icon HOPS found", { emptyPointer: 'mdi:server', page }, 'this tile', 'the icon HOPS found for it', 'mdi:server'],
+		["a Discovery result's tile, with its site's own icon", { emptyPointer: 'page', page }, 'this tile', "the page's own icon", "The page's own icon"],
+		['a tile with the icon found on its page', { found }, 'this tile', "the page's own icon", "The page's own icon"],
+		['a detector with the icon found on the page', { found, emptyIsNoIcon: true }, 'this detector', "the page's own icon", "The page's own icon"]
+	] as const;
+	for (const [what, props, pointerFor, words, shown] of cases)
+		for (const by of ['Save', 'Cancel']) {
+			it(`${what}: the notes say so, in Edit icon and after its ${by}, and that icon is drawn`, async () => {
+				render(TileIconField, { props: { pointer: 'yours:1', entry: alpha.entry, pointerFor, ...props } });
+				const edit = await deleteAlpha();
+				expect(screen.getByTestId('icon-deleted-notice').textContent).toBe(`The icon "Alpha" was deleted from your icons, so this now gets ${words}. Choose another icon if you want one.`);
+				await leave(edit, by);
+				expect(screen.getByTestId('icon-deleted-note').textContent).toBe(`That icon ("Alpha") was deleted, so ${pointerFor} gets ${words}. Click Edit icon and pick another, or click No icon.`);
+				expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe(shown);
+				// The buttons it names are there, and No icon is an answer to it: the note goes.
+				expect(screen.getByRole('button', { name: /Edit icon/ })).toBeTruthy();
+				await fireEvent.click(screen.getByRole('button', { name: 'No icon' }));
+				expect(screen.queryByTestId('icon-deleted-note')).toBeNull();
+				expect(screen.getByTestId('icon-summary-text').textContent).toContain('No icon');
+			});
+		}
+
+	it('the same icon chosen by hand is a choice: the note goes', async () => {
+		render(TileIconField, { props: { pointer: 'yours:1', entry: alpha.entry, pointerFor: 'this tile', emptyPointer: 'mdi:server', page } });
+		const edit = await deleteAlpha();
+		await fireEvent.input(within(edit).getByRole('combobox'), { target: { value: 'mdi:server' } });
+		await leave(edit, 'Save');
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+		expect(screen.queryByTestId('icon-deleted-note')).toBeNull();
+	});
+
+	it('an icon only picked in Edit icon, then deleted there: its note says what Save leaves too', async () => {
+		render(TileIconField, { props: { pointer: 'mdi:home', pointerFor: 'this tile', found } });
+		const edit = await deleteAlpha(true);
+		expect(screen.getByTestId('icon-deleted-notice').textContent).toContain("so this now gets the page's own icon.");
+		await leave(edit, 'Save');
+		expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe("The page's own icon");
+	});
+});
+
 describe('TileIconField: a name typed instead of the icon in use (A24-9)', () => {
 	it('Browse marks nothing Chosen, and deleting the old icon there leaves the typed name, which Save keeps', async () => {
 		server.rows = [structuredClone(alpha)];
