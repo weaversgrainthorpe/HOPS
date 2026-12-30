@@ -51,6 +51,10 @@ describe('notesHeightPx: an estimate that is never short (a strip is never cut o
           for (const below of [null, { w: 6, h: 8 }])
             for (const n of boxNotes({ editing, scaled, hidden, belowMin: below })) expect(n.text, n.text).not.toMatch(/\d+\s*×\s*\d+/);
   });
+  it('signed out: only what is shown smaller or not shown, never to change it in edit mode (A38-3)', () => {
+    const o = { editing: false, signedOut: true, belowMin: null, scaled: [{ name: 'Plex' } as any], hidden: [{ name: 'Radarr' } as any, { name: 'Sonarr' } as any] };
+    expect(boxNotes(o)).toEqual([{ kind: 'too-big', text: `"Plex" can't be shown at its full size, and "Radarr" and 1 more aren't shown.` }]);
+  });
   it('never a "not enough room" or "too small" note (a folder that does not fit pages instead)', () => {
     for (const editing of [false, true])
       for (const scaled of [[], [{ name: 'X' } as any]])

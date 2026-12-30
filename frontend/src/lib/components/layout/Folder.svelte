@@ -113,6 +113,7 @@
   import { NOTE_STRIP, type BoxNote } from '#lib/layout/folderNotes.ts';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '#lib/layout/shapeMeasure.ts';
   import { boxPage } from '#lib/layout/boxPage.ts';
+  import { isAuthenticated } from '#lib/stores/auth.ts';
   import { COLLAPSED_HINT } from '#lib/editor/resize.ts';
   import { hoverCard, folderHoverContent } from '#lib/utils/hoverCard.ts';
   import { focusFolderControl } from '#lib/utils/overlayActions.ts';
@@ -506,7 +507,7 @@
     openContent
       ? boxPage({
           folder, content: openContent, cellPx: parent.unitPx, openOf, page: asked, pageOf,
-          storedBelowMin, belowMin: belowMinAny, editing, phone: phoneView
+          storedBelowMin, belowMin: belowMinAny, editing, signedOut: !$isAuthenticated, phone: phoneView
         })
       : null
   );

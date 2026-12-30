@@ -12,6 +12,7 @@ import { addIcon } from '@iconify/svelte';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
 import { config, layoutDoc } from '#lib/stores/config.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
 import { editMode } from '#lib/stores/editMode.ts';
 import {
   folderNavFor, folderViewFor, setFolderView, setFolderPage, resetFolderViewsForTests
@@ -101,7 +102,7 @@ beforeEach(() => {
   clearSelection();
   vi.stubGlobal('ResizeObserver', FakeRO);
 });
-afterEach(() => { vi.unstubAllGlobals(); config.set(null); editMode.set(false); });
+afterEach(() => { vi.unstubAllGlobals(); config.set(null); editMode.set(false); isAuthenticated.set(false); });
 
 describe('minimised: a tile of its size with its name and up to four icons', () => {
   const min = (children: any[], extra: any = {}) => folder('f', children, { ...extra, folder: { open: false, ...extra.folder } });
@@ -1651,10 +1652,25 @@ describe('an item bigger than its own-size folder\'s box', () => {
     expect(el(container, 'f').querySelector('[data-folder-below-min]')).toBeNull();
   });
   it('a Large tile in a 6-cell-wide own box (view mode): drawn the box\'s width, and the note is visible', async () => {
+    isAuthenticated.set(true);
     const { container } = await renderTab([folder('f', [kid('L', { size: 'large' })], { folder: { itemSizing: 'own' }, placement: { x: 0, y: 0, w: 3, h: 10 } })]);
     const c = cellsOf(container, 'L');
     expect(c.w).toBeLessThanOrEqual(5); // 162 px of content: 5 cells
     expect(bigNote(container, 'f')!.textContent).toMatch(/"L" can't be shown at its full size — make this folder bigger in edit mode\./);
+    // Signed out (a visitor can't edit): only what is shown smaller, with the same tiles and the same room (A38-3).
+    const strip = () => (el(container, 'f').querySelector('.box-notes') as HTMLElement).getAttribute('style');
+    const was = strip();
+    isAuthenticated.set(false);
+    await tick();
+    expect(bigNote(container, 'f')!.textContent!.trim()).toBe(`"L" can't be shown at its full size.`);
+    expect(cellsOf(container, 'L')).toEqual(c);
+    expect(strip()).toBe(was);
+  });
+  it('signed out, the title bar\'s mark says only what is shown smaller (A38-3)', async () => {
+    const { container } = await renderTab([folder('f', [kid('L', { name: 'Plex', size: 'large' })], { folder: { itemSizing: 'own' }, placement: { x: 0, y: 0, w: 12, h: 4 } })]);
+    const mark = el(container, 'f').querySelector('[data-folder-notes-mark]') as HTMLElement;
+    expect(mark.getAttribute('aria-label')).toMatch(/"Plex" can't be shown at its full size\./);
+    expect(mark.getAttribute('aria-label')).not.toMatch(/edit mode/);
   });
 });
 

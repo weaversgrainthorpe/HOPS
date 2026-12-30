@@ -39,19 +39,21 @@ export function boxPage(o: {
   /** Its minimum when stored below it (edit mode's note), else null — the same in both modes. */
   belowMin: { w: number; h: number } | null;
   editing: boolean;
+  /** The reader is signed out: the notes' words are shorter (folderNotes); the room they take is the same. */
+  signedOut?: boolean;
   phone: boolean;
 }) {
   const { folder, content, cellPx: cell } = o;
   const w = content.widthPx;
-  const notesOf = (fp: { scaled: TreeItem[]; hidden: TreeItem[] }, mode: boolean): BoxNote[] =>
-    boxNotes({ editing: mode, scaled: fp.scaled, hidden: fp.hidden, belowMin: mode ? o.belowMin : null });
+  const notesOf = (fp: { scaled: TreeItem[]; hidden: TreeItem[] }, mode: boolean, signedOut = false): BoxNote[] =>
+    boxNotes({ editing: mode, signedOut, scaled: fp.scaled, hidden: fp.hidden, belowMin: mode ? o.belowMin : null });
   // Both modes' notes, so the reserve never depends on the mode drawing it.
   const need = (fp: { scaled: TreeItem[]; hidden: TreeItem[] }) =>
     Math.max(notesHeightPx(notesOf(fp, false), w), notesHeightPx(notesOf(fp, true), w));
   const at = (reserve: number) => {
     const pc = { widthPx: w, heightPx: Math.max(0, content.heightPx - reserve) };
     const fp = pagedFolder(folder, pc, cell, o.openOf, o.page, o.pageOf, { belowMin: o.storedBelowMin, edit: o.editing, phone: o.phone });
-    return { pc, fp, notes: notesOf(fp, o.editing), barNotes: [] as BoxNote[], barWarn: false, barFix: false, reserve };
+    return { pc, fp, notes: notesOf(fp, o.editing, o.signedOut), barNotes: [] as BoxNote[], barWarn: false, barFix: false, reserve };
   };
   const bare = at(0);
   let m = bare;
