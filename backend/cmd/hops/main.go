@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -498,12 +497,8 @@ func safeModeNames(db, addr string) func(http.Handler) http.Handler {
 		return nil
 	}
 	h := api.NewHostCheck(func() []string { return names }, helpers)
-	host, _, _ := net.SplitHostPort(addr)
-	local := false
-	if a, err := netip.ParseAddr(host); err == nil {
-		local = a.IsLoopback()
-	}
-	h.SetListening(func() bool { return local }, nil)
+	on, _, _ := net.SplitHostPort(addr)
+	h.SetListening(func() string { return on }, nil)
 	return h.Front
 }
 

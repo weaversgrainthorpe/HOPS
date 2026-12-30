@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -82,7 +83,7 @@ type HostCheck struct {
 func NewHostCheck(names func() []string, helpersAddress string) *HostCheck {
 	h := &HostCheck{names: names, now: time.Now, logged: map[string]time.Time{}}
 	h.computer, h.computerUnread = computerNames()
-	h.links = func(r *http.Request) pageLinks { return linksFor(r, false, false) }
+	h.links = func(r *http.Request) pageLinks { return linksFor(r, "", false) }
 	h.SetHelpersAddress(helpersAddress)
 	return h
 }
@@ -107,11 +108,11 @@ func computerNames() ([]string, bool) {
 	return out, false
 }
 
-// SetListening says how HOPS listens, for the refusal page's links: localOnly, only on this computer;
-// container on its own network, in Docker or Podman (the computer's own address is the way in). Either may be nil (no).
-func (h *HostCheck) SetListening(localOnly, container func() bool) {
-	yes := func(f func() bool) bool { return f != nil && f() }
-	h.links = func(r *http.Request) pageLinks { return linksFor(r, yes(localOnly), yes(container)) }
+// SetListening says how HOPS listens, for the refusal page's links: on, the one address it listens on ("": every
+// address of this computer); container on its own network, in Docker or Podman (the computer's own address is the way
+// in; nil: no).
+func (h *HostCheck) SetListening(on func() string, container func() bool) {
+	h.links = func(r *http.Request) pageLinks { return linksFor(r, on(), container != nil && container()) }
 }
 
 // SetHelpersAddress makes the host of the HOPS address for helpers known (Settings › HOPS helpers saves it).
@@ -311,8 +312,10 @@ type pageLinks struct {
 
 // linksFor offers HOPS's own addresses for this request: the address it came in on (unless that is this
 // computer's own loopback), then this computer's other home-network IPv4 addresses, at most 4, with the port
-// HOPS answers on. localOnly: HOPS listens only on this computer. container: HOPS runs in Docker or Podman, on the container's own network.
-func linksFor(r *http.Request, localOnly, container bool) pageLinks {
+// HOPS answers on; never an address on Docker's own networks, which only this computer reaches. on: the one address
+// HOPS listens on, then the only one offered ("" or 0.0.0.0: every address). container: HOPS runs in Docker or
+// Podman, on the container's own network.
+func linksFor(r *http.Request, on string, container bool) pageLinks {
 	if container {
 		return pageLinks{Container: true}
 	}
@@ -329,10 +332,14 @@ func linksFor(r *http.Request, localOnly, container bool) pageLinks {
 	if port == "" {
 		return pageLinks{}
 	}
-	if localOnly {
+	addr, err := netip.ParseAddr(on)
+	if on == "localhost" || err == nil && addr.IsLoopback() {
 		return pageLinks{LocalOnly: "http://127.0.0.1:" + port + "/"}
 	}
-	if addrs, err := interfaceAddrs(); err == nil {
+	if everyAddress := on == "" || err == nil && addr.IsUnspecified(); everyAddress {
+		docker := dockerAddrs()
+		ips = slices.DeleteFunc(ips, func(ip netip.Addr) bool { return slices.Contains(docker, ip) })
+		addrs, _ := interfaceAddrs() // none read: the page says how to find the address
 		for _, a := range addrs {
 			n, ok := a.(*net.IPNet)
 			if !ok {
@@ -342,7 +349,7 @@ func linksFor(r *http.Request, localOnly, container bool) pageLinks {
 			if ip4 == nil || !isPrivateIPv4(ip4) {
 				continue
 			}
-			if ip, ok := netip.AddrFromSlice(ip4); ok && !slices.Contains(ips, ip) {
+			if ip, ok := netip.AddrFromSlice(ip4); ok && !slices.Contains(ips, ip) && !slices.Contains(docker, ip) {
 				ips = append(ips, ip)
 			}
 		}
@@ -357,6 +364,37 @@ func linksFor(r *http.Request, localOnly, container bool) pageLinks {
 			host = "[" + host + "]"
 		}
 		out.Addresses = append(out.Addresses, "http://"+host+":"+port+"/")
+	}
+	return out
+}
+
+// dockerNetworkRe: the names Docker and Podman give their own networks on the computer they run on (docker0, a compose
+// file's br-1a2b3c4d5e6f). Never a bridge you named yourself (br-lan), which may hold the home address.
+var dockerNetworkRe = regexp.MustCompile(`^(?:docker0|docker_gwbridge|br-[0-9a-f]{12}|podman\d+)$`)
+
+// dockerAddrs is this computer's addresses on those networks; a variable for tests.
+var dockerAddrs = func() []netip.Addr {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		slog.Warn("couldn't tell which of this computer's addresses are Docker's", "component", "api", "error", err)
+		return nil
+	}
+	var out []netip.Addr
+	for _, i := range ifs {
+		if !dockerNetworkRe.MatchString(i.Name) {
+			continue
+		}
+		addrs, err := i.Addrs()
+		if err != nil {
+			slog.Warn("couldn't read the addresses of a Docker network", "component", "api", "network", i.Name, "error", err)
+		}
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok {
+				if ip, ok := netip.AddrFromSlice(n.IP); ok {
+					out = append(out, ip.Unmap())
+				}
+			}
+		}
 	}
 	return out
 }
@@ -474,13 +512,12 @@ func newRouterHostCheck(r *Router, db *sql.DB) *HostCheck {
 	}
 	h := NewHostCheck(r.settings.HostNames, helpers)
 	h.adder = routerNameAdder{r}
-	h.SetListening(func() bool {
+	h.SetListening(func() string {
 		s := r.servingNow()
-		if s.HostOverride != "" {
-			a, err := netip.ParseAddr(s.HostOverride)
-			return err == nil && a.IsLoopback() || s.HostOverride == "localhost"
+		if s.HostOverride == "" && s.Listen == settings.ListenLocal {
+			return "127.0.0.1"
 		}
-		return s.Listen == settings.ListenLocal
+		return s.HostOverride
 	}, portMapped)
 	return h
 }

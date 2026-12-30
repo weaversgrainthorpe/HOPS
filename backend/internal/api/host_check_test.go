@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -374,7 +376,7 @@ func TestTheRefusalPage(t *testing.T) {
 	req := asHost("GET", "/settings", "hops.example.lan", nil, "", "")
 	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("192.168.7.20"), Port: 8080}))
 	w := httptest.NewRecorder()
-	writeUnknownName(w, req, `x"><script>alert(1)</script>`, linksFor(req, false, false), offersNothing)
+	writeUnknownName(w, req, `x"><script>alert(1)</script>`, linksFor(req, "", false), offersNothing)
 	body := w.Body.String()
 	if w.Code != http.StatusMisdirectedRequest || strings.Contains(body, "<script>") || !strings.Contains(body, "x&#34;&gt;&lt;script&gt;") {
 		t.Fatalf("not escaped: %d %s", w.Code, body)
@@ -387,7 +389,7 @@ func TestTheRefusalPage(t *testing.T) {
 		t.Errorf("the page's policy lets the browser out: %v", outside)
 	}
 	w = httptest.NewRecorder()
-	writeUnknownName(w, req, "hops.example.lan", linksFor(req, false, false), offersNothing)
+	writeUnknownName(w, req, "hops.example.lan", linksFor(req, "", false), offersNothing)
 	body = w.Body.String()
 	for _, want := range []string{
 		"HOPS doesn't know the name <code>hops.example.lan</code>, so it didn't open.",
@@ -413,11 +415,11 @@ func TestTheRefusalPage(t *testing.T) {
 		}
 	}
 	// Only on this computer, and in a container: the way in, said.
-	if l := linksFor(req, true, false); l.LocalOnly != "http://127.0.0.1:8080/" || len(l.Addresses) != 0 {
+	if l := linksFor(req, "127.0.0.1", false); l.LocalOnly != "http://127.0.0.1:8080/" || len(l.Addresses) != 0 {
 		t.Errorf("local only: %+v", l)
 	}
 	w = httptest.NewRecorder()
-	writeUnknownName(w, req, "hops.example.lan", linksFor(req, false, true), offersNothing)
+	writeUnknownName(w, req, "hops.example.lan", linksFor(req, "", true), offersNothing)
 	if !strings.Contains(w.Body.String(), "the address of the computer Docker runs on") {
 		t.Errorf("container: %s", w.Body.String())
 	}
@@ -428,6 +430,49 @@ func TestTheRefusalPage(t *testing.T) {
 	if words := errorWords(t, w); !strings.HasPrefix(words, "HOPS didn't answer, because it doesn't know the name hops.example.lan.") ||
 		!strings.Contains(words, "Settings › Global settings › Sign-in & security › Other names for HOPS") {
 		t.Errorf("JSON: %s", words)
+	}
+}
+
+// Task 9.09, A09-3: the page offers only addresses another computer can open HOPS at. Docker's own networks on this
+// computer (a proxy in a container comes in on one) are never offered; and with --host, only the address HOPS listens on.
+func TestTheRefusalPageOffersOnlyAddressesThatOpenHOPS(t *testing.T) {
+	oldAll, oldDocker := interfaceAddrs, dockerAddrs
+	t.Cleanup(func() { interfaceAddrs, dockerAddrs = oldAll, oldDocker })
+	interfaceAddrs = func() ([]net.Addr, error) {
+		var out []net.Addr
+		for _, a := range []string{"127.0.0.1", "192.168.1.10", "172.17.0.1", "172.18.0.1", "10.0.0.5"} {
+			out = append(out, &net.IPNet{IP: net.ParseIP(a), Mask: net.CIDRMask(16, 32)})
+		}
+		return out, nil
+	}
+	dockerAddrs = func() []netip.Addr {
+		return []netip.Addr{netip.MustParseAddr("172.17.0.1"), netip.MustParseAddr("172.18.0.1")}
+	}
+	for _, c := range []struct {
+		what, cameInOn, on string
+		want               pageLinks
+	}{
+		{"with Docker", "192.168.1.10", "", pageLinks{Addresses: []string{"http://192.168.1.10:8080/", "http://10.0.0.5:8080/"}}},
+		{"by a proxy in a container", "172.17.0.1", "", pageLinks{Addresses: []string{"http://192.168.1.10:8080/", "http://10.0.0.5:8080/"}}},
+		{"by a proxy on this computer", "127.0.0.1", "0.0.0.0", pageLinks{Addresses: []string{"http://192.168.1.10:8080/", "http://10.0.0.5:8080/"}}},
+		{"--host 192.168.1.10", "192.168.1.10", "192.168.1.10", pageLinks{Addresses: []string{"http://192.168.1.10:8080/"}}},
+		{"--host with a name", "10.0.0.5", "nas.example.lan", pageLinks{Addresses: []string{"http://10.0.0.5:8080/"}}},
+		{"--host 127.0.0.1", "127.0.0.1", "127.0.0.1", pageLinks{LocalOnly: "http://127.0.0.1:8080/"}},
+	} {
+		req := asHost("GET", "/", "hops.example.lan", nil, "", "")
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP(c.cameInOn), Port: 8080}))
+		if got := linksFor(req, c.on, false); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", c.what, got, c.want)
+		}
+	}
+}
+
+func TestDockersOwnNetworksAreToldByName(t *testing.T) {
+	for name, want := range map[string]bool{"docker0": true, "br-1a2b3c4d5e6f": true, "docker_gwbridge": true, "podman0": true,
+		"eth0": false, "br-lan": false, "br0": false, "vmbr0": false, "wlan0": false} {
+		if got := dockerNetworkRe.MatchString(name); got != want {
+			t.Errorf("%s: Docker's own = %v, want %v", name, got, want)
+		}
 	}
 }
 
