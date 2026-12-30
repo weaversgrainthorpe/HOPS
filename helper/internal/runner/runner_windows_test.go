@@ -201,24 +201,39 @@ func TestWindowsExe(t *testing.T) {
 	}
 }
 
-// The examples leftProgramWords gives, with a quoted path: the program runs
-// on, and the run needs no word about it (R21-5). (Started from the Windows
-// folder, so the test's own can be deleted while ping runs.)
+// The examples leftProgramWords gives, with a quoted path: the program starts
+// and runs on after the run, which needs no word about it (R21-5, R22-5). The
+// program is a PowerShell that writes its process id down. (It starts in the
+// Windows folder, so the test's own can be deleted while it runs.) This file is
+// only built for Windows, so anywhere else this proves nothing: a check there
+// (go vet) shows at most that it compiles.
 func TestWindowsLeftProgramExamplesWork(t *testing.T) {
 	r := New(testCap)
 	dir := t.TempDir()
-	for _, a := range []actions.Action{
-		winScript(t, dir, "left.bat", bat("@echo off", `cd /d "%SystemRoot%"`, `start "" /b "%SystemRoot%\System32\ping.exe" -n 15 127.0.0.1 > nul 2>&1`)),
-		winScript(t, dir, "left too.ps1", "Set-Location $env:SystemRoot\r\nStart-Process \"$env:SystemRoot\\System32\\ping.exe\" -ArgumentList '-n 15 127.0.0.1'\r\n"),
+	const ps = `\System32\WindowsPowerShell\v1.0\powershell.exe"`
+	batPid, ps1Pid := filepath.Join(dir, "bat.pid"), filepath.Join(dir, "ps1.pid")
+	for _, c := range []struct {
+		action  actions.Action
+		pidFile string
+	}{
+		{winScript(t, dir, "left.bat", bat("@echo off", `cd /d "%SystemRoot%"`,
+			`start "" /b "%SystemRoot%`+ps+` -NoProfile -Command "Set-Content -LiteralPath '`+batPid+`' -Value $PID; Start-Sleep 300" > nul 2>&1`)), batPid},
+		{winScript(t, dir, "left too.ps1", "Set-Location $env:SystemRoot\r\n"+
+			`Start-Process "$env:SystemRoot`+ps+` -ArgumentList '-NoProfile -Command "Set-Content -LiteralPath ''`+ps1Pid+`'' -Value $PID; Start-Sleep 300"'`+"\r\n"), ps1Pid},
 	} {
-		id, err := r.Start(a, dir, 0)
+		id, err := r.Start(c.action, dir, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		ev := collect(t, r, id, 30*time.Second)
-		if end := endOf(t, ev); end.Status != StatusFinished || end.Reason != "" {
-			t.Errorf("%s: end %+v (err %q), want finished and no reason", a.File, end, lines(ev, "err"))
+		if end := endOf(t, ev); end.Status != StatusFinished || end.Reason != "" || len(lines(ev, "err")) != 0 {
+			t.Errorf("%s: end %+v (err %q), want finished, no reason and no error", c.action.File, end, lines(ev, "err"))
 		}
+		pid := readPid(t, c.pidFile)
+		if !winAlive(t, pid) {
+			t.Errorf("%s: the program it started doesn't run on", c.action.File)
+		}
+		winKill(pid)
 	}
 }
 
