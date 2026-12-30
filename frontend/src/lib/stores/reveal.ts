@@ -59,7 +59,7 @@ export function requestReveal(r: RevealRequest): void {
     revealTimer = null;
     if (get(reveal) !== r) return;
     reveal.set(null);
-    toast.error("Couldn't show that tile: its dashboard didn't open in time");
+    toast.error(`Couldn't show that ${r.kind ?? 'tile'}: its dashboard didn't open in time.`);
   }, REVEAL_TTL_MS);
 }
 
