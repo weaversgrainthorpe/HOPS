@@ -238,10 +238,10 @@ if command -v script >/dev/null; then
   for f in /usr/bin/* /bin/*; do
     b=$(basename "$f"); [[ $b == whiptail || -e $work/nowt/$b ]] || ln -s "$f" "$work/nowt/$b"
   done
-  asktty() { # asktty <name> <answer>
+  asktty() { # asktty <name> <answer> [<address>]
     : > "$work/$1.log"
     printf '%s\n' "$2" | env PATH="$stubs:$work/nowt" STUB_LOG="$work/$1.log" STUB_DIR="$work" \
-      script -qec "bash '$SCRIPT' --url http://172.16.0.50:8099" /dev/null > "$work/$1.out" 2>&1 || true
+      script -qec "bash '$SCRIPT' --url ${3:-http://172.16.0.50:8099}" /dev/null > "$work/$1.out" 2>&1 || true
   }
   asktty ask_no n
   has ask_no out 'whiptail is not installed' && has ask_no out 'Templates on: local' && has ask_no out 'cancelled; nothing was changed' \
@@ -272,6 +272,12 @@ has boxes out '^"CPU cores" has to be a whole number, 1 or more, not "two"\.$' &
   hasnt boxes log '^pct create' && ok "a wrong value typed in a box is said by the name of that box"
 menus boxes_ok 2 --url http://172.16.0.50:8099
 has boxes_ok log '^pct create 105 .*--cores 2 ' && has boxes_ok out 'Open HOPS' && ok "settings changed in the boxes are used"
+S=http://sam:geheim@172.16.0.50:8099
+menus boxes_secret 1 --url $S
+hasnt boxes_secret out geheim && hasnt boxes_secret log.wt geheim && has boxes_secret log.wt 'http://172\.16\.0\.50:8099' &&
+  has boxes_secret log "^curl .* $S/install\\.sh$" && ok "a password in --url isn't shown in the menus, and is used when that box is left as it is"
+asktty ask_secret y "$S"
+hasnt ask_secret out geheim && has ask_secret log "^curl .* $S/install\\.sh$" && ok "no whiptail: a password in --url isn't shown"
 runit badtstore 1 --yes --template-storage nope --url http://172.16.0.50:8099 && has badtstore out '^Proxmox has no active storage "nope" that can hold container templates\.$' && has badtstore out '^  pvesm status -content vztmpl$' && plain badtstore && hasnt badtstore log '^pveam (update|download)' && ok "bad template storage refused before pveam update"
 
 echo "== dry-run with an empty template index (pveam update is skipped)"
@@ -351,6 +357,22 @@ if STUB_FAIL="pct exec 105 -- hostname" runit no_ip 1 --yes --url $U; then
   says no_ip "$INSIDE" "^The address of container 105 couldn't be read\\.$" '^  pct exec 105 -- hostname -I$' "$REMOVE"; fi
 if STUB_NO_ANSWER=1 RUN_SCRIPT="$work/quick.sh" runit no_answer 1 --yes --url $U; then
   says no_answer "$INSIDE" '^This server gets no answer from HOPS at http://10\.0\.0\.42:8080\.$' 'Firewall' "$REMOVE"; fi
+
+echo "== a password in --url is used, and never shown"
+kept() { # kept <name> : nothing that this run showed has it
+  if hasnt "$1" out geheim; then ok "the password isn't shown: $1"; fi
+}
+if runit secret_full 0 --yes --url $S; then
+  has secret_full log "^curl .* $S/install\\.sh$" && has secret_full log "^pct exec 105 -- bash /root/hops-install\\.sh --yes --url $S$" &&
+  has secret_full out "^\\+ pct exec 105 -- bash /root/hops-install\\.sh --yes --url $U$" && kept secret_full; fi
+if runit secret_dry 0 --dry-run --url $S; then kept secret_dry; fi
+if STUB_FAIL="$S/install.sh" runit secret_download 1 --yes --url $S; then has secret_download out "^  curl -IL $U/install\\.sh$" && kept secret_download; fi
+if STUB_TAMPER=1 runit secret_damaged 1 --yes --url $S; then has secret_damaged out "at \"$U\"" && kept secret_damaged; fi
+if STUB_OLD_RELEASE=1 runit secret_old 1 --yes --url $S; then has secret_old out "at \"$U\"" && kept secret_old; fi
+if runit secret_wrong 1 --yes --url "$S/my hops"; then kept secret_wrong; fi
+if STUB_INSTALL_RC=3 runit secret_install 1 --yes --url $S; then
+  has secret_install out '^Once that is put right, this tries it again in the same container\. First type the name and the password back into the address:$' &&
+  has secret_install out "^  pct exec 105 -- bash /root/hops-install\\.sh --yes --url $U$" && kept secret_install; fi
 
 echo "== not a Proxmox host (empty PATH, so even on a PVE node nothing real runs)"
 rc=0; env -i PATH="$work/empty-path" "$BASH" "$SCRIPT" --yes > "$work/nopve.out" 2>&1 < /dev/null || rc=$?

@@ -144,10 +144,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# typed <cmd...> — a command as it has to be typed.
+# An address as it is shown (as in install.sh).
+without_password() { printf '%s' "$1" | sed 's|^\([a-z]*://\)[^/]*@|\1|'; }
+
+# typed <cmd...> — a command as it has to be typed, but for a password in an address.
 typed() {
   local a out=""
   for a in "$@"; do
+    a=$(without_password "$a")
     if [[ $a =~ ^[][A-Za-z0-9_./:=,@\<\>+-]+$ ]]; then out+=" $a"; else out+=" $(printf '%q' "$a")"; fi
   done
   echo "${out# }"
@@ -258,7 +262,7 @@ boxes=0             # 1 once the settings were typed in the boxes, and not as op
 if (( interactive )); then
   summary() {
     printf 'Container ID: %s\nHostname: %s\nCores: %s\nMemory: %s MB\nDisk: %s GB on %s\nTemplates on: %s\nNetwork: DHCP on %s\nDownload from: %s\n' \
-      "$id" "$hostname" "$cores" "$memory" "$disk" "$storage" "$tstore" "$bridge" "${url:-GitHub release}"
+      "$id" "$hostname" "$cores" "$memory" "$disk" "$storage" "$tstore" "$bridge" "$(without_password "${url:-GitHub release}")"
   }
 fi
 if (( interactive == 2 )); then
@@ -278,8 +282,10 @@ elif (( interactive == 1 )); then
     storage=$(wt --inputbox "Disk storage" 8 60 "$storage") || cancelled
     tstore=$(wt --inputbox "Template storage" 8 60 "$tstore") || cancelled
     bridge=$(wt --inputbox "Network bridge (DHCP)" 8 60 "$bridge") || cancelled
-    url=$(wt --inputbox "Download address (empty = GitHub release)" 8 70 "$url") || cancelled
-    url=${url%/}
+    local shown
+    shown=$(without_password "$url")
+    answer=$(wt --inputbox "Download address (empty = GitHub release)" 8 70 "$shown") || cancelled
+    [[ $answer == "$shown" ]] || url=${answer%/} # left as it is, a password in it still counts
     wt --title "Settings" --yesno "$(summary)" 18 70 || cancelled
   fi
 fi
@@ -315,7 +321,7 @@ named --url "Download address"
 from=GitHub
 reach="Check that this server can reach the internet"
 if [[ -n $url ]]; then
-  from="\"$url\""
+  from="\"$(without_password "$url")\""
   reach="Check that the address after $what is right, and that this server can reach it"
 elif [[ -n $version ]]; then
   reach="Check that HOPS $version is in the list at $RELEASES, and that this server can reach the internet"
@@ -351,7 +357,8 @@ if (( is_pve )); then
 fi
 
 log "plan: container $id '$hostname', $cores core(s), ${memory} MB, ${disk} GB on $storage, templates on $tstore, DHCP on $bridge"
-log "HOPS download: $url${version:+ (version $version)}"
+shown_url=$(without_password "$url")
+log "HOPS download: $shown_url${version:+ (version $version)}"
 (( dry )) && log "DRY RUN — the commands below are printed, not run."
 
 # ---- install.sh: download + verify on this host ----------------------------
@@ -362,12 +369,12 @@ broken=("Run the same command again. If it says this once more, please tell us:"
 # get <name>: that file, into $tmp.
 get() {
   curl -fsSL --retry 3 --connect-timeout 15 -o "$tmp/$1" "$url/$1" || fail "Couldn't download $1 from $from." \
-    "$reach. To see what goes wrong, type:" "  curl -IL $url/$1" "Once that is put right, run the same command again."
+    "$reach. To see what goes wrong, type:" "  curl -IL $shown_url/$1" "Once that is put right, run the same command again."
 }
 tmp=$(mktemp -d /var/tmp/hops-proxmox.XXXXXX 2>/dev/null || mktemp -d)
 install_sha="<sha256-of-install.sh>"
 if (( dry )); then
-  echo "+ curl -fsSL $url/install.sh  (verified against $url/SHA256SUMS)"
+  echo "+ curl -fsSL $shown_url/install.sh  (verified against $shown_url/SHA256SUMS)"
 else
   get install.sh
   get SHA256SUMS
@@ -482,8 +489,10 @@ install_ct() {
   log "running install.sh inside container $id (its output follows)"
   local rc=0
   run pct exec "$id" -- bash /root/hops-install.sh "${inst_args[@]}" || rc=$?
+  local first=":"
+  [[ $url == "$shown_url" ]] || first=". First type the name and the password back into the address:"
   (( rc == 0 )) || fail "HOPS couldn't be installed in container $id. Its own lines above say why, and what to do." \
-    "Once that is put right, this tries it again in the same container:" "  $(typed pct exec "$id" -- bash /root/hops-install.sh "${inst_args[@]}")"
+    "Once that is put right, this tries it again in the same container$first" "  $(typed pct exec "$id" -- bash /root/hops-install.sh "${inst_args[@]}")"
   left=("HOPS was installed in the new container $id, which is still there."
     "If you don't want to keep that container, this removes it, with everything in it:" "$remove")
 
