@@ -292,13 +292,6 @@ func (im *importer) runOld(o *oldImport) error {
 	}
 	im.out.V2Settings = v2
 	_, changes := SplitV2Settings(conv.Changes) // the import words them itself (Imported.V2Settings)
-	for _, d := range conv.Dashboards {
-		gone, err := dropUnpairedScripts(im.ctx, im.q, d)
-		if err != nil {
-			return err
-		}
-		changes = append(changes, gone...)
-	}
 	if o.hops2 {
 		// As the upgrade from HOPS 2 says them (outlineLines: HOPS 2 had no outline folders to speak of).
 		changes = fromRelease(outlineLines(changes, releaseHOPS2), releaseHOPS2)

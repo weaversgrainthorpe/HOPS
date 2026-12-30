@@ -320,7 +320,6 @@ const (
 	reasonLeftOff          = "left-text-off"
 	reasonTitleOff         = "title-off"
 	reasonNoteOpensNothing = "note-opens-nothing"
-	reasonScriptRuns       = "script-runs"
 	reasonNoteShowsIcon    = "note-shows-icon"
 	reasonTileSquare       = "tile-square"
 	reasonInnerMaxTiles    = "inner-folder-only"
@@ -385,7 +384,6 @@ var changeReasonWords = map[string]string{
 	reasonLeftOff:          "the left text was switched off",
 	reasonTitleOff:         "the title was switched off",
 	reasonNoteOpensNothing: "a note doesn't open anything",
-	reasonScriptRuns:       "a remote script tile runs its script",
 	reasonNoteShowsIcon:    "a note shows its icon when it has one",
 	reasonTileSquare:       "a tile is always its size's square",
 	reasonInnerMaxTiles:    "only a folder inside a folder has one",
@@ -430,9 +428,7 @@ var fieldWords = map[string]string{
 	"statusCheck": "its status check", "enabled": "its status check switch", "timeoutSeconds": "its check's wait",
 	"mustContain": `its "must contain" text`, "upCodes": "its status codes", "shape": "its shape", "pin": "its pin",
 	"pinColor": "its pin's colour", "pinMetal": "its pin's metal", "notePinAt": "its pin's place", "noteDroop": "its droop",
-	"tape": "its tape", "noteTail": "its tail", "noteFold": "its fold", "computer": "its computer", "action": "its script",
-	"showOutput": `its "Show the output" switch`, "whenClicked": "its click choice", "stopAfterMinutes": "its stop-after time",
-	"signedInOnly": `its "Signed-in only" switch`, "display": "its open or closed setting",
+	"tape": "its tape", "noteTail": "its tail", "noteFold": "its fold", "display": "its open or closed setting",
 	"contentSize": "its contents size", "itemSizing": `its "When open, its tiles are" choice`, "tabPosition": "its tab position",
 	"minimisedIcon": "its closed look", "showTitle": `its "Show title" switch`, "statusChecksEnabled": `its "Status checks" setting`,
 	"maxTiles": "its most tiles per page", "cols": "its most tiles across a page", "rows": "its most tiles down a page",
@@ -1308,7 +1304,7 @@ var opacityFields = map[string]bool{"opacity": true, "textOpacity": true, "iconO
 // secondsFields and minutesFields are lengths of time (one shared wording, hopstime.DurationWords).
 var (
 	secondsFields = map[string]bool{"interval": true, "transitionDuration": true, "timeoutSeconds": true, "statusCheckTimeoutSeconds": true}
-	minutesFields = map[string]bool{"stopAfterMinutes": true, "statusCheckIntervalMinutes": true, "editIdleTimeoutMinutes": true}
+	minutesFields = map[string]bool{"statusCheckIntervalMinutes": true, "editIdleTimeoutMinutes": true}
 )
 
 // valueWords is a number as the screen shows it: an opacity as a percent, a length of time in the one

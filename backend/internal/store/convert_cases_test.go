@@ -1,7 +1,6 @@
 package store
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -518,56 +517,6 @@ func TestConvertHOPS2Settings(t *testing.T) {
 	}
 	// The repeated ids of v2_dup_ids.json are no line of the list (review 3.6c list r5, R5-2):
 	// TestTheUpgradeListSaysNothingOfRepeatedIDs.
-}
-
-// Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): an imported file's remote script tile whose
-// computer this HOPS hasn't paired, or that names none, is left out and listed, never refused; one whose computer is
-// paired is kept. The preview says the same. (No released HOPS had remote script tiles, so the start-up upgrade has
-// none, and this 3.1 file is made up: b9b, it was a 3.2 development build's file, which the import now refuses.)
-func TestImportScriptTileWithNoPairedComputer(t *testing.T) {
-	script := func(id, computer, x string) string {
-		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Backup ` + id + `", "computer": "` + computer +
-			`", "action": "x", "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}}`
-	}
-	file := envelope(t, doc3(t, link("a", "0", "")+", "+script("s1", "gone", "4")+", "+script("s2", "paired", "8")+", "+script("s3", "", "12"), ""))
-	db := created(t)
-	mustExec(t, db, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('paired', 'Desk', x'00', 1, 1)`)
-	said := func(changes []Change) string {
-		var lines []string
-		for _, c := range changes {
-			if c.Kind == ChangeScriptNoComputer {
-				lines = append(lines, c.Words())
-			}
-		}
-		all := strings.Join(lines, " | ")
-		if len(lines) != 2 || !strings.Contains(all, `"Backup s1"`) || !strings.Contains(all, `"Backup s3"`) {
-			t.Fatalf("%q", lines)
-		}
-		return all
-	}
-	pv, err := ImportFilePreview(context.Background(), db, file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pv.Counts.Tiles != 2 { // the link and the paired remote script tile: the preview leaves out what the import leaves out
-		t.Fatalf("the preview counts %+v", pv.Counts)
-	}
-	im, err := ImportFile(context.Background(), db, newPictures(t), file, ImportOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantRows(t, db, `SELECT i.name FROM script_tiles s JOIN items i ON i.id = s.item_id`, "Backup s2")
-	all := said(im.Changes)
-	if strings.Count(all, "To add it: on Settings › HOPS helpers, click Add a computer") != 2 ||
-		!strings.Contains(all, `the remote script tile "Backup s1" wasn't brought in, because the computer it runs its script on isn't paired with this HOPS, and the file doesn't name that computer (its script is "x").`) ||
-		!strings.Contains(all, `the remote script tile "Backup s3" wasn't brought in, because the file doesn't say which computer it runs its script on (its script is "x").`) {
-		t.Fatalf("%q", all)
-	}
-	// The preview names the same 2 tiles, worded for before the import (wording round W1).
-	if got := strings.Join(ImportPreviewLines(pv.ScriptsLeftOut), " | "); strings.Count(got, "won't be brought in") != 2 ||
-		!strings.Contains(got, `"Backup s1"`) || !strings.Contains(got, `"Backup s3"`) {
-		t.Fatalf("the preview's lines: %q", got)
-	}
 }
 
 // The two old values the e2e can't seed any more (a save refuses both): a tab colour HOPS can't read, and a

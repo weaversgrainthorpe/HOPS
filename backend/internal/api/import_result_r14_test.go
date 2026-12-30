@@ -235,7 +235,7 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 // Phase 3.9 b12n: on the tables there is one walk an import takes: the conversion (store.ConvertAny), which brings in or
 // lists each picture where it is used, and the export reads the pictures from the rows it saved. Ported: a 3.x file
 // whose every picture field holds a picture of the file, each damaged, so each must come back by name in exactly one
-// line (Check these, or Nothing to do for the remote script tile left out with its computer not paired here). Retired:
+// line (Check these, or Nothing to do). Retired:
 // the old document walks it compared (collectLocalAssetRefs, forEachPictureRef: the old export and import, gone with
 // b12d); the Settings usage walks of the old document (iconUsageByURL, backgroundUsageWith) are the old Settings
 // code's, judged with it.
@@ -256,10 +256,9 @@ func TestEveryWalkOfPicturesFindsTheSamePlaces(t *testing.T) {
 			"root": configdoc.Obj{"columns": 24, "children": []any{
 				configdoc.Obj{"kind": "tile", "id": "a", "name": "Router", "url": "https://r.example", "iconUrl": "/icons/tile.png", "size": "medium", "placement": at(0, 0, 2, 2)},
 				configdoc.Obj{"kind": "tile", "id": "n", "type": "note", "name": "Read me", "iconUrl": "/icons/note.png", "size": "medium", "placement": at(2, 0, 2, 2)},
-				configdoc.Obj{"kind": "tile", "id": "s", "type": "sshScript", "name": "Reboot", "iconUrl": "/icons/script.png", "size": "medium", "placement": at(4, 0, 2, 2)},
 				outer,
 			}}}}}
-	names := []string{"dash.jpg", "tab.png", "tab.jpg", "tile.png", "note.png", "script.png", "outer.png", "outer.jpg", "inner.png", "s1.jpg", "s2.jpg", "deep.png"}
+	names := []string{"dash.jpg", "tab.png", "tab.jpg", "tile.png", "note.png", "outer.png", "outer.jpg", "inner.png", "s1.jpg", "s2.jpg", "deep.png"}
 	assets := map[string]interface{}{}
 	var all []string
 	var walk func(v any)

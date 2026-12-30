@@ -20,13 +20,13 @@ type FolderGrowth struct {
 // MovedItem is a tab-level item a folder's growth pushed down, with its new x and y.
 type MovedItem struct {
 	ID, Name string
-	Kind     string // the item's kind (ItemKindOf: "link", "folder", "note", "script")
+	Kind     string // the item's kind (ItemKindOf: "link", "folder", "note")
 	X, Y     int
 }
 
-// ItemKindOf is the kind of item node n is, as HOPS names it: "folder", "note", "script" (a remote script tile) or
-// "link" (any other tile). A note and a remote script tile are stored as "kind": "tile" with their "type" (review 3.6c
-// list fixes, M3); the store's converter reads an item's kind by this one rule too.
+// ItemKindOf is the kind of item node n is, as HOPS names it: "folder", "note" or "link" (any other tile). A
+// note is stored as "kind": "tile" with its "type" (review 3.6c list fixes, M3); the store's converter reads an item's
+// kind by this one rule too.
 func ItemKindOf(n Obj) string {
 	kind, _ := n["kind"].(string)
 	typ, _ := n["type"].(string)
@@ -35,8 +35,6 @@ func ItemKindOf(n Obj) string {
 		return "folder"
 	case typ == "note":
 		return "note"
-	case typ == "sshScript":
-		return "script"
 	}
 	return "link"
 }

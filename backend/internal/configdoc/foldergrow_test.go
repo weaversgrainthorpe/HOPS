@@ -68,8 +68,7 @@ func TestGrowFolderMinimums_ReportsWhatMoved(t *testing.T) {
 }
 
 // Review 3.6c list fixes, M3: what moved is named by the kind of item it is, worked out as the converter does from
-// "kind" and "type" (a note and a remote script tile are stored as "kind": "tile"): a folder, a note, a remote script
-// tile, a link.
+// "kind" and "type" (a note is stored as "kind": "tile"): a folder, a note, a link.
 func TestGrowFolderMinimums_NamesEachMovedItemsKind(t *testing.T) {
 	kids := []any{
 		Obj{"id": "f", "kind": "folder", "name": "Tight", "contentSize": "medium", "placement": Obj{"x": 0.0, "y": 0.0, "w": 6.0, "h": 8.0},
@@ -77,7 +76,6 @@ func TestGrowFolderMinimums_NamesEachMovedItemsKind(t *testing.T) {
 				Obj{"id": "sub", "kind": "folder", "name": "Sub", "contentSize": "medium", "content": Obj{"children": []any{}}},
 			}}},
 		Obj{"id": "n", "kind": "tile", "type": "note", "name": "Shopping", "placement": Obj{"x": 6.0, "y": 0.0, "w": 2.0, "h": 2.0}},
-		Obj{"id": "s", "kind": "tile", "type": "sshScript", "name": "Back up", "placement": Obj{"x": 8.0, "y": 0.0, "w": 2.0, "h": 2.0}},
 		Obj{"id": "l", "kind": "tile", "type": "link", "name": "Router", "placement": Obj{"x": 0.0, "y": 8.0, "w": 2.0, "h": 2.0}},
 		Obj{"id": "g", "kind": "folder", "name": "Printers", "contentSize": "medium", "placement": Obj{"x": 2.0, "y": 8.0, "w": 6.0, "h": 8.0},
 			"content": Obj{"children": []any{}}},
@@ -90,7 +88,7 @@ func TestGrowFolderMinimums_NamesEachMovedItemsKind(t *testing.T) {
 	for _, m := range g[0].Moved {
 		got[m.ID] = m.Kind
 	}
-	want := map[string]string{"n": "note", "s": "script", "l": "link", "g": "folder"}
+	want := map[string]string{"n": "note", "l": "link", "g": "folder"}
 	for id, k := range want {
 		if got[id] != k {
 			t.Errorf("moved %s is %q, want %q (all: %v)", id, got[id], k, got)
@@ -105,7 +103,7 @@ func TestItemKindOf(t *testing.T) {
 		want string
 	}{
 		{Obj{"kind": "folder"}, "folder"}, {Obj{"kind": "tile", "type": "note"}, "note"},
-		{Obj{"kind": "tile", "type": "sshScript"}, "script"}, {Obj{"kind": "tile", "type": "link"}, "link"},
+		{Obj{"kind": "tile", "type": "link"}, "link"},
 		{Obj{"kind": "tile"}, "link"},
 	} {
 		if got := ItemKindOf(tc.n); got != tc.want {

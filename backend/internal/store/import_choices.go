@@ -237,7 +237,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 		if old.hops2 {
 			out.Kind = "hops2"
 		}
-		conv, err := previewConversion(ctx, db, out, old)
+		conv, err := previewConversion(out, old)
 		if err != nil {
 			var cr *ConvertRefusal
 			if errors.As(err, &cr) { // the import's words, as the import refuses it; never the start-up upgrade's
@@ -311,13 +311,13 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 	return out, nil
 }
 
-// dropUnpairedScripts removes from d, a dashboard of a file being imported (this HOPS's own export or an older file),
+// dropUnpairedScripts removes from d, a dashboard of this HOPS's own export being imported,
 // each remote script tile whose computer isn't paired with this HOPS, and lists it (the import's preview counts as the
 // import leaves out). Owner, 2026-11-29 (F6): "helpers are new in 3.2 so will not need conversion as no previous
 // release had such a concept": a file's remote script tiles come without their computers, so one this HOPS hasn't
 // paired can't be kept, and the rest of the file is imported (Task 3.12 b9c: this HOPS's own export too, never refused
-// whole in a save's words). Only this HOPS's own export can have remote script tiles; no release had them, so neither
-// an older file nor the start-up upgrade's released data has any. Each remote script tile kept arrives for Only people
+// whole in a save's words). No release had them, so neither an older file nor the start-up upgrade's
+// released data has any (the converter reads none). Each remote script tile kept arrives for Only people
 // signed in to HOPS, and one the file let anyone run is listed (ChangeScriptSignedInOnly): a file, even this HOPS's own
 // export, never makes a tile that lets signed-out viewers run a script on a computer paired here (Task 5.A5b, pen test
 // B7).
@@ -380,21 +380,14 @@ func beforeTheImport(changes []Change) []Change {
 }
 
 // previewConversion is the conversion of the older file old as the import makes it, as a dry run (ConvertAny with no
-// Adder): nothing is brought in or written. It counts what the import brings in, the remote script tiles whose computer
-// isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.
-func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport) (*Converted, error) {
+// Adder): nothing is brought in or written. It counts what the import brings in and keeps the settings the import
+// won't keep.
+func previewConversion(out *ImportPreview, old *oldImport) (*Converted, error) {
 	conv, err := convertForImport(old.doc, old.names, nil, previewPics{file: old.pics})
 	if err != nil {
 		return nil, err
 	}
-	for _, d := range conv.Dashboards {
-		gone, err := dropUnpairedScripts(ctx, db, d)
-		if err != nil {
-			return nil, err
-		}
-		out.ScriptsLeftOut = append(out.ScriptsLeftOut, beforeTheImport(gone)...)
-	}
-	// As the import leaves them out (runOld), before the count and before any line is made.
+	// The tiles the import leaves out (runOld), before the count and before any line is made.
 	conv.Changes = leaveOutConverted(conv.Dashboards, &out.Addresses, conv.Changes)
 	for _, d := range conv.Dashboards { // a name longer than a save allows is kept and listed (NamesTooLong), as runOld keeps it
 		if err := importDescriptionsFit(d); err != nil {
@@ -424,9 +417,6 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		case ChangeNameTooLong:
 			c.beforeImport = true
 			out.NamesTooLong = append(out.NamesTooLong, c)
-		case ChangeScriptNoComputer: // one that names no computer, left out as the file is converted
-			c.beforeImport = true
-			out.ScriptsLeftOut = append(out.ScriptsLeftOut, c)
 		case ChangePictureUnusable:
 			if _, inside := c.Old.(DataPictureMark); inside { // a picture kept inside an address (data:), by its mark
 				c.beforeImport = true

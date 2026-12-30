@@ -1076,12 +1076,6 @@ func (c *converter) items(container *rd, tab *Tab, folder *Item) ([]*Item, error
 		if err != nil {
 			return nil, err
 		}
-		if it.Script != nil && strings.TrimSpace(it.Script.Computer) == "" {
-			// A remote script tile that names no computer (no release had remote script tiles, so no released file has one):
-			// removed and listed, as one whose computer isn't paired here (dropUnpairedScripts; owner, 2026-11-29, F6).
-			c.note(Change{Kind: ChangeScriptNoComputer, Place: c.placeOf[it.ID], ID: it.ID, New: it.Script.Action})
-			continue
-		}
 		out = append(out, it)
 	}
 	return out, nil
@@ -1163,18 +1157,6 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 			c.notFor(x, k, reasonNoteOpensNothing)
 		}
 		x.take("type")
-	case KindScript:
-		it.Look = c.look(x, "items", KindScript, true, false)
-		s, err := c.script(x, where)
-		if err != nil {
-			return nil, err
-		}
-		it.Script = s
-		c.ownBox(x, it, w0, h0)
-		for _, k := range []string{"url", configdoc.AwayURLKey, "openMode", "statusCheck"} {
-			c.notFor(x, k, reasonScriptRuns)
-		}
-		x.take("type")
 	default:
 		if t := x.take("type"); t != nil && t != "link" {
 			x.unknown("type", reasonReadLink, t)
@@ -1222,8 +1204,8 @@ func (c *converter) notFor(x *rd, k, reason string) {
 	}
 }
 
-// look reads what a tab, tile and folder share; kind is the place's (PlaceTab, or the item's kind). tile: a link or
-// remote script tile, which has a No icon switch. iconHidden: a folder whose icon nothing shows (decision 4), decided
+// look reads what a tab, tile and folder share; kind is the place's (PlaceTab, or the item's kind). tile: a link tile,
+// which has a No icon switch. iconHidden: a folder whose icon nothing shows (decision 4), decided
 // before any picture is brought in, so nothing is added to Your icons for it.
 func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look {
 	l := Look{Icon: c.icon(x, tile, iconHidden)}
@@ -1760,7 +1742,7 @@ func (c *converter) background(x *rd, folder bool) *Background {
 	return out
 }
 
-// ---- link, note and remote script tiles --------------------------------------------------------------
+// ---- link and note tiles --------------------------------------------------------------
 
 func (c *converter) link(x *rd) *Link {
 	l := &Link{URL: x.text("url"), AwayURL: x.text(configdoc.AwayURLKey), OpenMode: x.choice("openMode", "link_tiles", "open_mode")}
@@ -1880,19 +1862,6 @@ func (c *converter) noteTile(x *rd) *Note {
 		drop("noteFold", reasonStickyOnly, &n.Fold)
 	}
 	return n
-}
-
-func (c *converter) script(x *rd, where string) (*Script, error) {
-	s := &Script{Computer: x.text("computer"), Action: x.text("action"), ShowOutput: x.flag("showOutput", true),
-		WhenClicked:      x.choice("whenClicked", "script_tiles", "when_clicked"),
-		StopAfterMinutes: x.int("stopAfterMinutes", "script_tiles", "stop_after_minutes"),
-		SignedInOnly:     x.flag("signedInOnly", true)}
-	if s.WhenClicked == "" {
-		s.WhenClicked = "run" // today's default when absent; a behaviour, so always stored (decision 5)
-	}
-	// One with no computer is removed and listed by items, as an import removes one whose computer isn't paired here
-	// (dropUnpairedScripts; owner, 2026-11-29, F6).
-	return s, nil
 }
 
 // Test seam (tenet 2: nil, and doing nothing, unless a test sets it): v2CheckForTest replaces the check of HOPS's own

@@ -128,6 +128,7 @@ func currentLayoutInstall(t *testing.T, dir string, doc configdoc.Obj) *sql.DB {
 	}); err != nil {
 		t.Fatalf("test set-up: saving the document's dashboards: %v", err)
 	}
+	putTodaysSettings(t, db, doc)
 	return db
 }
 
