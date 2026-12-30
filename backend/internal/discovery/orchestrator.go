@@ -1148,20 +1148,6 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		}
 	}
 
-	// noteHost: a machine that ran out of its time (not a whole-scan stop),
-	// or whose ports stopped answering, is saved for the scan's warning and
-	// Diagnostics (Tasks 118, 119).
-	noteHost := func() {
-		outOfTime := ctx.Err() != nil && scanCtx.Err() == nil
-		if outOfTime {
-			if gw != nil {
-				gw.outOfTime = true
-			}
-			slog.Info("discovery: a machine ran out of time", "component", "discovery",
-				"scan_id", scanID, "host", host, "budget", hostBudget.String())
-		}
-		o.noteSlowHost(scanID, host, probe.Hostname, outOfTime, outOfTime && portsCut, probe.stoppedPorts())
-	}
 	// Run the specific detectors, detectorConcurrency at a time (Task 119):
 	// one after another, a machine that answers slowly, or never answers
 	// paths it doesn't have, used up its whole time on them. Each one's hits
@@ -1187,6 +1173,22 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		}(i, det)
 	}
 	dwg.Wait()
+	// The machine's time (not a whole-scan stop) ran out before every app check
+	// had run. Judged now: the rows' icons below may use up what is left.
+	outOfTime := ctx.Err() != nil && scanCtx.Err() == nil
+
+	// noteHost: such a machine, or one whose ports stopped answering, is saved
+	// for the scan's warning and Diagnostics (Tasks 118, 119).
+	noteHost := func() {
+		if outOfTime {
+			if gw != nil {
+				gw.outOfTime = true
+			}
+			slog.Info("discovery: a machine ran out of time", "component", "discovery",
+				"scan_id", scanID, "host", host, "budget", hostBudget.String())
+		}
+		o.noteSlowHost(scanID, host, probe.Hostname, outOfTime, outOfTime && portsCut, probe.stoppedPorts())
+	}
 
 	// Track which ports a specific detector claimed, so the fallback HTTP
 	// detector is suppressed on those.
