@@ -666,9 +666,12 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
   }
   const cols = r.columns;
   const moving: ReadonlySet<string> = state.copy ? new Set<string>() : new Set(ids);
-  const others = readingIds(r.items).filter((id) => !moving.has(id));
-  const slot = stackSlot(hit, new Set(others));
-  const index = slot ? others.indexOf(slot.id) + (slot.after ? 1 : 0) : others.length;
+  const now = readingIds(r.items);
+  const others = now.filter((id) => !moving.has(id));
+  // Over a dragged item, still drawn in its place: everything goes back where it was (never next to the nearest other).
+  const own = !state.copy && ids.every((id) => now.includes(id)) ? hit.stackOwn : undefined;
+  const slot = own ? { id: own.id, box: own, after: false } : stackSlot(hit, new Set(others));
+  const index = own ? -1 : slot ? others.indexOf(slot.id) + (slot.after ? 1 : 0) : others.length;
   const marker = stackMarker(slot, hit.container ?? { left: 0, top: 0 });
   if (r.kind === 'folder') {
     // A folder is ordered: the index is the drop, nothing is placed.
@@ -684,6 +687,9 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
     return t.kind === 'place' ? { ...t, marker } : t;
   }
   const target = memoised(JSON.stringify(['stack', ids, state.copy, to, index]), draft, () => {
+    // The order it already has: its own place, gaps and all (commitDrop's `unchanged` then changes nothing).
+    const same = !state.copy && [...others.slice(0, index), ...ids, ...others.slice(index)].join('\u0000') === now.join('\u0000');
+    if (own || same) return { kind: 'place', to, at: nodes.map((n) => boxOf(n as PlacedItem)), push: new Map(), ids } as DropTarget;
     const sizes = nodes.map((n) => sizeFor(n));
     let lastError = '';
     for (const plan of stackPlans(r.items, cols, moving, sizes, index)) {
