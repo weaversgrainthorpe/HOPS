@@ -1371,9 +1371,9 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		}
 		u, ok := parseUpstream(target)
 		if !ok {
-			// A container name ("http://sonarr:8989"): the names are counted (noAddress). A block with no name
-			// has none to count: its address stays and is checked.
-			if slices.ContainsFunc(names, func(n string) bool { return n != "_" }) {
+			// A container name ("http://sonarr:8989"): the names are counted (noAddress). A block with no site's
+			// name ("_", localhost) has none to count: its address stays and is checked.
+			if len(c.siteNamesOf(names).names) > 0 {
 				c.notHost(target, false)
 			}
 			continue

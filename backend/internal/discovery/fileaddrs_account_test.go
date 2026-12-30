@@ -65,6 +65,14 @@ func TestExtractProxyTargetsThatArentSites(t *testing.T) {
 		{"server {\n server_name tv.example.com;\n location / { proxy_pass http://plex:32400; }\n}\n" +
 			"server {\n server_name _;\n location / { proxy_pass http://sonarr:8989; }\n}\n# admin page: http://plex:8080/\n",
 			"http|sonarr|8989| http|plex|8080| |tv.example.com|0|", 1},
+		// The same from a block whose only names aren't a site's: nginx's own default (localhost), none, one word, or a
+		// pattern (Task 9.08, R10-5).
+		{"server {\n server_name tv.example.com;\n location / { proxy_pass http://plex:32400; }\n}\n" +
+			"server {\n server_name localhost;\n location / { proxy_pass http://sonarr:8989; }\n}\n" +
+			"server {\n server_name \"\";\n location / { proxy_pass http://radarr:7878; }\n}\n" +
+			"server {\n server_name media;\n location / { proxy_pass http://lidarr:8686; }\n}\n" +
+			"server {\n server_name *.example.com;\n location / { proxy_pass http://bazarr:6767; }\n}\n",
+			"http|sonarr|8989| http|radarr|7878| http|lidarr|8686| http|bazarr|6767| |tv.example.com|0|", 1},
 		// Forwarded to under no name: nothing else says it, so it is checked.
 		{"server {\n server_name _;\n location / { proxy_pass http://sonarr:8989; }\n}\n", "http|sonarr|8989|", 0},
 	} {
