@@ -4,7 +4,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 
 // Add to HOPS hands the tile to the tab that is editing the dashboard with unsaved changes. That tab knows a tile it
 // has already taken by the id sent with it, so a Retry adds nothing twice, whatever icon the tile has.
-const other = vi.hoisted(() => ({ editing: true, sent: [] as string[] }));
+const other = vi.hoisted(() => ({ editing: true, sent: [] as string[], answer: 'timeout' as unknown }));
 vi.mock('#lib/utils/editPresence.ts', async () => ({
   ...(await vi.importActual<object>('#lib/utils/editPresence.ts')),
   watchPresence: (onChange: (p: unknown) => void) => ({
@@ -15,7 +15,7 @@ vi.mock('#lib/utils/editPresence.ts', async () => ({
     },
     handOff: async (p: { addId: string }) => {
       other.sent.push(p.addId);
-      return 'timeout';
+      return other.answer;
     },
     announceSaved: () => {},
     close: () => {}
@@ -44,6 +44,7 @@ const whole = (): Config =>
 beforeEach(() => {
   other.editing = true;
   other.sent = [];
+  other.answer = 'timeout';
   vi.mocked(api.saveDashboard).mockReset();
   vi.mocked(api.getConfig).mockResolvedValue(whole());
   // The page has an icon of its own, which HOPS offers: Add makes it one of your icons first.
@@ -85,5 +86,16 @@ describe('Add to HOPS hands a tile with the page\'s own icon to the tab editing 
     await waitFor(() => expect(other.sent).toHaveLength(1), { timeout: 4000 });
     expect(other.sent[0]).toBeTruthy();
     expect(api.saveDashboard).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['That tab no longer exists.', 'That tab no longer exists'],
+    ['that tab is no longer editing this dashboard', 'that tab is no longer editing this dashboard']
+  ])("the other tab's reason (%s) is said with one full stop (R25-4)", async (reason, said) => {
+    other.answer = { ok: false, reason };
+    await openWithPageIcon();
+    screen.getByRole('button', { name: 'Add' }).click();
+    const words = await screen.findByText(/couldn't take the tile/);
+    expect(words.textContent?.trim()).toBe(`Your other tab editing Home couldn't take the tile: ${said}. Nothing was added.`);
   });
 });

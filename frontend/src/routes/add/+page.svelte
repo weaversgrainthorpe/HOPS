@@ -5,7 +5,7 @@
   import DestinationTree, { type TreeRow } from '#lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
   import CopyButton from '#lib/components/shared/CopyButton.svelte';
-  import { errorReason, errorReasonShort, mayBeDone, MAYBE_ADDED } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone, MAYBE_ADDED } from '#lib/utils/errors.ts';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import PanelClose from '#lib/components/shared/PanelClose.svelte';
   import LoadError from '#lib/components/shared/LoadError.svelte';
@@ -418,7 +418,7 @@
     if (!r.ok) {
       addId = ''; // refused: nothing was added, so a retry is a new attempt
       handoffFailed = true;
-      error = `Your other tab editing ${target.name} couldn't take the tile: ${r.reason}. Nothing was added.`;
+      error = `Your other tab editing ${target.name} couldn't take the tile: ${errorReasonInline(r.reason)}. Nothing was added.`;
       return;
     }
     writeLastTarget({ dashboardId: target.id, tabId, ...(folderId ? { folderId } : {}) });
