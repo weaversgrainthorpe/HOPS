@@ -196,3 +196,44 @@ func TestImportNamesTheDashboardThatHasTheAddress(t *testing.T) {
 		t.Errorf("adds as %+v, want its address taken by Lower", at)
 	}
 }
+
+// A tile left out for its address, and an away address left out, have only the line that says so: never also the one
+// asking for a password to be put back in that tile, or in that away address (A04-7).
+func TestImportSecretsSayNothingOfWhatIsLeftOut(t *testing.T) {
+	const camera, gone = "rtsp://admin:pw@camera.example.com/stream", "rtsp://admin:pw@away.example.com/stream"
+	f := newExportFixture(t)
+	own := f.export(t, ExportScope{DashboardID: "d2"}).File
+	m := own.Dashboards[0].Tabs[0].Items[0]
+	tile := func(id, url, away string) *Item {
+		return &Item{ID: id, Kind: KindLink, Name: id, Placement: &Placement{X: 4 * len(own.Dashboards[0].Tabs[0].Items)}, Link: &Link{URL: url, AwayURL: away}}
+	}
+	m.Link = &Link{URL: "https://u:pw@m.example.com"}
+	for _, it := range []*Item{tile("Camera", camera, ""), tile("Away", "https://a.example.com", gone)} {
+		own.Dashboards[0].Tabs[0].Items = append(own.Dashboards[0].Tabs[0].Items, it)
+	}
+	for what, b := range map[string][]byte{
+		"an export of this HOPS": fileBytes(t, own),
+		"HOPS 2's": []byte(`{"dashboards": [{"id": "h", "name": "H", "tabs": [{"id": "t1", "name": "T", "groups": [{"id": "g2", "name": "G", "entries": [
+			{"id": "m", "name": "M", "url": "https://u:pw@m.example.com"},
+			{"id": "c", "name": "Camera", "url": "` + camera + `", "iconUrl": "https://cdn.example.com/c.png?token=S"},
+			{"id": "a", "name": "Away", "url": "https://a.example.com", "awayUrl": "` + gone + `"}]}]}]}]}`),
+	} {
+		db, p := created(t), newPictures(t)
+		pv, err := ImportFilePreview(context.Background(), db, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := importFile(t, db, p, b)
+		for when, x := range map[string]struct {
+			s ImportSecrets
+			a ImportAddresses
+		}{"the preview": {pv.Secrets, pv.Addresses}, "the result": {got.Secrets, got.Addresses}} {
+			if len(x.a.Tiles) != 1 || x.a.Tiles[0].Tile != "Camera" || len(x.a.Away) != 1 || x.a.Away[0].Tile != "Away" {
+				t.Errorf("%s, %s: left out %+v, want the tile Camera and the away address of Away", what, when, x.a)
+			}
+			if len(x.s.Places) != 1 || x.s.Places[0].Name != "M" {
+				t.Errorf("%s, %s: passwords to put back %+v, want M's only", what, when, x.s.Places)
+			}
+		}
+	}
+}

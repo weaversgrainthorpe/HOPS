@@ -19,7 +19,8 @@ import (
 //     the pictures a 3.x export carries are found by their address without the key, as the dashboards now use it.
 // An export of this HOPS carries its pictures inside it, so only its tiles' addresses can hold one. The result and the
 // preview list each place by name, and what was taken out by name (the login part, a parameter's name), never its value
-// (ImportSecrets; worded for the reader by the caller).
+// (ImportSecrets; worded for the reader by the caller). A tile or an away address the import then leaves out
+// (import_addresses.go) loses its password or key too but isn't listed here: nothing is there to put one back in.
 
 // ImportSecrets is every place an import took a password or key out of, in the file's order.
 type ImportSecrets struct {
@@ -74,7 +75,10 @@ func stripImportSecrets(file *Export, old *oldImport) ImportSecrets {
 					p := SecretPlace{Dashboard: d.Name, Kind: "tile", Name: it.Name, index: i}
 					it.Link.URL, p.Address = stripNamed(it.Link.URL)
 					it.Link.AwayURL, p.Away = stripNamed(it.Link.AwayURL)
-					if len(p.Address)+len(p.Away) > 0 {
+					if tileAddressRefused(it.Link.AwayURL) {
+						p.Away = nil
+					}
+					if !tileAddressRefused(it.Link.URL) && len(p.Address)+len(p.Away) > 0 {
 						s.Places = append(s.Places, p)
 					}
 				}
@@ -153,7 +157,14 @@ func (st docStripper) nodes(children any) {
 		p := SecretPlace{}
 		p.Address = stripField(n, "url")
 		p.Away = stripField(n, configdoc.AwayURLKey)
-		st.pictures("tile", n, &p)
+		if tileAddressRefused(stringOf(n[configdoc.AwayURLKey])) {
+			p.Away = nil
+		}
+		into := st
+		if tileLeftOutForAddress(n) {
+			into.out = &ImportSecrets{}
+		}
+		into.pictures("tile", n, &p)
 	}
 }
 
