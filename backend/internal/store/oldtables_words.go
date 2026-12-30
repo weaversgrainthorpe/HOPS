@@ -65,7 +65,6 @@ const (
 // The reasons of this file's changes.
 const (
 	reasonUnknownSetting  = "unknown-setting"
-	reasonNoLongerUsed    = "no-longer-used"
 	reasonSameNetwork     = "same-network"
 	reasonSecondAdmin     = "second-admin"
 	reasonNoName          = "no-name"
@@ -385,7 +384,7 @@ func oldWords(c Change) (string, bool) {
 	case ChangeNoticeDropped:
 		if c.Field == uploadMoveNotice {
 			return "Settings: a notice you hadn't dismissed said that an earlier HOPS 3 moved your upload size limits to its new " +
-				"defaults (" + trunc(textOf(c.Old)) + "), and left the limits you had changed yourself as they were. That " +
+				"defaults (" + textOf(c.Old) + "), and left the limits you had changed yourself as they were. That " +
 				"is still so; only the notice itself isn't kept. " + nothingToDo, true
 		}
 		return "Settings: a notice you hadn't dismissed wasn't kept: " + quotedText(textOf(c.Old)) + ". " + nothingToDo, true

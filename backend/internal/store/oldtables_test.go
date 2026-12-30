@@ -749,6 +749,14 @@ func TestOldNotices(t *testing.T) {
 	}
 	wantRows(t, db, `SELECT name FROM once_done`, "upload-defaults-v3")
 
+	// Both limits moved: the line has both, whole (A05-4).
+	both := oldDB(t, "v3.1.0", adminRow, `INSERT INTO settings_once (id, detail) VALUES ('upload-defaults-v3',
+		'[{"key":"upload.max_bytes_background","from":52428800,"to":26214400},{"key":"upload.max_bytes_icon","from":8388608,"to":2097152}]')`)
+	if w := changeFor(t, mustUpgradeOld(t, both, OldHOPS3), ChangeNoticeDropped, uploadMoveNotice).Words(); !strings.Contains(w,
+		`("Largest background" 50 MB → 25 MB; "Largest icon" 8 MB → 2 MB)`) {
+		t.Fatal(w)
+	}
+
 	seen := oldDB(t, "v3.1.0", adminRow, moved, `INSERT INTO dismissed_notices (id) VALUES ('upload-defaults-moved-v3')`)
 	if out := mustUpgradeOld(t, seen, OldHOPS3); len(changesOf(out, ChangeNoticeDropped)) != 0 {
 		t.Fatalf("%+v", out.Changes)
