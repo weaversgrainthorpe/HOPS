@@ -28,6 +28,10 @@ import (
 // carries its own (per-dashboard) interval; a tick only probes those due.
 const tickEvery = time.Minute
 
+// early is how much before its time a tile still counts as due. Two rounds are never exactly tickEvery apart, and a tile whose time
+// comes a moment after a round would otherwise wait for the next one.
+const early = tickEvery / 2
+
 // redirectedKey marks, in a probe's context, that it followed a redirect.
 type redirectedKey struct{}
 
@@ -476,7 +480,7 @@ func (c *Checker) checkAllEntries() {
 }
 
 // isDue reports whether the entry has never been probed or its own interval
-// has elapsed since the last probe.
+// has elapsed since the last probe (early).
 func (c *Checker) isDue(e Entry, now time.Time) bool {
 	c.lastMu.Lock()
 	defer c.lastMu.Unlock()
@@ -484,7 +488,7 @@ func (c *Checker) isDue(e Entry, now time.Time) bool {
 	if !ok {
 		return true
 	}
-	return now.Sub(last) >= time.Duration(e.IntervalMinutes)*time.Minute
+	return now.Sub(last) >= time.Duration(e.IntervalMinutes)*time.Minute-early
 }
 
 func (c *Checker) markChecked(e Entry, now time.Time) {
@@ -547,7 +551,7 @@ func (c *Checker) forget(entries []Entry) {
 }
 
 // shouldSkip returns true if the entry's backoff window hasn't
-// expired. Called before each check pass; failures that are still
+// expired (early). Called before each check pass; failures that are still
 // within their cooldown are skipped without making an HTTP request.
 func (c *Checker) shouldSkip(entryID string, now time.Time) bool {
 	c.backoffMu.Lock()
@@ -556,7 +560,7 @@ func (c *Checker) shouldSkip(entryID string, now time.Time) bool {
 	if b == nil {
 		return false
 	}
-	return now.Before(b.skipUntil)
+	return now.Before(b.skipUntil.Add(-early))
 }
 
 // MaxBackoff is the longest a failing tile waits between checks because it
