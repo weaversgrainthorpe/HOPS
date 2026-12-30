@@ -64,10 +64,15 @@ describe('Create detector from a row', () => {
     m.getHeldPageIcon.mockResolvedValue('data:image/png;base64,AAAA');
     const seed = await detectorSeedFor(shownResult(4, { name: 'Immich', nameSource: 'title', port: 2283, server: 'nginx', category: 'photos', pageIconHeld: true, pageIconUrl: 'http://x/f.ico' }));
     expect(seed).toEqual({
-      name: 'Immich', category: 'photos', ports: [2283], rules: { 'title-contains': ['Immich'], 'header-key': ['server'] },
+      name: 'Immich', category: 'photos', ports: [2283], rules: { 'title-contains': ['Immich'] },
       confidence: 'high', found: 'data:image/png;base64,AAAA'
     });
     expect(m.getHeldPageIcon).toHaveBeenCalledWith(4);
+  });
+  // A37-1: a bare "Server" header matches nearly every web server on that port, so it is never offered as a rule.
+  it('a Server header is never filled in as something to recognise the service by', async () => {
+    const seed = await detectorSeedFor(shownResult(4, { name: '', host: '192.0.2.9', port: 80, server: 'nginx/1.24.0' }));
+    expect(seed.rules).toEqual({ 'title-contains': [] });
   });
   it("one HOPS no longer has, or can't give, is said in the form, never left out quietly", async () => {
     const notHeld = await detectorSeedFor(shownResult(4, { pageIconUrl: 'http://x/f.ico' }));
