@@ -578,7 +578,7 @@
         return;
       }
       // What stopped the check may have answered the download too (a proxy's sign-in page, saved under the backup's name).
-      actionWarning = `${endSentence(led(`Couldn't check which pictures the download of ${label} includes`, err))} Check the file your browser saved, as it may not be the backup: if it doesn't open as a .zip file, delete it and download the backup again.`;
+      actionWarning = `${endSentence(led(`Couldn't check which pictures the download of ${label} includes`, err))} If your browser saved a file, it may not be the backup: if it doesn't open as a .zip file, delete it.`;
     }
   }
 

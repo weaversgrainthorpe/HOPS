@@ -862,15 +862,20 @@ describe('BackupsPanel', () => {
     expect(document.body.textContent).not.toContain('a'.repeat(64)); // readable, no raw file names
   });
 
-  // R29-3: a proxy's sign-in page answers both the picture check and the download, and the browser saves it as the backup.
-  it('the picture check got no answer HOPS could have sent: the saved file may not be the backup, and how to tell', async () => {
-    vi.mocked(checkBackupImages).mockRejectedValueOnce(new Error("HOPS sent an answer this page can't read. Reload the page, then try again."));
+  // R29-3, R29b-1: what stopped the picture check may have answered the download too, or left no file at all, so the
+  // warning never says there is one, nor asks for a download that can't be had.
+  it.each([
+    ["a proxy's sign-in page answered", "HOPS sent an answer this page can't read. Reload the page, then try again."],
+    ["HOPS couldn't be reached", "HOPS couldn't be reached. Check that it's running and your network is up, then try again."],
+    ['the backup is gone', 'That backup is no longer there. Reload the page.']
+  ])('the picture check failed (%s): a file the browser saved may not be the backup, and how to tell', async (_why, reason) => {
+    vi.mocked(checkBackupImages).mockRejectedValueOnce(new Error(reason));
     render(BackupsPanel);
     const link = await screen.findByRole('link', { name: /^Download the backup from / });
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
     const warn = await screen.findByText(/^Couldn't check which pictures the download of /);
-    expect(warn.textContent).toBe(`Couldn't check which pictures the download of the backup from ${backupTime(backup.createdAt)} includes: HOPS sent an answer this page can't read. Reload the page, then try again. Check the file your browser saved, as it may not be the backup: if it doesn't open as a .zip file, delete it and download the backup again.`);
+    expect(warn.textContent).toBe(`Couldn't check which pictures the download of the backup from ${backupTime(backup.createdAt)} includes: ${reason} If your browser saved a file, it may not be the backup: if it doesn't open as a .zip file, delete it.`);
     expect(warn.closest('[role="alert"]')).toBeTruthy();
   });
 
