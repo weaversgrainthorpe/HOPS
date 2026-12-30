@@ -158,7 +158,7 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 }
 
 // With no file, or a name with a space that wasn't in quotes, it gives the line that works as typed. For an installed HOPS that
-// is the line with the whole path of the program; the file it makes there has to belong to the account HOPS runs as.
+// is the line with the whole path of the program; run as root, the command itself gives the file it makes to HOPS's account.
 func TestUnpackBackup_SaysTheLineAfterAMistake(t *testing.T) {
 	yes, no := func() bool { return true }, func() bool { return false }
 	root, sam, none := func() int { return 0 }, func() int { return 1000 }, func() int { return -1 }
@@ -167,8 +167,8 @@ func TestUnpackBackup_SaysTheLineAfterAMistake(t *testing.T) {
 		acct          accountOps
 		program, line string // program "" is the installed one
 	}{
-		"Linux":                           {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, "", "sudo runuser -u hops -- /opt/hops/hops unpack-backup '<backup_file>'"},
-		"a container without sudo":        {accountOps{on: selfinstall.Linux, euid: root, sudo: no}, "", "runuser -u hops -- /opt/hops/hops unpack-backup '<backup_file>'"},
+		"Linux":                           {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, "", "sudo /opt/hops/hops unpack-backup '<backup_file>'"},
+		"a container without sudo":        {accountOps{on: selfinstall.Linux, euid: root, sudo: no}, "", "/opt/hops/hops unpack-backup '<backup_file>'"},
 		"Linux, somebody's own HOPS":      {accountOps{on: selfinstall.Linux, euid: sam, sudo: yes}, own, own + " unpack-backup '<backup_file>'"},
 		"Linux, a program with sudo":      {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, own, "sudo " + own + " unpack-backup '<backup_file>'"},
 		"Windows":                         {accountOps{on: selfinstall.Windows, euid: none}, "", `& 'C:\Program Files\HOPS\hops.exe' unpack-backup '<backup_file>'`},

@@ -779,7 +779,11 @@ func gzipTo(src, dst string) (err error) {
 
 // gunzipTo unpacks the compressed file src into a new file dst (0600), as a stream, writing at most limit bytes
 // (0: no limit). errTooLarge when it holds more.
-func gunzipTo(src, dst string, limit int64) (err error) {
+func gunzipTo(src, dst string, limit int64) error { return gunzipOwned(src, dst, limit, nil) }
+
+// gunzipOwned is gunzipTo; own, when it isn't nil, gets the new file, whole and still open, to give it an owner. The file is
+// always one made here: a file or a link that is at dst already is refused.
+func gunzipOwned(src, dst string, limit int64, own func(made *os.File) error) (err error) {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -789,7 +793,7 @@ func gunzipTo(src, dst string, limit int64) (err error) {
 	if err != nil {
 		return &damagedFile{err}
 	}
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL|noFollow, 0o600)
 	if err != nil {
 		return err
 	}
@@ -814,6 +818,11 @@ func gunzipTo(src, dst string, limit int64) (err error) {
 	}
 	if err := zr.Close(); err != nil {
 		return &damagedFile{err}
+	}
+	if own != nil {
+		if err := own(out); err != nil {
+			return err
+		}
 	}
 	return out.Sync()
 }

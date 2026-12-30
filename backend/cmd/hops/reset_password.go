@@ -57,7 +57,8 @@ type accountOps struct {
 	lookupUser func(uid int) (name string, gid int, err error)
 	switchTo   func(uid, gid int) error
 	writable   func(path string) bool
-	sudo       func() bool // whether this computer has sudo; nil is no
+	sudo       func() bool                          // whether this computer has sudo; nil is no
+	give       func(f *os.File, uid, gid int) error // gives the open file f to an account
 }
 
 // fileInfo is a file's owner and identity.
@@ -84,6 +85,11 @@ func resetSearch(s hopsfind.Search, l selfinstall.Layout) hopsfind.Search {
 		s.StandardService, s.StandardDir = l.Service(), l.ProgramDir()
 	}
 	return s
+}
+
+// notRoot is whether more rights could help: this wasn't started as root, or as an administrator on Windows.
+func (a accountOps) notRoot() bool {
+	return a.euid != nil && a.euid() > 0 || a.limited != nil && a.limited()
 }
 
 // again is the line that runs reset-password with the rights this was run with. Root's has sudo where there is one, as this
@@ -170,8 +176,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		res := search.DataFolders()
 		// Not allowed to look where the data is: say only that, and the
 		// exact command to run instead.
-		notRoot := acct.euid != nil && acct.euid() > 0 || acct.limited != nil && acct.limited()
-		if res.Blocked > 0 && len(res.Found) <= 1 && notRoot {
+		if res.Blocked > 0 && len(res.Found) <= 1 && acct.notRoot() {
 			hopsfind.Say(stderr, "This user isn't allowed to look inside the folder HOPS keeps its data in:\n")
 			for _, d := range res.BlockedDirs {
 				hopsfind.Say(stderr, "  %s\n", d)

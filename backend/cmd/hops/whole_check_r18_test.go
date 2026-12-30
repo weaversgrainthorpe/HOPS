@@ -67,11 +67,8 @@ func TestUnpackBackup_SaysWhatReallyStoppedIt(t *testing.T) {
 	const file = "/srv/hops data/backups/hops-backup-2026-12-20_09-00-00Z_startup.db.gz"
 	id := func(uid int) func() int { return func() int { return uid } }
 	yes, limited := func() bool { return true }, func() bool { return true }
-	own := accountOps{on: selfinstall.Linux, euid: id(1000), sudo: yes,
-		stat:       func(string, bool) (fileInfo, error) { return fileInfo{uid: 1001}, nil },
-		lookupUser: func(int) (string, int, error) { return "media", 1001, nil }}
-	noOwner := own
-	noOwner.stat = func(string, bool) (fileInfo, error) { return fileInfo{}, fs.ErrPermission }
+	own := accountOps{on: selfinstall.Linux, euid: id(1000), sudo: yes}
+	noSudo := accountOps{on: selfinstall.Linux, euid: id(1000), sudo: func() bool { return false }}
 	disk := func(op string, err error) error {
 		return &store.UnpackError{Err: &fs.PathError{Op: op, Path: file, Err: err}}
 	}
@@ -92,11 +89,13 @@ func TestUnpackBackup_SaysWhatReallyStoppedIt(t *testing.T) {
 		"couldn't open it to check": {unsound(&store.Failure{What: "couldn't add the file", Err: errors.New("disk I/O error")}), own, "/srv/hops",
 			"Couldn't check " + file + " (disk I/O error), so nothing was changed. Type the same line again.\n"},
 		"not allowed, somebody's own HOPS": {notAllowed, own, "/srv/hops", "Couldn't unpack " + file + " (permission denied), so nothing was changed.\n" +
-			"Run it with sudo:\n  sudo -u media /srv/hops unpack-backup '" + file + "'\n"},
-		"not allowed, nor to see whose it is": {notAllowed, noOwner, "/srv/hops", "Couldn't unpack " + file + " (permission denied), so nothing was changed.\n" +
 			"Run it with sudo:\n  sudo /srv/hops unpack-backup '" + file + "'\n"},
+		"not allowed, no sudo here": {notAllowed, noSudo, "/srv/hops", "Couldn't unpack " + file + " (permission denied), so nothing was changed.\n" +
+			"Run it as root:\n  /srv/hops unpack-backup '" + file + "'\n"},
+		"not allowed, the installed HOPS, no sudo here": {notAllowed, noSudo, installed(selfinstall.Linux), "Couldn't unpack " + file + " (permission denied), so nothing was changed.\n" +
+			"Run it as root:\n  /opt/hops/hops unpack-backup '" + file + "'\n"},
 		"not allowed, the installed HOPS": {notAllowed, own, installed(selfinstall.Linux), "Couldn't unpack " + file + " (permission denied), so nothing was changed.\n" +
-			"Run it with sudo:\n  sudo runuser -u hops -- /opt/hops/hops unpack-backup '" + file + "'\n"},
+			"Run it with sudo:\n  sudo /opt/hops/hops unpack-backup '" + file + "'\n"},
 		"not allowed, a Mac": {notAllowed, accountOps{on: selfinstall.Mac, euid: id(501), sudo: yes}, installed(selfinstall.Mac), "Couldn't unpack " + file +
 			" (permission denied), so nothing was changed.\nRun it with sudo:\n  sudo '/Library/Application Support/HOPS/hops' unpack-backup '" + file + "'\n"},
 		"not allowed, Windows": {notAllowed, accountOps{on: selfinstall.Windows, euid: id(-1), limited: limited}, installed(selfinstall.Windows), "Couldn't unpack " + file +

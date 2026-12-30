@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -37,7 +38,7 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 	}
 	out, err := store.UnpackBackupFile(args[0], func(path string) error {
 		return store.CheckBackupFile(context.Background(), path)
-	})
+	}, acct.ownerOfUnpacked(program, args[0]))
 	if err != nil {
 		sayNotUnpacked(stderr, args[0], err, program, acct)
 		return 1
@@ -75,13 +76,12 @@ func sayNotUnpacked(stderr io.Writer, file string, err error, program string, ac
 		hopsfind.Say(stderr, couldntCheck, file, causeOr(unchecked.Err))
 	case errors.As(err, &unopened) && unopened.Err != nil:
 		hopsfind.Say(stderr, couldntCheck, file, causeOr(unopened.Err))
-	case errors.Is(err, fs.ErrPermission) && (acct.euid == nil || acct.euid() != 0):
+	case refused && disk.Op == "chown": // a disk that keeps no owners (a USB stick): the file HOPS would get there isn't one it can use
+		hopsfind.Say(stderr, "Couldn't unpack %s: the disk it is on can't give the unpacked file to the account HOPS runs as (%s). Nothing was changed. "+
+			"Copy the backup into a folder on this computer's own disk, then type the same line with the copy's name.\n", file, causeOr(disk.Err))
+	case errors.Is(err, fs.ErrPermission) && acct.notRoot():
 		hopsfind.Say(stderr, "Couldn't unpack %s (%s), so nothing was changed.\n", file, hopsfind.ErrReason(err))
-		if acct.isHOPSsOwn(program) {
-			fmt.Fprint(stderr, acct.unpackInBackupsFolder(program, file))
-			return
-		}
-		fmt.Fprint(stderr, acct.withRights(acct.unpackLineWithRights(program, file)))
+		fmt.Fprint(stderr, acct.unpackAgain(program, file))
 	case refused && disk.Op != "open": // reading or writing stopped partway
 		hopsfind.Say(stderr, "Couldn't unpack %s: %s. Nothing was changed. Check that the disk it is on has room and is working, "+
 			"then type the same line again.\n", file, causeOr(disk.Err))
@@ -90,74 +90,70 @@ func sayNotUnpacked(stderr io.Writer, file string, err error, program string, ac
 	}
 }
 
-// unpackLine is the line that unpacks a backup, for a file that the reader puts in. The file it makes belongs to whoever runs
-// it, and is to be HOPS's database: so for the installed HOPS on Linux it is run as HOPS's own account, as in
-// installedLinuxSteps, and for a HOPS that somebody starts themselves it has no more rights than they typed it with.
+// unpackLine is the line that unpacks a backup, for a file that the reader puts in. The installed HOPS's needs an administrator's
+// rights, as only they reach its backups; run so, the command gives the file it makes to the right account itself (ownerOfUnpacked).
+// A HOPS that somebody starts themselves has no more rights than they typed it with.
 func (a accountOps) unpackLine(program string) string {
 	const file = " '<backup_file>'"
 	if a.on == selfinstall.Windows {
 		return a.on.Typed(program, unpackBackupCommand) + file
 	}
-	l := selfinstall.Layout{On: a.on}
-	installed := program == l.Program()
 	line := hopsfind.ShellQuote(program) + " " + unpackBackupCommand + file
-	if installed && a.on == selfinstall.Linux {
-		line = "runuser -u " + l.Account() + " -- " + line
-	}
-	if (installed || a.euid != nil && a.euid() == 0) && a.sudo != nil && a.sudo() {
-		line = "sudo " + line
+	if a.installed(program) || a.euid != nil && a.euid() == 0 {
+		line = a.withSudo(line)
 	}
 	return line
 }
 
-// unpackLineWithRights is the line that unpacks file for somebody who wasn't allowed to: unpackLine's, with sudo. For a HOPS that
-// somebody starts themselves it is run as the account whose folder the backup is in, so that HOPS can use what it unpacks.
-func (a accountOps) unpackLineWithRights(program, file string) string {
+// unpackAgain says how to unpack file for somebody who wasn't allowed to: the same line with an administrator's rights, and the
+// file's whole name, as a new window opens in another folder.
+func (a accountOps) unpackAgain(program, file string) string {
+	if whole, err := filepath.Abs(file); err == nil {
+		file = whole
+	}
 	if a.on == selfinstall.Windows {
-		return a.on.Typed(program, unpackBackupCommand, file)
+		return a.withRights(a.on.Typed(program, unpackBackupCommand, file))
 	}
-	line := strings.Replace(a.unpackLine(program), "'<backup_file>'", hopsfind.ShellQuote(file), 1)
-	if strings.HasPrefix(line, "sudo ") {
-		return line
+	line := hopsfind.ShellQuote(program) + " " + unpackBackupCommand + " " + hopsfind.ShellQuote(file)
+	if with := a.withSudo(line); with != line {
+		return a.withRights(with)
 	}
-	if a.stat != nil && a.lookupUser != nil {
-		if fi, err := a.stat(filepath.Dir(file), true); err == nil {
-			if name, _, err := a.lookupUser(fi.uid); err == nil && name != "" {
-				return "sudo -u " + hopsfind.ShellQuote(name) + " " + line
-			}
+	return "Run it as root:\n  " + line + "\n"
+}
+
+// withSudo is line with sudo before it, where this computer has one (a container often doesn't).
+func (a accountOps) withSudo(line string) string {
+	if a.sudo != nil && a.sudo() {
+		return "sudo " + line
+	}
+	return line
+}
+
+// installed is whether program is the HOPS that the install command put on this computer.
+func (a accountOps) installed(program string) bool {
+	return program == selfinstall.Layout{On: a.on}.Program()
+}
+
+// ownerOfUnpacked gives the file unpacked from file, run as root, to the account whose HOPS will use it: the owner of the installed
+// HOPS's data folder, else of the folder the backup is in. It works on the open file that was just made, never on a name, so no other
+// file changes owner. Nil for anybody but root, whose files are their own already, and on Windows, where a folder's rights decide.
+func (a accountOps) ownerOfUnpacked(program, file string) func(*os.File) error {
+	if a.on == selfinstall.Windows || a.euid == nil || a.euid() != 0 || a.stat == nil || a.give == nil {
+		return nil
+	}
+	l := selfinstall.Layout{On: a.on}
+	to, err := a.stat(filepath.Dir(file), true)
+	if a.installed(program) {
+		if data, derr := a.stat(l.Data(), true); derr == nil {
+			to, err = data, nil
 		}
 	}
-	return "sudo " + line
-}
-
-// isHOPSsOwn is whether this is the installed HOPS on Linux, run as HOPS's own account: as unpackLine's line runs it.
-func (a accountOps) isHOPSsOwn(program string) bool {
-	l := selfinstall.Layout{On: a.on}
-	if a.on != selfinstall.Linux || program != l.Program() || a.euid == nil || a.lookupUser == nil {
-		return false
+	return func(made *os.File) error {
+		if err != nil {
+			return err
+		}
+		return a.give(made, to.uid, to.gid)
 	}
-	name, _, err := a.lookupUser(a.euid())
-	return err == nil && name == l.Account()
-}
-
-// unpackInBackupsFolder is what to do about a backup that HOPS's own account may not unpack where it is (somebody's home
-// folder): the same line would be refused again, so the backup goes into HOPS's backups folder first, as that account's own.
-func (a accountOps) unpackInBackupsFolder(program, file string) string {
-	l := selfinstall.Layout{On: a.on}
-	folder := filepath.Join(l.Data(), "backups")
-	sudo := ""
-	if a.sudo != nil && a.sudo() {
-		sudo = "sudo "
-	}
-	if filepath.Dir(file) == folder {
-		return "HOPS's own account isn't allowed to read it. To let it, type this, then type the same line again:\n  " +
-			sudo + "chown " + l.Account() + " " + hopsfind.ShellQuote(file) + "\n"
-	}
-	there := filepath.Join(folder, filepath.Base(file))
-	return "HOPS's own account isn't allowed to unpack it where it is. Copy it into HOPS's backups folder, " + folder +
-		", and unpack it there. Type these 2 lines:\n  " +
-		sudo + "install -o " + l.Account() + " -m 600 " + hopsfind.ShellQuote(file) + " " + folder + "/\n  " +
-		strings.Replace(a.unpackLine(program), "'<backup_file>'", hopsfind.ShellQuote(there), 1) + "\n"
 }
 
 // causeOr is err's cause in plain words, or as it came: this command has no log to look in.

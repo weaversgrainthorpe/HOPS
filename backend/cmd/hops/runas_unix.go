@@ -23,6 +23,7 @@ func defaultAccountOps() accountOps {
 		lookupUser: lookupUser,
 		switchTo:   switchUser,
 		writable:   func(path string) bool { return syscall.Access(path, 2) == nil }, // 2 = W_OK
+		give:       (*os.File).Chown,
 		sudo: func() bool {
 			_, err := exec.LookPath("sudo")
 			return err == nil

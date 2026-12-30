@@ -3,11 +3,14 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 )
 
 // R16-7: step 4's line, typed a second time as it stands, stops at the folder that is there already. The database kept the first
@@ -71,5 +74,48 @@ func TestTheLineThatKeepsTheOldDatabaseNeverReplacesOne(t *testing.T) {
 			has(c.before, "the first")
 			has(c.before+"-2", "the second")
 		})
+	}
+}
+
+// A link that somebody puts at the unpacked file's name, or at its working file's, is never followed: as root, that would write
+// or give away a file of somebody else's.
+func TestUnpackBackup_NeverThroughALink(t *testing.T) {
+	victim := filepath.Join(t.TempDir(), "victim")
+	if err := os.WriteFile(victim, []byte("theirs"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(victim)
+	for name, c := range map[string]struct {
+		at, to string
+		done   bool
+	}{
+		"at its name":                     {"", victim, false},
+		"at its name, to nothing":         {"", victim + "-new", false},
+		"at its working file":             {".unpack-tmp", victim, true},
+		"at its working file, to nothing": {".unpack-tmp", victim + "-new", true},
+	} {
+		p := packedBackup(t)
+		unpacked := filepath.Join(filepath.Dir(p), "unpacked-"+strings.TrimSuffix(filepath.Base(p), ".gz"))
+		if err := os.Symlink(c.to, unpacked+c.at); err != nil {
+			t.Fatal(err)
+		}
+		acct := accountOps{on: selfinstall.Linux, euid: func() int { return 0 }, stat: func(string, bool) (fileInfo, error) { return fileInfo{uid: 1001}, nil },
+			give: func(f *os.File, _, _ int) error {
+				if got, err := f.Stat(); err != nil || os.SameFile(got, before) {
+					t.Errorf("%s: gave away the file the link leads to (%v)", name, err)
+				}
+				return nil
+			}}
+		var out, said bytes.Buffer
+		code := unpackBackup([]string{p}, &out, &said, "/srv/hops", acct)
+		if (code == 0) != c.done || !c.done && !strings.Contains(said.String(), "is already there, so nothing was changed") {
+			t.Errorf("%s: exit %d: %s", name, code, said.String())
+		}
+		if raw, _ := os.ReadFile(victim); string(raw) != "theirs" {
+			t.Errorf("%s: it wrote over the file the link leads to", name)
+		}
+		if _, err := os.Lstat(victim + "-new"); err == nil {
+			t.Errorf("%s: it made a file where the link leads", name)
+		}
 	}
 }

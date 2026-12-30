@@ -28,9 +28,10 @@ func (e *UnpackError) Unwrap() error { return e.Err }
 // it as a plain database ("unpacked-….db"), for putting a backup back by hand
 // when HOPS can't start (`hops unpack-backup`, Task 187). check says whether the
 // unpacked file is a backup HOPS can use, in either form (rework 3.6b: the
-// store's check, as Settings › Backups checks one). It never overwrites a file;
+// store's check, as Settings › Backups checks one). own, when it isn't nil, gives the new file, still open, to the account
+// that will use it. It never overwrites a file, and never writes through a link at either name;
 // on any failure nothing is left behind. It returns the new file's path.
-func UnpackBackupFile(src string, check func(path string) error) (string, error) {
+func UnpackBackupFile(src string, check func(path string) error, own func(made *os.File) error) (string, error) {
 	if !strings.HasSuffix(src, backupname.CompressedSuffix) {
 		return "", errors.New("this isn't a compressed backup (its name doesn't end in .db.gz); a .db backup can be copied as it is")
 	}
@@ -44,7 +45,7 @@ func UnpackBackupFile(src string, check func(path string) error) (string, error)
 	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	if err := gunzipTo(src, tmp, 0); err != nil {
+	if err := gunzipOwned(src, tmp, 0, own); err != nil {
 		os.Remove(tmp) // #nosec G104 -- best-effort cleanup on an error path; the error is returned
 		var dmg *damagedFile
 		if errors.As(err, &dmg) {
