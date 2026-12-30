@@ -229,7 +229,7 @@ function parsePart(raw: unknown): CheckPart | null {
 			if (!u || typeof u !== 'object') return [];
 			const x = u as Record<string, unknown>;
 			if (typeof x.why !== 'string') return [];
-			return [{ why: x.why, ...(typeof x.createdAt === 'string' && x.createdAt ? { createdAt: x.createdAt } : {}), ...(typeof x.kind === 'string' ? { kind: x.kind } : {}), ...(typeof x.upgradeTo === 'string' && x.upgradeTo ? { upgradeTo: x.upgradeTo } : {}), ...(x.rest === true ? { rest: true } : {}) }];
+			return [{ why: x.why, ...(typeof x.createdAt === 'string' && x.createdAt ? { createdAt: x.createdAt } : {}), ...(typeof x.kind === 'string' ? { kind: x.kind } : {}), ...(typeof x.upgradeTo === 'string' && x.upgradeTo ? { upgradeTo: x.upgradeTo } : {}), ...(typeof x.beforeChange === 'string' && x.beforeChange ? { beforeChange: x.beforeChange } : {}), ...(x.rest === true ? { rest: true } : {}) }];
 		});
 	}
 	return p;
