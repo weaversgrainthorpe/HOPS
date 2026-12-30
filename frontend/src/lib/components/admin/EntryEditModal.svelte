@@ -468,9 +468,12 @@
         { takesPageIcon: !forRow }
       );
       // No icon is the admin's choice: a lookup never puts an icon over it.
-      if (editedEntry.icon === NO_ICON) r.filled.icon = false;
+      if (editedEntry.icon === NO_ICON) {
+        r.filled.icon = false;
+        delete r.filled.iconCleared;
+      }
       if (r.filled.name) editedEntry.name = r.fields.name;
-      if (r.filled.icon) {
+      if (r.filled.icon || r.filled.iconCleared) {
         editedEntry.icon = r.fields.icon;
         foundIcon = r.fields.found ?? '';
       }
