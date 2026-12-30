@@ -48,7 +48,7 @@ case "$*" in
   "status -content vztmpl")
     printf "Name Type Status Total Used Available %%\n${STUB_VZTMPL:-local dir active 1 1 1 1%%}\n" ;;
   "status -content rootdir")
-    printf "Name Type Status Total Used Available %%\nlocal-lvm lvmthin active 1 1 1 1%%\nslow dir disabled 0 0 0 0%%\n" ;;
+    printf "Name Type Status Total Used Available %%\n${STUB_ROOTDIR:-local-lvm lvmthin active 1 1 1 1%%}\nslow dir disabled 0 0 0 0%%\n" ;;
 esac'
 stub pveam '
 case "$1" in
@@ -97,7 +97,7 @@ runit() {
     STUB_FAIL="${STUB_FAIL:-}" STUB_OLD_RELEASE="${STUB_OLD_RELEASE:-}" STUB_HOPS_VERSION="${STUB_HOPS_VERSION:-3.2.0}" STUB_INSTALL_RC="${STUB_INSTALL_RC:-0}" STUB_TAMPER="${STUB_TAMPER:-}" \
     STUB_EMPTY_INDEX="${STUB_EMPTY_INDEX:-}" STUB_VZTMPL="${STUB_VZTMPL:-}" STUB_STOP="${STUB_STOP:-}" STUB_MACHINE="${STUB_MACHINE:-}" \
     STUB_NO_ANSWER="${STUB_NO_ANSWER:-}" STUB_EMPTY_FILE="${STUB_EMPTY_FILE:-}" STUB_NOT_LISTED="${STUB_NOT_LISTED:-}" STUB_NET="${STUB_NET:-}" \
-    STUB_UID="${STUB_UID:-}" \
+    STUB_UID="${STUB_UID:-}" STUB_ROOTDIR="${STUB_ROOTDIR:-}" \
     bash "${RUN_SCRIPT:-$SCRIPT}" "$@" < /dev/null > "$work/$name.out" 2>&1 || rc=$?
   if [[ $rc != "$want" ]]; then
     bad "$name: exit $rc, wanted $want"; sed 's/^/    /' "$work/$name.out"; return 1
@@ -233,6 +233,10 @@ if STUB_VZTMPL="Data dir active 1 1 1 1%%" runit tstore_auto 0 --yes --url http:
 fi
 if STUB_VZTMPL="local dir disabled 0 0 0 0%%" runit tstore_none 1 --yes --url http://172.16.0.50:8099; then
   has tstore_none out '^No active storage of this server can hold container templates\.$' && has tstore_none out "$NOTHING" && plain tstore_none && hasnt tstore_none log '^pveam (update|download)' && ok "no template storage refused before pveam"
+fi
+if STUB_ROOTDIR="local-lvm lvmthin disabled 0 0 0 0%%" runit storage_none 1 --yes --url http://172.16.0.50:8099; then
+  has storage_none out '^No active storage of this server can hold the disk of a container\.$' && has storage_none out ' choose Container under Content\.$' &&
+    has storage_none out "$NOTHING" && plain storage_none && hasnt storage_none log "$MUTATING" && ok "no storage for the disk refused before any download"
 fi
 # A dry run that stops early says so; it never claims an install failed.
 if STUB_VZTMPL="local dir disabled 0 0 0 0%%" runit dry_stop 1 --dry-run --url http://172.16.0.50:8099; then
