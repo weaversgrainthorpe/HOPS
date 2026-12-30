@@ -265,6 +265,18 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     expect(api.transferNodes).not.toHaveBeenCalled();
   });
 
+  it('its own dashboard at its tab limit: Copy is off, so why is said, never "choose Copy" (A35-5)', async () => {
+    resetEditor();
+    setLayout([{ ...lab(MAX_TABS), id: 'd1', name: 'Main' }, other()]);
+    startSession();
+    render(MoveCopyDialog, { ids: [], tabIds: [draft().tabs[0].id], onClose });
+    await fireEvent.click(row('d1'));
+    expect(btn('Move')).toBeDisabled();
+    expect(btn('Copy')).toBeDisabled();
+    expect(screen.queryByText(/choose Copy/)).toBeNull();
+    expect(screen.getByText(/a dashboard holds at most .* Choose another destination\.$/)).toBeInTheDocument();
+  });
+
   it('a dashboard being edited elsewhere takes nothing: its row says so, the reason shows, nothing is sent', async () => {
     setOtherTabsEditing(() => new Set(['lab']));
     try {

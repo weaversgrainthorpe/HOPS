@@ -269,8 +269,9 @@
       <p class="hint note">Moving or copying to another dashboard saves both dashboards straight away.</p>
     {:else if allTabsTicked && !limits.copy}
       <!-- Move's reason is said above, from the start. -->
-    {:else if limits.move && limits.move === limits.copy}
-      <p class="why" role="status">{limits.move} Choose another destination.</p>
+    {:else if limits.copy && (dest?.noMove || limits.move)}
+      <!-- Neither can be done here: Copy is never offered. -->
+      <p class="why" role="status">{limits.copy} Choose another destination.</p>
     {:else if dest?.noMove}
       <p class="why" role="status">{dest.noMove}: choose Copy, or another destination to move.</p>
     {:else if limits.move}
