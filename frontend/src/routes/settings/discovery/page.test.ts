@@ -39,6 +39,7 @@ import type { LatestScan, ShownResult, Edits, ScanAnswer } from '#lib/utils/api.
 import { categoryList } from '../../../test/discoveryCategoryFixture';
 import { latestScan, scanAnswer, shownResult, noEdits } from '../../../test/latestScanFixture';
 import { toast } from '#lib/stores/toast.ts';
+import { HopsUnreachableError } from '#lib/utils/errors.ts';
 import { goto } from '$app/navigation';
 import { confirm } from '#lib/stores/confirmModal.ts';
 import Page from './+page.svelte';
@@ -138,7 +139,62 @@ describe('discovery results', () => {
     await fireEvent.click(box);
     await waitFor(() => expect(m.setResult).toHaveBeenCalledWith(1, { choice: 'ticked' }));
     await fireEvent.click(box);
-    await waitFor(() => expect(m.setResult).toHaveBeenLastCalledWith(1, { choice: 'none' }));
+    await waitFor(() => expect(m.setResult).toHaveBeenLastCalledWith(1, { choice: 'ignored' }));
+  });
+
+  // The next visit reads the rows afresh: what the admin ticked or unticked is still so (Task 9.32, A32-1).
+  const ticks = (container: HTMLElement) =>
+    Object.fromEntries(Array.from(container.querySelectorAll<HTMLInputElement>('tbody[data-result-id] input[type="checkbox"]'))
+      .map((b) => [Number(b.closest<HTMLElement>('tbody')!.dataset.resultId), b.checked]));
+  const fourRows = () => latestScan({ results: [result(1, 'http://10.0.0.5/'), result(2, 'http://10.0.0.6/'), result(3, 'http://10.0.0.7/', { confidence: 'low' }), result(4, 'http://10.0.0.8/', { added: true })] });
+  /** The page left and opened again: it shows the rows the server holds now. */
+  async function openAgain(unmount: () => void) {
+    unmount();
+    serve({ ...fourRows(), results: held });
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tbody.result')).toHaveLength(4));
+    return container;
+  }
+
+  it('a likely row unticked by hand is still unticked on the next visit', async () => {
+    serve(fourRows());
+    const { container, unmount } = render(Page);
+    await waitFor(() => expect(ticks(container)).toEqual({ 1: true, 2: true, 3: false }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick svc-1' }));
+    await waitFor(() => expect(m.setResult).toHaveBeenCalledTimes(1));
+    expect(ticks(await openAgain(unmount))).toEqual({ 1: false, 2: true, 3: false });
+  });
+
+  it('Tick all and Tick all likely matches are kept too; only rows that would come back different are saved', async () => {
+    serve(fourRows());
+    const { container, unmount } = render(Page);
+    await waitFor(() => expect(ticks(container)).toEqual({ 1: true, 2: true, 3: false }));
+    const all = screen.getByRole('checkbox', { name: 'Tick all' });
+    await fireEvent.click(all);
+    await waitFor(() => expect(m.setResult.mock.calls).toEqual([[3, { choice: 'ticked' }]]));
+    await fireEvent.click(all);
+    await waitFor(() => expect(m.setResult).toHaveBeenCalledTimes(4));
+    expect(m.setResult.mock.calls.slice(1)).toEqual([[1, { choice: 'ignored' }], [2, { choice: 'ignored' }], [3, { choice: 'ignored' }]]);
+    const again = await openAgain(unmount);
+    expect(ticks(again)).toEqual({ 1: false, 2: false, 3: false });
+    await fireEvent.click(screen.getByRole('button', { name: 'Tick all likely matches' }));
+    await waitFor(() => expect(held.map((r) => r.choice)).toEqual(['ticked', 'ticked', 'ignored', 'none']));
+  });
+
+  it("Tick all that HOPS couldn't save says so once, with how many, and the ticks stay on the page", async () => {
+    const error = vi.spyOn(toast, 'error');
+    serve(fourRows());
+    const { container } = render(Page);
+    await waitFor(() => expect(ticks(container)).toEqual({ 1: true, 2: true, 3: false }));
+    m.setResult.mockRejectedValue(new HopsUnreachableError());
+    const all = screen.getByRole('checkbox', { name: 'Tick all' });
+    await fireEvent.click(all);
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't save your ticks for 1 result (HOPS couldn't be reached). They stay as you set them only until you leave this page, so add the ones you want before then."));
+    await fireEvent.click(all);
+    await waitFor(() => expect(error).toHaveBeenLastCalledWith("Couldn't save your ticks for 2 results (HOPS couldn't be reached). They stay as you set them only until you leave this page, so add the ones you want before then."));
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(ticks(container)).toEqual({ 1: false, 2: false, 3: false });
+    error.mockRestore();
   });
 
   it('a row ticked or ignored before keeps it; an Added row is read-only, never ticked', async () => {

@@ -426,14 +426,14 @@
   function toggleAll(state: boolean) {
     // Added rows are read-only: bulk actions skip them. They also act on the rows shown only; ticks on rows the
     // search hides stay as they are. Rows already on your dashboards are never ticked by it: each is ticked by hand,
-    // if at all (unticking all unticks them too). Ticks are saved by Add, not one by one here.
-    for (const r of visibleResults) {
-      if (r.added) continue;
-      if (state && isAlready(r)) continue;
+    // if at all (unticking all unticks them too).
+    const rows = visibleResults.filter((r) => !r.added && !(state && isAlready(r)));
+    for (const r of rows) {
       selected[r.id] = state;
       autoTicked.delete(r.id);
       waitingTick.delete(r.id);
     }
+    void saveTicks(rows);
   }
   function selectAllHigh() {
     // A row already on your dashboards keeps its tick as it is: never ticked for you.
@@ -441,6 +441,7 @@
       selected[r.id] = r.confidence === 'high';
       autoTicked.delete(r.id);
     }
+    void saveTicks(tickable);
   }
 
   const addedCount = $derived(results.reduce((n, r) => n + (r.added ? 1 : 0), 0));
@@ -479,11 +480,40 @@
   const rowNameOf = (r: ShownResult) => nameDrafts[r.id] || r.name || r.host;
   const changesFailed = (r: ShownResult) => `The changes to "${rowNameOf(r)}" weren't saved`;
 
+  /** A tick given or taken off by the admin, as saved: 'none' is a row nobody touched (a likely one comes ticked). */
+  const choiceOf = (r: ShownResult) => (selected[r.id] ? 'ticked' : 'ignored');
+
   /** The row's tick (by hand), saved on it. */
   function saveTick(r: ShownResult) {
     autoTicked.delete(r.id);
     waitingTick.delete(r.id);
-    void change(r, { choice: selected[r.id] ? 'ticked' : 'none' }, changesFailed(r));
+    void change(r, { choice: choiceOf(r) }, changesFailed(r));
+  }
+
+  /**
+   * Tick all's and Tick all likely matches' ticks, each saved on its row as one given by hand is; a row the next visit
+   * would show the same anyway is not sent. The first one HOPS refuses or doesn't answer ends it, said once with how
+   * many weren't saved; one that became a tile meanwhile is passed over (it is then shown as Added).
+   */
+  async function saveTicks(rows: ShownResult[]) {
+    const comesBackTicked = (r: ShownResult) => r.choice === 'ticked' || (r.choice === 'none' && r.confidence === 'high' && !isAlready(r));
+    const left = rows.filter((r) => comesBackTicked(r) !== !!selected[r.id]);
+    const ofScan = heldScan;
+    let nowTiles = false;
+    for (let i = 0; i < left.length; i++) {
+      if (heldScan !== ofScan) return; // another scan's rows are on show now
+      if (await change(left[i], { choice: choiceOf(left[i]) }, '', true)) continue;
+      const e = lastChangeError;
+      if (httpStatusOf(e) === 409) {
+        nowTiles = true;
+        continue;
+      }
+      if (await saidGone(e)) return;
+      const n = left.length - i;
+      toast.error(`Couldn't save your ticks for ${formatCount(n)} result${n === 1 ? '' : 's'} (${errorReasonShort(e)}). They stay as you set them only until you leave this page, so add the ones you want before then.`);
+      break;
+    }
+    if (nowTiles) await refresh();
   }
 
   /** Your domain's switch, or another path: the row's link becomes that one, saved as a typed one is. */
