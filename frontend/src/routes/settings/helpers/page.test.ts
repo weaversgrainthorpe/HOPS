@@ -938,7 +938,8 @@ describe('/settings/helpers: Add a computer', () => {
 			api.getHelperComputers.mockResolvedValue([computer({})]);
 			await vi.advanceTimersByTimeAsync(5_000);
 			await waitFor(() => expect(screen.queryByRole('listitem', { name: 'newbox' })).toBeNull());
-			expect(screen.getByText('"newbox" is connected.')).toBeTruthy();
+			expect(screen.getByText('"newbox" was connected.')).toBeTruthy();
+			expect(screen.queryByText('"newbox" is connected.')).toBeNull();
 			expect(screen.getByText(/"newbox" has since been removed from HOPS\./)).toBeTruthy();
 			expect(screen.getByText('Command used.')).toBeTruthy();
 			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
@@ -947,6 +948,81 @@ describe('/settings/helpers: Add a computer', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	// A33-1: a computer is on the list as soon as it has PAIRED, before its helper is even written there: "is connected"
+	// is said only once the helper has been in touch.
+	describe('paired, but its helper has not connected', () => {
+		const added = (over: Partial<Computer> = {}) =>
+			computer({ id: 'e5', name: 'newbox', online: false, lastSeen: null, link: 0, createdAt: iso(Date.now()), factsAt: iso(Date.now()), ...over });
+		async function addNewbox(over: Partial<Computer> = {}) {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			api.getHelperComputers.mockResolvedValue([computer({}), added(over)]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(row('newbox')).toBeTruthy());
+			return within(row('newbox')).getByTestId('just-connected');
+		}
+		const WAITING = '"newbox" was added. Waiting for its helper to connect…';
+		beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+		afterEach(() => vi.useRealTimers());
+
+		it('says it was added and is waited for, with what to do if it never connects; then, once it is online, that it is connected', async () => {
+			const note = await addNewbox();
+			expect(within(note).getByText(WAITING).closest('[role="status"]')).toBeTruthy();
+			expect(screen.queryByText(/is connected\./)).toBeNull();
+			expect(note.textContent).not.toContain('put your scripts in');
+			expect(row('newbox').classList.contains('just-connected')).toBe(false);
+			expect(within(note).getByText("This usually takes under a minute. If it doesn't connect, look at what the install said on that computer, and at its security software's notifications, which can stop an install. Then use Add a computer to get a new command and run it there.")).toBeTruthy();
+			// The command is used: it isn't offered again.
+			expect(lineOf('linux')).toBeNull();
+			api.getHelperComputers.mockResolvedValue([computer({}), added({ online: true, lastSeen: iso(Date.now()), link: 1 })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText('"newbox" is connected.')).toBeTruthy();
+			expect(screen.queryByText(WAITING)).toBeNull();
+			expect(row('newbox').classList.contains('just-connected')).toBe(true);
+		});
+
+		it('still waited for after 2 minutes, beside the note that it has never connected, which then says what to do', async () => {
+			const paired = iso(Date.now() - 3 * 60_000);
+			const note = await addNewbox({ createdAt: paired, factsAt: paired });
+			expect(within(note).getByText(WAITING)).toBeTruthy();
+			expect(within(row('newbox')).getByTestId('never-connected')).toBeTruthy();
+			expect(note.textContent).not.toContain('This usually takes under a minute');
+			expect(screen.queryByText(/is connected\./)).toBeNull();
+		});
+
+		it('it said hello between 2 looks at the list and is offline now: it has connected', async () => {
+			await addNewbox({ link: 1, lastSeen: iso(Date.now() + 1000), factsAt: iso(Date.now() + 1000) });
+			expect(screen.getByText('"newbox" is connected.')).toBeTruthy();
+		});
+
+		it('a computer HOPS already had, paired again: the link HOPS just closed is not a new connection', async () => {
+			const minted = Date.now();
+			api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(minted + hour), mintedAt: iso(minted) });
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			api.getHelperComputers.mockResolvedValue([computer({ online: false, pairedAt: iso(minted + 2000), lastSeen: iso(minted + 2001) })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText('"pgdev" was added. Waiting for its helper to connect…')).toBeTruthy();
+			expect(screen.queryByText(/is connected\./)).toBeNull();
+		});
+
+		it('taken out of HOPS again before it connected (the install failed there): says so, never that it was connected', async () => {
+			await addNewbox();
+			api.getHelperComputers.mockResolvedValue([computer({})]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText(/^"newbox" was added, then removed from HOPS before its helper connected\./)).toHaveTextContent(
+				`"newbox" was added, then removed from HOPS before its helper connected. If you didn't remove it, the install probably failed: look at what it said on that computer. Its command was used, so it no longer works: to add it again, choose Add another computer.`
+			);
+			expect(screen.queryByText(/(is|was) connected\./)).toBeNull();
+			expect(screen.getByRole('button', { name: 'Add another computer' })).toBeTruthy();
+			expect(lineOf('linux')).toBeNull();
+		});
 	});
 
 	it('connected, then removed here and dismissed: still done', async () => {
@@ -966,7 +1042,8 @@ describe('/settings/helpers: Add a computer', () => {
 			api.getHelperComputers.mockResolvedValue([computer({})]);
 			await fireEvent.click(within(row('newbox')).getByRole('button', { name: 'Dismiss' }));
 			await vi.advanceTimersByTimeAsync(5_000);
-			expect(screen.getByText('"newbox" is connected.')).toBeTruthy();
+			expect(screen.getByText('"newbox" was connected.')).toBeTruthy();
+			expect(screen.queryByText('"newbox" is connected.')).toBeNull();
 			expect(screen.getByText(/"newbox" has since been removed from HOPS\./)).toBeTruthy();
 			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
 			expect(lineOf('linux')).toBeNull();

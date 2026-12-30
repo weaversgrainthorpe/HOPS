@@ -51,6 +51,7 @@
     updateLine,
     updateNote,
     neverConnectedNote,
+    hasConnected,
     whereToRun,
     savedAddressText,
     updateLead,
@@ -129,9 +130,12 @@
   let knownAtCode = $state<Set<string> | null>(null);
   let baselinePending = false;
   let connectedId = $state<string | null>(null);
-  // The computer as it was when it connected: the stepper stays done even if it is removed later
+  // The computer as it was when it was added: the stepper stays done even if it is removed later
   // (its one-time command is used, so it is never offered again).
   let connectedSnap = $state<Computer | null>(null);
+  // Its helper has been in touch. HOPS lists a computer once it has paired, before its helper is written there, so an
+  // install stopped after that is added and never connects: "is connected" is said only once this is true.
+  let everConnected = $state(false);
 
   const detected = typeof navigator === 'undefined' ? 'other' : detectPlatform(navigator as Navigator & { userAgentData?: { platform?: string } });
   // This browser's system is chosen first ("other", e.g. a phone or a tablet: Linux).
@@ -224,11 +228,16 @@
   // that wasn't listed when the code was made.
   function noteConnected(fresh: Computer[]) {
     // Only while a command is out (a failed or pending one connects nothing).
-    if (!adding || !code || connectedId) return;
+    if (!adding || !code) return;
+    if (connectedId) {
+      if (fresh.some((c) => c.id === connectedId && hasConnected(c))) everConnected = true;
+      return;
+    }
     const added = fresh.find((c) => !removed[c.id] && (pairedSinceCode(c) || (knownAtCode !== null && !knownAtCode.has(c.id))));
     if (added) {
       connectedId = added.id;
       connectedSnap = added;
+      everConnected = hasConnected(added);
       void revealConnected(added.id);
     }
   }
@@ -394,6 +403,7 @@
     adding = true;
     connectedId = null;
     connectedSnap = null;
+    everConnected = false;
     code = null;
     // The computer just added (Add another computer) is not new to the next command.
     knownAtCode = null;
@@ -408,6 +418,7 @@
     savedFirst = null;
     connectedId = null;
     connectedSnap = null;
+    everConnected = false;
     knownAtCode = null;
     baselinePending = false;
   }
@@ -437,6 +448,7 @@
       code = await mintHelperCode();
       connectedId = null;
       connectedSnap = null;
+      everConnected = false;
       if (computers !== null && !listError) {
         knownAtCode = new Set(computers.map((c) => c.id));
         baselinePending = false;
@@ -759,7 +771,7 @@
         {@const note = state === 'removed' ? '' : updateNote(c, hopsVersion)}
         {@const open = panel?.id === c.id ? panel.kind : null}
         {@const a = actions[c.id]}
-        <li class="computer" class:just-connected={connectedNow?.id === c.id} data-state={state} data-computer-id={c.id} aria-label={c.name}>
+        <li class="computer" class:just-connected={everConnected && connectedNow?.id === c.id} data-state={state} data-computer-id={c.id} aria-label={c.name}>
           <div class="computer-head">
             <div class="who">
               <span class="dot dot-{state}" aria-hidden="true"></span>
@@ -843,16 +855,27 @@
               <!-- Add a computer's confirmation, on the computer it added (the stepper folds back). -->
               <div class="connected-note" data-testid="just-connected">
                 <PanelClose onclick={stopAdding} />
-                <p class="okmsg" role="status">
-                  <b>"{c.name}" is connected.</b> Scripts run there as <b>{c.account || 'its account'}</b>.
-                </p>
-                <p class="small">
-                  <b>Next:</b> put your scripts in {#if a?.view?.listing?.folder}<span class="path">{a.view.listing.folder}</span>{:else}its HOPS actions folder{/if} on "{c.name}".
-                  Then add a remote script tile to a dashboard to run one.
-                </p>
-                <div class="buttons">
-                  <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
-                </div>
+                {#if everConnected}
+                  <p class="okmsg" role="status">
+                    <b>"{c.name}" is connected.</b> Scripts run there as <b>{c.account || 'its account'}</b>.
+                  </p>
+                  <p class="small">
+                    <b>Next:</b> put your scripts in {#if a?.view?.listing?.folder}<span class="path">{a.view.listing.folder}</span>{:else}its HOPS actions folder{/if} on "{c.name}".
+                    Then add a remote script tile to a dashboard to run one.
+                  </p>
+                  <div class="buttons">
+                    <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
+                  </div>
+                {:else}
+                  <p class="row small waiting" role="status">
+                    <span class="spin" aria-hidden="true"></span>
+                    <b>"{c.name}" was added. Waiting for its helper to connect…</b>
+                  </p>
+                  {#if !neverConnectedNote(c, now)}
+                    <!-- After its first minutes the note below says it (neverConnectedNote). -->
+                    <p class="muted small">This usually takes under a minute. If it doesn't connect, look at what the install said on that computer, and at its security software's notifications, which can stop an install. Then use Add a computer to get a new command and run it there.</p>
+                  {/if}
+                {/if}
               </div>
             {/if}
 
@@ -1056,15 +1079,17 @@
         </div>
       </li>
       <li class="wstep">
-        <span class="num" class:done={!!connected} class:wait={!code || codeExpired} aria-hidden="true">{connected ? '✓' : '3'}</span>
+        <span class="num" class:done={everConnected} class:wait={!code || codeExpired} aria-hidden="true">{everConnected ? '✓' : '3'}</span>
         <div class="wbody">
           {#if connected}
             <!-- Shown here only once the computer has gone (removed): otherwise on its own entry above. -->
             <PanelClose onclick={stopAdding} />
-            <p class="okmsg" role="status">
-              <b>"{connected.name}" is connected.</b> Scripts run there as <b>{connected.account || 'its account'}</b>.
-            </p>
-            <p class="small muted">"{connected.name}" has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+            {#if everConnected}
+              <p class="okmsg" role="status"><b>"{connected.name}" was connected.</b></p>
+              <p class="small muted">"{connected.name}" has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+            {:else}
+              <p class="notice" role="status">"{connected.name}" was added, then removed from HOPS before its helper connected. If you didn't remove it, the install probably failed: look at what it said on that computer. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+            {/if}
             <div class="buttons">
               <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
             </div>
