@@ -203,6 +203,23 @@ describe('EntryEditModal: remote script tiles', () => {
     expect((onSave.mock.calls[0][0] as TileItem).script?.stopAfterMinutes).toBe(5);
   });
 
+  it('changing the unit of a saved limit keeps the unit and every other unsaved change (A24-1)', async () => {
+    const { onSave } = open({ ...script, script: { ...script.script!, stopAfterMinutes: 120 } });
+    await screen.findByRole('combobox', { name: 'Script *' });
+    await fireEvent.input(screen.getByLabelText('Name *'), { target: { value: 'Restart the media server' } });
+    const unit = screen.getByRole('combobox', { name: 'Stop it after: unit' }) as HTMLSelectElement;
+    expect(unit.value).toBe('hours');
+    await fireEvent.change(unit, { target: { value: 'minutes' } });
+    await tick();
+    expect(unit.value).toBe('minutes');
+    expect((screen.getByLabelText('Name *') as HTMLInputElement).value).toBe('Restart the media server');
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Stop it after: amount' }), { target: { value: '45' } });
+    await save();
+    const out = onSave.mock.calls[0][0] as TileItem;
+    expect(out.name).toBe('Restart the media server');
+    expect(out.script?.stopAfterMinutes).toBe(45);
+  });
+
   it('no action chosen: refused, saying so', async () => {
     const { onSave } = open({ ...link, id: '', name: 'X' });
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });

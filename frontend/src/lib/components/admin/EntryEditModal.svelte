@@ -253,8 +253,11 @@
     scriptWhenClicked = e.script?.whenClicked === 'confirm' ? 'confirm' : 'run';
     const m = typeof e.script?.stopAfterMinutes === 'number' ? e.script?.stopAfterMinutes : undefined;
     stopTicked = m !== undefined;
-    stopUnit = m !== undefined && m % 60 === 0 ? 'hours' : 'minutes';
-    stopAmount = m === undefined ? '' : String(stopUnit === 'hours' ? m / 60 : m);
+    // The unit in a const: reading stopUnit here would make the effect that fills the form run again, and reset it,
+    // whenever the admin changes the unit.
+    const unit: StopUnit = m !== undefined && m % 60 === 0 ? 'hours' : 'minutes';
+    stopUnit = unit;
+    stopAmount = m === undefined ? '' : String(unit === 'hours' ? m / 60 : m);
   }
   // svelte-ignore state_referenced_locally
   resetScript(entry);
