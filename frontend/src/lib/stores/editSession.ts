@@ -21,6 +21,7 @@ import {
 } from './config';
 import { confirm, confirmChoice, type ConfirmChoice } from './confirmModal';
 import { toast } from './toast';
+import { forgetOpenInPlace } from './openInPlace';
 import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED } from '#lib/utils/errors.ts';
 import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 import { NOT_EDITING } from '#lib/editor/editWords.ts';
@@ -429,6 +430,9 @@ function clone<T>(v: T): T {
 }
 
 function close(): void {
+  // Unsaved changes go: a folder made in them and opened isn't on the saved dashboard shown next, which would say
+  // that somebody else had changed it.
+  if (isDirty(get(state))) forgetOpenInPlace();
   setState(null, { edit: true });
   sessionConflict.set(null);
   sessionGone.set(null);

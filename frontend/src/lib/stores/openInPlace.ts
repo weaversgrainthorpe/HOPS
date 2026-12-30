@@ -130,6 +130,7 @@ function commit(dashboardId: string, next: OpenMap): void {
 /**
  * Entering edit mode (owner ruling 2026-11-19, one state for everyone): every folder opened inside a folder
  * in view mode closes, so edit mode shows the saved layout as a reload would. Their pages go with them.
+ * The same when unsaved changes are dropped (editSession's close).
  */
 export function forgetOpenInPlace(): void {
   for (const s of stores.values()) s.set({});

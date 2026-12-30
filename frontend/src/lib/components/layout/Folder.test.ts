@@ -21,7 +21,8 @@ import {
   clearDragOpens, closeInPlace, dragOpenLayer, inPlacePagesFor, openChildOf, openInPlace, openInPlaceFor, resetOpenInPlaceForTests, setDragOpens, setDragPage
 } from '#lib/stores/openInPlace.ts';
 import type { TreeDashboard, TreeTab } from '#lib/types/layout.ts';
-import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { abandon, apply, begin, end, park, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import { selectedNodes, clearSelection, toggleNode } from '#lib/stores/nodeSelection.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { editorDialog, editorMenu } from '#lib/editor/editorUi.ts';
@@ -522,6 +523,36 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(get(openInPlaceFor('d1'))).toEqual({});
     expect(inPlaceEl(container, 's')).toBeNull();
     expect(get(toast).at(-1)?.message).toMatch(/A folder you had open was changed elsewhere and has been closed/);
+  });
+  it.each([
+    ['leaving edit mode with Discard', async () => { const left = end(); closeConfirmModal('alternate'); expect(await left).toBe(true); }],
+    ['leaving the page with Discard', async () => { expect(abandon()).toBe(true); }],
+    ['signed out while editing', async () => { expect(park()).toBe(true); }]
+  ])('a folder made in the edit and opened, then %s: it goes with the edit, and nothing is said to have been changed elsewhere', async (_, leave) => {
+    const { dash } = mk(tree());
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
+    begin('d1');
+    editMode.set(true);
+    apply('Add folder', (d) => {
+      const n = JSON.parse(JSON.stringify(d));
+      n.tabs[0].items[0].folder.items.push(sub('new', kids(1, 'n'), own));
+      return n;
+    });
+    const d = get(session)!.draft;
+    const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0], editing: true });
+    await tick();
+    openInPlace('d1', 'f', 'new');
+    await tick();
+    expect(inPlaceEl(r.container, 'new')).not.toBeNull();
+    toast.clear();
+    await leave();
+    editMode.set(false);
+    r.unmount();
+    // View mode draws the saved dashboard, which never had the folder.
+    render(TabCanvas, { dashboard: dash, tab: dash.tabs[0] });
+    await tick();
+    expect(get(toast).map((t) => t.message)).toEqual([]);
+    expect(get(openInPlaceFor('d1'))).toEqual({});
   });
   it('closing a folder closes the ones open inside it; minimising the box closes them all: reopened, they show closed', async () => {
     const { container } = await renderTab([
