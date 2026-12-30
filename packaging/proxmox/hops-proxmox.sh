@@ -464,8 +464,14 @@ install_ct() {
       fi
       sleep 2
     done
-    (( ok )) || fail "Container $id got no IPv4 address / DNS within ${CT_NET_TIMEOUT}s" \
-      "check DHCP on bridge '$bridge' and DNS (pct enter $id; ip a; cat /etc/resolv.conf)"
+    if (( ! ok )) && pct exec "$id" -- sh -c 'ip -4 -o addr show scope global | grep -q inet' >/dev/null 2>&1; then
+      fail "Container $id has an address on your network, but it can't look up names on the internet, such as deb.debian.org." \
+        "It gets curl from there, and HOPS is downloaded with that. Check that this server can reach the internet, and that the name server (DNS) works. To see which one the container uses, type:" \
+        "  pct exec $id -- cat /etc/resolv.conf"
+    fi
+    (( ok )) || fail "Container $id got no address from your router within $CT_NET_TIMEOUT seconds." \
+      "Check that the network bridge \"$bridge\" is connected to your network, and that your router gives out addresses (DHCP). To see what the container has now, type:" \
+      "  pct exec $id -- ip address"
   fi
 
   run pct exec "$id" -- bash -c 'dpkg -s curl ca-certificates >/dev/null 2>&1 || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q curl ca-certificates; }' \

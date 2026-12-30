@@ -58,6 +58,7 @@ esac'
 stub pct '
 case "$1" in
   exec)
+    if [[ ${STUB_NET:-} == no-address && $* == *" ip -4 "* || ${STUB_NET:-} == no-names && $* == *getent* ]]; then exit 1; fi
     if [[ $* == *"hostname -I"* ]]; then echo "10.0.0.42 "; exit 0; fi
     if [[ $* == *hops-install.sh* ]]; then echo "hops-install: HOPS installed and healthy."; exit "${STUB_INSTALL_RC:-0}"; fi ;;
 esac'
@@ -95,7 +96,7 @@ runit() {
   env PATH="$stubs:$PATH" STUB_LOG="$work/$name.log" STUB_DIR="$work" \
     STUB_FAIL="${STUB_FAIL:-}" STUB_OLD_RELEASE="${STUB_OLD_RELEASE:-}" STUB_HOPS_VERSION="${STUB_HOPS_VERSION:-3.2.0}" STUB_INSTALL_RC="${STUB_INSTALL_RC:-0}" STUB_TAMPER="${STUB_TAMPER:-}" \
     STUB_EMPTY_INDEX="${STUB_EMPTY_INDEX:-}" STUB_VZTMPL="${STUB_VZTMPL:-}" STUB_STOP="${STUB_STOP:-}" STUB_MACHINE="${STUB_MACHINE:-}" \
-    STUB_NO_ANSWER="${STUB_NO_ANSWER:-}" STUB_EMPTY_FILE="${STUB_EMPTY_FILE:-}" STUB_NOT_LISTED="${STUB_NOT_LISTED:-}" \
+    STUB_NO_ANSWER="${STUB_NO_ANSWER:-}" STUB_EMPTY_FILE="${STUB_EMPTY_FILE:-}" STUB_NOT_LISTED="${STUB_NOT_LISTED:-}" STUB_NET="${STUB_NET:-}" \
     bash "${RUN_SCRIPT:-$SCRIPT}" "$@" < /dev/null > "$work/$name.out" 2>&1 || rc=$?
   if [[ $rc != "$want" ]]; then
     bad "$name: exit $rc, wanted $want"; sed 's/^/    /' "$work/$name.out"; return 1
@@ -332,6 +333,15 @@ if STUB_FAIL="pct create" runit no_create 1 --yes --url $U; then
 if STUB_STOP="pct create" runit stop_create 1 --yes --url $U; then
   says stop_create "$HALF" '^Stopped before it was done\.$' '^  pct list$' "$REMOVE"; fi
 if STUB_STOP="pveam download" runit stop_early 1 --yes --url $U; then says stop_early "$NONE" '^Stopped before it was done\.$'; fi
+# No address is one thing, and an address without names (as on a server without the internet) another.
+if STUB_NET=no-address RUN_SCRIPT="$work/quick.sh" runit no_address 1 --yes --url $U; then
+  says no_address "$MADE" '^Container 105 got no address from your router within 2 seconds\.$' '"vmbr0"' '^  pct exec 105 -- ip address$' "$REMOVE"
+  hasnt no_address out 'names' || true
+fi
+if STUB_NET=no-names RUN_SCRIPT="$work/quick.sh" runit no_names 1 --yes --url $U; then
+  says no_names "$MADE" "^Container 105 has an address on your network, but it can't look up names on the internet, such as deb\\.debian\\.org\\.$" '^  pct exec 105 -- cat /etc/resolv\.conf$' "$REMOVE"
+  hasnt no_names out 'no address|router' || true
+fi
 if STUB_FAIL="pct exec 105 -- bash -c" runit no_curl 1 --yes --url $U; then
   says no_curl "$MADE" "^curl couldn't be installed in container 105, and HOPS is downloaded with it\\. The lines above say why\\.$" '^  pct exec 105 -- apt-get update$' "$REMOVE"; fi
 if STUB_FAIL="pct push" runit no_push 1 --yes --url $U; then
