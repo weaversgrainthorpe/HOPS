@@ -162,7 +162,7 @@ var fileDNSPacer interface {
 var (
 	// A web address. The authority may hold user:password@ and [IPv6];
 	// url.Parse sorts the parts out and the secrets are dropped.
-	fileURLRe = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>(){}\\^` + "`" + `|]+`)
+	fileURLRe = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>(){}\\^` + "`" + `|]*`)
 	// A bracketed IPv6 literal with an optional port, outside a URL.
 	fileV6Re = regexp.MustCompile(`\[([0-9A-Fa-f:.]+)\](?::(\d{1,5}))?`)
 	// A name or IPv4 with an optional port. Its neighbours are checked in
@@ -650,7 +650,10 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 	}
 	for _, loc := range fileURLRe.FindAllIndex(rest, -1) {
 		raw := string(rest[loc[0]:loc[1]])
-		if a, ok := parseFileURL(raw); ok {
+		if n := cutAccount(raw, rest[loc[1]:]); n > 0 {
+			set.couldntRead(unnamedAddress)
+			loc[1] += n
+		} else if a, ok := parseFileURL(raw); ok {
 			set.add(a)
 		} else if as := unreadAddress(raw); as != "" {
 			set.couldntRead(as)
@@ -751,7 +754,7 @@ func parseFileURL(raw string) (FileAddress, bool) {
 	raw = strings.TrimRight(raw, ".,;:!?*")
 	raw = strings.ReplaceAll(raw, "&amp;", "&") // HTML-escaped query separators
 	u, err := url.Parse(raw)
-	if err != nil {
+	if as, rest := authorityOf(raw); err != nil || strings.Contains(rest, "@") && maybeAccount(as, false) {
 		return FileAddress{}, false
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
@@ -804,25 +807,89 @@ func validURLHost(h string) bool {
 	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
 }
 
+// unnamedAddress is how an address is listed when part of a user name or password may stand in what HOPS would name.
+const unnamedAddress = "an address"
+
 // unreadAddress is how a matched URL HOPS can't read (parseFileURL) is
 // listed: its host and port as written, never a user:password@ part, a path or
 // a query. "" when it is no address: a setting or a wildcard stands in its
 // place ("https://$host", "http://*:80"), or nothing does.
 func unreadAddress(raw string) string {
-	_, as, _ := strings.Cut(raw, "://")
-	rest := ""
-	if k := strings.IndexAny(as, "/?#"); k >= 0 {
-		as, rest = as[:k], as[k:]
-	}
+	as, rest := authorityOf(raw)
 	if strings.Contains(rest, "@") {
-		return "an address" // a password with one of those signs in it may come first: nothing of it is shown
+		return unnamedAddress // a password with one of those signs in it may come first: nothing of it is shown
 	}
 	as = strings.TrimRight(as[strings.LastIndexByte(as, '@')+1:], ".,;:!?*")
 	if strings.Trim(as, ".:-_") == "" || strings.ContainsAny(as, "$*%=") {
 		return ""
 	}
+	if k := strings.LastIndexByte(as, ':'); k > strings.LastIndexByte(as, ']') && strings.Trim(as[k+1:], "0123456789") != "" {
+		return unnamedAddress // what stands where the port goes is no number: the start of a password, maybe
+	}
 	return capText(as, maxTargetLen)
 }
+
+// A password written as it is, not as %7C and the like, may hold a sign that ends the address for HOPS ("|", "<", a
+// space) or for every program ("/", "?", "#"): "http://admin:12|34@nas.lan/" then starts like the address
+// http://admin:12. Nothing that stands before an "@" may be shown or kept, so where an "@" follows such a start, it
+// is not read at all (authorityOf, maybeAccount, cutAccount).
+
+// authorityOf splits a URL's text after its "://" at the first "/", "?" or "#".
+func authorityOf(raw string) (as, rest string) {
+	_, as, _ = strings.Cut(raw, "://")
+	if k := strings.IndexAny(as, "/?#"); k >= 0 {
+		return as[:k], as[k:]
+	}
+	return as, ""
+}
+
+// maybeAccount: as, which looks like a host and port, may be the start of a user name and password instead: "admin:12",
+// anything after an earlier "@" (part of a password), or, where the text was cut right after as (cut), a user name's
+// first part. Never an IP address, nor a home name ("nas.lan:8080").
+func maybeAccount(as string, cut bool) bool {
+	at := strings.LastIndexByte(as, '@')
+	host, port, colon := strings.Cut(as[at+1:], ":")
+	if _, err := netip.ParseAddr(host); err == nil || strings.HasPrefix(host, "[") {
+		return false
+	}
+	if hasHomeSuffix(host) {
+		return at >= 0 && colon && port != ""
+	}
+	return at >= 0 || colon || cut
+}
+
+// cutAccount is how many bytes of tail (the text right after the matched URL raw) belong to raw's user name and
+// password, up to and with their "@"; 0 when raw is an address of its own. They do when the text runs on to an "@"
+// with no space, quote, comma or bracket on the way, or when what follows the "@" goes on as an address does ("/" or
+// a port), which an email address doesn't.
+func cutAccount(raw string, tail []byte) int {
+	as, rest := authorityOf(raw)
+	if !maybeAccount(as, rest == "") {
+		return 0
+	}
+	if k := bytes.IndexByte(tail, '\n'); k >= 0 {
+		tail = tail[:k]
+	}
+	if k := bytes.Index(tail, []byte("://")); k >= 0 {
+		tail = tail[:k] // the next address
+	}
+	run := 0 // tail[:run] runs on from raw
+	if len(tail) > 0 && !bytes.ContainsRune([]byte(" \t\r\"',"), rune(tail[0])) {
+		if run = bytes.IndexAny(tail[1:], " \t\r\"',<>(){}") + 1; run == 0 {
+			run = len(tail)
+		}
+	}
+	n := 0
+	for k, c := range tail {
+		if c == '@' && (k < run || accountHostRe.Match(tail[k+1:])) {
+			n = k + 1
+		}
+	}
+	return n
+}
+
+// accountHostRe: what follows an account's "@": a host, then its port or a path.
+var accountHostRe = regexp.MustCompile(`^(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::\d|/)`)
 
 // safeFilePath: an escaped path with no raw "?", "#" or ";" and no control
 // character, raw or once decoded.
@@ -865,6 +932,8 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		case c == ':' && j+1 < len(b) && b[j+1] >= '0' && b[j+1] <= '9':
 			// a longer colon run (10.0.0.1:80:90, a bad port)
 			return FileAddress{}, false
+		case c == ':' && accountFollows(b[j:]):
+			return FileAddress{}, false // a user name before its password (ftp://first.last:…@nas.lan)
 		}
 	}
 	tok := string(b[i:j])
@@ -894,6 +963,13 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		return FileAddress{}, false
 	}
 	return FileAddress{Host: host, Port: port}, true
+}
+
+// accountFollows: b, which starts at the ":" after a name, runs on to an "@" with no white space on the way, so the
+// name is a user name. It looks 256 bytes on at most, so a long line costs no more.
+func accountFollows(b []byte) bool {
+	k := bytes.IndexAny(b[:min(len(b), 256)], "@ \t\r\n")
+	return k >= 0 && b[k] == '@'
 }
 
 // rangeEnding is what stands at b[j:], just after a's own text, when it makes a a range of addresses: "/" and a whole
