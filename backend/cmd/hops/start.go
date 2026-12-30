@@ -274,7 +274,7 @@ func howByHand(goos string) byHand {
 	return byHand{
 		stop:     "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops)",
 		restart:  "Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops)",
-		terminal: "open a terminal (on Windows: PowerShell)",
+		terminal: "open a terminal",
 	}
 }
 

@@ -601,6 +601,7 @@ func settingsSteps(goos, dataDir, program string) []string {
 		if installed(selfinstall.Linux) {
 			return installedLinuxSteps()
 		}
+		program, inQuotes = hopsfind.ShellQuote(program), ", in quotes"
 		refused = " If a line is refused for lack of rights, type sudo and a space before it." // it depends on whose folder it is
 	case "darwin":
 		if installed(selfinstall.Mac) {

@@ -160,6 +160,23 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 	}
 }
 
+// Task 9.18 (A18-7): a HOPS that somebody set up on Linux by hand: nothing of Windows's, and its program in quotes where it needs
+// them, so that each line works as typed.
+func TestSettingsSteps_SetUpByHandOnLinux(t *testing.T) {
+	all := strings.Join(settingsSteps("linux", "/home/sam/my apps/data", "/home/sam/my apps/hops"), "\n")
+	for _, want := range []string{"3. On the computer that runs HOPS, open a terminal and unpack", "run '/home/sam/my apps/hops' unpack-backup followed by that file's full name, in quotes. It",
+		"run '/home/sam/my apps/hops' reset-password and"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("%q isn't in\n%s", want, all)
+		}
+	}
+	for _, never := range []string{"Windows", "PowerShell"} {
+		if strings.Contains(all, never) {
+			t.Errorf("%q is in\n%s", never, all)
+		}
+	}
+}
+
 // A HOPS that somebody starts on a Mac belongs to them: no sudo, and its own places, in quotes where they need it.
 func TestSettingsSteps_StartedByHandOnAMac(t *testing.T) {
 	const program = "/Users/sam/my hops/hops-darwin-arm64"
