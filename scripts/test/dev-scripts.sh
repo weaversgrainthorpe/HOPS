@@ -87,6 +87,19 @@ for what in npm bundle go; do
   [[ $what == npm ]] || check "a build that fails ($what): the helper downloads are emptied" did "bundle --clean"
 done
 
+for what in "another version" "a missing file" "no version"; do
+  build_tree
+  case $what in
+    "another version") bad='echo "{\"version\":\"2\"}" > build/_app/version.json' why="page: 1; scripts: 2; missing: none" ;;
+    "a missing file")  bad='rm build/_app/a.js' why="page: 1; scripts: 1; missing: /_app/a.js" ;;
+    "no version")      bad='rm build/_app/version.json' why="page: 1; scripts: none; missing: none" ;;
+  esac
+  echo "$bad" >> "$TREE/bin/npm"; run 20 ./scripts/build.sh
+  check "web pages of 2 builds ($what): the build ends with an error" test "$rc" != 0
+  check "web pages of 2 builds ($what): it says what doesn't match" says "$why"
+  check "web pages of 2 builds ($what): no program is built" did_not "built with"
+done
+
 echo "== dev.sh says that the servers are running only when the web one is"
 PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
 BANNER="HOPS Development Servers Running"

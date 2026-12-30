@@ -21,8 +21,8 @@ ui_build_lock() {
 # version into the page and into _app/version.json, and every _app file the page names is there (as it is, or packed).
 ui_build_matches() {
   local dir=$1 page scripts file missing=
-  page=$(sed -nE 's/^[[:space:]]*version: "([^"]+)".*/\1/p' "$dir/index.html")
-  scripts=$(sed -nE 's/.*"version":"([^"]+)".*/\1/p' "$dir/_app/version.json")
+  page=$(sed -nE 's/^[[:space:]]*version: "([^"]+)".*/\1/p' "$dir/index.html") || page= # not there: said below, and not the end of a script with set -e
+  scripts=$(sed -nE 's/.*"version":"([^"]+)".*/\1/p' "$dir/_app/version.json") || scripts=
   for file in $(grep -oE '/_app/[^"]+' "$dir/index.html" | sort -u); do
     [[ -f $dir$file || -f $dir$file.gz ]] || missing+=" $file"
   done
