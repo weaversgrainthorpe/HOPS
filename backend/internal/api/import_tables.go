@@ -609,7 +609,7 @@ func importMissingLines(missing []store.ImportMissing) (out, unused []string) {
 			continue
 		}
 		if m.Refusal != "" {
-			out = append(out, refusedPictureLine(m, thing))
+			out = append(out, refusedPictureLine(m, thing)+lookLostWords(m))
 			continue
 		}
 		if m.Uses == 0 {
@@ -621,13 +621,22 @@ func importMissingLines(missing []store.ImportMissing) (out, unused []string) {
 		if m.Key != "" {
 			out = append(out, fmt.Sprintf("The built-in %s %q isn't in this HOPS (the file was made by a newer HOPS), so "+
 				"%s. To put it back: update this HOPS, then import the file again; or upload a picture on %s and choose it where it was used.",
-				thing, m.Name, now, listPage(m.List)))
+				thing, m.Name, now, listPage(m.List))+lookLostWords(m))
 			continue
 		}
 		out = append(out, fmt.Sprintf("The %s %q wasn't in the file, so %s. To put it back: upload it again on %s, "+
-			"then choose it where it was used.", thing, m.Name, now, listPage(m.List)))
+			"then choose it where it was used.", thing, m.Name, now, listPage(m.List))+lookLostWords(m))
 	}
 	return out, unused
+}
+
+// lookLostWords ends the line of an icon that a tab or note lost its icon background or icon opacity with; "" for none.
+func lookLostWords(m store.ImportMissing) string {
+	if !m.LookLost {
+		return ""
+	}
+	return " A tab or note that used it also lost any icon background or icon opacity it had: choose that again when you " +
+		"choose its icon."
 }
 
 // missingNow is what the places that used m now show: "the 2 places that used it now have no background".

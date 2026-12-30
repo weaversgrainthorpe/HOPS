@@ -152,6 +152,8 @@ type ImportMissing struct {
 	Refusal string
 	Uses    int // tabs, folders, tiles, backgrounds and categories that used it (now without it)
 	Tiles   int // how many of them were a tile's icon (LostIconPlaces)
+	// LookLost: a tab or note that used it had an icon background or icon opacity, removed with the icon (NoIconDrawn).
+	LookLost bool
 }
 
 // ImportKept is a built-in whose name or category here (the admin's) differs from the file's: kept.
@@ -1318,13 +1320,20 @@ func (im *importer) pointHere(d *Dashboard) error {
 		}
 		return b
 	}
+	// A tab or note whose icon was left out keeps no icon background or icon opacity, as the save asks (A04-1).
+	look := func(l *Look, kind string) {
+		ref := l.Icon
+		if l.Icon = icon(ref, kind); l.Icon == "" && ref != "" {
+			dropIconLook("", kind, l, func(_, _ string) { im.missing["icons\x00"+ref].LookLost = true })
+		}
+	}
 	d.Background = bg(d.Background)
 	for _, t := range d.Tabs {
-		t.Icon = icon(t.Icon, PlaceTab)
+		look(&t.Look, PlaceTab)
 		t.Background = bg(t.Background)
 	}
 	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
-		it.Icon = icon(it.Icon, it.Kind)
+		look(&it.Look, it.Kind)
 		if it.Folder != nil {
 			it.Folder.Background = bg(it.Folder.Background)
 		}
