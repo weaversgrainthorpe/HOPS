@@ -302,7 +302,6 @@ var brandAliases = map[string]string{
 	"deco":   "tp-link",
 	"tapo":   "tp-link",
 	"kasa":   "tp-link",
-	"omada":  "tp-link",
 	"archer": "tp-link",
 	"tplink": "tp-link",
 
@@ -344,7 +343,6 @@ var brandAliases = map[string]string{
 
 	// NAS brands
 	"dsm":       "synology",
-	"freenas":   "truenas-core",
 	"truenas":   "truenas-scale",
 	"xpenology": "synology",
 

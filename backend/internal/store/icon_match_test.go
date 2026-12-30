@@ -172,6 +172,21 @@ func TestImportMatchIcons(t *testing.T) {
 	}
 }
 
+// A product HOPS ships an icon for gets its own icon, never that of the brand it belongs to or of what replaced it
+// (whole-code check, A03-3), whatever else its name says.
+func TestImportMatchesAProductsOwnIcon(t *testing.T) {
+	f := &exportFixture{db: created(t), p: newPictures(t)}
+	got := importWith(t, f, matchFile(t, [][2]string{{"Omada", ""}, {"Omada Controller", ""}, {"FreeNAS", ""},
+		{"Tapo", ""}}), ImportOptions{MatchIcons: true})
+	icons := importedIcons(t, f, got)
+	for name, want := range map[string]string{"Omada": "app:omada", "Omada Controller": "app:omada", "FreeNAS": "app:freenas",
+		"Tapo": "app:tp-link"} {
+		if icons["link "+name] != want {
+			t.Errorf("%s has %q, want %q", name, icons["link "+name], want)
+		}
+	}
+}
+
 // An older file: a tile with the plain icon is matched after conversion; one whose picture couldn't be brought in
 // keeps the plain icon its line names (it was never "no icon" in the file), as the old matcher left it.
 func TestImportOldFileMatchIcons(t *testing.T) {
