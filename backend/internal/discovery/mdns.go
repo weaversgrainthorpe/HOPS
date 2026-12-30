@@ -216,7 +216,8 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 			if err != nil {
 				return p.SkipAnswer() == nil
 			}
-			target := strings.ToLower(r.PTR.String())
+			sent := r.PTR.String() // the device's own spelling, which its name on screen keeps
+			target := strings.ToLower(sent)
 			service := strings.ToLower(hdr.Name.String())
 			// PTR target is the instance name like "Living Room TV._googlecast._tcp.local."
 			inst, ok := byKey[target]
@@ -225,7 +226,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 				byKey[target] = inst
 			}
 			inst.Service = service
-			inst.Instance = instanceLabelFrom(target, service)
+			inst.Instance = instanceLabelFrom(sent, service)
 		case dnsmessage.TypeSRV:
 			r, err := p.SRVResource()
 			if err != nil {
@@ -315,13 +316,14 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 }
 
 // instanceLabelFrom extracts the first DNS label of the instance name
-// (the user-visible bit) by stripping the service-type suffix.
+// (the user-visible bit) by stripping the service-type suffix,
+// whatever case each is written in.
 //
 //	"Living Room TV._googlecast._tcp.local." → "Living Room TV"
 //	"laser-printer._ipp._tcp.local."        → "laser-printer"
 func instanceLabelFrom(target, service string) string {
-	if service != "" && strings.HasSuffix(target, "."+service) {
-		return strings.TrimSuffix(target, "."+service)
+	if k := len(target) - len(service) - 1; service != "" && k >= 0 && strings.EqualFold(target[k:], "."+service) {
+		return target[:k]
 	}
 	// Fall back: take everything before the first dot.
 	if i := strings.Index(target, "."); i > 0 {

@@ -81,3 +81,21 @@ func TestMDNSAnswerCutOffEndsTheReading(t *testing.T) {
 		}
 	}
 }
+
+// Task 9.12, A12-9: a device's name keeps its capitals: it is the tile name HOPS suggests. Its records are still matched
+// whatever case each is written in.
+func TestMDNSKeepsTheDevicesNameAsWritten(t *testing.T) {
+	raw := mdnsPacket(t,
+		[]dnsmessage.Resource{mdnsRecord("_GoogleCast._tcp.local.", dnsmessage.TypePTR,
+			&dnsmessage.PTRResource{PTR: dnsmessage.MustNewName("Living Room TV._googlecast._tcp.local.")})},
+		[]dnsmessage.Resource{
+			mdnsRecord("living room tv._googlecast._tcp.local.", dnsmessage.TypeSRV, &dnsmessage.SRVResource{Port: 8009, Target: dnsmessage.MustNewName("TV.local.")}),
+			mdnsRecord("tv.local.", dnsmessage.TypeA, &dnsmessage.AResource{A: [4]byte{192, 0, 2, 5}}),
+		})
+	byKey := map[string]*mdnsInstance{}
+	parseMDNSMessage(raw, byKey)
+	got := collectMDNS(byKey, newHostAllowlist([]string{"192.0.2.5"}))
+	if len(got) != 1 || got[0].Instance != "Living Room TV" || got[0].Service != "_googlecast._tcp.local." || got[0].Port != 8009 {
+		t.Fatalf("found %+v, want Living Room TV at port 8009", got)
+	}
+}
