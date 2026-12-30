@@ -8,7 +8,7 @@ import ColoredIcon from './ColoredIcon.svelte';
 import Entry from './Entry.svelte';
 import PreviewMini from './layout/PreviewMini.svelte';
 import type { TileItem } from '#lib/types/index.ts';
-import { ICON_COLORS } from '#lib/utils/iconColors.ts';
+import { ICON_COLORS, brandColourOn } from '#lib/utils/iconColors.ts';
 import { THEME_PRESET_IDS, themeTokens } from '#lib/stores/theme.ts';
 import { contrastRatio, parseHex } from '#lib/utils/colorContrast.ts';
 
@@ -54,16 +54,13 @@ describe("a brand icon on the theme's own tile", () => {
     await theme('default', 'light');
     expect(own(container.querySelector('.icon-backing')!)).toBe(brand('github'));
   });
-  it('every brand icon in every preset is drawn at 3:1 or more', async () => {
+  it('every brand icon in every preset is drawn at 3:1 or more', () => {
     for (const id of THEME_PRESET_IDS) {
       for (const mode of ['dark', 'light'] as const) {
-        await theme(id, mode);
-        const t = themeTokens(id, mode)!;
-        for (const [icon, colour] of Object.entries(ICON_COLORS)) {
-          const { container, unmount } = render(ColoredIcon, { icon });
-          const drawn = own(container) === '' ? t['--accent-text'] : colour;
-          expect(contrastRatio(drawn, t['--bg-secondary']), `${icon} on ${id}, ${mode}`).toBeGreaterThanOrEqual(3);
-          unmount();
+        const { '--bg-secondary': tileColour, '--accent-text': ordinary } = themeTokens(id, mode)!;
+        for (const icon of Object.keys(ICON_COLORS)) {
+          const drawn = brandColourOn(icon, tileColour, ordinary) ?? ordinary;
+          if (contrastRatio(drawn, tileColour) < 3) expect.fail(`${icon} on ${id}, ${mode}`);
         }
       }
     }
