@@ -16,8 +16,10 @@ import (
 	"math/big"
 	"net"
 	"net/netip"
+	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -255,6 +257,99 @@ func refusalSaidBeforeReplacing(t *testing.T, refused error) {
 	eventually(t, "failing", func() bool { return s.Status().Failing() })
 	if st := s.Status(); st.Reason != "nothing is listening at that address" {
 		t.Errorf("status %+v", st)
+	}
+}
+
+// windowsSocket is a UDP socket as Windows has it: every write works, and that nothing listens where a line went is only
+// said by the next read, as "connection reset".
+type windowsSocket struct {
+	net.Conn
+	mu      sync.Mutex
+	down    bool // nothing listens there
+	refused bool // of the last line, not read yet
+	written []string
+}
+
+func (c *windowsSocket) Write(b []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.written = append(c.written, string(b))
+	c.refused = c.refused || c.down
+	return len(b), nil
+}
+
+func (c *windowsSocket) Read([]byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.refused {
+		return 0, os.ErrDeadlineExceeded
+	}
+	c.refused = false
+	return 0, &net.OpError{Op: "read", Net: "udp", Err: syscall.ECONNRESET}
+}
+
+func (c *windowsSocket) setDown(down bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.down = down
+}
+
+// HOPS on Windows, a UDP log server that is down, and a line every 30 seconds for half an hour: it is shown as failing from the
+// second line on, and never as working again before it is back. Each line goes out once (R22-1).
+func TestUDPDownServerStaysFailingOnWindows(t *testing.T) {
+	buf := localLog(t)
+	socket := &windowsSocket{down: true}
+	var now atomic.Value
+	now.Store(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
+	s := fastSender("box")
+	s.now = func() time.Time { return now.Load().(time.Time) }
+	s.dial = func(c Config, ctx context.Context) (net.Conn, error) {
+		conn, err := c.dial(ctx)
+		if socket.Conn == nil {
+			socket.Conn = conn // for what a socket is asked about itself; nothing is written to it
+			t.Cleanup(func() { conn.Close() })
+		}
+		return socket, err
+	}
+	s.Start()
+	defer s.StopWithin(50 * time.Millisecond)
+	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: closedUDPPort(t), Protocol: ProtoUDP, MinLevel: slog.LevelDebug})
+	n := 0
+	send := func() Status {
+		t.Helper()
+		s.Enqueue(record(t, slog.LevelInfo, fmt.Sprintf("line %d.", n)))
+		n++
+		eventually(t, "the line goes out", func() bool { return s.Status().Waiting == 0 })
+		st := s.Status()
+		now.Store(now.Load().(time.Time).Add(30 * time.Second))
+		return st
+	}
+	send() // nothing can say yet that nobody got it
+	for n < 60 {
+		if st := send(); !st.Failing() || st.Reason != "nothing is listening at that address" {
+			t.Fatalf("after line %d, a down server is shown as working: %+v", n, st)
+		}
+	}
+	if warned, again := countMessages(buf, "syslog: can't send"), countMessages(buf, "syslog: sending log lines again"); warned != 1 || again != 0 {
+		t.Errorf("said %d times that it can't send and %d times that it sends again, want 1 and 0", warned, again)
+	}
+	socket.setDown(false)
+	send() // the refusal of the line before it is still said
+	if st := send(); st.Failing() {
+		t.Errorf("a server that is back is still shown as failing: %+v", st)
+	}
+	if again := countMessages(buf, "syslog: sending log lines again"); again != 1 {
+		t.Errorf("said %d times that it sends again, want 1", again)
+	}
+	socket.mu.Lock()
+	defer socket.mu.Unlock()
+	if len(socket.written) != n {
+		t.Errorf("%d lines went out, want each of the %d once", len(socket.written), n)
+	}
+	for i, line := range socket.written {
+		if !strings.Contains(line, fmt.Sprintf("line %d.", i)) {
+			t.Errorf("line %d went out as %q", i, line)
+		}
 	}
 }
 

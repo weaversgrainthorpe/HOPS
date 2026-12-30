@@ -26,8 +26,8 @@ const (
 
 // UDPQuiet is how long a UDP server must go without refusing before sending
 // counts as working again. A connected UDP socket reports a refusal (the
-// server's computer answered "nothing on that port") on the write AFTER the
-// datagram it refused, so to a down server every other write seems to work;
+// server's computer answered "nothing on that port") only after the datagram
+// it refused, so to a down server every other line seems to go;
 // one success alone proves nothing.
 const UDPQuiet = 10 * time.Second
 
@@ -449,10 +449,12 @@ func (s *Sender) run() {
 			// The server closed the connection: connect again, keep the line.
 			closeConn()
 		}
-		if conn != nil && cfg.Protocol == ProtoUDP && s.now().Sub(connMade) >= UDPRenew {
-			// The refusal of the last line may still wait in the old socket: it is said, not lost with it.
+		if conn != nil && cfg.Protocol == ProtoUDP {
+			// The refusal of the last line may wait in the socket. Windows says it to a read only: every write there works.
 			err := refusal(conn, probeWait)
-			closeConn()
+			if s.now().Sub(connMade) >= UDPRenew {
+				closeConn()
+			}
 			if err != nil {
 				s.fail(gen, cfg, &writeError{err: err})
 				if !wait() {
