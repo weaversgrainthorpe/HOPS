@@ -531,13 +531,14 @@ func newFileClients(fr *fileResolver, zone FileZone) fileClients {
 	return fileClients{fr: fr, zone: zone, follow: fileFollowClient(dial, cfg), noRedirect: lookupClientNoRedirectTLS(dial, cfg)}
 }
 
-// fileTLS is zone's certificate rule: verified for the internet, not for your home network.
+// fileTLS is zone's certificate rule: verified for the internet, not for your home network. The file check's, and Look
+// up's, From address's and the one-time copy of old pictures' (zoneTLSDial).
 func fileTLS(zone FileZone) *tls.Config {
 	if zone == FileZoneInternet {
 		return verifiedTLS()
 	}
 	return &tls.Config{
-		InsecureSkipVerify: true, // #nosec G402 -- a home site: homelab self-signed certs are the norm; the check only reads and sends no credentials
+		InsecureSkipVerify: true, // #nosec G402 -- a home site: homelab self-signed certs are the norm; HOPS only reads from it and adds no credentials
 	}
 }
 

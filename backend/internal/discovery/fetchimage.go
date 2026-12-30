@@ -16,9 +16,10 @@ import (
 
 // FetchImage is the icon picker's "From address": one admin-pasted image
 // address, fetched once by the server the lookup's way (lookupClient: the
-// shared SSRF policy, no environment proxy, no credentials, at most
-// LookupMaxRedirects redirects each re-checked, LookupTimeout in all). No new
-// fetch code: it is lookupFetch with a picture's checks on the answer.
+// shared SSRF policy, an internet address's certificate checked, no environment
+// proxy, no credentials, at most LookupMaxRedirects redirects each re-checked,
+// LookupTimeout in all). No new fetch code: it is lookupFetch with a picture's
+// checks on the answer.
 //
 // It reads at most max+1 bytes, so a picture over max is seen as too large
 // (Size is then max+1 and Data is nil). Every refusal is an *ImageFetchError
@@ -67,12 +68,12 @@ func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.Look
 // NotInternetIconReason: why FetchInternetImage didn't fetch a picture whose address leads into your home network.
 const NotInternetIconReason = "its address leads into your home network, and HOPS gets an internet site's icon only from the internet"
 
-// CertNotValidIconReason: why FetchInternetImage didn't fetch a picture from a site whose security certificate isn't
-// valid (owner ruling N1, 2026-12-12).
+// CertNotValidIconReason: why a picture wasn't fetched from an internet site whose security certificate isn't valid
+// (owner ruling N1, 2026-12-12; R17).
 const CertNotValidIconReason = "its site's security certificate isn't valid"
 
-// OwnNetworksIconReason: why FetchInternetImage didn't fetch a picture when HOPS couldn't read its own computer's
-// network addresses (it can't tell your home network from the internet).
+// OwnNetworksIconReason: why a picture wasn't fetched from an address that isn't a private one, when HOPS couldn't read
+// its own computer's network addresses (it can't tell your home network from the internet).
 const OwnNetworksIconReason = "HOPS couldn't read the network addresses of the computer it runs on, so it can't tell " +
 	"your home network from the internet"
 
@@ -102,18 +103,17 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 		slog.Info("icon from an internet site: not fetched, its address leads into the home network", "component", "icons", "host", u.Hostname())
 		return nil, &ImageFetchError{Reason: NotInternetIconReason, Words: NotInternetIconReason}
 	}
-	if certNotValid(err) {
-		// Only a verified fetch (FetchInternetImage's) says this.
-		slog.Info("icon from an internet site: not fetched, its certificate isn't valid", "component", "icons", "host", u.Hostname())
-		return nil, &ImageFetchError{Reason: CertNotValidIconReason, Words: CertNotValidIconReason}
-	}
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)
 		reason, unreached := fetchErrorReason(err)
 		next := "Check the address, or save the picture and upload it instead."
-		if errors.Is(err, ErrSentOnBlocked) {
-			// The address was fine; where it sent HOPS on to wasn't (Task 5.A4c): checking it won't help.
+		switch {
+		case errors.Is(err, ErrSentOnBlocked), sentOnCertNotValid(err), errors.Is(err, ErrOwnNetworks):
+			// The address was fine; where it sent HOPS on to wasn't (Task 5.A4c), or HOPS couldn't check: checking the
+			// address won't help.
 			next = "Save the picture and upload it instead."
+		case errors.Is(err, ErrCertNotChecked):
+			next = "Save the picture and upload it instead, or " + NoAnswerNext(causeCertNotChecked) + "."
 		}
 		return nil, &ImageFetchError{Reason: reason, Unreached: unreached, Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". " + next}
 	}

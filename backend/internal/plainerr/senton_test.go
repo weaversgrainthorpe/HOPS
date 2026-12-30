@@ -17,6 +17,7 @@ func TestSentOnWords(t *testing.T) {
 		SentOnReadFailed:      at + "started to send the page, then the connection broke; check that the service at that address is running",
 		SentOnPlainHTTP:       at + "answers, but not over https; check the address the site sends visitors to, in the site's own settings",
 		SentOnNotSecure:       at + "answers, but HOPS couldn't set up a secure (https) connection to it; check the address the site sends visitors to, in the site's own settings",
+		SentOnCertNotValid:    at + "has a security certificate that isn't valid, so HOPS didn't use its name or icon; check the address the site sends visitors to, in the site's own settings",
 		SentOnUnknown:         at + "HOPS couldn't connect to. Settings › Logs has the technical reason, until HOPS next restarts",
 	} {
 		if got := SentOnWords("http://nas.example.lan", cause, "no answer in 3 seconds"); got != want {

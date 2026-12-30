@@ -20,6 +20,7 @@ const (
 	SentOnReadFailed                         // the connection broke partway through the page
 	SentOnPlainHTTP                          // it answers http://, and the site sends visitors to https://
 	SentOnNotSecure                          // it answers, but no secure connection could be set up
+	SentOnCertNotValid                       // it is on the internet, and its security certificate isn't valid
 )
 
 // The next steps after those words, in the words the same step has elsewhere.
@@ -58,6 +59,8 @@ func SentOnWords(to string, cause SentOnCause, waited string) string {
 		which, next = "answers, but not over https", SentOnAddressNext
 	case SentOnNotSecure:
 		which, next = "answers, but HOPS couldn't set up a secure (https) connection to it", SentOnAddressNext
+	case SentOnCertNotValid:
+		which, next = "has a security certificate that isn't valid, so HOPS didn't use its name or icon", SentOnAddressNext
 	default:
 		return "sends visitors to " + WithPort(to) + ", which HOPS couldn't connect to. " + LogsHaveReason
 	}

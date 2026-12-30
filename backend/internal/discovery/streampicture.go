@@ -9,7 +9,7 @@ import (
 )
 
 // StreamPicture fetches the picture at raw (an http(s) address from ParseLookupURL) the lookup's way
-// (lookupClient: the shared SSRF policy, no environment proxy, no credentials, at most LookupMaxRedirects
+// (lookupClient: the shared SSRF policy, an internet address's certificate checked, no environment proxy, no credentials, at most LookupMaxRedirects
 // redirects each re-checked), writing its bytes to w as they arrive, so no whole picture is held in memory
 // (tenet 4; the one-time copy of old pictures, tenet 10). The caller bounds the time with ctx and the size
 // with w (a write fails once the picture is bigger than HOPS takes), and checks what the bytes are.
@@ -43,8 +43,8 @@ func StreamPicture(ctx context.Context, raw string, w io.Writer, lookup netguard
 
 // lookupFailed is a fetch that got no answer: Look up's words for it (lookupErrorText), keeping its cause, so a
 // caller can still tell an address HOPS never connects to (errors.Is netguard.ErrBlocked, a host name refused at the
-// dial) from a site it couldn't reach, and one the address sent HOPS on to (errors.Is ErrSentOnBlocked) from the
-// address itself.
+// dial) from a site it couldn't reach, one the address sent HOPS on to (errors.Is ErrSentOnBlocked) from the
+// address itself, and a certificate that isn't valid (ErrCertNotValid) from one it couldn't check (ErrCertNotChecked).
 type lookupFailed struct {
 	words string
 	cause error

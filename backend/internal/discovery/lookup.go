@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -281,6 +282,13 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 		case errors.As(err, &sent):
 			res.Answered = true
 			res.Error = sentOnWords(u.Host, sent)
+		case errors.Is(err, ErrCertNotValid):
+			res.Answered = true
+			res.Error = u.Host + " answered, but its security certificate isn't valid, so HOPS didn't use its name or icon; " +
+				NoAnswerNext(causeCertNotValid)
+		case errors.Is(err, ErrCertNotChecked):
+			res.Answered = true
+			res.Error = u.Host + " answered, but " + lookupFailWords(err)
 		case answersPlainHTTP(ctx, err, u, deps.Lookup):
 			res.Answered = true
 			res.Error = u.Host + " answered, but not over https; " + NoAnswerNext(scanfacts.NoAnswerPlainHTTP)
@@ -403,10 +411,9 @@ func (r *LookupResult) setApp(name, icon string) {
 
 // lookupClient: the SSRF-safe dialer, no environment proxy, no cookie jar (no
 // credentials), at most LookupMaxRedirects http(s) redirects, each hop's host
-// re-checked (a literal here; a name at dial time). TLS verification off, as
-// for discovery and status checks: self-signed certificates are the homelab
-// norm and the lookup only reads. (A file check's internet sites are verified:
-// verifiedTLS.)
+// re-checked (a literal here; a name at dial time). The security certificate of
+// an address on the internet is checked, at each hop; a home address's isn't
+// (Ruling R17; zoneTLSDial).
 func lookupClient(lookup netguard.LookupFunc) *http.Client {
 	return lookupClientDial(netguardDial(lookup))
 }
@@ -488,6 +495,7 @@ var sentOnCauses = map[string]plainerr.SentOnCause{
 	scanfacts.NoAnswerClosedNoAnswer: plainerr.SentOnClosedNoAnswer,
 	scanfacts.NoAnswerPlainHTTP:      plainerr.SentOnPlainHTTP,
 	scanfacts.NoAnswerTLS:            plainerr.SentOnNotSecure,
+	causeCertNotValid:                plainerr.SentOnCertNotValid,
 }
 
 // sentOnCause: cause is one of sentOnCauses.
@@ -576,13 +584,93 @@ func lookupClientNoRedirect(lookup netguard.LookupFunc) *http.Client {
 }
 
 func lookupClientNoRedirectDial(dial dialFunc) *http.Client {
-	return lookupClientNoRedirectTLS(dial, &tls.Config{
-		InsecureSkipVerify: true, // #nosec G402 -- homelab self-signed certs are the norm; the lookup only reads and sends no credentials
-	})
+	return &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{
+			Proxy:             nil,
+			DialContext:       dial,
+			DialTLSContext:    zoneTLSDial(dial),
+			DisableKeepAlives: true,
+		},
+	}
 }
 
-// lookupClientNoRedirectTLS is lookupClientNoRedirectDial with its certificate rule (a file check's internet
-// sites: verifiedTLS).
+// ErrCertNotValid: an address on the internet (the one asked for, or one it sent HOPS on to) answered with a security
+// certificate that isn't valid, so nothing was asked of it (Ruling R17; owner, 2026-12-30).
+var ErrCertNotValid = errors.New("the site's security certificate isn't valid")
+
+// ErrCertNotChecked: HOPS couldn't check such a certificate, so nothing was asked of the site: this computer has no
+// certificate authorities it trusts, or its own network addresses can't be read (ErrOwnNetworks too), so HOPS can't tell
+// your home network from the internet.
+var ErrCertNotChecked = errors.New("the site's security certificate couldn't be checked")
+
+// zoneTLSDial is the lookup's secure dial over dial: the certificate rule (fileTLS) is the one of the zone the address
+// really connected to is in, so each hop of a redirect has its own.
+func zoneTLSDial(dial dialFunc) dialFunc {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		conn, err := dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		zone, err := zoneOfConn(conn)
+		if err != nil {
+			_ = conn.Close() // nothing was sent; the reason returned says why
+			return nil, fmt.Errorf("%w: %w", ErrCertNotChecked, err)
+		}
+		cfg := fileTLS(zone)
+		cfg.ServerName = host
+		secure := tls.Client(conn, cfg)
+		err = secure.HandshakeContext(ctx)
+		if err == nil {
+			return secure, nil
+		}
+		_ = conn.Close() // nothing was asked; the reason returned says why
+		switch {
+		case certNotValid(err) && noAuthorities():
+			return nil, fmt.Errorf("%w: no certificate authorities on this computer: %v", ErrCertNotChecked, err)
+		case certNotValid(err):
+			return nil, fmt.Errorf("%w: %w", ErrCertNotValid, err)
+		}
+		return nil, err
+	}
+}
+
+// zoneOfConn is the zone (zoneOfIP) of the address conn is connected to. This computer's own networks are read only
+// when the address needs them, as CheckHomeTargets does.
+func zoneOfConn(conn net.Conn) (FileZone, error) {
+	to, err := netip.ParseAddrPort(conn.RemoteAddr().String())
+	if err != nil {
+		return FileZoneNever, err
+	}
+	fr := newFileResolver()
+	if zone := fr.zoneOfIP(to.Addr()); zone != FileZoneInternet {
+		return zone, nil
+	}
+	if fr.own, err = ownNetworks(); err != nil {
+		return FileZoneNever, err
+	}
+	return fr.zoneOfIP(to.Addr()), nil
+}
+
+// noAuthorities: this computer has no certificate authorities to check a certificate against (a small Linux without its
+// ca-certificates package), so every certificate would look like one that isn't valid.
+func noAuthorities() bool {
+	roots := internetRoots
+	if roots == nil {
+		var err error
+		if roots, err = x509.SystemCertPool(); err != nil {
+			return true
+		}
+	}
+	return roots.Equal(x509.NewCertPool())
+}
+
+// lookupClientNoRedirectTLS is lookupClientNoRedirectDial with one certificate rule for all it opens (a file check's
+// clients, which open only one zone: fileTLS).
 func lookupClientNoRedirectTLS(dial dialFunc, cfg *tls.Config) *http.Client {
 	return &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -748,8 +836,17 @@ func lookupErrorText(err error) string {
 	if errors.As(err, &said) {
 		return string(said)
 	}
+	if sentOnCertNotValid(err) {
+		return "it sent HOPS on to a site whose security certificate isn't valid"
+	}
 	w, _ := NoAnswerWords(noAnswerCause(err))
 	return w
+}
+
+// sentOnCertNotValid: the address was fine; one it sent HOPS on to has a security certificate that isn't valid.
+func sentOnCertNotValid(err error) bool {
+	var sent sentOnNoAnswer
+	return errors.As(err, &sent) && certNotValid(err)
 }
 
 // lookupFailWords is Look up's reason for an address it couldn't reach: the cause's words, then what to check about
@@ -791,6 +888,10 @@ func NoAnswerNext(cause string) string {
 		return "start the address with http://"
 	case scanfacts.NoAnswerTLS:
 		return "check whether the address should start with http:// or https://"
+	case causeCertNotValid:
+		return "check the address"
+	case causeCertNotChecked:
+		return "install the ca-certificates package on that computer, then restart HOPS (Settings › Global settings › Restart HOPS)"
 	}
 	return ""
 }
@@ -802,14 +903,27 @@ func NoAnswerNext(cause string) string {
 // so it is not one of scanfacts.NoAnswerCauses.
 const causeSentOnBlocked = "sent-on-blocked"
 
+// Look up's own causes for a certificate (ErrCertNotValid, ErrCertNotChecked; the last is ErrOwnNetworks). Never stored
+// either: a file check says a certificate that isn't valid on the site's own row, and a scan checks none.
+const (
+	causeCertNotValid   = "cert-not-valid"
+	causeCertNotChecked = "cert-not-checked"
+	causeOwnNetworks    = "own-networks"
+)
+
 // noAnswerCause is why a fetch got no answer, as its kind (scanfacts.NoAnswerCauses): what a scan writes into
 // the tables, and what Look up words at once (lookupErrorText).
 func noAnswerCause(err error) string {
 	var dnsErr *net.DNSError
 	var recErr tls.RecordHeaderError
-	var certErr *tls.CertificateVerificationError
 	var alert tls.AlertError
 	switch {
+	case errors.Is(err, ErrOwnNetworks):
+		return causeOwnNetworks
+	case errors.Is(err, ErrCertNotChecked):
+		return causeCertNotChecked
+	case certNotValid(err):
+		return causeCertNotValid
 	case errors.Is(err, errOutsideHome):
 		return scanfacts.NoAnswerNameOutside
 	case errors.Is(err, errBadPort):
@@ -834,7 +948,7 @@ func noAnswerCause(err error) string {
 		return scanfacts.NoAnswerClosedNoAnswer
 	case strings.Contains(err.Error(), "server gave HTTP response to HTTPS client"):
 		return scanfacts.NoAnswerPlainHTTP
-	case errors.As(err, &recErr) || errors.As(err, &certErr) || errors.As(err, &alert) || strings.Contains(err.Error(), "tls: "):
+	case errors.As(err, &recErr) || errors.As(err, &alert) || strings.Contains(err.Error(), "tls: "):
 		return scanfacts.NoAnswerTLS
 	}
 	return scanfacts.NoAnswerOther
@@ -871,6 +985,13 @@ func NoAnswerWords(cause string) (string, bool) {
 		return "the server did not answer properly", true
 	case scanfacts.NoAnswerNameOutside:
 		return "its name now leads outside your home network, so HOPS didn't open it", true
+	case causeCertNotValid:
+		return CertNotValidIconReason, true
+	case causeCertNotChecked:
+		return "HOPS couldn't check the site's security certificate, because the computer HOPS runs on has no list of the " +
+			"certificate authorities it trusts", true
+	case causeOwnNetworks:
+		return OwnNetworksIconReason, true
 	}
 	return "the server did not answer properly", false
 }
