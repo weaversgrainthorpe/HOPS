@@ -691,17 +691,11 @@ func importRemovalLines(rm *store.Removal) []string {
 		return nil
 	}
 	n := len(rm.Pictures)
-	why := store.RemovalWhy(rm.Pictures[0].Reason)
+	why := store.RemovalWhyBrackets(rm.Pictures[0].Reason)
 	for _, p := range rm.Pictures[1:] {
-		if store.RemovalWhy(p.Reason) != why {
-			why = ""
+		if store.RemovalWhyBrackets(p.Reason) != why {
+			why = "" // more than one reason: each picture's own line has its own
 		}
-	}
-	if why == store.RemovalWhy("other") {
-		why = "" // "HOPS couldn't copy it": nothing more to say
-	}
-	if why != "" {
-		why = " (" + why + ")"
 	}
 	// Where each was used, and what to do, is each its own line under You may want to look at (the conversion's).
 	return []string{fmt.Sprintf("HOPS couldn't copy %s the file uses into HOPS%s, so %s removed. Where %s used is "+

@@ -297,6 +297,26 @@ func TestImportTablesCopiesOutsidePicturesWithTheFetch(t *testing.T) {
 	}
 }
 
+// Task 9.13s, R13s-3: when only the log has why (a refused certificate), the result's line says so, as the lists do.
+func TestImportTablesSaysTheLogHasWhyAPictureWasntCopied(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	r.importFetch = func(context.Context, string, io.Writer) error {
+		return &store.FetchFailed{Reason: "other", Detail: "its site's security certificate isn't valid", CertRefused: true}
+	}
+	c := newClient(t, h)
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(outsideDoc(t, outsidePlaces{dashBg: "https://192.0.2.1/sky.png"})), &doc); err != nil {
+		t.Fatal(err)
+	}
+	file, _ := json.Marshal(as31(t, doc))
+	previewTables(t, c, file)
+	code, out := chooseTables(t, c, file, "add")
+	if code != http.StatusOK || !strings.Contains(fmt.Sprint(out["notCarried"]), "HOPS couldn't copy 1 picture the file uses into HOPS "+
+		"(Settings › Logs has the technical reason, until HOPS next restarts), so it was removed.") {
+		t.Fatalf("import: %d %v", code, out)
+	}
+}
+
 // A database file Import can't read as Heimdall's (a HOPS backup, another database, a damaged one) is refused in
 // plain words that say where a backup goes (400, as the old import answered), never a fault to report; at the preview
 // (which the page shows as "HOPS can't import this file") and at the import alike. Nothing changes.

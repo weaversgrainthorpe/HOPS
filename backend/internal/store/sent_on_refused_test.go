@@ -49,3 +49,23 @@ func TestTheCopyKeepsARefusedRedirectAsItsReason(t *testing.T) {
 		t.Errorf("got %+v, want reason %q", fail, removalRefusedRedirect)
 	}
 }
+
+// Task 9.13s, R13s-3: a picture whose reason only the log has (its site's certificate was refused) says where to read
+// it, in the upgrade's and restore's lines and in Removed pictures, for one and for several.
+func TestAPictureWithItsReasonInTheLogSaysWhereToRead(t *testing.T) {
+	const inLogs = "(Settings › Logs has the technical reason, until HOPS next restarts)"
+	if got, want := RemovalWhy(removalOther), "HOPS couldn't copy it. Settings › Logs has the technical reason, until HOPS next restarts"; got != want {
+		t.Errorf("Removed pictures: %q, want %q", got, want)
+	}
+	tile := Change{Kind: ChangeOutsideRemoved, Place: Place{Kind: KindLink, Dashboard: "Home", Tab: "Apps", Name: "NAS"}, Field: "iconUrl", Reason: removalOther}
+	list := Change{Kind: ChangeListOutsideRemoved, Field: "icons", Old: "Mine", New: "https://pictures.example.com/a.png", Reason: removalOther}
+	for _, c := range []Change{tile, list} {
+		if w := pageLine(c); !strings.Contains(w, "HOPS couldn't copy it "+inLogs+", so it was removed") {
+			t.Errorf("a line: %q", w)
+		}
+	}
+	slide := Change{Kind: ChangeOutsideRemoved, Place: Place{Kind: "tab", Dashboard: "Home", Tab: "Apps"}, ID: "t1", Field: "images", Reason: removalOther, ShowsNow: reasonSlideGone}
+	if items := alikeAsOne([]Change{slide, slide}); len(items) != 1 || !strings.Contains(sentenceOf(items[0].Words), "HOPS couldn't copy them "+inLogs+", so they were removed") {
+		t.Errorf("2 pictures of one slideshow: %v", items)
+	}
+}

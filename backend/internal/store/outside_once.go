@@ -134,14 +134,18 @@ func (o *OutsideCopies) why(list, address string) outsideFail {
 	if outsideRefused(address) {
 		return refusedFail // never handed to the fetch (FindOutside leaves it out)
 	}
+	f := outsideFail{Reason: removalOther, Detail: "HOPS didn't try to copy it"}
 	if o != nil {
 		o.mu.Lock()
 		defer o.mu.Unlock()
-		if f, ok := o.failed[outsideKeyOf(list, strings.TrimSpace(address))]; ok {
+		k := outsideKeyOf(list, strings.TrimSpace(address))
+		if f, ok := o.failed[k]; ok {
 			return f
 		}
+		o.failed[k] = f
+		logOutsideFail(list, address, f) // once: its line says the log has why
 	}
-	return outsideFail{Reason: removalOther, Detail: "HOPS didn't try to copy it"}
+	return f
 }
 
 // Close removes every temporary file of the copies. A file that can't be removed is named in the error (it

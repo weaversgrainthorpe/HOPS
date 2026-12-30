@@ -33,7 +33,7 @@ func fetchOutsidePicture(ctx context.Context, address string, w io.Writer, looku
 		return &store.FetchFailed{Reason: whyRefused, Detail: err.Error()}
 	case errors.Is(err, discovery.ErrCertNotValid), errors.Is(err, discovery.ErrCertNotChecked):
 		// The site answered, so never "couldn't reach it". The database's list of reasons has none for a certificate:
-		// it is listed as "HOPS couldn't copy it", and the log says why.
+		// it is listed as "HOPS couldn't copy it" with where to read why, and the log says why.
 		return &store.FetchFailed{Reason: whyOther, Detail: err.Error(), CertRefused: true}
 	case errors.Is(err, discovery.ErrLookupAddress):
 		return &store.FetchFailed{Reason: whyNotPicture, Detail: err.Error()}

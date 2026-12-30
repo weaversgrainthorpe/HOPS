@@ -5,8 +5,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,13 +18,16 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 9.13s (Ruling R17): the one-time picture copy copies nothing from an internet site whose certificate isn't valid, or
-// that it couldn't check: listed as "HOPS couldn't copy it", never as "couldn't reach the website" (it answered), with
+// that it couldn't check: listed as "HOPS couldn't copy it" and where to read why (R13s-3), never as "couldn't reach the website" (it answered), with
 // why in its detail for the log. At a home address the same site's picture is copied. The test server's certificate is one this computer doesn't trust, and nothing leaves this computer.
 func TestThePictureCopyChecksAnInternetSitesCertificate(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\nrest")
@@ -60,7 +65,7 @@ func TestThePictureCopyChecksAnInternetSitesCertificate(t *testing.T) {
 	if ff, got := copyIt(); ff == nil || ff.Reason != "other" || ff.Detail != discovery.OwnNetworksIconReason || len(got) != 0 {
 		t.Errorf("couldn't tell home from the internet: %v, %d bytes, want refused as couldn't check and nothing copied", ff, len(got))
 	}
-	if why := store.RemovalWhy("other"); why != "HOPS couldn't copy it" {
+	if why := store.RemovalWhy("other"); why != "HOPS couldn't copy it. "+plainerr.LogsHaveReason {
 		t.Errorf("Settings › Database › Removed pictures says %q", why)
 	}
 }
@@ -100,18 +105,25 @@ func TestAPictureRefusedForItsCertificateIsNeverAskedOverHTTP(t *testing.T) {
 	}
 	home := func(netip.Addr, discovery.FileZone) discovery.FileZone { return discovery.FileZoneHome }
 	internet := func(netip.Addr, discovery.FileZone) discovery.FileZone { return discovery.FileZoneInternet }
+	logs := logbuf.New(100, time.Now()) // what Settings › Logs shows
+	level := &slog.LevelVar{}           // info, as HOPS starts with
+	oldLog := slog.Default()
+	slog.SetDefault(slog.New(logbuf.NewHandler(slog.NewTextHandler(io.Discard, nil), logs, level)))
+	t.Cleanup(func() { slog.SetDefault(oldLog) })
 	unreadable := func() ([]net.Addr, error) { return nil, errors.New("netlink refused") }
 	for _, c := range []struct {
 		name   string
 		zone   func(netip.Addr, discovery.FileZone) discovery.FileZone
 		nets   func() ([]net.Addr, error)
 		copied bool
+		logged string // why, in Settings › Logs, by the time the copying is done (R13s-3: its line points there)
 	}{
-		{"the certificate isn't valid", internet, oldNets, false},
-		{"the certificate couldn't be checked", internet, unreadable, false},
-		{"https says it isn't there", home, oldNets, true},
+		{"the certificate isn't valid", internet, oldNets, false, "its site's security certificate isn't valid"},
+		{"the certificate couldn't be checked", internet, unreadable, false, discovery.OwnNetworksIconReason},
+		{"https says it isn't there", home, oldNets, true, ""},
 	} {
 		httpAsked.Store(0)
+		before := len(logs.Snapshot().Records)
 		fileZoneOf, ownNetworksOf = c.zone, c.nets
 		db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "hops.db"))
 		if err != nil {
@@ -121,6 +133,15 @@ func TestAPictureRefusedForItsCertificateIsNeverAskedOverHTTP(t *testing.T) {
 		copies, err := store.CopyOutsideOnce(context.Background(), db, dir, store.OutsideAddresses{Icons: []string{address}}, fetch)
 		if err != nil {
 			t.Fatal(err)
+		}
+		var said []string
+		for _, rec := range logs.Snapshot().Records[before:] {
+			if s := fmt.Sprint(rec); strings.Contains(s, address) && c.logged != "" && strings.Contains(s, c.logged) {
+				said = append(said, s)
+			}
+		}
+		if (c.logged != "") != (len(said) == 1) {
+			t.Errorf("%s: Settings › Logs says why %d times, want once: %v", c.name, len(said), logs.Snapshot().Records[before:])
 		}
 		files, err := os.ReadDir(dir)
 		if err != nil {
