@@ -147,6 +147,11 @@ func TestCommand_Answers(t *testing.T) {
 	w = newWindow(t, "move", "9", "2", "yes")
 	w.samsOther()
 	w.ends("number", exitOK, true, "There is no number 9 in the list.", "Found HOPS 3.1.0 in /home/sam/HOPS It runs", "Go ahead? [y/N] yes The work begins.")
+	for _, typed := range []string{"y", "0", "-1", "hops"} {
+		w = newWindow(t, "move", typed, "q")
+		w.samsOther()
+		w.ends("typed "+typed, exitNot, false, typed+" Found 2 copies", "That isn't a number in the list. Type a number from 1 to 2, or q to stop. q Nothing was changed.")
+	}
 	w = newWindow(t, "move", "q")
 	w.samsOther()
 	w.ends("no number", exitNot, false, "or q to stop. q Nothing was changed.")

@@ -294,6 +294,8 @@ func decisions() []decision {
 			says: []string{"1. HOPS 3.1.0 in /home/sam/HOPS/backend", "2. HOPS in /srv/hops", "last changed on 27 December 2026 at 14:05",
 				"Type its number, or q to stop."}},
 		{name: "choose-no-such-number", facts: facts(sams(), second()), o: Options{Pick: 5}, want: Choose, asks: true, says: []string{"no number 5"}},
+		{name: "choose-not-a-number", facts: facts(sams(), second()), o: Options{Pick: -1}, want: Choose, asks: true,
+			says: []string{"That isn't a number in the list. Type a number from 1 to 2, or q to stop."}, saysNo: []string{"-1"}},
 		{name: "in-the-way-service", facts: facts(sams(), second()), o: Options{Pick: 2}, want: Refuse, says: []string{
 			"Another HOPS is in the way: HOPS 3.1.0 in /home/sam/HOPS/backend", "the service name hops", "Nothing was changed", sams2,
 			"sudo systemctl disable --now hops.service", "sudo mv -i /etc/systemd/system/hops.service /etc/systemd/system/hops.service.old",

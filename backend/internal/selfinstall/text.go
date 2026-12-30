@@ -729,6 +729,9 @@ func (d *decider) toChooseFrom() string {
 }
 
 func (d *decider) whichOne() string {
+	if d.o.Pick < 0 {
+		return fmt.Sprintf("That isn't a number in the list. Type a number from 1 to %d, or q to stop.", len(d.hops))
+	}
 	if d.o.Pick != 0 {
 		return fmt.Sprintf("There is no number %d in the list. Type a number from 1 to %d, or q to stop.", d.o.Pick, len(d.hops))
 	}
