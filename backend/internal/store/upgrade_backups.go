@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -32,8 +33,8 @@ import (
 // listing says so already, ChangeBackupPictureUnsure).
 //
 // A backup that can't be read (damaged, or not a HOPS database) is recorded marked damaged, its print the
-// fingerprint of its file's bytes, and listed (ChangeBackupUnreadable); it can't be restored. A failure of HOPS's
-// own (the disk) stops the upgrade, which changed nothing.
+// fingerprint of its file's bytes, and listed (ChangeBackupUnreadable); it can't be restored. A file HOPS isn't allowed
+// to read (backupNotRead), and a failure of HOPS's own (the disk), stop the upgrade, which changed nothing.
 
 // upgradePrintWork is the work copy of the backup being read, in the backups folder; one a stopped try left is
 // removed by the next try, and by the clean-up of the backups folder's temporary files (SweepBackupTemps).
@@ -63,6 +64,16 @@ func prepareBackups(ctx context.Context, dir string, df *DataFolder, now int64) 
 	return nil
 }
 
+// backupNotRead: HOPS couldn't open or read a backup's own file (it isn't allowed to, say), so it can't tell what the
+// backup holds. Not damage: the admin can put it right (upgradeBackupNotReadToDo).
+type backupNotRead struct {
+	file string
+	err  error
+}
+
+func (e *backupNotRead) Error() string { return "reading the backup " + e.file + ": " + e.err.Error() }
+func (e *backupNotRead) Unwrap() error { return e.err }
+
 type backupPrep struct {
 	ctx context.Context
 	dir string
@@ -81,6 +92,10 @@ func (u *backupPrep) backup(plain string, b *oldBackup) error {
 	var damaged *damagedFile
 	if errors.As(err, &damaged) {
 		return u.unreadableBackup(b, src, err)
+	}
+	var at *fs.PathError
+	if errors.As(err, &at) && at.Path == src {
+		return &backupNotRead{b.name, err}
 	}
 	if err != nil {
 		return failure(upgradeWriteFailed, "copying the backup "+trunc(b.name), err)
@@ -131,12 +146,12 @@ func (u *backupPrep) unreadableBackup(b *oldBackup, src string, why error) error
 func (u *backupPrep) filePrint(b *oldBackup, src string) error {
 	f, err := os.Open(src)
 	if err != nil {
-		return failure(upgradeWriteFailed, "reading the backup "+trunc(b.name), err)
+		return &backupNotRead{b.name, err}
 	}
 	defer func() { _ = f.Close() }() // read only
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
-		return failure(upgradeWriteFailed, "reading the backup "+trunc(b.name), err)
+		return &backupNotRead{b.name, err}
 	}
 	b.content = hex.EncodeToString(h.Sum(nil))
 	return nil

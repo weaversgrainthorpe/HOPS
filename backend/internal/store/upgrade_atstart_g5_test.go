@@ -34,8 +34,8 @@ func TestAStoreFailureInsideTheUpgradeReadsAsOneSentence(t *testing.T) {
 			lead + "HOPS couldn't record the list of removed pictures (check the disk HOPS keeps its data on has room)"},
 	} {
 		f := u.fail(UpgradeFailConvert, c.err)
-		if f.What != c.want {
-			t.Errorf("%s:\n got %q\nwant %q", c.name, f.What, c.want)
+		if want := c.want + ". " + copyInBackups; f.What != want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, f.What, want)
 		}
 	}
 }
@@ -63,16 +63,16 @@ func TestAFaultInHOPSInsideTheUpgradeIsSaidAsOne(t *testing.T) {
 	_, lateErr := late.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("y"), Name: "Y"})
 	faults = append(faults, lateErr)
 	want := "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't save a picture " +
-		"from your old data. This is a fault in HOPS, not something you did"
+		"from your old data. This is a fault in HOPS, not something you did. "
 	for i, e := range faults {
 		if e == nil {
 			t.Fatalf("fault %d: no error", i)
 		}
 		uf := u.fail(UpgradeFailConvert, e)
-		if uf.What != want {
-			t.Errorf("fault %d:\n got %q\nwant %q", i, uf.What, want)
+		if uf.What != want+copyInBackups {
+			t.Errorf("fault %d:\n got %q\nwant %q", i, uf.What, want+copyInBackups)
 		}
-		if strings.Contains(uf.What, "data folder") || !uf.AsksForReport() {
+		if strings.Contains(strings.TrimSuffix(uf.What, copyInBackups), "data folder") || !uf.AsksForReport() {
 			t.Errorf("fault %d: data-folder advice, or no report asked for: %q", i, uf.Plain())
 		}
 	}

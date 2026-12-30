@@ -903,6 +903,50 @@ func TestUpgradeNeverAThirdFetch(t *testing.T) {
 	}
 }
 
+// copyInBackups is what a failed upgrade to 3.2.0 says of its safety backup.
+const copyInBackups = "A copy of your data from before the upgrade is in the backups folder in HOPS's data folder: the file whose name " +
+	"ends in _pre-upgrade-to-3.2.0.db.gz"
+
+// Task 9.07: an old backup HOPS isn't allowed to read stops the upgrade in its own words, naming the file and what to do
+// about it, never as data that couldn't be saved; and it asks for no report.
+func TestAnOldBackupThatCantBeReadIsNamed(t *testing.T) {
+	testClock(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	db := dumpDB(t, in.db)
+	upgradeStepForTest = func(s string, _ querier) error {
+		if s != stepCopied {
+			return nil
+		}
+		// Opening it fails whoever runs the test (a file's permissions don't stop root).
+		if err := os.Remove(in.path("backups/" + oldAdded)); err != nil {
+			return err
+		}
+		return os.Symlink(in.path("nowhere"), in.path("backups/"+oldAdded))
+	}
+	_, err := in.upgrade()
+	upgradeStepForTest = nil
+	var f *UpgradeFailure
+	if !errors.As(err, &f) || f.Kind != UpgradeFailConvert {
+		t.Fatalf("%v", err)
+	}
+	const what = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't read the backup \"" +
+		oldAdded + "\" in its backups folder. " + copyInBackups
+	const todo = "Check that the account HOPS runs as is allowed to read that backup, or move it out of the backups folder, then start HOPS again"
+	if f.What != what || f.ToDo != todo || f.AsksForReport() || !strings.Contains(f.Detail(), oldAdded) {
+		t.Errorf("\n got %q\n     %q (%s)\nwant %q\n     %q", f.What, f.ToDo, f.Detail(), what, todo)
+	}
+	if dumpDB(t, in.db) != db {
+		t.Fatal("not wholly old")
+	}
+	// Moved out of the folder, as it says: the next start upgrades.
+	if err := os.Remove(in.path("backups/" + oldAdded)); err != nil {
+		t.Fatal(err)
+	}
+	if res := in.mustUpgrade(); !res.Converted {
+		t.Fatalf("%+v", res)
+	}
+}
+
 // A failure seen only at the outer commit says what it is: the converted data couldn't be saved, never
 // "couldn't add the picture" (phase 2.1 review).
 func TestUpgradeCommitFailureWords(t *testing.T) {
@@ -923,9 +967,16 @@ func TestUpgradeCommitFailureWords(t *testing.T) {
 	if !errors.As(err, &f) || f.Kind != UpgradeFailConvert || !f.BackupHolds {
 		t.Fatalf("%v", err)
 	}
-	if p := f.Plain(); strings.Contains(p, "picture") || !strings.Contains(p, "couldn't save the converted data") ||
-		!strings.Contains(p, `A copy of your data from before the upgrade is in the backup named "Before the upgrade to 3.2.0" on Settings › Backups`) {
+	if p := f.Plain(); strings.Contains(p, "picture") || !strings.Contains(p, "couldn't save the converted data") {
 		t.Fatalf("%q", p)
+	}
+	// Where the copy is, by its file (Settings isn't open, and the HOPS before lists only .db files): in What, which the
+	// can't-start page shows, and once in the log's words (Task 9.07).
+	if !strings.HasSuffix(f.What, ". "+copyInBackups) || strings.Count(f.Plain(), copyInBackups) != 1 || strings.Contains(f.Plain(), "Settings ›") {
+		t.Fatalf("what the page says: %q\nthe log: %q", f.What, f.Plain())
+	}
+	if found, _ := filepath.Glob(in.path("backups/*_pre-upgrade-to-3.2.0.db.gz")); len(found) != 1 {
+		t.Fatalf("the files named so: %q", found)
 	}
 	if dumpDB(t, in.db) != db {
 		t.Fatal("not wholly old")

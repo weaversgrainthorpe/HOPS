@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -103,9 +104,10 @@ type UpgradeResult struct {
 // whether the safety backup holds a copy, and what to do.
 type UpgradeFailure struct {
 	Kind string // one of the UpgradeFail kinds
-	// What is what failed, in plain words.
+	// What is what failed, in plain words, and where the safety backup is when it holds a copy (copyPlace): the
+	// can't-start page shows What and ToDo.
 	What string
-	// BackupHolds: the safety backup was made, so it holds a copy of the data as it was.
+	// BackupHolds: the safety backup was made, so it holds a copy of the data as it was (What says so).
 	BackupHolds bool
 	// ToDo is what to do, in plain words.
 	ToDo string
@@ -118,9 +120,6 @@ type UpgradeFailure struct {
 // Plain is the failure for the admin: what failed, the safety backup, what to do.
 func (f *UpgradeFailure) Plain() string {
 	s := strings.TrimSuffix(f.What, ".")
-	if f.BackupHolds {
-		s += ". A copy of your data from before the upgrade is in the backup named " + backupPlace(f.Release)
-	}
 	if f.ToDo != "" {
 		s += ". " + f.ToDo
 	}
@@ -135,6 +134,13 @@ func (f *UpgradeFailure) Unwrap() error  { return f.Err }
 // report it at and where HOPS's log is (review R26-7: the step itself never asks too).
 func (f *UpgradeFailure) AsksForReport() bool {
 	return f.ToDo == UpgradeRejectedToDo
+}
+
+// copyPlace says where the safety backup is when the upgrade failed: by its file, as Settings isn't open then, and the
+// HOPS before (2.x to 3.1.0) lists only files ending in .db.
+func (f *UpgradeFailure) copyPlace() string {
+	return "A copy of your data from before the upgrade is in the backups folder in HOPS's data folder: the file whose name ends in _" +
+		backupname.UpgradeReason(f.Release) + backupname.CompressedSuffix
 }
 
 // backupPlace names the safety backup as Settings › Backups shows it (one name, owner 2026-11-28).
@@ -213,6 +219,11 @@ const (
 	// upgradeWriteFailed: the one transaction couldn't be started or committed.
 	upgradeWriteFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't " +
 		"save the converted data (" + plainerr.DataFolderCheckAtStart + ")"
+	// upgradeBackupNotReadWhat: one of the backups an older HOPS made (its file) couldn't be read (*backupNotRead).
+	upgradeBackupNotReadWhat = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't " +
+		"read the backup \"%s\" in its backups folder"
+	upgradeBackupNotReadToDo = "Check that the account HOPS runs as is allowed to read that backup, or move it out of the " +
+		"backups folder, " + plainerr.ThenStartAgain
 	upgradeBackupGone = "HOPS made the backup before the upgrade, but it isn't in its backups folder (or it is " +
 		"empty), so HOPS didn't change your data"
 	upgradeCheckFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: the converted " +
@@ -337,11 +348,18 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 		f.Technical = err.Error()
 	case UpgradeFailConvert:
 		f.ToDo = UpgradeRejectedToDo
+		var unread *backupNotRead
+		if errors.As(err, &unread) {
+			f.What, f.ToDo = fmt.Sprintf(upgradeBackupNotReadWhat, unread.file), upgradeBackupNotReadToDo
+		}
 	case UpgradeFailUnreadable:
 		f.ToDo = upgradeOldUnreadableToDo
 		if dbcheck.MeansDamage(err) {
 			f.What, f.ToDo = upgradeDamagedReadWhat, u.damagedToDo()
 		}
+	}
+	if f.BackupHolds {
+		f.What = strings.TrimSuffix(f.What, ".") + ". " + f.copyPlace()
 	}
 	return f
 }
