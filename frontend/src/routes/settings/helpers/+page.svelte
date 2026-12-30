@@ -115,8 +115,9 @@
   let moveSavedFirst = $state<Record<string, string>>({});
   // The address save in flight: a second Save (or a command) waits for it instead of sending another.
   let addressSaveRun: Promise<boolean> | null = null;
-  // The address before this page changed it, while computers were set up: they still use it.
-  let movedFrom = $state<string | null>(null);
+  // The address before this page changed it, and when each computer set up then had paired: it still uses that address
+  // until it pairs again (its "HOPS has a new address" command).
+  let movedFrom = $state<{ address: string; pairedAt: Record<string, string> } | null>(null);
   // "HOPS has a new address" commands: a fresh code per computer, for HOPS's saved address.
   let moveCodes = $state<Record<string, { code: string; expiresAt: string }>>({});
   let moveError = $state<Record<string, string>>({});
@@ -148,6 +149,10 @@
   let connectedNow = $derived(connectedId ? (computers ?? []).find((c) => c.id === connectedId && !removed[c.id]) ?? null : null);
   let connected = $derived(connectedId ? connectedNow ?? connectedSnap : null);
   let connectedGone = $derived(!!connectedId && !connectedNow);
+  // The computers still to be moved to HOPS's new address (one whose helper is uninstalled has nothing to move).
+  let notMoved = $derived(
+    movedFrom ? (computers ?? []).filter((c) => !removed[c.id] && movedFrom!.pairedAt[c.id] === c.pairedAt && computerState(c, hopsVersion) !== 'uninstalled') : []
+  );
   let noComputers = $derived(computers !== null && computers.length === 0);
   // Computers with the same name (any case) and system: each but the most recently added gets a note naming
   // when the newest was added (a reinstall after an uninstall adds a second computer). Never removed by
@@ -371,8 +376,10 @@
     try {
       const before = savedAddress;
       const saved = await setHelperAddress(address);
-      if (before && saved !== before && (computers?.length ?? 0) > 0) movedFrom = movedFrom ?? before;
-      if (saved === movedFrom) movedFrom = null;
+      if (before && saved !== before && computers?.length) {
+        const from = notMoved.length ? movedFrom!.address : before;
+        movedFrom = saved === from ? null : { address: from, pairedAt: Object.fromEntries(computers.map((c) => [c.id, c.pairedAt])) };
+      }
       savedAddress = saved;
       moveCodes = {};
       moveSavedFirst = {};
@@ -750,9 +757,9 @@
     <LoadError what="the computers" error={listError} stale={!!computers} note="HOPS tries again every few seconds." retryLabel="Retry the computers" onretry={loadComputers} />
   {/if}
 
-  {#if movedFrom && savedAddress}
+  {#if movedFrom && notMoved.length && savedAddress}
     <p class="banner warn moved" role="status">
-      HOPS has a new address: {savedAddress}. Computers already set up still use {movedFrom}. If HOPS isn't reachable
+      HOPS has a new address: {savedAddress}. Computers already set up still use {movedFrom.address}. If HOPS isn't reachable
       there any more, choose Manage › HOPS has a new address on each computer: it keeps the computer and its tiles.
     </p>
   {/if}

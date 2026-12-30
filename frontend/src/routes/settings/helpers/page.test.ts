@@ -1447,6 +1447,41 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(row('pgdev').querySelector('code[data-line="move"]')).toBeNull();
 	});
 
+	// A33-5: the banner goes once every computer it is about has paired again (each does with its new-address command).
+	it('the "HOPS has a new address" banner stays until every computer was moved, then goes', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const winbox = (over: Partial<Computer> = {}) => computer({ id: 'b2', name: 'winbox', os: 'windows', ...over });
+			// Its helper is uninstalled: there is nothing to move there.
+			const gone = computer({ id: 'g7', name: 'oldnas', online: false, uninstalledAt: iso(Date.now() - hour) });
+			api.getHelperComputers.mockResolvedValue([computer({}), winbox(), gone]);
+			render(Page);
+			await screen.findByRole('listitem', { name: 'pgdev' });
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			await changeAddress();
+			await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:9090' } });
+			await fireEvent.click(screen.getAllByRole('button', { name: 'Save the address' })[0]);
+			const banner = () => screen.queryByText(/Computers already set up still use http:\/\/hops\.example\.lan:8080\./);
+			await waitFor(() => expect(banner()).toBeTruthy());
+			// One moved, one not: still said.
+			api.getHelperComputers.mockResolvedValue([computer({ pairedAt: iso(Date.now()) }), winbox(), gone]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(banner()).toBeTruthy();
+			// Both moved, and one added since: gone.
+			api.getHelperComputers.mockResolvedValue([computer({ pairedAt: iso(Date.now()) }), winbox({ pairedAt: iso(Date.now()) }), gone, computer({ id: 'n8', name: 'newbox' })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(banner()).toBeNull());
+			// Another change later says it again, from the address they use now.
+			await manage('winbox', 'HOPS has a new address');
+			await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:8080' } });
+			await fireEvent.click(screen.getAllByRole('button', { name: 'Save the address' })[0]);
+			expect(await screen.findByText(/HOPS has a new address: http:\/\/hops\.example\.lan:8080\. Computers already set up still use http:\/\/hops\.example\.lan:9090\./)).toBeTruthy();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	// A33-4: any button that saves the address drops the new-address commands (they name the old one); the open one is
 	// made again whichever button it was, never left at "Getting a command…".
 	it('HOPS has a new address, open while Add a computer saves another address: its command is made again', async () => {
