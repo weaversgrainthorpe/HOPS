@@ -84,8 +84,7 @@ func axfrWarning(zone string, err error) *scanfacts.Warning {
 }
 
 // enrichDNSForHosts runs the two enrichment sources and returns the scan
-// warnings for anything that failed. Errors are also logged
-// at debug and swallowed — passive sources never fail a scan.
+// warnings for anything that failed: a passive source never fails a scan.
 //
 // The AXFR zone is the first `search` directive in /etc/resolv.conf; with
 // none, AXFR skips.

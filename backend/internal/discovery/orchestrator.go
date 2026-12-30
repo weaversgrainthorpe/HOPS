@@ -31,7 +31,6 @@ import (
 // A scan is started synchronously (StartScan, StartFileCheck): its worker is
 // spawned right away. There's no central run-loop because there's no scheduling work to
 // do — every scan is admin-initiated, runs to completion, and exits.
-// Later phases (background recurring scans) might grow a scheduler here.
 type Orchestrator struct {
 	// sink takes what each scan finds, into the latest-scan tables (scan_run.go).
 	sink     scanfacts.Sink
@@ -154,10 +153,9 @@ func (o *Orchestrator) pushRecent(scanID, host string) {
 	o.recent[scanID] = list
 }
 
-// clearRecent drops the in-memory recent list when a scan finishes.
-// Warnings are deliberately RETAINED — admins need to see them after
-// the scan completes; they're cleared when the scan is deleted via
-// the API.
+// clearRecent drops the in-memory recent list and progress when a scan
+// finishes. The scan's warnings are in the tables with its results, and stay
+// there until the next scan starts or the admin clicks Clear.
 func (o *Orchestrator) clearRecent(scanID string) {
 	o.recentMu.Lock()
 	delete(o.recent, scanID)
@@ -552,8 +550,8 @@ func (o *Orchestrator) runJob(job scanJob) {
 	// Passive prelude — mDNS + DNS (PTR + AXFR) + SSDP + SNMP, runs once per
 	// scan regardless of intensity. Cheap and produces hostname hints
 	// + (for hosts not in the active port list) standalone Results for
-	// broadcast-only services. Errors are logged and ignored — passive
-	// is enrichment, never a hard requirement.
+	// broadcast-only services. One that fails never stops the scan: it is
+	// a warning on the scan's page.
 	o.setPhase(scanID, "Listening for devices that announce themselves, and asking each address one simple question…")
 	hints := o.runPassivePrelude(ctx, scanID, allow)
 
@@ -591,7 +589,7 @@ func (o *Orchestrator) runJob(job scanJob) {
 
 		// Compute the effective port set ONCE per scan:
 		//   intensity-set ∪ every port from every Specific detector
-		// This means user detectors (Phase 4) automatically extend the
+		// This means user detectors automatically extend the
 		// scan to their declared ports — you can create a detector for
 		// "my app on 8003" and the next scan probes 8003 too without
 		// editing the bundled allowlist.
@@ -768,7 +766,7 @@ func schemeForPort(tlsOn bool) string {
 // effectivePortsForScan returns the union of the intensity port set
 // and every port declared by every Specific detector. User detectors
 // can therefore extend the scan to ports the bundled allowlist
-// doesn't cover, without code changes — a Phase 4 detector for
+// doesn't cover, without code changes — a detector for
 // "my-app on 8003" automatically gets 8003 probed on every host.
 func effectivePortsForScan(intensity string, detectors []Detector) []int {
 	base := portsForIntensity(intensity)
@@ -958,7 +956,7 @@ type gatewayProbe struct {
 	outOfTime bool
 }
 
-// probeHost runs the Phase 1 probe pipeline against one host: TCP-connect
+// probeHost runs the probe pipeline against one host: TCP-connect
 // each allowlisted port, GET / on each port that answered, then run every
 // detector against the resulting Probe. Returns true if any detector
 // matched (used by the orchestrator to skip mDNS emission for that host).

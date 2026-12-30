@@ -4,11 +4,10 @@
 // tables (scanfacts.Sink), where the admin ticks results and adds them as
 // tiles.
 //
-// Phase 1 ships the end-to-end loop with two hardcoded detectors
-// (HTTP-200-on-80 and HTTP-200-on-443). Detectors are stateless and
-// orthogonal to the scan engine; later phases add a registry, mDNS,
-// YAML-defined detectors, and credentials. The Detector interface is
-// designed to outlast Phase 1 unchanged.
+// Detectors are stateless and know nothing of the scan engine: the ones
+// built into HOPS (detectors_core.go) and the admin's own, made in
+// Settings › Discovery and kept in the database (user_detectors.go), come
+// together in the Registry, which gives each scan the set it runs with.
 package discovery
 
 import (
@@ -54,8 +53,8 @@ const (
 )
 
 // Probe is everything we already know about a host by the time detectors
-// run. Phase 1 only fills in Host and the OpenPorts/HTTPResponses for the
-// hardcoded TCP scan; later phases extend this with mDNS records etc.
+// run: its address, its name (when one was found), the ports that answered
+// and the page each of them gave.
 //
 // Detectors call HTTP() for any HTTP requests they need beyond the
 // pre-fetched HEAD/GETs — it routes through the same SSRF-safe dialer

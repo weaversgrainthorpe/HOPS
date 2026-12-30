@@ -22,7 +22,8 @@ import (
 //
 // "public" is the historical default community and is still configured
 // on a lot of devices out of the box. If a host has SNMP off, or uses
-// a non-default community, this probe gets nothing — silent failure.
+// a non-default community, this probe gets nothing, the same as an
+// address nothing is at: HOPS can't tell them apart, so it says nothing.
 //
 // Why we don't pull in gosnmp: the per-discovery constraint is "no new
 // third-party deps". A single SNMPv2c GET with a fixed OID set is small
