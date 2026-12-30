@@ -98,7 +98,7 @@
   didn't finish does it try once more, at the next start. After that it never tries again by itself. The ones it
   couldn't copy were removed, and so was any picture of yours whose file was missing or couldn't be used. All of them are
   listed here with why and where they were used, until you delete the list. Where an icon was removed, a tile shows HOPS's plain icon, and a folder, tab or category has no icon; where a
-  background was removed, what's behind it shows. To use a picture again, upload it or copy it in with From address on <a href="/settings/icons">Settings › Icons</a> or <a href="/settings/backgrounds">Settings › Backgrounds</a>,
+  background was removed, what's behind it shows, or a slideshow goes on with its other backgrounds. To use a picture again, upload it or copy it in with From address on <a href="/settings/icons">Settings › Icons</a> or <a href="/settings/backgrounds">Settings › Backgrounds</a>,
   then choose it.
 </p>
 

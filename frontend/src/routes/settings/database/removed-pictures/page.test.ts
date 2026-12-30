@@ -65,6 +65,14 @@ describe('Removed pictures', () => {
 		);
 	});
 
+	// Task 9.39 (R39-1): a slideshow that lost a background plays on, as that picture's own line says.
+	it('says what shows where a background was removed, a slideshow that goes on included', () => {
+		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [], fetchedAt: '2026-11-27T15:00:00Z' });
+		const { container } = render(Page);
+		const lede = container.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ').trim();
+		expect(lede).toContain("; where a background was removed, what's behind it shows, or a slideshow goes on with its other backgrounds. To use a picture again,");
+	});
+
 	it('lists each pass with each picture, why and where; downloads text and CSV', async () => {
 		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [rec], fetchedAt: '2026-11-27T15:00:00Z' });
 		render(Page);
