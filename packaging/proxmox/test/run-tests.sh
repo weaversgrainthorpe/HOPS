@@ -276,6 +276,9 @@ menus() { # menus <name> <what is typed in "CPU cores"> <option>...
 menus boxes two --url http://172.16.0.50:8099
 has boxes out '^"CPU cores" has to be a whole number, 1 or more, not "two"\.$' && has boxes out "$NOTHING" && hasnt boxes out '"--cores"' && plain boxes &&
   hasnt boxes log '^pct create' && ok "a wrong value typed in a box is said by the name of that box"
+STUB_FAIL="http://172.16.0.50:8099/install.sh" menus boxes_download 2 --url http://172.16.0.50:8099
+has boxes_download out '^Check that the address in "Download address" is right, and that this server can reach it\. ' && hasnt boxes_download log '^pct create' &&
+  ok "an address typed in a box is said to be in that box"
 menus boxes_ok 2 --url http://172.16.0.50:8099
 has boxes_ok log '^pct create 105 .*--cores 2 ' && has boxes_ok out 'Open HOPS' && ok "settings changed in the boxes are used"
 has boxes_ok log.wt '--yes-button Install --no-button Change --yesno ' && has boxes_ok log.wt '--yes-button Install --no-button Cancel --yesno ' && hasnt boxes_ok log.wt '^Version: ' &&
@@ -337,6 +340,9 @@ if STUB_FAIL="pvesh get /cluster/nextid" runit no_id 1 --yes --url $U; then
   says no_id "$NOTHING" "^Proxmox didn't say which container ID is free\\.$" '--id 105'; fi
 if STUB_FAIL="$U/install.sh" runit no_download 1 --yes --url $U; then
   says no_download "$NOTHING" "^Couldn't download install\\.sh from \"$U\"\\.$" "^  curl -IL $U/install\\.sh$" 'the address after "--url"'; fi
+A='http://172.16.0.50:8099/files?of=a&who=$b' # in a line to type, a shell must take it as one word
+if STUB_FAIL="$A/install.sh" runit odd_address 1 --yes --url "$A"; then
+  says odd_address "$NOTHING" '^  curl -IL http://172\.16\.0\.50:8099/files\\\?of=a\\&who=\\\$b/install\.sh$'; fi
 if STUB_FAIL="https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/SHA256SUMS" runit no_list 1 --yes; then
   says no_list "$NOTHING" "^Couldn't download SHA256SUMS from GitHub\\.$" 'can reach the internet'; fi
 if STUB_EMPTY_FILE=1 runit empty 1 --yes --url $U; then

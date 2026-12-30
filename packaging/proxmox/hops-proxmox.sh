@@ -328,7 +328,9 @@ from=GitHub
 reach="Check that this server can reach the internet"
 if [[ -n $url ]]; then
   from="\"$(without_password "$url")\""
-  reach="Check that the address after $what is right, and that this server can reach it"
+  where=after
+  if (( boxes )); then where=in; fi
+  reach="Check that the address $where $what is right, and that this server can reach it"
 elif [[ -n $version ]]; then
   reach="Check that HOPS $version is in the list at $RELEASES, and that this server can reach the internet"
 fi
@@ -374,7 +376,7 @@ broken=("Run the same command again. If it says this once more, please tell us:"
 # get <name>: that file, into $tmp.
 get() {
   curl -fsSL --retry 3 --connect-timeout 15 -o "$tmp/$1" "$url/$1" || fail "Couldn't download $1 from $from." \
-    "$reach. To see what goes wrong, type:" "  curl -IL $shown_url/$1" "Once that is put right, run the same command again."
+    "$reach. To see what goes wrong, type:" "  $(typed curl -IL "$url/$1")" "Once that is put right, run the same command again."
 }
 tmp=$(mktemp -d /var/tmp/hops-proxmox.XXXXXX 2>/dev/null || mktemp -d)
 install_sha="<sha256-of-install.sh>"
