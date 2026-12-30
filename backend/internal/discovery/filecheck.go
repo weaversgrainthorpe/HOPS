@@ -784,6 +784,8 @@ type fileCheckRun struct {
 	rowHosts map[string]bool
 	// mainRows: the hosts with a row that wasn't found by trying a path word.
 	mainRows map[string]bool
+	// pathRows: the hosts where every path word of the file was tried and gave a page.
+	pathRows map[string]bool
 	// noSiteName: forwarded-to addresses checked themselves because their
 	// name gave no row, by host:port and by address text: that name.
 	noSiteName     map[string]string
@@ -828,7 +830,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	fr.fileCheck, fr.own = true, plan.own
 	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, home: newFileClients(fr, FileZoneHome),
 		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
-		rowHosts: map[string]bool{}, mainRows: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{},
+		rowHosts: map[string]bool{}, mainRows: map[string]bool{}, pathRows: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{},
 		order: map[FileAddress]int{}, owners: map[string]int{}, claims: map[string]string{}, rowAddrs: map[string]bool{}}
 	run.sum.Found = len(plan.Addresses) + copiesOf(plan.Copies) + len(plan.Favourites) + len(plan.TurnedOff) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
@@ -883,7 +885,8 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	// name became a row. Otherwise it is checked as an address of its own,
 	// saying what happened to its name: never dropped for a row that isn't there.
 	// So is one forwarded to only from a path of the name (/sonarr), when the name's row is its main page: that row
-	// opens something else. When the file's path words gave the row, its paths were tried, so the address is behind it.
+	// opens something else. When trying the file's path words gave the row, the address is behind it only when every one
+	// of them gave a page: which path leads to which address isn't known, so one not tried or not found may be this one's.
 	mainUps := map[ProxyPair]bool{}
 	for _, p := range plan.Proxies {
 		if !p.PathOnly {
@@ -897,7 +900,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 			continue
 		}
 		if i := slices.IndexFunc(names, func(n string) bool {
-			return run.rowHosts[n] && (!run.mainRows[n] || mainUps[ProxyPair{Name: n, Upstream: FileAddress{Host: a.Host, Port: upstreamPort(a)}}])
+			return run.rowHosts[n] && (!run.mainRows[n] && run.pathRows[n] || mainUps[ProxyPair{Name: n, Upstream: FileAddress{Host: a.Host, Port: upstreamPort(a)}}])
 		}); i >= 0 {
 			run.sum.BehindProxy++
 			run.entry(scanfacts.FileEntry{Group: FileGroupBehind, Address: FileAddressText(a), Name: names[i]})
@@ -1394,21 +1397,29 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 		for _, a := range s.addrs {
 			inFile[a.Path] = true
 		}
-		tries := 0
+		tries, all := 0, true // all: every path word gave a page here
 		for _, p := range r.paths {
 			if tries >= maxFilePathTries || ctx.Err() != nil {
+				all = false
 				break
 			}
 			pa := FileAddress{Scheme: root.scheme, Host: root.a.Host, Port: root.a.Port, Path: p + "/"}
 			if inFile[pa.Path] || inFile[p] {
-				continue // in the file: checked already
+				all = false
+				continue // in the file: checked already, and it gave no page
 			}
 			tries++
 			pans := clients.fetch(ctx, fileURLWith(pa, root.scheme))
 			if pans.cut || pageProblem(pans) != nil {
+				all = false
 				continue
 			}
 			found = append(found, &fileTried{a: pa, scheme: root.scheme, ans: pans})
+		}
+		if all && len(found) > 0 {
+			r.mu.Lock()
+			r.pathRows[root.a.Host] = true
+			r.mu.Unlock()
 		}
 	}
 	for _, t := range pages {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
@@ -69,6 +71,48 @@ func TestFileCheckAnAppFoundAtItsNamesPathIsOfferedOnce(t *testing.T) {
 	if why, ok := reasonIn(t, o, FileGroupBehind, FileAddressText(up)); !ok || why != (scanfacts.FileEntry{Group: FileGroupBehind,
 		Address: FileAddressText(up), Name: "home.example.lan"}) {
 		t.Errorf("the address: %+v (listed %v), want it behind the name", why, ok)
+	}
+	addsUp(t, notesOf(t, o).Summary)
+}
+
+// Task 9.12, R12-1: a name whose main page is no use, with more apps on paths of its own than HOPS tries paths: which path
+// leads to which app isn't known, so each app is checked at its own address too, and none is offered nowhere.
+func TestFileCheckMoreAppsOnPathsThanAreTriedAreEachOffered(t *testing.T) {
+	const apps = 12
+	var atName, atApps atomic.Int32
+	front := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atName.Add(1)
+		if strings.HasPrefix(r.URL.Path, "/app") {
+			fmt.Fprintf(w, "<title>At %s</title>", r.URL.Path)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	withFakeFileDNS(t, map[string][]string{"home.example.lan": {"127.0.0.1"}})
+	plan := &FilePlan{Addresses: []FileAddress{{Scheme: "http", Host: "home.example.lan", Port: front}}}
+	for i := range apps {
+		up := FileAddress{Host: "127.0.0.1", Port: loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			atApps.Add(1)
+			fmt.Fprintf(w, "<title>My app %d</title>", i)
+		}))}
+		plan.Addresses = append(plan.Addresses, up)
+		plan.Paths = append(plan.Paths, fmt.Sprintf("/app%d", i))
+		plan.Proxies = append(plan.Proxies, ProxyPair{Name: "home.example.lan", Upstream: up, PathOnly: true})
+	}
+	o, _ := newLimitsOrchestrator(t)
+	_, _, _, rows := submitPlanAndWait(t, o, plan)
+	offered := map[string]bool{}
+	for _, r := range rows {
+		offered[r.Name] = true
+	}
+	for i := range apps {
+		if name := fmt.Sprintf("My app %d", i); !offered[name] {
+			t.Errorf("%s is offered nowhere: results %v", name, offered)
+		}
+	}
+	// What it costs: a page and an icon for each app, on top of the name's main page, its tries and the found page's icon.
+	if n, a := atName.Load(), atApps.Load(); n > maxFilePathTries+2 || a > 2*apps {
+		t.Errorf("%d requests at the name and %d at the apps, want at most %d and %d", n, a, maxFilePathTries+2, 2*apps)
 	}
 	addsUp(t, notesOf(t, o).Summary)
 }
