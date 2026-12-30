@@ -22,7 +22,7 @@ import { removeTiles } from '#lib/utils/duplicates.ts';
 import { formatDate } from '#lib/utils/dateTime.ts';
 import { named } from '#lib/utils/untitled.ts';
 import { countWords, formatCount } from '#lib/utils/formatCount.ts';
-import { findIn, withNodeEdit, backgroundOf, withOwnerBackground, type TileSize, type BackgroundOwner } from './editorActions';
+import { LOCKED, findIn, withNodeEdit, backgroundOf, withOwnerBackground, type TileSize, type BackgroundOwner } from './editorActions';
 import { contextForNode } from './statusChecks';
 import { locate } from './treeOps';
 import { safeOpenUrl, isValidUrl } from '#lib/utils/url.ts';
@@ -410,8 +410,6 @@ export async function saveReportBackgroundEdit(
   return { ok: true, message: `Saved the background of "${named(p.name)}". ${undoHint(at)}` };
 }
 
-/** Fields the tile dialog never changes (the editor never patches them either). */
-const LOCKED = new Set(['id', 'kind', 'placement', 'content']);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -430,15 +428,12 @@ export function rebaseEdit(
   const typed: Record<string, unknown> = {};
   // Only the fields the dialog sends (an absent one is left as it is on save, as toPatch does).
   for (const k of Object.keys(edited)) {
-    if (LOCKED.has(k) || same(edited[k], was[k])) continue;
+    if (LOCKED.includes(k) || same(edited[k], was[k])) continue;
     if (!same(fresh[k], was[k])) return null; // changed here and there
     typed[k] = edited[k];
   }
-  const entry = { ...fresh } as Record<string, unknown>;
-  for (const [k, v] of Object.entries(typed)) {
-    if (v === undefined) delete entry[k];
-    else entry[k] = v;
-  }
+  // A field the user cleared stays here as undefined: the next Save must still clear it.
+  const entry = { ...fresh, ...typed };
   return { dashboard: now.dashboard, before: now.tile, entry: entry as unknown as TileItem };
 }
 

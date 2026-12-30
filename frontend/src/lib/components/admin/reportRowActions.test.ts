@@ -364,6 +364,52 @@ describe('Edit… after a conflict', () => {
     expect(mediaOf(sent).map((n) => n.name)).toEqual(['Plex server', 'Plex two']);
   });
 
+  it('a colour taken off is one of your changes too: the second Save takes it off', async () => {
+    const coloured = (d: TreeDashboard) => (mediaOf(d)[0].color = '#112233');
+    const d = home();
+    coloured(d);
+    setConfig(d);
+    changedElsewhere((x) => { coloured(x); mediaOf(x)[1].name = 'Plex two'; });
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex')]));
+    vi.mocked(api.saveDashboard).mockRejectedValueOnce(conflict());
+    render(CheckAllLinks);
+    const row = await found('[data-check-failed="plex"]');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Edit…' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'None (use theme default)' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByTestId('entry-save-error');
+    savedOk();
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(2));
+    expect(mediaOf(vi.mocked(api.saveDashboard).mock.calls[1][1])[0]).not.toHaveProperty('color');
+  });
+
+  it('a changed Tile type is one of your changes: a note made a link stays a link, its address kept', async () => {
+    const note = { kind: 'note', id: 'plex', name: 'Plex', description: 'Upstairs', note: { noteDroop: false }, icon: '', size: 'medium' };
+    const d = home();
+    mediaOf(d)[0] = { ...note };
+    setConfig(d);
+    changedElsewhere((x) => { mediaOf(x)[0] = { ...note }; mediaOf(x)[1].name = 'Plex two'; });
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex')]));
+    vi.mocked(api.saveDashboard).mockRejectedValueOnce(conflict());
+    render(CheckAllLinks);
+    const row = await found('[data-check-failed="plex"]');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Edit…' }));
+    await fireEvent.change(await screen.findByLabelText('Tile type'), { target: { value: 'link' } });
+    await fireEvent.input(await screen.findByLabelText(/^Address/), { target: { value: 'http://plex.example.lan:32400' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByTestId('entry-save-error');
+    expect(((await screen.findByLabelText('Tile type')) as HTMLSelectElement).value).toBe('link');
+    expect((screen.getByLabelText(/^Address/) as HTMLInputElement).value).toBe('http://plex.example.lan:32400');
+    savedOk();
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(2));
+    const [saved, other] = mediaOf(vi.mocked(api.saveDashboard).mock.calls[1][1]);
+    expect(saved).toMatchObject({ kind: 'link', link: { url: 'http://plex.example.lan:32400' } });
+    expect(saved).not.toHaveProperty('note');
+    expect(other.name).toBe('Plex two');
+  });
+
   it('not clean (the same field changed there): the dialog closes and says to click Edit… again', async () => {
     changedElsewhere((d) => (mediaOf(d)[0].name = 'Plex renamed there'));
     vi.mocked(api.saveDashboard).mockRejectedValueOnce(conflict());

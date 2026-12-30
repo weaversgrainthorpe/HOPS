@@ -365,7 +365,7 @@ function showItsPage(id: string): void {
 // ---------------------------------------------------------------- edit
 
 /** What a dialog never changes. A tile's kind (its Tile type) is the dialog's to change; updateNode refuses a tile made a folder. */
-const LOCKED = ['id', 'placement'];
+export const LOCKED = ['id', 'placement'];
 
 /**
  * A dialog's fields as a patch: a field set to undefined is REMOVED from the node (e.g. "no
