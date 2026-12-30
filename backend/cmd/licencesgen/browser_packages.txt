@@ -1,19 +1,23 @@
-# The browser packages whose code is in HOPS's built web pages (frontend/build), one a line.
+# The browser packages whose code is in HOPS's built web pages (frontend/build), one a line: each by its folder in
+# frontend/node_modules, so that a package npm keeps 2 copies of is the copy the pages use. The notices give its name.
 #
-# How this was worked out (2026-12-29): `vite build` with a small extra plugin that wrote down, for every
-# file of the client build, each module the bundler kept code from (generateBundle, chunk.modules,
-# renderedLength over 0); the packages those modules belong to are the ones below. vite is here for its own
-# small loader (vite/preload-helper.js), which it puts in the build. The icon sets (@iconify-json/...) are
-# not: THIRD_PARTY_NOTICES.md names them under "Icon sets built into HOPS".
+# How this was worked out (2026-12-30): `vite build` with a small extra plugin that wrote down, for every
+# file of the client build and of the service worker's, each module the bundler (Rolldown, inside Vite) kept
+# code from (generateBundle, chunk.modules, renderedLength over 0); the packages those modules belong to are
+# the ones below. devalue is the copy inside @sveltejs/kit: every module of it came from there, none from the
+# copy beside it. rolldown is here for its own small runtime (rolldown/runtime.js) and vite for its own small
+# loader (vite/preload-helper.js), which they put in the build. The icon sets (@iconify-json/...) are not:
+# THIRD_PARTY_NOTICES.md names them under "Icon sets built into HOPS".
 #
-# After adding or removing a package the web pages use, work the list out again, then run
+# After adding, removing or updating a package the web pages use, work the list out again, then run
 # scripts/build-licences.sh. frontend/src/lib/softwareNotices.test.ts fails for a package the source
 # imports that isn't here.
 @iconify/svelte
 @sveltejs/kit
 clsx
+@sveltejs/kit/node_modules/devalue
 dijkstrajs
-esm-env
 qrcode
+rolldown
 svelte
 vite

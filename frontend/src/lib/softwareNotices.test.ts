@@ -7,6 +7,8 @@ import { describe, it, expect } from 'vitest';
 const RUN = 'run scripts/build-licences.sh and commit what it changes';
 const listed = readFileSync('../backend/cmd/licencesgen/browser_packages.txt', 'utf-8')
   .split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+// Each is listed by its folder in node_modules: "a/node_modules/b" is a's own copy of b, and the notices name b.
+const nameOf = (folder: string) => folder.split('/node_modules/').at(-1)!;
 
 describe('the software named in THIRD_PARTY_NOTICES.md', () => {
   it('gives each browser package at its version in package-lock.json', () => {
@@ -15,9 +17,16 @@ describe('the software named in THIRD_PARTY_NOTICES.md', () => {
     const named = new Map([...inHops.matchAll(/^\| (\S+) \| (\S+) \|/gm)].map((m) => [m[1], m[2]]));
     expect(listed.length).toBeGreaterThan(5);
     const wrong = listed
-      .filter((name) => !lock[`node_modules/${name}`] || named.get(name) !== lock[`node_modules/${name}`].version)
-      .map((name) => `${name}: package-lock.json has ${lock[`node_modules/${name}`]?.version}, the notices ${named.get(name)}: ${RUN}`);
+      .filter((folder) => !lock[`node_modules/${folder}`] || named.get(nameOf(folder)) !== lock[`node_modules/${folder}`].version)
+      .map((folder) => `${folder}: package-lock.json has ${lock[`node_modules/${folder}`]?.version}, the notices ${named.get(nameOf(folder))}: ${RUN}`);
     expect(wrong).toEqual([]);
+  });
+
+  // devalue is in the pages only through SvelteKit, and npm keeps SvelteKit's copy apart from Svelte's older one.
+  it("gives SvelteKit's own copy of a package that has one, not the copy beside it", () => {
+    const lock = JSON.parse(readFileSync('package-lock.json', 'utf-8')).packages as Record<string, { version: string }>;
+    const own = '@sveltejs/kit/node_modules/';
+    expect(listed.filter((folder) => lock[`node_modules/${own}${folder}`]).map((folder) => `list ${own}${folder}, not ${folder}`)).toEqual([]);
   });
 
   // Go's own tests of this (backend/internal/licences, helper/cmd/hops-helper) can be answered from Go's cache when only
@@ -47,7 +56,7 @@ describe('the software named in THIRD_PARTY_NOTICES.md', () => {
       }
     }
     expect([...imported.keys()]).toEqual(expect.arrayContaining(['svelte', '@iconify/svelte', 'qrcode']));
-    const missing = [...imported].filter(([name]) => !listed.includes(name))
+    const missing = [...imported].filter(([name]) => !listed.some((folder) => nameOf(folder) === name))
       .map(([name, file]) => `${name} (src/${file}): add it to backend/cmd/licencesgen/browser_packages.txt, with what it brings in, then ${RUN}`);
     expect(missing).toEqual([]);
   });

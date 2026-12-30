@@ -194,7 +194,7 @@ func goCommand(dir, system string, args ...string) (string, error) {
 	return string(out), nil
 }
 
-// listedPackages are browser_packages.txt's names.
+// listedPackages are browser_packages.txt's packages, each by its folder in node_modules.
 func listedPackages(list string) []string {
 	var out []string
 	for line := range strings.Lines(list) {
@@ -203,6 +203,15 @@ func listedPackages(list string) []string {
 		}
 	}
 	return out
+}
+
+// packageName is the name of the package in that folder of node_modules: "a/node_modules/b" is a's own copy of b.
+func packageName(folder string) string {
+	_, name, found := strings.Cut(folder, "/node_modules/")
+	if !found {
+		return folder
+	}
+	return packageName(name)
 }
 
 // browserPieces are the packages of browser_packages.txt: versions from package-lock.json, licences from
@@ -222,12 +231,12 @@ func browserPieces(frontend string) ([]piece, error) {
 		return nil, fmt.Errorf("package-lock.json: %w", err)
 	}
 	var out []piece
-	for _, name := range listedPackages(browserPackages) {
-		version := lock.Packages["node_modules/"+name].Version
+	for _, folder := range listedPackages(browserPackages) {
+		name, version := packageName(folder), lock.Packages["node_modules/"+folder].Version
 		if version == "" {
 			return nil, fmt.Errorf("%s: it is in browser_packages.txt but not in package-lock.json", name)
 		}
-		dir := filepath.Join(frontend, "node_modules", filepath.FromSlash(name))
+		dir := filepath.Join(frontend, "node_modules", filepath.FromSlash(folder))
 		var installed versioned
 		raw, err := os.ReadFile(filepath.Join(dir, "package.json")) // #nosec G304 -- a listed package's own file
 		if err == nil {
