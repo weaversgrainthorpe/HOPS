@@ -27,8 +27,8 @@ import (
 // refused, so every value read is one stored in the file itself, never one SQLite works out. Only
 // fixed SELECTs run, over items and item_tag, with row LIMITs, each text cut to a fixed length, and a
 // 10 s time limit (the context interrupts SQLite). Never users, settings or any other table. An app's
-// enhanced settings (items.description: JSON that can hold an API key) are never selected: SQLite
-// answers only whether one is there.
+// enhanced settings (items.description when it is JSON, which can hold an API key) are never selected: SQLite
+// answers only whether they are there. A description in plain words is read, as the export's is.
 //
 // SQLite's heap limits (hard_heap_limit, soft_heap_limit) are not used: they are for the whole
 // process, so they would cap HOPS's own database too. The checks above bound the memory instead: no
@@ -123,7 +123,7 @@ func checkHeimdallSchema(ctx context.Context, db *sql.DB) error {
 	if n >= 2000 {
 		return unsafe("it has far more tables than a Heimdall database")
 	}
-	if tables["config"] && tables["icon_categories"] {
+	if tables["icon_categories"] && (tables["config"] || tables["dashboards"]) { // HOPS 2.x to 3.1.0, or this one
 		return ErrHOPSDatabase
 	}
 	if !tables["items"] || !tables["item_tag"] {
@@ -264,9 +264,10 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, heimdallTags
 	// Every live item: apps (type 0) and tags (type 1; id 0 is the home dashboard, app.dashboard).
 	// Each text is cut to a length no real one comes near, so a hostile file can't hand HOPS huge values.
 	irows, err := db.QueryContext(ctx, `SELECT CAST(id AS INTEGER), substr(title, 1, 500), substr(colour, 1, 50),
-		substr(icon, 1, 500), substr(url, 1, 2000), CAST(pinned AS INTEGER), CAST("order" AS INTEGER),
+		substr(icon, 1, 500), substr(url, 1, 2100), CAST(pinned AS INTEGER), CAST("order" AS INTEGER),
 		CAST(type AS INTEGER), substr(appid, 1, 100), substr(appdescription, 1, 4000),
-		CASE WHEN substr(description, 1, 1) = '{' THEN 1 ELSE 0 END
+		CASE WHEN ltrim(description, char(9, 10, 13, 32)) LIKE '{%' THEN 1 ELSE 0 END,
+		CASE WHEN ltrim(description, char(9, 10, 13, 32)) LIKE '{%' THEN '' ELSE substr(description, 1, 4000) END
 		FROM items WHERE deleted_at IS NULL ORDER BY "order", id LIMIT ?`, MaxHeimdallRows+1)
 	if err != nil {
 		return nil, none, damaged(err)
@@ -283,16 +284,16 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, heimdallTags
 		var (
 			id, pinned, order, typ, enhanced sql.NullInt64
 			title, colour, icon, url, appID  sql.NullString
-			appDescription                   sql.NullString
+			appDescription, plainDescription sql.NullString
 		)
-		if err := irows.Scan(&id, &title, &colour, &icon, &url, &pinned, &order, &typ, &appID, &appDescription, &enhanced); err != nil {
+		if err := irows.Scan(&id, &title, &colour, &icon, &url, &pinned, &order, &typ, &appID, &appDescription, &enhanced, &plainDescription); err != nil {
 			irows.Close()
 			return nil, none, damaged(err)
 		}
 		it := &item{id: id.Int64, typ: typ.Int64, app: heimdallApp{
 			title: strings.TrimSpace(title.String), colour: strings.TrimSpace(colour.String), url: strings.TrimSpace(url.String),
 			appID: appID.String, appDescription: strings.TrimSpace(appDescription.String), icon: strings.TrimSpace(icon.String),
-			pinned: pinned.Int64 != 0, order: int(order.Int64), enhanced: enhanced.Int64 == 1,
+			pinned: pinned.Int64 != 0, order: int(order.Int64), enhanced: enhanced.Int64 == 1, plainDescription: strings.TrimSpace(plainDescription.String),
 		}}
 		items = append(items, it)
 		byID[it.id] = it

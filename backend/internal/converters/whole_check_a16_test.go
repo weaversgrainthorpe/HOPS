@@ -1,9 +1,14 @@
 package converters
 
 import (
+	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The whole-code check of the importers (Task 9.16): what an import says of a file is safe and true.
@@ -104,5 +109,67 @@ func TestWrongKindWhereAGroupGoes(t *testing.T) {
 		if got := a16Refusal(t, c.file).Error(); got != c.want {
 			t.Errorf("got  %q\nwant %q", got, c.want)
 		}
+	}
+}
+
+// A16-8: this HOPS's own database (hops.db from the data folder) is known as a HOPS backup, as an older HOPS's is.
+func TestThisHOPSsDatabaseIsKnown(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db, err := openRW(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ConvertFromHeimdallSQLite(data); !errors.Is(err, ErrHOPSDatabase) {
+		t.Errorf("got %v, want ErrHOPSDatabase", err)
+	}
+}
+
+// a16Heimdall is a Heimdall database of apps, each given as its "title, url, description, appdescription" values.
+func a16Heimdall(t *testing.T, apps ...string) []byte {
+	t.Helper()
+	return emptyDatabase(t, heimdallItemsSQL+"; CREATE TABLE item_tag (item_id int, tag_id int); INSERT INTO items "+
+		"(pinned, title, url, description, appdescription) VALUES (1, "+strings.Join(apps, "), (1, ")+")")
+}
+
+// A16-7: an app's description in plain words comes in from Heimdall's database as it does from its export; an
+// enhanced app's settings, which can hold a key, are still never read.
+func TestHeimdallDatabasePlainDescription(t *testing.T) {
+	d, notes := convertFixtureBytes(t, a16Heimdall(t,
+		"'Plain', 'https://a.example.lan', ' My films', NULL",
+		"'Both', 'https://b.example.lan', 'My own words', 'The app''s words'",
+		"'Enhanced', 'https://c.example.lan', '{\"apikey\":\"SECRET-1\"}', NULL",
+		"'Spaced', 'https://d.example.lan', char(10) || ' {\"apikey\":\"SECRET-2\"}', NULL",
+	), ConvertFromHeimdallSQLite)
+	for name, want := range map[string]string{"Plain": "My films", "Both": "The app's words", "Enhanced": "", "Spaced": ""} {
+		if e := tileNamed(t, folderNamed(t, d, "Home"), name); e.Description != want {
+			t.Errorf("%s: description %q, want %q", name, e.Description, want)
+		}
+	}
+	noteWith(t, notes, `Not brought in: enhanced app settings on 2 apps: "Enhanced", "Spaced".`)
+	noteWith(t, notes, `Not brought in: descriptions on 1 app, because each also had an app description, which HOPS used: "Both".`)
+	neverShown(t, notes, "SECRET", "My own words")
+}
+
+// A16-9: an address longer than HOPS holds is listed as cut, from the database as from the export; one it holds comes in
+// whole.
+func TestHeimdallDatabaseLongAddress(t *testing.T) {
+	fits := "https://a.example.lan/" + strings.Repeat("a", 2010)
+	d, notes := convertFixtureBytes(t, a16Heimdall(t, "'Fits', '"+fits+"', NULL, NULL",
+		"'Long', 'https://b.example.lan/"+strings.Repeat("b", 2100)+"', NULL, NULL"), ConvertFromHeimdallSQLite)
+	if e := tileNamed(t, folderNamed(t, d, "Home"), "Fits"); e.URL != fits {
+		t.Errorf("the address that fits came in cut to %d characters, want %d", len(e.URL), len(fits))
+	}
+	if all := strings.Join(notes, "\n"); !strings.Contains(all, `"Long"`) || strings.Contains(all, `"Fits"`) {
+		t.Errorf("the cut address isn't listed:\n%s", all)
 	}
 }
