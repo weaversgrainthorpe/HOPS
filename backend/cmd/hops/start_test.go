@@ -345,7 +345,7 @@ func TestARefusedStartOnNewFormDataEndsOnThePage(t *testing.T) {
 		"last used by a newer HOPS": {"3.2.1", false,
 			"HOPS can't start: This data was last used by a newer HOPS (3.2.1), so this HOPS (3.2.0) didn't change it.",
 			func(dir string) string {
-				return stopped + ", then start the newer HOPS that last used this data folder (" + dir + ") again. Nothing in it was changed."
+				return strings.Replace(stopped, "; to start that service after that, type sudo systemctl start hops", "", 1) + ", then start the newer HOPS that last used this data folder (" + dir + ") again. Nothing in it was changed."
 			}},
 		"the safety backup before the upgrade couldn't be made": {"3.1.9", true,
 			"HOPS can't start: This HOPS (3.2.0) is newer than the HOPS that last used this data (3.1.9), so it makes a safety " +
@@ -442,7 +442,7 @@ func TestStartRefusesA32DevelopmentBuildsData(t *testing.T) {
 	}
 	const lead = "HOPS can't start: This data was last used by a HOPS this one doesn't know (perhaps a newer one), so " +
 		"HOPS didn't change it."
-	step := "1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops), then start the " +
+	step := "1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops), then start the " +
 		"newer HOPS that last used this data folder (" + dir + ") again. Nothing in it was changed."
 	if sw.Unsafe.Lead != lead || len(sw.Unsafe.Steps) != 1 || sw.Unsafe.Steps[0] != step {
 		t.Fatalf("lead %q, steps %q", sw.Unsafe.Lead, sw.Unsafe.Steps)

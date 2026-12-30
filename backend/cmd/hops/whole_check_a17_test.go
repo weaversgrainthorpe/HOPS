@@ -107,6 +107,19 @@ func TestUnpackBackup_GivesTheFileToHOPSsAccount(t *testing.T) {
 	}
 }
 
+// R16-9: with data of a newer HOPS, the page never gives the line that starts the service again, as that is this older HOPS.
+func TestStopForANewerHOPSNeverStartsThisOne(t *testing.T) {
+	for system, want := range map[string]string{
+		"linux":   "for a service on Linux: sudo systemctl stop hops)",
+		"darwin":  "and type " + macStopLine + "; if a line asks for a password",
+		"windows": "and type Stop-Service " + serviceName + ")",
+	} {
+		if got := stopForANewerHOPS(howByHand(system)); !strings.Contains(got, want) || strings.Contains(got, "to start that service") {
+			t.Errorf("%s: %s", system, got)
+		}
+	}
+}
+
 // packedBackup is a backup of a HOPS database, in a folder of its own.
 func packedBackup(t *testing.T) string {
 	t.Helper()

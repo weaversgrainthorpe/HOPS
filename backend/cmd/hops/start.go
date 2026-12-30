@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -287,6 +288,11 @@ var (
 	restartHOPS = howByHand(runtime.GOOS).restart
 )
 
+var startsThisHOPS = regexp.MustCompile(`; to start that service after that, type [^;)]+`)
+
+// stopForANewerHOPS is b's stop without the line that starts the service again, as that service is this older HOPS.
+func stopForANewerHOPS(b byHand) string { return startsThisHOPS.ReplaceAllString(b.stop, "") }
+
 // refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path), out's Failure: what
 // happened as its lead, and its step, then the request for a report when the outcome asks for one. Settings isn't open
 // on that page, so it names no Settings page, and the report says where HOPS's log is. For this HOPS's own data in a damaged
@@ -297,7 +303,7 @@ func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStar
 	switch {
 	case f.Kind == store.UpgradeFailNewer:
 		// Never "replace" data a newer HOPS wrote (review 2, N7).
-		step = "1. " + stopHOPS + ", then start the newer HOPS that last used this data folder (" + dir +
+		step = "1. " + stopForANewerHOPS(howByHand(runtime.GOOS)) + ", then start the newer HOPS that last used this data folder (" + dir +
 			") again. Nothing in it was changed."
 	case f.ToDo != "":
 		step = "1. " + stopHOPS + ". " + strings.TrimSuffix(f.ToDo, ".") + "."
