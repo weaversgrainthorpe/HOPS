@@ -695,9 +695,6 @@ func TestFileCheckDetectorRecognises(t *testing.T) {
 	}
 }
 
-// Every address is sorted into its zone and checked there: a home name, an internet name and an internet
-// address each become a row; a name with no address and one leading only to addresses HOPS never opens are
-// listed with why (phase 3.7c c1: no public group, every address is checked).
 // A check stopped while it looks names up lists each name it had no answer about as not looked up, never as one that
 // couldn't be looked up.
 func TestFileCheckStoppedBeforeItsNamesWereLookedUp(t *testing.T) {
@@ -741,6 +738,9 @@ func TestFileCheckStoppedBeforeItsNamesWereLookedUp(t *testing.T) {
 	addsUp(t, n.Summary)
 }
 
+// Every address is sorted into its zone and checked there: a home name, an internet name and an internet
+// address each become a row; a name with no address and one leading only to addresses HOPS never opens are
+// listed with why (phase 3.7c c1: no public group, every address is checked).
 func TestFileCheckClassifiesThenChecks(t *testing.T) {
 	withInternetAt(t, "127.0.0.2")
 	var hits atomic.Int32
