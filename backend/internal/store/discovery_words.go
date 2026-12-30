@@ -521,7 +521,7 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them" + reasonIn(w.Detail) + "."
 	},
 	scanfacts.WarnSNMPNotAsked: func(w Warning, _ warningContext) string {
-		return "Printers, switches and UPSes may be missing: HOPS ran out of time before it had asked " + counted.Text(w.Count) + " of the " +
+		return "Printers, switches and UPSes may be missing: HOPS ran out of time, so it didn't ask " + counted.Text(w.Count) + " of the " +
 			counted.Words(w.Total, "address", "addresses") + ". To ask them all, " + discovery.NewScanHow + " and scan a smaller range."
 	},
 	scanfacts.WarnDetectorsUnreadable: func(w Warning, _ warningContext) string {
