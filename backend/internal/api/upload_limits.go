@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"mime/multipart"
@@ -157,7 +159,11 @@ func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kin
 // bigger upload is kept in the system's temporary folder while HOPS reads it (uploadMaxMemory), so that folder can be
 // full or not usable; anything else came from what was sent: cut off, too slow, or not a form.
 func writeUploadUnreadable(w http.ResponseWriter, err error, size int64) {
-	slog.Error("couldn't read an upload", "component", "uploads", "error", err, "size", size, "temporary_folder", os.TempDir())
+	level := slog.LevelError
+	if errors.Is(err, io.ErrUnexpectedEOF) || plainerr.ConnReset(err) {
+		level = slog.LevelInfo // the page closed, or the connection broke, before all of it arrived: no fault of HOPS's
+	}
+	slog.Log(context.Background(), level, "couldn't read an upload", "component", "uploads", "error", err, "size", size, "temporary_folder", os.TempDir())
 	folder := "the temporary folder (" + os.TempDir() + ") of the computer it runs on"
 	room := "room in it for the whole file"
 	if size > 0 {

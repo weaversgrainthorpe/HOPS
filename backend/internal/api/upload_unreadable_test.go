@@ -2,8 +2,10 @@ package api
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -77,5 +79,39 @@ func TestAnUploadHOPSCouldntReadSaysWhy(t *testing.T) {
 				t.Errorf("the log doesn't say %q: %s", tc.logged, log)
 			}
 		})
+	}
+}
+
+// A page closed in the middle of an upload is no fault of HOPS's: it is noted, never logged as an error (Task 9.08,
+// R10-7; as a read's is, A10-5).
+func TestAPageClosedDuringAnUploadIsNoError(t *testing.T) {
+	router, _, _ := setupTestRouterInDir(t, t.TempDir())
+	log := captureLog(t)
+	arrived, done := make(chan struct{}, 1), make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		arrived <- struct{}{}
+		_, _, _ = router.readLimitedUpload(w, req, uploadBackup)
+		done <- struct{}{}
+	}))
+	defer srv.Close()
+	form, ctype := multipartFile(t, "file", "big.zip", "application/zip", bytes.Repeat([]byte("x"), 3<<20))
+	for _, reset := range []bool{false, true} {
+		conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(conn, "POST /api/backups/upload HTTP/1.1\r\nHost: x\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n", ctype, form.Len())
+		if _, err := conn.Write(form.Bytes()[:2<<20]); err != nil {
+			t.Fatal(err)
+		}
+		<-arrived // HOPS is reading it
+		if reset {
+			_ = conn.(*net.TCPConn).SetLinger(0)
+		}
+		conn.Close()
+		<-done
+	}
+	if s := log.String(); strings.Contains(s, "level=ERROR") || strings.Count(s, "level=INFO") < 2 {
+		t.Errorf("logged as an error, or not at all: %s", s)
 	}
 }
