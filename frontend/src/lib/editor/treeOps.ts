@@ -11,7 +11,7 @@
  */
 import type { FolderItem, TreeDashboard, TreeItem, TreeTab, PlacedItem, GridBox } from '../types/layout';
 import {
-  ROOT_COLUMNS, SHAPE_CREATED, clampPlacement, defaultFolderBox, folderMinCells, isPlaced,
+  ROOT_COLUMNS, SHAPE_CREATED, SIZE_LABELS, clampPlacement, defaultFolderBox, folderMinCells, isPlaced,
   sizeOf, sizeSpan, tabSpan, boxOf, placeFor
 } from '../layout/geometry';
 import { itemSizingOf } from '../layout/inPlace';
@@ -224,9 +224,8 @@ function placedOnTab(n: TreeItem, at: GridBox, cols: number, fromFolder: boolean
     // A note may be wider than its Size (Task 108: a wide note, its height following its text).
     const wideNote = n.kind === 'note' && at.w > span && at.h >= 1;
     if ((at.w !== span || at.h !== span) && !wideNote) {
-      const name = sizeOf(n.size);
       throw new TreeOpError(
-        `A ${name[0].toUpperCase()}${name.slice(1)} tile is always the square its Size gives it, so it can't go on a tab at another size. Nothing was moved.`
+        `A ${SIZE_LABELS[sizeOf(n.size)]} tile is always the square its Size gives it, so it can't go on a tab at another size. Nothing was moved.`
       );
     }
   }
@@ -284,7 +283,7 @@ export function assertGridNoOverlap(items: TreeItem[], only?: Set<string>): void
   for (let i = 0; i < nodes.length; i++) {
     for (let j = i + 1; j < nodes.length; j++) {
       if (only && !only.has(nodes[i].id) && !only.has(nodes[j].id)) continue;
-      if (overlaps(nodes[i].p, nodes[j].p)) throw new TreeOpError('That space is taken');
+      if (overlaps(nodes[i].p, nodes[j].p)) throw new TreeOpError('That space is taken. Choose a free space.');
     }
   }
 }
@@ -679,8 +678,7 @@ export function extractFolder(d: TreeDashboard, folderId: string): TreeDashboard
   const folder = findNode(d, folderId);
   if (folder.kind !== 'folder') throw new TreeOpError('Only a folder can have what is inside it taken out.');
   const items = folderItems(folder);
-  const fname = named(folder.name);
-  if (items.length === 0) throw new TreeOpError(`'${fname}' is empty, so there is nothing to take out.`);
+  if (items.length === 0) throw new TreeOpError(`"${named(folder.name)}" is empty, so there is nothing to take out.`);
   const loc = locate(d, folderId)!;
   const ref = refOf(loc);
   const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
@@ -727,7 +725,7 @@ export function updateNode(d: TreeDashboard, id: string, patch: Partial<TreeItem
 export function setFolderOpen(d: TreeDashboard, id: string, open: boolean): TreeDashboard {
   if (typeof open !== 'boolean') throw new TreeOpError("That folder setting isn't valid. Pick one from the list.");
   const node = findNode(d, id);
-  if (node.kind !== 'folder') throw new TreeOpError('Only folders can start collapsed or expanded.');
+  if (node.kind !== 'folder') throw new TreeOpError('Only a folder can start Open or Minimised.');
   if (node.folder.open === open) return d;
   return mapTabs(d, (n) => (n.id === id && n.kind === 'folder' ? { ...n, folder: { ...n.folder, open } } : n));
 }

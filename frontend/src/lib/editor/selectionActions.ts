@@ -26,7 +26,7 @@ import { copySelection, cutSelection, pasteInto, type NodeClipboard } from '#lib
 import { canvasStacked, openDialog } from './editorUi';
 import { fitReason, fitToContents } from './resize';
 import { ITEM_SIZES, SIZE_LABELS, boxOf, isPlaced, isRenderable } from '#lib/layout/geometry.ts';
-import { isCheckableTile, tileSetting } from './statusChecks';
+import { gatePlace, isCheckableTile, tileSetting } from './statusChecks';
 import { itemSizingOf } from '#lib/layout/inPlace.ts';
 import { freshStatusBaseFor, settledStatusBase } from '#lib/stores/statusCheckBase.ts';
 import { findBlocked } from './blockedStatusChecks';
@@ -77,7 +77,7 @@ export function describeDelete(d: TreeDashboard, ids: string[], tickedInside = 0
   else if (tiles === 0 || folders.length === 0) title = `Delete these ${what}?`;
   else title = `Delete ${what}?`;
 
-  const names = nodes.slice(0, NAMES_SHOWN).map((n) => named(n.name));
+  const names = nodes.slice(0, NAMES_SHOWN).map((n) => `"${named(n.name)}"`);
   const more = nodes.length - names.length;
   const parts = nodes.length === 1 ? [] : [names.join(', ') + (more > 0 ? ` and ${formatCount(more)} more` : '') + '.'];
   if (folders.length > 0) {
@@ -272,9 +272,10 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
   if (r.sized === 0) {
     const f = r.skippedFolders;
     const why = r.noTiles
-      ? `Only tiles have a size, and ${f === 1 ? 'the selection has a folder with no tiles in it' : `the selection has ${countWords(f, 'folder')} with no tiles in them`}`
+      ? `Size sets the size of tiles, and the selection has ${f === 1 ? 'a folder with no tiles in it' : `${countWords(f, 'folder')} with no tiles in them`}`
       : oneSize;
-    toast.error(`${why}: nothing was changed.`);
+    const how = r.noTiles ? " To change a folder's own size, right-click it, choose Edit… and change Size when minimised." : '';
+    toast.error(`${why}: nothing was changed.${how}`);
     return false;
   }
   if (!apply('Set size', () => r.dashboard)) return false;
@@ -360,7 +361,7 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
   const base = on ? await settledStatusBase(d.id, globalWaitMs) : undefined;
   const globalOff = base !== undefined && base !== 'timeout' && base.state === 'ok' && !base.base.global;
   if (globalOff) {
-    parts.push(`Status checks are off for the whole of HOPS (Settings), ${r.set === 1 ? 'so it is not checked' : 'so none of them are checked'}`);
+    parts.push(`Status checks are off for the whole of HOPS ${gatePlace('global', undefined)}, ${r.set === 1 ? 'so it is not checked' : 'so none of them are checked'}`);
   } else if (base === 'timeout') {
     parts.push("Couldn't tell whether status checks are on for the whole of HOPS (no answer from the server)");
   } else if (base?.state === 'error') {

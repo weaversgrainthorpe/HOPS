@@ -54,22 +54,22 @@ describe('describeDelete', () => {
   it('describeDelete names four tiles', () => {
     const r = describeDelete(draft(), ['t4', 't2', 't1', 't3']);
     expect(r.title).toBe('Delete these 4 tiles?');
-    expect(r.message).toBe('T1, T2, T3, T4. You can undo this (Ctrl+Z) until you leave edit mode.');
+    expect(r.message).toBe('"T1", "T2", "T3", "T4". You can undo this (Ctrl+Z) until you leave edit mode.');
     expect(r.confirmText).toBe('Delete 4 tiles');
   });
 
   it('truncates after five with "and N more"', () => {
     const r = describeDelete(draft(), ['t7', 't6', 't5', 't4', 't3', 't2', 't1']);
     expect(r.title).toBe('Delete these 7 tiles?');
-    expect(r.message).toMatch(/^T1, T2, T3, T4, T5 and 2 more\. /);
+    expect(r.message).toMatch(/^"T1", "T2", "T3", "T4", "T5" and 2 more\. /);
   });
 
   it('counts tiles inside ticked folders', () => {
     const r = describeDelete(draft(), ['t1', 'F', 't2', 't3']);
     expect(r.title).toBe('Delete 3 tiles and 1 folder?');
-    expect(r.message).toBe('T1, T2, T3, F. The folder holds 3 tiles and 1 folder. You can undo this (Ctrl+Z) until you leave edit mode.');
+    expect(r.message).toBe('"T1", "T2", "T3", "F". The folder holds 3 tiles and 1 folder. You can undo this (Ctrl+Z) until you leave edit mode.');
     expect(r.confirmText).toBe('Delete 3 tiles and 1 folder');
-    expect(describeDelete(draft(), ['F', 'E']).message).toMatch(/^F, E\. The folders hold 3 tiles and 1 folder\. /);
+    expect(describeDelete(draft(), ['F', 'E']).message).toMatch(/^"F", "E"\. The folders hold 3 tiles and 1 folder\. /);
     expect(describeDelete(draft(), ['E']).message).toMatch(/^The folder is empty\. /);
   });
 
@@ -546,7 +546,7 @@ describe('Size for the selection', () => {
     expect(draft()).toBe(before);
     expect(get(session)!.undo.length).toBe(0);
     expect(t.list.map((x) => [x.type, x.message])).toEqual([
-      ['error', 'Only tiles have a size, and the selection has a folder with no tiles in it: nothing was changed.'],
+      ['error', "Size sets the size of tiles, and the selection has a folder with no tiles in it: nothing was changed. To change a folder's own size, right-click it, choose Edit… and change Size when minimised."],
       ['error', '3 tiles are in folders that use one size for all, so they stay as they are: nothing was changed.']
     ]);
   });
@@ -741,7 +741,7 @@ describe('Status checks for the selection', () => {
     expect(await setStatusChecksForSelection(['t2', 't6'], true)).toBe(true);
     t.stop();
     expect(t.list.find((x) => x.type === 'success')?.message).toBe(
-      'Status checks on for 2 tiles. Status checks are off for the whole of HOPS (Settings), so none of them are checked.'
+      'Status checks on for 2 tiles. Status checks are off for the whole of HOPS in Settings › Global settings, so none of them are checked.'
     );
     resetStatusBaseCache();
   });
@@ -759,7 +759,7 @@ describe('Status checks for the selection', () => {
     expect(await done).toBe(true);
     t.stop();
     expect(t.list.find((x) => x.type === 'success')?.message).toBe(
-      'Status checks on for 1 tile. Status checks are off for the whole of HOPS (Settings), so it is not checked.'
+      'Status checks on for 1 tile. Status checks are off for the whole of HOPS in Settings › Global settings, so it is not checked.'
     );
   });
 
@@ -956,7 +956,7 @@ describe('selection messages over 999 items', () => {
   it('the delete question: the total and "and 1,495 more"', () => {
     const r = describeDelete(many(1500), ids(1500));
     expect(r.title).toBe('Delete these 1,500 tiles?');
-    expect(r.message).toContain('M4 and 1,495 more.');
+    expect(r.message).toContain('"M4" and 1,495 more.');
   });
   it('"All 1,000 tiles are already Small"', () => {
     // In one own-size folder (its tiles have no grid places to check, so this stays quick).

@@ -1,6 +1,8 @@
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
-import { resizeTarget } from './resize';
+import { NARROW_HINT, resizeTarget } from './resize';
+import { PHONE_BREAKPOINT_PX } from '#lib/layout/geometry.ts';
+import { textSizeConfigs } from '#lib/stores/textSize.ts';
 import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
 
 // Resize limits are never silent: a size clamped to the folder's minimum (or the tab's width) says so.
@@ -38,4 +40,11 @@ describe('resizeTarget limits', () => {
     expect(t.at.w).toBe(8);
     expect(t.limit).toMatch(/can't be any wider/i);
   });
+});
+
+it('the width a window must be to resize is enough at every text size', () => {
+  const said = Number(NARROW_HINT.match(/at least (\d+) px wide$/)?.[1]);
+  const biggest = Math.max(...Object.values(textSizeConfigs).map((c) => parseInt(c.fontSize, 10)));
+  // The tab's grid, the dashboard's 2rem at each side (Dashboard.svelte .canvas-panel), and the page's scrollbar (17 px).
+  expect(said).toBeGreaterThanOrEqual(PHONE_BREAKPOINT_PX + 4 * biggest + 17);
 });

@@ -105,6 +105,9 @@ describe('moveBetween', () => {
     expect(() => moveBetween(inF, ['L'], { tabId: 't2' }, [p(10, 10, 2, 2)])).toThrow(
       "A Large tile is always the square its Size gives it, so it can't go on a tab at another size. Nothing was moved."
     );
+    // Each size by the name the screens show.
+    const small = { ...tile('s'), size: 'smallplus' } as TreeItem;
+    expect(() => insertNode(dash(), small, { tabId: 't2' }, p(10, 10, 2, 2))).toThrow(/^A Small\+ tile is always/);
   });
   it('a folder leaving a folder for the tab arrives minimised, at the box it is given', () => {
     const d = moveBetween(dash(), ['f2'], { tabId: 't1' }, [p(12, 0, 6, 6)]);
@@ -708,7 +711,7 @@ describe('extractFolder (Extract and delete)', () => {
 
   it('an empty folder is refused', () => {
     const d: TreeDashboard = { ...dash(), tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [folder('e', [], p(0, 0, 4, 4))] }] } as TreeDashboard;
-    expect(() => extractFolder(d, 'e')).toThrow(/empty/);
+    expect(() => extractFolder(d, 'e')).toThrow('"e" is empty, so there is nothing to take out.');
     expect(() => extractFolder(dash(), 'a')).toThrow(TreeOpError);
   });
 });

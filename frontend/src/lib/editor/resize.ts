@@ -89,8 +89,14 @@ export function innerLimitReason(inner: InnerResize, axis: 'cols' | 'rows'): str
 }
 export type ResizeResult = ResizeTarget | { kind: 'invalid'; reason: string };
 
-/** The phone hint (toolbar) and the reason a resize is refused there. */
-export const NARROW_HINT = 'Resizing needs a wider screen';
+/**
+ * The window width it takes to resize, at every text size: the tab's grid (PHONE_BREAKPOINT_PX, 768), the space at the
+ * dashboard's sides (2rem each, up to 80 px in all) and the page's scrollbar. Less is enough at a smaller text size.
+ */
+const RESIZE_WINDOW_PX = 870;
+const WIDEN_WINDOW = `make this window at least ${RESIZE_WINDOW_PX} px wide`;
+/** The toolbar's hint in a window too narrow for the tab's grid, and the reason a resize is refused there. */
+export const NARROW_HINT = `To resize folders and notes, ${WIDEN_WINDOW}`;
 export const COLLAPSED_HINT =
   'This folder is minimised, so it has no resize handles — click it (or choose "Open" in its menu) to open it in place and resize it.';
 export const GRID_TILE_HINT = 'A tile takes the space of its Size — change its Size in the tile dialog instead.';
@@ -327,7 +333,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
         ? why
           ? `"${name}" can't get any ${dw < 0 ? 'narrower' : 'shorter'}: it needs ${dw < 0 ? why.w : why.h}.`
           : `"${name}" can't get any smaller: it needs room for its title, one tile and the page bar.`
-        : `"${name}" can't get any bigger here.`
+        : `"${name}" ${t.limit ? t.limit.replace(/^It /, '') : "can't change here."}`
     );
     return false;
   }
@@ -339,7 +345,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
 export const FIT_COLLAPSED = 'Open the folder to fit it to its contents (click it, or choose Open in its menu).';
 export const FIT_ALREADY = 'Already fits its contents.';
 export const FIT_INNER = "A folder inside a folder already takes the size of its contents when it is open.";
-export const FIT_PHONE = `${NARROW_HINT}, so Fit to contents is off here.`;
+export const FIT_PHONE = `To fit a folder to its contents, ${WIDEN_WINDOW}.`;
 
 /**
  * Why Fit to contents can't change folder `id` (null: it can), and the size it would set. Only an open
@@ -379,9 +385,12 @@ export function fitReason(d: TreeDashboard | null | undefined, ids: string[], st
   if (states.some((s) => s.off === null)) return null;
   if (folders.length === 1 || states.every((s) => s.off === states[0].off)) return states[0].off;
   // Different reasons: each folder's own (fix round 1, M-4), as the skipped toast names them.
-  const name = (id: string) => `"${named(findIn(d, id)?.name)}"`;
-  return `None of these folders can change: ${folders.map((id, i) => `${name(id)}: ${(states[i].off ?? '').replace(/\.$/, '')}`).join('; ')}.`;
+  return `None of these folders can change: ${folders.map((id, i) => folderWhy(d, id, states[i].off)).join('; ')}.`;
 }
+
+/** One folder of several that can't be fitted, and why: "Media": Already fits its contents. */
+const folderWhy = (d: TreeDashboard, id: string, off: string | null) =>
+  `"${named(findIn(d, id)?.name)}": ${(off ?? '').replace(/\.$/, '')}`;
 
 /**
  * Fit each ticked open folder on a tab to its contents (Task 34): ONE undo step, a manual resize's rule
@@ -411,7 +420,7 @@ export function fitToContents(ids: string[]): boolean {
       // Worked out on the draft as it is now: an earlier folder's push may have moved this one.
       const st = fitState(cur, id, stacked);
       if (st.off !== null || st.w === undefined || st.h === undefined) {
-        skipped.push(`${name(id)} (${st.off ?? 'no size'})`);
+        skipped.push(folderWhy(d, id, st.off));
         continue;
       }
       const t = resizeTarget(cur, id, st.w, st.h);
@@ -422,7 +431,7 @@ export function fitToContents(ids: string[]): boolean {
     return cur;
   });
   if (ok && skipped.length > 0) {
-    toast.info(`Fitted ${countWords(fitted.length, 'folder')}; left as they were: ${skipped.join(', ')}.`);
+    toast.info(`Fitted ${countWords(fitted.length, 'folder')}; left as they were: ${skipped.join('; ')}.`);
   }
   return ok && fitted.length > 0;
 }

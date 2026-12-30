@@ -572,7 +572,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 700, height: 900 }]) {
       await expect(page.locator('[aria-label="Enter edit mode"]')).toHaveCount(0);
       await expect(page.locator('.nav-right').getByTestId('edit-too-narrow')).toHaveAccessibleName('To edit or open Settings, make this window at least 720 px wide.');
       // A window wide enough to edit whose canvas is still stacked (under 768 px) edits in reading order,
-      // but sizes need a wider screen.
+      // but can't resize: the toolbar says how wide the window must be.
       await page.setViewportSize({ width: 760, height: vp.height });
       await page.locator('[aria-label="Enter edit mode"]').click();
       await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
@@ -580,7 +580,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 700, height: 900 }]) {
       await expect(inPlace(page, d.id('new'))).toBeVisible();
       await expect(page.locator('.tab-canvas [data-resize]')).toHaveCount(0);
       await expect(page.locator('.tab-canvas [data-max-readout]')).toHaveCount(0);
-      await expect(page.getByText('Resizing needs a wider screen')).toBeVisible();
+      await expect(page.getByText('To resize folders and notes, make this window at least 870 px wide')).toBeVisible();
     });
   });
 }

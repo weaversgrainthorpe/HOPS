@@ -162,6 +162,12 @@ describe('Fit to contents in the editor: undoable, said when it can\'t', () => {
     redo();
     expect((nodeIn(draft(), 'svc') as FolderItem).placement).toMatchObject({ w: 14, h: 10 });
   });
+  it("Shift+Right on a folder at the tab's right edge says why it can't get wider", () => {
+    start(folder('edge', cells(28, 0, 20, 12), [t('x')]));
+    expect(resizeBy('edge', 1, 0)).toBe(false);
+    expect(get(toast).at(-1)?.message).toBe('"EDGE" can\'t be any wider here: it reaches the edge of the tab.');
+    expect(get(session)!.undo.length).toBe(0);
+  });
   it('off, saying why: already fits; minimised; inside a folder', () => {
     start(services(), folder('c', cells(0, 20, 8, 8), [t('y')], { folder: { open: false } }));
     expect(fitToContents(['svc'])).toBe(true);
@@ -186,7 +192,9 @@ describe('Fit to contents in the editor: undoable, said when it can\'t', () => {
     expect((nodeIn(draft(), 'a') as FolderItem).placement).toMatchObject({ w: min.w, h: min.h });
     expect((nodeIn(draft(), 'b') as FolderItem).placement).toMatchObject({ w: 2 * 2 + FOLDER_PAD_CELLS, h: min.h });
     expect(get(session)!.undo.length).toBe(1);
-    expect(get(toast).at(-1)?.message).toMatch(/^Fitted 2 folders; left as they were: "C" \(Open the folder/);
+    expect(get(toast).at(-1)?.message).toBe(
+      'Fitted 2 folders; left as they were: "C": Open the folder to fit it to its contents (click it, or choose Open in its menu).'
+    );
     undo();
     expect((nodeIn(draft(), 'a') as FolderItem).placement).toMatchObject({ w: 20, h: 12 });
     expect((nodeIn(draft(), 'b') as FolderItem).placement).toMatchObject({ w: 20, h: 12 });
