@@ -276,6 +276,10 @@ has boxes out '^"CPU cores" has to be a whole number, 1 or more, not "two"\.$' &
   hasnt boxes log '^pct create' && ok "a wrong value typed in a box is said by the name of that box"
 menus boxes_ok 2 --url http://172.16.0.50:8099
 has boxes_ok log '^pct create 105 .*--cores 2 ' && has boxes_ok out 'Open HOPS' && ok "settings changed in the boxes are used"
+has boxes_ok log.wt '--yes-button Install --no-button Change --yesno ' && has boxes_ok log.wt '--yes-button Install --no-button Cancel --yesno ' && hasnt boxes_ok log.wt '^Version: ' &&
+  ok "after the boxes, its buttons say Install and Cancel"
+menus boxes_version 2 --version 3.2.0
+has boxes_version log.wt '^Version: 3\.2\.0( |$)' && ok "a version that was given is in the settings that are shown"
 S=http://sam:geheim@172.16.0.50:8099
 menus boxes_secret 1 --url $S
 hasnt boxes_secret out geheim && hasnt boxes_secret log.wt geheim && has boxes_secret log.wt 'http://172\.16\.0\.50:8099' &&

@@ -264,6 +264,7 @@ if (( interactive )); then
   summary() {
     printf 'Container ID: %s\nHostname: %s\nCores: %s\nMemory: %s MB\nDisk: %s GB on %s\nTemplates on: %s\nNetwork: DHCP on %s\nDownload from: %s\n' \
       "$id" "$hostname" "$cores" "$memory" "$disk" "$storage" "$tstore" "$bridge" "$(without_password "${url:-GitHub release}")"
+    if [[ -n $version ]]; then echo "Version: ${version#v}"; fi
   }
 fi
 if (( interactive == 2 )); then
@@ -287,7 +288,7 @@ elif (( interactive == 1 )); then
     shown=$(without_password "$url")
     answer=$(wt --inputbox "Download address (empty = GitHub release)" 8 70 "$shown") || cancelled
     [[ $answer == "$shown" ]] || url=${answer%/} # left as it is, a password in it still counts
-    wt --title "Settings" --yesno "$(summary)" 18 70 || cancelled
+    wt --title "Settings" --yes-button "Install" --no-button "Cancel" --yesno "$(summary)" 18 70 || cancelled
   fi
 fi
 
