@@ -281,3 +281,18 @@ func TestAddedBackupWarningSaysWhatARestoreDoesWithMissingPictures(t *testing.T)
 		}
 	}
 }
+
+// Task 9.01 (A01-2): HOPS 3.0 and 3.1 left a picture they had more than 1 version of out of a download, in a list of its
+// own in the manifest ("ambiguous"). The backup is added without it, and that is said, as for one they didn't have.
+func TestAPictureAnOlderHOPSCouldntTellApartIsSaidAsLeftOut(t *testing.T) {
+	f := newBackupFixture(t)
+	dbRaw := oldFormDatabase(t)
+	manRaw, _ := json.Marshal(ArchiveManifest{Format: archiveFormat, FormatVersion: 1, HOPSVersion: "3.1.0", CreatedAt: "2026-10-01T10:00:00Z",
+		Backup: "hops-backup-2026-10-01_09-00-00_manual.db", BackupCreatedAt: "2026-10-01T09:00:00Z", Missing: []string{},
+		Ambiguous: []string{"icons/router.png"}, Files: []ArchiveFile{{Path: "hops.db", Size: int64(len(dbRaw)), SHA256: fingerprint(dbRaw)}}})
+	added, err := f.s.AddFromFile(context.Background(), bytes.NewReader(rezip(t, map[string][]byte{"hops.db": dbRaw, "manifest.json": manRaw})), testLimits)
+	wantAddedWithout(t, f, added, err, 1)
+	if w := AddedWarning(added); !strings.HasPrefix(w, "1 picture it uses was missing or damaged in the file, so HOPS kept the backup without it.") {
+		t.Errorf("the warning: %q", w)
+	}
+}

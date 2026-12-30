@@ -995,6 +995,9 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 		// The HOPS that made it didn't have this picture's file: the backup comes without it (owner "a", 2026-12-08).
 		in.leftOut = append(in.leftOut, leftOutPicture{m, "the HOPS that made the backup didn't have its file"})
 	}
+	for _, m := range man.Ambiguous {
+		in.leftOut = append(in.leftOut, leftOutPicture{m, "the HOPS that made the backup had more than 1 version of it, and couldn't tell which"})
+	}
 	if err := extractChecked(entries[archiveDBName], listed[archiveDBName], in.plain, lim.Total, words); err != nil {
 		return err
 	}
