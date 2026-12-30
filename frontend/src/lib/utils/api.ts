@@ -485,7 +485,7 @@ export class HttpStatusError extends Error {
   }
 }
 
-/** How long the status probe waits for an answer before the server counts as unreachable. */
+/** How long the status probe waits for an answer before it says "no reply in time" (ProbeTimeoutError: slow, not unreachable). */
 export const BACKEND_PROBE_TIMEOUT_MS = 15_000;
 
 /**
@@ -505,7 +505,7 @@ export class ProbeTimeoutError extends Error {
  */
 export async function getBackendVersion(): Promise<{ version?: string; database?: { connected?: boolean; busy?: boolean } }> {
   // A probe that is accepted but never answered must not leave the dot "checking" (hidden, on a header
-  // without the logo) for minutes: past this it is a failure to reach the server, offline, which shows.
+  // without the logo) for minutes: past this it is a ProbeTimeoutError, which the dot shows as slow.
   const abort = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {

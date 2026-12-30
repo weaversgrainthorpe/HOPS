@@ -32,8 +32,8 @@
     backendStatus.stopPolling();
   });
 
-  // The dot and the banner poll apart: when the banner changes, look now, so they never disagree
-  // for up to a poll's length.
+  // The banner and the tiles' dots go by this dot's check (stores/noAnswer.ts). This page's own check (network.ts)
+  // can notice first (it gives up after 5 seconds, not 15): when it sees HOPS go or come back, look now, not at the next poll.
   let lastOffline = get(isOffline);
   $effect(() => {
     if ($isOffline === lastOffline) return;
