@@ -151,9 +151,10 @@
   let connected = $derived(connectedId ? connectedNow ?? connectedSnap : null);
   let connectedGone = $derived(!!connectedId && !connectedNow);
   // The computers still to be moved to HOPS's new address (one whose helper is uninstalled has nothing to move).
-  let notMoved = $derived(
-    movedFrom ? (computers ?? []).filter((c) => !removed[c.id] && movedFrom!.pairedAt[c.id] === c.pairedAt && computerState(c, hopsVersion) !== 'uninstalled') : []
+  let toMove = $derived(
+    movedFrom ? (computers ?? []).filter((c) => !removed[c.id] && c.id in movedFrom!.pairedAt && computerState(c, hopsVersion) !== 'uninstalled') : []
   );
+  let notMoved = $derived(toMove.filter((c) => movedFrom!.pairedAt[c.id] === c.pairedAt));
   let noComputers = $derived(computers !== null && computers.length === 0);
   // Computers with the same name (any case) and system: each but the most recently added gets a note naming
   // when the newest was added (a reinstall after an uninstall adds a second computer). Never removed by
@@ -762,8 +763,11 @@
 
   {#if movedFrom && notMoved.length && savedAddress}
     <p class="banner warn moved" role="status">
-      HOPS has a new address: {savedAddress}. Computers already set up still use {movedFrom.address}. If HOPS isn't reachable
-      there any more, choose Manage › HOPS has a new address on each computer: it keeps the computer and its tiles.
+      <!-- Some moved already: the ones left are named. -->
+      HOPS has a new address: {savedAddress}. {notMoved.length === toMove.length
+        ? `Computers already set up still use ${movedFrom.address}.`
+        : `Still using ${movedFrom.address}: ${notMoved.map((c) => `"${c.name}"`).join(', ')}.`} If HOPS isn't reachable
+      there any more, choose Manage › HOPS has a new address on {notMoved.length === toMove.length ? 'each computer' : notMoved.length === 1 ? 'that computer' : 'each of them'}: it keeps the computer and its tiles.
     </p>
   {/if}
 

@@ -1507,14 +1507,16 @@ describe('/settings/helpers: Add a computer', () => {
 			await fireEvent.click(screen.getAllByRole('button', { name: 'Save the address' })[0]);
 			const banner = () => screen.queryByText(/Computers already set up still use http:\/\/hops\.example\.lan:8080\./);
 			await waitFor(() => expect(banner()).toBeTruthy());
-			// One moved, one not: still said.
+			// One moved, one not: still said, naming the one left (R33-2).
 			api.getHelperComputers.mockResolvedValue([computer({ pairedAt: iso(Date.now()) }), winbox(), gone]);
 			await vi.advanceTimersByTimeAsync(5_000);
-			expect(banner()).toBeTruthy();
+			await waitFor(() => expect(banner()).toBeNull());
+			const left = screen.getByText(/HOPS has a new address: http:\/\/hops\.example\.lan:9090\. Still using http:\/\/hops\.example\.lan:8080: "winbox"\./);
+			expect(left.textContent).toMatch(/choose Manage › HOPS has a new address on that computer: it keeps the computer and its tiles\./);
 			// Both moved, and one added since: gone.
 			api.getHelperComputers.mockResolvedValue([computer({ pairedAt: iso(Date.now()) }), winbox({ pairedAt: iso(Date.now()) }), gone, computer({ id: 'n8', name: 'newbox' })]);
 			await vi.advanceTimersByTimeAsync(5_000);
-			await waitFor(() => expect(banner()).toBeNull());
+			await waitFor(() => expect(screen.queryByText(/HOPS has a new address: /)).toBeNull());
 			// Another change later says it again, from the address they use now.
 			await manage('winbox', 'HOPS has a new address');
 			await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:8080' } });
