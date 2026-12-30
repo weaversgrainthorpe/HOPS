@@ -108,9 +108,14 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
     }
   }
 
-  const onPopFocusOut = (e: FocusEvent) => {
+  /**
+   * Focus left the element or the popup. Only a move to a real element outside both closes it: a mouse press gives
+   * none in Safari and macOS Firefox (they don't focus a clicked button), and closing then would take the fix button
+   * away before its click. A press elsewhere closes it through onDocPointer.
+   */
+  const onFocusOut = (e: FocusEvent) => {
     const to = e.relatedTarget;
-    if (to instanceof Node && (node.contains(to) || pop?.contains(to))) return;
+    if (!(to instanceof Node) || node.contains(to) || pop?.contains(to)) return;
     close();
   };
 
@@ -128,7 +133,7 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
     describedBy = current.action ? `${id}-text` : id;
     node.setAttribute('aria-describedby', describedBy);
     place();
-    pop.addEventListener('focusout', onPopFocusOut);
+    pop.addEventListener('focusout', onFocusOut);
     if (fromKey) (pop.querySelector('button') as HTMLButtonElement | null)?.focus();
     shown.add(close);
     document.addEventListener('pointerdown', onDocPointer, true);
@@ -140,7 +145,7 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
   function close() {
     if (!pop) return;
     const hadFocus = pop.contains(document.activeElement);
-    pop.removeEventListener('focusout', onPopFocusOut);
+    pop.removeEventListener('focusout', onFocusOut);
     pop.remove();
     pop = null;
     shown.delete(close);
@@ -172,12 +177,6 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
       toggle(true);
     }
   };
-  const onFocusOut = (e: FocusEvent) => {
-    const to = e.relatedTarget;
-    if (to instanceof Node && (node.contains(to) || pop?.contains(to))) return;
-    close();
-  };
-
   setup();
   node.addEventListener('click', onClick);
   node.addEventListener('dblclick', onDbl);
