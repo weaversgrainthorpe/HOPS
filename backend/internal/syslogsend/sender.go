@@ -382,14 +382,12 @@ func alive(conn net.Conn) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-// refusal is the server's refusal of an earlier line that waits in a UDP socket, or nil.
-func refusal(conn net.Conn) error {
-	_ = conn.SetReadDeadline(time.Now().Add(probeWait))
+// refusal is the server's refusal of an earlier line that waits in a UDP socket, or comes within wait; else nil.
+func refusal(conn net.Conn, wait time.Duration) error {
+	_ = conn.SetReadDeadline(time.Now().Add(wait))
 	var b [1]byte
-	if _, err := conn.Read(b[:]); plainerr.ConnRefused(err) {
-		return err
-	}
-	return nil
+	_, err := conn.Read(b[:])
+	return plainerr.UDPRefused(err)
 }
 
 func (s *Sender) run() {
@@ -453,7 +451,7 @@ func (s *Sender) run() {
 		}
 		if conn != nil && cfg.Protocol == ProtoUDP && s.now().Sub(connMade) >= UDPRenew {
 			// The refusal of the last line may still wait in the old socket: it is said, not lost with it.
-			err := refusal(conn)
+			err := refusal(conn, probeWait)
 			closeConn()
 			if err != nil {
 				s.fail(gen, cfg, &writeError{err: err})
@@ -490,7 +488,9 @@ func (s *Sender) run() {
 		s.mu.Unlock()
 		_ = conn.SetWriteDeadline(deadline)
 		if _, err := conn.Write(payload); err != nil {
-			if cfg.Protocol != ProtoUDP || !plainerr.ConnRefused(err) {
+			if refused := plainerr.UDPRefused(err); cfg.Protocol == ProtoUDP && refused != nil {
+				err = refused
+			} else {
 				// UDP too: a socket whose own address has gone (this computer
 				// got another one) never sends again.
 				closeConn()
@@ -556,9 +556,7 @@ func SendTest(ctx context.Context, cfg Config, hostname string) TestResult {
 	if cfg.Protocol == ProtoUDP {
 		// A computer with nothing on that port usually answers "refused" at
 		// once; wait a moment for that, since UDP has no other answer.
-		_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-		var b [1]byte
-		if _, err := conn.Read(b[:]); plainerr.ConnRefused(err) {
+		if err := refusal(conn, 500*time.Millisecond); err != nil {
 			return TestResult{Text: Describe(cfg, err)}
 		}
 		return TestResult{OK: true, Text: "Sent a test line to " + target + " (UDP). UDP can't tell whether it arrived: look for \"HOPS test line\" on your syslog server."}

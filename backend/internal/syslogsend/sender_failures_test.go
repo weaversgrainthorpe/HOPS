@@ -217,15 +217,24 @@ func TestUDPFollowsTheServersNameToItsNewAddress(t *testing.T) {
 }
 
 // refusedSocket is a UDP socket in which the refusal of the last line waits to be read.
-type refusedSocket struct{ net.Conn }
+type refusedSocket struct {
+	net.Conn
+	err error
+}
 
-func (refusedSocket) Read([]byte) (int, error) {
-	return 0, &net.OpError{Op: "read", Net: "udp", Err: syscall.ECONNREFUSED}
+func (c refusedSocket) Read([]byte) (int, error) {
+	return 0, &net.OpError{Op: "read", Net: "udp", Err: c.err}
 }
 
 // A line logged less often than every 10 minutes: the refusal of the last one waits in the old socket, and is still said when
-// that socket is replaced.
+// that socket is replaced. Windows says it as "connection reset" (R21-6).
 func TestUDPRefusalIsSaidBeforeTheSocketIsReplaced(t *testing.T) {
+	for _, refused := range []error{syscall.ECONNREFUSED, syscall.ECONNRESET} {
+		t.Run(refused.Error(), func(t *testing.T) { refusalSaidBeforeReplacing(t, refused) })
+	}
+}
+
+func refusalSaidBeforeReplacing(t *testing.T, refused error) {
 	localLog(t)
 	var now atomic.Value
 	now.Store(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
@@ -233,7 +242,7 @@ func TestUDPRefusalIsSaidBeforeTheSocketIsReplaced(t *testing.T) {
 	s.now = func() time.Time { return now.Load().(time.Time) }
 	s.dial = func(c Config, ctx context.Context) (net.Conn, error) {
 		conn, err := c.dial(ctx)
-		return refusedSocket{conn}, err
+		return refusedSocket{conn, refused}, err
 	}
 	s.Start()
 	defer s.StopWithin(50 * time.Millisecond)

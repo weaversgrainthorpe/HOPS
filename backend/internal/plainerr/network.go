@@ -2,6 +2,7 @@ package plainerr
 
 import (
 	"errors"
+	"fmt"
 	"syscall"
 )
 
@@ -41,4 +42,16 @@ func HostUnreachable(err error) bool {
 // NetUnreachable: no way to that network.
 func NetUnreachable(err error) bool {
 	return errors.Is(err, syscall.ENETUNREACH) || windowsErrno(err, wsaNetUnreach)
+}
+
+// UDPRefused is err as a refusal, if it says that nothing listens where an earlier UDP line went; else nil. Windows says
+// "connection reset" of that, which UDP, having no connection, never means any other way.
+func UDPRefused(err error) error {
+	switch {
+	case ConnRefused(err):
+		return err
+	case ConnReset(err):
+		return fmt.Errorf("%w (%v)", syscall.ECONNREFUSED, err)
+	}
+	return nil
 }
