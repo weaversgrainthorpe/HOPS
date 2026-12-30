@@ -105,17 +105,7 @@
         <!-- Said outside the fold, so it is seen with the fold closed (review B5). -->
         <span class="unreadable-lines">
           {countWords(notice.linesUnreadable, 'line')} of this notice's list couldn't be read by this page, so
-          {notice.linesUnreadable === 1 ? "it isn't" : "they aren't"} shown. Reload the page. If this stays, this page may be from
-          another version of HOPS: reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).
-        </span>
-      {/if}
-      {#if notice.linesGroupUnknown}
-        <!-- Said outside the fold, as unreadable lines are (review 3.6c list fixes, M8). -->
-        <span class="unreadable-lines">
-          This page couldn't tell whether {countWords(notice.linesGroupUnknown, 'line')} of this notice's list
-          {notice.linesGroupUnknown === 1 ? 'needs' : 'need'} anything from you, so {notice.linesGroupUnknown === 1 ? 'it is' : 'they are'}
-          shown under "You may want to look at". Reload the page. If this stays, this page may be from another version of
-          HOPS: reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).
+          {notice.linesUnreadable === 1 ? "it isn't" : "they aren't"} shown. Reload the page.
         </span>
       {/if}
       {#if notice.lines?.length}
@@ -124,13 +114,12 @@
         <details class="list">
           <summary>{notice.report ? 'Show the report' : 'Show the list'}</summary>
           {#if notice.lines.some((l) => l.group)}
-            {@const ungrouped = notice.lines.filter((l) => !l.group)}
             <div class="line-groups">
             <!-- The upgrade's list (owner, 2026-12-05): a small heading over each group that has lines, the lines to
                  look at first. The heading is the bold line over a banner's list, as the Discovery scan's warnings
-                 show theirs (tenet 12). -->
+                 show theirs (tenet 12). A line that came with no group is with the lines to look at, never dropped. -->
             {#each LINE_GROUPS as group (group)}
-              {@const inGroup = notice.lines.filter((l) => l.group === group)}
+              {@const inGroup = notice.lines.filter((l) => (l.group ?? 'look-at') === group)}
               {#if inGroup.length}
                 <div class="line-group">
                   <strong class="line-group-heading">{LINE_GROUP_HEADINGS[group]}</strong>
@@ -146,12 +135,6 @@
                 </div>
               {/if}
             {/each}
-            {#if ungrouped.length}
-              <!-- A line with no group at all (a group the page doesn't know goes under "You may want to look at") is still shown, after the groups. -->
-              <ul>
-                {#each ungrouped as line, i (i)}{@render listLine(line)}{/each}
-              </ul>
-            {/if}
             </div>
           {:else}
             <ul>
@@ -236,15 +219,10 @@
   }
 
   /* Every line in the page, as a list fold's one list is (app.css: Long lists). A group's heading and its spacing
-     are app.css's .line-group (shared with the Import dialog); the lines with no group sit as far from the groups
-     above them. */
+     are app.css's .line-group (shared with the Import dialog). */
   .line-groups {
     margin-top: 0.4rem;
     overflow-wrap: anywhere;
-  }
-
-  .line-groups > * + ul {
-    margin-top: 0.5rem;
   }
 
   .notice-link {

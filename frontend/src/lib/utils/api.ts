@@ -687,27 +687,18 @@ function readConfigDocument(resp: any, what: string): Config {
         picturesRemoved?: unknown };
       // The notice's list (the upgrade's, phase 3.6c): a line this build can't read is counted, never dropped silently.
       const rawLines: unknown[] = Array.isArray(raw.lines) ? raw.lines : raw.lines === undefined ? [] : [raw.lines];
-      let linesGroupUnknown = 0;
       const lines = rawLines.filter(
         (l): l is { text: string } => !!l && typeof (l as { text?: unknown }).text === 'string'
       ).map((l) => {
         // A line keeps only the fields this page shows (owner, 2026-12-08: no Details on a list).
         const rl = l as { text: string; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown; group?: unknown; topic?: unknown };
-        // The upgrade's two groups (look at / nothing to do, review 3.6c list): a line whose group this build doesn't
-        // know goes under "You may want to look at" (the safe side: it may ask something of the reader), is counted,
-        // so the notice says so (review 3.6c list fixes, M8), and is written here for whoever looks into it.
-        let group = (LINE_GROUPS as readonly unknown[]).includes(rl.group) ? (rl.group as LineGroup) : undefined;
-        if (rl.group !== undefined && group === undefined) {
-          console.error(`${what}: unknown notice line group`, rl.group);
-          group = 'look-at';
-          linesGroupUnknown++;
-        }
         return {
           text: rl.text,
           ...(typeof rl.at === 'string' && typeof rl.atText === 'string' ? { at: rl.at, atText: rl.atText } : {}),
           // A line about one backup: when it was made, shown as a backup's time is (with its seconds; review L16).
           ...(typeof rl.backupAt === 'string' && typeof rl.backupAtText === 'string' ? { backupAt: rl.backupAt, backupAtText: rl.backupAtText } : {}),
-          ...(group ? { group } : {}),
+          // The upgrade's two groups (look at / nothing to do); the banner shows a line with none among those to look at.
+          ...((LINE_GROUPS as readonly unknown[]).includes(rl.group) ? { group: rl.group as LineGroup } : {}),
           // A report's small heading in its group ("Backups"), which the line's words don't say again.
           ...(typeof rl.topic === 'string' && rl.topic ? { topic: rl.topic } : {})
         };
@@ -736,7 +727,6 @@ function readConfigDocument(resp: any, what: string): Config {
         ...(links.length > 0 ? { links } : {}),
         ...(lines.length > 0 ? { lines } : {}),
         ...(linesUnreadable > 0 ? { linesUnreadable } : {}),
-        ...(linesGroupUnknown > 0 ? { linesGroupUnknown } : {}),
         // An upgrade's or a restore's one report (round 29): Show the report and Download (its file's name is in its words).
         ...(raw.report === true ? { report: true } : {}),
         // It tells that HOPS removed pictures (Task 195): signed in outside Settings, the admin is told so at once.

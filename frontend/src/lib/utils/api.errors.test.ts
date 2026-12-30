@@ -101,18 +101,15 @@ describe('GET /api/config', () => {
   });
 
   // R3.6c list fix round 1: a line's group (its small heading in the upgrade's list) and the backup time it names. A
-  // group this page doesn't know puts the line under "You may want to look at" (the safe side) and is counted, so the
-  // notice says so (review 3.6c list fixes, M8); never only a console line.
-  it('keeps a line\'s group and the backup time it names; an unknown group is the look-at group, counted', async () => {
-    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+  // group this page doesn't know (a page from another version, which VersionMismatchBanner says) is no group: the
+  // banner still shows the line, under "You may want to look at".
+  it('keeps a line\'s group and the backup time it names; a group it doesn\'t know is none, the line kept', async () => {
     respond(200, { ...doc, notices: [{ id: 'stored-2', text: 'Changed.', lines: [
       { text: 'A.', group: 'look-at' }, { text: 'B {backup made}.', group: 'nothing-to-do', backupAt: '2026-12-04T08:00:02Z', backupAtText: '{backup made}' },
       { text: 'C.', group: 'sideways' }] }] });
     expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'stored-2', text: 'Changed.', lines: [
       { text: 'A.', group: 'look-at' }, { text: 'B {backup made}.', group: 'nothing-to-do', backupAt: '2026-12-04T08:00:02Z', backupAtText: '{backup made}' },
-      { text: 'C.', group: 'look-at' }], linesGroupUnknown: 1 }] });
-    expect(err).toHaveBeenCalledWith(expect.stringContaining(': unknown notice line group'), 'sideways');
-    err.mockRestore();
+      { text: 'C.' }] }] });
   });
 
   // Round 29: an upgrade's or a restore's one report. Fix round 30 (R29-8): its file's name is in its words and in the

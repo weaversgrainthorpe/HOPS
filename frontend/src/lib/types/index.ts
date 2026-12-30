@@ -35,14 +35,11 @@ export interface Config extends TreeConfig {
 /**
  * A notice from HOPS as the page holds it: the server's wire form (Go: store.Notice, generated: review B13), with
  * `level` narrowed to the two the page draws ('warning' for a problem, 'error' for a failure shown red; absent:
- * information; api.ts drops any other), how many lines of its list this page couldn't read (said, never dropped
- * silently), and how many it couldn't tell the group of.
+ * information; api.ts drops any other), and how many lines of its list this page couldn't read (said, never dropped
+ * silently).
  */
 export type ServerNotice = Omit<Notice, 'level'> & {
   level?: 'warning' | 'error';
   linesUnreadable?: number;
-  /** How many lines of its list came with a group this page doesn't know: shown under "You may want to look at", and
-   *  said (review 3.6c list fixes, M8). */
-  linesGroupUnknown?: number;
 };
 export type { TileItem, TileKind } from './views';

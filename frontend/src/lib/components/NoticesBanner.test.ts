@@ -285,8 +285,7 @@ describe('NoticesBanner: a notice with a list', () => {
     // A line this page couldn't read is said outside the fold, so it is seen with the fold closed (review B5).
     const unread = container.querySelector('.server-notice .text > .unreadable-lines')!;
     expect(unread.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-      "1 line of this notice's list couldn't be read by this page, so it isn't shown. Reload the page. If this stays, " +
-      'this page may be from another version of HOPS: reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).');
+      "1 line of this notice's list couldn't be read by this page, so it isn't shown. Reload the page.");
     expect(container.querySelector('.server-notice details.problem-details')).toBeNull();
     expect(container.querySelector('.server-notice pre')).toBeNull();
     expect(container.querySelector('.server-notice')!.textContent).not.toContain('Details');
@@ -413,19 +412,17 @@ describe('NoticesBanner: a notice with a list', () => {
     expect([...plain.container.querySelectorAll('details.list li')].map((li) => li.textContent!.trim())).toEqual(['One.', 'Two.']);
   });
 
-  // Review 3.6c list fixes, M8: a line whose group the page couldn't tell sits under "You may want to look at" (api.ts
-  // puts it there), and the notice says so outside the fold, as unreadable lines are said.
-  it('says when it couldn\'t tell whether a line needs anything, and shows it under "You may want to look at"', () => {
-    config.set({ ...cfg(), notices: [{ id: 'stored-9', text: 'HOPS changed how it stores your data.', linesGroupUnknown: 1,
+  // HOPS always says a report's line's group (notices_tables.go). One that came without is still shown, with the lines to
+  // look at (the safe side: it may ask something of the reader).
+  it('a line with no group, in a list that has groups, is shown under "You may want to look at"', () => {
+    config.set({ ...cfg(), notices: [{ id: 'stored-9', text: 'HOPS changed how it stores your data.',
       lines: [{ text: 'Known.', group: 'look-at' as const }, { text: 'Fine.', group: 'nothing-to-do' as const },
-        { text: 'From another build.', group: 'look-at' as const }] }] });
+        { text: 'No group.' }] }] });
     const { container } = render(NoticesBanner);
-    const said = container.querySelector('.unreadable-lines')!.textContent!.replace(/\s+/g, ' ').trim();
-    expect(said).toBe('This page couldn\'t tell whether 1 line of this notice\'s list needs anything from you, so it is shown ' +
-      'under "You may want to look at". Reload the page. If this stays, this page may be from another version of HOPS: ' +
-      'reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).');
-    const look = container.querySelector('.line-group')!;
-    expect([...look.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual(['Known.', 'From another build.']);
+    expect([...container.querySelectorAll('.line-group')].map((g) => [...g.querySelectorAll('.line-group-heading, li')].map((x) => x.textContent!.trim())))
+      .toEqual([['You may want to look at', 'Known.', 'No group.'], ['Nothing to do', 'Fine.']]);
+    expect(container.querySelectorAll('details.list li')).toHaveLength(3);
+    expect(container.querySelector('.unreadable-lines')).toBeNull();
   });
 
   // Review L16: a line about one backup names it by its time, with its seconds, as Settings › Backups shows it.
