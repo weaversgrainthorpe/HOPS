@@ -1449,7 +1449,7 @@
                   ]
                 },
                 "contentSize": "medium",
-                "description": "Flat folder",
+                "description": "Folder (flat)",
                 "display": "expanded",
                 "id": "s32-f-flat",
                 "kind": "folder",
@@ -1496,7 +1496,7 @@
                   ]
                 },
                 "contentSize": "medium",
-                "description": "Paper folder",
+                "description": "Folder with paper",
                 "display": "expanded",
                 "id": "s32-f-paper",
                 "kind": "folder",
@@ -1542,7 +1542,7 @@
                   ]
                 },
                 "contentSize": "medium",
-                "description": "Outline folder",
+                "description": "Folder (outlined)",
                 "display": "expanded",
                 "id": "s32-f-outline",
                 "kind": "folder",
@@ -1589,7 +1589,7 @@
                   ]
                 },
                 "contentSize": "medium",
-                "description": "Cartoon folder",
+                "description": "Folder (cartoon)",
                 "display": "expanded",
                 "id": "s32-f-cartoon",
                 "kind": "folder",
@@ -1636,7 +1636,7 @@
                   ]
                 },
                 "contentSize": "medium",
-                "description": "Open folder",
+                "description": "Folder (open flap)",
                 "display": "expanded",
                 "id": "s32-f-open",
                 "kind": "folder",
@@ -2273,7 +2273,7 @@
               },
               {
                 "color": "#7c2d12",
-                "description": "This tab has its own picture and warm colours. To change a tab's picture, click the pencil (top right), then edit the tab.",
+                "description": "This tab has its own picture and warm colours. To change a tab's picture, click the pencil (top right), then the pencil next to the tab's name, then Background… in its dialog.",
                 "id": "s32-lk-note",
                 "kind": "tile",
                 "name": "This tab's look",
