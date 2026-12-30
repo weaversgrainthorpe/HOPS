@@ -1462,21 +1462,9 @@ func (r *fileCheckRun) offer(ctx context.Context, clients fileClients, t *fileTr
 		}
 	}
 	r.mu.Unlock()
-	res, icon, ok := r.build(ctx, clients, t, alts, pathWord)
+	res, icon := r.build(ctx, clients, t, alts, pathWord)
 	if now {
-		if ok {
-			r.save(res, icon)
-		}
-		return
-	}
-	if !ok {
-		// Said like any row that couldn't be saved (build's warning), and counted as one: never missing quietly.
-		if !pathWord {
-			r.mu.Lock()
-			r.sum.Rows++
-			r.rowAddrs[FileAddressText(t.a)] = true
-			r.mu.Unlock()
-		}
+		r.save(res, icon)
 		return
 	}
 	r.mu.Lock()
@@ -1546,17 +1534,11 @@ func (r *fileCheckRun) notPage(a FileAddress, why *scanfacts.FileEntry) {
 
 // build is the result for t: its link; alts: a path word's other finds, offered in its "Other addresses" list
 // (each checked); pathWord: found by trying a path word. Its page's icon is fetched with clients, its zone's:
-// never from the other zone. ok false: it couldn't be built (said in the warnings).
-func (r *fileCheckRun) build(ctx context.Context, clients fileClients, t *fileTried, alts []string, pathWord bool) (scanfacts.NewResult, FoundIcon, bool) {
+// never from the other zone.
+func (r *fileCheckRun) build(ctx context.Context, clients fileClients, t *fileTried, alts []string, pathWord bool) (scanfacts.NewResult, FoundIcon) {
 	a, scheme, ans := t.a, t.scheme, t.ans
 	site := fileURLWith(a, scheme)
-	u, err := url.Parse(site)
-	if err != nil {
-		// Counted as a row: said like any row that couldn't be saved, never missing quietly.
-		slog.Error("discovery: file check couldn't build a row", "component", "discovery", "scan_id", r.scanID, "address", site, "error", err)
-		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnResultNotSaved})
-		return scanfacts.NewResult{}, FoundIcon{}, false
-	}
+	u, _ := url.Parse(site) // it opened: the check asked it by this text, so it can be read
 	hostname := ""
 	if _, isIP := netguard.ParseIP(a.Host); !isIP {
 		hostname = a.Host
@@ -1575,7 +1557,7 @@ func (r *fileCheckRun) build(ctx context.Context, clients fileClients, t *fileTr
 		// (the name order with nothing from a page), no icon, no app.
 		res.Name, res.NameSource, _ = TileName(NameInputs{Host: a.Host, Port: res.Port})
 		res.CertNotValid = true
-		return res, FoundIcon{}, true
+		return res, FoundIcon{}
 	}
 	ictx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	lr := LookupResult{Host: a.Host}
@@ -1594,7 +1576,7 @@ func (r *fileCheckRun) build(ctx context.Context, clients fileClients, t *fileTr
 	}
 	// The page's own icon: its address in the tables, its picture held for Add (saveResult).
 	res.PageIconURL = icon.URL
-	return res, icon, true
+	return res, icon
 }
 
 // save writes res as a row of the check, its page's picture held for Add.
