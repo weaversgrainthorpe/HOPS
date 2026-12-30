@@ -381,18 +381,18 @@ describe('BackupsPanel', () => {
   });
 
   // Owner 2026-12-05: a message about a backup names it by its time to the second (and what made it), never its file.
-  it('old backups a clean-up couldn\'t delete are named by their time to the second and what made them, never by file', async () => {
+  it.each([[2, 'the other 2 were deleted'], [1, 'the other was deleted']])('old backups a clean-up couldn\'t delete are named by their time to the second and what made them, never by file (%i more deleted)', async (count, others) => {
     listed({
       backups: [backup],
       problems: [{
-        kind: 'rotation-failed', at: '2026-10-26T07:00:06Z', reason: 'the old backup made at 25 Oct 2026 10:00:07 GMT (x) couldn\'t be deleted', count: 2,
+        kind: 'rotation-failed', at: '2026-10-26T07:00:06Z', reason: 'the old backup made at 25 Oct 2026 10:00:07 GMT (x) couldn\'t be deleted', count,
         backups: [{ createdAt: '2026-10-24T09:00:05Z', reason: 'startup', why: "HOPS isn't allowed to change its backups folder" }]
       }]
     });
     render(BackupsPanel);
     const p = await screen.findByText(/^Old backups couldn't be deleted/);
     expect(p.textContent).toBe(
-      `Old backups couldn't be deleted (${formatDate('2026-10-26T07:00:06Z', 'dateTime')}): the backup from ${backupTime('2026-10-24T09:00:05Z')} (When HOPS started): HOPS isn't allowed to change its backups folder; the other 2 were deleted`
+      `Old backups couldn't be deleted (${formatDate('2026-10-26T07:00:06Z', 'dateTime')}): the backup from ${backupTime('2026-10-24T09:00:05Z')} (When HOPS started): HOPS isn't allowed to change its backups folder; ${others}`
     );
   });
 
@@ -617,6 +617,18 @@ describe('BackupsPanel', () => {
       await choose();
       const w = await screen.findByText('mine.zip: This backup has no images; missing images will show as broken.');
       expect(w.closest('.action-warning')).toBeTruthy();
+    });
+
+    it('that warning goes with the next action: a delete, say', async () => {
+      listed({ backups: [backup] });
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', warning: 'This backup has no images; missing images will show as broken' });
+      vi.mocked(deleteBackup).mockResolvedValueOnce({});
+      render(BackupsPanel);
+      await choose();
+      await screen.findByText('mine.zip: This backup has no images; missing images will show as broken.');
+      await fireEvent.click(screen.getByRole('button', { name: /^Delete the backup from / }));
+      await vi.waitFor(() => expect(deleteBackup).toHaveBeenCalled());
+      await vi.waitFor(() => expect(document.querySelector('.action-warning')).toBeNull());
     });
   });
 
