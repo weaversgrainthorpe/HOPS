@@ -821,7 +821,7 @@ func TestDecide_DataInAHome(t *testing.T) {
 		if p.Action != c.want {
 			t.Errorf("%s, really %q: %q, want %q\n%s", c.data, c.real, p.Action, c.want, shown(p))
 		}
-		if text := flat(p.Screen); c.want == Move && !strings.Contains(text, "Copy your data to /var/lib/hops (24 MB)") {
+		if text := strings.Join(strings.Fields(p.Screen), " "); c.want == Move && !strings.Contains(text, "Copy your data to /var/lib/hops (24 MB)") {
 			t.Errorf("%s: it isn't moved to the standard folder:\n%s", c.data, p.Screen)
 		}
 		for _, other := range []System{Mac, Windows} {
@@ -1124,7 +1124,7 @@ func TestDecide_Needs(t *testing.T) {
 		{"move, other data there", change(facts(sams()), other), 24 + 9},
 	} {
 		f := change(c.f, fixed("/var/lib/hops", "/"), free("/var/lib", c.need*mb-1))
-		if p := Decide(f, Options{}); p.Action != Refuse || !strings.Contains(flat(p.Refusal), "holds /var/lib. This needs "+strconv.FormatInt(c.need, 10)+" MB there") {
+		if p := Decide(f, Options{}); p.Action != Refuse || !strings.Contains(strings.Join(strings.Fields(p.Refusal), " "), "holds /var/lib. This needs "+strconv.FormatInt(c.need, 10)+" MB there") {
 			t.Errorf("%s: %s", c.what, shown(p))
 		}
 		if p := Decide(change(f, free("/var/lib", c.need*mb)), Options{}); p.Action == Refuse {
