@@ -271,6 +271,23 @@ describe('ScriptRunPopup: a run', () => {
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Finished/));
 		expect(screen.queryByTestId('run-output-missed')).toBeNull();
 	});
+	// R29b-3: a script that never started printed nothing to get or to miss: the bar says why, and no output is spoken of.
+	it.each(['could-not-start', 'missing-action'] as const)('the script never started (%s): nothing is said of its output, whether its end came here or from HOPS\'s list', async (status) => {
+		const end: EndInfo = { status, durationMs: 0, reason: 'Permission denied.' };
+		const { runs } = await refusedOrLost('stream-lost', {
+			activeRuns: vi.fn(async () => [{ runId: 'r1', tileId: 't1', action: 'restart-plex', computer: 'h1', computerName: 'pgdev', startedAt: '2026-12-30T10:00:00Z', state: 'finished' as const, end }])
+		});
+		await runs.refresh('d1');
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe("Couldn't start. Permission denied."));
+		expect(screen.queryByRole('log')).toBeNull();
+		expect(text()).not.toMatch(/what it printed|printed nothing/);
+		document.body.innerHTML = '';
+		const direct = setup();
+		await direct.runs.run(tileInfo(tile(), 'd1'));
+		direct.streams.get('r1')!({ type: 'end', seq: 1, ...end });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe("Couldn't start. Permission denied."));
+		expect(screen.queryByRole('log')).toBeNull();
+	});
 	it('a run this page followed to its end, with no lines: it printed nothing', async () => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));

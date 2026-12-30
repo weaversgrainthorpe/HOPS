@@ -39,6 +39,8 @@
    * computer (or its Stop got no answer) and never saw the end. Never told as "It printed nothing."
    */
   const outputUnknown = $derived(!!run && (run.phase === 'lost' || !!run.outputMissed || ['offline', 'lost', 'no-answer'].includes(run.end?.status ?? '')));
+  /** The script never started, so there is no output to speak of: the bar says why. */
+  const neverStarted = $derived(run?.phase === 'failed-to-start' || run?.end?.status === 'could-not-start' || run?.end?.status === 'missing-action');
   /** Run again: once the run is over (not while this page lost touch with one that may still be going). */
   const canAgain = $derived(!!run && !active && run.phase !== 'lost' && runs.canRunAgain(run.key));
 
@@ -129,7 +131,7 @@
 
       {#if !run.showOutput}
         <p class="muted">This tile is set not to show what the script prints. You get a message when it starts and when it ends.</p>
-      {:else if run.phase !== 'failed-to-start'}
+      {:else if !neverStarted}
         {#if run.trimNote}<p class="note" data-testid="run-trimmed">{run.trimNote}</p>{/if}
         {#if run.hiddenLines > 0}
           <p class="note" data-testid="run-window-trimmed">
