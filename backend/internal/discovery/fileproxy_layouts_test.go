@@ -332,3 +332,24 @@ func TestProxyLayoutsFixRound(t *testing.T) {
 		}
 	}
 }
+
+// Task 9.12, A12-7: an nginx "upstream" block named by an https:// proxy_pass (Proxmox, UniFi) is followed like one named
+// by http://: the name is paired with the block's servers, reached over https, and none is said to be unusable.
+func TestNginxUpstreamBehindHTTPS(t *testing.T) {
+	ex := ExtractAddresses(`upstream proxmox {
+	server 192.0.2.10:8006;
+	server 192.0.2.11:8006;
+}
+server {
+	server_name pve.example.com;
+	location / { proxy_pass https://proxmox; }
+}
+`)
+	want := []string{"pve.example.com -> https://192.0.2.10:8006", "pve.example.com -> https://192.0.2.11:8006"}
+	if got := pairTexts(ex.Proxies); !slices.Equal(got, want) || ex.ProxyNoAddress != 0 {
+		t.Errorf("pairs %q, %d names without an address; want %q and none", got, ex.ProxyNoAddress, want)
+	}
+	if rest, _, _ := splitBehind(ex.Addresses, ex.Proxies); len(rest) != 1 || rest[0].Host != "pve.example.com" {
+		t.Errorf("checked as themselves: %+v, want the name alone", rest)
+	}
+}

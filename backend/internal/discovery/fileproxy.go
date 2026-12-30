@@ -1259,15 +1259,19 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		if !ok {
 			continue // its address is a value HOPS can't read: the names are counted (noAddress)
 		}
-		if rest, ok := strings.CutPrefix(target, "http://"); ok {
-			name := rest
+		if scheme, name, ok := strings.Cut(target, "://"); ok && (scheme == "http" || scheme == "https") {
 			if k := strings.IndexAny(name, "/:"); k >= 0 {
 				name = name[:k]
 			}
 			if us, ok := upstreams[name]; ok {
 				k := min(len(us), max(0, maxProxyPerBlock-len(*ups)))
 				c.offeredOver += len(us) - k // past the most HOPS reads for one site: counted
-				*ups = append(*ups, us[:k]...)
+				for _, u := range us[:k] {
+					if scheme == "https" {
+						u.Scheme = scheme // the block's servers are written without one
+					}
+					*ups = append(*ups, u)
+				}
 				continue
 			}
 		}
