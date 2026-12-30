@@ -34,6 +34,15 @@ describe('ExportModal (m7)', () => {
   });
 });
 
+describe('ExportModal opens only while editing', () => {
+  it('Settings › Backups is plain text: no link here leaves the edit (R8; A24-4)', () => {
+    render(ExportModal, { onClose: () => {} });
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('they are in Settings › Backups.');
+    expect(dialog.querySelector('a')).toBeNull();
+  });
+});
+
 describe('ExportModal with only the index of the other dashboards', () => {
   it('a failed load of every dashboard is said, and nothing is exported', async () => {
     const api = await import('#lib/utils/api.ts');
