@@ -114,6 +114,9 @@ func removalWhy(reason string) string { return removalWhyOf(reason, some{1}) }
 // removalWhyOf words a removal reason, said of how many pictures (one sentence for one and for several).
 func removalWhyOf(reason string, s some) string {
 	switch reason {
+	case removalMissing:
+		// Said of a file of HOPS's own that was gone, and of a website that had none (404): true of both, and of several.
+		return "no picture was found there"
 	case removalSiteError:
 		return s.pick("the website said it isn't there", "the websites said they aren't there")
 	case removalNotPicture:
