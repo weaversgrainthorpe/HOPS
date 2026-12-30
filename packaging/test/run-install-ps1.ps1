@@ -214,6 +214,8 @@ try {
 
     $usage = 'Usage, in PowerShell opened as administrator:'
     $unchanged = 'Nothing was changed.'
+    $drives = [IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1) }
+    $noDrive = 'QRSTUVWXYZ'.ToCharArray() | ForEach-Object { "$_" } | Where-Object { $drives -notcontains $_ } | Select-Object -First 1
     $cases = @(
         @{ What = '-Help shows the help and does nothing'; Words = @('-Help'); Code = 0
             Shown = @($usage, '-Url <address>'); Never = @('Downloading') },
@@ -231,6 +233,9 @@ try {
         @{ What = 'a version that is not one is refused'; Words = @('-Version', 'newest'); Code = 2
             Shown = @('"-Version" needs a version after it, such as 3.2.0, not "newest". Nothing was downloaded or changed.')
             Never = @('Downloading') },
+        @{ What = 'a folder on a drive that is not there is refused'; Words = @('-From', "${noDrive}:\hops\data"); Code = 2
+            Shown = @("`"-From`" needs a folder after it, and this window has no drive ${noDrive}: for `"${noDrive}:\hops\data`".",
+                'Nothing was downloaded or changed.'); Never = @('Downloading', 'Run the same command again') },
         @{ What = 'an address that is not one is refused'; Words = @('-Url', 'ftp://192.0.2.1/hops'); Code = 2
             Shown = @('"-Url" needs an address after it that starts with https:// or http://, not "ftp://192.0.2.1/hops".')
             Never = @('Downloading') },

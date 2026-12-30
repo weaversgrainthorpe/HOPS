@@ -281,7 +281,14 @@ after -Version.
                 $version = $value -creplace '^v', ''
             }
             if ($name -eq 'from') { # its whole path: a PowerShell that is opened as administrator starts in another folder
-                $value = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($value)
+                try {
+                    $value = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($value)
+                } catch {
+                    $drive = Get-Shown (($value -split ':')[0])
+                    Stop-Mistyped ("$needs, and this window has no drive ${drive}: for `"$(Get-Shown $value)`". Check the " +
+                        'letter of the drive. PowerShell opened as administrator doesn''t see the network drives that you ' +
+                        'connected yourself.')
+                }
                 # Windows PowerShell gives a program "C:\my data\" with its last quote as part of the name.
                 $value = $value -replace '(?<=[^:\\])\\+$', ''
             }

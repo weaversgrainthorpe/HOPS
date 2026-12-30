@@ -267,6 +267,8 @@ ONLY_HERE = (
     "computer's security software may have removed it.",
     "The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed.",
     "HOPS was stopped before it had finished, and not by you or by HOPS itself.",
+    "$needs, and this window has no drive ${drive}: for \"$(Get-Shown $value)\". Check the letter of the drive. PowerShell opened as "
+    "administrator doesn't see the network drives that you connected yourself.",
 )
 
 
