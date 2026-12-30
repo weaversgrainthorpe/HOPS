@@ -168,8 +168,8 @@ const (
 		"HOPS you had before still opens it"
 	upgradeBackupToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put " +
 		"that right, " + plainerr.ThenStartAgain
-	// upgradeDamagedWhat and upgradeDamagedToDo: the check before the backup found the old database damaged
-	// (*OldDataDamaged). HOPS 3.0.0 to 3.1.0 may still open such a database and restore a backup, but it copies the damaged
+	// upgradeDamagedWhat and upgradeDamagedToDo: the check before the backup (*OldDataDamaged), or making the backup, found the
+	// old database damaged. HOPS 3.0.0 to 3.1.0 may still open such a database and restore a backup, but it copies the damaged
 	// data first, and refuses the restore when it can't; or it doesn't start. Its own guide has the steps for both, and where
 	// Restore is: this page sends nobody to Restore on Settings › Backups, which this HOPS refuses while an upgrade failed.
 	// upgradeDamagedToDoHOPS2: the same for data of HOPS 2 (OldHOPS2), whose guide has other headings: only the by-hand steps
@@ -329,8 +329,9 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 	switch kind {
 	case UpgradeFailBackup:
 		f.What, f.ToDo = upgradeBackupWhat, upgradeBackupToDo
+		// Damaged: found by the check before the backup or, when that ran out of time, by making the backup.
 		var damaged *OldDataDamaged
-		if errors.As(err, &damaged) {
+		if errors.As(err, &damaged) || dbcheck.MeansDamage(err) {
 			f.What, f.ToDo = upgradeDamagedWhat, u.damagedToDo()
 		}
 		f.Technical = err.Error()

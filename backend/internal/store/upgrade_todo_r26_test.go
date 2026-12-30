@@ -11,9 +11,11 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
@@ -209,6 +211,43 @@ func TestTheDamagedDatabaseStepNamesTheGuideOfTheHOPSBefore(t *testing.T) {
 		if f := u.fail(UpgradeFailBackup, errors.New("disk I/O error")); f.ToDo != otherToDo {
 			t.Errorf("form %q, another cause: %q", form, f.ToDo)
 		}
+	}
+}
+
+// Task 8.74: the check before the backup ran out of time, so it couldn't say that the database is damaged, and making the backup then
+// failed on that damage: what is said is the same as when the check finds it, never that the disk may be full.
+func TestABackupThatFailsOnTheDamageSaysTheDatabaseIsDamaged(t *testing.T) {
+	inTime := oldSafetyCheckTimeout
+	oldSafetyCheckTimeout = time.Nanosecond
+	t.Cleanup(func() { oldSafetyCheckTimeout = inTime })
+	for _, c := range []struct{ release, doc, todo string }{
+		{"v2.2.1", "configdoc/testdata/v2_basic.json", upgradeDamagedToDoHOPS2},
+		{"v3.1.0", "configdoc/testdata/v2_basic.v31.json", upgradeDamagedToDo},
+	} {
+		t.Run(c.release, func(t *testing.T) {
+			in := oldInstall(t, c.release, c.doc)
+			closeDB(t, in.db)
+			path := in.path("hops.db")
+			corruptRoot(t, path, "users") // not read before the backup is made
+			before, kept := fileSum(t, path), backupFiles(t, in.dir)
+			db := openFile(t, path, "")
+			_, err := Upgrade(context.Background(), db, in.dir, "3.2.0", func(context.Context) (string, error) {
+				made, _, err := OldSafetyBackup(db, path, testUpgradeReason)
+				return made, err
+			}, in.fetch.fetch, oldNow)
+			var checked *OldDataDamaged
+			var f *UpgradeFailure
+			if !errors.As(err, &f) || f.Kind != UpgradeFailBackup || errors.As(err, &checked) || !strings.Contains(f.Detail(), "failed to write backup") {
+				t.Fatalf("not a backup that failed while it was made: %#v", err)
+			}
+			if f.What != upgradeDamagedWhat || f.ToDo != c.todo {
+				t.Errorf("\n got %q\n     %q\nwant %q\n     %q", f.What, f.ToDo, upgradeDamagedWhat, c.todo)
+			}
+			closeDB(t, db)
+			if now := backupFiles(t, in.dir); fileSum(t, path) != before || !slices.Equal(now, kept) {
+				t.Errorf("the database was changed, or the backups folder was: %q, was %q", now, kept)
+			}
+		})
 	}
 }
 
