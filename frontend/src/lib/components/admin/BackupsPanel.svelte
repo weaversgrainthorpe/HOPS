@@ -562,8 +562,8 @@
       const missing = (await checkBackupImages(backup.name)).missing.length;
       // Nothing missing leaves the line alone: the answer after a big backup's download can come late.
       if (missing > 0) actionWarning = `The download of ${label} lacks ${countWords(missing, 'picture')} it uses: ` + (missing === 1
-        ? "its file is missing or was changed. If you restore this download on another HOPS, what used that picture goes without it, and the restore's report says where."
-        : "their files are missing or were changed. If you restore this download on another HOPS, what used those pictures goes without them, and the restore's report says where.");
+        ? "its file is missing or was changed. If you restore this download where HOPS doesn't have that picture, what used it goes without it, and the restore's report says where. To try to put it right first: on Settings › Database, click Check database, which says what you can do about it, then on Settings › Backups click the down-arrow button (Download) on the backup's row again."
+        : "their files are missing or were changed. If you restore this download where HOPS doesn't have those pictures, what used them goes without them, and the restore's report says where. To try to put them right first: on Settings › Database, click Check database, which says what you can do about them, then on Settings › Backups click the down-arrow button (Download) on the backup's row again.");
     } catch (err) {
       if (httpStatusOf(err) === 422) {
         // The download failed, or was refused as damaged (review 2, R2-2): HOPS's own words, and the list read again

@@ -833,11 +833,11 @@ describe('BackupsPanel', () => {
     expect(discardPendingRestore).toHaveBeenCalled();
   });
 
-  // What a restore does without them is said in HOPS's own words for it (Add a backup from a file's warning), and only of
-  // another HOPS: on this one a changed picture is still used as it is (Task 9.01's review, finding 3).
+  // What a restore does without them is said in HOPS's own words for it (Add a backup from a file's warning), and only
+  // where HOPS doesn't have them: here a changed picture is still used as it is (Task 9.01's review, finding 3).
   it.each([
-    [1, "1 picture it uses: its file is missing or was changed. If you restore this download on another HOPS, what used that picture goes without it, and the restore's report says where."],
-    [2, "2 pictures it uses: their files are missing or were changed. If you restore this download on another HOPS, what used those pictures goes without them, and the restore's report says where."]
+    [1, "1 picture it uses: its file is missing or was changed. If you restore this download where HOPS doesn't have that picture, what used it goes without it, and the restore's report says where. To try to put it right first: on Settings › Database, click Check database, which says what you can do about it, then on Settings › Backups click the down-arrow button (Download) on the backup's row again."],
+    [2, "2 pictures it uses: their files are missing or were changed. If you restore this download where HOPS doesn't have those pictures, what used them goes without them, and the restore's report says where. To try to put them right first: on Settings › Database, click Check database, which says what you can do about them, then on Settings › Backups click the down-arrow button (Download) on the backup's row again."]
   ])('downloads an archive and warns how many pictures it is missing (%i)', async (n, lacks) => {
     vi.mocked(checkBackupImages).mockResolvedValue({ missing: ['a', 'b'].slice(0, n).map((c) => c.repeat(64) + '.png') });
     render(BackupsPanel);
