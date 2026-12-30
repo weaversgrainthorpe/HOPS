@@ -5,7 +5,11 @@ import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { boxPage } from './boxPage';
 import { boxNotes, notesHeightPx } from './folderNotes';
-import type { FolderItem } from '../types/layout';
+import { pagedFolder } from './inPlace';
+import { folderMinCells, openFolderContentBox } from './geometry';
+import { blankFolder } from '../editor/editorActions';
+import type { ItemSizing } from './inPlace';
+import type { FolderItem, FolderShape, ItemSize } from '../types/layout';
 
 const tile = (id: string, name: string, size = 'large') => { const it = ({ kind: 'link', id, name, size }); return wireFixture(it, 'item', 'placement' in (it as object)); };
 const box = (n: number, placement = { x: 0, y: 0, w: 8, h: 6 }) => { const it = ({
@@ -49,5 +53,71 @@ describe('boxPage: the same pages and items in view and edit mode (Task 38 revie
     // is the larger of the two (boxPage), never one mode's.
     const differ = [150, 200, 400, 700].filter((w) => notesHeightPx(edit, w) !== notesHeightPx(view, w));
     expect(differ.length, 'the heights differ at some width').toBeGreaterThan(0);
+  });
+});
+
+// Task 9.38 (A38-1): the note's own strip took the room the tiles needed: 3 Medium tiles in the folder HOPS makes
+// itself were specks on a laptop. The strip is kept only when it costs the page nothing: every item it draws
+// without the strip is still on it, as big; otherwise the note is in the title bar.
+describe('boxPage: the note never makes a tile smaller, nor leaves one out (A38-1)', () => {
+  /** New folder as HOPS makes it (its size and look), holding tiles of `sizes`. */
+  function newFolder(sizes: ItemSize[], o: { sizing?: ItemSizing; shape?: FolderShape; w?: number; h?: number } = {}): FolderItem {
+    const b = blankFolder();
+    const it = {
+      ...b, id: 'f', placement: { ...b.placement!, ...(o.w ? { w: o.w } : {}), ...(o.h ? { h: o.h } : {}) },
+      folder: { ...b.folder, ...(o.sizing ? { itemSizing: o.sizing } : {}), ...(o.shape ? { shape: o.shape } : {}), items: sizes.map((s, i) => tile(`t${i}`, `Tile ${i + 1}`, s)) }
+    } as unknown as FolderItem;
+    return wireFixture(it, 'item', true);
+  }
+  /** Every page as it is drawn at a window `win` px wide (its gutters, and a scrollbar or none), against the same folder with no strip. */
+  function check(f: FolderItem, win: number, scrollbar: number) {
+    const cell = (win - 64 - scrollbar) / 48;
+    const p = f.placement as { w: number; h: number };
+    const content = openFolderContentBox({ widthPx: p.w * cell, heightPx: p.h * cell }, f.folder.shape, 'left');
+    const min = folderMinCells(f);
+    const belowMin = p.w < min.w || p.h < min.h ? min : null;
+    const px = (s: { w: number; fitPx?: number }) => s.fitPx ?? s.w * cell;
+    const without = new Map<string, number>();
+    for (let i = 0, n = 1; i < n; i++) {
+      const fp = pagedFolder(f, content, cell, none, i, undefined, { belowMin: !!belowMin });
+      n = fp.pages;
+      for (const s of fp.slots) without.set(s.node.id, px(s));
+    }
+    const smaller: string[] = [];
+    const reached = new Set<string>();
+    for (let i = 0, n = 1; i < n; i++) {
+      const m = boxPage({ folder: f, content, cellPx: cell, openOf: none, page: i, storedBelowMin: !!belowMin, belowMin, editing: false, phone: false });
+      n = m.fp.pages;
+      for (const s of m.fp.slots) {
+        reached.add(s.node.id);
+        const full = without.get(s.node.id)!;
+        if (px(s) < full - 0.01) smaller.push(`${s.node.id}: ${Math.round(px(s))} px, not ${Math.round(full)}`);
+      }
+      for (const h of m.fp.hidden) reached.add(h.id);
+    }
+    return { smaller, missing: f.folder.items.map((k) => k.id).filter((id) => !reached.has(id)) };
+  }
+  const three: ItemSize[] = ['medium', 'medium', 'medium'];
+  for (const sizing of ['own', 'one'] as const) for (const win of [1200, 1280, 1366, 1440]) for (const scrollbar of [0, 15]) {
+    it(`New folder with 3 Medium tiles (${sizing}) in a ${win} px window, ${scrollbar} px scrollbar`, () => {
+      expect(check(newFolder(three, { sizing }), win, scrollbar)).toEqual({ smaller: [], missing: [] });
+    });
+    for (const w of [16, 24]) it(`${w} x 8 with 8 Medium tiles (${sizing}) in a ${win} px window, ${scrollbar} px scrollbar`, () => {
+      expect(check(newFolder([...three, ...three, 'medium', 'medium'], { sizing, w }), win, scrollbar)).toEqual({ smaller: [], missing: [] });
+    });
+  }
+  it('Rounded, 12 x 8, in a 1100 px window', () => {
+    for (const sizing of ['own', 'one'] as const) for (const scrollbar of [0, 15])
+      expect(check(newFolder(three, { sizing, shape: 'rounded' }), 1100, scrollbar)).toEqual({ smaller: [], missing: [] });
+  });
+  it('tiles of every size, in folders of many sizes: none smaller, none on no page', () => {
+    const mixed: ItemSize[] = ['large', 'small', 'medium', 'small', 'mediumplus', 'small', 'medium', 'large', 'small'];
+    const bad: string[] = [];
+    for (const sizing of ['own', 'one'] as const) for (const shape of ['folder-flat', 'rounded'] as const)
+      for (const win of [900, 1100, 1280, 1440]) for (let w = 6; w <= 24; w += 3) for (let h = 6; h <= 15; h += 3) {
+        const r = check(newFolder(mixed, { sizing, shape, w, h }), win, 15);
+        if (r.smaller.length || r.missing.length) bad.push(`${sizing} ${shape} ${w} x ${h} at ${win}: ${JSON.stringify(r)}`);
+      }
+    expect(bad).toEqual([]);
   });
 });

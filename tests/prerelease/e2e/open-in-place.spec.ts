@@ -220,11 +220,12 @@ for (const width of [1920, 1280]) {
           folder(id('sub'), 'Sub', null, [kid(id('in'), 'Inner', { size: 'large' })], { itemSizing: 'own', contentSize: undefined }),
           kid(id('m1'), 'Mona'), kid(id('m2'), 'Mars')
         ], { itemSizing: 'own', contentSize: undefined }),
-        tile(id('below'), 'Below', 0, 22)
+        tile(id('below'), 'Below', 0, 30)
       ]);
-      // A box stored narrower than its Large items (an old save: the server refuses one now), 6 x 21
-      // cells: full to its bottom row at 1280, too narrow for Plex at its size and for Sub to open.
-      storeFolderBox(d.dash, d.id('home'), 6, 21); // stored straight in the tables (an old save)
+      // A box stored narrower than its Large items (an old save: the server refuses one now), 6 x 28
+      // cells: too narrow for Plex at its size and for Sub to open, and high enough at 1280 for its notes'
+      // strip below every item (with less room the notes are in its title bar, never at a tile's cost).
+      storeFolderBox(d.dash, d.id('home'), 6, 28); // stored straight in the tables (an old save)
       await page.goto(d.path);
       const home = node(page, d.id('home'));
       await expect(home).toBeVisible();

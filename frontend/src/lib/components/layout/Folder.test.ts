@@ -576,16 +576,17 @@ describe('folders open in place inside a box (view mode)', () => {
   });
   it('notes never cover an item or each other, and the box is never drawn bigger for them: an item drawn smaller, a sub-folder of Large items open', async () => {
     // A 6-cell-wide box (5 columns of content): its Large tile is drawn smaller, and so is the Large tile
-    // inside the sub-folder. One note names both, in a strip below the items, inside the saved box.
+    // inside the sub-folder. One note names both, in a strip below the items, inside the saved box (24 rows
+    // high: room for the strip below every item, else the note is in the title bar, A38-1).
     const items = [kid('L', { size: 'large', name: 'Plex' }), sub('s', [kid('in', { size: 'large' })], own), kid('m1'), kid('m2')];
-    const { container } = await renderTab([folder('f', items, { ...own, placement: { x: 0, y: 0, w: 3, h: 9 } }), tile('below', 0, 9)]);
+    const { container } = await renderTab([folder('f', items, { ...own, placement: { x: 0, y: 0, w: 3, h: 12 } }), tile('below', 0, 12)]);
     await openSub('s');
     const box = el(container, 'f');
-    expect(el(container, 'below').getAttribute('style')).toContain('grid-row: 19 /');
+    expect(el(container, 'below').getAttribute('style')).toContain('grid-row: 25 /');
     const strip = box.querySelector('.folder-body > .box-notes') as HTMLElement;
     expect(strip).not.toBeNull();
     const shown = Array.from(strip.querySelectorAll('[role="status"]')).map((n) => n.textContent!.trim());
-    // s did not fit after Plex: it opened on page 2 (shown), where the Large tile inside it is drawn smaller.
+    // Plex and the Large tile inside s are both on the page, both drawn smaller.
     expect(shown).toHaveLength(1);
     expect(shown[0]).toMatch(/"(in|Plex)".* can't be shown at (?:its|their) full size/);
     expect(shown[0]).not.toMatch(/too small/i);
@@ -594,7 +595,7 @@ describe('folders open in place inside a box (view mode)', () => {
     const page = box.querySelector('.folder-body > .page') as HTMLElement;
     expect(page.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The saved box holds the page's rows, its page bar AND the strip: item rects stay clear of the notes.
-    const content = openFolderContentBox({ widthPx: 6 * 30, heightPx: 18 * 30 });
+    const content = openFolderContentBox({ widthPx: 6 * 30, heightPx: 24 * 30 });
     const flow = page.querySelector('[data-container-id]') as HTMLElement;
     const track = Number(/repeat\(\d+, ([\d.]+)px\)/.exec(flow.style.gridTemplateColumns)![1]);
     const bottom = Math.max(...Array.from(flow.children).map((n) => {
@@ -1635,20 +1636,14 @@ describe('an item bigger than its own-size folder\'s box', () => {
     expect(el(container, 'f').querySelector('.folder-body')!.classList.contains('spills')).toBe(false);
   });
   it('an existing box too short for a Large tile (edit mode, the saved box): drawn smaller inside it, and the note says so', async () => {
-    // 24 x 8 cells: 6 content rows, less its notes' strip below the items (edit mode draws the saved box,
-    // so the strip comes off its page): the Large tile is drawn 5 x 5, inside, clear of the note, which
-    // names it and offers the fix.
+    // 24 x 8 cells: 6 content rows (~30 px cells). A strip for its note would take a row from the tile, so the
+    // tile is drawn 6 x 6, inside, and the note, which names it and offers the fix, is in the title bar (A38-1).
     const { container } = await renderEditing([folder('f', [kid('L', { name: 'Plex', size: 'large' })], { folder: { itemSizing: 'own' }, placement: { x: 0, y: 0, w: 12, h: 4 } })]);
     const c = cellsOf(container, 'L');
-    expect(c.x).toBe(0);
-    expect(c.w).toBe(c.h);
-    // Inside the page left once the strip (its words, as estimated) comes off the 6 content rows (~30 px cells).
-    const texts = Array.from(el(container, 'f').querySelectorAll('.box-notes > [role="status"]')).map((n) => n.textContent!.trim());
-    expect(texts).toHaveLength(1);
-    const strip = notesHeightPx(boxNotes({ editing: true, scaled: [{ name: 'Plex' } as any], belowMin: { w: 10, h: 12 } }), 702);
-    expect((c.y + c.h) * 30 + strip).toBeLessThanOrEqual(openFolderContentBox({ widthPx: 720, heightPx: 240 }).heightPx + 0.5);
-    expect(c.h).toBeGreaterThanOrEqual(3);
-    const note = bigNote(container, 'f')!;
+    expect({ x: c.x, w: c.w, h: c.h }).toEqual({ x: 0, w: 6, h: 6 });
+    expect((c.y + c.h) * 30).toBeLessThanOrEqual(openFolderContentBox({ widthPx: 720, heightPx: 240 }).heightPx + 0.5);
+    expect(el(container, 'f').querySelector('.box-notes')).toBeNull();
+    const note = el(container, 'f').querySelector('[data-folder-notes-in-bar]') as HTMLElement;
     expect(note.textContent).toMatch(/"Plex" can't be shown at its full size\./);
     expect(within(note).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
     expect(note.getAttribute('role')).toBe('status');
