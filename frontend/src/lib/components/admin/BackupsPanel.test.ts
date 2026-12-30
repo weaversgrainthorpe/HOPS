@@ -833,8 +833,13 @@ describe('BackupsPanel', () => {
     expect(discardPendingRestore).toHaveBeenCalled();
   });
 
-  it('downloads an archive and warns how many pictures it is missing', async () => {
-    vi.mocked(checkBackupImages).mockResolvedValue({ missing: ['a'.repeat(64) + '.png'] });
+  // What a restore does without them is said in HOPS's own words for it (Add a backup from a file's warning), and only of
+  // another HOPS: on this one a changed picture is still used as it is (Task 9.01's review, finding 3).
+  it.each([
+    [1, "1 picture it uses: its file is missing or was changed. If you restore this download on another HOPS, what used that picture goes without it, and the restore's report says where."],
+    [2, "2 pictures it uses: their files are missing or were changed. If you restore this download on another HOPS, what used those pictures goes without them, and the restore's report says where."]
+  ])('downloads an archive and warns how many pictures it is missing (%i)', async (n, lacks) => {
+    vi.mocked(checkBackupImages).mockResolvedValue({ missing: ['a', 'b'].slice(0, n).map((c) => c.repeat(64) + '.png') });
     render(BackupsPanel);
     const link = await screen.findByRole('link', { name: /^Download the backup from / });
     // Named by the one namer with its made time to the second, as its row shows it (owner 2026-12-05).
@@ -842,7 +847,7 @@ describe('BackupsPanel', () => {
     expect(document.querySelector('.backup-when')?.textContent).toBe(backupTime(backup.createdAt));
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
-    const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks 1 picture it uses: its file is missing or was changed, so after a restore HOPS shows its placeholder there.`);
+    const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks ${lacks}`);
     expect(warn.closest('[role="alert"]')).toBeTruthy();
     expect(document.body.textContent).not.toContain('a'.repeat(64)); // readable, no raw file names
   });

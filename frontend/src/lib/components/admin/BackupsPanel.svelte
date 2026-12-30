@@ -562,7 +562,9 @@
       const r = await checkBackupImages(backup.name, after);
       r.missing.forEach((m) => missing.add(m));
       // Nothing missing leaves the line alone: the answer after a big backup's download can come late.
-      if (missing.size > 0) actionWarning = `The download of ${label} lacks ${countWords(missing.size, 'picture')} it uses: ${missing.size === 1 ? 'its file is missing or was changed' : 'their files are missing or were changed'}, so after a restore HOPS shows its placeholder there.`;
+      if (missing.size > 0) actionWarning = `The download of ${label} lacks ${countWords(missing.size, 'picture')} it uses: ` + (missing.size === 1
+        ? "its file is missing or was changed. If you restore this download on another HOPS, what used that picture goes without it, and the restore's report says where."
+        : "their files are missing or were changed. If you restore this download on another HOPS, what used those pictures goes without them, and the restore's report says where.");
     };
     try {
       await check(false).catch((err) => {
