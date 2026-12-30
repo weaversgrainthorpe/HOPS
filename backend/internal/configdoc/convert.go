@@ -163,7 +163,6 @@ func convertTab(t Obj, perTab bool, path string) (Obj, []SizeChange, error) {
 	delete(t, "groups")
 	children := make([]any, 0, len(groups))
 	sizes := make([][2]int, len(groups))
-	medium := legacySpans["medium"]
 	for i, g := range groups {
 		gm, ok := g.(Obj)
 		if !ok {
@@ -178,9 +177,9 @@ func convertTab(t Obj, perTab bool, path string) (Obj, []SizeChange, error) {
 		// Medium tiles wide, so groups that sat side by side in v2 still do,
 		// and tall enough that every entry shows on page 1 at every grid width
 		// (the padding takes a column, so a full v2 row wraps to a second
-		// one). Never below the open-folder minimum (legacyFolderBoxFor).
-		w, h := legacyFolderBoxFor(Obj{"contentSize": "medium"}, n, perRow*medium)
-		sizes[i] = [2]int{w, h}
+		// one). Never below the open-folder minimum (legacyFolderHeight).
+		w := perRow * legacyMediumSpan
+		sizes[i] = [2]int{w, legacyFolderHeight(n, w)}
 	}
 	placed := packRowMajor(sizes, legacyColumns)
 	var changed []SizeChange

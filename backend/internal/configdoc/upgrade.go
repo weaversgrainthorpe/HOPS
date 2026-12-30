@@ -136,7 +136,7 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 		if !ok {
 			return nil, res, fmt.Errorf("configdoc: dashboards[%d] is %T, want object", i, d)
 		}
-		r, err := upgradeDashboardInPlace(dm, true)
+		r, err := upgradeDashboardInPlace(dm)
 		if err != nil {
 			if le, ok := err.(*LayoutUpgradeError); ok {
 				le.Dashboard = i
@@ -171,7 +171,7 @@ func layoutErr(tab int, format string, args ...any) *LayoutUpgradeError {
 
 // upgradeDashboardInPlace upgrades an already-copied dashboard and returns
 // what it did (Dashboards is left 0). A refusal is a *LayoutUpgradeError.
-func upgradeDashboardInPlace(d Obj, grow bool) (LayoutUpgrade, error) {
+func upgradeDashboardInPlace(d Obj) (LayoutUpgrade, error) {
 	var res LayoutUpgrade
 	tabs, ok := asList(d["tabs"])
 	if !ok {
@@ -214,11 +214,8 @@ func upgradeDashboardInPlace(d Obj, grow bool) (LayoutUpgrade, error) {
 	// Ruling E: a folder's minimum counts the room a folder inside it needs
 	// open (its chrome around a row of its tiles), which 3.1's did not. A box
 	// the doubling leaves below it is made bigger once, here, its neighbours
-	// pushed aside (B3 in the upgrade proof); each is reported. A single
-	// dashboard (an import) is grown by the import, which lists it.
-	if grow {
-		res.FoldersGrown = GrowFolderMinimums(d)
-	}
+	// pushed aside (B3 in the upgrade proof); each is reported.
+	res.FoldersGrown = GrowFolderMinimums(d)
 	return res, nil
 }
 
