@@ -304,6 +304,40 @@ func TestGather_Updating(t *testing.T) {
 	}
 }
 
+// Somebody has let the service see the home folders (systemctl edit, ProtectHome=false). A HOPS of this version that answers from
+// there is left alone, with --yes too. An older one is moved, as the service that this version writes couldn't see its data.
+func TestGather_WorksFromAHome(t *testing.T) {
+	inLondon(t)
+	const data = "/home/sam/hops-data"
+	for name, c := range map[string]struct {
+		program string
+		now     bool // its data is in today's form
+		health  Health
+		want    Action
+		says    string
+	}{
+		"this version": {thisProgram, true, Health{Status: "ok", Version: "3.2.0"}, Nothing, "HOPS 3.2.0 is already installed and running, so nothing was changed."},
+		"an older one": {"HOPS 3.1.0", false, Health{Status: "ok", Version: "3.1.0"}, Move, "Copy your data to "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPlace(t)
+			p.hopsService(ourService, "/opt/hops", data)
+			put(t, p.path("/opt/hops"), "hops", c.program, 0o700, longAgo)
+			p.database(data, 8080, c.now)
+			p.runs(640, ourService, "/opt/hops", data, 8080)
+			p.answers(map[int]Health{8080: c.health})
+			for _, o := range []Options{{}, {Yes: true}} {
+				f := p.gather(o)
+				f.HasTerminal = !o.Yes
+				plan := Decide(f, o)
+				if plan.Action != c.want || !strings.Contains(flat(shown(plan)), c.says) {
+					t.Errorf("--yes %v: %q, want %q\n%s", o.Yes, plan.Action, c.want, shown(plan))
+				}
+			}
+		})
+	}
+}
+
 func TestGather_InPlace(t *testing.T) {
 	for name, c := range map[string]struct {
 		program  string

@@ -351,7 +351,8 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	older, comparable := Newer(d.Self, version)
 	same := inPlace && known && comparable && !older
 	proper := d.Layout.isService(in) && in.Program == d.Layout.Program()
-	if same && d.Healthy && proper && !d.otherHost(in) {
+	// One that works from a home folder has been let in there (systemctl edit, ProtectHome=false), so it is left alone too.
+	if (same || known && comparable && !older && d.closedToService(in.DataDir)) && d.Healthy && proper && !d.otherHost(in) {
 		return Plan{Action: Nothing, Old: in, Screen: d.nothing(in), Host: in.Host}
 	}
 	host := cmp.Or(d.o.Host, in.Host)
