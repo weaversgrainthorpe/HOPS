@@ -1067,6 +1067,30 @@ describe('fix round 1', () => {
 		expect(get(r.runs)[KEY].error?.message).toBe("HOPS restarted while \"Restart Plex\" ran; its end wasn't seen.");
 	});
 
+	it('R37-2: ended and run again in another browser before this page looked: "ended while this page wasn\'t following it", and the new run is followed', async () => {
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
+		const r = createRuns(f.deps);
+		r.register(tileInfo(tile(), 'd1'));
+		await r.refresh('d1');
+		expect(get(r.runs)[KEY]).toMatchObject({ runId: 'r1', phase: 'running' });
+		// HOPS drops the ended run when its tile runs again: the next list holds the new one only.
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r2', tileId: 't1' })]);
+		await r.refresh('d1');
+		expect(f.toasts.map((t) => t.text)).toEqual(["\"Restart Plex\" ended while this page wasn't following it; its result is no longer kept."]);
+		expect(get(r.runs)[KEY]).toMatchObject({ runId: 'r2', phase: 'running' });
+	});
+
+	it('R37-2: … but HOPS restarted in between: said as a restart', async () => {
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
+		const r = createRuns(f.deps);
+		r.register(tileInfo(tile(), 'd1'));
+		await r.refresh('d1');
+		f.deps.bootId.mockReturnValue('boot-2');
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r2', tileId: 't1' })]);
+		await r.refresh('d1');
+		expect(f.toasts.map((t) => t.text)).toEqual(['HOPS restarted while "Restart Plex" ran; its end wasn\'t seen.']);
+	});
+
 	it('m3: a restart longer than the stream\'s reconnects: the next answer from a new start of HOPS says it restarted', async () => {
 		f.deps.startRun.mockResolvedValueOnce({ runId: 'r1', existing: false, bootId: 'boot-1' } as never);
 		const r = createRuns(f.deps);

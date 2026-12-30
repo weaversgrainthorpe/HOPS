@@ -368,13 +368,14 @@ const KEPT_MS = 10 * 60 * 1000;
 /**
  * HOPS no longer has a run this page saw without its end. Another start of HOPS (boot id): it
  * restarted. Otherwise, a run that started over 10 minutes ago ended while nobody here followed it
- * (HOPS keeps an ended run 10 minutes). With no boot id to go on, a recent run means a restart.
+ * (HOPS keeps an ended run 10 minutes). `ranAgain`: HOPS lists another run of the tile, and it drops
+ * an ended run when its tile runs again. With no boot id to go on, a recent run means a restart.
  */
-export function vanishedShown(name: string, run: { bootId?: string; startedAt: number }, answerBoot: string | undefined, now: number): Shown {
+export function vanishedShown(name: string, run: { bootId?: string; startedAt: number }, answerBoot: string | undefined, now: number, ranAgain = false): Shown {
 	const q = `"${name}"`;
 	const restarted: Shown = { message: `HOPS restarted while ${q} ran; its end wasn't seen.` };
 	if (run.bootId && answerBoot && run.bootId !== answerBoot) return restarted;
-	if (now - run.startedAt > KEPT_MS) return { message: `${q} ended while this page wasn't following it; its result is no longer kept.` };
+	if (ranAgain || now - run.startedAt > KEPT_MS) return { message: `${q} ended while this page wasn't following it; its result is no longer kept.` };
 	if (run.bootId && answerBoot) {
 		return { message: "HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted." };
 	}
@@ -810,7 +811,8 @@ export function createRuns(deps: RunsDeps): Runs {
 					continue;
 				}
 			}
-			lose(r, { ...vanishedShown(r.name, r, answerBoot, deps.now()), vanished: true });
+			const ranAgain = found.some((ri) => `${dashboardId}/${ri.tileId}` === r.key);
+			lose(r, { ...vanishedShown(r.name, r, answerBoot, deps.now(), ranAgain), vanished: true });
 		}
 		for (const ri of found) {
 			const key = `${dashboardId}/${ri.tileId}`;
