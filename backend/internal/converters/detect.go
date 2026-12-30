@@ -21,7 +21,7 @@ import (
 // Why a file isn't one HOPS can import (Task 144): three different things, never one "unknown
 // format". The message is plain words, for the Import dialog.
 
-// FormatProblem is what DetectFormat found wrong with a file it couldn't place.
+// FormatProblem is what ImportFile.Format, or a file's converter, found wrong with a file HOPS can't import.
 type FormatProblem int
 
 const (
@@ -35,7 +35,7 @@ const (
 	ProblemEmpty
 )
 
-// FormatError is DetectFormat's error for a file it couldn't place: Problem says which kind, and
+// FormatError is the error for such a file: Problem says which kind, and
 // Error is the plain reason.
 type FormatError struct {
 	Problem FormatProblem

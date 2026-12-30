@@ -3,7 +3,7 @@
 // from HOPS itself, by the install lines of Settings › HOPS helpers, never from GitHub).
 //
 // The build scripts (scripts/build-helper-bundle.sh, run by build.sh,
-// build-rc.sh, deploy-local.sh and the release workflow) build the five
+// build-rc.sh, deploy-local.sh and the release workflow) build the seven
 // helpers with the same version string as HOPS, gzip each one (-9) into
 // bundle/ and write bundle/manifest.json:
 //
@@ -53,7 +53,7 @@ const (
 	Absent State = iota
 	// Broken: something is there but it can't be served as it is (Detail says why).
 	Broken
-	// Ready: the five downloads, checked against the manifest.
+	// Ready: the seven downloads, checked against the manifest.
 	Ready
 )
 
