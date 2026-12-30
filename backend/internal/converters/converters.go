@@ -572,13 +572,13 @@ func noneOpenable(what, noun string, u *unopenable) error {
 	return &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this %s, but none of its %ss has an address HOPS can open, so there is nothing to import. %s To import it, change those addresses in the file, then import it again.", what, noun, u.listed(noun))}
 }
 
-// homerOpenMode is how a tile opens, from a Homer target; another kind of target is listed (when
-// others is given) and opens in a new tab.
+// homerOpenMode is how a tile opens, from a Homer target (none is the same tab, as in Homer); another kind of target is
+// listed (when others is given) and opens in a new tab.
 func homerOpenMode(name, target string, others *[]string) string {
 	switch target {
-	case "", "_blank":
+	case "_blank":
 		return "newtab"
-	case "_self":
+	case "", "_self":
 		return "sametab"
 	}
 	if others != nil { // _parent, _top, a named window

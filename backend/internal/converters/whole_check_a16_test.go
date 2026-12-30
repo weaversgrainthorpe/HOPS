@@ -213,3 +213,22 @@ func TestHeimdallExportWithoutTagsSaysSo(t *testing.T) {
 		t.Errorf("an export that says: %q, %v", texts(notes), err)
 	}
 }
+
+// A16-4: a Homer tile or header link with no target opened in the same tab in Homer, and so it does in HOPS.
+func TestHomerWithNoTargetOpensInTheSameTab(t *testing.T) {
+	d, notes := convertFixtureBytes(t, []byte("links:\n  - name: Wiki\n    url: https://wiki.example.lan\nservices:\n  - name: Apps\n    items:\n"+
+		"      - name: None\n        url: https://a.example.lan\n      - name: Self\n        url: https://b.example.lan\n        target: _self\n"+
+		"      - name: Blank\n        url: https://c.example.lan\n        target: _blank\n"), ConvertFromHomer)
+	apps := folderNamed(t, d, "Apps")
+	for name, want := range map[string]string{"None": "sametab", "Self": "sametab", "Blank": "newtab"} {
+		if got := tileNamed(t, apps, name).OpenMode; got != want {
+			t.Errorf("%s opens as %q, want %q", name, got, want)
+		}
+	}
+	if got := tileNamed(t, folderNamed(t, d, "Links"), "Wiki").OpenMode; got != "sametab" {
+		t.Errorf("a header link opens as %q", got)
+	}
+	if len(notes) != 0 {
+		t.Errorf("notes %q", notes)
+	}
+}
