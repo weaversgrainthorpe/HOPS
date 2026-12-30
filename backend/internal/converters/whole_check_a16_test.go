@@ -89,3 +89,20 @@ func TestComposeFileIsNotHomers(t *testing.T) {
 		t.Errorf("a Homer file: %q", fe.Error())
 	}
 }
+
+// A16-6: a text or a list where a group of settings goes is said as that, never as "a single text where a single value
+// goes", and with no example that would be wrong too.
+func TestWrongKindWhereAGroupGoes(t *testing.T) {
+	const homer, dashy = "services:\n  - name: Apps\n    items: ", "sections:\n  - name: Apps\n    items: "
+	for _, c := range []struct{ file, want string }{
+		{"message: Welcome\n" + homer + "[]\n", "HOPS couldn't read this Homer file: line 1 (`message: Welcome`) has a single text where a group of settings goes. Change that in config.yml to a group of settings, then import it again."},
+		{homer + "[Plex]\n", "HOPS couldn't read this Homer file: line 3 (`items: [Plex]`) has a single text where a group of settings goes. Change that in config.yml to a group of settings, then import it again."},
+		{"services:\n  - - name: Apps\n", "HOPS couldn't read this Homer file: line 2 (`- - name: Apps`) has a list where a group of settings goes. Change that in config.yml to a group of settings, then import it again."},
+		{"pageInfo: My dash\n" + dashy + "[]\n", "HOPS couldn't read this Dashy file: line 1 (`pageInfo: My dash`) has a single text where a group of settings goes. Change that in conf.yml to a group of settings, then import it again."},
+		{"pageInfo:\n  navLinks: [Docs]\n" + dashy + "[]\n", "HOPS couldn't read this Dashy file: line 2 (`navLinks: [Docs]`) has a single text where a group of settings goes. Change that in conf.yml to a group of settings, then import it again."},
+	} {
+		if got := a16Refusal(t, c.file).Error(); got != c.want {
+			t.Errorf("got  %q\nwant %q", got, c.want)
+		}
+	}
+}

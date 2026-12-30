@@ -164,8 +164,11 @@ func (f *ImportFile) wrongKindProblem(app, file string, err error) error {
 		kind = "a value"
 	}
 	want := "a single value"
-	if strings.Contains(te.Errors[0], " into []") {
+	switch e := te.Errors[0]; {
+	case strings.Contains(e, " into []"):
 		want = "a list"
+	case strings.Contains(e, " into converters.") || strings.Contains(e, " into struct"):
+		want = "a group of settings"
 	}
 	more := ""
 	if len(te.Errors) > 1 {
@@ -174,20 +177,20 @@ func (f *ImportFile) wrongKindProblem(app, file string, err error) error {
 	slog.Info("import: a value of the wrong kind", "component", "import", "app", app, "error", err.Error())
 	return &FormatError{ProblemUnreadable, fmt.Sprintf("HOPS couldn't read this %s file: line %d (`%s`) has %s where %s goes%s. "+
 		"Change that in %s to %s%s, then import it again.", app, n, snippet(lines[n-1]), kind, want, more, file, want,
-		wrongKindExample(lines[n-1], want == "a list"))}
+		wrongKindExample(lines[n-1], want))}
 }
 
 var yamlKeyLine = regexp.MustCompile(`^\s*(?:-\s+)?([A-Za-z0-9_.-]+):\s*(.*?)\s*(?:#.*)?$`)
 
 // wrongKindExample is how the line would read with the right kind of value, for the refusal: " (for example
-// `tags: [media]`)", or "" when the line isn't a plain "key: value" (Task 5.A6).
-func wrongKindExample(line string, list bool) string {
+// `tags: [media]`)", or "" when the line isn't a plain "key: value" (Task 5.A6) or a group of settings goes there.
+func wrongKindExample(line, want string) string {
 	m := yamlKeyLine.FindStringSubmatch(strings.TrimRight(line, "\r"))
-	if m == nil || m[2] == "" {
+	if m == nil || m[2] == "" || want == "a group of settings" {
 		return ""
 	}
 	key, v := m[1], m[2]
-	if list {
+	if want == "a list" {
 		v = "[" + v + "]"
 	} else if inner, ok := strings.CutPrefix(v, "["); ok {
 		first, _, _ := strings.Cut(strings.TrimSuffix(inner, "]"), ",")
