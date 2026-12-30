@@ -40,6 +40,10 @@ func TestStripURLSecrets(t *testing.T) {
 		// So have a phone and a chat address: the name before the @ is who is called.
 		{"sip:bob@example.com", "sip:bob@example.com", false},
 		{"SIPS:bob@example.com", "SIPS:bob@example.com", false},
+		{"sip:bob@example.com:5060", "sip:bob@example.com:5060", false},
+		// Unless a password stands there with it (R19-2).
+		{"sip:bob:hunter2SECRET@example.com", "sip:example.com", true},
+		{"SIPS:bob:hunter2SECRET@example.com:5061", "SIPS:example.com:5061", true},
 		{"xmpp:me@chat.example.com", "xmpp:me@chat.example.com", false},
 		{"https://example.com/p%20q?x=%2F", "https://example.com/p%20q?x=%2F", false},
 		{"", "", false},

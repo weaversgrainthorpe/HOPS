@@ -110,15 +110,19 @@ func StripURLSecretsNamed(raw string) (string, []string) {
 	}
 
 	// The user and password: before the first "/" of the host, which starts the address when it has no "scheme://", as a
-	// tile's may not (after "//", or with nothing before it: ValidTileURL). An e-mail, phone or chat address (mailto:, sip:,
-	// sips:, xmpp:) has none: the name before its @ is who it reaches.
+	// tile's may not (after "//", or with nothing before it: ValidTileURL). In an e-mail, phone or chat address (mailto:, sip:,
+	// sips:, xmpp:) the name before the @ is who it reaches; it is taken out only with a password (sip:name:password@host).
+	// An e-mail address never has one.
 	start := len(pre) - len(strings.TrimLeftFunc(pre, unicode.IsSpace))
 	if strings.HasPrefix(pre[start:], "//") {
 		start += 2
 	}
 	clean, had := pre, false
 	scheme, _, _ := strings.Cut(strings.ToLower(pre[start:]), ":")
-	if !slices.Contains([]string{"mailto", "sip", "sips", "xmpp"}, scheme) {
+	if slices.Contains([]string{"sip", "sips", "xmpp"}, scheme) {
+		start += len(scheme) + 1
+	}
+	if scheme != "mailto" {
 		clean, had = withoutLogin(pre, start)
 	}
 	if i := strings.Index(pre, "://"); i >= 0 && !had {
