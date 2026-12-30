@@ -379,6 +379,13 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		expect(screen.getByText('Global setting: 6 minutes')).toBeInTheDocument();
 	});
 
+	it('a global length of time reads as on Settings › Global settings: 60 minutes is "1 hour" (A37-8)', async () => {
+		vi.mocked(api.getDashboardSettings).mockResolvedValue({ ...serverSettings(), inherited: { ...effective, statusCheckIntervalMinutes: 60 } } as never);
+		open();
+		await section('Settings');
+		expect(await screen.findByText('Global setting: 1 hour')).toBeInTheDocument();
+	});
+
 	it('a tab dialog\'s status row follows the dashboard gate in the draft (Disabled there before Save)', async () => {
 		const { apply } = await import('#lib/stores/editSession.ts');
 		apply('Change', (d) => ({ ...d, settings: { statusChecksEnabled: false } }));
