@@ -677,30 +677,11 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '
 		t.Fatalf("%+v", fixed)
 	}
 
-	old := oldDB(t, "v3.1.0", adminRow, `INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', 'medium'),
-  ('core/not-in-310', 'Gone (mine)', '[1]', 'medium')`)
-	out = mustUpgradeOld(t, old, OldHOPS3)
+	old := oldDB(t, "v3.1.0", adminRow, `INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', 'medium')`)
+	mustUpgradeOld(t, old, OldHOPS3)
 	var base string
 	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/pihole'`).Scan(&base); err != nil || base != legacy["core/pihole"] {
 		t.Fatalf("%q %v", base, err)
-	}
-	// NC3 (controller, 2026-11-29): no record of what it was changed from is NULL, "origin not known": out of
-	// date, and said; never a made-up fingerprint.
-	var unknown sql.NullString
-	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/not-in-310'`).Scan(&unknown); err != nil || unknown.Valid {
-		t.Fatalf("%v %v", unknown, err)
-	}
-	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown || !strings.Contains(c.Words(), "doesn't say which version of the built-in you changed, so it is marked out of date. To check it: Settings › Discovery › Detectors") {
-		t.Fatalf("%+v %q", c, c.Words())
-	}
-	ds, err = ReadDetectors(context.Background(), old)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range ds {
-		if d.BuiltinKey == "core/not-in-310" && !d.OutOfDate {
-			t.Fatalf("origin not known reads as up to date: %+v", d)
-		}
 	}
 }
 
@@ -846,8 +827,19 @@ VALUES ('user/d%d', 'D%d', '[80]', 'low', '2026-01-02 03:04:05', '2026-02-03 04:
 	if err := db.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/pihole'`).Scan(&base); err != nil || base.Valid {
 		t.Fatalf("a HOPS 2 copy: %v %v", base, err)
 	}
-	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown {
-		t.Fatalf("%+v", c)
+	// NC3 (controller, 2026-11-29): no record of what it was changed from is "origin not known": out of date, and
+	// said; never a made-up fingerprint.
+	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown || !strings.Contains(c.Words(), "doesn't say which version of the built-in you changed, so it is marked out of date. To check it: Settings › Discovery › Detectors") {
+		t.Fatalf("%+v %q", c, c.Words())
+	}
+	ds, err := ReadDetectors(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds {
+		if d.BuiltinKey == "core/pihole" && !d.OutOfDate {
+			t.Fatalf("origin not known reads as up to date: %+v", d)
+		}
 	}
 }
 

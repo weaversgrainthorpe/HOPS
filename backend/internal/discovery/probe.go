@@ -60,7 +60,6 @@ var lightActivePorts = []int{
 	2283,  // Immich
 	3000,  // Grafana, Uptime Kuma, AdGuard Home (and many others — body match disambiguates)
 	3001,  // Uptime Kuma (alt)
-	3100,  // Loki / Grafana Loki
 	5000,  // Synology DSM / Frigate
 	5001,  // Synology DSM (HTTPS)
 	5050,  // pgAdmin default

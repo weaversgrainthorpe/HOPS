@@ -601,14 +601,6 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/loki", name: "Loki", icon: "app:loki", category: CategoryMonitoring,
-			description:  "Grafana Loki log aggregation",
-			ports:        []int{3100},
-			paths:        []string{"/ready", "/metrics"},
-			bodyContains: []string{"loki_build_info", "Loki"},
-			confidence:   ConfidenceHigh,
-		},
-		httpFingerprintDetector{
 			id: "core/traefik", name: "Traefik", icon: "app:traefik", category: CategoryNetwork,
 			description:   "Traefik reverse proxy dashboard",
 			ports:         []int{8080, 80, 443},
@@ -616,14 +608,6 @@ func bundledDetectors() []Detector {
 			titleContains: []string{"Traefik"},
 			bodyContains:  []string{"Traefik", "traefik"},
 			confidence:    ConfidenceHigh,
-		},
-		httpFingerprintDetector{
-			id: "core/caddy", name: "Caddy", icon: "app:caddy", category: CategoryNetwork,
-			description:  "Caddy admin API",
-			ports:        []int{2019},
-			paths:        []string{"/config/", "/reverse_proxy/upstreams"},
-			bodyContains: []string{"\"admin\":", "\"apps\":"},
-			confidence:   ConfidenceMedium,
 		},
 		httpFingerprintDetector{
 			id: "core/jenkins", name: "Jenkins", icon: "app:jenkins", category: CategoryCode,

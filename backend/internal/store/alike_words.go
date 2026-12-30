@@ -200,7 +200,7 @@ var severalBodies = map[string][]string{
 	ChangeEntryFixed: {"so it now shows", "so each now shows", "so it is now", "so each is now", "so it is in Other",
 		"so each is in Other", "; it still matches", "; each still matches", "; it finds", "; each finds",
 		". It looks the same", ". Each looks the same", "so it was shortened", "so each was shortened",
-		"; it is kept, marked", "; each is kept, marked", "so it is marked", "so each is marked"},
+		"so it is marked", "so each is marked"},
 	ChangePictureUseLost: {"so the detector now shows", "so each now shows", "so it now shows", "so each now shows",
 		"so it now has", "so each now has"},
 	ChangeListPictureFromData: {"It is now in your uploaded icons (Settings › Icons), and the detector still uses it",

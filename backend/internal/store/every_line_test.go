@@ -118,7 +118,7 @@ var everyLine = []struct {
 	{"entry-fixed (detector port)", Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: "Media box", Reason: reasonBadPort}},
 	{"entry-fixed (detector page icon)", Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: "Media box", Reason: reasonFaviconGone}},
 	{"entry-fixed (detector empty part)", Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: "Media box", Reason: reasonEmptySignature}},
-	{"entry-fixed (detector built-in gone)", Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: "Media box", Reason: reasonBuiltInGone}},
+	{"entry-fixed (built-in detector now yours)", Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: "Media box", Reason: reasonBuiltInNowYours}},
 	{"entry-fixed (detector base unknown)", Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: "Media box", Reason: reasonBaseUnknown}},
 	{"entry-fixed (name shortened)", Change{Kind: ChangeEntryFixed, Field: IconCategories, Old: "Media", Reason: reasonNameShortened}},
 	{"entry-fixed (category icon)", Change{Kind: ChangeEntryFixed, Field: IconCategories, Old: "Media", Reason: reasonIconUnknown}},

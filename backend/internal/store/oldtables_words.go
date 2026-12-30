@@ -491,9 +491,9 @@ func entryFixedWords(c Change, area, name string, named func() string) string {
 		case reasonEmptySignature:
 			return "Discovery: your detector " + name + " had an empty part, which was left out; it finds the same things " +
 				"as before. " + nothingToDo
-		case reasonBuiltInGone:
-			return "Discovery: your changed copy of the built-in detector " + name + " is of one HOPS 3.2.0 no longer has; it " +
-				"is kept, marked out of date, and still finds what it found. " + nothingToDo
+		case reasonBuiltInNowYours:
+			return "Discovery: the built-in detector " + name + " you changed is one HOPS 3.2.0 no longer has, so your copy " +
+				"is now one of your own detectors and works as before. " + nothingToDo
 		case reasonBaseUnknown:
 			return "Discovery: your changed copy of the built-in detector " + name + " doesn't say which version of the " +
 				"built-in you changed, so it is marked out of date. To check it: " + edit
