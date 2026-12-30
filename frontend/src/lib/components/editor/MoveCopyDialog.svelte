@@ -16,7 +16,6 @@
   // dashboard), being edited elsewhere, busy, and Save first while the draft has unsaved changes; a
   // move never leaves this dashboard without a tab.
   import { onDestroy } from 'svelte';
-  import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from './DestinationTree.svelte';
   import { isDescendant, type ContainerRef } from '#lib/editor/treeOps.ts';
@@ -129,7 +128,9 @@
   let chosen = $state('');
   let dest = $state<TreeRow | undefined>(undefined);
   let gone = $state(false);
-  let busy = $state(false);
+  /** Which button's request is on its way (its spinner shows). */
+  let running = $state<'move' | 'copy' | null>(null);
+  const busy = $derived(running !== null);
   let saving = $state(false);
   // The dialog has gone (the browser's Back, or editing ended): a move or copy still on its way must not close the
   // dialog opened next.
@@ -205,11 +206,11 @@
         if (mode === 'copy') copyTabsHere(tabIds, { onDone: done });
         return;
       }
-      busy = true;
+      running = mode;
       try {
         await transferTabs(tabIds, mode, r.dashboardId, { onDone: done });
       } finally {
-        busy = false;
+        running = null;
       }
       return;
     }
@@ -218,11 +219,11 @@
       moveOrCopyHere(targets, mode, to, { onDone: done });
       return;
     }
-    busy = true;
+    running = mode;
     try {
       await transferSelection(targets, mode, r.dashboardId, to, { onDone: done });
     } finally {
-      busy = false;
+      running = null;
     }
   }
 </script>
@@ -285,10 +286,8 @@
   {#snippet footer()}
     <div class="actions">
       <ActionButton action="cancel" onclick={onClose} disabled={busy || saving} />
-      <ActionButton action="copy" disabled={copyOff} onclick={() => go('copy')} />
-      <Button variant="primary" disabled={moveOff} onclick={() => go('move')}>
-        <Icon icon="mdi:folder-move" width="18" />Move
-      </Button>
+      <ActionButton action="copy" busy={running === 'copy'} disabled={copyOff} onclick={() => go('copy')} />
+      <Button variant="primary" icon="mdi:folder-move" loading={running === 'move'} disabled={moveOff} onclick={() => go('move')}>Move</Button>
     </div>
   {/snippet}
 </Modal>

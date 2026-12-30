@@ -145,6 +145,20 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
     expect(nodeIn(draft(), 'a')).toBeUndefined();
   });
 
+  it.each(['Move', 'Copy'] as const)('%s shows its spinner while it is on its way, and the other button does not', async (mode) => {
+    let end: () => void = () => {};
+    vi.mocked(api.transferNodes).mockImplementation(() => new Promise((_, no) => (end = () => no(new Error('stopped by the test')))));
+    await chooseLab(['a'], 'Tools');
+    await fireEvent.click(btn(mode));
+    await waitFor(() => expect(btn(mode)).toHaveAttribute('aria-busy', 'true')); // the shared buttons' spinner
+    const rest = btn(mode === 'Move' ? 'Copy' : 'Move');
+    expect(rest).toBeDisabled();
+    expect(rest).not.toHaveAttribute('aria-busy');
+    end();
+    await waitFor(() => expect(btn(mode)).toBeEnabled());
+    expect(btn(mode)).not.toHaveAttribute('aria-busy');
+  });
+
   it('failure toasts with its reason, leaves the draft untouched and the dialog open', async () => {
     vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('boom'), 400));
     const err = vi.spyOn(toast, 'error');
