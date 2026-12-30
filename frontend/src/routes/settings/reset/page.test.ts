@@ -68,6 +68,8 @@ describe('/settings/reset', () => {
 		const msg = get(confirmModalState).options?.message ?? '';
 		expect(msg).toMatch(/Every dashboard, tab, folder and tile is deleted, and HOPS's starting dashboards, Sample 3.2 and Admin tools 3.2, take their place\. Your settings, icons, backgrounds, detectors and scans stay as they are\./);
 		expect(msg).not.toMatch(/groups|entries/i);
+		// A33-8: over a damaged database there is no safety backup to go back to, and the question says so before the click.
+		expect(msg).toContain("restoring that safety backup from Settings › Backups. If HOPS's database is damaged, HOPS keeps a copy of it instead of a safety backup, and that copy can't be restored.");
 		closeConfirmModal(false);
 		await flush();
 		expect(api.resetConfig).not.toHaveBeenCalled();
