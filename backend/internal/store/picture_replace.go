@@ -69,7 +69,8 @@ func (p *Pictures) replacePicture(ctx context.Context, db *sql.DB, list pictureL
 		}
 		sum := sha256.Sum256(b)
 		sha := hex.EncodeToString(sum[:])
-		if sha == oldSHA {
+		// Its own file again is refused only when it is there: a missing or damaged one is put back below (A05-3).
+		if sha == oldSHA && sameBytes(p.path(sha, media), sha) {
 			return refusedChange(replaceSamePicture(list, name), "the same picture")
 		}
 		var other string

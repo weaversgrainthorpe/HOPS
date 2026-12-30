@@ -396,6 +396,55 @@ func TestDoorWritesAMissingFileAgain(t *testing.T) {
 	}
 }
 
+// Replace picture with the file an entry already shows puts that file back when it is missing or damaged (A05-3), with a
+// new name saved in the same Edit…; it is refused only when the file is really there.
+func TestReplacePictureWithItsOwnFilePutsAMissingOneBack(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	b := pngBytes("own")
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Router"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bg, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Sea"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(p.Dir(), fingerprint(b)+".png")
+	for _, c := range []struct {
+		what    string
+		harm    func() error
+		replace func() (*Replaced, error)
+		name    string
+	}{
+		{"an icon's missing file", func() error { return os.Remove(path) }, func() (*Replaced, error) {
+			return p.ReplaceIconPicture(ctx, db, icon.ID, b, &EntryEdit{Name: "Main router", Category: "uploads"})
+		}, "Main router"},
+		{"a background's missing file", func() error { return os.Remove(path) }, func() (*Replaced, error) {
+			return p.ReplaceBackgroundPicture(ctx, db, bg.ID, b, nil)
+		}, "Sea"},
+		{"a damaged file", func() error { return os.WriteFile(path, []byte("damaged"), 0o600) }, func() (*Replaced, error) {
+			return p.ReplaceIconPicture(ctx, db, icon.ID, b, nil)
+		}, "Main router"},
+	} {
+		if err := c.harm(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := c.replace()
+		if err != nil || got.Name != c.name || got.Address != icon.Address {
+			t.Errorf("%s: %+v, %v", c.what, got, err)
+			continue
+		}
+		if now, err := os.ReadFile(path); err != nil || string(now) != string(b) {
+			t.Errorf("%s: it wasn't put back: %v", c.what, err)
+		}
+	}
+	var r *Refused
+	if _, err := p.ReplaceIconPicture(ctx, db, icon.ID, b, nil); !errors.As(err, &r) || !strings.Contains(r.Plain(), "already what") {
+		t.Errorf("the file is there: %v, want the refusal", err)
+	}
+}
+
 // An SVG whose text can't be read (not well-formed, or no <svg> picture inside) is refused in one plain
 // sentence, nothing stored: the browser couldn't draw it, so it is never kept as a broken picture.
 func TestDoorRefusesUnreadableSVG(t *testing.T) {
