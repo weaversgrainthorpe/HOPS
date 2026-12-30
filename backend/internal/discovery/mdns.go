@@ -203,6 +203,8 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 	// end if their target is in the buffer.
 	aRecordsByName := map[string]string{}
 
+	// Each step says whether to go on. A record that can't be skipped (its length runs past the packet's end: the answer
+	// was cut off) ends the reading: the parser stays on it, so going on would read it again for ever.
 	processAnswer := func() bool {
 		hdr, err := p.AnswerHeader()
 		if err != nil {
@@ -212,8 +214,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 		case dnsmessage.TypePTR:
 			r, err := p.PTRResource()
 			if err != nil {
-				_ = p.SkipAnswer()
-				return true
+				return p.SkipAnswer() == nil
 			}
 			target := strings.ToLower(r.PTR.String())
 			service := strings.ToLower(hdr.Name.String())
@@ -228,8 +229,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 		case dnsmessage.TypeSRV:
 			r, err := p.SRVResource()
 			if err != nil {
-				_ = p.SkipAnswer()
-				return true
+				return p.SkipAnswer() == nil
 			}
 			key := strings.ToLower(hdr.Name.String())
 			inst, ok := byKey[key]
@@ -245,8 +245,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 		case dnsmessage.TypeA:
 			r, err := p.AResource()
 			if err != nil {
-				_ = p.SkipAnswer()
-				return true
+				return p.SkipAnswer() == nil
 			}
 			name := strings.ToLower(hdr.Name.String())
 			ip := net.IP(r.A[:]).String()
@@ -258,7 +257,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 				}
 			}
 		default:
-			_ = p.SkipAnswer()
+			return p.SkipAnswer() == nil
 		}
 		return true
 	}
@@ -279,8 +278,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 		case dnsmessage.TypeSRV:
 			r, err := p.SRVResource()
 			if err != nil {
-				_ = p.SkipAdditional()
-				return true
+				return p.SkipAdditional() == nil
 			}
 			key := strings.ToLower(hdr.Name.String())
 			inst, ok := byKey[key]
@@ -296,8 +294,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 		case dnsmessage.TypeA:
 			r, err := p.AResource()
 			if err != nil {
-				_ = p.SkipAdditional()
-				return true
+				return p.SkipAdditional() == nil
 			}
 			name := strings.ToLower(hdr.Name.String())
 			ip := net.IP(r.A[:]).String()
@@ -308,7 +305,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 				}
 			}
 		default:
-			_ = p.SkipAdditional()
+			return p.SkipAdditional() == nil
 		}
 		return true
 	}

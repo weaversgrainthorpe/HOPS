@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"testing"
+	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
 )
@@ -38,5 +39,45 @@ func TestMDNSReadsTheAddressFromTheAdditionalSection(t *testing.T) {
 	got := collectMDNS(byKey, newHostAllowlist([]string{"192.0.2.5"}))
 	if len(got) != 1 || got[0].Host != "192.0.2.5" || got[0].Port != 8009 || got[0].Service != service || got[0].Instance != "speaker" {
 		t.Fatalf("found %+v, want the speaker at 192.0.2.5, port 8009", got)
+	}
+}
+
+// Task 9.12, A12-2: an answer cut off in the middle of a record ends its reading, whatever kind of record was cut and
+// whichever section it is in, and keeps what came before it. (It was read again and again without end, so the scan never
+// moved on.)
+func TestMDNSAnswerCutOffEndsTheReading(t *testing.T) {
+	const service, instance, target = "_http._tcp.local.", "nas._http._tcp.local.", "nas.local."
+	whole := []dnsmessage.Resource{
+		mdnsRecord(service, dnsmessage.TypePTR, &dnsmessage.PTRResource{PTR: dnsmessage.MustNewName(instance)}),
+		mdnsRecord(instance, dnsmessage.TypeSRV, &dnsmessage.SRVResource{Port: 80, Target: dnsmessage.MustNewName(target)}),
+		mdnsRecord(target, dnsmessage.TypeA, &dnsmessage.AResource{A: [4]byte{192, 0, 2, 5}}),
+	}
+	for name, last := range map[string]dnsmessage.Resource{
+		"PTR": mdnsRecord(service, dnsmessage.TypePTR, &dnsmessage.PTRResource{PTR: dnsmessage.MustNewName("x.example.")}),
+		"SRV": mdnsRecord(instance, dnsmessage.TypeSRV, &dnsmessage.SRVResource{Port: 80, Target: dnsmessage.MustNewName("x.example.")}),
+		"A":   mdnsRecord(target, dnsmessage.TypeA, &dnsmessage.AResource{A: [4]byte{192, 0, 2, 6}}),
+		"TXT": mdnsRecord(instance, dnsmessage.TypeTXT, &dnsmessage.TXTResource{TXT: []string{"path=/"}}),
+	} {
+		for section, raw := range map[string][]byte{
+			"answer":     mdnsPacket(t, append(whole[:len(whole):len(whole)], last), nil),
+			"additional": mdnsPacket(t, whole, []dnsmessage.Resource{last}),
+		} {
+			t.Run(name+" "+section, func(t *testing.T) {
+				byKey := map[string]*mdnsInstance{}
+				done := make(chan struct{})
+				go func() {
+					parseMDNSMessage(raw[:len(raw)-2], byKey)
+					close(done)
+				}()
+				select {
+				case <-done:
+				case <-time.After(2 * time.Second):
+					t.Fatal("a cut-off answer is still being read after 2 seconds")
+				}
+				if got := collectMDNS(byKey, newHostAllowlist([]string{"192.0.2.5"})); len(got) != 1 || got[0].Port != 80 {
+					t.Errorf("found %+v, want the device named before the cut", got)
+				}
+			})
+		}
 	}
 }
