@@ -42,10 +42,11 @@ func compileDetector(d scanfacts.Detector) (Detector, error) {
 		titleContains:  list(scanfacts.RuleTitleContains),
 		headerKeys:     list(scanfacts.RuleHeaderKey),
 		confidence:     d.Confidence,
-		// A changed copy of a built-in keeps its any-port rule (Task 110), and its rule for the page to open while
-		// that page is the built-in's (Task 9.11).
-		anyPort:   own.anyPort,
-		ownFolder: own.ownFolder && d.URLPath == own.urlPath,
+		// A changed copy of a built-in keeps its any-port rule (Task 110), its excluded titles, and its rule for the
+		// page to open while that page is the built-in's (Task 9.11).
+		anyPort:              own.anyPort,
+		excludeTitleContains: own.excludeTitleContains,
+		ownFolder:            own.ownFolder && d.URLPath == own.urlPath,
 	}, nil
 }
 

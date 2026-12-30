@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconnames"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Fingerprint fixtures for the bundled detectors. Every fixture is a
@@ -438,6 +439,26 @@ func TestExcludeTitleVetoesMatch(t *testing.T) {
 	}
 	if !d.matches(&HTTPSnapshot{Body: []byte(html("Overseerr", "migrating from Jellyseerr"))}) {
 		t.Error("the excluded word in the body (not the title) must not veto")
+	}
+}
+
+// Your changed copy of a built-in keeps its excluded titles: a copy of Overseerr isn't Jellyseerr too (Task 9.10,
+// R11-7). A detector of your own has none.
+func TestAChangedCopyKeepsItsExcludedTitles(t *testing.T) {
+	jellyseerr := &HTTPSnapshot{Body: []byte(html("Jellyseerr", "Overseerr"))}
+	for _, c := range []struct {
+		key  string
+		want bool
+	}{{"core/overseerr", false}, {"", true}} {
+		def := defOf(1, "My Overseerr", []int{5055}, scanfacts.RuleBodyContains, "Overseerr")
+		def.BuiltinKey = c.key
+		d, err := compileDetector(def)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := d.(httpFingerprintDetector).matches(jellyseerr); got != c.want {
+			t.Errorf("a copy of %q matches Jellyseerr: %v, want %v", c.key, got, c.want)
+		}
 	}
 }
 
