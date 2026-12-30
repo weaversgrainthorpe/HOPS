@@ -12,7 +12,12 @@
     await retryLoadForPage();
   }
 
-  // The banner and the navbar dot look at once, so they never disagree after a Retry.
+  // One check decides what this bar and the dot in the top bar say (the dot's: backendStatus, 15 seconds), so they never
+  // disagree. network.ts's own check gives up after 5 seconds, so what it couldn't reach may only be slow.
+  const cantReach = $derived($backendStatus.status === 'offline');
+  const slow = $derived($backendStatus.status === 'slow' && $isOffline);
+
+  // Retry: both look at once (network.ts's check also reads the dashboards again once HOPS answers).
   async function reach() {
     await Promise.all([checkConnectionNow(), backendStatus.check()]);
   }
@@ -39,8 +44,8 @@
   );
 </script>
 
-{#if $isOffline}
-  <ConnectionNotice bar role="status" title="Can't reach the HOPS server" detail={offlineDetail} onretry={reach} />
+{#if cantReach || slow}
+  <ConnectionNotice bar role="status" title={cantReach ? "Can't reach the HOPS server" : 'HOPS is slow to answer'} detail={offlineDetail} onretry={reach} />
 {:else if $showingKept}
   <!-- The server answers (or hasn't failed a probe yet), but this page is still a saved copy.
        Open edits are never re-read under the person making them (see outageRecovery): no Retry then. -->
