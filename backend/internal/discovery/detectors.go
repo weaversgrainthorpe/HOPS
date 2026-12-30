@@ -51,11 +51,10 @@ type EmittedHit struct {
 	// when a detector named the app). Create detector seeds a title
 	// signature only from a real page title.
 	NameSource string
-	// AlsoPorts are other ports on the host where the same detector
-	// matched — the same app over its other port or scheme (Portainer on
-	// 9000 and 9443, Pi-hole on 80 and 443). One result is emitted; these
-	// ports are claimed with it so the fallback doesn't list them again
-	// as an unidentified web service.
+	// AlsoPorts is the port on the host where the same detector matched the
+	// same app over the other scheme (Portainer on 9000 and 9443, Pi-hole on
+	// 80 and 443). One result is emitted; the port is claimed with it so the
+	// fallback doesn't list it again as an unidentified web service.
 	AlsoPorts []int
 	// LeftOut, set only by the fallback, says why this port is not a
 	// result: it answered, but not with a web page a person can open
@@ -451,28 +450,26 @@ func (d httpFingerprintDetector) ID() string   { return d.id }
 func (d httpFingerprintDetector) Name() string { return d.name }
 
 func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
-	var hit *EmittedHit
+	var out []EmittedHit
 	for _, port := range d.ports {
 		snap, at, certOnly := d.matchPort(ctx, p, port)
 		if snap == nil {
 			continue
 		}
-		if hit == nil {
-			h := d.emit(p, port, snap, at, certOnly)
-			hit = &h
-		} else {
-			hit.AlsoPorts = append(hit.AlsoPorts, port)
+		// Its http and https are one app (Portainer on 9000 and 9443). 2 ports of
+		// the same scheme are 2 copies of it (2 qBittorrents on 8080 and 8090),
+		// each a row of its own.
+		pair := slices.IndexFunc(out, func(h EmittedHit) bool { return len(h.AlsoPorts) == 0 && p.tlsFor(h.Port) != p.tlsFor(port) })
+		if pair >= 0 {
+			out[pair].AlsoPorts = []int{port}
+			continue
 		}
-	}
-	var out []EmittedHit
-	if hit != nil {
-		out = append(out, *hit)
+		out = append(out, d.emit(p, port, snap, at, certOnly))
 	}
 	// The app on another open web port (anyPort): only its strict rules, and
-	// one row per port, never folded into AlsoPorts. On a listed port a second
-	// match is the same app (its http and https); here it is almost surely
-	// another copy (two HOPS servers on 8080 and 8081), so each keeps its own
-	// row, and only the port that matched is kept from the fallback.
+	// one row per port, never folded into AlsoPorts: a second match here is
+	// almost surely another copy (two HOPS servers on 8080 and 8081), so only
+	// the port that matched is kept from the fallback.
 	if d.anyPort != nil {
 		for _, port := range p.OpenPorts {
 			if slices.Contains(d.ports, port) {
