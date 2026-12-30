@@ -372,6 +372,18 @@ describe('ImportModal', () => {
     expect(toast.error).toHaveBeenCalledWith('Not imported — see the message in the Import dialog.');
   });
 
+  // Task 9.28, R30-1 (A30-2): HOPS's sign-in page has just taken the dialog's place, so nothing can point at it.
+  it("a sign-in that ended as the import ran: the toast gives the reason, never a dialog that has gone", async () => {
+    vi.mocked(api.importConfig).mockRejectedValue(httpError(SIGNED_OUT_TEXT, 401));
+    vi.mocked(toast.error).mockClear();
+    render(ImportModal, { props: { onClose: vi.fn() } });
+    await toChoices();
+    await fireEvent.click(screen.getByRole('radio', { name: /Replace/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(toast.error).toHaveBeenCalledWith(`Not imported: ${SIGNED_OUT_TEXT}`);
+  });
+
   it('a refused file says why, Import is off and says why, and nothing is imported', async () => {
     vi.mocked(api.previewImport).mockRejectedValue(
       httpError('Not imported: this file is a HOPS backup (the whole app), not a dashboard export.', 400)

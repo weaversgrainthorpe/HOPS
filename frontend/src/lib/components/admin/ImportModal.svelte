@@ -146,7 +146,8 @@
       onImportSuccess?.(); // show what was saved
     } catch (err) {
       error = err instanceof Error && err.message ? err.message : `Not imported: ${errorReason(err)}`;
-      toast.error('Not imported — see the message in the Import dialog.');
+      // Signed out, HOPS's sign-in page has just taken this dialog's place: the toast says why itself.
+      toast.error(httpStatusOf(err) === 401 ? `Not imported: ${errorReason(err)}` : 'Not imported — see the message in the Import dialog.');
     } finally {
       importing = false;
     }
