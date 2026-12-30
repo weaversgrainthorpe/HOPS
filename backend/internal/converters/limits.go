@@ -123,13 +123,14 @@ type ImportFile struct {
 // ReadImport checks data against the import's caps (CheckImportLimits' rules) and keeps what that read found: for a
 // YAML file, the first document's tree. A file over a cap is refused with an error wrapping ErrImportTooLarge.
 func ReadImport(data []byte) (*ImportFile, error) {
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")) // the byte order mark some editors write: no reader after this meets it
 	f := &ImportFile{data: data}
 	// A SQLite file (Heimdall's database) is neither: its reader caps the rows it reads.
 	if IsSQLite(data) {
 		f.sqlite = true
 		return f, nil
 	}
-	trimmed := bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), " \t\r\n")
+	trimmed := bytes.TrimLeft(data, " \t\r\n")
 	if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') {
 		ok, err := checkJSONLimits(data)
 		if err != nil {

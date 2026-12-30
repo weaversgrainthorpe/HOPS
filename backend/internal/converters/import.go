@@ -49,6 +49,7 @@ func hopsFile(data []byte) ([]byte, []Note, string, error) {
 	if err != nil {
 		return nil, nil, "", err
 	}
+	data = f.data // as ReadImport reads it, without a byte order mark
 	format, err := f.Format()
 	if err != nil {
 		return nil, nil, "", err

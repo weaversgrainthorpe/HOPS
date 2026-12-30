@@ -52,7 +52,11 @@ var yamlLine = regexp.MustCompile(`line (\d+)`)
 
 // formatProblem works out why data isn't a file HOPS knows.
 func formatProblem(data []byte) *FormatError {
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if bytes.HasPrefix(data, []byte("\xff\xfe")) || bytes.HasPrefix(data, []byte("\xfe\xff")) {
+		// Only the YAML reader takes UTF-16, so nothing below can say what a JSON file in it holds (A16-2).
+		return &FormatError{ProblemUnreadable, "this file is saved as UTF-16, as Windows PowerShell saves one, and HOPS can't read it like that. " +
+			"Open it in Notepad, click File › Save as, set Encoding to UTF-8, click Save, then import the file again."}
+	}
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 	var first, last string
 	for _, l := range lines {
@@ -148,7 +152,7 @@ func (f *ImportFile) wrongKindProblem(app, file string, err error) error {
 		return err
 	}
 	n, cerr := strconv.Atoi(m[1])
-	lines := strings.Split(strings.ReplaceAll(string(bytes.TrimPrefix(f.data, []byte("\xef\xbb\xbf"))), "\r\n", "\n"), "\n")
+	lines := strings.Split(strings.ReplaceAll(string(f.data), "\r\n", "\n"), "\n")
 	if cerr != nil || n < 1 || n > len(lines) {
 		return err
 	}
@@ -242,12 +246,11 @@ func exportVersionProblem(data []byte) string {
 		"again from the HOPS it came from, then import the new file."
 }
 
-// damagedJSONProblem names a file that starts like JSON (after any byte order mark and white space) but does not
+// damagedJSONProblem names a file that starts like JSON (after any white space) but does not
 // parse, in plain words; where it goes wrong, in the parser's own words, is for the log only (review 3.6c list r6,
 // R6-6). "" for any other file.
 func damagedJSONProblem(data []byte) string {
-	body := bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	body = bytes.TrimLeft(body, " \t\r\n")
+	body := bytes.TrimLeft(data, " \t\r\n")
 	if len(body) == 0 || (body[0] != '{' && body[0] != '[') {
 		return ""
 	}
