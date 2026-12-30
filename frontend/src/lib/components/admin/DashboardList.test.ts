@@ -251,7 +251,7 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
     await fireEvent.click(screen.getByRole('button', { name: 'Delete Fancy' }));
     await tick();
     expect(lastError()).toBe(
-      'Not deleted: you still have unsaved changes to "Fancy", kept from before you were signed out. Open "Fancy" and click the pencil in the top bar to save them, or click Discard at the top of this page, then delete the dashboard.'
+      'Not deleted: you still have unsaved changes to "Fancy", kept from before you were signed out. Open "Fancy" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then delete the dashboard.'
     );
     expect(api.deleteDashboard).not.toHaveBeenCalled();
     expect(screen.getByText('Fancy')).toBeInTheDocument();

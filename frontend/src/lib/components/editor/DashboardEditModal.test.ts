@@ -866,7 +866,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(
-			'Not saved: you still have unsaved changes to "D", kept from before you were signed out. Open "D" and click the pencil in the top bar to save them, or click Discard at the top of this page, then save the dashboard.'
+			'Not saved: you still have unsaved changes to "D", kept from before you were signed out. Open "D" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then save the dashboard.'
 		);
 		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});

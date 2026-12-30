@@ -156,7 +156,7 @@ describe('PromoteDialog: refused while the target dashboard is being edited (aud
     await fireEvent.click(promote());
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Not added: you still have unsaved changes to "Showcase", kept from before you were signed out. Open "Showcase" and click the pencil in the top bar to save them, or click Discard at the top of this page, then add the tiles.'
+      'Not added: you still have unsaved changes to "Showcase", kept from before you were signed out. Open "Showcase" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then add the tiles.'
     );
     await fireEvent.click(document.getElementById('promote-dash-d:d1')!); // the shared tree, dashboards only
     await fireEvent.click(promote());

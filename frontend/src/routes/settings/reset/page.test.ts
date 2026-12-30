@@ -154,7 +154,7 @@ describe('/settings/reset', () => {
 			await flush();
 			expect(api.resetConfig).not.toHaveBeenCalled();
 			const why = 'error:Not reset: "Home" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then reset.';
-			const kept = 'error:Not reset: you still have unsaved changes to "Home", kept from before you were signed out. Open "Home" and click the pencil in the top bar to save them, or click Discard at the top of this page, then reset.';
+			const kept = 'error:Not reset: you still have unsaved changes to "Home", kept from before you were signed out. Open "Home" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then reset.';
 			expect([...new Set(t.seen)]).toEqual([why, kept]);
 			expect(get(confirmModalState).isOpen).toBe(false);
 		} finally {

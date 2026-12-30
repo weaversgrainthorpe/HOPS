@@ -345,7 +345,7 @@ describe('ImportModal', () => {
       expect(park()).toBe(true);
       await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
       expect(screen.getByTestId('import-error')).toHaveTextContent(
-        'Not imported: you still have unsaved changes to "Home", kept from before you were signed out. Open "Home" and click the pencil in the top bar to save them, or click Discard at the top of this page, then import.'
+        'Not imported: you still have unsaved changes to "Home", kept from before you were signed out. Open "Home" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then import.'
       );
       expect(api.importConfig).not.toHaveBeenCalled();
       // Keep both writes nothing to Home, so it goes ahead.

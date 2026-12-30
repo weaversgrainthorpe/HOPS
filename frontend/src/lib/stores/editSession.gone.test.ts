@@ -195,7 +195,7 @@ describe('changes kept from before a sign-out: the refusal says so, with the 2 w
 		apply('Rename', rename('Mine'));
 		expect(park()).toBe(true);
 		const name = get(parkedDraft)!.saved.name;
-		const ways = `kept from before you were signed out. Open "${name}" and click the pencil in the top bar to save them, or click Discard at the top of this page, then`;
+		const ways = `kept from before you were signed out. Open "${name}" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then`;
 		expect(beingEditedRefusal('d', name, 'Not deleted', 'delete the dashboard')).toBe(
 			`Not deleted: you still have unsaved changes to "${name}", ${ways} delete the dashboard.`
 		);

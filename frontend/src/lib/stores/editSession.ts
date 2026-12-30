@@ -390,7 +390,7 @@ export function dashboardsBeingEdited(): Set<string> {
  */
 export function beingEditedMessage(id: string, name: string, refused: string, then: string): string {
   if (get(parkedState)?.dashboardId === id) {
-    return `${refused}: you still have unsaved changes to "${name}", kept from before you were signed out. Open "${name}" and click the pencil in the top bar to save them, or click Discard at the top of this page, then ${then}.`;
+    return `${refused}: you still have unsaved changes to "${name}", kept from before you were signed out. Open "${name}" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then ${then}.`;
   }
   return `${refused}: "${name}" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then ${then}.`;
 }
