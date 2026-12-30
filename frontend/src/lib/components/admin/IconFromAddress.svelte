@@ -16,11 +16,13 @@
    * as it will once added: an icon at the icon size, a background at the Backgrounds list's width and
    * its own proportions; a picture that can't be shown has the unavailable mark, in both.
    */
+  import { onDestroy } from 'svelte';
   import Icon from '@iconify/svelte';
   import Button from '#lib/components/shared/Button.svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import { previewIconFromAddress, previewBackgroundFromAddress, addPictureFromAddress } from '#lib/utils/api.ts';
   import type { PictureAdded } from '#lib/generated/wire.ts';
+  import { toast } from '#lib/stores/toast.ts';
   import { nameFromAddress, nameProblem } from '#lib/icons/iconManage.ts';
   import { BACKGROUND_PREVIEW_SIZE } from '#lib/backgrounds/backgroundManage.ts';
   import PreviewThumb from '#lib/components/shared/PreviewThumb.svelte';
@@ -83,6 +85,10 @@
     }
   }
 
+  // The form has gone while Add was on its way (its dialog closed): a failure is said in a toast that stays.
+  let gone = false;
+  onDestroy(() => (gone = true));
+
   async function doAdd() {
     if (!preview) return;
     const problem = nameProblem(name, isIcon ? 'icon' : 'background');
@@ -101,6 +107,7 @@
       onAdded(saved);
     } catch (e) {
       error = `Couldn't add the ${isIcon ? 'icon' : 'background'}: ${errText(e)}`;
+      if (gone) toast.error(error, 0);
     } finally {
       busy = null;
       adding = false;

@@ -39,7 +39,7 @@
   import { presetUrl } from '#lib/utils/presetUrl.ts';
   import { drawnIcon } from '#lib/icons/iconPointer.ts';
   import { drawnIconName } from '#lib/icons/iconSets.ts';
-  import { uploadingText, type UploadOutcome } from '#lib/utils/uploadResults.ts';
+  import { uploadResultsText, uploadingText, type UploadOutcome } from '#lib/utils/uploadResults.ts';
   import { clearLabel, nothingMatches } from '#lib/utils/noMatch.ts';
   import { markRow } from '#lib/utils/revealRow.ts';
   import { readPageSize } from '#lib/utils/pager.ts';
@@ -380,7 +380,7 @@
     working = changes > 0 || addingFromAddress;
   });
   // The list has gone (its dialog closed, or a background changed to a type with no list): it holds nothing now, and
-  // an upload still on its way chooses nothing.
+  // an upload still on its way chooses nothing; what came of it is said in a toast (sayUploaded).
   let gone = false;
   onDestroy(() => {
     gone = true;
@@ -394,6 +394,17 @@
       changes--;
     }
   }
+
+  // Choose on a row, counted: a picture still on its way then never replaces that later choice.
+  let choices = 0;
+  function choose(row: PictureRow) {
+    choices++;
+    onchoose?.(row);
+  }
+  let choicesAtAdd = 0;
+  $effect(() => {
+    if (addingFromAddress) choicesAtAdd = choices;
+  });
 
   // ── Upload and From address ──
   let uploading = $state(false);
@@ -416,7 +427,16 @@
     showFromAddress = !showFromAddress;
   }
 
+  /** The upload's results when the list has gone, and their card with it: a failure stays until dismissed. */
+  function sayUploaded(results: UploadOutcome[], added: PictureAdded[]) {
+    const text = uploadResultsText(results, { one: words.one, many: words.many });
+    if (results.some((r) => !r.ok)) toast.error(text, 0);
+    else toast.success(text);
+    for (const a of added) if (a.reused || a.sameName) toast.success(addedText(a));
+  }
+
   async function handleFiles(files: File[]) {
+    const choicesBefore = choices;
     uploading = true;
     uploadResults = [];
     const results: UploadOutcome[] = [];
@@ -444,8 +464,10 @@
       uploading = false;
       uploadProgress = '';
     }
-    if (!firstAdded || gone) return;
+    if (gone) return sayUploaded(results, added);
+    if (!firstAdded) return;
     await reload();
+    if (gone) return sayUploaded(results, added);
     if (choosing && multiple) {
       // A slideshow: every uploaded background joins it (one already in it stays in it). One HOPS can't find is
       // said beside the upload's results, never dropped quietly (R3.4 review B2).
@@ -453,16 +475,18 @@
       for (const a of added) {
         if (chosen.includes(a.entry.ref)) continue;
         const row = await rowOf(a.entry.ref);
+        if (gone) return sayUploaded(results, added);
         if (row) onchoose?.(row);
         else notJoined.push({ file: a.entry.name ?? '', ok: false, message: notJoinedText(a.entry.name ?? '') });
       }
       if (notJoined.length) uploadResults = [...uploadResults, ...notJoined];
-    } else if (choosing && !results.some((r) => !r.ok)) {
+    } else if (choosing && !results.some((r) => !r.ok) && choices === choicesBefore) {
       // A picker: an upload made there is made to be used (as From address's "Add and use"), unless a file failed
       // (the picker stays open so its result can be read). Which one HOPS used, when the picture was already there,
       // is said in a toast, as the picker closes (R3.4 review B4).
       const row = await rowOf(firstAdded.entry.ref);
-      if (row) {
+      if (gone) return sayUploaded(results, added);
+      if (row && choices === choicesBefore) {
         if (firstAdded.reused) toast.success(addedText(firstAdded));
         onchoose?.(row);
         return;
@@ -501,6 +525,7 @@
     if (choosing) {
       // The picker uses it (HOPS's copy, never the address); one already in a slideshow stays in it.
       const row = await rowOf(a.entry.ref);
+      if (gone || (!multiple && choices !== choicesAtAdd)) return;
       if (row && !(multiple && chosen.includes(row.entry.ref))) onchoose?.(row);
       return;
     }
@@ -751,9 +776,9 @@
             {#snippet actions()}
               {#if choosing}
                 {#if multiple}
-                  <Button variant="secondary" size="small" icon={isChosen ? 'mdi:minus' : 'mdi:plus'} ariaLabel={`${isChosen ? 'Remove' : 'Add'} ${row.name} ${isChosen ? 'from' : 'to'} the slideshow`} onclick={() => onchoose?.(row)}>{isChosen ? 'Remove from slideshow' : 'Add to slideshow'}</Button>
+                  <Button variant="secondary" size="small" icon={isChosen ? 'mdi:minus' : 'mdi:plus'} ariaLabel={`${isChosen ? 'Remove' : 'Add'} ${row.name} ${isChosen ? 'from' : 'to'} the slideshow`} onclick={() => choose(row)}>{isChosen ? 'Remove from slideshow' : 'Add to slideshow'}</Button>
                 {:else}
-                  <Button variant="secondary" size="small" icon="mdi:check" ariaLabel={`Choose ${row.name}`} onclick={() => onchoose?.(row)}>Choose</Button>
+                  <Button variant="secondary" size="small" icon="mdi:check" ariaLabel={`Choose ${row.name}`} onclick={() => choose(row)}>Choose</Button>
                 {/if}
               {/if}
               <ActionButton action="edit" small={choosing} onclick={() => (editing = row)} ariaLabel={`Edit ${row.name}`} title={editTip(row)} />
