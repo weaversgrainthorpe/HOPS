@@ -57,7 +57,8 @@ var errCarryCrash = errors.New("simulated crash in the carry")
 type CarryResult struct {
 	// Lost: carried facts that couldn't be read from the live database; they are as the backup had them.
 	Lost []LostFact
-	// MissingPictures: files the restored data needs that aren't in the pictures folder (shown as missing).
+	// MissingPictures: files the restored data needs that aren't in the pictures folder: what used each is made plain,
+	// and its icon or background removed (makeMissingPlain).
 	MissingPictures []string
 	// UncheckedPictures: files that couldn't be looked for (couldn't check, not "missing").
 	UncheckedPictures []LostFact
@@ -476,9 +477,9 @@ func writeRemovals(ctx context.Context, q querier, d groupData, now int64) error
 }
 
 // writeBackups: the backups list and its pictures. picture_files becomes every live row plus any staged row
-// the restored data needs that live lacks (controller's answer Q1, 2026-11-28; ruling "Missing picture
-// files": such a row whose file is gone is listed as missing, and Check database offers Remove). A live row
-// nothing needs is carried too: the picture sweep decides what goes, not the carry.
+// the restored data needs that live lacks (controller's answer Q1, 2026-11-28; one whose file is gone is made
+// plain and listed afterwards, makeMissingPlain). A live row nothing needs is carried too: the picture sweep decides
+// what goes, not the carry.
 func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
 	for _, s := range []string{
 		`DELETE FROM backup_picture_names`,
