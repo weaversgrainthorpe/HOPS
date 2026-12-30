@@ -249,7 +249,7 @@ describe('TileIconField: a deleted picture where another icon takes its place', 
 				const edit = await deleteAlpha();
 				expect(screen.getByTestId('icon-deleted-notice').textContent).toBe(`The icon "Alpha" was deleted from your icons, so this now gets ${words}. Choose another icon if you want one.`);
 				await leave(edit, by);
-				expect(screen.getByTestId('icon-deleted-note').textContent).toBe(`That icon ("Alpha") was deleted, so ${pointerFor} gets ${words}. Click Edit icon and pick another, or click No icon.`);
+				expect(screen.getByTestId('icon-deleted-note').textContent).toBe(`That icon ("Alpha") was deleted, so ${pointerFor} gets ${words}. To change that, click Edit icon and pick another, or click No icon.`);
 				expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe(shown);
 				// The buttons it names are there, and No icon is an answer to it: the note goes.
 				expect(screen.getByRole('button', { name: /Edit icon/ })).toBeTruthy();

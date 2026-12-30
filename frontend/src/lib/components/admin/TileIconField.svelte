@@ -261,7 +261,7 @@
 
 {#if deletedPicture}
   <p class="alert-warning field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted, so {fallback
-      ? `${pointerFor} gets ${fallback}. Click Edit icon and pick another, or click No icon.`
+      ? `${pointerFor} gets ${fallback}. To change that, click Edit icon and pick another, or click No icon.`
       : emptyIsNoIcon
       ? `${pointerFor} has no icon now. To give it one, click Choose an icon.`
       : `${pointerFor} shows its default icon. Click Edit icon and pick another, or click No icon.`}</p>
