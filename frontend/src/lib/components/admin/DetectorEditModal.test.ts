@@ -1,5 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/svelte';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+
+const api = vi.hoisted(() => ({ addFoundIcon: vi.fn() }));
+vi.mock('#lib/utils/api.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/api.ts')), ...api }));
+
 import DetectorEditModal from './DetectorEditModal.svelte';
 
 // A detector made from a scan's result, with the page's own icon the scan found.
@@ -8,7 +12,42 @@ const seed = {
   found: 'data:image/png;base64,iVBORw0KGgo='
 };
 
+beforeEach(() => void api.addFoundIcon.mockReset());
+
 describe('the detector dialog', () => {
+  // Create detector's page icon is offered while nothing is chosen, so No icon has to turn the offer down.
+  for (const where of ['beside the icon', 'in the icon editor'] as const) {
+    it(`No icon ${where} turns down the page's own icon: the detector is saved with none, and none is added to your icons`, async () => {
+      const onSave = vi.fn();
+      render(DetectorEditModal, { detector: null, seed, onSave, onCancel: vi.fn() });
+      if (where === 'in the icon editor') {
+        await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+        const editor = await screen.findByRole('dialog', { name: 'Edit icon' });
+        await fireEvent.click(within(editor).getByRole('button', { name: 'No icon' }));
+        await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
+      } else await fireEvent.click(screen.getByRole('button', { name: 'No icon' }));
+      expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('No icon');
+      expect(screen.queryByTestId('found-icon-note')).toBeNull();
+      await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      await waitFor(() => expect(onSave).toHaveBeenCalled());
+      expect(onSave.mock.calls[0][0].icon).toBe('');
+      expect(api.addFoundIcon).not.toHaveBeenCalled();
+    });
+  }
+
+  it("the page's own icon can't be added: No icon, as the message says, and the save goes through", async () => {
+    api.addFoundIcon.mockRejectedValue(new Error('The disk is full.'));
+    const onSave = vi.fn();
+    render(DetectorEditModal, { detector: null, seed, onSave, onCancel: vi.fn() });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByText('Not saved: The disk is full. Choose another icon, or No icon, and save again.')).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'No icon' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+  });
+
   it("the page's own icon is said for the detector being made, never for a tile", () => {
     render(DetectorEditModal, { detector: null, seed, onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByTestId('found-icon-note').textContent).toBe(

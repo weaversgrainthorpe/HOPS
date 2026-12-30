@@ -70,6 +70,81 @@ describe('TileIconField: the icon dialog changes the field only on Save', () => 
 	});
 });
 
+// The icon editor's No icon is the field's own No icon: one name, one result (tenet 12).
+describe('TileIconField: No icon in the icon editor', () => {
+	async function noIconInEditor() {
+		await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+		const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'No icon' }));
+		return dlg;
+	}
+	async function press(dlg: HTMLElement, name: string) {
+		await fireEvent.click(within(dlg).getByRole('button', { name }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+	}
+	const words = () => screen.getByTestId('icon-summary-text').textContent?.trim();
+	const found = 'data:image/png;base64,iVBORw0KGgo=';
+	const page = { address: '/api/discovery/scan/results/5/page-icon', notShown: 'Not held.', notLoaded: 'Not loaded.' };
+	const TILE = 'No icon (name and description only)';
+
+	for (const [what, props] of [
+		['a tile with one of your icons', { pointer: 'yours:1', entry: alpha.entry }],
+		["a tile offered the page's own icon", { found }],
+		["a Discovery result's Edit… with the page's own icon", { pointer: 'page', page, emptyPointer: 'page' }]
+	] as const) {
+		it(`${what}: Save gives a tile with no icon, never another icon`, async () => {
+			render(TileIconField, { props: { pointerFor: 'this tile', ...props } });
+			await press(await noIconInEditor(), 'Save');
+			expect(words()).toBe(TILE);
+			expect(screen.queryByTestId('icon-summary-image')).toBeNull();
+		});
+	}
+
+	it('Cancel keeps the icon', async () => {
+		render(TileIconField, { props: { pointerFor: 'this tile', pointer: 'yours:1', entry: alpha.entry } });
+		await press(await noIconInEditor(), 'Cancel');
+		expect(words()).toBe('Your icon: Alpha');
+	});
+
+	it('an icon typed after No icon is the one kept', async () => {
+		render(TileIconField, { props: { pointerFor: 'this tile', pointer: 'yours:1', entry: alpha.entry } });
+		const dlg = await noIconInEditor();
+		await fireEvent.input(within(dlg).getByRole('combobox'), { target: { value: 'mdi:server' } });
+		await press(dlg, 'Save');
+		expect(words()).toBe('mdi:server');
+	});
+});
+
+// An address lookup can bring an icon while the icon editor is open: Save keeps what the admin changed there, and
+// leaves the icon alone when they changed none.
+describe('TileIconField: an icon found while the icon editor is open', () => {
+	async function openThenFind(start: Record<string, unknown>) {
+		const { rerender } = render(TileIconField, { props: { pointerFor: 'this tile', ...start } });
+		await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+		const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+		await rerender({ pointer: 'app:plex' });
+		return dlg;
+	}
+	const words = () => screen.getByTestId('icon-summary-text').textContent;
+
+	for (const [what, start] of [['no icon chosen', {}], ['an app icon', { pointer: 'app:sonarr' }]] as const) {
+		it(`opened with ${what}: Save with no icon picked keeps the found one`, async () => {
+			const dlg = await openThenFind(start);
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(words()).toMatch(/plex/i);
+		});
+	}
+
+	it('an icon picked there wins over the found one', async () => {
+		const dlg = await openThenFind({});
+		await fireEvent.input(within(dlg).getByRole('combobox'), { target: { value: 'mdi:server' } });
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(words()).toContain('mdi:server');
+	});
+});
+
 describe('TileIconField: a deleted picture is never kept (R2)', () => {
 	for (const close of ['Cancel', 'Close', 'Escape'] as const) {
 		it(`the picture the field holds, deleted in the picker, then ${close}: shown as missing with what to do, never the old picture`, async () => {
@@ -124,32 +199,29 @@ describe('TileIconField: a name typed instead of the icon in use (A24-9)', () =>
 
 // Phase 3.2b step 12 (controller ruling, 2026-12-01): a dashboard's tile, folder or tab holds ONE icon pointer. Rework
 // 3.4 (owner ruling): the picker gives a pointer, so a pick of one of yours from the picker is used as its pointer
-// (`yours:<id>`, with its entry), at once, with no refusal; the old "until phase 3.4" refusal is gone on purpose.
+// (`yours:<id>`, with its entry), at once.
 describe('TileIconField holding a dashboard pointer', () => {
 	for (const what of ['this tile', 'this folder', 'this tab']) {
-		it(`a new pick from your icons is used as its pointer for ${what}, with no refusal; Save keeps it`, async () => {
+		it(`a new pick from your icons is used as its pointer for ${what}; Save keeps it`, async () => {
 			server.rows = [structuredClone(alpha)];
 			render(TileIconField, { props: { pointer: 'mdi:home', pointerFor: what } });
 			await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
 			const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
 			await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
 			await fireEvent.click(await screen.findByRole('button', { name: 'Choose Alpha' }));
-			// The picker closes and the dialog shows the picked picture; nothing is refused.
+			// The picker closes and the dialog shows the picked picture.
 			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Choose an icon' })).toBeNull());
-			expect(screen.queryByTestId('icon-pick-refusal')).toBeNull();
 			expect(within(dlg).getByTestId('icon-edit-image-label').textContent).toBe('Your icon: Alpha');
 			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
-			expect(screen.queryByTestId('icon-pick-refusal')).toBeNull();
 			// The field draws the pointer yours:1 from the picked row's entry: its picture, named.
 			expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Your icon: Alpha');
 			expect(screen.getByTestId('icon-summary-image').getAttribute('src')).toBe('/pictures/1.png');
 		});
 	}
-	it('a set icon is taken by its name, and the refusal goes once one is picked', async () => {
+	it('a set icon is taken by its name', async () => {
 		render(TileIconField, { props: { pointer: undefined, pointerFor: 'this tile' } });
 		const dlg = await typeIn('mdi:server');
-		expect(screen.queryByTestId('icon-pick-refusal')).toBeNull();
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');

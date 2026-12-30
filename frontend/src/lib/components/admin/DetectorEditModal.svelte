@@ -206,7 +206,7 @@
       <span class="label-text">Icon</span>
       <!-- THE icon field: Edit icon opens the one icon editor (a detector holds one icon pointer, no background colour). -->
       <TileIconField bind:pointer={icon} bind:entry={iconEntry} pointerFor="this detector" bind:open={showIconEditor}
-        emptyIsNoIcon background={false} ownerName={name} found={foundOffered ? found : undefined} />
+        emptyIsNoIcon background={false} ownerName={name} bind:found />
       {#if seed?.foundNote && !(icon ?? '').trim()}
         <p class="hint" data-testid="found-icon-not-offered">{seed.foundNote}</p>
       {/if}

@@ -51,6 +51,7 @@
     /**
      * The page's own icon an address lookup offers (a data:image address), shown while the pointer
      * is empty. It is not a pointer: the dialog saves it as one of your icons when the thing it is for (`pointerFor`) is saved.
+     * Out: '' once No icon is chosen where an empty pointer is no icon (a detector), which turns the offer down.
      */
     found?: string;
     /**
@@ -75,7 +76,7 @@
     pointer = $bindable(),
     entry = $bindable(),
     pointerFor = 'this',
-    found,
+    found = $bindable(),
     page,
     emptyPointer = ''
   }: Props = $props();
@@ -98,8 +99,6 @@
   const curNoIcon = $derived(pointer === NO_ICON && !emptyIsNoIcon);
   /** A pointer HOPS can't draw any more (an app icon gone, a picture of yours whose file is lost): said, and kept. */
   const missing = $derived(drawnPointer.missing === true);
-  /** A Save the pointer can't hold (a backstop: the picker refuses such a pick at once), said in the picker. */
-  let pickRefusal = $state('');
 
   // A pointer's picture is named from its entry ("Your icon: <name>"), as the server sent it.
   const pointerName = $derived.by(() => {
@@ -116,12 +115,14 @@
   // The icon dialog's draft (tenet 5: its Cancel throws away just its changes): copied when it opens, handed
   // to the field only on its Save.
   let draft = $state<{ icon?: string; iconUrl?: string; iconBgColor?: string; noIcon?: boolean; entry?: PictureEntry }>({});
+  /** The icon the draft opened with: Save with none changed leaves the field's alone (a lookup may have found another meanwhile). */
+  let opened: { icon?: string; iconUrl?: string; noIcon?: boolean } = {};
   let wasOpen = false;
   // Before the dialog draws (effect.pre), so it opens with the field's values, whoever opened it.
   $effect.pre(() => {
     if (open && !wasOpen) {
       draft = { icon: curIcon, iconUrl: curUrl, iconBgColor, noIcon: curNoIcon, entry: undefined };
-      pickRefusal = '';
+      opened = { icon: curIcon, iconUrl: curUrl, noIcon: curNoIcon };
     }
     wasOpen = open;
   });
@@ -145,31 +146,19 @@
 
   function saveDraft() {
     iconBgColor = draft.iconBgColor;
-    if (draft.noIcon) pointer = emptyIsNoIcon ? undefined : NO_ICON;
-    // A pointer HOPS can't draw, and nothing picked: kept as it is (never dropped without a word).
-    else if (missing && !draft.icon && !draft.iconUrl) { /* unchanged */ }
-    // The page's own icon, and nothing else picked: kept (its picture may not be held, so there may be none drawn).
-    else if (pageChosen && !draft.icon && (!draft.iconUrl || draft.iconUrl === curUrl)) { /* unchanged */ }
+    open = false;
+    // No icon changed here: the field's is kept as it is now (one HOPS can't draw too, never dropped without a word).
+    if (!draft.entry && !draft.noIcon === !opened.noIcon && (draft.icon || '') === (opened.icon || '') && draft.iconUrl === opened.iconUrl) return;
+    if (draft.noIcon) chooseNoIcon();
     // A row picked from the icon list: its pointer, and its entry as the server sent it. The dialog that holds
     // this field adds the entry to the draft's icons when IT is saved (never here: its Cancel leaves the draft).
     else if (draft.entry) {
       pointer = draft.entry.ref;
       entry = draft.entry;
     }
-    // The picture it already has (one of yours too) is kept as it is.
-    else if (draft.iconUrl && draft.iconUrl === curUrl) { /* unchanged */ }
     // A set icon typed by its name; none (cleared by hand) is what an empty icon is here.
-    else if (!draft.iconUrl) pointer = draft.icon?.trim() || emptyPointer || undefined;
-    // A picture with no row (never sent by the icon list): said, and nothing changes.
-    else {
-      pickRefusal = PICK_AGAIN;
-      return;
-    }
-    open = false;
+    else pointer = draft.icon?.trim() || emptyPointer || undefined;
   }
-
-  /** Said if a picture arrives without its row (the icon list always sends one): pick it again. */
-  const PICK_AGAIN = "HOPS couldn't tell which icon that is. Click Browse and choose it again from the list.";
 
   function choosePageIcon() {
     pointer = PAGE_ICON;
@@ -183,6 +172,7 @@
 
   function chooseNoIcon() {
     pointer = emptyIsNoIcon ? undefined : NO_ICON;
+    if (emptyIsNoIcon && found) found = '';
   }
 </script>
 
@@ -276,10 +266,10 @@
     pointer={!pageChosen ? pointer : undefined}
     iconBgColor={draft.iconBgColor}
     {background}
-    onIconChange={(v) => { draft.icon = v ?? ''; if (v) { draft.noIcon = undefined; pickRefusal = ''; } }}
+    onIconChange={(v) => { draft.icon = v ?? ''; if (v) draft.noIcon = undefined; }}
     onIconUrlChange={(v) => { draft.iconUrl = v; if (v) draft.noIcon = undefined; }}
     onEntryChange={(e) => (draft.entry = e)}
-    refusal={pickRefusal}
+    onNoIcon={() => (draft.noIcon = true)}
     onIconBgColorChange={(v) => (draft.iconBgColor = v)}
     onSave={saveDraft}
     onPictureDeleted={pictureDeleted}

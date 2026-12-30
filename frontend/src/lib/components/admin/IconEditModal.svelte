@@ -65,10 +65,10 @@
      * against the pointer or picture its field holds, which must never keep pointing at a deleted picture (Cancel too).
      */
     onPictureDeleted?: (row: PictureRow) => void;
+    /** No icon was clicked, which is a choice (a tile drawn as text only), not only an icon cleared. */
+    onNoIcon?: () => void;
     /** Cancel, × or Escape: the caller throws this dialog's changes away. */
     onClose: () => void;
-    /** Why the caller refused to save (said at the top). */
-    refusal?: string;
   }
 
   let {
@@ -85,8 +85,8 @@
     onSave,
     onEntryChange,
     onPictureDeleted,
+    onNoIcon,
     onClose,
-    refusal = '',
   }: Props = $props();
 
   /** The picked picture's name (its label: "Your icon: <name>"). */
@@ -447,12 +447,13 @@
     showIconPicker = false;
   }
 
-  // The × beside the picture: no icon (neither the picture nor a typed name).
+  // No icon beside the picture: no icon (neither the picture nor a typed name).
   function clearCustomIcon() {
     deletedNotice = '';
     onIconUrlChange(undefined);
     onIconChange(undefined);
     onEntryChange?.(undefined);
+    onNoIcon?.();
     pickedRef = '';
     iconSearch = '';
   }
@@ -529,9 +530,6 @@
         <NoIconButton onclick={clearCustomIcon} />
       </div>
       <small>Or type an icon's name, such as server</small>
-    {/if}
-    {#if refusal}
-      <p class="field-error pick-refusal" role="alert" data-testid="icon-pick-refusal">{refusal}</p>
     {/if}
     {#if deletedNotice}
       <p class="alert-warning deleted-notice" role="status" data-testid="icon-deleted-notice">{deletedNotice}</p>
