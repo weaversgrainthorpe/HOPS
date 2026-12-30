@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
+// The Remote script type asks for the computers with the HOPS helper: none here.
+vi.mock('#lib/utils/api.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/api.ts')), getHelperComputers: vi.fn().mockResolvedValue([]) }));
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '#lib/stores/editMode.ts';
 import type { TileItem } from '#lib/types/index.ts';
@@ -67,6 +69,26 @@ describe('EntryEditModal status rules', () => {
     expect((screen.getByRole('button', { name: /^Save/ }) as HTMLButtonElement).disabled).toBe(true);
     await save();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it.each(['note', 'script'])('a wrong rule holds Save only while its box is there: the type changed to %s, Save is on again (A24-5)', async (kind) => {
+    const onSave = await open();
+    await fireEvent.input(field('Wait for an answer for'), { target: { value: '121' } });
+    const button = screen.getByRole('button', { name: /^Save/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const type = document.getElementById('entry-type') as HTMLSelectElement;
+    await fireEvent.change(type, { target: { value: kind } });
+    expect(screen.queryByLabelText('Wait for an answer for')).toBeNull();
+    expect(button.disabled).toBe(false);
+    if (kind === 'note') {
+      await save();
+      expect(onSave.mock.calls[0][0]).toMatchObject({ kind: 'note', name: 'Plain' });
+      expect(saved(onSave)).toBeUndefined();
+    }
+    // Back to a link: the wrong wait shows again, and holds Save again.
+    await fireEvent.change(type, { target: { value: 'link' } });
+    expect(screen.getByRole('alert').textContent).toBe('Enter a whole number of seconds from 1 to 120.');
+    expect(button.disabled).toBe(true);
   });
 
   it('codes the box cannot read are refused at Save, never dropped: the reason names the entry and where it is', async () => {

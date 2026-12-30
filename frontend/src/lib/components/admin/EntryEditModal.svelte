@@ -1387,7 +1387,7 @@
       <div class="action-right">
         <ActionButton action="cancel" onclick={onCancel} />
         <ActionButton action={entry.id || forRow ? 'save' : 'create'} type="submit" form="entry-edit-form"
-          disabled={statusSetting === 'on' && !rulesValid} />
+          disabled={!isNote && !isScript && statusSetting === 'on' && !rulesValid} />
       </div>
     </div>
   {/snippet}
