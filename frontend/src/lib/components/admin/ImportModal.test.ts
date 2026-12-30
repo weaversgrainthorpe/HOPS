@@ -427,6 +427,24 @@ describe('ImportModal', () => {
     expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ autoMatchIcons: true });
   });
 
+  it('no other file can be chosen while one is imported, so what went wrong is always about the file shown (R24-2)', async () => {
+    vi.mocked(api.previewImport).mockResolvedValue({ ...preview, dashboards: [preview.dashboards[1]] });
+    let fail: (e: Error) => void = () => {};
+    vi.mocked(api.importConfig).mockReturnValue(new Promise((_, rej) => { fail = rej; }));
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await pickFile();
+    await screen.findByTestId('import-rows');
+    const another = () => screen.getByRole('button', { name: 'Choose another file' });
+    expect(another()).toBeEnabled();
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    await vi.waitFor(() => expect(api.importConfig).toHaveBeenCalledTimes(1));
+    expect(another()).toBeDisabled();
+    fail(httpError("Couldn't import the file, nothing was changed: the disk is full.", 507));
+    expect(await screen.findByTestId('import-error')).toHaveTextContent('nothing was changed: the disk is full.');
+    expect(screen.getByTestId('import-chosen-file')).toHaveTextContent('conf.json');
+    expect(another()).toBeEnabled();
+  });
+
   it('the chosen file is a chip with its size and ×; removing it clears the reading', async () => {
     render(ImportModal, { props: { onClose: vi.fn() } });
     await toChoices();

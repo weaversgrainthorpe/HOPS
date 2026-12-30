@@ -241,6 +241,7 @@
         inputLabel="File to import"
         accept={['.json', '.yml', '.yaml', '.sqlite']}
         testid="import-file"
+        disabled={importing}
         onfiles={handleFileChange}
       />
       {#if selectedFile}
