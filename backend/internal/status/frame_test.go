@@ -274,16 +274,11 @@ func TestFrameReasons_PlainWords(t *testing.T) {
 		t.Errorf("no plain cause: %q", got)
 	}
 	site, _ := url.Parse("http://app.example.lan/")
-	// HOPS couldn't tell its own address: the next step is the place's own (R2-3).
-	noOrigin := judgeFrame(http.Header{}, site, "::not an origin")
-	if got := noOrigin.Then(FrameNoOriginInDialog).Reason; got != "HOPS couldn't tell its own address. Reload the page and choose Inside HOPS again" {
-		t.Errorf("no origin, in the tile dialog: %q", got)
-	}
-	if got := noOrigin.Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't tell its own address. Reload the page and click Check again" {
-		t.Errorf("no origin, in Check all links now: %q", got)
-	}
-	if got := frameFailed("no answer within 10 seconds").Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't reach it (no answer within 10 seconds)" {
-		t.Errorf("another reason gained a step: %q", got)
+	// Without HOPS's own address, which every browser gives, it is never told as opening.
+	for _, hops := range []string{"::not an origin", "http://"} {
+		if got := judgeFrame(http.Header{}, site, hops); got != frameUnknown(frameUnreadable) {
+			t.Errorf("HOPS at %q: %+v", hops, got)
+		}
 	}
 }
 
@@ -339,7 +334,7 @@ func TestFrameReasons_NoNetworkTerms(t *testing.T) {
 		}
 	}
 	for _, s := range []string{frameUnreadable, frameNotWeb, frameBadAddress, frameBlocked, frameRedirBlock, frameTooMany,
-		frameRedirNotWeb, frameNoOrigin, frameNoCause} {
+		frameRedirNotWeb, frameNoCause} {
 		if technical.MatchString(s) {
 			t.Errorf("a network term: %q", s)
 		}

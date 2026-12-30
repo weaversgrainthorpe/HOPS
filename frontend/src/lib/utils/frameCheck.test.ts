@@ -19,10 +19,6 @@ describe('Inside HOPS check wording', () => {
     expect(frameLine({ state: 'unknown', reason: 'HOPS never contacts this kind of address, for safety' }).text).toBe(
       "Couldn't check whether this site opens inside HOPS, because HOPS never contacts this kind of address, for safety. If its window stays blank, choose In a new tab or In this tab."
     );
-    // HOPS couldn't tell its own address: the server adds the step that fits the place (review R2-3).
-    expect(frameLine({ state: 'unknown', reason: "HOPS couldn't tell its own address. Reload the page and choose Inside HOPS again" }).text).toBe(
-      "Couldn't check whether this site opens inside HOPS, because HOPS couldn't tell its own address. Reload the page and choose Inside HOPS again. If its window stays blank, choose In a new tab or In this tab."
-    );
   });
 
   it("HOPS couldn't be asked: its own sentence, then what to do", () => {
@@ -72,9 +68,6 @@ describe('Inside HOPS check wording', () => {
     expect(insideRefusedText(2)).toContain('These tiles are set to open Inside HOPS');
     expect(insideUnknownText(2)).toContain("HOPS couldn't tell whether these tiles open inside HOPS");
     expect(insideUnknownRow("the site's answer couldn't be read")).toBe("Couldn't check, because the site's answer couldn't be read.");
-    expect(insideUnknownRow("HOPS couldn't tell its own address. Reload the page and click Check again")).toBe(
-      "Couldn't check, because HOPS couldn't tell its own address. Reload the page and click Check again."
-    );
     const none = { checked: 0, refused: [], unknown: [], unanswered: 0 };
     expect(insideSummaryText(none, true)).toBe('');
     expect(insideSummaryText({ ...none, checked: 3 }, true)).toBe('As far as HOPS can tell, all 3 tiles set to open Inside HOPS open there.');

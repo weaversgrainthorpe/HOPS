@@ -52,7 +52,6 @@ const (
 	frameRedirBlock  = shownRedirectBlock
 	frameTooMany     = plainerr.SentOnTooOften
 	frameRedirNotWeb = plainerr.SentOnNotWeb
-	frameNoOrigin    = "HOPS couldn't tell its own address" // its next step is the place's own (Then)
 	frameNoCause     = "HOPS couldn't connect to it (" + plainerr.LogsHaveReason + ")"
 )
 
@@ -61,20 +60,6 @@ const (
 const frameHTTPInHTTPS = "you opened HOPS with https:// and the site uses http://, which browsers don't show inside an https:// page"
 
 func frameUnknown(why string) FrameVerdict { return FrameVerdict{State: FrameUnknown, Reason: why} }
-
-// The next step after "HOPS couldn't tell its own address", by where the answer is shown (Then).
-const (
-	FrameNoOriginInDialog = "Reload the page and choose Inside HOPS again"
-	FrameNoOriginInScan   = "Reload the page and click Check again" // the results stay after a reload, so the button reads Check again (review R26-11)
-)
-
-// Then is v with next, the step that fits where v is shown, added when HOPS couldn't tell its own address.
-func (v FrameVerdict) Then(next string) FrameVerdict {
-	if v.State == FrameUnknown && v.Reason == frameNoOrigin {
-		v.Reason += ". " + next
-	}
-	return v
-}
 
 // CheckFrame asks the site at rawURL whether it lets the page at hopsOrigin
 // ("http://192.168.1.5:8080", the address the admin's browser uses for HOPS)
@@ -178,16 +163,10 @@ func defaultPort(scheme string) string {
 // window? An enforced Content-Security-Policy with frame-ancestors wins over
 // X-Frame-Options, as in a browser.
 func judgeFrame(h http.Header, site *url.URL, hops string) FrameVerdict {
-	hu, err := url.Parse(hops)
-	if err != nil {
-		return frameUnknown(frameNoOrigin)
-	}
+	hu, _ := url.Parse(hops) // nil after an error, which originOf refuses
 	ho, ok := originOf(hu)
-	if !ok {
-		return frameUnknown(frameNoOrigin)
-	}
-	so, ok := originOf(site)
-	if !ok {
+	so, sok := originOf(site)
+	if !ok || !sok { // never so from a browser's page: api.hopsOrigin always has an address, and the site answered at its own
 		return frameUnknown(frameUnreadable)
 	}
 	if v, found := judgeFrameAncestors(h.Values("Content-Security-Policy"), ho, so); found {
