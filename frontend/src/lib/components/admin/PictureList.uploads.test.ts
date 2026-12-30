@@ -194,7 +194,8 @@ describe('PictureList: an upload that ends after the list has gone is still said
 	});
 	it('one file, and Choose on another row closes the picker: its failure is said', async () => {
 		const end = heldUploads();
-		const list = render(PictureList, { props: { kind: 'icon', mode: 'choose', onchoose: () => list.unmount() } });
+		let close: () => void = () => {};
+		({ unmount: close } = render(PictureList, { props: { kind: 'icon', mode: 'choose', onchoose: () => close() } }));
 		await screen.findByRole('list', { name: 'Icons' });
 		await pick([png('router.png')]);
 		await fireEvent.click(screen.getByRole('button', { name: 'Choose Sky' }));
