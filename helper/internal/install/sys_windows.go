@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
-	"strings"
 	"time"
 	"unsafe"
 
@@ -91,46 +90,15 @@ func (osSys) LookupAccount(name string) (Account, error) {
 	if a.Home == "" {
 		a.Home = home
 	}
-	docs, err := documentsOf(sid, a.Home)
+	// Its Documents, followed if moved to OneDrive or another drive. They are
+	// those of the account running this: the install refuses any other
+	// (sameAccount).
+	docs, err := windows.KnownFolderPath(windows.FOLDERID_Documents, windows.KF_FLAG_DEFAULT)
 	if err != nil {
-		return Account{}, err
+		docs = joinPath("windows", a.Home, "Documents")
 	}
 	a.Folder = joinPath("windows", docs, "HOPS actions")
 	return a, nil
-}
-
-// documentsOf is the account's real Documents folder (followed if moved to
-// OneDrive or another drive): this process's own when it is that account,
-// else the one recorded in the account's loaded registry (it is signed in:
-// it started the install), else Documents in its profile.
-func documentsOf(sid *windows.SID, home string) (string, error) {
-	if tu, err := windows.GetCurrentProcessToken().GetTokenUser(); err == nil && windows.EqualSid(tu.User.Sid, sid) {
-		if d, err := windows.KnownFolderPath(windows.FOLDERID_Documents, windows.KF_FLAG_DEFAULT); err == nil {
-			return d, nil
-		}
-	}
-	if k, err := registry.OpenKey(registry.USERS,
-		sid.String()+`\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders`, registry.QUERY_VALUE); err == nil {
-		v, _, verr := k.GetStringValue("Personal")
-		k.Close()
-		if verr == nil && v != "" {
-			return expandProfile(v, home), nil
-		}
-	}
-	return joinPath("windows", home, "Documents"), nil
-}
-
-// expandProfile expands %USERPROFILE% (as the account's, not this
-// process's) and then other variables.
-func expandProfile(v, home string) string {
-	const up = "%USERPROFILE%"
-	if i := strings.Index(strings.ToUpper(v), up); i >= 0 {
-		v = v[:i] + home + v[i+len(up):]
-	}
-	if e, err := registry.ExpandString(v); err == nil {
-		return e
-	}
-	return v
 }
 
 func (osSys) Self() (string, error) {

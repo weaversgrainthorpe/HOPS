@@ -478,7 +478,7 @@ func TestListCommandReportsListing(t *testing.T) {
 		}
 		return false
 	})
-	want, _ := actions.List(h.folder, runtime.GOOS)
+	want := actions.List(h.folder, runtime.GOOS)
 	gotJSON, _ := json.Marshal(rep.Actions.Listing)
 	wantJSON, _ := json.Marshal(want)
 	if rep.Actions.ID != "r1" || string(gotJSON) != string(wantJSON) {
@@ -513,7 +513,7 @@ func TestListCommandReportsListing(t *testing.T) {
 		t.Errorf("missing folder listed as %+v", rep.Actions.Listing)
 	}
 	// HOPS gets the plain words; the OS error goes to the helper's log.
-	gone, _ := actions.List(filepath.Join(h.folder, "gone"), runtime.GOOS)
+	gone := actions.List(filepath.Join(h.folder, "gone"), runtime.GOOS)
 	if strings.Contains(rep.Actions.Listing.FolderError, gone.Detail) ||
 		!h.logged("Couldn't list the HOPS actions folder "+filepath.Join(h.folder, "gone")+": "+gone.Detail) {
 		t.Errorf("sent %q; the OS error %q not in the log", rep.Actions.Listing.FolderError, gone.Detail)

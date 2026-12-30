@@ -71,24 +71,18 @@ type Listing struct {
 // List reads folder and sorts each entry into an action or an ignored file,
 // using the rules for goos ("windows", or any Unix name).
 //
-// A folder that is unset, missing, not a folder or unreadable gives a Listing
-// with FolderError naming the path and what to do (the OS error in Detail),
-// and a nil error. The
-// error return is reserved for failures that are not about the folder.
-func List(folder, goos string) (Listing, error) {
+// A folder that is missing, not a folder or unreadable gives a Listing with
+// FolderError naming the path and what to do (the OS error in Detail).
+func List(folder, goos string) Listing {
 	l := Listing{Folder: folder, Actions: []Action{}, Ignored: []Ignored{}}
-	if folder == "" {
-		l.FolderError = "No HOPS actions folder is set"
-		return l, nil
-	}
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		l.FolderError, l.Detail = folderError(folder, err, goos)
-		return l, nil
+		return l
 	}
 	if why := FolderTrust(folder, goos); why != "" {
 		l.FolderError = why
-		return l, nil
+		return l
 	}
 
 	type candidate struct {
@@ -135,7 +129,7 @@ func List(folder, goos string) (Listing, error) {
 		return l.Actions[i].Name < l.Actions[j].Name
 	})
 	sort.Slice(l.Ignored, func(i, j int) bool { return l.Ignored[i].File < l.Ignored[j].File })
-	return l, nil
+	return l
 }
 
 // MacPrivacyHint is what to add to a "can't be read" on macOS: its privacy

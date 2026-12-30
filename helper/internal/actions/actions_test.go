@@ -133,10 +133,7 @@ func TestListByExtension(t *testing.T) {
 			if c.goos != "windows" {
 				unixOnly(t)
 			}
-			l, err := List(dir, c.goos)
-			if err != nil {
-				t.Fatal(err)
-			}
+			l := List(dir, c.goos)
 			if l.FolderError != "" {
 				t.Fatalf("FolderError = %q", l.FolderError)
 			}
@@ -161,10 +158,7 @@ func TestListByExtension(t *testing.T) {
 func TestListWindowsExtensionCase(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "Restart.BAT", 0o644)
-	l, err := List(dir, "windows")
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := List(dir, "windows")
 	if got := actionMap(l); got["Restart.BAT"] != "Restart" {
 		t.Errorf("actions = %v", got)
 	}
@@ -183,10 +177,7 @@ func testListDuplicateNamesLinux(t *testing.T) {
 	write(t, dir, "backup.txt", 0o644) // not an action, so not a clash
 	write(t, dir, "other.sh", 0o644)
 
-	l, err := List(dir, "linux")
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := List(dir, "linux")
 	wantActions := map[string]string{"other.sh": "other"}
 	if got := actionMap(l); !equalMaps(got, wantActions) {
 		t.Errorf("actions = %v, want %v", got, wantActions)
@@ -208,10 +199,7 @@ func testListDuplicateNamesWindows(t *testing.T) {
 	wdir := t.TempDir()
 	write(t, wdir, "Backup.bat", 0o644)
 	write(t, wdir, "backup.ps1", 0o644)
-	wl, err := List(wdir, "windows")
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := List(wdir, "windows")
 	if len(wl.Actions) != 0 {
 		t.Errorf("windows actions = %v, want none", wl.Actions)
 	}
@@ -223,10 +211,7 @@ func testListDuplicateNamesWindows(t *testing.T) {
 
 func TestListMissingFolder(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "HOPS actions")
-	l, err := List(missing, "linux")
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := List(missing, "linux")
 	if l.FolderError == "" {
 		t.Fatal("FolderError is empty for a missing folder")
 	}
@@ -262,10 +247,7 @@ func TestListFolderIsAFile(t *testing.T) {
 	if err := os.WriteFile(f, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l, err := List(f, "linux")
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := List(f, "linux")
 	want := f + " on that computer is a file, not a folder, so it can't be the HOPS actions folder. Move the file away, " +
 		"or install the helper again with another folder (Settings › HOPS helpers › Add a computer › Options)."
 	if l.FolderError != want || l.Detail == "" || strings.Contains(l.FolderError, l.Detail) {
@@ -284,25 +266,12 @@ func TestListFolderCantBeRead(t *testing.T) {
 	}
 }
 
-func TestListUnsetFolder(t *testing.T) {
-	l, err := List("", "linux")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if l.FolderError == "" {
-		t.Error("FolderError is empty for an unset folder")
-	}
-}
-
 func TestListBrokenSymlink(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Symlink(filepath.Join(dir, "gone"), filepath.Join(dir, "link.sh")); err != nil {
 		t.Fatal(err)
 	}
-	l, err := List(dir, "linux")
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := List(dir, "linux")
 	if len(l.Actions) != 0 {
 		t.Errorf("actions = %v", l.Actions)
 	}

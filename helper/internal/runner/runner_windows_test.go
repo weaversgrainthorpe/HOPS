@@ -93,7 +93,7 @@ func TestWindowsBatExitCodeAndOrder(t *testing.T) {
 		"echo last",
 		"exit /b 3",
 	))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestWindowsBatExitCodeAndOrder(t *testing.T) {
 	}
 
 	ok := winScript(t, dir, "Fine.cmd", bat("@echo off", "echo fine"))
-	id, _, err = r.Start("d/2", ok, dir, 0)
+	id, err = r.Start(ok, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestWindowsPs1ExitCodeAndStreams(t *testing.T) {
 		"[Console]::Error.WriteLine('ps1 problem')",
 		"exit 4",
 	}, "\r\n"))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestWindowsConsoleCharacters(t *testing.T) {
 	r := New(testCap)
 	dir := t.TempDir()
 	a := winScript(t, dir, "Cost.ps1", "Write-Output ('Cost ' + [char]0xA3 + '5, 21' + [char]0xB0 + 'C')")
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestWindowsExe(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst.Close()
-	id, _, err := r.Start("d/1", actions.Action{Name: "Who is this", File: "Who is this.exe"}, dir, 0)
+	id, err := r.Start(actions.Action{Name: "Who is this", File: "Who is this.exe"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestWindowsAwkwardNames(t *testing.T) {
 		`echo "%~nx0"`,
 		`echo "%~dp0"`,
 	))
-	id, _, err := r.Start("d/1", b, dir, 0)
+	id, err := r.Start(b, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestWindowsAwkwardNames(t *testing.T) {
 	}
 
 	p := winScript(t, dir, "Also & 100% here.ps1", "[Console]::Out.WriteLine($MyInvocation.MyCommand.Path)\r\n")
-	id, _, err = r.Start("d/2", p, dir, 0)
+	id, err = r.Start(p, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestWindowsStopKillsTree(t *testing.T) {
 		"echo started",
 		"ping -n 300 127.0.0.1 >nul",
 	))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestWindowsTimeLimit(t *testing.T) {
 		"ping -n 60 127.0.0.1 >nul",
 	))
 	t0 := time.Now()
-	id, _, err := r.Start("d/1", a, dir, 3*time.Second)
+	id, err := r.Start(a, dir, 3*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +330,7 @@ func TestWindowsLargeOutput(t *testing.T) {
 		fmt.Sprintf("for ($i = 1; $i -le %d; $i++) { $o.WriteLine(\"line $i $pad\") }", n),
 		"$o.Flush()",
 	}, "\r\n"))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +406,7 @@ func TestWindowsScriptsRunWithOrdinaryRights(t *testing.T) {
 		"'child ' + (& powershell -NoProfile -Command '(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)')",
 		"'env ' + [bool]$env:USERPROFILE",
 	}, "\r\n"))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +431,7 @@ func TestWindowsAdminOnlyProgram(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "Admin only.exe"), b, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := r.Start("d/1", actions.Action{Name: "Admin only", File: "Admin only.exe"}, dir, 0)
+	id, err := r.Start(actions.Action{Name: "Admin only", File: "Admin only.exe"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

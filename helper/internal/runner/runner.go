@@ -5,9 +5,9 @@
 // its newline and a fixed 48-byte overhead, so memory stays bounded even for
 // millions of empty lines. With 1 KiB lines a 1 MiB cap keeps about 977 KiB
 // of text; with 1-byte lines about 21,000 lines. What is dropped is reported
-// once, at the start of a replay, as "… earlier output trimmed (N KB)". Only
-// one run per tile key is active at a time. Ended runs are kept for 10
-// minutes so a reloaded page can still show how a run ended.
+// once, at the start of a replay, as "… earlier output trimmed (N KB)". Ended
+// runs are kept for 10 minutes so a reloaded page can still show how a run
+// ended.
 package runner
 
 import (
@@ -98,7 +98,6 @@ type EndInfo struct {
 // RunInfo describes an active run, or one that ended in the last 10 minutes.
 type RunInfo struct {
 	RunID     string    `json:"runId"`
-	TileKey   string    `json:"tileKey"`
 	Action    string    `json:"action"`
 	StartedAt time.Time `json:"startedAt"`
 	State     string    `json:"state"`
@@ -134,13 +133,12 @@ type Runner struct {
 	goos     string
 	now      func() time.Time // injectable for tests
 
-	// beforeLaunch, when set by a test, runs after the tile is reserved and
+	// beforeLaunch, when set by a test, runs after the run is counted and
 	// before the process starts. Nil in the product.
 	beforeLaunch func(runID string)
 
-	mu     sync.Mutex
-	runs   map[string]*run
-	active map[string]*run // tile key -> its active run
+	mu   sync.Mutex
+	runs map[string]*run
 }
 
 type subscriber struct {
@@ -148,8 +146,8 @@ type subscriber struct {
 }
 
 type run struct {
-	id, tileKey, action string
-	started             time.Time
+	id, action string
+	started    time.Time
 
 	// Guarded by Runner.mu.
 	events     []Event // out/err events; events[head:] are kept
@@ -181,7 +179,6 @@ func New(capBytes int) *Runner {
 		goos:        runtime.GOOS,
 		now:         time.Now,
 		runs:        map[string]*run{},
-		active:      map[string]*run{},
 	}
 }
 
@@ -193,30 +190,27 @@ func newID() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// Start runs a from folder for tileKey. If tileKey already has an active run,
-// that run's ID is returned with existing true and nothing new starts.
+// Start runs a from folder. (HOPS keeps to one run per tile; each run it asks
+// for is a new one here.)
 //
 // A run that can't start still gets an ID: it ends at once with
 // missing-action (no such file now, or a.File empty because no action has
 // that name) or could-not-start (with the reason), so the caller shows the
-// outcome the same way as any other end. err is only for a bad request: an
-// empty tile key or a file name that is not a plain name in the folder.
+// outcome the same way as any other end. err is only for a bad request (a file
+// name that is not a plain name in the folder) and ErrTooManyRuns.
 // stopAfter 0 means no time limit.
 //
-// The tile is reserved under the lock, but the file checks and the process
+// The run is counted under the lock, but the file checks and the process
 // start happen outside it, so a slow start never stalls other runs.
-func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfter time.Duration) (runID string, existing bool, err error) {
-	if tileKey == "" {
-		return "", false, errors.New("no tile key")
-	}
+func (r *Runner) Start(a actions.Action, folder string, stopAfter time.Duration) (runID string, err error) {
 	if a.File != "" {
 		if err := actions.CheckFile(a.File); err != nil {
-			return "", false, err
+			return "", err
 		}
 	}
 	id, err := newID()
 	if err != nil {
-		return "", false, fmt.Errorf("making a run ID: %w", err)
+		return "", fmt.Errorf("making a run ID: %w", err)
 	}
 	name := a.Name
 	if name == "" {
@@ -225,21 +219,22 @@ func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfte
 
 	r.mu.Lock()
 	r.pruneLocked()
-	if ex := r.active[tileKey]; ex != nil {
-		r.mu.Unlock()
-		return ex.id, true, nil
-	}
 	limit := r.MaxRunning
 	if limit <= 0 {
 		limit = DefaultMaxRunning
 	}
-	if len(r.active) >= limit {
-		r.mu.Unlock()
-		return "", false, ErrTooManyRuns
+	running := 0
+	for _, ru := range r.runs {
+		if ru.end == nil {
+			running++
+		}
 	}
-	ru := &run{id: id, tileKey: tileKey, action: name, started: r.now(), subs: map[*subscriber]struct{}{}}
+	if running >= limit {
+		r.mu.Unlock()
+		return "", ErrTooManyRuns
+	}
+	ru := &run{id: id, action: name, started: r.now(), subs: map[*subscriber]struct{}{}}
 	r.runs[id] = ru
-	r.active[tileKey] = ru
 	r.mu.Unlock()
 
 	if r.beforeLaunch != nil {
@@ -254,7 +249,7 @@ func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfte
 	defer r.mu.Unlock()
 	if tree == nil {
 		r.finishLocked(ru, &EndInfo{Status: status, Reason: reason})
-		return id, false, nil
+		return id, nil
 	}
 	ru.tree = tree
 	if stopAfter > 0 {
@@ -264,7 +259,7 @@ func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfte
 		r.startKillLocked(ru)
 	}
 	go r.wait(ru, cmd, outW, errW)
-	return id, false, nil
+	return id, nil
 }
 
 // launch checks the file and starts the process. On failure tree is nil and
@@ -272,12 +267,6 @@ func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfte
 func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd, outW, errW *lineWriter, tree *procTree, status, reason string) {
 	fail := func(s, why string) (*exec.Cmd, *lineWriter, *lineWriter, *procTree, string, string) {
 		return nil, nil, nil, nil, s, why
-	}
-	if folder == "" {
-		return fail(StatusCouldNotStart, "No HOPS actions folder is set.")
-	}
-	if !filepath.IsAbs(folder) {
-		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %q isn't a full path.", folder))
 	}
 	if fi, err := os.Stat(folder); errors.Is(err, fs.ErrNotExist) {
 		return fail(StatusMissingAction, actions.FolderMissingWords(folder))
@@ -539,8 +528,10 @@ func (r *Runner) Stop(runID string) error {
 func (r *Runner) StopAll(d time.Duration) (stopped, left []string) {
 	r.mu.Lock()
 	var runs []*run
-	for _, ru := range r.active {
-		runs = append(runs, ru)
+	for _, ru := range r.runs {
+		if ru.end == nil {
+			runs = append(runs, ru)
+		}
 	}
 	r.mu.Unlock()
 	for _, ru := range runs {
@@ -612,15 +603,12 @@ func (r *Runner) emit(ru *run, kind, line string) {
 	}
 }
 
-// finishLocked records the end, frees the tile and ends live streams.
+// finishLocked records the end and ends live streams.
 func (r *Runner) finishLocked(ru *run, end *EndInfo) {
 	now := r.now()
 	end.DurationMs = now.Sub(ru.started).Milliseconds()
 	ru.end = end
 	ru.ended = now
-	if r.active[ru.tileKey] == ru {
-		delete(r.active, ru.tileKey)
-	}
 	ru.seq++
 	ev := Event{Seq: ru.seq, Kind: "end", End: end}
 	for s := range ru.subs {
@@ -690,7 +678,7 @@ func (r *Runner) Runs() []RunInfo {
 	r.pruneLocked()
 	out := make([]RunInfo, 0, len(r.runs))
 	for _, ru := range r.runs {
-		ri := RunInfo{RunID: ru.id, TileKey: ru.tileKey, Action: ru.action, StartedAt: ru.started.UTC(), State: StateRunning}
+		ri := RunInfo{RunID: ru.id, Action: ru.action, StartedAt: ru.started.UTC(), State: StateRunning}
 		if ru.end != nil {
 			ri.State = ru.end.Status
 			e := *ru.end

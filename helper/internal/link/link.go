@@ -645,10 +645,7 @@ func (c *Client) handle(ctx context.Context, line []byte) {
 
 // list reports the actions folder's listing.
 func (c *Client) list(ctx context.Context, id string) {
-	l, err := actions.List(c.folder(), c.goos)
-	if err != nil && l.FolderError == "" {
-		l.FolderError = "The HOPS helper couldn't list the folder: " + err.Error()
-	}
+	l := actions.List(c.folder(), c.goos)
 	if l.Detail != "" {
 		c.Logf("Couldn't list the HOPS actions folder %s: %s", l.Folder, l.Detail)
 	}
@@ -657,7 +654,7 @@ func (c *Client) list(ctx context.Context, id string) {
 			c.Logf("Couldn't read %s in the HOPS actions folder %s: %s", ig.File, l.Folder, ig.Detail)
 		}
 	}
-	err = c.report(ctx, map[string]any{"actions": map[string]any{"id": id, "listing": l}})
+	err := c.report(ctx, map[string]any{"actions": map[string]any{"id": id, "listing": l}})
 	switch {
 	case errors.Is(err, ErrRemoved):
 		c.markRemoved()
@@ -687,35 +684,34 @@ func (c *Client) startRun(ctx context.Context, cmd command) {
 
 	folder := c.folder()
 	a := actions.Action{Name: cmd.Action} // no File: it ends missing-action
-	if l, err := actions.List(folder, c.goos); err == nil {
-		same := func(name string) bool {
-			return name == cmd.Action || (c.goos != "linux" && strings.EqualFold(name, cmd.Action))
+	l := actions.List(folder, c.goos)
+	same := func(name string) bool {
+		return name == cmd.Action || (c.goos != "linux" && strings.EqualFold(name, cmd.Action))
+	}
+	found := false
+	for _, x := range l.Actions {
+		if same(x.Name) {
+			a, found = x, true
+			break
 		}
-		found := false
-		for _, x := range l.Actions {
-			if same(x.Name) {
-				a, found = x, true
-				break
-			}
+	}
+	// A script other users can change is listed as ignored, not as an
+	// action. It still exists, so name its file: the runner's trust
+	// check then ends the run could-not-start with the sentence that
+	// says why and how to fix it, not "has no script called".
+	for _, ig := range l.Ignored {
+		if found {
+			break
 		}
-		// A script other users can change is listed as ignored, not as an
-		// action. It still exists, so name its file: the runner's trust
-		// check then ends the run could-not-start with the sentence that
-		// says why and how to fix it, not "has no script called".
-		for _, ig := range l.Ignored {
-			if found {
-				break
-			}
-			if ig.Reason == actions.ReasonOthersCanChange && same(actions.NameOf(ig.File)) {
-				a, found = actions.Action{Name: actions.NameOf(ig.File), File: ig.File}, true
-			}
+		if ig.Reason == actions.ReasonOthersCanChange && same(actions.NameOf(ig.File)) {
+			a, found = actions.Action{Name: actions.NameOf(ig.File), File: ig.File}, true
 		}
 	}
 	var stopAfter time.Duration
 	if s := cmd.StopAfterSeconds; s != nil && *s > 0 {
 		stopAfter = time.Duration(float64(*s) * float64(time.Second) / c.TimeScale)
 	}
-	id, _, err := c.Runner.Start(cmd.RunID, a, folder, stopAfter)
+	id, err := c.Runner.Start(a, folder, stopAfter)
 	if err != nil {
 		why := "The HOPS helper couldn't start the script. Try again; if it keeps happening, " + c.Runner.LogWords() + " says why."
 		if errors.Is(err, runner.ErrTooManyRuns) {
