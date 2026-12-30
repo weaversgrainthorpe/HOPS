@@ -8,6 +8,13 @@ vi.mock('#lib/utils/api.ts', async () => ({
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
+/** No way to place the drop is left (none is tried). */
+const plans = vi.hoisted(() => ({ none: false }));
+vi.mock('./stacked', async () => {
+  const real = await vi.importActual<typeof import('./stacked')>('./stacked');
+  return { ...real, stackPlans: (...a: Parameters<typeof real.stackPlans>) => (plans.none ? [] : real.stackPlans(...a)) };
+});
+
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { containerMetrics, readingOrder, type ContainerMetrics } from '#lib/layout/geometry.ts';
@@ -316,6 +323,18 @@ describe('stacked (phone) drag: put back in its own place, with gaps between the
     drop(300, 60);
     expect(places()).toEqual(before);
     expect(get(session)!.undo.length).toBe(0);
+  });
+
+  it('no room for that order: refused, saying to make the window wider (R27-4)', () => {
+    plans.none = true;
+    try {
+      dragTo('b', [180, 60], [20, 60]);
+      expect(get(drag)!.target).toEqual({
+        kind: 'invalid', reason: "There's no room to put it there in this order — make this window wider, or Cut and Paste."
+      });
+    } finally {
+      plans.none = false;
+    }
   });
 
   it('put back with Ctrl held is still a copy, and a tile really moved still moves', () => {

@@ -711,7 +711,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
         lastError = refusalWords(e, "That can't go there.");
       }
     }
-    return invalid(lastError || "There's no room to put it there in this order — try a wider screen, or Cut and Paste.");
+    return invalid(lastError || "There's no room to put it there in this order — make this window wider, or Cut and Paste.");
   });
   return target.kind === 'place' ? { ...target, marker } : target;
 }

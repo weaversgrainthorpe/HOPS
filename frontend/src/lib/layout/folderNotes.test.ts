@@ -35,7 +35,7 @@ describe('notesHeightPx: an estimate that is never short (a strip is never cut o
   });
   it('the notes say only what is drawn: an item drawn smaller is named, with the fix (R5: never "too small")', () => {
     expect(tooBig.map((n) => n.text)).toEqual([`"Plex" can't be shown at its full size — make this folder bigger in edit mode.`]);
-    expect(boxNotes({ editing: true, scaled: [{ name: 'X' } as any], belowMin: null })[0].text).toBe(`"X" can't be shown at its full size on this screen. Edit on a wider screen, or make this folder bigger.`);
+    expect(boxNotes({ editing: true, scaled: [{ name: 'X' } as any], belowMin: null })[0].text).toBe(`"X" can't be shown at its full size on this screen. Make this window wider, or make this folder bigger.`);
   });
   it('plain words with no grid sizes, in edit and view mode (owner K2): what is not shown or shown smaller, and the fix', () => {
     const two = [{ name: 'Plex' } as any, { name: 'Jellyfin' } as any];

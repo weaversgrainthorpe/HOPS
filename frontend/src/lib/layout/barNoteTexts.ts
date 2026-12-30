@@ -14,8 +14,8 @@ export const NOTE_TEXT = {
   notShown: (names: string, many: boolean) => `${names} ${many ? "aren't" : "isn't"} shown`,
   /** View mode's fix: only edit mode can change a size. */
   fixInEditMode: 'make this folder bigger in edit mode',
-  /** Edit mode on a screen narrower than the one its size is counted at. */
-  narrowScreen: 'on this screen. Edit on a wider screen, or make this folder bigger',
+  /** Edit mode in a window narrower than the one its size is counted at. */
+  narrowScreen: 'on this screen. Make this window wider, or make this folder bigger',
   /** Edit mode, a folder stored below its minimum with everything still shown. */
   belowMin: "This folder isn't big enough for what's in it",
   /** The one-click fix: its words, tip and accessible name. It says only what the click does, never the note. */
