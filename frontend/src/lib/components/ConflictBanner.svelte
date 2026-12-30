@@ -1,13 +1,17 @@
 <script lang="ts">
   import { errorReasonInline } from '#lib/utils/errors.ts';
-  import { saveConflict, loadConfig } from '#lib/stores/config.ts';
+  import { config, saveConflict, loadConfig } from '#lib/stores/config.ts';
   import {
     sessionConflict, sessionGone, leaseLost, keepEditingAfterConflict, reloadAfterConflict, saveDraftAsNewDashboard, leaveAfterGone, dirty, MaybeSavedError
   } from '#lib/stores/editSession.ts';
   import { dashboardHref } from '#lib/stores/config.ts';
+  import { named } from '#lib/utils/untitled.ts';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import Button from '#lib/components/shared/Button.svelte';
+
+  // A refused change comes from Settings › Dashboards, where every dashboard is listed: which one it was.
+  const conflicted = $derived($config?.dashboards.find((d) => d.id === $saveConflict?.dashboardId));
 
   let reloading = $state(false);
   let savingNew = $state(false);
@@ -121,7 +125,7 @@
   <div class="conflict-banner status-banner tone-error" role="alert">
     <Icon icon="mdi:alert-outline" width="20" />
     <span class="text">
-      This dashboard was changed somewhere else, so your last change was <strong>not</strong> saved.
+      {conflicted ? `"${named(conflicted.name)}"` : 'A dashboard'} was changed somewhere else, so your last change to it was <strong>not</strong> saved.
     </span>
     <div class="buttons">
       <Button variant="secondary" size="small" onclick={reload} loading={reloading}>

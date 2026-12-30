@@ -106,13 +106,13 @@
         {#if $backendStatus.version}<span>v{$backendStatus.version}</span>{/if}
         {#if $backendStatus.responseTime !== null}<span>{$backendStatus.responseTime} ms</span>{/if}
       {:else if $backendStatus.status === 'offline'}
-        <span>{$toldWhy ? "Can't reach the HOPS server. Check that it's running, then press Retry." : 'Click Retry in a minute.'}</span>
+        <span>{$toldWhy ? "Can't reach the HOPS server. Check that it's running, then click Retry." : 'Click Retry in a minute.'}</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'slow'}
-        <span>No reply in {formatDuration(BACKEND_PROBE_TIMEOUT_MS)}</span>
+        <span>No reply in {formatDuration(BACKEND_PROBE_TIMEOUT_MS)}. Click Retry in a minute.</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'error'}
-        <span>{$toldWhy ? ($backendStatus.problem ?? `HOPS answered with an error. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`) : "HOPS isn't working properly right now. Click Retry in a minute."}</span>
+        <span>{$toldWhy ? ($backendStatus.problem ?? `HOPS answered with an error. Click Retry in a minute; ${IF_IT_KEEPS_HAPPENING}.`) : "HOPS isn't working properly right now. Click Retry in a minute."}</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {/if}
     </div>

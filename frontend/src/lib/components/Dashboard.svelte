@@ -214,14 +214,17 @@
       if (taken) void reveal(taken);
     });
   });
+  /** What it asked for, in the reader's words. */
+  const wanted = (req: RevealRequest) => req.kind ?? 'tile';
   function draftNeverCame() {
     draftWait = null;
     draftWaitFor = null;
     if (!(editing && draft === null)) return;
-    if (!takeReveal(dashboard.id)) return;
+    const req = takeReveal(dashboard.id);
+    if (!req) return;
     toast.error(
-      "Couldn't show that tile: edit mode is on, but editing this dashboard hasn't started. " +
-        'Turn edit mode off with the pencil in the top bar, then choose Locate again.'
+      `Couldn't show that ${wanted(req)}: edit mode is on, but editing this dashboard hasn't started. ` +
+        'Turn edit mode off with the pencil in the top bar, then try again.'
     );
   }
 
@@ -252,10 +255,10 @@
       // Deleted in this draft but still saved: say so, and how to get it back (never "gone" for good).
       if (draft && dashboard.tabs.some((t) => t.id === req.tabId)) {
         toast.error(
-          "Couldn't show that tile: its tab is deleted in your unsaved changes. Use Undo or Discard in the edit toolbar to get it back."
+          `Couldn't show that ${wanted(req)}: its tab is deleted in your unsaved changes. Use Undo or Discard in the edit toolbar to get it back.`
         );
       } else {
-        toast.error("Couldn't show that tile: its tab is no longer on this dashboard");
+        toast.error(`Couldn't show that ${wanted(req)}: its tab is no longer on this dashboard.`);
       }
       return;
     }
@@ -295,7 +298,7 @@
     }
     if (!el) {
       clearPageReveal();
-      toast.error("Couldn't show that tile: it may have been moved or removed — reload and try again");
+      toast.error(`Couldn't show that ${wanted(req)}: it may have been moved or removed — reload and try again.`);
       return;
     }
     // After the folder's own focus-on-open (next frame), focus the tile.

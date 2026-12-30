@@ -137,7 +137,44 @@ describe('Locate in edit mode waits for this dashboard\'s draft', () => {
     render(Dashboard, { dashboard: d1 });
     await tick();
     requestReveal({ dashboardId: 'd1', tabId: 'gone', folderIds: [], tileId: 'x' });
-    await waitFor(() => expect(errors()).toEqual(["Couldn't show that tile: its tab is no longer on this dashboard"]));
+    await waitFor(() => expect(errors()).toEqual(["Couldn't show that tile: its tab is no longer on this dashboard."]));
+  });
+
+  // A28-12: search and Locate look for folders too.
+  it('a folder that can\'t be shown is called a folder, in every one of the messages', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const folderOn = (tabId: string) => ({ dashboardId: 'd1', tabId, folderIds: ['none'], tileId: 'none', kind: 'folder' as const });
+    begin('d1');
+    editMode.set(true);
+    apply('Delete tab', (d) => ({ ...d, tabs: d.tabs.filter((t) => t.id !== 't2') }));
+    const { unmount } = render(Dashboard, { dashboard: d1 });
+    await tick();
+    requestReveal(folderOn('gone'));
+    await waitFor(() => expect(errors()).toEqual(["Couldn't show that folder: its tab is no longer on this dashboard."]));
+    toast.clear();
+    requestReveal(folderOn('t2'));
+    await waitFor(() => expect(errors()).toEqual([
+      "Couldn't show that folder: its tab is deleted in your unsaved changes. Use Undo or Discard in the edit toolbar to get it back."
+    ]));
+    toast.clear();
+    requestReveal(folderOn('t1'));
+    await waitFor(() => expect(errors()).toEqual([
+      "Couldn't show that folder: it may have been moved or removed — reload and try again."
+    ]), { timeout: 5000 });
+    unmount();
+    toast.clear();
+
+    // Editing that never starts: to someone who came from search, "choose Locate again" means nothing.
+    resetEditSessionForTests();
+    editMode.set(true);
+    requestReveal(folderOn('t1'));
+    render(Dashboard, { dashboard: d1 });
+    await tick();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(errors()).toEqual([
+      "Couldn't show that folder: edit mode is on, but editing this dashboard hasn't started. " +
+        'Turn edit mode off with the pencil in the top bar, then try again.'
+    ]);
   });
 
   it('a tab deleted in the unsaved changes says so, and how to get it back', async () => {
