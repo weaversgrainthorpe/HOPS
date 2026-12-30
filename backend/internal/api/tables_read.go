@@ -190,12 +190,12 @@ func (r *Router) handleGetConfigFromTables(w http.ResponseWriter, req *http.Requ
 		index, trees, err = readAll(req.Context(), r)
 	}
 	if err != nil {
-		writeAPIError(w, tablesReadErr(err, signedIn))
+		writeAPIError(w, tablesReadErr(req.Context(), err, signedIn))
 		return
 	}
 	view, err := r.tablesView(index, trees, signedIn)
 	if err != nil {
-		writeAPIError(w, tablesReadErr(err, signedIn))
+		writeAPIError(w, tablesReadErr(req.Context(), err, signedIn))
 		return
 	}
 	if keyed && chose == "" && strings.Trim(key[0], "/") != "" {
@@ -224,7 +224,7 @@ func (r *Router) handleConfigDashboardFromTables(w http.ResponseWriter, req *htt
 		return ""
 	})
 	if err != nil {
-		writeAPIError(w, tablesReadErr(err, signedIn))
+		writeAPIError(w, tablesReadErr(req.Context(), err, signedIn))
 		return
 	}
 	if tree == nil {
@@ -233,7 +233,7 @@ func (r *Router) handleConfigDashboardFromTables(w http.ResponseWriter, req *htt
 	}
 	view, err := r.tablesView(index, []*store.Tree{tree}, signedIn)
 	if err != nil {
-		writeAPIError(w, tablesReadErr(err, signedIn))
+		writeAPIError(w, tablesReadErr(req.Context(), err, signedIn))
 		return
 	}
 	var full *store.WireDashboard
@@ -422,12 +422,9 @@ func (r *Router) tablesNotices(w http.ResponseWriter, signedIn bool) (adminNotic
 
 // tablesReadErr is a failed read from the tables, said visibly: a dashboard that can't be assembled is that
 // failure, never an empty dashboard (R2). A signed-out caller gets no internal words.
-func tablesReadErr(err error, signedIn bool) *apiError {
-	if errors.Is(err, context.Canceled) {
-		// The page went before its answer was ready (closed, reloaded, left): nothing is wrong, and no one is
-		// there to be told.
-		slog.Info("a page closed before HOPS had read its dashboards", "component", "config")
-		return newAPIError(http.StatusServiceUnavailable, "The read was stopped. Reload the page.")
+func tablesReadErr(ctx context.Context, err error, signedIn bool) *apiError {
+	if pageClosed(ctx, err, "its dashboards") {
+		return newAPIError(http.StatusServiceUnavailable, pageClosedText)
 	}
 	if !signedIn {
 		slog.Error("couldn't read the dashboards from the tables", "component", "config", "error", err)
@@ -479,6 +476,10 @@ func (r *Router) servePictures(w http.ResponseWriter, req *http.Request) {
 	used := false
 	if err == nil {
 		used, err = store.PictureServed(req.Context(), db, sha)
+	}
+	if err != nil && pageClosed(req.Context(), err, "whether a picture is in use") {
+		http.Error(w, pageClosedText, http.StatusServiceUnavailable)
+		return
 	}
 	if err != nil {
 		slog.Error("couldn't look up whether a picture is in use", "component", "pictures", "error", err)

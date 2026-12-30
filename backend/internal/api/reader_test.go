@@ -292,7 +292,7 @@ func TestAPageThatWentIsNotAnErrorInTheLog(t *testing.T) {
 	if err == nil {
 		t.Fatal("a read whose page went succeeded")
 	}
-	tablesReadErr(err, true)
+	tablesReadErr(gone, err, true)
 	if ae := tablesRefusal(err, index[0].ID, "gone"); ae.status != http.StatusServiceUnavailable {
 		t.Fatalf("a save whose page went: %d", ae.status)
 	}
@@ -311,7 +311,7 @@ func TestAPageThatWentIsNotAnErrorInTheLog(t *testing.T) {
 	// A read that really fails is still an error.
 	_ = rig.reader.Close()
 	_, _, err = readAll(context.Background(), rig.r)
-	tablesReadErr(err, true)
+	tablesReadErr(context.Background(), err, true)
 	if !strings.Contains(buf.String(), "level=ERROR") {
 		t.Fatalf("a failed read isn't logged as an error:\n%s", buf.String())
 	}

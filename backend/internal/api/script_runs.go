@@ -368,6 +368,10 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	found, err := store.ScriptTilesOf(req.Context(), r.storeDB, dashboardID)
+	if err != nil && pageClosed(req.Context(), err, "its remote script tiles") {
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", pageClosedText)
+		return
+	}
 	if err != nil {
 		slog.Error("remote script tile dots: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
 		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable)
