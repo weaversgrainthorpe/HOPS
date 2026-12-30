@@ -7,10 +7,13 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
@@ -42,6 +45,8 @@ const (
 	// Cap how many distinct LOCATION URLs we'll fetch per sweep —
 	// a noisy LAN can have a flood of duplicate-ish announcements.
 	ssdpMaxFetches = 64
+	// ssdpAtOnce: how many descriptions are read at once, so a slow device uses only its own time.
+	ssdpAtOnce = 8
 )
 
 // SearchTargets we send M-SEARCH for. `ssdp:all` is the catch-all;
@@ -166,34 +171,48 @@ func (e *ssdpCapError) Error() string {
 }
 func (e *ssdpCapError) Unwrap() error { return e.err }
 
-// ssdpUnreadError: of the total devices that answered, unread gave no description HOPS could read, so they aren't listed.
+// ssdpUnreadError: of the total devices (addresses) that answered, HOPS couldn't find out what unread are: their
+// description couldn't be read, or time ran out first. So they may not be listed.
 type ssdpUnreadError struct{ unread, total int }
 
 func (e *ssdpUnreadError) Error() string {
-	return fmt.Sprintf("%d of %d UPnP devices answered but their description couldn't be read, so they aren't listed", e.unread, e.total)
+	return fmt.Sprintf("%d of %d UPnP devices answered but HOPS couldn't read what they are", e.unread, e.total)
 }
 
 // fetchSSDPDevices fetches the device description of each responder in pending
-// (its LOCATION → the IP address it answered from). Devices
-// that answered but whose description couldn't be read are counted and
-// reported (they won't be listed), never silently dropped.
+// (its LOCATION → the IP address it answered from), ssdpAtOnce at a time. Devices
+// that answered but whose description couldn't be read, or wasn't asked for in
+// time, are counted and reported, never silently dropped.
 func fetchSSDPDevices(ctx context.Context, pending map[string]string) ([]ssdpDevice, error) {
-	out := make([]ssdpDevice, 0, len(pending))
-	failed := 0
-	for loc, ip := range pending {
-		if ctx.Err() != nil {
-			failed += len(pending) - len(out) - failed
-			break
-		}
-		dev, ok := fetchSSDPDeviceDescription(ctx, loc, ip)
-		if !ok {
-			failed++
-			continue
-		}
-		out = append(out, dev)
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		out  = make([]ssdpDevice, 0, len(pending))
+		all  = map[string]bool{}
+		lost = map[string]bool{}
+		sem  = make(chan struct{}, ssdpAtOnce)
+	)
+	for _, loc := range slices.Sorted(maps.Keys(pending)) {
+		ip := pending[loc]
+		all[ip] = true
+		sem <- struct{}{} // never long: a fetch ends with ctx
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			dev, ok := fetchSSDPDeviceDescription(ctx, loc, ip)
+			mu.Lock()
+			defer mu.Unlock()
+			if ok {
+				out = append(out, dev)
+			} else {
+				lost[ip] = true
+			}
+		}()
 	}
-	if failed > 0 {
-		return out, &ssdpUnreadError{unread: failed, total: len(pending)}
+	wg.Wait()
+	if len(lost) > 0 {
+		return out, &ssdpUnreadError{unread: len(lost), total: len(all)}
 	}
 	return out, nil
 }

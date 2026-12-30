@@ -27,7 +27,7 @@ const (
 	WarnSSDPCapped             = "ssdp-capped"               // more media devices answered than HOPS asks (Count, the most it asks)
 	WarnSSDPFailed             = "ssdp-failed"               // HOPS couldn't ask for smart TVs and media players (Detail)
 	WarnSSDPPartial            = "ssdp-partial"              // Count of Total questions for them couldn't be sent (Detail)
-	WarnSSDPUnread             = "ssdp-unread"               // Count of the Total media devices that answered didn't say readably what they are
+	WarnSSDPUnread             = "ssdp-unread"               // HOPS couldn't find out what Count of the Total media devices that answered are
 	WarnSNMPPartial            = "snmp-partial"              // HOPS couldn't ask every printer, switch and UPS (Detail)
 	WarnSNMPNotAsked           = "snmp-not-asked"            // HOPS ran out of time before asking Count of Total addresses whether they are one
 	WarnDetectorsUnreadable    = "detectors-unreadable"      // your detectors couldn't be read (Detail)

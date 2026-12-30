@@ -40,11 +40,9 @@ func preludeWith(t *testing.T, ctx context.Context, ranges string, ssdp func(con
 // Task 9.13, A13-04: 7 smart TVs and media players answer, and one's description can't be read. HOPS did ask, so it says
 // how many it couldn't read, never that it couldn't ask for them.
 func TestADeviceHOPSCouldntReadIsNotSaidAsNotAsked(t *testing.T) {
-	good := descriptionServer(t, 200, `<root><device><friendlyName>TV</friendlyName></device></root>`)
-	bad := descriptionServer(t, 500, "no")
-	pending := map[string]string{bad + "/dev.xml": "127.0.0.1"}
-	for _, n := range []string{"1", "2", "3", "4", "5", "6"} {
-		pending[good+"/"+n+".xml"] = "127.0.0.1"
+	pending := map[string]string{descriptionServer(t, 500, "no") + "/dev.xml": "127.0.0.1"}
+	for _, ip := range []string{"127.0.0.2", "127.0.0.3", "127.0.0.4", "127.0.0.5", "127.0.0.6", "127.0.0.7"} {
+		pending[descriptionServerAt(t, ip, 200, `<root><device><friendlyName>TV</friendlyName></device></root>`)+"/dev.xml"] = ip
 	}
 	got := preludeWith(t, context.Background(), "192.0.2.1", func(ctx context.Context, _ hostAllowlist) ([]ssdpDevice, error) {
 		return fetchSSDPDevices(ctx, pending)

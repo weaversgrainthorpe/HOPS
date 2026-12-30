@@ -52,8 +52,8 @@ func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 		"ssdp-capped":   "Some smart TVs and media players may be missing: more than 1,500 devices answered, and HOPS asks only the first 1,500 what they are.",
 		"snmp-not-asked": "Printers, switches and UPSes may be missing: HOPS ran out of time, so it didn't ask 1,500 of the 2,000 addresses. " +
 			"To ask them all, click New scan on Settings › Discovery and scan a smaller range.",
-		"ssdp-unread": "Some smart TVs and media players may be missing: 2,000 devices answered, but 1,500 of them didn't say what they are in a " +
-			"way HOPS can read. If one you want isn't in the results, add its tile yourself while editing a dashboard.",
+		"ssdp-unread": "Some smart TVs and media players may be missing: 2,000 devices answered, but HOPS couldn't find out what 1,500 of them " +
+			"are. If one you want isn't in the results, add its tile yourself while editing a dashboard.",
 	} {
 		if w, _ := warningWords(Warning{Kind: kind, Count: 1500, Total: 2000}); w != want {
 			t.Errorf("%s: %q, want %q", kind, w, want)
@@ -62,8 +62,8 @@ func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 
 	// One device is "it" (Task 9.13, A13-04).
 	for w, want := range map[Warning]string{
-		{Kind: "ssdp-unread", Count: 1, Total: 7}: "7 devices answered, but 1 of them didn't say what it is in a way HOPS can read. If one",
-		{Kind: "ssdp-unread", Count: 1, Total: 1}: "1 device answered, but it didn't say what it is in a way HOPS can read. If one",
+		{Kind: "ssdp-unread", Count: 1, Total: 7}: "7 devices answered, but HOPS couldn't find out what 1 of them is. If one",
+		{Kind: "ssdp-unread", Count: 1, Total: 1}: "1 device answered, but HOPS couldn't find out what it is. If one",
 	} {
 		if got, _ := warningWords(w); !strings.Contains(got, "may be missing: "+want) {
 			t.Errorf("%+v: %q, want %q", w, got, want)
