@@ -98,6 +98,10 @@ func TestLogoutFailureIsVisible(t *testing.T) {
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("a failed logout returned %d, want 500", w.Code)
 	}
+	// Only the reason: the page says what it means for this browser, or this phone, round it (Task 9.09, A09-4).
+	if got := errorWords(t, w); got != "HOPS couldn't end your sign-in in its database." {
+		t.Errorf("the reason: %q", got)
+	}
 }
 
 func TestLoginRotatesAndEndsPresentedSession(t *testing.T) {

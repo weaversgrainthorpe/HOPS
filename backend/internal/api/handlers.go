@@ -403,10 +403,11 @@ func (r *Router) handleLogout(w http.ResponseWriter, req *http.Request) {
 	clearCSRFCookie(w, secure)
 
 	// The cookies are cleared either way, but if the server-side session could
-	// not be ended it is still valid until it expires: say so, never "logged out".
+	// not be ended it is still valid until it expires: say so, never "logged out". Only the reason: the page's own
+	// words go round it (auth.ts, logout and signOutPhone).
 	if logoutErr != nil {
 		slog.Error("logout: could not end the session", "component", "auth", "error", logoutErr)
-		writeJSONError(w, "Signed out in this browser, but HOPS didn't confirm it, so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't end your sign-in in its database.", http.StatusInternalServerError)
 		return
 	}
 	writeJSONSuccess(w)

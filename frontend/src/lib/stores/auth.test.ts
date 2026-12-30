@@ -249,6 +249,17 @@ describe('auth store', () => {
 			expect(get(toast).some((t) => t.type === 'info')).toBe(false);
 		});
 
+		it('a sign-out HOPS could not finish says its own words once, with HOPS\'s reason inside', async () => {
+			mockApi.logout.mockRejectedValue(new Error("HOPS couldn't end your sign-in in its database."));
+
+			await logout();
+
+			expect(get(toast).map((t) => t.message)).toEqual([
+				"Signed out in this browser, but HOPS didn't confirm it (HOPS couldn't end your sign-in in its database), " +
+					'so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).'
+			]);
+		});
+
 		it('shows info toast on successful logout', async () => {
 			mockApi.logout.mockResolvedValue(undefined);
 
