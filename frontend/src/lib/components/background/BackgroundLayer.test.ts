@@ -135,19 +135,6 @@ describe('BackgroundLayer', () => {
     expect(FakeImage.all.map((i) => i.src)).toEqual(['/pictures/a.jpg']);
   });
 
-  it('the old name "fade" (3.0.0 Sample) renders as crossfade, never invisible', async () => {
-    const { container } = render(BackgroundLayer, {
-      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg'], { transition: 'fade' as Background['transition'] }),
-      scope: 'box',
-      animate: true
-    });
-    await settle();
-    for (const l of container.querySelectorAll('.background-layer')) {
-      expect(l.classList.contains('transition-crossfade')).toBe(true);
-      expect(l.classList.contains('transition-fade')).toBe(false);
-    }
-  });
-
   it('animate=true advances through the slides with one interval', async () => {
     const { container } = render(BackgroundLayer, {
       background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']),

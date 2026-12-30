@@ -1,5 +1,4 @@
 // Which strings may become a CSS background `url()`, and how to quote them.
-import { isValidUrl } from '#lib/utils/url.ts';
 import { presetUrl } from '#lib/utils/presetUrl.ts';
 import { isHopsPicture } from '#lib/utils/hopsPicture.ts';
 
@@ -10,47 +9,23 @@ import { isHopsPicture } from '#lib/utils/hopsPicture.ts';
 const ASSET_PREFIXES = ['/presets/', '/pictures/'];
 
 /**
- * True for an http(s) URL (passing the same check as tile URLs) or a
- * same-origin asset path under /presets/ or /pictures/. Everything else —
- * javascript:, data:, ftp:, bare hosts, protocol-relative URLs, other
- * same-origin paths such as /api/… (including via ../ tricks) — is refused.
- * Quotes, brackets and spaces are allowed: cssUrl() escapes them, so the
+ * Whether a background's picture may be drawn: a same-origin asset path under /presets/ or /pictures/, the only
+ * addresses HOPS sends. Everything else — a web address, javascript:, data:, other same-origin paths such as /api/…
+ * (including via ../ tricks) — is refused. Quotes, brackets and spaces are allowed: cssUrl() escapes them, so the
  * escaping (not this check) is the CSS security boundary.
  */
 export function isSafeBackgroundUrl(url: unknown): url is string {
-  if (typeof url !== 'string' || url === '' || url !== url.trim() || !isValidUrl(url)) return false;
-  if (url.startsWith('/')) {
-    if (url.startsWith('//')) return false;
-    let path: string;
-    try {
-      path = new URL(url, 'http://same-origin.invalid').pathname;
-    } catch {
-      return false;
-    }
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(url);
-    } catch {
-      return false;
-    }
-    if (/(^|[/\\])\.\.([/\\]|$)/.test(decoded)) return false;
-    return ASSET_PREFIXES.some((p) => url.startsWith(p) && path.startsWith(p));
-  }
+  if (typeof url !== 'string' || url !== url.trim()) return false;
+  let path: string;
+  let decoded: string;
   try {
-    const u = new URL(url);
-    return u.protocol === 'http:' || u.protocol === 'https:';
+    path = new URL(url, 'http://same-origin.invalid').pathname;
+    decoded = decodeURIComponent(url);
   } catch {
     return false;
   }
-}
-
-/**
- * Whether a background picture may be DRAWN: a safe one (above) that is HOPS's own picture (Task 166).
- * A web address HOPS couldn't copy is safe to keep (so Retry can copy it) but is never drawn: the
- * level shows no picture (its colour), and edit mode marks it.
- */
-export function isDrawableBackground(url: unknown): url is string {
-  return isSafeBackgroundUrl(url) && isHopsPicture(url);
+  if (/(^|[/\\])\.\.([/\\]|$)/.test(decoded)) return false;
+  return ASSET_PREFIXES.some((p) => url.startsWith(p) && path.startsWith(p));
 }
 
 /**

@@ -15,7 +15,7 @@
   import { slideshowInterval, slideshowTransitionDuration } from './backgroundTiming';
   import { slideshowTransition, randomTransition } from './backgroundTransitions';
   import { untrack } from 'svelte';
-  import { isDrawableBackground, cssUrl } from './backgroundUrl';
+  import { isSafeBackgroundUrl, cssUrl } from './backgroundUrl';
   import { config } from '#lib/stores/config.ts';
   import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '#lib/backgrounds/backgroundPointer.ts';
 
@@ -76,8 +76,7 @@
     !animate || kind !== 'slideshow' ? 'none'
       : configuredTransition === 'random' ? currentRandomTransition : configuredTransition
   );
-  // Clamped: stored timing is never rejected, so it is bounded here before it
-  // reaches a timer or a style.
+  // Clamped (backgroundTiming.ts) before it reaches a timer or a style.
   const transitionDuration = $derived(slideshowTransitionDuration(background?.transitionDuration));
   const intervalMs = $derived(slideshowInterval(background?.interval) * 1000);
 
@@ -179,7 +178,7 @@
       const pointerOf: string[] = [];
       for (const u of urls) {
         // One this HOPS can't draw (no address), and never a web address (Task 166): reported, not loaded.
-        if (isDrawableBackground(u.address)) {
+        if (isSafeBackgroundUrl(u.address)) {
           usable.push(u.address);
           pointerOf.push(u.pointer);
         } else report(u.pointer);
