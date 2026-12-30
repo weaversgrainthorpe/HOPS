@@ -113,7 +113,7 @@ func noted(c Col, note string) Col {
 
 func quoteName(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 
-// sqlText is a list value as SQL text: 'a', 'b'.
+// sqlList is a list value as SQL text: 'a', 'b'.
 func sqlList(list []string) string {
 	q := make([]string, len(list))
 	for i, v := range list {

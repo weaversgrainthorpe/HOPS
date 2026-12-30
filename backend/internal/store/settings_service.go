@@ -546,7 +546,7 @@ const HelpersAddressBadWords = "The HOPS address for helpers must be a full http
 const helpersAddressLimit = 512
 
 // SetHelpersAddress checks and stores the address for helpers, and answers it as stored. Empty or blank is
-// none (stored empty). Otherwise it must be http(s)://host[:port][/path], at most 512 characters, with no user,
+// none (stored empty). Otherwise it must be http(s)://host[:port][/path], at most 512 bytes, with no user,
 // query, fragment, space or control character; spaces around it and a trailing slash go. Anything else is
 // refused (*Refused, HelpersAddressBadWords) and nothing is stored.
 func SetHelpersAddress(ctx context.Context, db *sql.DB, addr string) (string, error) {
