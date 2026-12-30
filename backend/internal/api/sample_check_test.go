@@ -71,16 +71,20 @@ func TestSampleProblem_StickyNotice(t *testing.T) {
 	}
 }
 
-// A Sample check that couldn't be done says so, not that the Sample is broken.
-func TestSampleCheckNotDone_StickyNotice(t *testing.T) {
-	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
-	r.sampleErr = errors.New("out of memory")
-	n, ok := r.sampleNotice()
-	if want := `HOPS couldn't check its built-in Sample dashboards when it started, so a factory reset is refused ` +
-		`until it can. Your own dashboards and everything else are not affected. To check again, restart HOPS ` +
-		`(Settings › Global settings › Restart HOPS); if it keeps happening, please report it in About HOPS (the ⓘ in ` +
-		`the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).`; !ok || !n.Sticky || n.Text != want || strings.Contains(n.Text, "memory") {
-		t.Fatalf("sampleNotice = %+v, %v\nwant text %q", n, ok, want)
+// A start that couldn't do the Sample check shows no notice: a factory reset isn't refused for it, as it makes a check
+// of its own and says so itself when it can't (Task 9.10, A10-4). HOPS's log has the reason.
+func TestSampleCheckNotDone_NoNotice(t *testing.T) {
+	r, h, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	log := captureLog(t)
+	r.sampleChecked(errors.New("out of memory"))
+	if n, ok := r.sampleNotice(); ok {
+		t.Errorf("the notice says %q", n.Text)
+	}
+	if !strings.Contains(log.String(), "out of memory") {
+		t.Errorf("the log doesn't say why: %s", log)
+	}
+	if code, resp := newClient(t, h).do(http.MethodPost, "/api/config/reset", nil); code != http.StatusOK {
+		t.Errorf("a factory reset after it: %d %v, want it done", code, resp)
 	}
 }
 

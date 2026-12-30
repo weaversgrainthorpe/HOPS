@@ -14,12 +14,18 @@ import (
 // Sample passes runs.
 const noticeSampleInvalid = "sample-fails-save-checks"
 
-// checkSample runs the one Sample check at start-up; a failure is logged at ERROR and kept for the sticky notice
-// (sampleNotice), never only logged.
-func (r *Router) checkSample() {
-	if err := r.backups.SampleProblem(context.Background()); err != nil {
+// checkSample runs the one Sample check at start-up.
+func (r *Router) checkSample() { r.sampleChecked(r.backups.SampleProblem(context.Background())) }
+
+// sampleChecked keeps a Sample this build can't put back for the sticky notice (sampleNotice), never only in the log. A
+// check that couldn't be done is only logged: a factory reset checks again itself, and says so when it can't.
+func (r *Router) sampleChecked(err error) {
+	switch {
+	case errors.Is(err, store.ErrSampleBroken):
 		slog.Error("the built-in Sample can't be put back; a factory reset is refused", "component", "api", "error", err)
 		r.sampleErr = err
+	case err != nil:
+		slog.Error("couldn't check the built-in Sample at the start; a factory reset checks it again", "component", "api", "error", err)
 	}
 }
 
@@ -32,11 +38,6 @@ func (r *Router) sampleNotice() (notice, bool) {
 	text := "Factory reset can't be used in this build: the built-in Sample dashboards it puts back don't pass HOPS's " +
 		"own checks, so a factory reset refuses before changing anything. Your own dashboards and everything else are " +
 		"not affected. " + plainerr.FaultInHOPS + ": please report it" + plainerr.ReportWithLogs + "."
-	if !errors.Is(r.sampleErr, store.ErrSampleBroken) {
-		text = "HOPS couldn't check its built-in Sample dashboards when it started, so a factory reset is refused until " +
-			"it can. Your own dashboards and everything else are not affected. To check again, " + restartHow + "; " +
-			plainerr.IfItKeepsHappening + "."
-	}
 	return notice{ID: noticeSampleInvalid, Text: text, Level: "warning", Sticky: true}, true
 }
 
