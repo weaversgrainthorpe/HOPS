@@ -1,9 +1,3 @@
-/** Move the node to <body> so no transformed/filtered ancestor can trap position:fixed. */
-export function portal(node: HTMLElement) {
-  document.body.appendChild(node);
-  return { destroy: () => node.remove() };
-}
-
 /**
  * After a folder's own control unmounts (open / minimise / restore), focus its replacement in the
  * canvas: the restore control, else the collapsed tile, else the minimise control.
