@@ -189,8 +189,9 @@ func (r *Router) journalLeftNotice() (notice, bool) {
 		return notice{}, false
 	}
 	return notice{ID: "restore-journal-left", Level: "warning", Sticky: true, Link: logsPageLink,
-		Text: "HOPS couldn't tidy up after the last restore. A new restore may be refused until it can; HOPS tries " +
-			"again before the next restore and at each start. " + plainerr.LogsHaveReason + "."}, true
+		Text: "HOPS couldn't finish tidying up after the last restore. HOPS works as usual and nothing is lost, but a new " +
+			"restore may be refused until it can. HOPS tries again each time it starts: " + restartHow + ". If this is still " +
+			"here after that, " + plainerr.LogsHaveReason + "."}, true
 }
 
 // slowSavingNotice: at this start SQLite wouldn't take its fast way of saving (WAL) in the data folder, which happens
