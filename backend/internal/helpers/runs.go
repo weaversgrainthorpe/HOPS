@@ -19,8 +19,9 @@ const (
 	// StatusLost: the helper no longer has the run (it restarted), or the
 	// computer was removed; its end wasn't seen.
 	StatusLost = "lost"
-	// StatusNoAnswer: a stop got no answer, so whether the script stopped
-	// isn't known (the browser says "Lost contact", never "Ended early").
+	// StatusNoAnswer: a stop got no answer, or nothing ever came back from a
+	// run, so what the script did isn't known (the browser says "Lost
+	// contact", never "Ended early").
 	StatusNoAnswer = "no-answer"
 	// StatusOffline: the helper's link went away during the run and didn't
 	// come back.
@@ -253,6 +254,12 @@ func tileKey(dash, tile string) string { return dash + "\x00" + tile }
 
 func lostReason(computer string) string {
 	return fmt.Sprintf("The helper on \"%s\" restarted, which stops a running script, so this run ended early.", computer)
+}
+
+// nothingBackReason: the helper doesn't have the run, and no event of it ever came. The link may have dropped as HOPS sent
+// it, or the helper restarted while a script that prints nothing ran, so it says neither.
+func nothingBackReason(computer string) string {
+	return fmt.Sprintf("\"%s\" sent nothing back during this run, so HOPS can't tell whether the script started. Look on that computer.", computer)
 }
 
 // noStopAnswerReason: Stop got no answer in StopLost. Why isn't known (the computer may have dropped off the network, and
@@ -804,7 +811,8 @@ func (r *Runs) endLocked(ru *run, status, reason string) {
 // Hello applies a helper's hello on its link of generation gen: every run
 // HOPS holds for that helper that was queued on an earlier link and isn't
 // in the helper's list ended without HOPS seeing its end, so it is ended
-// lost (never left running for ever). Runs in the list that HOPS doesn't
+// lost, or no answer when nothing ever came back from it (never left running
+// for ever). Runs in the list that HOPS doesn't
 // have (it restarted while they ran) are only logged: how many, never the
 // ids, which are the helper's own words.
 func (r *Runs) Hello(helperID string, active []string, gen uint64) {
@@ -818,9 +826,13 @@ func (r *Runs) Hello(helperID string, active []string, gen uint64) {
 		if ru.helperID != helperID || ru.end != nil || have[ru.id] || (gen != 0 && ru.queuedGen >= gen) {
 			continue
 		}
-		slog.Warn("script run: the helper doesn't have it any more; the run is shown as lost",
-			"component", "helpers", "run", ru.id, "helper", helperID)
-		r.endLocked(ru, StatusLost, lostReason(ru.computerName))
+		slog.Warn("script run: the helper doesn't have it any more; HOPS stops following the run",
+			"component", "helpers", "run", ru.id, "helper", helperID, "anything_came_back", ru.lastSeq > 0)
+		if ru.lastSeq == 0 {
+			r.endLocked(ru, StatusNoAnswer, nothingBackReason(ru.computerName))
+		} else {
+			r.endLocked(ru, StatusLost, lostReason(ru.computerName))
+		}
 	}
 	unknown := 0
 	for id := range have {

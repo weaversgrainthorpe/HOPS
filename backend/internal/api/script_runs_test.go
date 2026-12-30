@@ -281,6 +281,7 @@ func TestRunsHelloWithoutRunEndsItLost(t *testing.T) {
 	g.putTiles(scriptTile("t1", f.id))
 	id, _ := runIDOf(t, g.startRun(false, "t1"))
 	f.next()
+	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "x"})
 	f.link(1) // the helper restarted: its hello lists no runs
 	l := g.list(false)
 	if len(l) != 1 || l[0].RunID != id || l[0].State != "lost" || l[0].End == nil ||

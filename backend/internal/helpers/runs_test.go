@@ -357,7 +357,8 @@ func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
 	gen1 := g.reg.Hello(g.id, 1)
 	kept := g.start(t, g.tile("kept"))
 	lost := g.start(t, g.tile("lost"))
-	g.runs.Hello(g.id, nil, gen1) // same link: neither judged
+	g.runs.Accept(g.id, []ReportEvent{out(lost, 1, "half way")}) // it did run
+	g.runs.Hello(g.id, nil, gen1)                                // same link: neither judged
 	if v := g.runs.Visible("home", Caller{}); v[0].State != StateRunning || v[1].State != StateRunning {
 		t.Fatalf("judged on its own link: %+v", v)
 	}
@@ -377,13 +378,28 @@ func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
 	if l.State != StatusLost || l.End == nil || l.End.Reason != "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." {
 		t.Errorf("lost %+v", l)
 	}
-	if got := lines(replay(t, g, lost, 0)); got != "end:lost" {
+	if got := lines(replay(t, g, lost, 0)); got != "out:half way|end:lost" {
 		t.Errorf("lost replay %s", got)
 	}
 	// Its late output is dropped.
-	g.runs.Accept(g.id, []ReportEvent{out(lost, 1, "late")})
-	if got := lines(replay(t, g, lost, 0)); got != "end:lost" {
+	g.runs.Accept(g.id, []ReportEvent{out(lost, 2, "late")})
+	if got := lines(replay(t, g, lost, 0)); got != "out:half way|end:lost" {
 		t.Errorf("late output kept: %s", got)
+	}
+}
+
+// A run nothing ever came back from may never have started: the link was dropping as HOPS sent it, and the helper that
+// comes back, with no restart, knows nothing of it. HOPS says it can't tell, never that the helper restarted or that the
+// run ended early (A19-1).
+func TestRunsHelloWithoutARunThatSentNothingSaysItCantTell(t *testing.T) {
+	g := newRig(t)
+	g.reg.Hello(g.id, 1)
+	g.start(t, g.tile("t1")) // queued on the dying link
+	g.conn = g.reg.Connect(g.id)
+	g.runs.Hello(g.id, nil, g.reg.Hello(g.id, 1))
+	v := g.runs.Visible("home", Caller{})[0]
+	if want := "\"pgdev\" sent nothing back during this run, so HOPS can't tell whether the script started. Look on that computer."; v.State != StatusNoAnswer || v.End == nil || v.End.Reason != want {
+		t.Errorf("state %q, end %+v; want %s, %q", v.State, v.End, StatusNoAnswer, want)
 	}
 }
 
