@@ -337,13 +337,11 @@ var brandAliases = map[string]string{
 	"ulanzi": "esphome",
 	"awtrix": "esphome",
 
-	// Pi-hole / AdGuard
-	"pihole":  "pi-hole",
-	"adguard": "adguard-home",
+	// Pi-hole
+	"pihole": "pi-hole",
 
 	// NAS brands
-	"dsm":       "synology",
-	"truenas":   "truenas-scale",
+	"dsm":       "synology-dsm",
 	"xpenology": "synology",
 
 	// Virtualization

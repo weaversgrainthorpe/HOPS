@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -183,6 +184,52 @@ func TestImportMatchesAProductsOwnIcon(t *testing.T) {
 		"Tapo": "app:tp-link"} {
 		if icons["link "+name] != want {
 			t.Errorf("%s has %q, want %q", name, icons["link "+name], want)
+		}
+	}
+}
+
+// Every alias gives the icon it names, which HOPS ships; and no alias gives a product HOPS ships an icon for another
+// product's (R03-4): each app icon's own name, its words apart, is looked up as a tile's would be.
+func TestNoAliasGivesAnotherProductsIcon(t *testing.T) {
+	m, err := readIconLibrary(context.Background(), created(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for alias, icon := range brandAliases {
+		if got, _ := m.Match(alias); got.Ref != "app:"+icon {
+			t.Errorf("%s has %q, want app:%s", alias, got.Ref, icon)
+		}
+	}
+	meant := map[string]string{
+		"app:npm":      "app:nginx-proxy-manager", // a home lab's NPM is Nginx Proxy Manager, not the package manager
+		"app:postgres": "app:postgresql",          // the same product
+	}
+	apps := 0
+	for _, ic := range m.idx {
+		if !strings.HasPrefix(ic.Ref, "app:") {
+			continue
+		}
+		apps++
+		words := nameWords(ic.id)
+		aliased := brandAliases[strings.Join(words, "")] != ""
+		for _, w := range words {
+			aliased = aliased || brandAliases[w] != ""
+		}
+		want := ic.Ref
+		if meant[ic.Ref] != "" {
+			want = meant[ic.Ref]
+		}
+		if got, _ := m.Match(strings.Join(words, " ")); aliased && got.Ref != want {
+			t.Errorf("%q has %q, want %q", strings.Join(words, " "), got.Ref, want)
+		}
+	}
+	if apps < 1800 {
+		t.Fatalf("%d app icons looked up, want HOPS's own 1,800 and more", apps)
+	}
+	for name, want := range map[string]string{"TrueNAS": "app:truenas", "TrueNAS Core": "app:truenas-core",
+		"TrueNAS Scale": "app:truenas-scale", "AdGuard": "app:adguard-home", "AdGuard Home": "app:adguard-home"} {
+		if got, _ := m.Match(name); got.Ref != want {
+			t.Errorf("%s has %q, want %q", name, got.Ref, want)
 		}
 	}
 }
