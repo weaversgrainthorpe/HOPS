@@ -103,12 +103,10 @@ function confirmKept(): void {
   const look = async () => {
     if (await dashboardsKept()) return say('ready');
     if (!live) return;
-    if (asked) {
-      // Ready before, and a later read couldn't be kept (storage full): there is no copy any more.
-      if (get(offlineCopy) === 'ready') failed();
-      return;
-    }
+    // Ready before and no copy any more (storage full, or signed in in another tab): one more read tells which.
+    if (asked && get(offlineCopy) !== 'ready') return;
     asked = true;
+    say('checking');
     let read: Config;
     try {
       read = await getConfig({ timeoutMs: WHOLE_LOAD_TIMEOUT_MS });

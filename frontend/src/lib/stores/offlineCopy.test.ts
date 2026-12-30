@@ -221,17 +221,35 @@ describe('offline copy', () => {
     await settled('ready');
   });
 
-  it('ready, then a later read that could not be kept, with the one extra read used: said on screen, no longer ready', async () => {
+  it('ready, then a later read that could not be kept, nor the one more it asks for: said on screen once, no longer ready', async () => {
     kept.clear();
     stubRegister(async () => registration({ active: new FakeWorker() }));
     await startOfflineCopy();
     await settled('ready');
     expect(reads.n).toBe(1);
-    kept.clear(); // storage full: the worker drops the older copy too
+    kept.clear(); // storage full: the worker drops the older copy too, and can keep no other
+    answer.of = async () => VISITORS;
     config.set({ ...VISITORS });
+    config.set({ ...VISITORS }); // the page may read again meanwhile: still one more read, one message
     await settled('failed');
-    expect(reads.n).toBe(1);
+    config.set({ ...VISITORS });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reads.n).toBe(2);
     expect(toasts()).toEqual([OFFLINE_COPY_FAILED]);
+  });
+
+  it("R37-3: ready, then signed in in another tab (its read drops the copy): says the copy is off, with no failure message", async () => {
+    kept.clear();
+    stubRegister(async () => registration({ active: new FakeWorker() }));
+    await startOfflineCopy();
+    await settled('ready');
+    expect(reads.n).toBe(1);
+    kept.clear(); // the page's read on its return got the admin's answer; the page still holds the visitors' dashboards
+    answer.of = async () => ADMINS;
+    config.set({ ...VISITORS });
+    await settled('signed-in');
+    expect(offlineCopyLine(get(offlineCopy), false).text).toBe(OFFLINE_COPY_OFF_SIGNED_IN);
+    expect(toasts()).toEqual([]);
   });
 
   it('an install that fails is said on screen, once', async () => {
