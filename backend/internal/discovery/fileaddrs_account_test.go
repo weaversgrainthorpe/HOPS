@@ -80,3 +80,18 @@ func TestFileCheckListsAnAddressItCouldntRead(t *testing.T) {
 	}
 	addsUp(t, notesOf(t, o).Summary)
 }
+
+// Task 9.11, A11-14: a bookmark's address is read as the browser means it: its HTML codes (&#39; for ', &amp; for &) are
+// undone first, as its title's are, so a code's "#" never cuts the address.
+func TestBookmarkAddressWithHTMLCodes(t *testing.T) {
+	for _, c := range []struct{ href, want string }{
+		{"http://nas.lan/o&#39;brien/", "http|nas.lan|0|/o'brien/"},
+		{"http://nas.lan/a&amp;b?x=1&amp;y=2", "http|nas.lan|0|/a&b"},
+		{"http&#58;//nas.lan:5000/", "http|nas.lan|5000|"},
+	} {
+		ex := ExtractAddresses("<DT><A HREF=\"" + c.href + "\">NAS</A>\n")
+		if got := fmt.Sprint(hostPorts(ex)); got != "["+c.want+"]" {
+			t.Errorf("%s: got %s, want %s", c.href, got, c.want)
+		}
+	}
+}

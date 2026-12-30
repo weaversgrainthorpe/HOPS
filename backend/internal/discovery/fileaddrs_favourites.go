@@ -180,7 +180,7 @@ func bookmarkAddresses(text string) Extracted {
 			to = len(text) - from
 		}
 		if hasHref {
-			r.link(href, text[from:from+to])
+			r.link(stdhtml.UnescapeString(href), text[from:from+to])
 		}
 		i = from + to
 	}
