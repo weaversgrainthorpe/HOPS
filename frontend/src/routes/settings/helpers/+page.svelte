@@ -423,11 +423,15 @@
     baselinePending = false;
   }
 
-  /** Saving the address drops every new-address command (they name the old one): an open one is made again. */
-  async function saveAddressThenRetry() {
-    if (!(await saveAddress())) return;
+  /**
+   * Saving the address drops every new-address command (they name the old one): an open one is made again. Every save
+   * goes through here except moveCommand's own, which makes that command itself.
+   */
+  async function saveAddressThenRetry(): Promise<boolean> {
+    if (!(await saveAddress())) return false;
     const open = panel?.kind === 'move' ? (computers ?? []).find((c) => c.id === panel!.id) : undefined;
     if (open) void moveCommand(open);
+    return true;
   }
 
   async function newCommand() {
@@ -440,7 +444,7 @@
     }
     savedFirst = null;
     if (address !== savedAddress) {
-      if (!(await saveAddress())) return;
+      if (!(await saveAddressThenRetry())) return;
       savedFirst = savedAddress;
     }
     minting = true;

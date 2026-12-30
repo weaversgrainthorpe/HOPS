@@ -1447,6 +1447,23 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(row('pgdev').querySelector('code[data-line="move"]')).toBeNull();
 	});
 
+	// A33-4: any button that saves the address drops the new-address commands (they name the old one); the open one is
+	// made again whichever button it was, never left at "Getting a command…".
+	it('HOPS has a new address, open while Add a computer saves another address: its command is made again', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'HOPS has a new address');
+		const move = () => row('pgdev').querySelector('code[data-line="move"]')?.textContent ?? '';
+		await waitFor(() => expect(move()).toContain('http://hops.example.lan:8080/'));
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Change' }));
+		await fireEvent.input(within(row('pgdev')).getByLabelText('Address computers use for HOPS'), { target: { value: 'http://hops.example.lan:9090' } });
+		api.mintHelperCode.mockResolvedValue({ code: 'NEW1-NEW1-NEW1-NEW1', expiresAt: iso(Date.now() + hour) });
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux')).toContain('http://hops.example.lan:9090/'));
+		await waitFor(() => expect(move()).toContain('http://hops.example.lan:9090/api/helpers/install.sh?code=NEW1-NEW1-NEW1-NEW1'));
+		expect(within(row('pgdev')).queryByText('Getting a command…')).toBeNull();
+	});
+
 	it('a refused address says why and gets no command', async () => {
 		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: '' }));
 		api.setHelperAddress.mockRejectedValue(new Error('The HOPS address for helpers must be a full http:// or https:// address'));
