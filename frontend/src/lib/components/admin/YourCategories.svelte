@@ -28,11 +28,9 @@
   import { countWords } from '#lib/utils/formatCount.ts';
 
   /**
-   * A category: its icon is `entry`, the draft entry (`ref` "" when none is chosen), on all three pages since phase
-   * 3.7b b13 moved Discovery's categories to the tables. (The stored-string branch, `icon`, has no caller left; it
-   * goes when the oneCategoriesWay guard stops requiring it, a guard change the owner approves.)
+   * A category: its icon is `entry`, the draft entry (`ref` "" when none is chosen), on all three pages.
    */
-  type Category = { id: string; name: string; entry?: PictureEntry };
+  type Category = { id: string; name: string; entry: PictureEntry };
 
   interface Props {
     /** Which page's categories (Edit category's icon editor names it). */
@@ -83,7 +81,7 @@
     await tick();
     const made = categories.find((x) => x.id === c.id);
     if (made) editing = made;
-    else addedMissing = `"${c.name}" was added, but it isn't in the list below, so its icon can't be chosen yet. Reload the page, then use Edit… on it.`;
+    else addedMissing = `"${c.name}" was added, but it isn't in the list above, so its icon can't be chosen yet. Reload the page, then use Edit… on it.`;
   }
 
   const count = (n: number) => countWords(n, noun.one, noun.many);
@@ -102,9 +100,9 @@
 </script>
 
 {#snippet catIcon(c: Category)}
-  {@const d = c.entry ? drawnIcon(c.entry.ref, [[c.entry]]) : null}
-  {@const stored = c.entry ? c.entry.ref : ''}
-  {@const f = d ? { icon: d.missing ? undefined : d.name, iconUrl: d.address } : { icon: undefined, iconUrl: undefined }}
+  {@const d = drawnIcon(c.entry.ref, [[c.entry]])}
+  {@const stored = c.entry.ref}
+  {@const f = { icon: d.missing ? undefined : d.name, iconUrl: d.address }}
   {#if !f.icon && !f.iconUrl}
     <!-- No icon (Task 87: a category's icon is optional): no picture, nothing for screen readers, but a
          space as wide as an icon, so the names still line up. -->
