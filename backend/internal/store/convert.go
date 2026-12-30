@@ -179,7 +179,7 @@ type ConvertRefusal struct {
 	// HOPSFault: HOPS's own conversion failed its own check, which no data makes happen: HOPS's fault, never the
 	// file's or the data's (Plain and convertImportRefused say so, ask for a report and point to Settings › Logs).
 	HOPSFault bool
-	// from: the release whose data HOPS couldn't convert ("HOPS 2", "HOPS 3.0 or 3.1"; couldntConvert), so an import
+	// from: the release whose data HOPS couldn't convert ("HOPS 2", "HOPS 3.0.0, 3.0.1 or 3.1.0"; couldntConvert), so an import
 	// says it of the file, and the start-up of your data; "" for a refusal of a value of the data.
 	from string
 	// atImport: what to do at an import, in place of choosing another file (importOtherFile); "" for that.
@@ -226,7 +226,7 @@ func (r *ConvertRefusal) Detail() string { return (&Refusal{Problems: r.Problems
 
 func (r *ConvertRefusal) Error() string { return r.Plain() }
 
-// couldntConvert: HOPS couldn't bring the data of an older release (from: "HOPS 2", "HOPS 3.0 or 3.1") to the form it
+// couldntConvert: HOPS couldn't bring the data of an older release (from: "HOPS 2", "HOPS 3.0.0, 3.0.1 or 3.1.0") to the form it
 // uses now; detail is the technical side. At start-up it is said of your data, at an import of the file
 // (convertImportRefused).
 func couldntConvert(from, detail string) *ConvertRefusal {
