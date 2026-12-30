@@ -270,11 +270,16 @@ func dashboardBounds(d, prev *store.Dashboard, where store.NameWhere, also ...*s
 		if ae != nil || utf8.RuneCountInString(it.Description) <= maxDescriptionRunes || kept[it.Description] {
 			return
 		}
-		kind := "tile"
-		if it.Kind == store.KindFolder {
+		text, kind := "description", "tile"
+		switch it.Kind {
+		case store.KindFolder:
 			kind = "folder"
+		case store.KindNote:
+			text, kind = "body text", "note" // its field's name in the note's dialog
 		}
-		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The description of %s %q is longer than %s characters", kind, it.Name, counted.Text(maxDescriptionRunes)))
+		most := counted.Text(maxDescriptionRunes)
+		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The %s of the %s %q is longer than %s characters, the most HOPS allows; "+
+			"shorten it to %s characters or fewer (click the %s's pencil), then try again.", text, kind, itemLabel(it), most, most, kind))
 	})
 	return ae
 }
