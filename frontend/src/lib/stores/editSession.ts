@@ -461,7 +461,8 @@ export function begin(dashboardId: string): void {
   if (parked) {
     const kept = parked.saved.name || parked.saved.path;
     toast.error(
-      `You still have unsaved changes to "${kept}", kept from before you were signed out. Open "${kept}" and click the pencil in the top bar to save them, or click Discard at the top of this page. Then you can edit this dashboard.`
+      `You still have unsaved changes to "${kept}", kept from before you were signed out. Open "${kept}" and click the pencil in the top bar to save them, or click Discard at the top of this page. Then you can edit this dashboard.`,
+      0
     );
     return;
   }

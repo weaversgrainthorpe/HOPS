@@ -790,7 +790,8 @@ describe('sign-out', () => {
 		expect(get(editMode)).toBe(false);
 		expect(err).toHaveBeenCalledTimes(1);
 		expect(err).toHaveBeenCalledWith(
-			'You still have unsaved changes to "D", kept from before you were signed out. Open "D" and click the pencil in the top bar to save them, or click Discard at the top of this page. Then you can edit this dashboard.'
+			'You still have unsaved changes to "D", kept from before you were signed out. Open "D" and click the pencil in the top bar to save them, or click Discard at the top of this page. Then you can edit this dashboard.',
+			0 // stays until closed: it says 2 things to do
 		);
 		isAuthenticated.set(false); // and again
 		isAuthenticated.set(true);

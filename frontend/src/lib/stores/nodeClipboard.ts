@@ -254,7 +254,8 @@ async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef)
     const what = gone.length === 1 ? `"${named(gone[0].name)}" is` : `${cutWhat({ ...clip, nodes: gone })} you copied are`;
     const from = `"${named(source.name)}"`;
     toast.error(
-      `Couldn't paste: ${what} no longer on ${from}, and on another dashboard HOPS pastes what is saved there now. Open ${from}, click the pencil in the top bar, copy what you want again, then paste it here.`
+      `Couldn't paste: ${what} no longer on ${from}, and on another dashboard HOPS pastes what is saved there now. Open ${from}, click the pencil in the top bar, copy what you want again, then paste it here.`,
+      0
     );
     return false;
   }
