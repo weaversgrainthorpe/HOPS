@@ -141,6 +141,10 @@ const (
 		plainerr.DataFolderCheckSentence + ", then click " + dbcheck.DownloadButton + " on its row again"
 )
 
+// picturesNotLookedAt: HOPS couldn't look at the pictures a backup needs, which is never "they are missing".
+const picturesNotLookedAt = "HOPS couldn't look in its pictures folder. " + plainerr.DataFolderCheckSentence +
+	", then click " + dbcheck.DownloadButton + " on the backup's row again"
+
 // MissingPictures are the pictures the backup needs whose files aren't in the pictures folder now (the
 // warning shown before a download: the archive would be without them).
 func (s *BackupService) MissingPictures(ctx context.Context, name string) ([]string, error) {
@@ -154,7 +158,11 @@ func (s *BackupService) MissingPictures(ctx context.Context, name string) ([]str
 	}
 	var missing []string
 	for _, p := range pics {
-		if info, err := os.Lstat(filepath.Join(s.pictures.Dir(), p.file)); err != nil || !info.Mode().IsRegular() {
+		info, err := os.Lstat(filepath.Join(s.pictures.Dir(), p.file))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, failure(picturesNotLookedAt, "looking for "+p.file, err)
+		}
+		if err != nil || !info.Mode().IsRegular() {
 			missing = append(missing, p.file)
 		}
 	}

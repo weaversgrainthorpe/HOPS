@@ -646,3 +646,20 @@ func TestIsBackupArchive(t *testing.T) {
 		}
 	}
 }
+
+// Task 9.01 (A01-7): a pictures folder HOPS can't look in isn't a backup with no pictures: HOPS says it couldn't look.
+func TestADownloadsPicturesHOPSCantLookForArentSaidAsMissing(t *testing.T) {
+	f := newBackupFixture(t)
+	b := f.make(t, backupByYou)
+	if err := os.Rename(f.p.Dir(), f.p.Dir()+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.p.Dir(), []byte("a file where the folder was"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	missing, err := f.s.MissingPictures(context.Background(), b.FileName)
+	var fl *Failure
+	if !errors.As(err, &fl) || fl.What != picturesNotLookedAt || len(missing) != 0 {
+		t.Fatalf("missing %v, %v; want it said that HOPS couldn't look", missing, err)
+	}
+}
