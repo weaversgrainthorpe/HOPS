@@ -102,11 +102,12 @@ type ImportPreview struct {
 	// (import_addresses.go).
 	Addresses ImportAddresses
 	// Lacking: the file names of the pictures an older file's dashboards show that it doesn't carry (the import
-	// removes each and lists where it was used), each once, in the order first met; none for an export of this HOPS.
+	// removes each and lists where it was used), each once, in the order first met; for an export of this HOPS, the
+	// names (nameInFile) of the pictures neither in it nor here.
 	Lacking []string
 	// BuiltInLacking: the file names of the built-in pictures an older file's dashboards use that this version of HOPS
 	// doesn't include (the import removes each and lists where it was used and how to choose another), each once, in
-	// the order first met.
+	// the order first met; for an export of this HOPS, their names (nameInFile).
 	BuiltInLacking []string
 	// TooBig: the pictures an older file carries that are over the most HOPS takes for their kind in an import (the
 	// import leaves each out and lists where it was used: TooBigPreviewLines words them).
@@ -283,7 +284,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 				return nil, err
 			}
 		}
-		if out.Refused, err = refusedEntries(ctx, db, file); err != nil {
+		if err := leftOutEntries(ctx, db, file, out); err != nil {
 			return nil, err
 		}
 	}

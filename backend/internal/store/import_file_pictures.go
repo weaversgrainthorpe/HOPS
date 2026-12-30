@@ -249,39 +249,45 @@ func refusedOf(pics []ImportFilePicture) []ImportRefusedPicture {
 	return out
 }
 
-// refusedEntries is the pictures of yours an export of this HOPS carries that an upload's checks refuse, as the
-// import's entries checks them: not those already here (the import uses the one here), icons first, in the file's
-// order. A picture that isn't its fingerprint refuses the file as the import refuses it.
-func refusedEntries(ctx context.Context, db *sql.DB, file *Export) ([]ImportRefusedPicture, error) {
-	var out []ImportRefusedPicture
+// leftOutEntries puts in out the entries of an export of this HOPS that the import leaves out, as its entries checks
+// them: a built-in this HOPS doesn't have (BuiltInLacking), and a picture of yours that isn't in the file (Lacking) or
+// that an upload's checks refuse (Refused), not one already here (the import uses the one here); icons first, in the
+// file's order. A picture that isn't its fingerprint refuses the file as the import refuses it.
+func leftOutEntries(ctx context.Context, db *sql.DB, file *Export, out *ImportPreview) error {
 	for _, l := range []struct {
 		list    pictureList
 		entries []ExportEntry
 	}{{iconList, file.Icons}, {backgroundList, file.Backgrounds}} {
 		for _, e := range l.entries {
 			if _, mine := parseYours(e.Ref); !mine {
+				if known, err := builtInHere(l.list, e.Ref); err != nil {
+					return err
+				} else if !known {
+					out.BuiltInLacking = append(out.BuiltInLacking, e.nameInFile())
+				}
 				continue
 			}
 			b, err := filePictureBytes(file, e)
 			if err != nil {
-				return nil, err
-			}
-			if b == nil {
-				continue
+				return err
 			}
 			var here int
 			if err := db.QueryRowContext(ctx, `SELECT count(*) FROM `+l.list.table+` WHERE picture_sha256 = ?`, e.Picture).Scan(&here); err != nil {
-				return nil, failure(importFailed, "looking for the same picture in "+l.list.table, err)
+				return failure(importFailed, "looking for the same picture in "+l.list.table, err)
 			}
 			if here > 0 {
 				continue
 			}
+			if b == nil {
+				out.Lacking = append(out.Lacking, e.nameInFile())
+				continue
+			}
 			if _, err := asUploaded(l.list.table, e.MediaType, b); err != nil {
-				out = append(out, ImportRefusedPicture{List: l.list.table, Name: e.Name, Refusal: err.Error()})
+				out.Refused = append(out.Refused, ImportRefusedPicture{List: l.list.table, Name: e.Name, Refusal: err.Error()})
 			}
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // RefusedPreviewLines are the preview's lines for the pictures an upload's checks refuse (phase 3.9 b12q), as

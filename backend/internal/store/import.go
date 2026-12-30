@@ -148,7 +148,7 @@ type ImportedNames struct {
 // ImportMissing is an entry the import left out because its picture wasn't in the file.
 type ImportMissing struct {
 	List string // "icons" or "backgrounds"
-	Name string // its name in the file
+	Name string // its name in the file (nameInFile)
 	// Key: a built-in this HOPS doesn't have (a newer HOPS's): its key; "" for a picture of yours not in the file.
 	Key string
 	// Refusal: the picture was in the file, but an upload's checks refused it: why, in the upload's words.
@@ -772,7 +772,7 @@ func (im *importer) entries(l *fileList) error {
 			// A built-in this HOPS doesn't have (a newer HOPS's): left out as a missing picture is, never the whole
 			// import refused; what used it shows the plain icon (or loses that background), and the result names it.
 			l.refs[e.Ref] = ""
-			im.missing[l.list.table+"\x00"+e.Ref] = &ImportMissing{List: l.list.table, Name: e.Name, Key: e.Ref}
+			im.missing[l.list.table+"\x00"+e.Ref] = &ImportMissing{List: l.list.table, Name: e.nameInFile(), Key: e.Ref}
 			continue
 		}
 		l.refs[e.Ref] = e.Ref
@@ -891,21 +891,35 @@ func filePictureBytes(file *Export, e ExportEntry) ([]byte, error) {
 // builtIn is whether the built-in e is one this HOPS has (known), and the change to give it (nil: none, or the
 // admin's kept).
 func (im *importer) builtIn(l *fileList, e ExportEntry) (*builtInChange, bool, error) {
-	var known bool
-	if l.list.table == "icons" {
-		_, ok, err := BuiltInIcon(e.Ref)
-		if err != nil {
-			return nil, false, failure(importFailed, "reading the built-in icons", err)
-		}
-		known = ok
-	} else {
-		_, known = BuiltInBackground(e.Ref)
-	}
-	if !known {
-		return nil, false, nil
+	known, err := builtInHere(l.list, e.Ref)
+	if err != nil || !known {
+		return nil, false, err
 	}
 	ch, err := im.builtInChange(l, e)
 	return ch, true, err
+}
+
+// builtInHere is whether this HOPS has the built-in ref of list.
+func builtInHere(list pictureList, ref string) (bool, error) {
+	if list.table != "icons" {
+		_, known := BuiltInBackground(ref)
+		return known, nil
+	}
+	_, known, err := BuiltInIcon(ref)
+	if err != nil {
+		return false, failure(importFailed, "reading the built-in icons", err)
+	}
+	return known, nil
+}
+
+// nameInFile is what to call the entry e of a file: its name there, else a built-in's key without its set
+// ("mdi:server" is "server"), as an export names a built-in only when the admin did; "" for a reference changed by hand
+// into neither.
+func (e ExportEntry) nameInFile() string {
+	if _, name, _ := strings.Cut(e.Ref, ":"); e.Name == "" && isIconKey(e.Ref) {
+		return name
+	}
+	return e.Name
 }
 
 // builtInChange is the change to give the built-in e here (nil: none, or the admin's kept).
