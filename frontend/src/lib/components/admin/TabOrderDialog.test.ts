@@ -336,6 +336,17 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Not saved: The tab order is not valid. Your order is kept.'));
   });
 
+  it.each([
+    ["HOPS couldn't store it", "Couldn't save the dashboard, nothing was changed. Try again; if it keeps happening, restart HOPS from Settings › Global settings."],
+    ['HOPS refused what the page sent', "Not saved: HOPS couldn't read what this page sent; reload the page and try again."]
+  ])("%s: said once, in HOPS's own words, with your order kept", async (_what, words) => {
+    save.mockRejectedValue(new Error(words));
+    open();
+    await fireEvent.click(btn('Move t6 to the top'));
+    await fireEvent.click(btn('Save'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(`${words} Your order is kept.`));
+  });
+
   it('the drag handle is no keyboard stop (the move buttons are the keyboard path)', () => {
     open();
     expect(screen.queryByRole('button', { name: 'Drag t1' })).toBeNull();
