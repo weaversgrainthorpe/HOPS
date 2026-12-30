@@ -19,7 +19,7 @@ import { dashboardsBeingEdited, beingEditedMessage } from '#lib/stores/editSessi
 import { saveDashboard, ConflictError, EditLeaseError } from '#lib/utils/api.ts';
 import { confirm } from '#lib/stores/confirmModal.ts';
 import { removeTiles } from '#lib/utils/duplicates.ts';
-import { formatDate } from '#lib/utils/dateTime.ts';
+import { backupTime, hopsNow } from '#lib/utils/dateTime.ts';
 import { named } from '#lib/utils/untitled.ts';
 import { countWords, formatCount } from '#lib/utils/formatCount.ts';
 import { LOCKED, findIn, withNodeEdit, backgroundOf, withOwnerBackground, type TileSize, type BackgroundOwner } from './editorActions';
@@ -69,11 +69,14 @@ export interface ChangeWords {
   conflictTail?: string;
 }
 
-/** `saved`: the names of the dashboards saved; `savedIds`: their ids. */
+/**
+ * `saved`: the names of the dashboards saved; `savedIds`: their ids. `wayBack`: how to get what was saved back, for
+ * the end of the caller's message ('' when nothing was saved).
+ */
 export type ChangeOutcome =
-  | { ok: true; saved: string[]; savedIds: string[] }
+  | { ok: true; saved: string[]; savedIds: string[]; wayBack: string }
   | {
-      ok: false; message: string; saved: string[]; savedIds: string[];
+      ok: false; message: string; saved: string[]; savedIds: string[]; wayBack: string;
       /** Another browser's edit lease: fetchAPI already shows its words with Take over editing. */
       leaseRefused?: boolean;
       /** A dashboard was changed elsewhere; the dashboards were reloaded (`reloadError`: that failed too). */
@@ -93,26 +96,30 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
   // Refused before anything is saved if any affected dashboard is open for editing here.
   const editing = dashboardsBeingEdited();
   const blocked = changes.find((c) => editing.has(c.dashboardId));
-  if (blocked) return { ok: false, message: beingEditedMessage(blocked.dashboardId, blocked.dashboardName, words.refused, words.then), saved: [], savedIds: [] };
+  if (blocked) return { ok: false, message: beingEditedMessage(blocked.dashboardId, blocked.dashboardName, words.refused, words.then), saved: [], savedIds: [], wayBack: '' };
   const saved: string[] = [];
   const savedIds: string[] = [];
+  let wayBack = '';
   try {
     // A report never saves from a dashboard held only as an index entry (it would lose its tabs).
     if (hasPartialDashboards(get(config))) await ensureFullConfig();
     // Never save from the signed-out view, or into a document of another layout form.
     const formProblem = layoutFormProblem(get(config));
-    if (formProblem) return { ok: false, message: formProblem, saved, savedIds };
+    if (formProblem) return { ok: false, message: formProblem, saved, savedIds, wayBack };
     for (const c of changes) {
       const d = findLayoutDashboard(c.dashboardId, get(config));
       if (!d) throw new Error(`Dashboard "${c.dashboardName}" no longer exists. Reload and try again.`);
       const next = c.change(d);
+      const at = hopsNow();
       const resp = await saveDashboard(d.id, next, c.baseRevision ?? d.revision);
+      // The first save's backup is the one that holds every dashboard as it was; a later one already has that change.
+      if (saved.length === 0) wayBack = wayBackFrom(at, resp.warning);
       applySavedLayout(resp);
       if (resp.warning) showSaveWarning(resp.warning);
       saved.push(named(d.name));
       savedIds.push(d.id);
     }
-    return { ok: true, saved, savedIds };
+    return { ok: true, saved, savedIds, wayBack };
   } catch (e) {
     const partial = saved.length ? ` Already saved before this failed: ${saved.join(', ')}.` : '';
     if (e instanceof ConflictError) {
@@ -127,13 +134,13 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
         ? `Reloading the dashboards failed too (${errorReasonShort(reloadError)}): reload the page to see them as they are now.`
         : (words.conflictTail ?? REFRESHED_TAIL);
       return {
-        ok: false, saved, savedIds, conflict: true, reloadError,
+        ok: false, saved, savedIds, wayBack, conflict: true, reloadError,
         message: `${words.refused}: a dashboard was changed somewhere else, so ${words.conflictUndone}. ${then}${partial}`
       };
     }
     // Being edited in another browser: the server's words (and, from fetchAPI, Take over editing).
     const why = errorReasonInline(e);
-    return { ok: false, saved, savedIds, message: writeFailed(words.failed, `${why}.${partial}`), leaseRefused: e instanceof EditLeaseError };
+    return { ok: false, saved, savedIds, wayBack, message: writeFailed(words.failed, `${why}.${partial}`), leaseRefused: e instanceof EditLeaseError };
   }
 }
 
@@ -226,9 +233,21 @@ export function safetyNetText(): string {
 /** The small link under the safety net: where the kept-backups rule is set. */
 export const SAFETY_NET_LINK = { href: '/settings/global#backups', text: 'Which backups HOPS keeps' };
 
-/** After a saved change: how to get it back, with the time to look for in Settings › Backups. */
-export function undoHint(at: Date): string {
-  return `To get it back: Settings (the gear) › Backups, Restore the first backup from ${formatDate(at, 'time')} (it puts back every dashboard as it was then).`;
+/**
+ * What HOPS's warning says when the backup before a change wasn't made (backend/internal/api/backups_tables.go: both of
+ * its sentences; reportWayBack.test.ts checks they still do). The answer has no other sign of it.
+ */
+export const NO_BACKUP_WORDS = 'make the backup it takes before each change';
+
+/**
+ * After a change saved at `at` (HOPS's clock, just before the save) and answered with `warning`: how to get it back, with
+ * the time to look for on Settings › Backups; or, when no backup was made, that there is none. "Or just after": HOPS's
+ * clock is known here to about a second (at worst a little behind), and the backup is made once the save reaches HOPS.
+ */
+function wayBackFrom(at: number, warning: string | undefined): string {
+  return warning?.includes(NO_BACKUP_WORDS)
+    ? "HOPS couldn't make a backup just before this change, so there is none to get it back from. An older backup on Settings (the gear) › Backups would also undo everything changed since it was made."
+    : `To get it back: Settings (the gear) › Backups, Restore the earliest backup from ${backupTime(at)} or just after (it puts back every dashboard as it was then).`;
 }
 
 const DELETE_WORDS = (n: number, conflictTail?: string): ChangeWords => ({
@@ -314,16 +333,15 @@ export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: 
     baseRevision: e.revision,
     change: (d) => removeTiles(d, e.ids)
   }));
-  const at = new Date();
   opts.sending?.();
   const r = await saveReportChanges(changes, DELETE_WORDS(n));
   const deleted = found.filter((x) => r.savedIds.includes(x.d.id)).map((x) => x.t.id);
   if (!r.ok) {
-    const hint = deleted.length ? ` ${undoHint(at)}` : '';
+    const hint = r.wayBack ? ` ${r.wayBack}` : '';
     return { ok: false, deleted, goneIds, message: `${r.message}${goneNote}${hint}`, leaseRefused: r.leaseRefused, conflict: r.conflict };
   }
   const what = n === 1 ? `"${named(found[0].t.name)}" from ${found[0].where}` : tiles(n);
-  return { ok: true, deleted: found.map((x) => x.t.id), goneIds, message: `Deleted ${what}.${goneNote} ${undoHint(at)}` };
+  return { ok: true, deleted: found.map((x) => x.t.id), goneIds, message: `Deleted ${what}.${goneNote} ${r.wayBack}` };
 }
 
 export type EditOutcome =
@@ -338,7 +356,6 @@ export type EditOutcome =
 export async function saveReportTileEdit(
   t: ReportTile, before: TileItem, revision: number, edited: Partial<TreeItem>, opts: { size?: TileSize }
 ): Promise<EditOutcome> {
-  const at = new Date();
   const r = await saveReportChanges(
     [{ dashboardId: t.dashboardId, dashboardName: t.dashboardName, baseRevision: revision, change: (d) => withNodeEdit(d, t.id, edited, opts) }],
     { refused: 'Not saved', then: 'edit it here', conflictUndone: 'your changes to this tile were not saved', failed: 'Not saved' }
@@ -346,7 +363,7 @@ export async function saveReportTileEdit(
   if (!r.ok) return { ok: false, message: r.message, leaseRefused: r.leaseRefused, conflict: r.conflict, reloadError: r.reloadError };
   const after = storedTile(t)?.tile;
   if (!after) return { ok: false, message: `Saved, but "${named(t.name)}" can't be found in the saved dashboard. Reload the page to see it as it is now.` };
-  return { ok: true, before, after, message: `Saved "${named(after.name)}". ${undoHint(at)}` };
+  return { ok: true, before, after, message: `Saved "${named(after.name)}". ${r.wayBack}` };
 }
 
 // ---- a dashboard's, tab's or folder's background, from Settings › Backgrounds (Task 48)
@@ -397,7 +414,6 @@ export async function saveReportBackgroundEdit(
   p: BackgroundPlaceRef, revision: number, background: Background | undefined
 ): Promise<BackgroundEditOutcome> {
   if (!storedBackground(p)) return { ok: false, gone: true, message: placeGoneText(p) };
-  const at = new Date();
   const r = await saveReportChanges(
     [{ dashboardId: p.dashboardId, dashboardName: p.dashboardName, baseRevision: revision, change: (d) => withOwnerBackground(d, ownerOf(p), background) }],
     { refused: 'Not saved', then: 'change its background here', conflictUndone: 'your new background was not saved', failed: 'Not saved' }
@@ -407,7 +423,7 @@ export async function saveReportBackgroundEdit(
     if (!r.conflict && !r.leaseRefused && !storedBackground(p)) return { ok: false, gone: true, message: placeGoneText(p) };
     return { ok: false, message: r.message, leaseRefused: r.leaseRefused, conflict: r.conflict, reloadError: r.reloadError };
   }
-  return { ok: true, message: `Saved the background of "${named(p.name)}". ${undoHint(at)}` };
+  return { ok: true, message: `Saved the background of "${named(p.name)}". ${r.wayBack}` };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

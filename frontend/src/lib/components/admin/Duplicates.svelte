@@ -12,7 +12,7 @@
   import { config } from '#lib/stores/config.ts';
   import { drawnIcon, entryLists } from '#lib/icons/iconPointer.ts';
   import { iconUrlSummary } from '#lib/icons/iconManage.ts';
-  import { saveReportChanges, safetyNetText, SAFETY_NET_LINK, undoHint, reportPath, type ReportTile } from '#lib/editor/reportActions.ts';
+  import { saveReportChanges, safetyNetText, SAFETY_NET_LINK, reportPath, type ReportTile } from '#lib/editor/reportActions.ts';
   import ReportRow from '#lib/components/shared/ReportRow.svelte';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '#lib/utils/duplicates.ts';
   import { toast } from '#lib/stores/toast.ts';
@@ -115,7 +115,6 @@
     const byDash = new Map<string, DupTile[]>();
     for (const t of gone) byDash.set(t.dashboardId, [...(byDash.get(t.dashboardId) ?? []), t]);
     busy = true;
-    const at = new Date();
     try {
       // THE report save (reportActions): refused while a dashboard is being edited, revision-checked,
       // one save per dashboard. Row Delete uses the same.
@@ -131,7 +130,7 @@
         refusal = r.message;
         return;
       }
-      toast.success(`Merged: kept "${tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}" and deleted ${tileCount(gone.length)}. ${undoHint(at)}`);
+      toast.success(`Merged: kept "${tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}" and deleted ${tileCount(gone.length)}. ${r.wayBack}`);
       merging = null;
     } finally {
       busy = false;
