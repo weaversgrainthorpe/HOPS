@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -116,6 +117,19 @@ func TestStopForANewerHOPSNeverStartsThisOne(t *testing.T) {
 	} {
 		if got := stopForANewerHOPS(howByHand(system)); !strings.Contains(got, want) || strings.Contains(got, "to start that service") {
 			t.Errorf("%s: %s", system, got)
+		}
+	}
+}
+
+// R16-10: the page for settings that couldn't be read says that a restored database is in place, when this start put one there.
+func TestSettingsUnreadablePageKnowsOfTheRestore(t *testing.T) {
+	for r, want := range map[restoreAtStart]bool{
+		{}: false,
+		{Applied: &store.RestoreApplied{Outcome: restoreswap.OutcomeApplied}}: true,
+		{Applied: &store.RestoreApplied{Outcome: restoreswap.OutcomeUndone}}:  false,
+	} {
+		if u := r.onPage(settingsUnreadableAtStart("/app/data", "/app/hops")); u.Restored != want {
+			t.Errorf("after %+v the page says restored = %v, want %v", r.Applied, u.Restored, want)
 		}
 	}
 }
