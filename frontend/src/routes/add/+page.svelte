@@ -166,8 +166,8 @@
   let signInAnyway = $state(false);
 
   // Other tabs editing dashboards (asked on load, then kept current by their announcements).
-  // `presenceChecked` false: still asking; `presence` null: this browser can't ask.
-  let presence = $state<Presence | null>(new Map());
+  // `presenceChecked` false: still asking.
+  let presence = $state<Presence>(new Map());
   let presenceChecked = $state(false);
   let watch: PresenceWatch | null = null;
   const route = $derived<AddRoute>(chooseRoute(dashboardId, editingId, presence));
@@ -267,12 +267,7 @@
     // The layout loads the config; a stale one is reloaded so Add starts from the current layout.
     if ($layoutStale) void loadConfig({ background: true });
     watch = watchPresence((p) => (presence = p));
-    if (!watch) {
-      presence = null;
-      presenceChecked = true;
-    } else {
-      void watch.query(1000).then(() => (presenceChecked = true));
-    }
+    void watch.query(1000).then(() => (presenceChecked = true));
     return () => watch?.close();
   });
 
@@ -357,9 +352,8 @@
       let decided = route;
       let note = '';
       if (recheck || decided.kind === 'save' || decided.kind === 'save-notify') {
-        const fresh = watch ? await watch.query(1000) : null;
-        if (watch) presence = fresh;
-        const again = chooseRoute(target.id, editingId, fresh);
+        if (watch) presence = await watch.query(1000);
+        const again = chooseRoute(target.id, editingId, presence);
         if (again.kind === 'handoff' && decided.kind !== 'handoff') {
           note = `${target.name} has unsaved changes in another tab now, so the tile went to that edit instead of being saved here.`;
         }
@@ -532,7 +526,6 @@
       <p class="target" data-testid="add-target">Adding to <strong>{stored.name}</strong></p>
       {#if intoDraft}<p class="draft-note" role="note">Adds to {stored.name}, which you are editing. Click Save there to keep it.</p>
       {:else if !presenceChecked}<p class="muted presence" role="status">Checking whether another tab is editing {stored.name}…</p>
-      {:else if presence === null}<p class="draft-note" role="note" data-testid="presence-note">The tile is saved to {stored.name} straight away. If {stored.name} is open for editing in another tab, that tab will ask you to reload before it saves.</p>
       {:else if route.kind === 'handoff'}<p class="draft-note" role="note" data-testid="presence-note">{stored.name} is open for editing in another tab — the tile will be added to that edit.</p>
       {:else if route.kind === 'save-notify'}<p class="draft-note" role="note" data-testid="presence-note">{stored.name} is open for editing in another tab with no unsaved changes — the tile will be saved and that tab updated.</p>
       {:else}<p class="muted presence" role="note" data-testid="presence-note">The tile is saved to {stored.name} straight away.</p>{/if}

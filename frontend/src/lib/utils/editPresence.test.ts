@@ -32,10 +32,9 @@ describe('chooseRoute: where /add puts the tile', () => {
 	it('a clean edit elsewhere: save directly and tell it', () => {
 		expect(chooseRoute('d1', null, p([{ dashboardId: 'd1', dirty: false, tabKey: 'a' }]))).toEqual({ kind: 'save-notify' });
 	});
-	it('nobody editing, another dashboard edited, or unknown (no BroadcastChannel): a plain save', () => {
+	it('nobody editing, or another dashboard edited: a plain save', () => {
 		expect(chooseRoute('d1', null, new Map())).toEqual({ kind: 'save' });
 		expect(chooseRoute('d2', null, p([{ dashboardId: 'd1', dirty: true, tabKey: 'a' }]))).toEqual({ kind: 'save' });
-		expect(chooseRoute('d1', null, null)).toEqual({ kind: 'save' });
 	});
 });
 

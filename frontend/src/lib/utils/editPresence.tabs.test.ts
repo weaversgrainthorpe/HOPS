@@ -1,12 +1,12 @@
 // Task 14 review I-1 (2): what the other tabs of this browser are editing counts for the "being
-// edited" rule (dashboardsBeingEdited), over BroadcastChannel, or localStorage without it.
+// edited" rule (dashboardsBeingEdited), over BroadcastChannel.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 vi.mock('#lib/stores/config.ts', async () => ({
 	...(await vi.importActual<object>('#lib/stores/config.ts')),
 	loadConfig: vi.fn(async () => {})
 }));
 import { loadConfig } from '#lib/stores/config.ts';
-import { initEditPresence, initStoragePresence, protectedIds, PRESENCE_REFRESH_MS, type Msg } from './editPresence';
+import { initEditPresence, protectedIds, PRESENCE_REFRESH_MS, type Msg } from './editPresence';
 import { dashboardsBeingEdited } from '#lib/stores/editSession.ts';
 
 class FakeChannel {
@@ -33,7 +33,6 @@ afterEach(() => {
 	FakeChannel.all = [];
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
-	localStorage.clear();
 });
 
 describe('other tabs over BroadcastChannel', () => {
@@ -81,26 +80,5 @@ describe('other tabs over BroadcastChannel', () => {
 			['b', [{ dashboardId: 'b', dirty: true, tabKey: 't' }]]
 		]);
 		expect([...protectedIds(p)]).toEqual(['b']);
-	});
-});
-
-describe('the localStorage fallback (no BroadcastChannel)', () => {
-	it('another tab\'s fresh entry with unsaved changes counts; an old one (a tab that crashed) does not', () => {
-		stop = initStoragePresence('me');
-		localStorage.setItem('hops.editPresence.other', JSON.stringify({ at: Date.now(), edits: [{ dashboardId: 'd1', dirty: true }] }));
-		localStorage.setItem('hops.editPresence.old', JSON.stringify({ at: Date.now() - 10 * 60_000, edits: [{ dashboardId: 'd2', dirty: true }] }));
-		localStorage.setItem('hops.editPresence.clean', JSON.stringify({ at: Date.now(), edits: [{ dashboardId: 'd3', dirty: false }] }));
-		const ids = dashboardsBeingEdited();
-		expect(ids.has('d1')).toBe(true);
-		expect(ids.has('d2')).toBe(false);
-		expect(ids.has('d3')).toBe(false);
-		expect(localStorage.getItem('hops.editPresence.me')).not.toBeNull(); // this tab says what it edits
-	});
-
-	it('used by initEditPresence when the browser has no BroadcastChannel', () => {
-		vi.stubGlobal('BroadcastChannel', undefined);
-		stop = initEditPresence();
-		localStorage.setItem('hops.editPresence.other', JSON.stringify({ at: Date.now(), edits: [{ dashboardId: 'd9', dirty: true }] }));
-		expect(dashboardsBeingEdited().has('d9')).toBe(true);
 	});
 });
