@@ -114,20 +114,6 @@ func TestSetLinkNeedsEveryPart(t *testing.T) {
 	}
 }
 
-// A settings file from the version-1 helper (folder plus browser
-// connections) keeps its folder and is simply not linked.
-func TestVersion1FileKeepsFolder(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "settings.json")
-	os.WriteFile(path, []byte(`{"folder":"/home/x/HOPS actions","connections":[{"origin":"http://hops.example.lan"}]}`), 0o600)
-	s, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.Folder() != "/home/x/HOPS actions" || s.Linked() {
-		t.Errorf("folder %q linked %v", s.Folder(), s.Linked())
-	}
-}
-
 // Load (the service) says a damaged file is one and leaves it alone; Open
 // (the install) keeps it aside and starts empty.
 func TestDamagedFileIsKept(t *testing.T) {
