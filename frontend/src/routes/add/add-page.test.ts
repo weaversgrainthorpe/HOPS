@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 
 // Add to HOPS writes a whole dashboard from the store: it must never save from the signed-out view
 // (loaded before signing in, without some tile settings), and a refusal to get past it is shown.
@@ -286,6 +286,30 @@ describe('Add to HOPS on a narrow screen', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   }
+});
+
+// A dashboard may have no tabs yet: where the page starts from it, the other dashboards can still be chosen.
+describe('Add to HOPS, starting from a dashboard with no tabs', () => {
+  it('shows where it can go, with nothing chosen yet, instead of waiting for ever', async () => {
+    const c = whole();
+    c.dashboards = [{ ...c.dashboards[0], id: 'none', name: 'Empty one', path: '/none', tabs: [] }, { ...c.dashboards[0], position: 1 }] as never;
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: c } as never);
+    config.set(c);
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    const tree = within(screen.getByRole('tree', { name: 'Where it goes' }));
+    expect(tree.queryByRole('treeitem', { selected: true })).toBeNull();
+    screen.getByRole('button', { name: 'Add' }).click();
+    await screen.findByText('Choose where it goes: open a dashboard and click a tab or folder.');
+
+    // The other dashboard is there to choose, and the tile goes to it.
+    await fireEvent.click(tree.getByRole('button', { name: 'Expand' }));
+    await fireEvent.click(tree.getByText('Main'));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled(), { timeout: 4000 });
+    expect(vi.mocked(api.saveDashboard).mock.calls[0][0]).toBe('a');
+  });
 });
 
 // Tenet 12: a tile Add to HOPS puts into this tab's unsaved changes is shown where it lands, the way a

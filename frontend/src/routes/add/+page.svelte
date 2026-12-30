@@ -130,7 +130,7 @@
   // With no remembered place it opens with nothing chosen.
   $effect(() => {
     if (treeReady || !list.length) return;
-    if (dash && !tabId) return; // the dashboard's tab is still being picked
+    if (dash && tabs.length && !tabId) return; // the dashboard's tab is still being picked (one with no tabs has none to pick)
     treeOpen = dash && tabId ? treePlace(dash, tabId, folderId || undefined) : { expanded: [], chosen: '' };
     treeChosen = treeOpen.chosen;
     treeReady = true;
