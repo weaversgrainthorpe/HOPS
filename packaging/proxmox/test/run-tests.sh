@@ -308,6 +308,9 @@ typed address '^"--url" has to be an address that starts with http:// or https:/
 typed no_key "^The file \"$work/none\" can't be read\\.$" --ssh-key "$work/none"
 echo "not a key" > "$work/not-a-key"
 typed not_a_key "^The file \"$work/not-a-key\" holds no public key: a line that starts with ssh-ed25519 or ssh-rsa\\.$" --ssh-key "$work/not-a-key"
+echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA Sam's laptop" > "$work/sams.pub"
+if runit quote_key 0 --yes --url $U --ssh-key "$work/sams.pub"; then
+  has quote_key log "^pct create 105 .*--ssh-public-keys $work/sams\\.pub$" && ok "a key with a ' in its comment is used"; fi
 if STUB_MACHINE=aarch64 runit arm 1 --yes --url $U; then
   says arm "$NOTHING" '^This script only works on a Proxmox server with an Intel or AMD processor, and this one has another kind\.$' 'DEPLOY\.md#hops-in-a-container-you-already-have$'; fi
 if STUB_FAIL="ip link" runit no_bridge 1 --yes --url $U --bridge vmbr9; then

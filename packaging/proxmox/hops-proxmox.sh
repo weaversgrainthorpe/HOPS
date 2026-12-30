@@ -336,7 +336,6 @@ if [[ -n $ssh_key ]]; then
   ssh_pub=$(grep -E '^(ssh-|ecdsa-|sk-)' "$ssh_key" | head -n1) || true
   [[ -n $ssh_pub ]] || fail "The file \"$ssh_key\" holds no public key: a line that starts with ssh-ed25519 or ssh-rsa." \
     "It is in the file of the same name that ends in .pub. Run the command again with that one after --ssh-key."
-  [[ $ssh_pub != *"'"* ]] || fail "--ssh-key: the key line contains a quote character; remove it from the key's comment"
 fi
 
 if (( is_pve )); then
