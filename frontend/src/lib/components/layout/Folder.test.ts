@@ -30,6 +30,8 @@ import { resetHoverCard, HOVER_DELAY_MS } from '#lib/utils/hoverCard.ts';
 import { COLLAPSED_HINT } from '#lib/editor/resize.ts';
 import { openFolderContentBox } from '#lib/layout/geometry.ts';
 import { boxNotes, notesHeightPx } from '#lib/layout/folderNotes.ts';
+import { NOTE_TEXT } from '#lib/layout/barNoteTexts.ts';
+import { failedBackgroundPictures } from '#lib/stores/backgroundErrors.ts';
 import { allowOddConfigThisTest } from '../../../test/configShapeCheck';
 
 let width = 1440; // 30 px cells: a Medium item (4 cells) is 120 px
@@ -1071,6 +1073,39 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(within(pop).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
     await fireEvent.click(mark);
     expect(document.querySelector('[data-reveal-note]')).toBeNull();
+  });
+  it('a folder open in place: a warning in its bar is a button that shows its words over the page, as the outer folder\'s are (its parent cuts nothing off)', async () => {
+    allowOddConfigThisTest('a folder shape this HOPS does not know: the warning says so');
+    failedBackgroundPictures.set(['preset:dark-gradient.jpg']);
+    try {
+      const { container } = await renderEditing([folder('f', [
+        sub('s', kids(2, 'x'), { folder: { shape: 'blob', background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } } }), kid('a')
+      ])]);
+      openInPlace('d1', 'f', 's');
+      await tick();
+      const bar = inPlaceEl(container, 's')!.querySelector('.inplace-header') as HTMLElement;
+      for (const [sel, words, danger] of [
+        ['[data-bg-failed]', "Background couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…", true],
+        ['[data-shape-unknown]', `${NOTE_TEXT.unknownShape}. ${NOTE_TEXT.unknownShapeFix}`, false]
+      ] as const) {
+        const mark = bar.querySelector(sel) as HTMLElement;
+        expect(mark.getAttribute('role'), sel).toBe('button');
+        expect(mark.getAttribute('aria-label')).toBe(words);
+        expect(mark.getAttribute('title'), 'pointing at it still says it').toBe(words);
+        await fireEvent.click(mark);
+        const pop = document.querySelector('[data-reveal-note]') as HTMLElement;
+        expect(pop.textContent).toBe(words);
+        expect(pop.parentElement, 'on the page itself, outside every folder').toBe(document.body);
+        expect(pop.classList.contains('danger')).toBe(danger);
+        expect(get(selectedNodes).size, 'the press never also ticks the folder').toBe(0);
+        await fireEvent.click(mark);
+        expect(document.querySelector('[data-reveal-note]')).toBeNull();
+      }
+      // No second way: nothing in the bar holds words its parent could cut.
+      expect(bar.querySelector('.note-tip')).toBeNull();
+    } finally {
+      failedBackgroundPictures.set([]);
+    }
   });
   it('right-click on a folder open in place\'s bar opens THAT sub-folder\'s menu', async () => {
     openInPlace('d1', 'f', 's');

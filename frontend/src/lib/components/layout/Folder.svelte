@@ -599,7 +599,7 @@
   }
   /**
    * Edit mode's notes in an inner folder's bar on a tab's cells (a look that can't be drawn, a failed
-   * background): each drawn as an icon, a 24 px target with its text on hover and focus, a status — so it
+   * background): each drawn as an icon, a 24 px target with its text on hover and on a press — so it
    * always shows, however narrow the bar (its room is counted before the navigator's: layout/pageNav).
    */
   type BarNote = { kind: string; text: string; danger: boolean; attrs: Record<string, string> };
@@ -1191,9 +1191,9 @@
       <!-- After the edit handle's slot: the handle (drawn leftwards from it) never covers the notes or the arrows. -->
       {#if block}
         {#each editing ? innerBarNotes : [] as n (n.kind)}
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <span class="note-icon" class:danger={n.danger} role="status" tabindex="0" {...n.attrs}
-            ><Icon icon="mdi:alert-circle-outline" /><span class="sr-only">{n.text}</span><span class="note-tip" aria-hidden="true">{n.text}</span></span
+          <!-- A press shows its words over the page (revealNote makes it a button): its parent cuts off what is drawn inside it. -->
+          <span class="note-icon" class:danger={n.danger} title={n.text} {...n.attrs} use:revealNote={{ text: n.text, danger: n.danger }}
+            ><Icon icon="mdi:alert-circle-outline" /></span
           >
         {/each}
       {:else}
@@ -2112,7 +2112,7 @@
     font-size: clamp(11px, calc(var(--nest-cell) * 0.4), 15px);
   }
   /* Edit mode's notes in the bar: each an icon in a 24 px box (INNER_NOTE_PX), drawn no taller than the
-     bar, its 24 x 24 target its ::before (as the navigator's); its text on hover and keyboard focus. Their
+     bar, its 24 x 24 target its ::before (as the navigator's); its text on hover, and on a press. Their
      room is counted first, so they always show: the name gives way, then the navigator's parts. */
   .note-icon {
     position: relative;
@@ -2123,7 +2123,7 @@
     align-items: center;
     justify-content: center;
     color: var(--warning-solid);
-    cursor: help;
+    cursor: pointer;
     border-radius: 0.25rem;
   }
   .note-icon.danger {
@@ -2144,29 +2144,6 @@
   .note-icon:focus-visible {
     outline: 2px solid var(--accent-solid);
     outline-offset: -1px;
-  }
-  .note-tip {
-    display: none;
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    z-index: 20;
-    white-space: nowrap;
-    font-size: var(--font-tiny);
-    font-weight: 600;
-    line-height: 1.3;
-    padding: 2px 6px;
-    border-radius: 0.25rem;
-    color: #fff;
-    background: var(--warning-solid);
-    pointer-events: none;
-  }
-  .note-icon.danger .note-tip {
-    background: var(--danger-solid);
-  }
-  .note-icon:hover .note-tip,
-  .note-icon:focus .note-tip {
-    display: block;
   }
   .folder.inplace.cells .inplace-header > .icon-slot {
     margin-right: calc(var(--nest-cell) * 0.2);

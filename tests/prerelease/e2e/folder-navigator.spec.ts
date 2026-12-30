@@ -243,11 +243,18 @@ for (const W of [1920, 1280, 1024]) {
         expect(m.right, `${W} ${step}: its controls are inside the folder`).toBeLessThanOrEqual(m.fr + 0.5);
         expect(m.note, `${W} ${step}: the note shows`).toBeGreaterThan(20);
       }
-      // Its text on keyboard focus (and hover).
+      // Its text on a press (Enter here), over the page: whole on screen, never cut off by its parent's edge.
       const note = hdr.locator('[data-bg-failed]');
       await note.focus();
-      await expect(note.locator('.note-tip')).toBeVisible();
-      await expect(note.locator('.note-tip')).toHaveText("Background couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
+      await page.keyboard.press('Enter');
+      const pop = page.locator('[data-reveal-note]');
+      await expect(pop).toBeVisible();
+      await expect(pop).toHaveText("Background couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
+      const pb = (await pop.boundingBox())!, vp = page.viewportSize()!;
+      expect(pb.x >= 0 && pb.y >= 0 && pb.x + pb.width <= vp.width && pb.y + pb.height <= vp.height, `${W}: the words are on screen`).toBe(true);
+      expect(await pop.evaluate((e) => !!e.closest('[data-node-id]')), `${W}: outside every folder`).toBe(false);
+      await page.keyboard.press('Escape');
+      await expect(pop).toHaveCount(0);
     });
 
     test('the navigator: « ‹ … x y z … › », the current page marked, numbers / « / » go there, nothing overflows, 24 px targets', async ({ page, context }) => {
