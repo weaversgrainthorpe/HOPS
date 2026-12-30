@@ -216,7 +216,7 @@ async function renew(): Promise<void> {
 			troubleSaid = true;
 			const name = s.saved.name || s.saved.path;
 			toast.warning(
-				`HOPS lost touch while you edit '${name}' (${reasonOf(e)}), so another browser could start editing it too. Your changes here are kept; HOPS keeps trying every minute.`,
+				`HOPS lost touch while you edit "${name}" (${reasonOf(e)}), so another browser could start editing it too. Your changes here are kept; HOPS keeps trying every minute.`,
 				0
 			);
 		}

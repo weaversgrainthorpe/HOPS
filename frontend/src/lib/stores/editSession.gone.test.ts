@@ -74,7 +74,7 @@ describe('a Save whose dashboard was deleted somewhere else', () => {
 		expect(err).not.toHaveBeenCalled();
 		render(ConflictBanner);
 		const banner = screen.getByTestId('session-gone');
-		expect(banner.textContent?.replace(/\s+/g, ' ')).toContain("Not saved: 'Lab' was deleted somewhere else, so these changes have nowhere to go.");
+		expect(banner.textContent?.replace(/\s+/g, ' ')).toContain('Not saved: "Lab" was deleted somewhere else, so these changes have nowhere to go.');
 		expect(screen.getByRole('button', { name: 'Save as a new dashboard' })).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Leave edit mode (lose my changes)' })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: /Dismiss|Close/ })).toBeNull();
@@ -126,7 +126,7 @@ describe('a background reload that no longer has the dashboard', () => {
 		expect(get(dirty)).toBe(true);
 		render(ConflictBanner);
 		expect(screen.getByTestId('session-gone').textContent?.replace(/\s+/g, ' ')).toContain(
-			"'Lab' was deleted somewhere else, so your unsaved changes have nowhere to go."
+			'"Lab" was deleted somewhere else, so your unsaved changes have nowhere to go.'
 		);
 	});
 
@@ -135,7 +135,7 @@ describe('a background reload that no longer has the dashboard', () => {
 		config.set(docOf(other()));
 		await flush();
 		render(ConflictBanner);
-		expect(screen.getByTestId('session-gone').textContent).toContain("'Lab' was deleted somewhere else, so there is nothing left to edit here.");
+		expect(screen.getByTestId('session-gone').textContent).toContain('"Lab" was deleted somewhere else, so there is nothing left to edit here.');
 		expect(screen.queryByRole('button', { name: 'Save as a new dashboard' })).toBeNull();
 		expect(screen.getByRole('button', { name: 'Leave edit mode' })).toBeTruthy();
 	});

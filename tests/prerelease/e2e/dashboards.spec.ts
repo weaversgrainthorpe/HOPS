@@ -197,7 +197,7 @@ test('deleted somewhere else while edited: Save says so in a banner, and Save as
   made.splice(made.indexOf(name), 1);
   await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
   const banner = page.getByTestId('session-gone');
-  await expect(banner).toContainText(`Not saved: '${name}' was deleted somewhere else, so these changes have nowhere to go.`);
+  await expect(banner).toContainText(`Not saved: "${name}" was deleted somewhere else, so these changes have nowhere to go.`);
   await banner.getByRole('button', { name: 'Save as a new dashboard' }).click();
   await expect(banner).toHaveCount(0);
   made.push(name);

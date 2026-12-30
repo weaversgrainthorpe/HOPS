@@ -65,11 +65,11 @@
     <Icon icon="mdi:alert-outline" width="20" />
     <span class="text">
       {#if $sessionGone.when === 'save'}
-        <strong>Not saved:</strong> '{$sessionGone.name}' was deleted somewhere else, so these changes have nowhere to go.
+        <strong>Not saved:</strong> "{$sessionGone.name}" was deleted somewhere else, so these changes have nowhere to go.
       {:else if $dirty}
-        '{$sessionGone.name}' was deleted somewhere else, so your unsaved changes have nowhere to go.
+        "{$sessionGone.name}" was deleted somewhere else, so your unsaved changes have nowhere to go.
       {:else}
-        '{$sessionGone.name}' was deleted somewhere else, so there is nothing left to edit here.
+        "{$sessionGone.name}" was deleted somewhere else, so there is nothing left to edit here.
       {/if}
       {#if newProblem}<br />{newProblem}{/if}
     </span>
