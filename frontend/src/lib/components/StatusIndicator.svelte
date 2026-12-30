@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { statusStore, subscribeToStatus, isStatusStale, staleReason, now, type StatusInfo } from '#lib/stores/status.ts';
+  import { statusStore, subscribeToStatus, isStatusStale, staleReason, hasLastKnown, now, type StatusInfo } from '#lib/stores/status.ts';
   import { isOffline } from '#lib/stores/network.ts';
   import { toldWhy } from '#lib/stores/auth.ts';
   import Icon from '@iconify/svelte';
@@ -109,7 +109,7 @@
     style:--status-color={getStatusColor(status.status)}
     role="img"
     aria-label={stale ? staleReason(status, $toldWhy) : getStatusTitle(status)}
-    title={stale ? `${staleReason(status, $toldWhy)} Last known: ${getStatusTitle(status)}` : getStatusTitle(status)}
+    title={stale ? `${staleReason(status, $toldWhy)}${hasLastKnown(status) ? ` Last known: ${getStatusTitle(status)}` : ''}` : getStatusTitle(status)}
   >
     <Icon icon={stale ? 'mdi:clock-alert-outline' : getStatusIcon(status.status)} width="75%" />
   </div>

@@ -67,9 +67,14 @@ export function isStatusStale(info: StatusInfo, now: number = hopsNow()): boolea
   return now - checked > 2 * allowed * 60_000;
 }
 
+/** Whether there is a value from before the read that failed: the page's first read has none. */
+export function hasLastKnown(info: StatusInfo): boolean {
+  return info.status !== 'unknown' || !!info.detail;
+}
+
 /** What a stale status's tooltip says; why HOPS couldn't be asked only for a reader who is told why (`toldWhy`, stores/auth). */
 export function staleReason(info: StatusInfo, why: boolean): string {
-  if (info.fetchError) return `Status unavailable${why ? ` (${info.fetchError})` : ''} \u2014 showing the last known value.`;
+  if (info.fetchError) return `Status unavailable${why ? ` (${info.fetchError})` : ''}${hasLastKnown(info) ? ' \u2014 showing the last known value' : ''}.`;
   const checked = parseServerTime(info.lastChecked);
   if (Number.isNaN(checked)) {
     return "Status is out of date: HOPS couldn't read when it last checked this tile.";
