@@ -8,7 +8,7 @@ import { tick } from 'svelte';
 // "not found" exactly as before.
 
 import { setPage } from '../../test/mocks/app/page.svelte';
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn(), snapshot: vi.fn() }));
 vi.mock('#lib/utils/api.ts', async (orig) => ({
   ...(await orig<typeof import('#lib/utils/api.ts')>()),
   getConfig: vi.fn(),

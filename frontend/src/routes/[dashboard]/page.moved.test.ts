@@ -8,7 +8,7 @@ import { tick } from 'svelte';
 // dashboardHref. Nothing is left on an address that no longer exists.
 
 import { setPage } from '../../test/mocks/app/page.svelte';
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn(), snapshot: vi.fn() }));
 
 import { goto } from '$app/navigation';
 import { config, configError, configLoading, resetPartialLoadingForTests, resolveDashboardRoute } from '#lib/stores/config.ts';

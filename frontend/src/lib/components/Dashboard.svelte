@@ -48,6 +48,7 @@
   import { drawnIconName } from '#lib/icons/iconSets.ts';
   import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
+  import { snapshot } from '$app/navigation';
   import { toast } from '#lib/stores/toast.ts';
   import { reportBackgroundError, markBackgroundLoaded } from '#lib/stores/backgroundErrors.ts';
   import { reducedMotion } from '#lib/stores/backgroundAnimation.ts';
@@ -126,13 +127,24 @@
   // A reload, entering edit mode, or any new tabs array keeps the ACTIVE TAB
   // ID, not its index: when the tab moved, follow it. An explicit index change
   // (tab click, add, reveal) always wins, even in the same flush as new tabs.
+  // Another dashboard (the route draws every dashboard with this one component) opens on its first tab.
+  let heldDashboard = untrack(() => dashboard.id);
   let heldTabs: unknown = undefined;
   let heldIndex = -1;
   let heldTabId: string | undefined = undefined;
   $effect.pre(() => {
+    const id = dashboard.id;
     const tabs = barTabs;
     const idx = activeTabIndex;
     untrack(() => {
+      if (id !== heldDashboard) {
+        heldDashboard = id;
+        heldTabs = tabs;
+        heldIndex = 0;
+        heldTabId = tabs[0]?.id;
+        activeTabIndex = 0;
+        return;
+      }
       if (tabs !== heldTabs && idx === heldIndex && heldTabId !== undefined && tabs[idx]?.id !== heldTabId) {
         const j = tabs.findIndex((t) => t.id === heldTabId);
         if (j !== -1) {
@@ -146,6 +158,17 @@
       heldIndex = idx;
       heldTabId = tabs[idx]?.id;
     });
+  });
+
+  // The browser's Back and Forward return to the tab that was open there. Only within one load of the page: a reload
+  // opens the first tab.
+  snapshot({
+    id: 'dashboard-tab',
+    capture: () => ({ tab: activeTabId, load: performance.timeOrigin }),
+    restore: (was) => {
+      const i = was.load === performance.timeOrigin ? barTabs.findIndex((t) => t.id === was.tab) : -1;
+      if (i !== -1) activeTabIndex = i;
+    }
   });
 
   // Keep the active index in range when tabs disappear (e.g. a reload or a deleted tab).

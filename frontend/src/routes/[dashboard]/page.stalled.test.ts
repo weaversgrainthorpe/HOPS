@@ -8,7 +8,7 @@ import { get } from 'svelte/store';
 // one-dashboard read gives up, and the page shows the failure with Retry, never a skeleton forever.
 
 import { setPage } from '../../test/mocks/app/page.svelte';
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn(), snapshot: vi.fn() }));
 
 import { LIGHT_READ_TIMEOUT_MS } from '#lib/utils/api.ts';
 import { config, configLoading, configError, loadConfig, resetPartialLoadingForTests } from '#lib/stores/config.ts';
