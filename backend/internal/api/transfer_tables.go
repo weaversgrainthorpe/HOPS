@@ -414,13 +414,13 @@ func (r *Router) undoInTables(w http.ResponseWriter, req *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
-	bad := func(msg string) { writeJSONError(w, msg, http.StatusBadRequest) }
+	bad := func(msg string) { writeDevRefusal(w, msg, http.StatusBadRequest) }
 	switch {
 	case body.Source.ID == "" || body.Target.ID == "":
 		bad("source.id and target.id are required")
 		return
 	case body.Source.ID == body.Target.ID:
-		bad("That's the same dashboard: drag the tiles and folders where you want them instead.")
+		writeAPIError(w, sameDashboardRefusal())
 		return
 	case len(body.Source.Dashboard) == 0 || len(body.Target.Dashboard) == 0:
 		bad("source.dashboard and target.dashboard are required")
@@ -622,18 +622,23 @@ type transferRequest struct {
 	} `json:"target"`
 }
 
+// sameDashboardRefusal is the refusal of a move, copy or undo between a dashboard and itself.
+func sameDashboardRefusal() *apiError {
+	return newAPIError(http.StatusBadRequest, "That's the same dashboard: drag the tiles and folders where you want them instead.")
+}
+
 // transferRequestProblem checks a move or copy's request before anything is read (both storages): the mode, the
 // two dashboards, and the items (or whole tabs) listed once each, with a target tab for items and none for tabs.
-// The answer is the set of ids listed.
+// The answer is the set of ids listed. Only a fault in the page sends any other request (devRefusal).
 func transferRequestProblem(body *transferRequest) (map[string]bool, *apiError) {
-	bad := func(msg string) (map[string]bool, *apiError) { return nil, newAPIError(http.StatusBadRequest, msg) }
+	bad := func(msg string) (map[string]bool, *apiError) { return nil, devRefusal(msg, http.StatusBadRequest) }
 	switch {
 	case body.Mode != "move" && body.Mode != "copy":
 		return bad(`mode must be "move" or "copy"`)
 	case body.SourceID == "" || body.TargetID == "":
 		return bad("sourceId and targetId are required")
 	case body.SourceID == body.TargetID:
-		return bad("That's the same dashboard: drag the tiles and folders where you want them instead.")
+		return nil, sameDashboardRefusal()
 	}
 	ids := body.NodeIDs
 	if len(body.TabIDs) > 0 {

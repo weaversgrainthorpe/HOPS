@@ -43,7 +43,9 @@ func decodeBody(w http.ResponseWriter, req *http.Request, limit int64, v any, co
 		}
 		// The decoder's own text is for the log, never the answer (Task 30's rule).
 		slog.Warn("request body isn't valid JSON", "component", "api", "path", req.URL.Path, "error", err)
-		return newAPIError(http.StatusBadRequest, invalidJSONText)
+		ae := newAPIError(http.StatusBadRequest, invalidJSONText)
+		ae.body["code"] = devRefusalCode // the page's fault: it says so in its own words
+		return ae
 	}
 	return nil
 }

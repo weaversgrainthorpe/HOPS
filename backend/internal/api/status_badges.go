@@ -82,7 +82,7 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 	if len(ids) > MaxStatusBatch {
-		writeJSONError(w, fmt.Sprintf("Too many entry IDs: at most %d a request", MaxStatusBatch), http.StatusBadRequest)
+		writeDevRefusal(w, fmt.Sprintf("Too many entry IDs: at most %d a request", MaxStatusBatch), http.StatusBadRequest)
 		return
 	}
 	out, ok := r.statusesOrFail(w, req, ids)
