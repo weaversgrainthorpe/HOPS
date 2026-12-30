@@ -106,8 +106,8 @@ export function sessionExpiredRedirect(path: string): string | null {
  */
 export function signedOutMessage(gearShown: boolean): string {
   return gearShown
-    ? 'You’ve been signed out — dashboards are still browseable. Sign in again from the gear to make changes.'
-    : 'You’ve been signed out — dashboards are still browseable. To make changes, sign in again at /settings on your HOPS address.';
+    ? "You've been signed out — dashboards are still browseable. Sign in again from the gear to make changes."
+    : "You've been signed out — dashboards are still browseable. To make changes, sign in again at /settings on your HOPS address.";
 }
 
 /** What a narrow screen says once its session has ended or been signed out (Task 92): its one message. */

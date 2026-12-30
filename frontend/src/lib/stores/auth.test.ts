@@ -264,7 +264,7 @@ describe('auth store', () => {
 
 			expect(get(isAuthenticated)).toBe(false);
 			expect(get(toast).map((t) => t.type)).toEqual(['info']);
-			expect(get(toast)[0].message).toMatch(/^You’ve been signed out/);
+			expect(get(toast)[0].message).toMatch(/^You've been signed out/);
 		});
 
 		it("HOPS's own sentence, when it couldn't end the sign-in, is said once and alone", async () => {
