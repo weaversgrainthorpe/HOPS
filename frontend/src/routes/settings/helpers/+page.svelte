@@ -946,7 +946,6 @@
                   {#if moveCodes[c.id] && savedAddress}
                     {@const mc = moveCodes[c.id]}
                     {@const mExpired = expired(mc.expiresAt, now)}
-                    {@render httpWarning()}
                     {@render command(installLine(platform, savedAddress, mc.code), 'command', { expired: mExpired, kind: 'move' })}
                     {#if moveSavedFirst[c.id]}
                       <p class="muted small" role="status" data-saved-first>{savedAddressText(moveSavedFirst[c.id])}</p>
@@ -1366,7 +1365,7 @@
   }
   .menu button:hover,
   .menu button:focus-visible {
-    background: var(--bg-secondary);
+    background: var(--bg-tertiary);
   }
   .menu button:focus-visible {
     outline: 2px solid var(--accent-solid);

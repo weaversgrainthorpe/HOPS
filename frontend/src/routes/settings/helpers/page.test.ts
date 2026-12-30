@@ -1,6 +1,8 @@
 import { onTab } from '../../../test/wireShape';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 // /settings/helpers: how it works, the computers paired with this HOPS (each with its scripts and a
@@ -261,6 +263,15 @@ describe('/settings/helpers: your computers', () => {
 		expect(btn.getAttribute('aria-expanded')).toBe('false');
 		expect(document.getElementById('manage-menu-a1')).toBeNull();
 		expect(document.activeElement).toBe(btn);
+	});
+
+	// A33-13: the job pointed at had the menu's own background, so nothing showed. The Recently used menu's colour.
+	it("a job in the Manage menu shows it is pointed at: a colour that isn't the menu's own", () => {
+		const css = readFileSync(resolve(process.cwd(), 'src/routes/settings/helpers/+page.svelte'), 'utf8').replace(/^[\s\S]*<style>/, '');
+		const rule = (sel: string) => new RegExp(`${sel.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+		const background = (sel: string) => /background: ([^;]+);/.exec(rule(sel))?.[1];
+		expect(background('.menu')).toBe('var(--bg-secondary)');
+		expect(background('.menu button:hover,\n  .menu button:focus-visible')).toBe('var(--bg-tertiary)');
 	});
 
 	it('one panel at a time: Uninstall shows its command; choosing Update replaces it', async () => {
@@ -1580,6 +1591,15 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 		expect(warnings).toHaveLength(2);
 		for (const w of warnings) expect(w.getAttribute('role')).toBe('note');
 		expect(warnings[0].textContent).toContain('Use an https address if you can.');
+	});
+
+	// A33-11: the address below the command ends with the same warning.
+	it('HOPS has a new address over http: the warning once, not above the command as well', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'HOPS has a new address');
+		await waitFor(() => expect(row('pgdev').querySelector('code[data-line="move"]')).not.toBeNull());
+		expect(within(row('pgdev')).getAllByText(/uses plain http/)).toHaveLength(1);
 	});
 
 	it('no http warning for an https address', async () => {
