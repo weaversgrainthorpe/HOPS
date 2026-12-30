@@ -17,12 +17,14 @@ import (
 // timed-out, could-not-start, missing-action).
 const (
 	// StatusLost: the helper no longer has the run (it restarted, which stops
-	// a running script).
+	// a running script; on a Mac that isn't sure, so there it is
+	// StatusNoAnswer).
 	StatusLost = "lost"
 	// StatusNoAnswer: HOPS can't tell what the script did, as a stop got no
 	// answer, nothing ever came back from the run, the helper's link went away
-	// during it and didn't come back, or the computer was removed: the script may
-	// still be running (the browser says "Lost contact", never "Ended early").
+	// during it and didn't come back, a Mac's helper restarted, or the computer
+	// was removed: the script may still be running (the browser says "Lost
+	// contact", never "Ended early").
 	StatusNoAnswer = "no-answer"
 	// StateRunning is RunInfo.State for a run that hasn't ended.
 	StateRunning = "running"
@@ -190,6 +192,7 @@ type sub struct {
 
 type run struct {
 	id, helperID, computerName  string
+	computerOS                  string // Computer.OS as the run started
 	dashboardID, tileID, action string
 	signedInOnly                bool
 	showOutput                  bool
@@ -252,6 +255,12 @@ func tileKey(dash, tile string) string { return dash + "\x00" + tile }
 
 func lostReason(computer string) string {
 	return fmt.Sprintf("The helper on \"%s\" restarted, which stops a running script, so this run ended early.", computer)
+}
+
+// macRestartReason: on a Mac nothing but the helper ends its scripts, so one that was killed or crashed leaves its script
+// running (systemd and Windows end it). HOPS can't tell that from an update or a restart of the Mac.
+func macRestartReason(computer string) string {
+	return fmt.Sprintf("The helper on \"%s\" restarted during this run, so HOPS can't tell whether the script finished. It may still be running: look on that computer.", computer)
 }
 
 // nothingBackReason: the helper doesn't have the run, and no event of it ever came. The link may have dropped as HOPS sent
@@ -419,7 +428,7 @@ func (r *Runs) Start(tile TileRef, by Caller) (runID string, existing bool, err 
 		return "", false, &Error{Code: CodeBusy, Computer: h.Name}
 	}
 	ru := &run{
-		id: id, helperID: h.ID, computerName: h.Name, dashboardID: tile.DashboardID, tileID: tile.TileID,
+		id: id, helperID: h.ID, computerName: h.Name, computerOS: h.OS, dashboardID: tile.DashboardID, tileID: tile.TileID,
 		action: tile.Action, signedInOnly: tile.SignedInOnly, showOutput: tile.ShowOutput, started: r.Now(), subs: map[*sub]struct{}{},
 	}
 	cmd := Command{Type: "run", RunID: id, Action: tile.Action}
@@ -809,9 +818,8 @@ func (r *Runs) endLocked(ru *run, status, reason string) {
 // Hello applies a helper's hello on its link of generation gen: every run
 // HOPS holds for that helper that was queued on an earlier link and isn't
 // in the helper's list ended without HOPS seeing its end, so it is ended
-// lost, or no answer when nothing ever came back from it (never left running
-// for ever). Runs in the list that HOPS doesn't
-// have (it restarted while they ran) are only logged: how many, never the
+// lost, or no answer when nothing ever came back from it or the computer is a
+// Mac (never left running for ever). Runs in the list that HOPS doesn't have (it restarted while they ran) are only logged: how many, never the
 // ids, which are the helper's own words.
 func (r *Runs) Hello(helperID string, active []string, gen uint64) {
 	have := make(map[string]bool, len(active))
@@ -826,9 +834,12 @@ func (r *Runs) Hello(helperID string, active []string, gen uint64) {
 		}
 		slog.Warn("script run: the helper doesn't have it any more; HOPS stops following the run",
 			"component", "helpers", "run", ru.id, "helper", helperID, "anything_came_back", ru.lastSeq > 0)
-		if ru.lastSeq == 0 {
+		switch {
+		case ru.lastSeq == 0:
 			r.endLocked(ru, StatusNoAnswer, nothingBackReason(ru.computerName))
-		} else {
+		case ru.computerOS == "darwin":
+			r.endLocked(ru, StatusNoAnswer, macRestartReason(ru.computerName))
+		default:
 			r.endLocked(ru, StatusLost, lostReason(ru.computerName))
 		}
 	}

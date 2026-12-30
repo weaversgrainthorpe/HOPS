@@ -388,6 +388,24 @@ func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
 	}
 }
 
+// On a Mac a script ends with its helper only when the helper stops it itself: one killed outright leaves its script
+// running (nothing there ends it, as systemd and Windows do), and HOPS can't tell which it was (A21-07b).
+func TestRunsHelloAfterAMacsHelperRestartedSaysItCantTell(t *testing.T) {
+	g := newRig(t)
+	g.comps.set(Computer{ID: g.id, Name: "imac", OS: "darwin"})
+	g.reg.Hello(g.id, 1)
+	id := g.start(t, g.tile("t1"))
+	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "half way")})
+	g.conn = g.reg.Connect(g.id)
+	g.runs.Hello(g.id, nil, g.reg.Hello(g.id, 1))
+	v := g.runs.Visible("home", Caller{})[0]
+	want := "The helper on \"imac\" restarted during this run, so HOPS can't tell whether the script finished. " +
+		"It may still be running: look on that computer."
+	if v.State != StatusNoAnswer || v.End == nil || v.End.Reason != want {
+		t.Errorf("state %q, end %+v; want %s, %q", v.State, v.End, StatusNoAnswer, want)
+	}
+}
+
 // A run nothing ever came back from may never have started: the link was dropping as HOPS sent it, and the helper that
 // comes back, with no restart, knows nothing of it. HOPS says it can't tell, never that the helper restarted or that the
 // run ended early (A19-1).

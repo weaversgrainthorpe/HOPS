@@ -290,6 +290,23 @@ func TestRunsHelloWithoutRunEndsItLost(t *testing.T) {
 	}
 }
 
+// The same on a Mac, where the script may run on: HOPS knows the system from the helper's hello (A21-07b).
+func TestRunsHelloWithoutRunOnAMacSaysItCantTell(t *testing.T) {
+	g, f := linked(t)
+	f.os = "darwin"
+	f.link(1)
+	g.putTiles(scriptTile("t1", f.id))
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "x"})
+	f.link(1)
+	l := g.list(false)
+	if len(l) != 1 || l[0].State != "no-answer" || l[0].End == nil ||
+		l[0].End.Reason != "The helper on \"pgdev\" restarted during this run, so HOPS can't tell whether the script finished. It may still be running: look on that computer." {
+		t.Errorf("list %+v", l)
+	}
+}
+
 // Task 6.2, R3-4: a restart, a restore or a factory reset loses sight of the scripts running now, so what those
 // questions ask first (GET /api/also-affected) names them.
 func TestAlsoAffectedNamesTheRunningScripts(t *testing.T) {
