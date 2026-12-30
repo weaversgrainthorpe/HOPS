@@ -7,7 +7,8 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { drawnIconName } from '#lib/icons/iconSets.ts';
-  import { drawnIcon, provideIconEntries } from '#lib/icons/iconPointer.ts';
+  import { iconUrlSummary } from '#lib/icons/iconManage.ts';
+  import { drawnIcon, isYoursIcon, provideIconEntries } from '#lib/icons/iconPointer.ts';
   import Button from '#lib/components/shared/Button.svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import LoadError from '#lib/components/shared/LoadError.svelte';
@@ -42,6 +43,8 @@
   let icons = $state<PictureEntry[]>([]);
   provideIconEntries(() => icons);
   let loading = $state(true);
+  /** The list has been read, so its counts are true: until then, and after a read that failed, none is shown (never "0"). */
+  let counted = $state(false);
   let loadError = $state('');
   // The last failed action: shown as a banner, never only as a toast.
   let actionError = $state('');
@@ -159,7 +162,9 @@
       const resp = await listDetectors();
       detectors = resp.detectors;
       icons = resp.icons;
+      counted = true;
     } catch (e) {
+      counted = false;
       loadError = errorReason(e);
       console.error('listDetectors failed:', e);
     } finally {
@@ -336,18 +341,41 @@
     return parts.join(', ') || '—';
   }
 
-  const COMPARE_FIELDS: Array<[string, (d: ListedDetector) => string[]]> = [
+  /** An icon in words, as the icon field says it; none is no line. */
+  function iconWords(pointer: string): string[] {
+    const drawn = drawnIcon(pointer, [icons]);
+    if (drawn.missing) return ['Icon missing'];
+    if (drawn.address) return [iconUrlSummary(drawn.address, isYoursIcon(pointer) ? icons.find((e) => e.ref === pointer)?.name : '')];
+    return drawn.name ? [drawn.name] : [];
+  }
+
+  type CompareField = [string, (d: ListedDetector) => string[]];
+  // What a detector says about its app; then what a scan finds the app by. Reset to built-in puts back all of it.
+  const ABOUT_FIELDS: CompareField[] = [
+    ['Name', (d) => [d.name]],
+    ['Description', (d) => (d.description ? [d.description] : [])],
+    ['Icon', (d) => iconWords(d.icon)],
+    ['Category', (d) => [categoryLabel(d.category)]],
+    ['Page to open', (d) => (d.urlPath ? [d.urlPath] : [])],
+    ['Confidence', (d) => [d.confidence.charAt(0).toUpperCase() + d.confidence.slice(1)]],
+  ];
+  // Header keys match in any capitals and ports in any order (a copy is kept in small letters and in number order), so
+  // neither is a difference.
+  const FIND_FIELDS: CompareField[] = [
     ['Body contains', (d) => rule(d, 'body-contains')],
     ['Title contains', (d) => rule(d, 'title-contains')],
-    ['Header keys', (d) => rule(d, 'header-key')],
+    ['Header keys', (d) => rule(d, 'header-key').map((h) => h.toLowerCase())],
     ['Body patterns', (d) => rule(d, 'body-pattern')],
     ['Title patterns', (d) => rule(d, 'title-pattern')],
     ['Header patterns', (d) => rule(d, 'header-pattern')],
     ['Certificate names', (d) => rule(d, 'cert-name')],
     ['Certificate patterns', (d) => rule(d, 'cert-pattern')],
-    ['Ports', (d) => d.ports.map(String)],
+    ['Ports', (d) => [...d.ports].sort((a, b) => a - b).map(String)],
     ['Probe paths', (d) => rule(d, 'path')],
   ];
+  /** The copy finds its app exactly as the built-in does now: only what it says about the app may differ. */
+  const findsTheSame = (d: ListedDetector) =>
+    !!d.builtInNow && FIND_FIELDS.every(([, pick]) => JSON.stringify(pick(d)) === JSON.stringify(pick(d.builtInNow!)));
 
   function portsSummary(ports: number[]): string {
     if (ports.length === 0) return '—';
@@ -381,16 +409,16 @@
 
   <div class="filter-bar">
     <SearchField bind:value={query} bind:input={searchBox} placeholder="Name, category or port…" oninput={() => (page = 1)}
-      found={filtered.length} total={detectors.length} narrowed={filter !== 'all'} />
+      found={filtered.length} total={counted ? detectors.length : undefined} narrowed={filter !== 'all'} />
     <div class="filter-toggles" role="group" aria-label="Show">
       <button type="button" aria-pressed={filter === 'all'} onclick={() => setFilter('all')} bind:this={allChip}>
-        All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span>
+        All{' '}{#if counted}<span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span>{/if}
       </button>
       <button type="button" aria-pressed={filter === 'bundled'} onclick={() => setFilter('bundled')}>
-        Built-in <span class="count" aria-label={`${counts.bundled} in all`}>{counts.bundled}</span>
+        Built-in{' '}{#if counted}<span class="count" aria-label={`${counts.bundled} in all`}>{counts.bundled}</span>{/if}
       </button>
       <button type="button" aria-pressed={filter === 'user'} onclick={() => setFilter('user')}>
-        Yours <span class="count" aria-label={`${counts.user} in all`}>{counts.user}</span>
+        Yours{' '}{#if counted}<span class="count" aria-label={`${counts.user} in all`}>{counts.user}</span>{/if}
       </button>
     </div>
     <SortBy bind:value={sortKey} options={SORTS} />
@@ -436,7 +464,7 @@
            Discovery's results), so the buttons are always inside the table, at any width. -->
       {#each shown as d (d.ref)}
         {@const drawn = drawnIcon(d.icon, [icons])}
-        <tbody class="detector row-group" class:disabled={!d.enabled} data-detector-id={d.ref}>
+        <tbody class="detector row-group" data-detector-id={d.ref}>
           <tr class="fields">
             <td class="icon-cell">
               {#if drawn.address}
@@ -541,20 +569,24 @@
       <div class="alert-error notice" role="alert">{actionError}</div>
     {/if}
     <p class="muted small">Read-only. The built-in is what this version ships; yours is what is in use.</p>
+    {#if findsTheSame(comparing)}
+      <p data-testid="finds-the-same">What HOPS finds the app by (its ports, pages and things to match) is the same in both, so you can keep yours.</p>
+    {/if}
     <div class="compare">
       <div class="compare-head">Field</div>
       <div class="compare-head">Built-in (this version)</div>
       <div class="compare-head">Yours</div>
-      {#each COMPARE_FIELDS as [label, pick] (label)}
+      {#each [...ABOUT_FIELDS, ...FIND_FIELDS] as [label, pick] (label)}
+        {@const exact = FIND_FIELDS.some(([l]) => l === label)}
         {@const mine = pick(comparing)}
         {@const theirs = comparing.builtInNow ? pick(comparing.builtInNow) : []}
         {#if mine.length > 0 || theirs.length > 0}
           <div class="compare-label">{label}</div>
           <ul class="compare-col" class:differs={JSON.stringify(mine) !== JSON.stringify(theirs)}>
-            {#each theirs as t (t)}<li class="mono">{t}</li>{:else}<li class="muted">none</li>{/each}
+            {#each theirs as t (t)}<li class:mono={exact}>{t}</li>{:else}<li class="muted">none</li>{/each}
           </ul>
           <ul class="compare-col" class:differs={JSON.stringify(mine) !== JSON.stringify(theirs)}>
-            {#each mine as t (t)}<li class="mono">{t}</li>{:else}<li class="muted">none</li>{/each}
+            {#each mine as t (t)}<li class:mono={exact}>{t}</li>{:else}<li class="muted">none</li>{/each}
           </ul>
         {/if}
       {/each}
@@ -604,10 +636,8 @@
   .compare-col.differs { background: var(--bg-tertiary); }
 
 
-  /* table.detectors chrome ships from .data-table (its headers don't sort: Sort by does). Only the
-     disabled-row tweak specific to this page remains. */
+  /* table.detectors chrome ships from .data-table (its headers don't sort: Sort by does). */
   table.detectors th, table.detectors td { padding: 0.6rem var(--space-3); font-size: var(--font-small); vertical-align: middle; }
-  table.detectors tbody.disabled { opacity: 0.55; }
   /* One detector = one <tbody class="row-group"> (app.css), as Discovery's results. */
   .mono { font-family: var(--font-mono); }
 

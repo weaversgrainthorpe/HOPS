@@ -126,6 +126,57 @@ describe('Manage detectors', () => {
     expect(screen.getByText('mine-body')).toBeTruthy();
   });
 
+  // Task 9.32, A32-4: a copy of QNAP made in 3.1.0, whose built-in differs in 3.2.0 by its icon's stored name alone. The
+  // upgrade gives the copy the same pointer; the tables list its ports in number order, the built-in in its own.
+  const QNAP_RULES = { path: ['/cgi-bin/'], 'title-contains': ['QNAP', 'Turbo NAS'], 'header-key': ['Server: QNAP'] };
+  const qnap = (over: Record<string, unknown> = {}) =>
+    det({ ref: 'core/qnap', name: 'QNAP', description: 'QNAP NAS', icon: 'app:qnap', category: 'storage', ports: [80, 443, 8080, 8081, 5000], rules: QNAP_RULES, ...over });
+  const myQnap = (over: Record<string, unknown> = {}) => qnap({ changed: true, outOfDate: true, builtInNow: qnap(),
+    name: 'Cellar NAS', ports: [80, 443, 5000, 8080, 8081], rules: { ...QNAP_RULES, 'header-key': ['server: qnap'] }, ...over });
+  const SAME_FINDING = 'What HOPS finds the app by (its ports, pages and things to match) is the same in both, so you can keep yours.';
+  /** Compare's rows: label → the two lists as shown (the built-in's, yours), and whether they are marked as differing. */
+  async function compareRows() {
+    await fireEvent.click(await screen.findByRole('button', { name: 'Compare' }));
+    const dialog = await screen.findByRole('dialog');
+    return Object.fromEntries(Array.from(dialog.querySelectorAll('.compare-label')).map((l) => {
+      const theirs = l.nextElementSibling!, mine = theirs.nextElementSibling!;
+      return [l.textContent, [theirs, mine].map((u) => Array.from(u.querySelectorAll('li')).map((x) => x.textContent).join(' | ')).concat(mine.classList.contains('differs') ? 'differs' : 'same')];
+    }));
+  }
+
+  it('Compare shows your own changes too (name, icon, category…), and says when what finds the app is the same (3.1.0 to 3.2.0)', async () => {
+    m.listDetectors.mockResolvedValue(answer([myQnap()]));
+    render(Page);
+    expect(await screen.findByText(/Updated in this version since you customised it/)).toBeTruthy(); // the mark stays (owner, 2026-12-11)
+    const rows = await compareRows();
+    expect(rows).toMatchObject({
+      Name: ['QNAP', 'Cellar NAS', 'differs'],
+      Description: ['QNAP NAS', 'QNAP NAS', 'same'],
+      Icon: ['Dashboard icon: qnap', 'Dashboard icon: qnap', 'same'],
+      Category: ['Storage', 'Storage', 'same'],
+      Confidence: ['High', 'High', 'same'],
+      Ports: ['80 | 443 | 5000 | 8080 | 8081', '80 | 443 | 5000 | 8080 | 8081', 'same'],
+      'Header keys': ['server: qnap', 'server: qnap', 'same'],
+    });
+    expect(rows['Page to open']).toBeUndefined(); // neither has one
+    expect(screen.getByText(SAME_FINDING)).toBeTruthy();
+  });
+
+  it('Compare: a difference in what finds the app is marked, and nothing says it is the same; an icon of yours is named', async () => {
+    m.listDetectors.mockResolvedValue(answer(
+      [myQnap({ icon: 'yours:7', category: 'media', urlPath: '/admin', confidence: 'medium', rules: { ...QNAP_RULES, 'title-contains': ['QNAP'] } })],
+      [{ ref: 'yours:7', name: 'My NAS', address: '/pictures/nas.png' }]));
+    render(Page);
+    expect(await compareRows()).toMatchObject({
+      Icon: ['Dashboard icon: qnap', 'Your icon: My NAS', 'differs'],
+      Category: ['Storage', 'Media', 'differs'],
+      'Page to open': ['none', '/admin', 'differs'],
+      Confidence: ['High', 'Medium', 'differs'],
+      'Title contains': ['QNAP | Turbo NAS', 'QNAP', 'differs'],
+    });
+    expect(screen.queryByText(SAME_FINDING)).toBeNull();
+  });
+
   it('Keep mine calls the keep endpoint and refreshes', async () => {
     m.listDetectors.mockResolvedValue(answer([changedAndOutOfDate()]));
     m.keepChangedDetector.mockResolvedValue({ ok: true });
@@ -179,7 +230,8 @@ describe('Manage detectors', () => {
 
   // Owner 2026-12-12, "off really means off": a built-in that is Off is shown as one of yours is (the Off tag, the
   // dimmed row, Turn on), and every built-in has Turn off and Turn on, as yours do.
-  it('a built-in that is Off shows the Off tag, a dimmed row and Turn on, as one of yours does', async () => {
+  // The row itself is never dimmed: dimmed text was too faint to read, and its Turn on looked off (A32-7).
+  it('a built-in that is Off shows the Off tag and Turn on, as one of yours does; the row stays as readable as any', async () => {
     m.listDetectors.mockResolvedValue(answer([
       det({ changed: true, enabled: false }),
       det({ ref: 'yours:4', id: 4, builtIn: false, name: 'Lab app', enabled: false }),
@@ -189,7 +241,7 @@ describe('Manage detectors', () => {
     const builtIn = turnOn.closest('tbody') as HTMLElement;
     const yours = screen.getByRole('button', { name: 'Turn on detector Lab app' }).closest('tbody') as HTMLElement;
     for (const row of [builtIn, yours]) {
-      expect(row.classList.contains('disabled')).toBe(true);
+      expect(row.classList.contains('disabled')).toBe(false);
       expect(Array.from(row.querySelectorAll('.badge')).map((b) => b.textContent?.trim())).toContain('Off');
     }
     expect(screen.queryByRole('button', { name: 'Turn off detector Pi-hole' })).toBeNull();
@@ -215,14 +267,13 @@ describe('Manage detectors', () => {
     render(Page);
     const off = await screen.findByRole('button', { name: 'Turn off detector Pi-hole' });
     const row = off.closest('tbody') as HTMLElement;
-    expect(row.classList.contains('disabled')).toBe(false);
     expect(row.textContent).not.toMatch(/\bOff\b/);
     off.focus();
     await fireEvent.click(off);
     await waitFor(() => expect(m.switchDetector).toHaveBeenCalledWith('core/pihole', false));
     const on = await screen.findByRole('button', { name: 'Turn on detector Pi-hole' });
     expect(on.closest('tbody')).toBe(row);
-    expect(row.classList.contains('disabled')).toBe(true);
+    expect(row.textContent).toMatch(/\bOff\b/);
     expect(document.activeElement).toBe(on);
     expect(screen.queryByText('Loading…')).toBeNull();
     expect(m.listDetectors).toHaveBeenCalledTimes(1);
@@ -409,11 +460,15 @@ describe('Manage detectors', () => {
     m.listDetectors.mockRejectedValueOnce(new Error('HOPS hit an error'));
     m.listDetectors.mockResolvedValue(answer([det()]));
     render(Page);
+    const chips = () => Array.from(screen.getByRole('group', { name: 'Show' }).querySelectorAll('button')).map((b) => b.textContent?.replace(/\s+/g, ' ').trim());
+    expect(chips()).toEqual(['All', 'Built-in', 'Yours']); // no count before the list has been read (A32-8)
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("Couldn't load the detectors: HOPS hit an error.");
+    expect(chips()).toEqual(['All', 'Built-in', 'Yours']); // nor when it couldn't be: never "0"
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(await screen.findByText('Pi-hole')).toBeTruthy();
+    expect(chips()).toEqual(['All 1', 'Built-in 1', 'Yours 0']);
   });
 });
 
