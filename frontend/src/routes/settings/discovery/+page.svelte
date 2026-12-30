@@ -489,10 +489,12 @@
   const choiceOf = (r: ShownResult) => (selected[r.id] ? 'ticked' : 'ignored');
 
   /** The row's tick (by hand), saved on it. */
-  function saveTick(r: ShownResult) {
+  async function saveTick(r: ShownResult): Promise<void> {
     autoTicked.delete(r.id);
     waitingTick.delete(r.id);
-    void change(r, { choice: choiceOf(r) }, changesFailed(r));
+    const sent = choiceOf(r), ofScan = heldScan;
+    // Ticked or unticked again meanwhile (Tick all): this row once more, as it is now.
+    if ((await change(r, { choice: sent }, changesFailed(r))) && heldScan === ofScan && choiceOf(r) !== sent) return saveTick(r);
   }
 
   /**

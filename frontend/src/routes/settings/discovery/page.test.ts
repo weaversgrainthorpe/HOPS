@@ -270,6 +270,28 @@ describe('discovery results', () => {
     error.mockRestore();
   });
 
+  it.each([
+    ['a likely result unticked, then Tick all likely matches', 'high', 'Tick all likely matches', true],
+    ['a result ticked, then Tick all likely matches, which unticks it', 'low', 'Tick all likely matches', false]
+  ] as const)('a tick given by hand, then changed before HOPS has saved it: %s: HOPS holds it as it is shown (R32-6)', async (_, confidence, button, shown) => {
+    serve(rowsOf(1, { confidence }));
+    const { answerAll } = heldAnswers();
+    const { container, unmount } = render(Page);
+    await waitFor(() => expect(ticks(container)).toEqual({ 1: shown }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick svc-1' }));
+    expect(ticks(container)).toEqual({ 1: !shown });
+    await fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(ticks(container)).toEqual({ 1: shown });
+    await answerAll();
+    expect(held.map((r) => r.choice)).toEqual([shown ? 'ticked' : 'ignored']);
+    expect(ticks(container)).toEqual({ 1: shown });
+    // The next visit shows the same.
+    unmount();
+    serve({ ...rowsOf(1, { confidence }), results: held });
+    const again = render(Page);
+    await waitFor(() => expect(ticks(again.container)).toEqual({ 1: shown }));
+  });
+
   it('a row ticked or ignored before keeps it; an Added row is read-only, never ticked', async () => {
     serve(latestScan({
       results: [
