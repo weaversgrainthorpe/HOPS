@@ -550,29 +550,20 @@
     await loadBackups();
   }
 
-  // The download itself is the link (the browser saves the .zip), so the page never sees HOPS's answer to it: alongside
-  // it, the images the archive can't include are checked and said, so a download never silently lacks images; and once
-  // it has ended, HOPS is asked again, which says why when it failed.
+  // The download itself is the link (the browser saves the .zip), so the page never sees HOPS's answer to it: HOPS is
+  // asked how it ended, and why it failed, or the pictures it is without, are said.
   async function handleDownload(backup: BackupRow) {
     clearSaid();
     actionWarning = '';
     const label = backupLabel(backup);
-    const missing = new Set<string>();
-    const check = async (after: boolean) => {
-      const r = await checkBackupImages(backup.name, after);
-      r.missing.forEach((m) => missing.add(m));
+    try {
+      // HOPS must have the link's request before it is asked; it then answers when the download's file is made.
+      await new Promise((r) => setTimeout(r, 1500));
+      const missing = (await checkBackupImages(backup.name)).missing.length;
       // Nothing missing leaves the line alone: the answer after a big backup's download can come late.
-      if (missing.size > 0) actionWarning = `The download of ${label} lacks ${countWords(missing.size, 'picture')} it uses: ` + (missing.size === 1
+      if (missing > 0) actionWarning = `The download of ${label} lacks ${countWords(missing, 'picture')} it uses: ` + (missing === 1
         ? "its file is missing or was changed. If you restore this download on another HOPS, what used that picture goes without it, and the restore's report says where."
         : "their files are missing or were changed. If you restore this download on another HOPS, what used those pictures goes without them, and the restore's report says where.");
-    };
-    try {
-      await check(false).catch((err) => {
-        if (httpStatusOf(err) === 422) throw err; // anything else: asked again below, which says it
-      });
-      // Checked again once the download has been built: an image deleted meanwhile is said too.
-      await new Promise((r) => setTimeout(r, 1500));
-      await check(true);
     } catch (err) {
       if (httpStatusOf(err) === 422) {
         // The download failed, or was refused as damaged (review 2, R2-2): HOPS's own words, and the list read again

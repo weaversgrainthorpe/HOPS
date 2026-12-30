@@ -847,7 +847,7 @@ describe('BackupsPanel', () => {
     expect(document.querySelector('.backup-when')?.textContent).toBe(backupTime(backup.createdAt));
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
-    const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks ${lacks}`);
+    const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks ${lacks}`, undefined, { timeout: 4000 });
     expect(warn.closest('[role="alert"]')).toBeTruthy();
     expect(document.body.textContent).not.toContain('a'.repeat(64)); // readable, no raw file names
   });

@@ -24,7 +24,7 @@ var testLimits = UploadLimits{Total: 64 << 20}
 
 func buildArchive(t *testing.T, f *backupFixture, name string) []byte {
 	t.Helper()
-	path, done, err := f.s.BuildArchive(context.Background(), name)
+	path, _, done, err := f.s.BuildArchive(context.Background(), name)
 	if err != nil {
 		t.Fatalf("BuildArchive: %v", err)
 	}
@@ -275,7 +275,7 @@ func TestABackupWhoseFileIsDamagedIsMarkedWhenDownloaded(t *testing.T) {
 	if err := os.WriteFile(path, gz[:len(gz)/2], 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := f.s.BuildArchive(ctx, b.FileName)
+	_, _, _, err := f.s.BuildArchive(ctx, b.FileName)
 	var dmg *DamagedBackup
 	if !errors.As(err, &dmg) {
 		t.Fatalf("BuildArchive = %v; want DamagedBackup", err)
@@ -397,7 +397,7 @@ func TestADownloadOfABackupWhoseFileIsGoneSaysSo(t *testing.T) {
 	if err := os.Remove(filepath.Join(f.s.Dir(), b.FileName)); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := f.s.BuildArchive(context.Background(), b.FileName)
+	_, _, _, err := f.s.BuildArchive(context.Background(), b.FileName)
 	var fl *Failure
 	if !errors.As(err, &fl) || !strings.Contains(fl.What, "isn't in HOPS's backups folder any more") || strings.Contains(fl.What, "room") {
 		t.Fatalf("got %v; want the file-gone words", err)
@@ -661,6 +661,10 @@ func TestADownloadsPicturesHOPSCantLookForArentSaidAsMissing(t *testing.T) {
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.What != picturesNotLookedAt || len(missing) != 0 {
 		t.Fatalf("missing %v, %v; want it said that HOPS couldn't look", missing, err)
+	}
+	fl = nil
+	if _, _, _, err := f.s.BuildArchive(context.Background(), b.FileName); !errors.As(err, &fl) || fl.What != picturesNotLookedAt {
+		t.Fatalf("the download itself: %v; want it said that HOPS couldn't look", err)
 	}
 }
 

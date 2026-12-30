@@ -192,27 +192,24 @@ describe('BackupsPanel, review 1', () => {
     const reads = vi.mocked(listBackups).mock.calls.length;
     listed({ backups: [{ ...one, damaged: true }], problems: [] });
     await fireEvent.click(link);
-    expect(await screen.findByText(why, { selector: '.alert-error' })).toBeTruthy();
+    expect(await screen.findByText(why, { selector: '.alert-error' }, { timeout: 4000 })).toBeTruthy();
     await vi.waitFor(() => expect(vi.mocked(listBackups).mock.calls.length).toBeGreaterThan(reads));
     expect(await screen.findByTestId('backup-damaged')).toBeTruthy();
   });
 
-  // Task 9.01's review, finding 1: the link's own answer never reaches the page, so it asks again after the download.
-  it.each(['nothing missing', "couldn't look"])('a Download that failed says why, in the words HOPS gave it (the question beside it: %s)', async (beside) => {
+  // Task 9.01's review, finding 1: the link's own answer never reaches the page, so it asks HOPS how the download ended:
+  // once, after it was started, so HOPS reads the pictures no more often than the download needs.
+  it('a Download that failed says why, in the words HOPS gave it', async () => {
     const why = "Couldn't download the backup: HOPS couldn't make its download file. Check the disk HOPS keeps its data on has room.";
     listed({ backups: [b('2026-11-26T18:40:30Z', 'by-you')], problems: [] });
     vi.mocked(checkBackupImages).mockClear();
-    vi.mocked(checkBackupImages).mockImplementation(async (_name: string, after?: boolean) => {
-      if (after) throw withHttpStatus(new Error(why), 422);
-      if (beside === "couldn't look") throw withHttpStatus(new Error("HOPS couldn't look in its pictures folder."), 500);
-      return { missing: [] };
-    });
+    vi.mocked(checkBackupImages).mockRejectedValueOnce(withHttpStatus(new Error(why), 422));
     render(BackupsPanel);
     const link = await screen.findByRole('link', { name: /^Download the backup from / });
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom: no real download
     await fireEvent.click(link);
-    await vi.waitFor(() => expect(vi.mocked(checkBackupImages).mock.calls.map((c) => c[1] ?? false)).toEqual([false, true]), { timeout: 4000 });
-    expect(await screen.findByText(why, { selector: '.alert-error' })).toBeTruthy();
-    vi.mocked(checkBackupImages).mockImplementation(async () => ({ missing: [] }));
+    expect(checkBackupImages).not.toHaveBeenCalled(); // HOPS may not have the download's request yet
+    expect(await screen.findByText(why, { selector: '.alert-error' }, { timeout: 4000 })).toBeTruthy();
+    expect(checkBackupImages).toHaveBeenCalledTimes(1);
   });
 });

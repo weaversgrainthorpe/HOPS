@@ -675,50 +675,55 @@ const (
 // noDownloadFile leads why a backup's download failed.
 const noDownloadFile = "Couldn't make the backup file to download"
 
-// backupDownload is the last download of a backup: ended is closed once its file is built, or couldn't be (failed: why,
-// as the download itself answered). Kept in memory only, until the page's question after it is answered.
+// backupDownload is the last download of a backup: ended is closed once its file is built (built: missing are the
+// pictures it is without), or couldn't be (failed: why, as the download itself answered). Kept in memory only, until the
+// page's question after it is answered.
 type backupDownload struct {
-	ended  chan struct{}
-	failed string
+	ended   chan struct{}
+	built   bool
+	missing []string
+	failed  string
 }
 
-// downloadFailed is why the last download of the backup name failed ("" when it didn't, or there was none): it waits
-// for one still being built, and says it once.
-func (r *Router) downloadFailed(ctx context.Context, name string) string {
+// downloadEnded is how the last download of the backup name ended, once (none: there was none): it waits for one still
+// being built.
+func (r *Router) downloadEnded(ctx context.Context, name string) (none backupDownload) {
 	v, ok := r.backupDownloads.Load(name)
 	if !ok {
-		return ""
+		return none
 	}
 	d := v.(*backupDownload)
 	select {
 	case <-d.ended:
 		r.backupDownloads.CompareAndDelete(name, d)
-		return d.failed
+		return *d
 	case <-ctx.Done(): // the page has gone
-		return ""
+		return none
 	}
 }
 
 func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Request, name string) {
 	damagedText := "This backup is damaged and can't be downloaded. It is marked in the list on Settings › Backups; delete it there."
 	if req.URL.Query().Get("images") == "1" {
-		// The page asks this beside the download itself (a link): a damaged backup is said here, in words.
+		// The page asks this once it has started the download itself, a link, whose own answer it never sees: how that
+		// download ended is said here, in words. The pictures are read again only when HOPS knows of no download.
 		if b, berr := r.backups.ByName(req.Context(), name); berr == nil && b.DamagedAt != 0 {
 			writeJSONError(w, damagedText, http.StatusUnprocessableEntity)
 			return
 		}
-		if req.URL.Query().Get("after") == "1" { // asked again after the download, whose own answer the page never sees
-			failed := r.downloadFailed(req.Context(), name)
-			allowLongTransfer(w, 0) // a big backup may have taken longer to build than an answer is given
-			if failed != "" {
-				writeJSONError(w, failed, http.StatusUnprocessableEntity)
+		d := r.downloadEnded(req.Context(), name)
+		allowLongTransfer(w, 0) // a big backup may have taken longer to build than an answer is given
+		if d.failed != "" {
+			writeJSONError(w, d.failed, http.StatusUnprocessableEntity)
+			return
+		}
+		missing := d.missing
+		if !d.built {
+			var err error
+			if missing, err = r.backups.MissingPictures(req.Context(), name); err != nil {
+				writeBackupStoreError(w, err, "Couldn't check the backup's pictures: ")
 				return
 			}
-		}
-		missing, err := r.backups.MissingPictures(req.Context(), name)
-		if err != nil {
-			writeBackupStoreError(w, err, "Couldn't check the backup's pictures: ")
-			return
 		}
 		if missing == nil {
 			missing = []string{}
@@ -745,7 +750,7 @@ func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Req
 		writeJSONError(w, words, status)
 	}
 	archive := hopstime.DownloadName("backup", "zip", time.UnixMilli(b.MadeAt), true, "")
-	path, done, err := r.backups.BuildArchive(req.Context(), name)
+	path, missing, done, err := r.backups.BuildArchive(req.Context(), name)
 	if err != nil {
 		var dmg *store.DamagedBackup
 		if errors.As(err, &dmg) {
@@ -779,6 +784,7 @@ func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Req
 		fail(plainFailure(noDownloadFile, err), http.StatusInternalServerError)
 		return
 	}
+	d.built, d.missing = true, missing
 	ended()
 	allowLongTransfer(w, fi.Size()) // a big backup over a slow link must not be cut off by the write timeout
 	slog.Info("backup downloaded", "component", "backup", "name", name, "as", archive)

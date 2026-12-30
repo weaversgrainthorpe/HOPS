@@ -85,7 +85,7 @@ func TestADiskWithNoRoomNeverMarksABackupDamaged(t *testing.T) {
 	})
 	t.Run("Download", func(t *testing.T) {
 		withNoRoom(t, func() {
-			_, _, err := f.s.BuildArchive(ctx, b.FileName)
+			_, _, _, err := f.s.BuildArchive(ctx, b.FileName)
 			var fl *Failure
 			if !errors.As(err, &fl) || !strings.HasPrefix(fl.What, "couldn't download the backup: HOPS couldn't make its download file.") {
 				t.Errorf("BuildArchive = %v; want a failure to make the file", err)

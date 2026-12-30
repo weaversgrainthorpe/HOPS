@@ -10,12 +10,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -303,12 +306,20 @@ func TestBackupsTablesCleanupFailureIsSaid(t *testing.T) {
 	}
 }
 
-// Task 9.01's review, finding 1: Download is a link, so the page never sees HOPS's answer to it. The question the page
-// asks after it (after=1) answers why that download failed, once; a later download that worked leaves nothing to say, and
-// the question asked beside a download (before HOPS can know) never answers with an earlier one's failure.
-func TestTheQuestionAfterADownloadSaysWhyItFailed(t *testing.T) {
-	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+// Task 9.01's review, finding 1 and note 2: Download is a link, so the page never sees HOPS's answer to it. The question
+// the page asks after it answers how that download ended: why it failed, once (a later download that worked leaves
+// nothing to say), or which pictures it is without, as the download itself found them, without reading them again.
+func TestTheQuestionAfterADownloadSaysHowItEnded(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewGray(image.Rect(0, 0, 7, 3))); err != nil {
+		t.Fatal(err)
+	}
+	pictures := store.NewPictures(filepath.Join(filepath.Dir(r.backups.Dir()), "pictures"))
+	if _, err := pictures.AddIcon(t.Context(), db, store.NewPicture{AddedBy: store.AddedByUpload, Bytes: pic.Bytes(), Name: "Mine"}); err != nil {
+		t.Fatal(err)
+	}
 	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
 	name := made["name"].(string)
 	file := filepath.Join(r.backups.Dir(), name)
@@ -317,8 +328,8 @@ func TestTheQuestionAfterADownloadSaysWhyItFailed(t *testing.T) {
 		h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/"+name, nil, session, csrf))
 		return w.Code, w.Body.String()
 	}
-	ask := func(q string) (int, map[string]any) {
-		code, got, _ := getJSON(t, h, "/api/backups/"+name+"?images=1"+q, session)
+	ask := func() (int, map[string]any) {
+		code, got, _ := getJSON(t, h, "/api/backups/"+name+"?images=1", session)
 		return code, got
 	}
 	fails := func() string {
@@ -336,23 +347,37 @@ func TestTheQuestionAfterADownloadSaysWhyItFailed(t *testing.T) {
 		return body
 	}
 	body := fails()
-	if code, got := ask(""); code != http.StatusOK {
-		t.Errorf("the question beside a download answers with an earlier one's failure: %d %v", code, got)
-	}
-	code, got := ask("&after=1")
+	code, got := ask()
 	if why := fmt_(got["error"]); code != http.StatusUnprocessableEntity || !strings.Contains(why, "file isn't in HOPS's backups folder any more, so nothing was downloaded") ||
 		!strings.Contains(body, why) {
 		t.Errorf("after the failed download: %d %v; the download's own answer: %s", code, got, body)
 	}
-	if code, got := ask("&after=1"); code != http.StatusOK {
+	if code, got := ask(); code != http.StatusOK {
 		t.Errorf("said twice: %d %v", code, got)
 	}
 	fails()
 	if code, _ := download(); code != http.StatusOK {
 		t.Fatalf("the download with its file back: %d", code)
 	}
-	if code, got := ask("&after=1"); code != http.StatusOK || len(got["missing"].([]any)) != 0 {
+	if code, got := ask(); code != http.StatusOK || len(got["missing"].([]any)) != 0 {
 		t.Errorf("after a download that worked: %d %v", code, got)
+	}
+	// The picture is away only while the download is made: the answer is the download's, not a second look.
+	files, err := filepath.Glob(filepath.Join(pictures.Dir(), "*.png"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("the picture's file: %v, %v", files, err)
+	}
+	if err := os.Rename(files[0], files[0]+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := download(); code != http.StatusOK {
+		t.Fatalf("the download without its picture: %d", code)
+	}
+	if err := os.Rename(files[0]+".away", files[0]); err != nil {
+		t.Fatal(err)
+	}
+	if code, got := ask(); code != http.StatusOK || !slices.Equal(got["missing"].([]any), []any{filepath.Base(files[0])}) {
+		t.Errorf("after a download without 1 picture: %d %v", code, got)
 	}
 }
 

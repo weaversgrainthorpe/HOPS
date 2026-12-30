@@ -74,7 +74,7 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 	// Its size is its file's; its print is the one its download, added back, has.
 	ctx := context.Background()
 	s := NewBackupService(in.db, in.dir, NewPictures(in.path("pictures")), func() BackupKeep { return BackupKeep{Count: 5} })
-	path, done, err := s.BuildArchive(ctx, oldStartup)
+	path, _, done, err := s.BuildArchive(ctx, oldStartup)
 	if err != nil {
 		t.Fatalf("BuildArchive: %v", err)
 	}
@@ -202,7 +202,7 @@ func TestABackupWithASpaceInItsNameWorksLikeTheOthersAfterTheUpgrade(t *testing.
 	if err := s.SetPinned(ctx, name, false); err != nil {
 		t.Errorf("the pin: %v", err)
 	}
-	if _, done, err := s.BuildArchive(ctx, name); err != nil {
+	if _, _, done, err := s.BuildArchive(ctx, name); err != nil {
 		t.Errorf("Download: %v", err)
 	} else {
 		done()

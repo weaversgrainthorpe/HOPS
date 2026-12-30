@@ -148,19 +148,33 @@ const picturesNotLookedAt = "HOPS couldn't look in its pictures folder. " + plai
 // pictureLost: a picture the backup needs can't go in its download: its file isn't in the pictures folder, or isn't the
 // picture HOPS stored any more (it was changed). Whatever kept HOPS from telling is an error, never "lost".
 func (s *BackupService) pictureLost(p backupPictureFile) (bool, error) {
-	path := filepath.Join(s.pictures.Dir(), p.file)
-	info, err := os.Lstat(path)
-	if err == nil && info.Mode().IsRegular() {
-		var same bool
-		if same, err = hasFingerprint(path, p.sha); err == nil {
-			return !same, nil
-		}
+	if gone, err := s.pictureGone(p); gone || err != nil {
+		return gone, err
 	}
+	same, err := hasFingerprint(filepath.Join(s.pictures.Dir(), p.file), p.sha)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, failure(picturesNotLookedAt, "looking at "+p.file, err)
 	}
-	return true, nil
+	return !same, nil
 }
+
+// pictureGone is the part of pictureLost that needs no reading: the picture's file isn't in the pictures folder.
+func (s *BackupService) pictureGone(p backupPictureFile) (bool, error) {
+	info, err := os.Lstat(filepath.Join(s.pictures.Dir(), p.file))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, failure(picturesNotLookedAt, "looking at "+p.file, err)
+	}
+	return err != nil || !info.Mode().IsRegular(), nil
+}
+
+// pictureChanged: while it was copied into a download, the picture at this place in the backup's list turned out not to
+// be the one HOPS stored.
+type pictureChanged struct {
+	at  int
+	sum string
+}
+
+func (e *pictureChanged) Error() string { return "fingerprint " + e.sum }
 
 // MissingPictures are the pictures the backup needs that its download would be without (pictureLost): the warning
 // shown with a download.
@@ -210,17 +224,17 @@ func (s *BackupService) backupPictureFiles(ctx context.Context, id int64) ([]bac
 }
 
 // BuildArchive builds the backup's download archive in a temporary file and answers its path; the caller
-// sends it and then calls done, which removes it. A backup whose compressed bytes are damaged is marked
+// sends it and then calls done, which removes it. missing: the pictures it is without (pictureLost). A backup whose compressed bytes are damaged is marked
 // damaged and refused (DamagedBackup).
-func (s *BackupService) BuildArchive(ctx context.Context, name string) (path string, done func(), err error) {
+func (s *BackupService) BuildArchive(ctx context.Context, name string) (path string, missing []string, done func(), err error) {
 	b, err := s.ByName(ctx, name)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	dir := s.Dir()
 	work, err := os.MkdirTemp(dir, archiveTempPrefix+"*.tmp")
 	if err != nil {
-		return "", nil, failure(archiveFailed, "making room for the archive", err)
+		return "", nil, nil, failure(archiveFailed, "making room for the archive", err)
 	}
 	cleanup := func() { _ = os.RemoveAll(work) } // a leftover is swept and said at the next start (SweepBackupTemps)
 	defer func() {
@@ -239,42 +253,54 @@ func (s *BackupService) BuildArchive(ctx context.Context, name string) (path str
 	if errors.As(err, &dmg) {
 		detail := trunc(dmg.Error())
 		if merr := MarkBackupDamaged(ctx, s.db, b.ID, s.now(), detail); merr != nil {
-			return "", nil, merr
+			return "", nil, nil, merr
 		}
-		return "", nil, &DamagedBackup{FileName: b.FileName, Err: dmg.err}
+		return "", nil, nil, &DamagedBackup{FileName: b.FileName, Err: dmg.err}
 	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "", nil, failure(archiveFileGone, "unpacking "+b.FileName, err)
+		return "", nil, nil, failure(archiveFileGone, "unpacking "+b.FileName, err)
 	case errors.Is(err, fs.ErrPermission):
-		return "", nil, failure(archiveFileUnreadable, "unpacking "+b.FileName, err)
+		return "", nil, nil, failure(archiveFileUnreadable, "unpacking "+b.FileName, err)
 	case err != nil:
-		return "", nil, failure(archiveFailed, "unpacking "+b.FileName, err)
+		return "", nil, nil, failure(archiveFailed, "unpacking "+b.FileName, err)
 	}
 	// Every copy HOPS gives out is scrubbed (R17): a backup an old release made may still hold the password.
 	form, err := scrubAnyForm(ctx, plain)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	// An older backup HOPS had at the upgrade: which picture each of its names was travels in the download.
 	if err := nameOldPictures(ctx, s.db, b, plain, form, archiveFailed); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	pics, err := s.backupPictureFiles(ctx, b.ID)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	out := filepath.Join(work, "archive.zip")
-	if err := s.writeArchive(out, plain, b, pics); err != nil {
-		return "", nil, err
+	// Each picture is read once, as it is copied (a Pi Zero reads them slowly). A changed one is only known once it is in
+	// the file, so the file is then made again, looking at each picture from that one on before it goes in.
+	missing, err = s.writeArchive(out, plain, b, pics, len(pics))
+	var changed *pictureChanged
+	if errors.As(err, &changed) {
+		if err = os.Remove(out); err != nil {
+			return "", nil, nil, failure(archiveFailed, "making the archive file again", err)
+		}
+		missing, err = s.writeArchive(out, plain, b, pics, changed.at)
 	}
-	return out, cleanup, nil
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return out, missing, cleanup, nil
 }
 
-func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backupPictureFile) (err error) {
+// writeArchive writes the archive at out: the pictures from place lookFrom on are looked at whole before they go in, those
+// before it only as they are copied (pictureChanged when one was changed).
+func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backupPictureFile, lookFrom int) (missing []string, err error) {
 	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return failure(archiveFailed, "making the archive file", err)
+		return nil, failure(archiveFailed, "making the archive file", err)
 	}
 	defer func() {
 		if cerr := f.Close(); cerr != nil && err == nil {
@@ -288,10 +314,14 @@ func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backup
 	if !b.MadeAtUnknown {
 		man.BackupCreatedAt = hopstime.MillisText(b.MadeAt)
 	}
-	add := func(entry, src, wantSHA string) error {
+	add := func(entry, src string, at int) error { // at: a picture's place in pics, -1 for the database
+		notRead := archiveFailed
+		if at >= 0 {
+			notRead = picturesNotLookedAt
+		}
 		in, err := os.Open(src)
 		if err != nil {
-			return failure(archiveFailed, "reading "+entry, err)
+			return failure(notRead, "reading "+entry, err)
 		}
 		defer func() { _ = in.Close() }() // read only
 		w, err := zw.Create(entry)
@@ -300,35 +330,44 @@ func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backup
 		}
 		h := sha256.New()
 		n, err := io.Copy(io.MultiWriter(w, h), in)
+		var file *fs.PathError
+		if errors.As(err, &file) && file.Op == "read" {
+			return failure(notRead, "reading "+entry, err)
+		}
 		if err != nil {
 			return failure(archiveFailed, "adding "+entry, err)
 		}
 		sum := hex.EncodeToString(h.Sum(nil))
-		if wantSHA != "" && sum != wantSHA { // changed since pictureLost looked, a moment ago: the next try leaves it out
-			return failure(archiveFailed, "adding "+entry, errors.New("fingerprint "+sum))
+		if at >= 0 && sum != pics[at].sha {
+			return failure(archiveFailed, "adding "+entry, &pictureChanged{at: at, sum: sum})
 		}
 		man.Files = append(man.Files, ArchiveFile{Path: entry, Size: n, SHA256: sum})
 		return nil
 	}
-	if err := add(archiveDBName, plain, ""); err != nil {
-		return err
+	if err := add(archiveDBName, plain, -1); err != nil {
+		return nil, err
 	}
-	for _, p := range pics {
-		lost, err := s.pictureLost(p)
+	for i, p := range pics {
+		look := s.pictureGone
+		if i >= lookFrom {
+			look = s.pictureLost
+		}
+		lost, err := look(p)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if lost {
 			man.Missing = append(man.Missing, archivePictures+p.file)
+			missing = append(missing, p.file)
 			continue
 		}
-		if err := add(archivePictures+p.file, filepath.Join(s.pictures.Dir(), p.file), p.sha); err != nil {
-			return err
+		if err := add(archivePictures+p.file, filepath.Join(s.pictures.Dir(), p.file), i); err != nil {
+			return nil, err
 		}
 	}
 	raw, err := json.MarshalIndent(man, "", "  ")
 	if err != nil {
-		return failure(archiveFailed, "writing the manifest", err)
+		return nil, failure(archiveFailed, "writing the manifest", err)
 	}
 	w, err := zw.Create(archiveManifest)
 	if err == nil {
@@ -341,9 +380,9 @@ func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backup
 		err = f.Sync()
 	}
 	if err != nil {
-		return failure(archiveFailed, "finishing the archive", err)
+		return nil, failure(archiveFailed, "finishing the archive", err)
 	}
-	return nil
+	return missing, nil
 }
 
 func copyTo(src, dst string) (err error) {
