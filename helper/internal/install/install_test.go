@@ -728,6 +728,36 @@ func TestRepairSameHOPSSendsCurrentPairing(t *testing.T) {
 	}
 }
 
+// The helper's startup task has no network sign-in (S4U), so a network folder
+// is refused before pairing, wherever it came from: --folder, a Documents
+// folder kept on a server, or this account's own.
+func TestWindowsNetworkFolderRefused(t *testing.T) {
+	if !strings.Contains(taskXML(ServiceSpec{Account: `PC\jo`}), "<LogonType>S4U</LogonType>") {
+		t.Fatal("the task signs in another way now: look again at whether it can open network folders")
+	}
+	const share = `\\nas\scripts\HOPS actions`
+	for name, set := range map[string]func(*Options, *fakeSys){
+		"given":             func(o *Options, _ *fakeSys) { o.Folder = share },
+		"given with /":      func(o *Options, _ *fakeSys) { o.Folder = "//nas/scripts/HOPS actions" },
+		"default":           func(o *Options, _ *fakeSys) { o.DefaultFolder = share },
+		"account's default": func(o *Options, f *fakeSys) { a := f.accounts[f.current]; a.Folder = share; f.accounts[f.current] = a },
+	} {
+		f := windowsBox(t)
+		o := firstLine()
+		set(&o, f)
+		before := f.files()
+		_, err := Install(o, f)
+		want := installFailedText + share + " is a network folder, which the HOPS helper can't open on Windows. " +
+			"Choose a folder on this computer (Settings › HOPS helpers › Add a computer › Options). Nothing was installed."
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: err %v, want %q", name, err, want)
+		}
+		if len(f.pairs) != 0 || !reflect.DeepEqual(f.files(), before) {
+			t.Errorf("%s: paired %v, wrote %v", name, f.pairs, f.files())
+		}
+	}
+}
+
 // Ruling H: --default-folder is used only when the computer has no folder
 // yet and the line gives no --folder.
 func TestDefaultFolderOnlyWhenNone(t *testing.T) {
@@ -1654,7 +1684,7 @@ func TestLooseWhy(t *testing.T) {
 			t.Errorf("%+v owner %s self %v: %q, want %q", c.aces, c.owner, c.self, got, c.want)
 		}
 	}
-	for in, want := range map[string]string{`C:\Tools\x`: `C:\Tools`, `C:\Tools`: `C:\`, `C:\`: `C:\`, `\\srv\share\x`: `\\srv\share`, `\\srv\share`: `\\srv\share`} {
+	for in, want := range map[string]string{`C:\Tools\x`: `C:\Tools`, `C:\Tools`: `C:\`, `C:\`: `C:\`} {
 		if got := winParent(in); got != want {
 			t.Errorf("winParent(%s) = %s, want %s", in, got, want)
 		}

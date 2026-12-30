@@ -413,7 +413,7 @@ func dirPath(goos, p string) string {
 
 func absPath(goos, p string) bool {
 	if goos == "windows" {
-		return len(p) >= 3 && p[1] == ':' && p[2] == '\\' || strings.HasPrefix(p, `\\`)
+		return len(p) >= 3 && p[1] == ':' && p[2] == '\\'
 	}
 	return strings.HasPrefix(p, "/")
 }
@@ -609,23 +609,26 @@ func install(o Options, sys Sys) (Result, error) {
 	if goos == "windows" {
 		folder = strings.ReplaceAll(folder, "/", `\`) // C:\Tools/x is C:\Tools\x: every folder above it is checked
 	}
+	what := "folder"
 	switch {
 	case folder != "":
-		if !absPath(goos, folder) {
-			return res, fmt.Errorf("%sthe folder %q must be a full path.", installFailedText, folder)
-		}
 	case prev.Folder != "":
 		folder = prev.Folder
 	case strings.TrimSpace(o.DefaultFolder) != "":
-		folder = strings.TrimSpace(o.DefaultFolder)
+		folder, what = strings.TrimSpace(o.DefaultFolder), "default folder"
 		if goos == "windows" {
 			folder = strings.ReplaceAll(folder, "/", `\`)
 		}
-		if !absPath(goos, folder) {
-			return res, fmt.Errorf("%sthe default folder %q must be a full path.", installFailedText, folder)
-		}
 	default:
 		folder = acct.Folder
+	}
+	if goos == "windows" && strings.HasPrefix(folder, `\\`) {
+		// The startup task (S4U, no password kept) has no network sign-in.
+		return res, fmt.Errorf("%s%s is a network folder, which the HOPS helper can't open on Windows. "+
+			"Choose a folder on this computer (Settings › HOPS helpers › Add a computer › Options). Nothing was installed.", installFailedText, folder)
+	}
+	if !absPath(goos, folder) {
+		return res, fmt.Errorf("%sthe %s %q must be a full path.", installFailedText, what, folder)
 	}
 	for _, own := range []string{lay.SettingsDir, lay.logRoot(), lay.StateDir, dirPath(goos, lay.Binary), lay.Stage} {
 		if own != "" && settings.PathWithin(goos, folder, own) {
@@ -1186,9 +1189,6 @@ func looseWarning(sys Sys, folder, accountSID string) string {
 // winParent is the folder above a Windows path; a drive's root (C:\) is
 // its own.
 func winParent(p string) string {
-	if rest, ok := strings.CutPrefix(p, `\\`); ok && strings.Count(strings.TrimRight(rest, `\`), `\`) <= 1 {
-		return p // a share's root, \\server\share
-	}
 	d := windowsDir(strings.TrimRight(p, `\`))
 	if len(d) == 2 && d[1] == ':' {
 		d += `\`
