@@ -18,7 +18,8 @@ import (
 // Favourite is one favourite of a favourites file that isn't a website: a bookmarklet, one of the browser's own
 // pages or lists, a file, another kind of address, or one with no address HOPS can read. Name is how it is listed:
 // its title in double quotes when short, else "a favourite"; Why its reason (scanfacts' FileFavourite…); Scheme,
-// for FileFavouriteOther only, how its address starts ("mailto:").
+// for FileFavouriteOther only, how its address starts ("mailto:"). An address in any other file that HOPS can't
+// read is listed the same way (Extracted.Favourites).
 type Favourite struct {
 	Name, Why, Scheme string
 }
@@ -70,7 +71,7 @@ func (r *favouriteReader) link(href, title string) {
 	case !ok:
 		r.other(title, scanfacts.FileFavouriteUnreadable, "")
 	case scheme == "http" || scheme == "https":
-		a, ok := parseFileURLIn(href, true)
+		a, ok := parseFileURL(href)
 		if !ok {
 			r.other(title, scanfacts.FileFavouriteUnreadable, "")
 			return

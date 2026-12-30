@@ -105,6 +105,8 @@ type Extracted struct {
 	// Favourites: the favourites of a favourites file (a browser's bookmarks export, a .url) that aren't a
 	// website, each once, in the file's order (bookmarkAddresses; phase 3.7c d2). They share maxFileAddresses
 	// with Addresses and their copies; past it each is cut (NotRead). The check lists each under Not checked.
+	// In any other text, each address written in full that HOPS can't read (unreadAddress), once: Name is its host
+	// and port as written, Why FileFavouriteUnreadable.
 	Favourites []Favourite
 	// TurnedOff: a proxy's sites that its settings turn off (an Nginx Proxy Manager proxy host with "enabled":
 	// false), each once by its names (", " between them), in the file's order. Nothing of theirs
@@ -363,7 +365,7 @@ func piholeAddresses(text string) Extracted {
 		}
 	}
 	return Extracted{Addresses: set.list, Copies: set.copiesIn(set.list), NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		NmapOther: set.nonWebN}
+		NmapOther: set.nonWebN, Favourites: set.unread}
 }
 
 // addrSet collects unique addresses in first-seen order, and each further time
@@ -374,8 +376,10 @@ type addrSet struct {
 	list   []FileAddress
 	copies map[FileAddress]int // how many further times an address of list came
 	copyN  int                 // all of them
-	// others: what else of the file shares the limit (a favourites file's favourites that aren't a website).
-	others   int
+	// others: what else of the file shares the limit (a favourites file's favourites that aren't a website, and unread).
+	others int
+	// unread: the addresses HOPS can't read (couldntRead).
+	unread   []Favourite
 	overflow map[FileAddress]bool
 	notRead  int
 	// nonWeb: the addresses on a port that is never a web page, each once (at most maxFileOverflowTracked
@@ -406,6 +410,22 @@ func (s *addrSet) add(a FileAddress) {
 	}
 	s.seen[a] = true
 	s.list = append(s.list, a)
+}
+
+// couldntRead lists an address HOPS can't read (as, its host and port as written), once, within the file's limit.
+func (s *addrSet) couldntRead(as string) {
+	a := FileAddress{Scheme: "unread", Host: as}
+	switch {
+	case s.full():
+		s.cut(a, scanfacts.FileNotReadTooMany)
+	case !s.seen[a]:
+		if s.seen == nil {
+			s.seen = map[FileAddress]bool{}
+		}
+		s.seen[a] = true
+		s.others++
+		s.unread = append(s.unread, Favourite{Name: as, Why: scanfacts.FileFavouriteUnreadable})
+	}
 }
 
 // other counts an address on a port that is never a web page (nonWebPorts), once.
@@ -517,7 +537,7 @@ func scanText(text string, doc any) Extracted {
 	}
 	return Extracted{Addresses: list, Copies: set.copiesIn(list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
 		NmapOther: set.nonWebN, Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyTooDeep: pr.tooDeep,
-		ProxySites: pr.sites, ProxyPatterns: pr.patterns, TurnedOff: off}
+		ProxySites: pr.sites, ProxyPatterns: pr.patterns, TurnedOff: off, Favourites: set.unread}
 }
 
 // caddyJSONAddresses reads Caddy's JSON config (Task 159): the addresses are
@@ -626,8 +646,11 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 		}
 	}
 	for _, loc := range fileURLRe.FindAllIndex(rest, -1) {
-		if a, ok := parseFileURL(string(rest[loc[0]:loc[1]])); ok {
+		raw := string(rest[loc[0]:loc[1]])
+		if a, ok := parseFileURL(raw); ok {
 			set.add(a)
+		} else if as := unreadAddress(raw); as != "" {
+			set.couldntRead(as)
 		}
 		for i := loc[0]; i < loc[1]; i++ {
 			rest[i] = ' '
@@ -714,15 +737,11 @@ func hostsBlockLine(addr string) bool {
 }
 
 // parseFileURL turns one matched URL into an address, dropping the
-// user:password@ part, the query and the fragment.
-func parseFileURL(raw string) (FileAddress, bool) { return parseFileURLIn(raw, false) }
-
-// parseFileURLIn is parseFileURL; oneLabel also takes a name of one label
-// ("http://nas:5000/"), for a favourite's own address, where a scheme says it
-// is a site (in loose text a name needs a dot, so a word isn't read as one).
+// user:password@ part, the query and the fragment. Its scheme says it is a
+// site, so its name may be any a home network uses (validURLHost).
 // Its host and path are strings of their own, so an address kept for the
 // check never holds on to the whole file's text.
-func parseFileURLIn(raw string, oneLabel bool) (FileAddress, bool) {
+func parseFileURL(raw string) (FileAddress, bool) {
 	raw = strings.TrimRight(raw, ".,;:!?*")
 	raw = strings.ReplaceAll(raw, "&amp;", "&") // HTML-escaped query separators
 	u, err := url.Parse(raw)
@@ -730,7 +749,7 @@ func parseFileURLIn(raw string, oneLabel bool) (FileAddress, bool) {
 		return FileAddress{}, false
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	if !validFileHost(host) && !(oneLabel && validOneLabel(host)) {
+	if !validURLHost(host) {
 		return FileAddress{}, false
 	}
 	port := 0
@@ -759,24 +778,44 @@ func parseFileURLIn(raw string, oneLabel bool) (FileAddress, bool) {
 	return FileAddress{Scheme: strings.ToLower(u.Scheme), Host: strings.Clone(host), Port: port, Path: strings.Clone(path)}, true
 }
 
-// validOneLabel: a name of one label (letters, digits and "-", not starting or
-// ending with "-", not all digits).
-func validOneLabel(h string) bool {
-	if h == "" || len(h) > 63 || h[0] == '-' || h[len(h)-1] == '-' {
+// validURLHost: a host written after http:// or https://: an IP, or a name of
+// one part or more ("nas", "home_assistant.lan"), each of letters, digits, "-"
+// and "_" and not starting or ending with "-", the last one not all digits.
+func validURLHost(h string) bool {
+	if h == "" || len(h) > 253 {
 		return false
 	}
-	letter := false
-	for k := 0; k < len(h); k++ {
-		c := h[k]
-		switch {
-		case c >= 'a' && c <= 'z':
-			letter = true
-		case c >= '0' && c <= '9', c == '-':
-		default:
+	if _, err := netip.ParseAddr(h); err == nil {
+		return true
+	}
+	labels := strings.Split(h, ".")
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' ||
+			strings.Trim(l, "abcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
 			return false
 		}
 	}
-	return letter
+	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
+}
+
+// unreadAddress is how a matched URL HOPS can't read (parseFileURL) is
+// listed: its host and port as written, never a user:password@ part, a path or
+// a query. "" when it is no address: a setting or a wildcard stands in its
+// place ("https://$host", "http://*:80"), or nothing does.
+func unreadAddress(raw string) string {
+	_, as, _ := strings.Cut(raw, "://")
+	rest := ""
+	if k := strings.IndexAny(as, "/?#"); k >= 0 {
+		as, rest = as[:k], as[k:]
+	}
+	if strings.Contains(rest, "@") {
+		return "an address" // a password with one of those signs in it may come first: nothing of it is shown
+	}
+	as = strings.TrimRight(as[strings.LastIndexByte(as, '@')+1:], ".,;:!?*")
+	if strings.Trim(as, ".:-_") == "" || strings.ContainsAny(as, "$*%=") {
+		return ""
+	}
+	return capText(as, maxTargetLen)
 }
 
 // safeFilePath: an escaped path with no raw "?", "#" or ";" and no control

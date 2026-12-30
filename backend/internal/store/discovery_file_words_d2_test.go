@@ -41,3 +41,17 @@ func TestFavouritesThatArentWebsitesAreWorded(t *testing.T) {
 		t.Errorf("script: %q", w)
 	}
 }
+
+// Task 9.11, A11-01: an address HOPS couldn't read in a file that isn't a favourites file is said as an address.
+func TestFileEntryWordsAnAddressThatIsntAFavourite(t *testing.T) {
+	w := fileEntryWords(FileEntry{Group: discovery.FileGroupNotChecked, Address: "nas.lan:99999", Reason: scanfacts.FileFavouriteUnreadable})
+	if strings.Contains(w, "favourite") || !strings.Contains(w, "in your file") {
+		t.Errorf("%q", w)
+	}
+	for _, name := range []string{`"NAS"`, "a favourite"} {
+		w := fileEntryWords(FileEntry{Group: discovery.FileGroupNotChecked, Address: name, Reason: scanfacts.FileFavouriteUnreadable})
+		if !strings.Contains(w, "this favourite's address") {
+			t.Errorf("%s: %q", name, w)
+		}
+	}
+}

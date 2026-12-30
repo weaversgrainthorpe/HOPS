@@ -243,6 +243,8 @@ func apachePairs(text string, c *pairCollector) {
 						} else {
 							c.offeredOver++ // past the most HOPS reads for one site: counted
 						}
+					} else {
+						c.notHost(a, false)
 					}
 					break
 				}

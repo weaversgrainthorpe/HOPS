@@ -93,6 +93,17 @@ func ThisComputerWords(address string) string {
 	return ThisComputerText
 }
 
+// UnreadWords is why an address wasn't read, for scanfacts.FileFavouriteUnreadable: address is a favourite's title
+// (favouriteName), or an address as the file writes it (unreadAddress).
+func UnreadWords(address string) string {
+	if address == unnamedFavourite || strings.HasPrefix(address, `"`) {
+		return "HOPS couldn't read this favourite's address. If it is one of your sites, open it in your browser and check " +
+			"its address there, then add its tile yourself while editing a dashboard."
+	}
+	return "HOPS couldn't read this address. If it's one of your sites, check it's written right in your file, or add its " +
+		"tile yourself while editing a dashboard."
+}
+
 // SamePageText is why an address shares a result with another address of the file: link is that result's address (or,
 // for a copy of an address the file has twice, that address).
 func SamePageText(link string) string {

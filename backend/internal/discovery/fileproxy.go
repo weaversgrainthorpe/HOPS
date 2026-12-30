@@ -119,6 +119,33 @@ type pairCollector struct {
 	// offUps (at most maxFileOverflowTracked), so none of them is read, unless a site that is on uses them too.
 	turnedOff []string
 	offUps    map[string]bool
+	// notHosts: the one-word names the settings forward to with http:// that are no site of their own, taken out of
+	// the addresses (dropNotHosts): true for a block of the same file ("http://grafana_up"), false for a container
+	// ("http://sonarr:8989"), which only the count of its names says (noAddress), so only when there are any.
+	notHosts map[string]bool
+}
+
+// notHost records tok, a forwarded-to address HOPS can't use, when it is a one-word name with http:// (notHosts).
+func (c *pairCollector) notHost(tok string, block bool) {
+	a, ok := parseFileURL(strings.Trim(strings.TrimSpace(tok), `"';,`))
+	if !ok || strings.ContainsAny(a.Host, ".:") || len(c.notHosts) >= maxFileOverflowTracked {
+		return
+	}
+	if c.notHosts == nil {
+		c.notHosts = map[string]bool{}
+	}
+	c.notHosts[a.Host] = c.notHosts[a.Host] || block
+}
+
+// dropNotHosts takes the names in notHosts out of addrs.
+func (c *pairCollector) dropNotHosts(addrs []FileAddress) []FileAddress {
+	if len(c.notHosts) == 0 {
+		return addrs
+	}
+	return slices.DeleteFunc(slices.Clone(addrs), func(a FileAddress) bool {
+		block, ok := c.notHosts[a.Host]
+		return ok && a.Scheme != "" && (block || c.sites() > 0)
+	})
 }
 
 // turnOff records a site the proxy's settings turn off: its names, and the host it forwards to ("" for none).
@@ -498,7 +525,7 @@ func readProxies(text string, doc any) proxyRead {
 	haproxyPairs(text, &c)
 	apachePairs(text, &c)
 	fix := func(addrs []FileAddress) []FileAddress {
-		return c.useAssembled(c.dropNotSites(c.dropLoopbackUps(addrs)))
+		return c.useAssembled(c.dropNotSites(c.dropNotHosts(c.dropLoopbackUps(addrs))))
 	}
 	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), tooDeep: deep + c.tooDeep,
 		turnedOff: c.turnedOff, sites: c.sites(), patterns: c.patterns, fix: fix}
@@ -514,7 +541,7 @@ func parseUpstream(tok string) (FileAddress, bool) {
 	}
 	if strings.Contains(tok, "://") {
 		a, ok := parseFileURL(tok)
-		if !ok || (a.Scheme != "http" && a.Scheme != "https") {
+		if !ok || a.Scheme != "http" && a.Scheme != "https" || !strings.ContainsAny(a.Host, ".:") {
 			return FileAddress{}, false
 		}
 		a.Path = ""
@@ -1015,7 +1042,8 @@ func firstWord(l string) string {
 func upstreamInto(c *pairCollector, ups []FileAddress, f string) []FileAddress {
 	u, ok := parseUpstream(f)
 	switch {
-	case !ok: // left out
+	case !ok:
+		c.notHost(f, false) // left out
 	case len(ups) >= maxProxyPerBlock:
 		c.offeredOver++
 	default:
@@ -1328,6 +1356,7 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 				name = name[:k]
 			}
 			if us, ok := upstreams[name]; ok {
+				c.notHost(target, true)
 				k := min(len(us), max(0, maxProxyPerBlock-len(*ups)))
 				c.offeredOver += len(us) - k // past the most HOPS reads for one site: counted
 				for _, u := range us[:k] {
@@ -1341,6 +1370,7 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		}
 		u, ok := parseUpstream(target)
 		if !ok {
+			c.notHost(target, false)
 			continue // a container name ("http://sonarr:8989"): the names are counted (noAddress)
 		}
 		if target != raw && !loopbackHost(u.Host) {
@@ -1431,6 +1461,8 @@ func traefikPairs(text string, c *pairCollector) {
 						} else if len(serviceURLs[name]) < maxProxyPerBlock {
 							serviceURLs[name] = append(serviceURLs[name], u)
 						}
+					} else {
+						c.notHost(value, false)
 					}
 				}
 				return

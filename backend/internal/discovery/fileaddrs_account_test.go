@@ -1,0 +1,82 @@
+package discovery
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+)
+
+// Task 9.11, A11-01: every address written in full (http://…) in any file is checked, or listed with why. A name with
+// an underscore, of one word, or with a digit in its last part is real on a home network: it is checked.
+func TestExtractEveryFullAddressIsAccountedFor(t *testing.T) {
+	const unread = scanfacts.FileFavouriteUnreadable
+	for _, c := range []struct {
+		text, want string
+		unread     []Favourite
+	}{
+		{"http://home_assistant.lan:8123/ http://nas:5000/ http://web.vlan10/x\n",
+			"http|home_assistant.lan|8123| http|nas|5000| http|web.vlan10|0|/x", nil},
+		{"Home,http://home_assistant:8123/lovelace\n", "http|home_assistant|8123|/lovelace", nil},
+		{"healthcheck: curl http://localhost:3000/\n", "http|localhost|3000|", nil},
+		// HOPS can't read these: each is listed, once, by its host and port only.
+		{"http://nas.lan:99999/x?token=1 http://nas.lan:99999/y https://me:pw@192.168.1.300/ http://bücher.lan/\n", "",
+			[]Favourite{{Name: "nas.lan:99999", Why: unread}, {Name: "192.168.1.300", Why: unread}, {Name: "bücher.lan", Why: unread}}},
+		{"http://me:pa?ss@nas.lan/\n", "", []Favourite{{Name: "an address", Why: unread}}},
+		// Not an address: a setting or a wildcard in its place, or nothing after http://.
+		{"return 301 https://$host$request_uri; http://*:80 http://... http://{host}\n", "", nil},
+	} {
+		ex := ExtractAddresses(c.text)
+		if got, want := fmt.Sprint(hostPorts(ex)), "["+c.want+"]"; got != want {
+			t.Errorf("%q: got %s, want %s", c.text, got, want)
+		}
+		if !slices.Equal(ex.Favourites, c.unread) {
+			t.Errorf("%q: listed as not read %+v, want %+v", c.text, ex.Favourites, c.unread)
+		}
+		if n := FileAddressCount(ex); n != len(ex.Addresses)+len(c.unread) {
+			t.Errorf("%q: the file counts %d", c.text, n)
+		}
+	}
+	// A bookmark's address is read by the same rule.
+	ex := ExtractAddresses("<DT><A HREF=\"http://home_assistant.lan:8123/\">Home</A>\n<DT><A HREF=\"http://nas.lan:99999/\">NAS</A>\n")
+	if got := fmt.Sprint(hostPorts(ex)); got != "[http|home_assistant.lan|8123|]" || !slices.Equal(ex.Favourites, []Favourite{{Name: `"NAS"`, Why: unread}}) {
+		t.Errorf("bookmarks: %s, %+v", got, ex.Favourites)
+	}
+}
+
+// Where a proxy forwards to a container ("http://sonarr:8989") or to a block of its own settings
+// ("http://grafana_up"), that is no site of its own: its names are counted (ProxyNoAddress) or paired.
+func TestExtractProxyTargetsThatArentSites(t *testing.T) {
+	for _, c := range []struct {
+		text, want string
+		noAddress  int
+	}{
+		{"upstream grafana_up { server 192.0.2.5:3000; }\nserver {\n server_name grafana.example.com;\n listen 80;\n location / { proxy_pass http://grafana_up; }\n}\n" +
+			"server {\n server_name tv.example.com;\n location / { proxy_pass http://sonarr:8989; }\n}\n",
+			"|192.0.2.5|3000| |grafana.example.com|0| |tv.example.com|0|", 1},
+		{"tv.example.com {\n\treverse_proxy http://sonarr:8989\n}\n", "|tv.example.com|0|", 1},
+		{"<VirtualHost *:80>\nServerName tv.example.com\nProxyPass / http://sonarr:8989/\n</VirtualHost>\n", "|tv.example.com|0|", 1},
+		// Forwarded to under no name: nothing else says it, so it is checked.
+		{"server {\n server_name _;\n location / { proxy_pass http://sonarr:8989; }\n}\n", "http|sonarr|8989|", 0},
+	} {
+		ex := ExtractAddresses(c.text)
+		if got, want := fmt.Sprint(hostPorts(ex)), "["+c.want+"]"; got != want || ex.ProxyNoAddress != c.noAddress || len(ex.Favourites) != 0 {
+			t.Errorf("%q: got %s, no address %d, not read %+v; want %s and %d", c.text, got, ex.ProxyNoAddress, ex.Favourites, want, c.noAddress)
+		}
+	}
+}
+
+// The check lists an address HOPS couldn't read under Not checked, and the counts add up.
+func TestFileCheckListsAnAddressItCouldntRead(t *testing.T) {
+	withFakeFileDNS(t, map[string][]string{})
+	o, _ := newLimitsOrchestrator(t)
+	_, _, d, _ := submitPlanAndWait(t, o, PlanFromExtracted(ExtractAddresses("http://nas.lan:99999/\nhttp://home_assistant:8123/\n")))
+	if e, ok := reasonIn(t, o, FileGroupNotChecked, "nas.lan:99999"); !ok || e.Reason != scanfacts.FileFavouriteUnreadable {
+		t.Errorf("not listed: %+v", d.entries)
+	}
+	if _, ok := reasonIn(t, o, FileGroupLookup, "http://home_assistant:8123"); !ok {
+		t.Errorf("the name wasn't looked up: %+v", d.entries)
+	}
+	addsUp(t, notesOf(t, o).Summary)
+}

@@ -327,8 +327,7 @@ func fileEntryWords(e FileEntry) string {
 	case scanfacts.FileFavouriteEmpty:
 		w = "A favourite with no web address in it, so there's nothing to make a tile of."
 	case scanfacts.FileFavouriteUnreadable:
-		w = "HOPS couldn't read this favourite's address. If it is one of your sites, open it in your browser and check " +
-			"its address there, then add its tile yourself while editing a dashboard."
+		w = discovery.UnreadWords(e.Address)
 	case scanfacts.FileNotFound404:
 		w = "Its page wasn't found (404)"
 	case scanfacts.FileGone410:
