@@ -136,6 +136,7 @@ describe('BackupsPanel', () => {
     const restore = within(dialog).getByRole('button', { name: 'Restore' });
     // Dimmed until both boxes are filled and match, with the shared password rules.
     expect(restore).toBeDisabled();
+    expect(restore).toHaveAttribute('title', 'Type the new admin password in New admin password and in Confirm new admin password first.');
     await fireEvent.input(within(dialog).getByLabelText('New admin password'), { target: { value: 'short' } });
     expect(dialog).toHaveTextContent(/at least 8 characters/);
     await fireEvent.input(within(dialog).getByLabelText('New admin password'), { target: { value: 'restored-pass' } });
