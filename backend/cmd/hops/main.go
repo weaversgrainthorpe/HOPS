@@ -264,8 +264,8 @@ func run() bool {
 
 	// Initialize API router
 	startTime := time.Now()
-	// hops.db is the router's one database. A failed start-up upgrade stops the dashboards' reads and writes through
-	// the upgrade's outcome (SetUpgradeOutcome), so the router is given no migration of its own.
+	// hops.db is the router's one database. A start whose upgrade failed or was refused ended in startData, so the
+	// router is given no migration of its own.
 	apiRouter, router := api.NewRouter(storeDB, authService, cfg, settingsSvc, startTime, discoveryOrch)
 
 	// Start session cleanup routine (every hour). The returned `wait`

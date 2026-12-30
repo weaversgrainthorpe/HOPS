@@ -187,11 +187,11 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 		// A fact of this start (3.1 said it too): the admin is told while it lasts; a later start that gets WAL says nothing.
 		st.Outcome.SlowSavingFolder = filepath.Dir(path)
 	}
-	if st.Outcome.Failed && form != store.FormNew {
-		// The upgrade of older data was rejected, so the data is still in its older form, with no settings this HOPS
-		// can start on: the start ends here, on the page, in the upgrade's own words (review R26-1: never "HOPS couldn't
-		// read its settings", which is what opening them would say). Data in this HOPS's form starts, and the page the
-		// router serves says why its dashboards aren't shown (api SetUpgradeOutcome).
+	if st.Outcome.Failed {
+		// The start ends here, on the page, in the refusal's own words. Older data is still in its older form, with no
+		// settings this HOPS can start on (review R26-1: never "HOPS couldn't read its settings", which is what opening
+		// them would say). Data in this HOPS's form was refused as a newer HOPS's, or as its safety backup couldn't be
+		// made: the page says HOPS didn't change it, so nothing that writes in it may start (Task 9.18).
 		st.Unsafe = refusedStart(dir, path, st.Outcome)
 	}
 	return st, nil

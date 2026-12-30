@@ -101,13 +101,11 @@ const (
 	// so this HOPS doesn't use the data (tenet 9: "if that backup fails, the conversion is refused rather than
 	// attempted").
 	safetyBackupFailedText = "This HOPS (%s) is newer than the HOPS that last used this data (%s), so it makes a " +
-		"safety backup before using it, and that backup couldn't be made: %s. HOPS didn't change your data. %s, " +
-		plainerr.ThenStartAgain
+		"safety backup before using it, and that backup couldn't be made: %s. HOPS didn't change your data"
 	// unknownRecordText: the value recorded is in HOPS's log only (review 1, finding 16b; fix round 25).
 	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it makes a safety backup before using " +
-		"it, and that backup couldn't be made: %s. HOPS didn't change your data. %s, " + plainerr.ThenStartAgain
-	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it. Start the newer " +
-		"HOPS again"
+		"it, and that backup couldn't be made: %s. HOPS didn't change your data"
+	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it"
 )
 
 // newFormVersionCheck is Task 199's version check on the new form, from data_facts: the same release again
@@ -136,7 +134,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 		if err := safety(); err != nil {
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ": " + cerr.Error() + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
-			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.ReasonAtStart(err), startCheck(err))}, true
+			return noSafetyBackup(fmt.Sprintf(unknownRecordText, plainerr.ReasonAtStart(err)), err), true
 		}
 	case c < 0:
 		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
@@ -144,8 +142,8 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 		if err := safety(); err != nil {
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ", this HOPS " + running + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
-			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(safetyBackupFailedText, version.Release(running),
-				version.Release(f.LastRunVersion), plainerr.ReasonAtStart(err), startCheck(err))}, true
+			return noSafetyBackup(fmt.Sprintf(safetyBackupFailedText, version.Release(running),
+				version.Release(f.LastRunVersion), plainerr.ReasonAtStart(err)), err), true
 		}
 	}
 	return api.UpgradeOutcome{}, false
@@ -175,7 +173,19 @@ func newerDataOutcome(running, last, detail string) api.UpgradeOutcome {
 		named = " (" + last + ")"
 	}
 	slog.Error("this data was last used by a newer HOPS; HOPS didn't change it", "component", "upgrade", "running", running, "detail", detail)
-	return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(newerDataText, named, running)}
+	return refusedOutcome(&store.UpgradeFailure{Kind: store.UpgradeFailNewer, What: fmt.Sprintf(newerDataText, named, running),
+		ToDo: "Start the newer HOPS again"})
+}
+
+// noSafetyBackup is the refusal of data in the new form whose safety backup couldn't be made for err; what says so.
+func noSafetyBackup(what string, err error) api.UpgradeOutcome {
+	return refusedOutcome(&store.UpgradeFailure{Kind: store.UpgradeFailBackup, What: what,
+		ToDo: startCheck(err) + ", " + plainerr.ThenStartAgain, Err: err})
+}
+
+// refusedOutcome is a start refused for f, which the caller has logged.
+func refusedOutcome(f *store.UpgradeFailure) api.UpgradeOutcome {
+	return api.UpgradeOutcome{Failed: true, Plain: f.Plain(), Failure: f}
 }
 
 // failedOutcome is a refused or failed upgrade as the start-up page says it: the upgrade's own words.
