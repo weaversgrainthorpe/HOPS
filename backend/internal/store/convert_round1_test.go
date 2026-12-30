@@ -30,11 +30,11 @@ func wordsFor(t *testing.T, got *converted, id, field string) string {
 // I1 (R4): no colour code in any listing words.
 func TestRound1NoColourCodeInWords(t *testing.T) {
 	got := mustConvert(t, doc3(t,
-		link("a", "0", `"color": "#ABC", "iconBgColor": "rgb(1,2,3)"`)+", "+
+		link("a", "0", `"color": "#ABC", "iconBgColor": "hsl(1,2%,3%)"`)+", "+
 			folder3("f", "4", `"background": {"type": "color", "value": "teal"}`, "")+", "+
 			folder3("g", "18", `"color": "#123456", "background": {"type": "color", "value": "#AbCdEf"}`, ""), ""), nil)
 	w := allWords(got)
-	for _, code := range []string{"#ABC", "#abc", "rgb(", "teal", "#123456", "#AbCdEf", "#abcdef"} {
+	for _, code := range []string{"#ABC", "#abc", "hsl(", "teal", "#123456", "#AbCdEf", "#abcdef"} {
 		if strings.Contains(w, code) {
 			t.Errorf("the words show the colour %q:\n%s", code, w)
 		}

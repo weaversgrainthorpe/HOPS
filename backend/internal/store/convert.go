@@ -820,20 +820,26 @@ func (x *rd) int(k, table, column string) *int {
 // BackgroundLayer.svelte), chosen for it at the upgrade so it looks the same.
 const colourShownForNone = "#1e293b"
 
-// colour is key's colour in HOPS's one way (#rgb or #rrggbb, lower case): written another way it is
-// rewritten (it looks the same, so it isn't listed: Task 5.B1b, S1); one HOPS can't read is removed (listed).
+// colour is key's colour in HOPS's one way (#rgb or #rrggbb, lower case): written another way (cssColour) it is
+// rewritten (it looks the same, so it isn't listed: Task 5.B1b, S1); one that was partly see-through is kept solid, and
+// one HOPS can't read is removed (both listed).
 func (x *rd) colour(k string) string { return x.colourOf(k, x.text(k)) }
 
 func (x *rd) colourOf(k, s string) string {
 	if s == "" {
 		return ""
 	}
-	n := strings.ToLower(strings.TrimSpace(s))
-	if !IsColour(n) {
+	n, seeThrough := cssColour(s)
+	if n == "" || seeThrough {
 		ch := x.change(ChangeColourDropped, k)
 		ch.Old = s
+		switch {
+		case seeThrough:
+			ch.Reason, ch.New = reasonSeeThrough, n
+		case x.place.Part == PartColourBackground:
+			ch.ShowsNow = reasonBehind
+		}
 		x.c.note(ch)
-		return ""
 	}
 	return n
 }

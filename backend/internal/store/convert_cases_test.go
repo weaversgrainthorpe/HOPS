@@ -153,7 +153,7 @@ func TestConvertFolderColour(t *testing.T) {
 // each is listed.
 func TestConvertColoursAndLimits(t *testing.T) {
 	got := mustConvert(t, doc3(t,
-		link("a", "0", `"color": " #AABBCC ", "iconBgColor": "red", "opacity": 1.5, "textOpacity": -0.2`)+", "+
+		link("a", "0", `"color": " #AABBCC ", "iconBgColor": "blurple", "opacity": 1.5, "textOpacity": -0.2`)+", "+
 			link("b", "4", `"color": "#abc", "opacity": 0.5`),
 		`"background": {"type": "slideshow", "images": ["/presets/network-grid.jpg"], "interval": 0.4, "overlayBlur": 30,
 		  "transitionDuration": 9, "transition": "sparkle"}`), nil)

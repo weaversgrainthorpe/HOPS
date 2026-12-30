@@ -47,7 +47,7 @@ const (
 	// ChangeColourWritten (reason colour-filled): a colour background's empty colour, filled with the colour it showed.
 	// A colour only written another way (capitals, spaces) looks the same, so it isn't listed (Task 5.B1b, S1).
 	ChangeColourWritten = "colour-written"
-	// ChangeColourDropped: a colour HOPS can't read, removed.
+	// ChangeColourDropped: a colour HOPS can't read, removed; or (reasonSeeThrough) the see-through part of one it keeps.
 	ChangeColourDropped = "colour-dropped"
 	// ChangeFolderColour: an old colour background turned into the folder's own colour. Reason says
 	// what happened to its opacity (reasonOpacityCarried, reasonOwnOpacityKept, or none).
@@ -334,6 +334,7 @@ const (
 	reasonUnknownKind      = "unknown-background-kind"
 	reasonColourNoFit      = "colour-no-fit"
 	reasonColourFilled     = "colour-filled"
+	reasonSeeThrough       = "colour-see-through"
 	reasonNotSlideshow     = "not-slideshow"
 	reasonNoPictureChosen  = "no-picture-chosen"
 	reasonCheckOff         = "check-off"
@@ -714,6 +715,18 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, thing+" had no colour chosen, so HOPS showed dark slate. That colour is now chosen, so "+
 			thingAlone(c.Place)+" looks exactly as before. "+nothingToDo)
 	case ChangeColourDropped:
+		background := c.Place.Part == PartColourBackground
+		if c.Reason == reasonSeeThrough {
+			had, step := "had "+what+" set to a see-through colour", "To choose a colour: "+editWords(c.Place)
+			if background {
+				had, step = "had a see-through colour", chooseAnother(c)
+			}
+			return lineAt(c.Place, thing+" "+had+". HOPS 3.2.0 keeps the colour, but not how see-through it was, so "+
+				thingAlone(c.Place)+" may look a little different. "+step)
+		}
+		if background {
+			return lineAt(c.Place, thing+" was a colour HOPS couldn't read, so it was removed and "+showsNow(c)+". "+chooseAnother(c))
+		}
 		return lineAt(c.Place, thing+" had "+what+" set to a colour HOPS couldn't read, so it was removed and the default "+
 			"colour shows instead. To choose a colour: "+editWords(c.Place))
 	case ChangeFolderColour:
