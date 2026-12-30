@@ -33,6 +33,49 @@ var secretAddresses = []string{
 	"http://usr:pwd|pwd.lan|pwd@nas.lan/", "http://usr:pwd pwd.lan pwd@nas.lan/",
 	// With no http://.
 	"usr.usr:pwd@nas.lan", "ftp://usr.usr:pwd|pwd@nas.lan/",
+	// A start that looks just like a site of its own, up to a space, quote or bracket (Task 9.08, R10-1).
+	"http://usr:4711 pwd@nas.lan", "http://usr:4711'pwd@nas.lan", "http://usr:4711{pwd}@nas.lan",
+	"http://usr:4711(pwd pwd)@nas.lan", "http://usr:4711<pwd pwd@nas.lan", "http://usr:4711?pwd pwd@nas.lan",
+	"http://usr:4711#pwd pwd@nas.lan", "http://usr:4711/pwd pwd@nas.lan", "http://usr:471199 pwd@nas.lan",
+	"http://usr:4711 http://pwd@nas.lan", "http://usr:4711 pwd@[fd00::5]", "http://usr usr@nas.lan",
+	"http://usr?usr:pwd pwd@nas.lan", "http://usr/usr:pwd@nas.lan", "http://usr/usr:pwd pwd@nas.lan",
+	"http://usr\\usr:4711 pwd@nas.lan", "http://usr@example.com:4711 pwd@nas.lan",
+	"http://usr@example.com:4711/pwd pwd@nas.lan", "http://usr.lan:4711 pwd@nas.lan/", "http://usr.lan:4711/pwd@nas.lan",
+	"http://usr.local/pwd:pwd@nas.lan", "http://192.168.1.5:4711/pwd@nas.lan", "http://[fd00::5]:4711/pwd@nas.lan",
+	"http://[usr:pwd] pwd@nas.lan", "http://usr:[4711]:88 pwd@nas.lan", "http://usr:pwd%40pwd@nas.lan",
+	"http://usr:pwd@pwd@nas.lan", "http://usr:pwd '/pwd@nas.lan/",
+	"usr.usr:4711 pwd@nas.lan", "usr.usr:4711|pwd@nas.lan", "usr.usr:pwd pwd@nas.lan", "usr:pwd|pwd.pwd|pwd@nas.lan",
+	"usr:pwd pwd.pwd pwd@nas.lan", "rtsp://usr:pwd|pwd.pwd|pwd@192.168.1.9:554/live",
+	"usr:pwd (/pwd4711@nas.lan", "usr:pwd /pwd@nas.lan",
+}
+
+// The same in the kinds of file a sign-in may stand in.
+var secretFiles = []string{
+	"<http://usr:4711 pwd@nas.lan>\n", "[NAS](http://usr:4711 pwd@nas.lan)\n", "url: http://usr:4711 pwd@nas.lan # NAS\n",
+	"url: 'http://usr:4711''pwd@nas.lan'\n", `{"url":"http://usr:4711 pwd@nas.lan"}`, `{"url":"http://usr:4711\\pwd pwd@nas.lan"}`,
+	`{"url":"http://usr:4711\"pwd@nas.lan","name":"NAS"}`, `{"url":"http://usr\\usr:4711 pwd@nas.lan"}`,
+	"\"NAS\",\"http://usr:4711 pwd@nas.lan\",\"home\"\n", "\"NAS\",\"http://usr:4711\"\"pwd@nas.lan\",\"home\"\n",
+	"NAS\thttp://usr:4711\tpwd@nas.lan\n",
+	"server {\n server_name tv.example.com;\n location / {\n  proxy_pass http://usr.usr:4711 pwd@nas.lan;\n }\n}\n",
+	"server {\n server_name tv.example.com;\n location / {\n  proxy_pass http://usr.usr:4711/pwd@nas.lan;\n }\n}\n",
+	"tv.example.com {\n\treverse_proxy usr.usr:4711 pwd@nas.lan\n}\n",
+	"http:\n  routers:\n    tv:\n      rule: \"Host(`tv.example.com`)\"\n      service: tv\n  services:\n    tv:\n      loadBalancer:\n" +
+		"        servers:\n          - url: \"http://usr.usr:4711 pwd@nas.lan\"\n",
+	"<VirtualHost *:80>\nServerName tv.example.com\nProxyPass / http://usr.usr:4711 pwd@nas.lan/\n</VirtualHost>\n",
+	"# Pi-hole\n[dns]\n  hosts = [ \"192.0.2.5 usr.usr:4711 pwd@nas.lan\" ]\n",
+	// A line (and in JSON a text) too long to be read in one piece.
+	strings.Repeat("x ", fileScanChunk/2-12) + "http://usr:4711 pwd http://usr:4711 pwd@nas.lan\n",
+	strings.Repeat("x ", fileScanChunk/2-12) + "usr.usr:4711 pwd pwd pwd pwd " + strings.Repeat("pwd ", fileScanChunk) + "@nas.lan\n",
+	`{"name":"` + strings.Repeat("x ", fileScanChunk/2-20) + `","url":"http://usr:4711 pwd pwd pwd@nas.lan"}`,
+	`{"name":"` + strings.Repeat("x ", fileScanChunk/2-20) + `","url":"http://usr:4711 pwd` + strings.Repeat("pwd", 50) + `\"pwd@nas.lan"}`,
+}
+
+// readFrom is all that is kept of text: what is checked, tried and listed. A proxy's pairs are only looked up by these
+// addresses (splitBehind); what a check shows of them is in TestNothingBeforeAnAtSignIsStoredOrLogged.
+func readFrom(text string) string {
+	ex := ExtractAddresses(text)
+	ex.Proxies = nil
+	return fmt.Sprintf("%+v", ex)
 }
 
 func hasSecret(s string) bool {
@@ -48,13 +91,23 @@ func TestNothingBeforeAnAtSignIsEverListed(t *testing.T) {
 			texts = append(texts, "<DT><A HREF=\""+coded+"\">NAS</A>\n", "[InternetShortcut]\nURL="+address+"\n")
 		}
 		for _, text := range texts {
-			if s := fmt.Sprintf("%+v", ExtractAddresses(text)); hasSecret(s) {
+			if s := readFrom(text); hasSecret(s) {
 				t.Errorf("%q: %s", text, s)
 			}
 		}
 		// And it is said, unless what follows the "@" is read.
 		if ex := ExtractAddresses(address + "\n"); strings.HasPrefix(address, "http") && len(ex.Addresses)+len(ex.Favourites) == 0 {
 			t.Errorf("%q: dropped with nothing said", address)
+		}
+	}
+	for _, text := range secretFiles {
+		s := readFrom(text)
+		short := text[max(0, len(text)-300):]
+		if hasSecret(s) {
+			t.Errorf("%q: %s", short, s)
+		}
+		if !strings.Contains(s, unnamedAddress) && !strings.Contains(s, "Host:nas.lan") {
+			t.Errorf("%q: dropped with nothing said: %s", short, s)
 		}
 	}
 }
@@ -67,7 +120,7 @@ func TestNothingBeforeAnAtSignIsStoredOrLogged(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	o, _ := newLimitsOrchestrator(t)
-	_, _, d, _ := submitPlanAndWait(t, o, PlanFromExtracted(ExtractAddresses(strings.Join(secretAddresses, "\n"))))
+	_, _, d, _ := submitPlanAndWait(t, o, PlanFromExtracted(ExtractAddresses(strings.Join(secretAddresses, "\n")+"\n"+strings.Join(secretFiles, ""))))
 	stored, err := json.Marshal(notesOf(t, o))
 	if err != nil {
 		t.Fatal(err)
@@ -83,17 +136,27 @@ func TestNothingBeforeAnAtSignIsStoredOrLogged(t *testing.T) {
 	}
 }
 
-// An ordinary address with an "@" near it is still read: an email address beside it or in its path, a page of a user.
+// An address with an "@" further on its line may be the start of a sign-in, so it is listed, not read (Task 9.08, R10-1):
+// an email address beside it costs it its check. One after the "@", one in a text of its own (JSON), and a user's page
+// are read.
 func TestAnAddressBesideAnEmailAddressIsStillRead(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
-		{"http://nas:8123 me@example.com\n", "http|nas|8123|"},
+		{"http://nas:8123 me@example.com\n", "an address"},
+		{"me@example.com http://nas:8123\n", "http|nas|8123|"},
+		{"http://nas:8123\nme@example.com\n", "http|nas|8123|"},
 		{`{"url":"http://nas:8123","mail":"me@example.com"}`, "http|nas|8123|"},
-		{"<url>http://nas:8123</url><mail>me@example.com</mail>\n", "http|nas|8123|"},
-		{"http://nas.lan:8080/login?user=me@example.com\n", "http|nas.lan|8080|/login"},
-		{"http://nas/@me http://192.0.2.5:80/@me\n", "http|nas|0|/@me http|192.0.2.5|80|/@me"},
-		{"http://nas.lan/ http://me:x@tv.lan/\n", "http|nas.lan|0| http|tv.lan|0|"},
+		{"<url>http://nas:8123</url><mail>me@example.com</mail>\n", "an address"},
+		{"http://nas.lan:8080/login?user=me@example.com\n", "an address"},
+		{"http://nas/@me\nhttps://www.example.com/@me/live\n", "http|nas|0|/@me https|www.example.com|0|/@me/live"},
+		{"http://192.0.2.5:80/@me\n", "an address"},
+		{"http://nas.lan/ http://me:x@tv.lan/\n", "http|tv.lan|0| an address"},
 	} {
-		if got := fmt.Sprint(hostPorts(ExtractAddresses(c.text))); got != "["+c.want+"]" {
+		ex := ExtractAddresses(c.text)
+		all := hostPorts(ex)
+		for _, f := range ex.Favourites {
+			all = append(all, f.Name)
+		}
+		if got := fmt.Sprint(all); got != "["+c.want+"]" {
 			t.Errorf("%q: got %s, want %s", c.text, got, c.want)
 		}
 	}

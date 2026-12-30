@@ -1710,6 +1710,8 @@ type jsonDoc struct {
 	// refused: valid JSON built to use up memory, in plain words; nothing of
 	// the file is read then.
 	refused string
+	// valid: the text is valid JSON, whether or not a reader needs it decoded.
+	valid bool
 }
 
 // readJSONDoc reads text as JSON when it is shaped like it (an object
@@ -1734,7 +1736,7 @@ func readJSONDoc(text string) jsonDoc {
 		return jsonDoc{unreadable: true, caddy: caddy, npm: npm}
 	}
 	if !caddy && !npm {
-		return jsonDoc{}
+		return jsonDoc{valid: true}
 	}
 	if why := jsonTooBig(b); why != "" {
 		return jsonDoc{refused: why}

@@ -266,14 +266,14 @@ func ExtractAddresses(text string) Extracted {
 		return ex
 	}
 	if doc.unreadable {
-		ex := scanText(text, nil)
+		ex := scanText(text, nil, false)
 		ex.CaddyUnreadable = doc.caddy
 		ex.JSONUnreadable = !doc.caddy
 		ex.NPMUnreadable = !doc.caddy && doc.npm
 		return ex
 	}
 	if doc.v != nil {
-		ex := scanText(text, doc.v)
+		ex := scanText(text, doc.v, true)
 		// Caddy's markers, but no apps › http › servers: no web site in it
 		// (a layer4-only config). Its text is still scanned, and that is said.
 		ex.CaddyNoSites = doc.caddy
@@ -288,7 +288,7 @@ func ExtractAddresses(text string) Extracted {
 		if errors.As(err, &lim) {
 			return Extracted{Refused: lim.text}
 		}
-		ex = scanText(text, nil)
+		ex = scanText(text, nil, false)
 		ex.NmapUnreadable = true
 		return ex
 	}
@@ -298,7 +298,7 @@ func ExtractAddresses(text string) Extracted {
 	if isPiholeTOML(text) {
 		return piholeAddresses(text)
 	}
-	return scanText(text, nil)
+	return scanText(text, nil, doc.valid)
 }
 
 var (
@@ -352,7 +352,7 @@ func piholeAddresses(text string) Extracted {
 					end = len(line) - 1
 				}
 				if piholeLists[key] {
-					scanChunk(line[1:1+end]+"\n", &set, &skip)
+					scanChunk(hideSignIns(line[1:1+end]+"\n", false, false, &set), &set, &skip)
 				}
 				line = line[min(len(line), end+2):]
 				continue
@@ -500,30 +500,88 @@ func (s *addrSet) cut(a FileAddress, why string) {
 // just after a line end when the piece has one (so a piece starts a line, and
 // a setting's name is told the same way wherever the cut falls), else after a
 // white-space byte (no address, URL or path word holds white space, so none is
-// split; a piece with no white space at all is cut hard).
-func fileChunks(text string, yield func(chunk string)) {
-	for len(text) > 0 {
-		n := len(text)
-		if n > fileScanChunk {
-			n = fileScanChunk
-			if k := strings.LastIndexByte(text[:n], '\n'); k > 0 {
-				n = k + 1
-			} else if k := strings.LastIndexAny(text[:n], " \t\r\n\f\v"); k > 0 {
-				n = k + 1
+// split; a piece with no white space at all is cut hard). later: the piece ends inside a line (in valid JSON, inside a
+// quoted text) that has an "@" further on (hideSignIns).
+func fileChunks(text string, validJSON bool, yield func(chunk string, later bool)) {
+	end, at := 0, -1 // where the line that was last cut ends, and its last "@"
+	for from := 0; from < len(text); {
+		to := len(text)
+		if to-from > fileScanChunk {
+			to = from + fileScanChunk
+			if k := strings.LastIndexByte(text[from:to], '\n'); k > 0 {
+				to = from + k + 1
+			} else if k := strings.LastIndexAny(text[from:to], " \t\r\n\f\v"); k > 0 {
+				to = from + k + 1
+			}
+			if to >= end && text[to-1] != '\n' { // each long line is looked through once
+				end = lineEnd(text, to, validJSON)
+				at = to + strings.LastIndexByte(text[to:end], '@')
 			}
 		}
-		yield(text[:n])
-		text = text[n:]
+		yield(text[from:to], at >= to)
+		from = to
 	}
 }
 
+// lineEnd is where the line of text that text[i] is in ends; in valid JSON the quoted text (or what stands between two), so
+// at a quote with no "\" before it too.
+func lineEnd(text string, i int, validJSON bool) int {
+	for i < len(text) && text[i] != '\n' && text[i] != '\r' && !(validJSON && text[i] == '"' && (i == 0 || text[i-1] != '\\')) {
+		i++
+	}
+	return i
+}
+
+// hideSignIns blanks in chunk every part of a user name and password. A password may hold any sign, one that ends an
+// address too ("http://admin:12 34@nas.lan/" starts like the address http://admin:12), so nothing before the last "@" of
+// a line is read (in valid JSON: of a quoted text): not checked, listed, tried or kept. Only an address written properly
+// up to that "@" ("http://name:password@nas.lan") is left, and parseFileURL reads what follows its "@". Where an address
+// stood before the "@", "an address" is listed as one HOPS couldn't read. later: chunk's last line has an "@" further on
+// (fileChunks).
+func hideSignIns(chunk string, validJSON, later bool, set *addrSet) string {
+	if !later && !strings.Contains(chunk, "@") {
+		return chunk
+	}
+	b := []byte(chunk)
+	for i := 0; i < len(b); i++ {
+		from := i
+		i = lineEnd(chunk, from, validJSON)
+		all := b[from:i]
+		whole := later && i == len(b)
+		if !whole {
+			all = all[:bytes.LastIndexByte(all, '@')+1]
+		}
+		hide, urls := all, fileURLRe.FindAllIndex(all, -1)
+		if n := len(urls); !whole && n > 0 && urls[n-1][1] == len(all) && signInEnds(string(all[urls[n-1][0]:])) {
+			hide, urls = all[:urls[n-1][0]], urls[:n-1]
+		} else if !whole && len(all) > 0 {
+			hide = all[:len(all)-1] // the "@" stays: a name right after one isn't read (hostToken)
+		}
+		found := len(urls) > 0
+		for _, loc := range fileHostRe.FindAllIndex(hide, -1) {
+			_, ok := hostToken(all, loc[0], loc[1])
+			found = found || ok
+		}
+		if found {
+			set.couldntRead(unnamedAddress)
+		}
+		for k := range hide {
+			hide[k] = ' '
+		}
+	}
+	return string(b)
+}
+
 // scanText is the generic text scan; doc is the text decoded as JSON when
-// it is a JSON file a proxy reader needs (readJSONDoc), else nil.
-func scanText(text string, doc any) Extracted {
+// it is a JSON file a proxy reader needs (readJSONDoc), else nil; validJSON: it
+// is valid JSON of any kind. Nothing that may be part of a user name or
+// password reaches a reader of addresses or paths (hideSignIns).
+func scanText(text string, doc any, validJSON bool) Extracted {
 	var set addrSet
 	var skip listSkip
 	paths := pathCollector{seen: map[string]bool{}}
-	fileChunks(text, func(chunk string) {
+	fileChunks(text, validJSON, func(chunk string, later bool) {
+		chunk = hideSignIns(chunk, validJSON, later, &set)
 		scanChunk(chunk, &set, &skip)
 		paths.collect(chunk)
 	})
@@ -650,10 +708,7 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 	}
 	for _, loc := range fileURLRe.FindAllIndex(rest, -1) {
 		raw := string(rest[loc[0]:loc[1]])
-		if n := cutAccount(raw, rest[loc[1]:]); n > 0 {
-			set.couldntRead(unnamedAddress)
-			loc[1] += n
-		} else if a, ok := parseFileURL(raw); ok {
+		if a, ok := parseFileURL(raw); ok {
 			set.add(a)
 		} else if as := unreadAddress(raw); as != "" {
 			set.couldntRead(as)
@@ -754,7 +809,7 @@ func parseFileURL(raw string) (FileAddress, bool) {
 	raw = strings.TrimRight(raw, ".,;:!?*")
 	raw = strings.ReplaceAll(raw, "&amp;", "&") // HTML-escaped query separators
 	u, err := url.Parse(raw)
-	if as, rest := authorityOf(raw); err != nil || strings.Contains(rest, "@") && maybeAccount(as, false) {
+	if err != nil || !signInEnds(raw) {
 		return FileAddress{}, false
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
@@ -829,11 +884,6 @@ func unreadAddress(raw string) string {
 	return capText(as, maxTargetLen)
 }
 
-// A password written as it is, not as %7C and the like, may hold a sign that ends the address for HOPS ("|", "<", a
-// space) or for every program ("/", "?", "#"): "http://admin:12|34@nas.lan/" then starts like the address
-// http://admin:12. Nothing that stands before an "@" may be shown or kept, so where an "@" follows such a start, it
-// is not read at all (authorityOf, maybeAccount, cutAccount).
-
 // authorityOf splits a URL's text after its "://" at the first "/", "?" or "#".
 func authorityOf(raw string) (as, rest string) {
 	_, as, _ = strings.Cut(raw, "://")
@@ -843,53 +893,14 @@ func authorityOf(raw string) (as, rest string) {
 	return as, ""
 }
 
-// maybeAccount: as, which looks like a host and port, may be the start of a user name and password instead: "admin:12",
-// anything after an earlier "@" (part of a password), or, where the text was cut right after as (cut), a user name's
-// first part. Never an IP address, nor a home name ("nas.lan:8080").
-func maybeAccount(as string, cut bool) bool {
-	at := strings.LastIndexByte(as, '@')
-	host, port, colon := strings.Cut(as[at+1:], ":")
-	if _, err := netip.ParseAddr(host); err == nil || strings.HasPrefix(host, "[") {
-		return false
-	}
-	if hasHomeSuffix(host) {
-		return at >= 0 && colon && port != ""
-	}
-	return at >= 0 || colon || cut
-}
-
-// cutAccount is how many bytes of tail (the text right after the matched URL raw) belong to raw's user name and
-// password, up to and with their "@"; 0 when raw is an address of its own. They do when the text runs on to an "@"
-// with no space, quote, comma or bracket on the way, or when what follows the "@" goes on as an address does ("/" or
-// a port), which an email address doesn't.
-func cutAccount(raw string, tail []byte) int {
+// signInEnds: raw, a whole address, has no "@" past its user name and password: its last one stands before its first
+// "/", "?" or "#", or starts a page's name with no ":" before it ("https://www.example.com/@me"). With an "@" anywhere
+// else, what looks like its site may be the start of a user name and password ("http://admin:12/34@nas.lan").
+func signInEnds(raw string) bool {
 	as, rest := authorityOf(raw)
-	if !maybeAccount(as, rest == "") {
-		return 0
-	}
-	if k := bytes.IndexByte(tail, '\n'); k >= 0 {
-		tail = tail[:k]
-	}
-	if k := bytes.Index(tail, []byte("://")); k >= 0 {
-		tail = tail[:k] // the next address
-	}
-	run := 0 // tail[:run] runs on from raw
-	if len(tail) > 0 && !bytes.ContainsRune([]byte(" \t\r\"',"), rune(tail[0])) {
-		if run = bytes.IndexAny(tail[1:], " \t\r\"',<>(){}") + 1; run == 0 {
-			run = len(tail)
-		}
-	}
-	n := 0
-	for k, c := range tail {
-		if c == '@' && (k < run || accountHostRe.Match(tail[k+1:])) {
-			n = k + 1
-		}
-	}
-	return n
+	k := strings.LastIndexByte(rest, '@')
+	return k < 0 || rest[k-1] == '/' && !strings.Contains(as+rest[:k], ":")
 }
-
-// accountHostRe: what follows an account's "@": a host, then its port or a path.
-var accountHostRe = regexp.MustCompile(`^(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::\d|/)`)
 
 // safeFilePath: an escaped path with no raw "?", "#" or ";" and no control
 // character, raw or once decoded.
@@ -932,8 +943,6 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		case c == ':' && j+1 < len(b) && b[j+1] >= '0' && b[j+1] <= '9':
 			// a longer colon run (10.0.0.1:80:90, a bad port)
 			return FileAddress{}, false
-		case c == ':' && accountFollows(b[j:]):
-			return FileAddress{}, false // a user name before its password (ftp://first.last:…@nas.lan)
 		}
 	}
 	tok := string(b[i:j])
@@ -963,13 +972,6 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		return FileAddress{}, false
 	}
 	return FileAddress{Host: host, Port: port}, true
-}
-
-// accountFollows: b, which starts at the ":" after a name, runs on to an "@" with no white space on the way, so the
-// name is a user name. It looks 256 bytes on at most, so a long line costs no more.
-func accountFollows(b []byte) bool {
-	k := bytes.IndexAny(b[:min(len(b), 256)], "@ \t\r\n")
-	return k >= 0 && b[k] == '@'
 }
 
 // rangeEnding is what stands at b[j:], just after a's own text, when it makes a a range of addresses: "/" and a whole

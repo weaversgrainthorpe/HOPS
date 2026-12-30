@@ -21,8 +21,11 @@ func TestExtractEveryFullAddressIsAccountedFor(t *testing.T) {
 		{"Home,http://home_assistant:8123/lovelace\n", "http|home_assistant|8123|/lovelace", nil},
 		{"healthcheck: curl http://localhost:3000/\n", "http|localhost|3000|", nil},
 		// HOPS can't read these: each is listed, once, by its host and port only.
-		{"http://nas.lan:99999/x?token=1 http://nas.lan:99999/y https://me:pw@192.168.1.300/ http://bücher.lan/\n", "",
-			[]Favourite{{Name: "nas.lan:99999", Why: unread}, {Name: "192.168.1.300", Why: unread}, {Name: "bücher.lan", Why: unread}}},
+		{"http://nas.lan:99999/x?token=1 http://nas.lan:99999/y http://bücher.lan/\nhttps://me:pw@192.168.1.300/\n", "",
+			[]Favourite{{Name: "nas.lan:99999", Why: unread}, {Name: "bücher.lan", Why: unread}, {Name: "192.168.1.300", Why: unread}}},
+		// Nor one with an "@" further on its line (hideSignIns): it may be the start of a user name and password.
+		{"http://nas.lan:99999/x https://me:pw@192.168.1.300/\n", "",
+			[]Favourite{{Name: "an address", Why: unread}, {Name: "192.168.1.300", Why: unread}}},
 		{"http://me:pa?ss@nas.lan/\n", "", []Favourite{{Name: "an address", Why: unread}}},
 		// Not an address: a setting or a wildcard in its place, or nothing after http://.
 		{"return 301 https://$host$request_uri; http://*:80 http://... http://{host}\n", "", nil},
