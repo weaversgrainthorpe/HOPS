@@ -15,7 +15,7 @@
    */
   import { onMount } from 'svelte';
   import LoadError from '#lib/components/shared/LoadError.svelte';
-  import { errorReason } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonShort, NO_REASON_SHORT } from '#lib/utils/errors.ts';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import AmountField from '#lib/components/shared/AmountField.svelte';
   import type { DashboardSettings } from '#lib/types/index.ts';
@@ -59,7 +59,7 @@
   // `unit` is shown after the box. `zeroOff`: 0 means off, so it is a tick box that turns it on, and
   // the amount (at least 1) shows only when ticked; unticked is stored as 0.
   // `globalKey`: the row needs its global setting to be edited (its amount is offered and bounded by it). `defKey`:
-  // the global setting it overrides, whose largest value sizes the amount box as on Global settings (numberWidth).
+  // the global setting it overrides, whose largest value bounds the amount and sizes its box as on Global settings (numberWidth).
   type Row = { key: Key; label: string; kind: Kind; min?: number; unit?: UnitWord; zeroOff?: boolean; globalKey?: string; defKey: string };
   const ROWS: Row[] = [
     // Each row's label is its global setting's (SETTING_LABELS): one name for one setting.
@@ -137,7 +137,7 @@
       const globals = await listSettings();
       globalDefs = Object.fromEntries(globals.settings.map((g) => [g.key, g]));
     } catch (e) {
-      globalsError = e instanceof Error && e.message ? e.message : 'unknown error';
+      globalsError = errorReasonShort(errorReason(e, NO_REASON_SHORT)); // shown in brackets
     }
   }
   const blocked = (r: Row) => !!r.globalKey && globalsError !== null;
@@ -175,7 +175,7 @@
     }
   }
 
-  // An overridden number field must hold a whole number >= its minimum.
+  // An overridden number field must hold a whole number in its global setting's range.
   function rowProblem(r: Row): string | null {
     if (r.kind !== 'int' || !enabled[r.key] || blocked(r)) return null;
     // The text as typed, never a number read out of it ("1e2" is refused, not taken as 100).
@@ -185,7 +185,7 @@
       const p = parseAmount(t, { max: globalOf(r)?.max });
       return p.ok ? null : `${p.error}.`;
     }
-    return amountProblem(t, { min: r.min ?? 0, unit: r.unit ? `${r.unit}s` : undefined });
+    return amountProblem(t, { min: r.min ?? 0, max: globalDefs[r.defKey]?.max, unit: r.unit ? `${r.unit}s` : undefined });
   }
   let hasInvalid = $derived(ROWS.some((r) => rowProblem(r) !== null));
   $effect(() => {
