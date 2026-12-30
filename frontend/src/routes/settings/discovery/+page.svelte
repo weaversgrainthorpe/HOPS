@@ -1,3 +1,11 @@
+<script module lang="ts">
+  /**
+   * Tick all's ticks still being saved, held outside the page: the save goes on after the page is left, and the next
+   * visit waits for it before it reads the scan, so it never shows a tick the admin took off (R32-2).
+   */
+  let ticksSaving: Promise<unknown> = Promise.resolve();
+</script>
+
 <script lang="ts">
   import { formatDate, dateStyle } from '#lib/utils/dateTime.ts';
   import { formatCount } from '#lib/utils/formatCount.ts';
@@ -203,7 +211,7 @@
       return;
     }
     void loadCategories();
-    void refresh();
+    void ticksSaving.then(() => refresh());
     await loadConfig();
   });
 
@@ -430,7 +438,7 @@
       autoTicked.delete(r.id);
       waitingTick.delete(r.id);
     }
-    void saveTicks(rows);
+    saveTicks(rows);
   }
   function selectAllHigh() {
     // A row already on your dashboards keeps its tick as it is: never ticked for you.
@@ -438,7 +446,7 @@
       selected[r.id] = r.confidence === 'high';
       autoTicked.delete(r.id);
     }
-    void saveTicks(tickable);
+    saveTicks(tickable);
   }
 
   const addedCount = $derived(results.reduce((n, r) => n + (r.added ? 1 : 0), 0));
@@ -492,7 +500,10 @@
    * would show the same anyway is not sent. The first one HOPS refuses or doesn't answer ends it, said once with how
    * many weren't saved; one that became a tile meanwhile is passed over (it is then shown as Added).
    */
-  async function saveTicks(rows: ShownResult[]) {
+  function saveTicks(rows: ShownResult[]) {
+    ticksSaving = Promise.allSettled([ticksSaving, sendTicks(rows)]);
+  }
+  async function sendTicks(rows: ShownResult[]) {
     const comesBackTicked = (r: ShownResult) => r.choice === 'ticked' || (r.choice === 'none' && r.confidence === 'high' && !isAlready(r));
     const left = rows.filter((r) => comesBackTicked(r) !== !!selected[r.id]);
     const ofScan = heldScan;
@@ -511,7 +522,10 @@
       }
       if (await saidGone(e)) return;
       const n = left.length - i;
-      toast.error(`Couldn't save your ticks for ${formatCount(n)} result${n === 1 ? '' : 's'} (${errorReasonShort(e)}). They stay as you set them only until you leave this page, so add the ones you want before then.`);
+      const failed = `Couldn't save your ticks for ${formatCount(n)} result${n === 1 ? '' : 's'} (${errorReasonShort(e)}).`;
+      toast.error(destroyed // the page was left meanwhile: words that are true on any page
+        ? `${failed} On Settings › Discovery, check the ticks before you click Add.`
+        : `${failed} They stay as you set them only until you leave this page, so add the ones you want before then.`);
       break;
     }
     if (nowTiles) await refresh();

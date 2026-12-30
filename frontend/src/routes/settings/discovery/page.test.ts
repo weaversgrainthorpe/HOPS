@@ -237,6 +237,39 @@ describe('discovery results', () => {
     expect(ticks(container)).toEqual(asShown);
   });
 
+  it('left while Tick all is still saving: the next visit waits for it, and shows the ticks as they were left (R32-2)', async () => {
+    serve(rowsOf(6, { confidence: 'high' }));
+    m.getLatestScan.mockImplementation(async () => scanAnswer({ ...rowsOf(6, {}), results: held })); // what HOPS holds at each read
+    const { answer, answerAll } = heldAnswers();
+    const first = render(Page);
+    await waitFor(() => expect(Object.values(ticks(first.container))).toEqual(Array(6).fill(true)));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all' }));
+    await answer(2);
+    first.unmount();
+    const { container } = render(Page);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container.querySelectorAll('tbody.result')).toHaveLength(0); // nothing that is about to change is shown
+    await answerAll();
+    await waitFor(() => expect(container.querySelectorAll('tbody.result')).toHaveLength(6));
+    expect(Object.values(ticks(container))).toEqual(Array(6).fill(false));
+  });
+
+  it("ticks HOPS couldn't save after the page was left: said in words true on any page (R32-2)", async () => {
+    const error = vi.spyOn(toast, 'error');
+    serve(rowsOf(4, { confidence: 'low' }));
+    const { answer } = heldAnswers();
+    const { container, unmount } = render(Page);
+    await waitFor(() => expect(Object.values(ticks(container))).toEqual(Array(4).fill(false)));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all' }));
+    await waitFor(() => expect(m.setResult).toHaveBeenCalledTimes(1));
+    unmount();
+    m.setResult.mockRejectedValue(new HopsUnreachableError());
+    await answer(1);
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't save your ticks for 3 results (HOPS couldn't be reached). On Settings › Discovery, check the ticks before you click Add."));
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
   it('a row ticked or ignored before keeps it; an Added row is read-only, never ticked', async () => {
     serve(latestScan({
       results: [
