@@ -294,11 +294,12 @@ func TestARestoreFailedNoticeReplacesTheEarlierOne(t *testing.T) {
 }
 
 // An unpacked copy that couldn't be set aside (R20-1): the words hold whether the restore still waits (its check failed)
-// or its journal was kept (it was undone, and is never tried again), and name the button Settings › Backups then shows.
+// or its journal was kept (it was undone, and is never tried again), or another restore waits (R20b-2), and name the button
+// Settings › Backups then shows.
 func TestACopyThatCouldntBeSetAsideSaysWhenTheRestoreIsTriedAgain(t *testing.T) {
 	n := Shown(RestoreFailedNotice(&restoreswap.StagedNotUsable{Err: errors.New("held open"), SetAsideErr: errors.New("held open")}, 0, 1))
 	if !strings.HasSuffix(n.Words, ". HOPS couldn't set the backup's unpacked copy aside. If Settings › Backups says a restore is waiting, "+
-		"HOPS tries this restore again when it next starts: to stop that, click Cancel the restore there") {
+		"HOPS tries that one when it next starts: to stop that, click Cancel the restore there") {
 		t.Fatalf("%q", n.Words)
 	}
 }

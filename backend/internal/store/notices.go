@@ -142,9 +142,10 @@ var noticeKinds = map[string]NoticeKind{
 				dbcheck.DownloadButton + " and " + dbcheck.DeleteButton
 		},
 		itemCopyNotSetAside: func(NoticeItem) string {
-			// True whether the restore waits (its check failed) or its journal was kept (undone; never tried again).
+			// True whether the restore waits (its check failed), its journal was kept (undone; never tried again), or another
+			// restore waits by now.
 			return "HOPS couldn't set the backup's unpacked copy aside. If Settings › Backups says a restore is waiting, HOPS " +
-				"tries this restore again when it next starts: to stop that, click Cancel the restore there"
+				"tries that one when it next starts: to stop that, click Cancel the restore there"
 		},
 	}, Inline: true},
 	"restore-backgrounds-kept": {About: AboutInstall, Words: func(n ShownNotice) string {
