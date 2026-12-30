@@ -143,7 +143,7 @@
           {#each run.lines as l (l.id)}
             <div class="line" class:err={l.kind === 'err'}>{#if l.kind === 'err'}<span class="sr-only">Error output: </span>{/if}{l.text}</div>
           {:else}
-            <p class="muted empty">{active ? 'Nothing printed yet.' : 'It printed nothing.'}</p>
+            <p class="muted empty">{active ? 'Nothing printed yet.' : run.phase === 'lost' || run.outputMissed ? "This page didn't get what it printed." : 'It printed nothing.'}</p>
           {/each}
         </div>
       {/if}

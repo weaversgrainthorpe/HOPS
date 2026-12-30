@@ -218,6 +218,36 @@ describe('ScriptRunPopup: a run', () => {
 		expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
 	});
 
+	// A29-2: what this page never got is never told as "It printed nothing."
+	const NOT_GOT = "This page didn't get what it printed.";
+	const refusedOrLost = async (code: 'too-many-viewers' | 'too-many-streams' | 'stream-lost', over: Partial<RunsDeps> = {}) => {
+		const s = setup(over);
+		await s.runs.run(tileInfo(tile(), 'd1'));
+		s.streams.get('r1')!({ type: 'error', error: new RunError(code) });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Lost contact\./));
+		return s;
+	};
+	it.each(['too-many-viewers', 'too-many-streams', 'stream-lost'] as const)('no output reached this page (%s): it says so, never that nothing was printed', async (code) => {
+		await refusedOrLost(code);
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe(NOT_GOT);
+	});
+	it("the end comes later, from HOPS's list: still said as not got", async () => {
+		const end: EndInfo = { status: 'finished', exitCode: 0, durationMs: 2300 };
+		const { runs } = await refusedOrLost('too-many-viewers', {
+			activeRuns: vi.fn(async () => [{ runId: 'r1', tileId: 't1', action: 'restart-plex', computer: 'h1', computerName: 'pgdev', startedAt: '2026-12-30T10:00:00Z', state: 'finished' as const, end }])
+		});
+		await runs.refresh('d1');
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 2 seconds. It worked.'));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe(NOT_GOT);
+	});
+	it('a run this page followed to its end, with no lines: it printed nothing', async () => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'end', seq: 1, status: 'finished', exitCode: 0, durationMs: 2300 });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Finished/));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe('It printed nothing.');
+	});
+
 	it('Close leaves the script running', async () => {
 		const { runs, deps } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));

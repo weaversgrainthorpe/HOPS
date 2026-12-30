@@ -118,6 +118,8 @@ export interface TileRun {
 	stopping?: boolean;
 	/** HOPS refuses to send this run's output to this page for now (too many streams or viewers). */
 	refused?: boolean;
+	/** Its end came from HOPS's list after this page lost its output: what it printed isn't known here. */
+	outputMissed?: boolean;
 	/** The start of HOPS that told this page about the run (X-HOPS-Boot-Id). */
 	bootId?: string;
 	/** The name of the computer it runs on, once HOPS has named it (the pop-up's "on <computer>"). */
@@ -855,7 +857,7 @@ export function createRuns(deps: RunsDeps): Runs {
 				refused.delete(ri.runId);
 				unfollow(ri.runId);
 				const end = ri.end;
-				update(key, (x) => ({ ...x, phase: 'ended', end, error: undefined, stopping: false, refused: false, ...(popupOpenFor(key) ? {} : noOutput) }));
+				update(key, (x) => ({ ...x, phase: 'ended', end, error: undefined, stopping: false, refused: false, outputMissed: x.phase === 'lost', ...(popupOpenFor(key) ? {} : noOutput) }));
 				if (!popupOpenFor(key)) endToast({ name, action: ri.action, stopAfterMinutes: t?.stopAfterMinutes }, end);
 			} else if (ri.end && !seen.has(ri.runId)) {
 				seen.add(ri.runId);
