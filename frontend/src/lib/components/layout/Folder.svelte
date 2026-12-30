@@ -472,7 +472,7 @@
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */
   let ownIconFailed = $state<string | null>(null);
   const collapsedLabel = $derived(
-    `${folder.name}, ${itemCount === 0 ? 'empty folder' : `folder with ${counted(itemCount - innerFolderCount, innerFolderCount)}`}` +
+    `${named(folder.name)}, ${itemCount === 0 ? 'empty folder' : `folder with ${counted(itemCount - innerFolderCount, innerFolderCount)}`}` +
       (unreadable ? " (can't display its contents)" : '')
   );
 
@@ -900,7 +900,7 @@
     role="button"
     tabindex="0"
     class="title-close"
-    aria-label="{name}: minimise"
+    aria-label="{named(name)}: minimise"
     aria-expanded="true"
     data-folder-title-close={folder.id}
     onclick={(e) => titleClick(e, onClose)}
@@ -1034,7 +1034,7 @@
   <PageNav
     page={pg.page}
     pages={pg.pages}
-    name={folder.name}
+    name={named(folder.name)}
     {go}
     holding={(to) => holdingKey === pageDwellKey(folder.id, to)}
     budgetPx={Math.max(0, contentWidthPx - 16)}
@@ -1412,7 +1412,7 @@
     data-node-id={folder.id}
     data-cut={cut ? '' : undefined}
     role="group"
-    aria-label="{folder.name} folder"
+    aria-label="{named(folder.name)} folder"
     aria-describedby={hasDesc ? descId : undefined}
     {style}
     onclick={editing ? select : undefined}

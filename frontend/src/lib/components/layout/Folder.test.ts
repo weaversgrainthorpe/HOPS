@@ -764,6 +764,18 @@ describe('every box\'s controls are named for their box: no two controls share a
   });
 });
 
+describe('a folder with a blank name is announced as "Untitled", on the tab as inside a folder', () => {
+  it('open: its group, its title, its page arrows; minimised: its tile', async () => {
+    const { container, unmount } = await renderTab([folder('f', kids(30), { name: ' ' })]);
+    expect(el(container, 'f').getAttribute('aria-label')).toBe('Untitled folder');
+    expect(screen.getByRole('button', { name: 'Untitled: minimise' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Untitled pages' })).toBeInTheDocument();
+    unmount();
+    await renderTab([folder('f', kids(3), { name: ' ', folder: { open: false } })]);
+    expect(screen.getByRole('button', { name: 'Untitled, folder with 3 tiles' })).toBeInTheDocument();
+  });
+});
+
 describe('untitled folders (showTitle: false): the bar shows only the controls', () => {
   it('no name in the bar, but Minimise is there; a sub-folder opens in place inside it', async () => {
     const { container } = await renderTab([folder('f', [sub('s', [kid('deep')])], { folder: { showTitle: false }, name: 'Hidden' })]);
