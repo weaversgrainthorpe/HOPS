@@ -429,6 +429,18 @@ describe('another dashboard, drawn by the same component as the route draws it',
   });
 });
 
+describe('the tab row and the page (A28-4)', () => {
+  it('Space on a tab opens it and never scrolls the page as well', async () => {
+    const { container } = render(Dashboard, { dashboard: legacy });
+    await tick();
+    const second = screen.getByRole('tab', { name: 'Switch to Second tab' });
+    // fireEvent says false when the page stopped the key's own action (Space: scroll down a screen).
+    expect(await fireEvent.keyDown(second, { key: ' ' })).toBe(false);
+    await tick();
+    expect(container.querySelector('.tab-canvas[data-tab-id="t2"]')).not.toBeNull();
+  });
+});
+
 describe('route resolution and reveal lifetime', () => {
   it('a dashboard at a path that needs encoding is found for the edit toggle', async () => {
     const spaced: TreeDashboard = { ...v3d, id: 'sp', name: 'Spaced', path: '/my dash' };

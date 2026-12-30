@@ -692,6 +692,7 @@
    *  Alt+Left / Alt+Right moves the focused tab one place. */
   function handleTabKey(e: KeyboardEvent, index: number) {
     if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault(); // Space would also scroll the page
       handleTabClick(index);
       return;
     }
