@@ -62,23 +62,24 @@ func removeTempCopies(dir string) {
 // restarts. The program is renamed first: one installed again before that
 // restart is then not the one deleted, and keeps the folder, which Windows
 // deletes only when it is empty. The person's own files in it are named, as
-// cleanInstallFolder does.
-func removeAtRestart(binary string, atRestart func(string) error) error {
+// cleanInstallFolder does. goes: the program is Windows' to delete then,
+// whatever else err says.
+func removeAtRestart(binary string, atRestart func(string) error) (goes bool, err error) {
 	dir := filepath.Dir(binary)
 	removeTempCopies(dir)
 	aside := filepath.Join(dir, fmt.Sprintf(".hops-helper-%d.old", os.Getpid()))
 	if err := os.Rename(binary, aside); err != nil {
-		return fmt.Errorf("removing %s: %w", binary, err)
+		return false, fmt.Errorf("removing %s: %w", binary, err)
 	}
 	if err := errors.Join(atRestart(aside), atRestart(dir)); err != nil {
-		return fmt.Errorf("having Windows delete its program at the next restart: %w; this is left, for you to delete once this computer has restarted: %s", err, dir)
+		return false, fmt.Errorf("having Windows delete its program at the next restart: %w; this is left, for you to delete once this computer has restarted: %s", err, dir)
 	}
 	if entries, err := os.ReadDir(dir); err != nil {
-		return fmt.Errorf("removing %s: %w", dir, err)
+		return true, fmt.Errorf("removing %s: %w", dir, err)
 	} else if err := othersLeft(dir, entries, aside); err != nil {
-		return fmt.Errorf("removing %s: %w", dir, err)
+		return true, fmt.Errorf("removing %s: %w", dir, err)
 	}
-	return nil
+	return true, nil
 }
 
 // windowsDir is the folder of a Windows path.

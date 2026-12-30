@@ -1375,13 +1375,16 @@ func Uninstall(sys Sys) (Result, error) {
 	if res.Folder != "" {
 		res.Text = UninstalledText + res.Folder
 	}
+	later := "" // said whether or not another step failed
 	if berr == nil {
 		self, _ := sys.Self()
 		if goos == "windows" && self != "" && samePath(goos, self, sys.Local(lay.Binary)) {
-			if err := removeAtRestart(sys.Local(lay.Binary), sys.RemoveAtRestart); err != nil {
+			goes, err := removeAtRestart(sys.Local(lay.Binary), sys.RemoveAtRestart)
+			if err != nil {
 				errs = append(errs, err)
-			} else {
-				res.Text += "\nIts program goes when this computer next restarts."
+			}
+			if goes {
+				later = "\nThe HOPS helper's program goes when this computer next restarts."
 			}
 		} else if err := removeProgram(goos, sys, lay.Binary); err != nil {
 			errs = append(errs, fmt.Errorf("removing %s: %w", lay.Binary, err))
@@ -1397,9 +1400,9 @@ func Uninstall(sys Sys) (Result, error) {
 	}
 	if len(errs) > 0 {
 		res.Text = ""
-		return res, errors.New(joinLines(UninstallFailedText+errors.Join(errs...).Error(), listed))
+		return res, errors.New(joinLines(UninstallFailedText+errors.Join(errs...).Error()+later, listed))
 	}
-	res.Text += "\n\n" + listed
+	res.Text += later + "\n\n" + listed
 	return res, nil
 }
 

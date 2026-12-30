@@ -1067,7 +1067,7 @@ func TestWindowsUninstallByTheInstalledProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := UninstalledText + `C:\Users\jo\OneDrive\Documents\HOPS actions` + "\nIts program goes when this computer next restarts.\n\n" + unlistedText
+	want := UninstalledText + `C:\Users\jo\OneDrive\Documents\HOPS actions` + "\nThe HOPS helper's program goes when this computer next restarts.\n\n" + unlistedText
 	if res.Text != want {
 		t.Errorf("text %q, want %q", res.Text, want)
 	}
@@ -1807,7 +1807,7 @@ func TestWindowsUninstallByItselfSaysWhatFailed(t *testing.T) {
 	f.selfIsBin = true
 	f.svc.removeErr = errors.New("access denied")
 	if _, err := Uninstall(f); err == nil || !strings.HasPrefix(err.Error(), UninstallFailedText+"removing the service: access denied") ||
-		!strings.HasSuffix(err.Error(), "\n"+unlistedText) || len(f.atRestart) != 2 {
+		!strings.HasSuffix(err.Error(), "\nThe HOPS helper's program goes when this computer next restarts.\n"+unlistedText) || len(f.atRestart) != 2 {
 		t.Errorf("err %v, at the next restart %q", err, f.atRestart)
 	}
 	// A file of the person's in the program's folder is named: it stays.
@@ -1820,7 +1820,7 @@ func TestWindowsUninstallByItselfSaysWhatFailed(t *testing.T) {
 	if err := os.WriteFile(mine, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Uninstall(h); err == nil || !strings.Contains(err.Error(), "these are left, for you to delete: "+mine+"\n") {
+	if _, err := Uninstall(h); err == nil || !strings.Contains(err.Error(), "these are left, for you to delete: "+mine+"\nThe HOPS helper's program goes when this computer next restarts.\n") {
 		t.Errorf("own file in the folder: err %v", err)
 	}
 	// Windows refuses to delete it later: that is said, with what is left.
@@ -1830,7 +1830,7 @@ func TestWindowsUninstallByItselfSaysWhatFailed(t *testing.T) {
 	}
 	g.selfIsBin, g.atRestartErr = true, errors.New("access denied")
 	if _, err := Uninstall(g); err == nil || !strings.Contains(err.Error(), "this is left, for you to delete once this computer has restarted: "+
-		g.Local(`C:\Program Files\HOPS helper`)) {
+		g.Local(`C:\Program Files\HOPS helper`)) || strings.Contains(err.Error(), "program goes when") {
 		t.Errorf("not marked: err %v", err)
 	}
 }
