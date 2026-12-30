@@ -341,7 +341,7 @@ func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change
 					var one int
 					err := q.QueryRowContext(ctx, `SELECT 1 FROM helpers WHERE id = ?`, it.Script.Computer).Scan(&one)
 					if err != nil && !errors.Is(err, sql.ErrNoRows) {
-						return nil, failure(convertFailed, "looking for the computer of the remote script tile "+trunc(it.Name), err)
+						return nil, failure(importFailed, "looking for the computer of the remote script tile "+trunc(it.Name), err)
 					}
 					ok = err == nil
 					paired[it.Script.Computer] = ok

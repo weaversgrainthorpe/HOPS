@@ -237,3 +237,24 @@ func TestImportSecretsSayNothingOfWhatIsLeftOut(t *testing.T) {
 		}
 	}
 }
+
+// HOPS can't read its paired computers while it previews a file with a remote script tile: said in the import's words,
+// never the start-up upgrade's (A04-8).
+func TestImportPreviewFailureIsInTheImportsWords(t *testing.T) {
+	from := created(t)
+	mustExec(t, from, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('c', 'Desk', x'00', 1, 1)`)
+	mustSave(t, from, &Dashboard{ID: "d", Name: "Home", Path: "/home", Tabs: []*Tab{{ID: "t", Name: "Main", Items: []*Item{
+		{ID: "s", Kind: KindScript, Name: "S", Placement: &Placement{}, Script: &Script{Computer: "c", Action: "x",
+			WhenClicked: "run", ShowOutput: true, SignedInOnly: true}}}}}}, 0)
+	e, err := ExportFile(context.Background(), from, newPictures(t), ExportScope{}, exportAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := created(t)
+	mustExec(t, db, `ALTER TABLE helpers RENAME TO helpers_gone`)
+	_, err = ImportFilePreview(context.Background(), db, fileBytes(t, e.File))
+	var f *Failure
+	if !errors.As(err, &f) || f.What != importFailed {
+		t.Errorf("said %v, want %q", err, importFailed)
+	}
+}
