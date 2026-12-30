@@ -110,3 +110,29 @@ describe("a 200 that isn't HOPS's answer", () => {
     expect(errorReasonShort(ANSWER_UNREADABLE)).toBe("HOPS sent an answer this page can't read");
   });
 });
+
+// Task 9.28, R30-3: the same sign-in page in a download's place was saved as the file, and said as done.
+describe("a web page in a download's place", () => {
+  const FILES: [string, () => Promise<unknown>][] = [
+    ['Export', () => api.exportConfig('all-dashboards')],
+    ["A report's Download", () => api.downloadNoticeReport('n')],
+    ["A damaged copy's Download", () => api.downloadDamagedCopy('c', false)],
+    ["A leftover backup file's Download", () => api.downloadBackupLeftover('x')],
+    ["An old file's Download", () => api.downloadOldFile({ path: 'x' } as Parameters<typeof api.downloadOldFile>[0])]
+  ];
+  const typed = (type: string) => vi.stubGlobal('fetch', vi.fn(async () => new Response('x', { headers: { 'Content-Type': type } })));
+
+  it.each(FILES)('%s: said, and no file handed over to save', async (_what, call) => {
+    for (const type of ['text/html; charset=utf-8', 'Text/HTML']) {
+      typed(type);
+      expect((await caught(call())).message).toBe(ANSWER_UNREADABLE);
+    }
+  });
+
+  it.each(FILES)("%s: HOPS's own files are still handed over", async (_what, call) => {
+    for (const type of ['application/octet-stream', 'application/zip', 'text/plain; charset=utf-8']) {
+      typed(type);
+      await expect(call()).resolves.toBeTruthy();
+    }
+  });
+});

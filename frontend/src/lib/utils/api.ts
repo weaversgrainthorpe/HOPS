@@ -294,6 +294,20 @@ async function readAnswer<T>(read: () => Promise<T>, where: string, signal?: Abo
   }
 }
 
+/**
+ * Refuses a web page in a download's place (a reverse proxy whose own sign-in ended answers with its sign-in page), so
+ * it is never saved as the file: HOPS sends no download as a web page.
+ */
+function refuseWebPage(response: Response): void {
+  if (/^text\/html\b/i.test(response.headers.get('Content-Type') ?? '')) throw new Error(ANSWER_UNREADABLE);
+}
+
+/** A download's file, from a good answer. */
+function readFile(response: Response, where: string): Promise<Blob> {
+  refuseWebPage(response);
+  return readAnswer(() => response.blob(), where);
+}
+
 /** What to throw for a failed answer with no words of HOPS's: a proxy that says HOPS is down is HOPS out of reach. */
 function wordlessFailure(status: number, unread = false): Error {
   return isBackendDownStatus(status) ? new HopsUnreachableError() : new Error(statusFallbackText(status, unread));
@@ -759,7 +773,7 @@ export async function downloadNoticeReport(id: string): Promise<{ blob: Blob; na
   }
   if (!response.ok) throw await failedAnswer(response);
   const named = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '');
-  return { blob: await readAnswer(() => response.blob(), 'report'), name: named ? named[1] : downloadName('report', 'txt', { time: true }) };
+  return { blob: await readFile(response, 'report'), name: named ? named[1] : downloadName('report', 'txt', { time: true }) };
 }
 
 /** At most this many tiles in one batch status read (the server's api.MaxStatusBatch, generated). */
@@ -1259,6 +1273,7 @@ export async function exportConfig(
     // with "Couldn't export", unless the reason already does.
     throw await failedAnswer(response);
   }
+  refuseWebPage(response);
 
   const missing = missingAssetsFromHeader(response.headers.get(MISSING_ASSETS_HEADER));
   const importWarning = importWarningFromHeader(response.headers.get(IMPORT_WARNING_HEADER));
@@ -1692,7 +1707,7 @@ export async function downloadDamagedCopy(name: string, raw: boolean): Promise<B
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
   if (!response.ok) throw await failedAnswer(response);
-  return readAnswer(() => response.blob(), 'download');
+  return readFile(response, 'download');
 }
 
 /** Delete a damaged copy (the page asks first). */
@@ -1755,7 +1770,7 @@ export async function downloadBackupLeftover(name: string): Promise<Blob> {
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
   if (!response.ok) throw await failedAnswer(response);
-  return readAnswer(() => response.blob(), 'download');
+  return readFile(response, 'download');
 }
 
 /**
@@ -1769,7 +1784,7 @@ export async function downloadOldFile(file: OldFile): Promise<Blob> {
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
   if (!response.ok) throw await failedAnswer(response);
-  return readAnswer(() => response.blob(), 'download');
+  return readFile(response, 'download');
 }
 
 /** Where a backup downloads from (GET, admin session cookie): one .zip with the database and its images. */
