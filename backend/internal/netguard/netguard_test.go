@@ -160,3 +160,25 @@ func TestAnAddressThatNeverAnswersLeavesTimeForTheNext(t *testing.T) {
 	}
 	resp.Body.Close()
 }
+
+// A slow first address that works isn't given up for the next one, which is dead (R20-4): it is waited for as long as
+// Go's own dialer waits at least. The stand-in answers after 1.2 seconds without waiting: it looks at the time it is given.
+func TestASlowAddressIsWaitedForThoughTheNameHasAnother(t *testing.T) {
+	old := dialLiteral
+	defer func() { dialLiteral = old }()
+	ours, theirs := net.Pipe()
+	defer func() { ours.Close(); theirs.Close() }()
+	dialLiteral = func(_ *net.Dialer, ctx context.Context, _, address string) (net.Conn, error) {
+		until, limited := ctx.Deadline()
+		if address != "192.0.2.1:80" || limited && time.Until(until) < 1200*time.Millisecond {
+			return nil, context.DeadlineExceeded
+		}
+		return ours, nil
+	}
+	d := &Dialer{Lookup: func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2")}, nil
+	}}
+	if _, err := d.DialContext(context.Background(), "tcp", "nas.example.lan:80"); err != nil {
+		t.Fatalf("the address that answers after 1.2 seconds was given up: %v", err)
+	}
+}

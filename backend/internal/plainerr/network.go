@@ -31,8 +31,9 @@ func ConnReset(err error) bool {
 	return errors.Is(err, syscall.ECONNRESET) || windowsErrno(err, wsaConnReset, wsaConnAborted)
 }
 
-// HostUnreachable: no way to that computer; a Mac says "host is down" of one that is switched off. Windows giving up on it counts: that comes before HOPS's own wait only when
-// the wait is long (a status check may wait 120 seconds), so "no answer within 120 seconds" would be untrue.
+// HostUnreachable: no way to that computer; a Mac says "host is down" of one that is switched off. Windows giving up on
+// it counts: that comes before HOPS's own wait only when the wait is long (a status check may wait 120 seconds), so "no
+// answer within 120 seconds" would be untrue.
 func HostUnreachable(err error) bool {
 	return errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.EHOSTDOWN) || windowsErrno(err, wsaHostUnreach, wsaConnTimeout)
 }

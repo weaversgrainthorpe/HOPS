@@ -193,8 +193,9 @@ type Dialer struct {
 
 // nextAddressAfter is how long an address of a name is waited for while the name has another to try: one that never
 // answers (an old IPv6 address, say) must not use the whole wait. A set time, not a share of the wait: net/http doesn't
-// tell the dial how long its request may take. The last address has all the time left.
-const nextAddressAfter = time.Second
+// tell the dial how long its request may take. It is the least Go's own dialer gives an address while others wait, so a slow
+// one that works, or one lost packet, is waited for. The last address has all the time left.
+const nextAddressAfter = 2 * time.Second
 
 // dialLiteral connects to one checked address; tests stand in for an address that never answers.
 var dialLiteral = (*net.Dialer).DialContext
