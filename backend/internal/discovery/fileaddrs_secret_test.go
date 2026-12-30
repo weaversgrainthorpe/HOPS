@@ -112,6 +112,56 @@ func TestNothingBeforeAnAtSignIsEverListed(t *testing.T) {
 	}
 }
 
+// A password list saved as CSV (a browser's export: name,url,username,password,note) has no "@" to tell a password by:
+// an address ends at the "," or ";" after it, so nothing of the next columns is sent to the site, shown or kept
+// (Task 9.08, R10-2).
+func TestAPasswordListGivesOnlyItsAddresses(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"name,url,username,password,note\nNAS,http://nas.lan/,usr,pwd4711,\n", "http|nas.lan|0|"},
+		{"NAS,http://nas.lan,usr,pwd4711,\nTV,https://tv.lan:8443/ui,usr,\"pwd,4711\",\n", "http|nas.lan|0| https|tv.lan|8443|/ui"},
+		{"NAS;http://nas.lan/;usr;pwd4711\nTV;http://tv.lan;usr;pwd4711;\n", "http|nas.lan|0| http|tv.lan|0|"},
+		{"\"NAS\",\"http://nas.lan/\",\"usr\",\"pwd4711\",\"\"\n", "http|nas.lan|0|"},
+		{"\"NAS\";\"http://nas.lan/\";\"usr\";\"pwd4711\"\n", "http|nas.lan|0|"},
+		{"http://nas.lan/,usr@example.com,pwd4711\nusr@example.com,pwd4711,http://nas.lan/\n", "http|nas.lan|0|"},
+		// Two addresses in one cell, and an address that holds a comma itself: read up to it. Its page is then
+		// checked, and said, by the address HOPS opened.
+		{"http://nas.lan,http://tv.lan;http://pi.lan\n", "http|nas.lan|0| http|tv.lan|0| http|pi.lan|0|"},
+		{"http://nas.lan/map/52.1,4.9 http://nas.lan/list?ids=1,2\n", "http|nas.lan|0|/map/52.1 http|nas.lan|0|/list"},
+	} {
+		ex := ExtractAddresses(c.text)
+		if got := fmt.Sprint(hostPorts(ex)); got != "["+c.want+"]" {
+			t.Errorf("%q: got %s, want %s", c.text, got, c.want)
+		}
+		if s := readFrom(c.text); hasSecret(s) {
+			t.Errorf("%q: %s", c.text, s)
+		}
+	}
+	// A user name or a password that looks like a site's name: under a heading with a password in it, only the addresses
+	// written with http:// are read, and anything else that looks like one is said as "an address".
+	for _, heading := range []string{"name,url,username,password,note", "\ufeffTitle;URL;Username;Password",
+		"\"url\",\"username\",\"password\",\"httpRealm\"", "folder,name,login_uri,login_username,login_password"} {
+		text := heading + "\nNAS,http://nas.lan:5000/,usr.usr,pwd.pwd,\nTV;http://tv.lan/;usr;192.168.47.11/24\n\"PI\",\"[fd00::4711]\",\"\"\n"
+		ex := ExtractAddresses(text)
+		if s := readFrom(text); hasSecret(s) || strings.Contains(s, "47.11") {
+			t.Errorf("%q: %s", text, s)
+		}
+		if got := fmt.Sprint(hostPorts(ex), len(ex.Favourites)); got != "[http|nas.lan|5000| http|tv.lan|0|] 1" || ex.Favourites[0].Name != unnamedAddress {
+			t.Errorf("%q: got %s, %+v", text, got, ex.Favourites)
+		}
+	}
+	// Any other list, and one that only speaks of a password, is read as before.
+	if got := fmt.Sprint(hostPorts(ExtractAddresses("name,address\nNAS,nas.lan\n"))); got != "[|nas.lan|0|]" {
+		t.Errorf("a list with no password: %s", got)
+	}
+	if got := fmt.Sprint(hostPorts(ExtractAddresses("The password is in the safe, by the door\nnas.lan\n"))); got != "[|nas.lan|0|]" {
+		t.Errorf("a note about a password: %s", got)
+	}
+	// A bookmark's address stands alone: it is read whole.
+	if got := fmt.Sprint(hostPorts(ExtractAddresses("<DT><A HREF=\"http://nas.lan/map/52.1,4.9\">Map</A>\n"))); got != "[http|nas.lan|0|/map/52.1,4.9]" {
+		t.Errorf("bookmark: %s", got)
+	}
+}
+
 // The stored scan and the log of a check of such a file have none of it either.
 func TestNothingBeforeAnAtSignIsStoredOrLogged(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{})

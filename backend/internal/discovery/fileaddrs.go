@@ -161,8 +161,14 @@ var fileDNSPacer interface {
 
 var (
 	// A web address. The authority may hold user:password@ and [IPv6];
-	// url.Parse sorts the parts out and the secrets are dropped.
-	fileURLRe = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>(){}\\^` + "`" + `|]*`)
+	// url.Parse sorts the parts out and the secrets are dropped. It ends at a
+	// "," or ";": in a password list saved as CSV the user name and the
+	// password stand right after it.
+	fileURLRe = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>(){},;\\^` + "`" + `|]*`)
+	// The heading of a password list saved as CSV, as browsers and password
+	// managers write it ("name,url,username,password,note"): the file's first
+	// line, with a column whose name ends in "password".
+	passwordListRe = regexp.MustCompile(`(?i)^\x{FEFF}?(?:[^\r\n]*[,;\t])?[^\r\n,;\t]*password["']?[ \t]*(?:[,;][^\r\n]*)?(?:[\r\n]|$)`)
 	// A bracketed IPv6 literal with an optional port, outside a URL.
 	fileV6Re = regexp.MustCompile(`\[([0-9A-Fa-f:.]+)\](?::(\d{1,5}))?`)
 	// A name or IPv4 with an optional port. Its neighbours are checked in
@@ -393,6 +399,9 @@ type addrSet struct {
 	cutHosts map[string][]string
 	cutSeen  map[string]bool
 	cutN     int
+	// passwords: the file is a password list saved as CSV (passwordListRe): a name or address written with no http://
+	// may be a user name or a password, so it is listed as "an address", never read.
+	passwords bool
 }
 
 func (s *addrSet) add(a FileAddress) {
@@ -448,6 +457,10 @@ func (s *addrSet) other(a FileAddress) {
 // addText adds an address read from the text (no http:// written), or counts it when its port is never a web
 // page.
 func (s *addrSet) addText(a FileAddress) {
+	if s.passwords {
+		s.couldntRead(unnamedAddress)
+		return
+	}
 	if nonWebPorts[a.Port] {
 		s.other(a)
 		return
@@ -577,7 +590,7 @@ func hideSignIns(chunk string, validJSON, later bool, set *addrSet) string {
 // is valid JSON of any kind. Nothing that may be part of a user name or
 // password reaches a reader of addresses or paths (hideSignIns).
 func scanText(text string, doc any, validJSON bool) Extracted {
-	var set addrSet
+	set := addrSet{passwords: passwordListRe.MatchString(text)}
 	var skip listSkip
 	paths := pathCollector{seen: map[string]bool{}}
 	fileChunks(text, validJSON, func(chunk string, later bool) {
@@ -763,7 +776,7 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 	}
 	for _, loc := range fileHostRe.FindAllIndex(rest, -1) {
 		a, ok := hostToken(rest, loc[0], loc[1])
-		if r := rangeEnding(rest, loc[1], a); ok && r != "" {
+		if r := rangeEnding(rest, loc[1], a); ok && r != "" && !set.passwords {
 			set.couldntRead(a.Host + r)
 		} else if ok {
 			set.addText(a)
