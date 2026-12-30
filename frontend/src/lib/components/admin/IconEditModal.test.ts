@@ -354,4 +354,21 @@ describe('IconEditModal: Save waits for an upload (R10)', () => {
 		finish({ entry: { ref: 'yours:2', name: 'pic', address: '/pictures/2.png' }, reused: false });
 		await waitFor(() => expect((screen.getByRole('button', { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(false));
 	});
+
+	it('No icon waits too, as Browse does: a press on it would be undone when the upload ends (R25-7)', async () => {
+		let finish!: (v: unknown) => void;
+		api.uploadPicture.mockReturnValue(new Promise((r) => (finish = r)));
+		const p = open();
+		const none = () => screen.getByRole('button', { name: 'No icon' }) as HTMLButtonElement;
+		expect(none().disabled).toBe(false);
+		await fireEvent.change(screen.getByLabelText('Upload custom icon image'), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'pic.png', { type: 'image/png' })] } });
+		await waitFor(() => expect(none().disabled).toBe(true));
+		expect((screen.getByRole('button', { name: 'Browse' }) as HTMLButtonElement).disabled).toBe(true);
+		none().click();
+		expect(p.onIconUrlChange).not.toHaveBeenCalled();
+		finish({ entry: { ref: 'yours:2', name: 'pic', address: '/pictures/2.png' }, reused: false });
+		await waitFor(() => expect(none().disabled).toBe(false));
+		await fireEvent.click(none());
+		expect(p.onIconUrlChange).toHaveBeenLastCalledWith(undefined);
+	});
 });

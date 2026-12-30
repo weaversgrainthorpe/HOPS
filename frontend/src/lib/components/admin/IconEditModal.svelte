@@ -530,7 +530,7 @@
         </span>
         <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, pickedName)}</span>
         <!-- THE No icon button (as TileIconField): the × means close only (CA3-11). -->
-        <NoIconButton onclick={clearCustomIcon} />
+        <NoIconButton onclick={clearCustomIcon} disabled={isUploadingIcon} />
       </div>
       <small>Or type an icon's name, such as server</small>
     {/if}
@@ -656,7 +656,7 @@
 
   </div>
   {#snippet footer()}
-    <!-- Both held while an upload runs, so the uploaded picture always reaches the field (never a Save that drops it),
+    <!-- Both held while an upload runs (as is No icon, which the upload's end would undo), so the uploaded picture always reaches the field (never a Save that drops it),
          and Cancel never closes the dialog on an upload it doesn't stop. -->
     <ActionButton action="cancel" onclick={onClose} disabled={isUploadingIcon} />
     <ActionButton action="save" onclick={save} busy={isUploadingIcon} />
