@@ -137,9 +137,8 @@ function nameIn(dashboards: readonly ConfigDashboard[], id: string): string | un
   return undefined;
 }
 
-/** The name of the level a status response names ("Settings" for the global setting). */
+/** The name of the dashboard, tab or folder that stops the checks (never asked for the setting for all of HOPS). */
 export function levelNameIn(dashboards: TreeDashboard[], source: CheckSource | string, sourceId: string): string {
-  if (source === 'global') return 'Settings';
   // Never the id: a level that is no longer there is said so.
   return nameIn(dashboards, sourceId) ?? `a ${source} that is no longer on this dashboard`;
 }
@@ -212,12 +211,14 @@ export function contextForTab(d: Pick<TreeDashboard, 'id' | 'name'>): StatusCont
   return { dashboardId: d.id, dashboardName: d.name, tab: null, folders: [] };
 }
 
-/** The name of a gate in a dialog context (the dashboard, the tab or a folder); undefined if untitled. */
+/**
+ * The name of a gate in a dialog context (the dashboard, the tab or a folder); undefined if untitled. `b` comes from
+ * gatesAbove on the same tab and folders, so its level is always among them.
+ */
 export function contextGateName(ctx: StatusContext, b: Block): string | undefined {
   if (b.source === 'global') return undefined;
   if (b.source === 'dashboard') return ctx.dashboardName?.trim() || 'this dashboard';
   const lv: { id: string; name?: unknown } | undefined =
     ctx.tab && ctx.tab.id === b.sourceId ? ctx.tab : ctx.folders.find((f) => f.id === b.sourceId);
-  if (lv) return label(lv);
-  return b.sourceId;
+  return lv && label(lv);
 }

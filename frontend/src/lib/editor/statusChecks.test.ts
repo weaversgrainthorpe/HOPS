@@ -59,7 +59,6 @@ describe('level names and the badge tooltip', () => {
   } as unknown as TreeDashboard;
 
   it('finds each level by id', () => {
-    expect(levelNameIn([dash], 'global', '')).toBe('Settings');
     expect(levelNameIn([dash], 'dashboard', 'd')).toBe('Home');
     expect(levelNameIn([dash], 'tab', 't')).toBe('Main');
     expect(levelNameIn([dash], 'folder', 'f0')).toBe('Media');

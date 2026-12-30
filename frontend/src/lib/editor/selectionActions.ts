@@ -610,10 +610,6 @@ async function transferNow(
     toast.error(SAVE_FIRST_REASON);
     return false;
   }
-  if (targetId === s.dashboardId) {
-    toast.error(`That is this dashboard: choose a tab or folder on another one to ${verb} to.`);
-    return false;
-  }
   const d = s.draft;
   const targets = selectionTargets(d, ids);
   if (targets.length === 0) {
