@@ -24,7 +24,7 @@
   import { noteFoldOf, notePinAtOf, notePinOf, noteTailOf, noteTapeOf, pinColourOf, pinMetalOf } from '#lib/layout/geometry.ts';
   import NotePin from './NotePin.svelte';
   import { tapeEdge } from '#lib/layout/tapeEdge.ts';
-  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
+  import { themeSurface } from '#lib/stores/themeBackdrop.ts';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '#lib/layout/shapeMeasure.ts';
 
   interface Props {
@@ -114,7 +114,7 @@
   const probing = $derived(reaches && !!ctx && (measure || widthPx === undefined || heightPx === undefined));
   const parts = $derived(noteShapeParts(shape, box, { tape, pin, tail, pinAt, fold, clearOfHandles, room: shownAbove ?? (probing ? 0 : room) }));
   // Task 133: the tape's edge line holds 3:1 against the paper it lies on.
-  const edge = $derived(tapeEdge(paper, $themeBackdrop, opacity));
+  const edge = $derived(tapeEdge(paper, $themeSurface, opacity));
   const lines = $derived(shape === 'index-card' ? noteRules(box, headPx, linePx, firstLinePx) : null);
   const op = $derived(String(Math.min(1, Math.max(0, Number.isFinite(opacity) ? opacity : 1))));
 </script>
@@ -158,7 +158,7 @@
         </defs>
         {#each parts.tape as d, i (i)}
           <path class="tape-shadow" {d} transform="translate(0.6 1.2)" />
-          <path class="tape" {d} fill="url(#tape-sheen-{uid})" style:stroke={edge.stroke} />
+          <path class="tape" {d} fill="url(#tape-sheen-{uid})" style:stroke={edge} />
         {/each}
       {/if}
       {#if parts.pin}
