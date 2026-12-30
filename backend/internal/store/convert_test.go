@@ -679,7 +679,6 @@ var mapperDrops = [][3]string{
 	{"v3_full_fields", "full-b", "url"},
 	{"v3_full_fields", "full-f", "fit"},
 	{"v3_full_fields", "full-f", "value"},
-	{"v3_full_fields", "full-g", "contentSize"},
 	{"v3_showcase_export", "sc-dash", "interval"},
 	{"v3_showcase_export", "sc-f-see", "interval"},
 	{"v3_showcase_export", "sc-f-slide", "transition"},

@@ -933,7 +933,6 @@ func (c *converter) dashboard(o configdoc.Obj, name string, paths map[string]boo
 		c.pathWhy[id] = reasonNoAddress
 	}
 	d.AdminOnly = x.flag("adminOnly", false)
-	d.NewItemSize = x.choice("newItemSize", "dashboards", "new_item_size")
 	x.leftover("theme") // HOPS 2's dashboard colour, never used by HOPS 3
 	if h := x.sub("header", p); h != nil {
 		c.header(d, h)
@@ -1507,7 +1506,6 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 		f.Open = true
 	}
 	f.ContentSize = x.choice("contentSize", "folders", "content_size")
-	f.ItemSizing = x.choice("itemSizing", "folders", "item_sizing")
 	f.Shape = x.choice("shape", "folders", "shape")
 	f.TabPosition = x.choice("tabPosition", "folders", "tab_position")
 	f.MinimisedIcon = x.choice("minimisedIcon", "folders", "minimised_icon")
@@ -1569,12 +1567,6 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 		}
 		f.Items = items
 		content.done()
-	}
-	// Owner, 2026-11-28, "Kept while empty": a folder whose items each keep their own size keeps its one
-	// size only while it is empty.
-	if f.ItemSizing == "own" && f.ContentSize != "" && len(f.Items) > 0 {
-		x.hidden("contentSize", reasonItemsOwnSize, f.ContentSize)
-		f.ContentSize = ""
 	}
 	it.Folder = f
 	return nil

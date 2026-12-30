@@ -41,3 +41,15 @@ func TestConvertKnowsNoCheckRulesOfATilesOwn(t *testing.T) {
 		t.Errorf("%+v, want its check on, by the dashboard's rules", l)
 	}
 }
+
+func TestConvertKnowsNoSizingOfAFoldersTiles(t *testing.T) {
+	doc := doc3(t, folder3("f", "0", `"itemSizing": "own", "contentSize": "large"`, `{"id": "a", "kind": "tile", "type": "link", "name": "A", "url": "http://192.168.1.2/"}`), `"newItemSize": "large"`)
+	got := wantUnknown(t, doc, "f", "itemSizing")
+	if f := itemOf(t, got, "f").Folder; f.ItemSizing != "" || f.ContentSize != "large" {
+		t.Errorf("sizing %q, contents size %q, want none and its contents size kept, as every released HOPS drew it", f.ItemSizing, f.ContentSize)
+	}
+	wantUnknown(t, doc, "d", "newItemSize")
+	if d := dash(t, got); d.NewItemSize != "" {
+		t.Errorf("size for new tiles %q", d.NewItemSize)
+	}
+}

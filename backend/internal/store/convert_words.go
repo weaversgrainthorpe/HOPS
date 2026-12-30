@@ -325,7 +325,6 @@ const (
 	reasonInnerMaxTiles    = "inner-folder-only"
 	reasonShapeNoTab       = "shape-no-tab"
 	reasonFolderIconHidden = "folder-icon-hidden"
-	reasonItemsOwnSize     = "items-own-size"
 	reasonUseBehind        = "use-behind"
 	reasonColourNoPictures = "colour-no-pictures"
 	reasonPictureOne       = "picture-one"
@@ -388,7 +387,6 @@ var changeReasonWords = map[string]string{
 	reasonInnerMaxTiles:    "only a folder inside a folder has one",
 	reasonShapeNoTab:       "its shape has no tab",
 	reasonFolderIconHidden: "its title is hidden, and closed it shows what's inside",
-	reasonItemsOwnSize:     "when open, its tiles are each at their own size",
 	reasonUseBehind:        `it was set to "Use what's behind"`,
 	reasonColourNoPictures: "a colour background shows only its colour",
 	reasonPictureOne:       "an image background shows just one",
@@ -427,12 +425,12 @@ var fieldWords = map[string]string{
 	"shape": "its shape", "pin": "its pin",
 	"pinColor": "its pin's colour", "pinMetal": "its pin's metal", "notePinAt": "its pin's place", "noteDroop": "its droop",
 	"tape": "its tape", "noteTail": "its tail", "noteFold": "its fold", "display": "its open or closed setting",
-	"contentSize": "its contents size", "itemSizing": `its "When open, its tiles are" choice`, "tabPosition": "its tab position",
+	"contentSize": "its contents size", "tabPosition": "its tab position",
 	"minimisedIcon": "its closed look", "showTitle": `its "Show title" switch`, "statusChecksEnabled": `its "Status checks" setting`,
 	"maxTiles": "its most tiles per page", "cols": "its most tiles across a page", "rows": "its most tiles down a page",
 	"placement": "its own width and height", "x": "its place across the tab", "y": "its place down the tab",
 	"w": "its open width", "h": "its open height", "path": "its address", "adminOnly": `its "Admin only" switch`,
-	"newItemSize": "its size for new tiles", "leftText": "its header's left text", "centerTitle": "its header's title text",
+	"leftText": "its header's left text", "centerTitle": "its header's title text",
 	"showLeft": "its header's left text switch", "showCenter": "its header's title switch",
 	"type": "its kind", "value": "its image or colour", "images": "its slideshow backgrounds", "fit": "its fit",
 	"interval": "its time per background", "transition": "its transition", "transitionDuration": "its transition time",

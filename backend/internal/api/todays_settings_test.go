@@ -22,6 +22,7 @@ func putTodaysSettings(t *testing.T, db *sql.DB, doc configdoc.Obj) {
 			t.Fatalf("test set-up: reading %s: %v", id, err)
 		}
 		d, was := tree.Dashboard, tree.Dashboard.Revision
+		d.NewItemSize, _ = o["newItemSize"].(string)
 		d.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
 			if n := nodeOf(o, it.ID); n != nil {
 				todaysSettings(it, n)
@@ -46,6 +47,11 @@ func todaysSettings(it *store.Item, n configdoc.Obj) {
 		if m, ok := n["stopAfterMinutes"].(float64); ok {
 			minutes := int(m)
 			it.Script.StopAfterMinutes = &minutes
+		}
+	}
+	if it.Folder != nil {
+		if it.Folder.ItemSizing = text("itemSizing"); it.Folder.ItemSizing == "own" && len(it.Folder.Items) > 0 {
+			it.Folder.ContentSize = "" // as a save leaves it: each tile keeps its own size
 		}
 	}
 	if sc, _ := n["statusCheck"].(configdoc.Obj); it.Link != nil && it.Link.StatusCheck {
