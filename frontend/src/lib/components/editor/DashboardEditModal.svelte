@@ -200,6 +200,7 @@
     if (!bg.ok) {
       problem = bg.problem;
       await show('background');
+      backgroundSection?.build(); // asked again now it shows: a colour code box takes the cursor only on screen
       return;
     }
     const nextHeader = headerSection.value();

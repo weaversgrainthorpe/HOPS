@@ -139,6 +139,20 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
+	// R32-4: a browser gives nothing in a hidden section the cursor (jsdom does, so the box here follows the browser's rule).
+	it('Save from another section with a colour code that is not one: the cursor goes to its box, once Background shows', async () => {
+		open(vi.fn());
+		await section('Background');
+		const box = screen.getByRole('textbox', { name: 'Custom colour (hex)' });
+		await fireEvent.input(box, { target: { value: '#1e29' } });
+		await fireEvent.blur(box);
+		vi.spyOn(box, 'focus').mockImplementation(() => { if (!box.closest('[hidden]')) HTMLElement.prototype.focus.call(box); });
+		await section('Name');
+		await save();
+		await waitFor(() => expect(screen.getByRole('tab', { name: 'Background' })).toHaveAttribute('aria-selected', 'true'));
+		await waitFor(() => expect(document.activeElement).toBe(box));
+	});
+
 	it('one Save applies the header and background to the draft as ONE undo step', async () => {
 		open();
 		await screen.findByText('Wait for an answer for');
