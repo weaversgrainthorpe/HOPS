@@ -145,8 +145,25 @@ const (
 const picturesNotLookedAt = "HOPS couldn't look in its pictures folder. " + plainerr.DataFolderCheckSentence +
 	", then click " + dbcheck.DownloadButton + " on the backup's row again"
 
-// MissingPictures are the pictures the backup needs whose files aren't in the pictures folder now (the
-// warning shown before a download: the archive would be without them).
+// pictureLost: a picture the backup needs can't go in its download: its file isn't in the pictures folder, or isn't the
+// picture HOPS stored any more (it was changed). Whatever kept HOPS from telling is an error, never "lost".
+func (s *BackupService) pictureLost(p backupPictureFile) (bool, error) {
+	path := filepath.Join(s.pictures.Dir(), p.file)
+	info, err := os.Lstat(path)
+	if err == nil && info.Mode().IsRegular() {
+		var same bool
+		if same, err = hasFingerprint(path, p.sha); err == nil {
+			return !same, nil
+		}
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, failure(picturesNotLookedAt, "looking at "+p.file, err)
+	}
+	return true, nil
+}
+
+// MissingPictures are the pictures the backup needs that its download would be without (pictureLost): the warning
+// shown with a download.
 func (s *BackupService) MissingPictures(ctx context.Context, name string) ([]string, error) {
 	b, err := s.ByName(ctx, name)
 	if err != nil {
@@ -158,11 +175,11 @@ func (s *BackupService) MissingPictures(ctx context.Context, name string) ([]str
 	}
 	var missing []string
 	for _, p := range pics {
-		info, err := os.Lstat(filepath.Join(s.pictures.Dir(), p.file))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, failure(picturesNotLookedAt, "looking for "+p.file, err)
+		lost, err := s.pictureLost(p)
+		if err != nil {
+			return nil, err
 		}
-		if err != nil || !info.Mode().IsRegular() {
+		if lost {
 			missing = append(missing, p.file)
 		}
 	}
@@ -271,43 +288,42 @@ func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backup
 	if !b.MadeAtUnknown {
 		man.BackupCreatedAt = hopstime.MillisText(b.MadeAt)
 	}
-	add := func(entry, src, wantSHA string) (bool, error) {
+	add := func(entry, src, wantSHA string) error {
 		in, err := os.Open(src)
-		if errors.Is(err, fs.ErrNotExist) && wantSHA != "" {
-			return false, nil
-		}
 		if err != nil {
-			return false, failure(archiveFailed, "reading "+entry, err)
+			return failure(archiveFailed, "reading "+entry, err)
 		}
 		defer func() { _ = in.Close() }() // read only
 		w, err := zw.Create(entry)
 		if err != nil {
-			return false, failure(archiveFailed, "adding "+entry, err)
+			return failure(archiveFailed, "adding "+entry, err)
 		}
 		h := sha256.New()
 		n, err := io.Copy(io.MultiWriter(w, h), in)
 		if err != nil {
-			return false, failure(archiveFailed, "adding "+entry, err)
+			return failure(archiveFailed, "adding "+entry, err)
 		}
 		sum := hex.EncodeToString(h.Sum(nil))
-		if wantSHA != "" && sum != wantSHA {
-			return false, failure("couldn't download the backup: one of its pictures isn't the picture HOPS recorded "+
-				"(its file was changed). Run Check database on Settings › Database, then click "+dbcheck.DownloadButton+
-				" on its row again", "adding "+entry, errors.New("fingerprint "+sum))
+		if wantSHA != "" && sum != wantSHA { // changed since pictureLost looked, a moment ago: the next try leaves it out
+			return failure(archiveFailed, "adding "+entry, errors.New("fingerprint "+sum))
 		}
 		man.Files = append(man.Files, ArchiveFile{Path: entry, Size: n, SHA256: sum})
-		return true, nil
+		return nil
 	}
-	if _, err := add(archiveDBName, plain, ""); err != nil {
+	if err := add(archiveDBName, plain, ""); err != nil {
 		return err
 	}
 	for _, p := range pics {
-		ok, err := add(archivePictures+p.file, filepath.Join(s.pictures.Dir(), p.file), p.sha)
+		lost, err := s.pictureLost(p)
 		if err != nil {
 			return err
 		}
-		if !ok {
+		if lost {
 			man.Missing = append(man.Missing, archivePictures+p.file)
+			continue
+		}
+		if err := add(archivePictures+p.file, filepath.Join(s.pictures.Dir(), p.file), p.sha); err != nil {
+			return err
 		}
 	}
 	raw, err := json.MarshalIndent(man, "", "  ")
@@ -1000,8 +1016,8 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 		}
 	}
 	for _, m := range man.Missing {
-		// The HOPS that made it didn't have this picture's file: the backup comes without it (owner "a", 2026-12-08).
-		in.leftOut = append(in.leftOut, leftOutPicture{m, "the HOPS that made the backup didn't have its file"})
+		// The HOPS that made it didn't have this picture's file, or it was changed: the backup comes without it (owner "a", 2026-12-08).
+		in.leftOut = append(in.leftOut, leftOutPicture{m, "the HOPS that made the backup didn't have its file, or the file had been changed"})
 	}
 	for _, m := range man.Ambiguous {
 		in.leftOut = append(in.leftOut, leftOutPicture{m, "the HOPS that made the backup had more than 1 version of it, and couldn't tell which"})

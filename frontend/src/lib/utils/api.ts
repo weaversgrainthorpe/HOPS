@@ -1729,7 +1729,7 @@ export async function deleteLeftoverPictures(files: BackupLeftover[]): Promise<L
   return resp as LeftoversDeleted;
 }
 
-/** The pictures a backup uses whose files can't be found: its download would be without them. */
+/** The pictures a backup uses whose files are missing or were changed: its download would be without them. */
 export async function checkBackupImages(name: string): Promise<BackupPicturesPlan> {
   const resp = await fetchAPI(`/backups/${encodeURIComponent(name)}?images=1`);
   if (!resp || !Array.isArray(resp.missing)) {

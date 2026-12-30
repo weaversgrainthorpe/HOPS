@@ -663,3 +663,32 @@ func TestADownloadsPicturesHOPSCantLookForArentSaidAsMissing(t *testing.T) {
 		t.Fatalf("missing %v, %v; want it said that HOPS couldn't look", missing, err)
 	}
 }
+
+// Task 9.01 (A01-4): a picture whose file was changed since HOPS stored it is left out of the download, as a missing one
+// is, and said the same way before it: 1 such picture never keeps the whole backup from being downloaded.
+func TestADownloadLeavesOutAPictureThatWasChangedAndSaysSo(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	changed := pngBytes("router")
+	changed[len(changed)-1] ^= 1 // the same size: only its fingerprint tells
+	if err := os.WriteFile(filepath.Join(f.p.Dir(), f.sha+".png"), changed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if missing, err := f.s.MissingPictures(ctx, b.FileName); err != nil || !slices.Equal(missing, []string{f.sha + ".png"}) {
+		t.Errorf("said before the download: %v, %v; want the changed picture", missing, err)
+	}
+	raw := buildArchive(t, f, b.FileName)
+	e := zipEntries(t, raw)
+	var man ArchiveManifest
+	if err := json.Unmarshal(e[archiveManifest], &man); err != nil {
+		t.Fatal(err)
+	}
+	pic := archivePictures + f.sha + ".png"
+	if len(e) != 2 || e[archiveDBName] == nil || !slices.Equal(man.Missing, []string{pic}) {
+		t.Fatalf("the download holds %v, listed as left out %v; want the database, and the picture listed", keysOf(e), man.Missing)
+	}
+	other := newBackupFixtureWithout(t)
+	added, err := other.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	wantAddedWithout(t, other, added, err, 1, f.sha)
+}

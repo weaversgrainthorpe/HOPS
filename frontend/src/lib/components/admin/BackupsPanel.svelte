@@ -561,7 +561,7 @@
       const r = await checkBackupImages(backup.name);
       r.missing.forEach((m) => missing.add(m));
       actionWarning = missing.size > 0
-        ? `The download of ${label} lacks ${countWords(missing.size, 'picture')} it uses: HOPS couldn't find ${missing.size === 1 ? 'its file' : 'their files'}, so after a restore HOPS shows its placeholder there.`
+        ? `The download of ${label} lacks ${countWords(missing.size, 'picture')} it uses: ${missing.size === 1 ? 'its file is missing or was changed' : 'their files are missing or were changed'}, so after a restore HOPS shows its placeholder there.`
         : '';
     };
     try {

@@ -842,7 +842,7 @@ describe('BackupsPanel', () => {
     expect(document.querySelector('.backup-when')?.textContent).toBe(backupTime(backup.createdAt));
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
-    const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks 1 picture it uses: HOPS couldn't find its file, so after a restore HOPS shows its placeholder there.`);
+    const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks 1 picture it uses: its file is missing or was changed, so after a restore HOPS shows its placeholder there.`);
     expect(warn.closest('[role="alert"]')).toBeTruthy();
     expect(document.body.textContent).not.toContain('a'.repeat(64)); // readable, no raw file names
   });
