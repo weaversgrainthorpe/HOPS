@@ -92,16 +92,16 @@ export async function readAlsoAffected(load?: () => Promise<AlsoAffected>, timeo
 /**
  * The question (Restart HOPS, Restore, Factory reset) with its "Also affected" line: it opens at once,
  * the line says CHECKING_TEXT while the server is asked, then the line itself (or that HOPS couldn't
- * tell). The buttons work throughout. True when confirmed.
+ * tell). The buttons work throughout. `restoring`: a yes applies a restore. True when confirmed.
  */
 export function confirmWithAlsoAffected(
   options: ConfirmOptions,
-  opts: { load?: () => Promise<AlsoAffected>; timeoutMs?: number } = {}
+  opts: { load?: () => Promise<AlsoAffected>; timeoutMs?: number; restoring?: boolean } = {}
 ): Promise<boolean> {
   // This question's own notes array: the line is filled in only while this question is still open.
   const notes = [...(options.notes ?? []), CHECKING_TEXT];
   const answer = confirm({ ...options, notes });
-  void readAlsoAffected(opts.load, opts.timeoutMs).then((line) => {
+  void readAlsoAffected(opts.load, opts.timeoutMs, opts.restoring).then((line) => {
     confirmModalState.update((s) =>
       s.isOpen && s.options?.notes === notes
         ? { ...s, options: { ...s.options, notes: notes.map((n) => (n === CHECKING_TEXT ? line : n)) } }

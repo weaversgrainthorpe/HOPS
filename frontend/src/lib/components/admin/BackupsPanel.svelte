@@ -345,7 +345,7 @@
         "HOPS stops and starts again, which takes a few seconds, and applies the waiting restore. Changes made since you clicked Restore aren't included. Everyone is signed out: sign in again once HOPS is back.",
       confirmText: 'Restart HOPS',
       confirmStyle: 'warning'
-    });
+    }, { restoring: true });
     if (!ok || restartRefused()) return;
     clearSaid();
     restart = { phase: 'restarting' };

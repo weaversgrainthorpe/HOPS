@@ -47,11 +47,12 @@ vi.mock('#lib/stores/confirmModal.ts', async () => {
 });
 vi.mock('#lib/stores/config.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/config.ts')>()), refreshServerNotices: vi.fn(async () => {}) }));
 vi.mock('#lib/stores/editSession.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/editSession.ts')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
+import { get } from 'svelte/store';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT, UPDATING_LONG_TEXT } from '#lib/settings/restartHops.ts';
 import BackupsPanel from './BackupsPanel.svelte';
 import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, downloadOldFile, type BackupsAnswer, type BackupRow } from '#lib/utils/api.ts';
-import { confirm } from '#lib/stores/confirmModal.ts';
+import { confirm, confirmModalState } from '#lib/stores/confirmModal.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { anyBeingEditedRefusal } from '#lib/stores/editSession.ts';
 import { downloadDamagedCopy, withHttpStatus } from '#lib/utils/api.ts';
@@ -811,6 +812,20 @@ describe('BackupsPanel', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS' }));
       expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain("Changes made since you clicked Restore aren't included.");
       await vi.waitFor(() => expect(restartAndWait).toHaveBeenCalled());
+      listed({ backups: [backup], problems: [] });
+    });
+
+    it('its question warns that a running script may stop, as the Restore question does (A37-5)', async () => {
+      listed({ backups: [backup], problems: [], pendingRestore: true });
+      vi.mocked(getAlsoAffected).mockResolvedValueOnce({ otherSignIns: [], editing: [], runningScripts: [{ action: 'backup', computerName: 'nas' }] });
+      vi.mocked(confirm).mockImplementationOnce(async (options) => {
+        confirmModalState.set({ isOpen: true, options, resolve: null });
+        return false;
+      });
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+      await vi.waitFor(() => expect(get(confirmModalState).options!.notes![0]).toContain('If the backup is from before "nas" was added to HOPS, the script stops.'));
+      confirmModalState.set({ isOpen: false, options: null, resolve: null });
       listed({ backups: [backup], problems: [] });
     });
 
