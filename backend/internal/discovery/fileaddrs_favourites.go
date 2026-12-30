@@ -17,7 +17,7 @@ import (
 
 // Favourite is one favourite of a favourites file that isn't a website: a bookmarklet, one of the browser's own
 // pages or lists, a file, another kind of address, or one with no address HOPS can read. Name is how it is listed:
-// its title in double quotes when short, else "a favourite"; Why its reason (scanfacts' FileFavourite…); Scheme,
+// favouriteName's; Why its reason (scanfacts' FileFavourite…); Scheme,
 // for FileFavouriteOther only, how its address starts ("mailto:"). An address in any other file that HOPS can't
 // read is listed the same way (Extracted.Favourites).
 type Favourite struct {
@@ -85,6 +85,8 @@ func (r *favouriteReader) link(href, title string) {
 		r.other(title, scanfacts.FileFavouriteBrowser, "")
 	case scheme == "file":
 		r.other(title, scanfacts.FileFavouriteFile, "")
+	case strings.Contains(href, "@") && !strings.Contains(href, "://") && scheme != "mailto":
+		r.other(title, scanfacts.FileFavouriteUnreadable, "") // "name:password@nas.lan": its start is no kind of address
 	default:
 		r.other(title, scanfacts.FileFavouriteOther, scheme+":")
 	}
@@ -119,7 +121,8 @@ func (r *favouriteReader) extracted() Extracted {
 }
 
 // favouriteName is how a favourite with title is listed: the title in double quotes, its spaces tidied, when it
-// is short; else "a favourite". Always a string of its own, never a piece of the file's text.
+// is short; else "a favourite". A title with an "@" is "an address": a page with no title is named by its address, which
+// may hold a user name and password. Always a string of its own, never a piece of the file's text.
 func favouriteName(title string) string {
 	if title == "" || len(title) > 8*maxFavouriteTitle {
 		return unnamedFavourite
@@ -132,6 +135,9 @@ func favouriteName(title string) string {
 	}, stdhtml.UnescapeString(title))), " ")
 	if t == "" || utf8.RuneCountInString(t) > maxFavouriteTitle {
 		return unnamedFavourite
+	}
+	if strings.Contains(t, "@") {
+		return unnamedAddress
 	}
 	return `"` + t + `"`
 }

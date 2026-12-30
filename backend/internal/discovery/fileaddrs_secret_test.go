@@ -190,6 +190,33 @@ func TestAPasswordIsNeverTriedAsAPath(t *testing.T) {
 	}
 }
 
+// A bookmark HOPS doesn't check is listed by its title, which a browser makes the address itself when the page has none:
+// a title with an "@" in it is never shown, nor is the start of an address that may be a user name (Task 9.08, R10-4).
+func TestAFavouriteIsNeverListedByItsSignIn(t *testing.T) {
+	bookmark := func(href, title string) string {
+		return "<DT><A HREF=\"" + strings.ReplaceAll(href, `"`, "&quot;") + "\">" + title + "</A>\n"
+	}
+	for _, c := range []struct{ text, name, why, scheme string }{
+		{bookmark("ftp://usr:pwd@nas.lan/", "ftp://usr:pwd@nas.lan/"), unnamedAddress, scanfacts.FileFavouriteOther, "ftp:"},
+		{bookmark("http://usr:pwd|pwd@nas.lan/", "http://usr:pwd|pwd@nas.lan/"), unnamedAddress, scanfacts.FileFavouriteUnreadable, ""},
+		{bookmark("http://usr:4711/pwd@nas.lan/", "usr:4711/pwd&#64;nas.lan"), unnamedAddress, scanfacts.FileFavouriteUnreadable, ""},
+		{bookmark("usr:pwd@nas.lan", "usr:pwd@nas.lan"), unnamedAddress, scanfacts.FileFavouriteUnreadable, ""},
+		{bookmark("usr:pwd@nas.lan", "NAS"), `"NAS"`, scanfacts.FileFavouriteUnreadable, ""},
+		{bookmark("usr:pwd@nas.lan", ""), unnamedFavourite, scanfacts.FileFavouriteUnreadable, ""},
+		{"[InternetShortcut]\nURL=usr:pwd@nas.lan\n", unnamedFavourite, scanfacts.FileFavouriteUnreadable, ""},
+		// Its kind is said when it isn't one: an email address.
+		{bookmark("mailto:me@example.com", "Mail me"), `"Mail me"`, scanfacts.FileFavouriteOther, "mailto:"},
+	} {
+		ex := ExtractAddresses(c.text)
+		if s := readFrom(c.text); hasSecret(s) {
+			t.Errorf("%q: %s", c.text, s)
+		}
+		if want := (Favourite{Name: c.name, Why: c.why, Scheme: c.scheme}); len(ex.Favourites) != 1 || ex.Favourites[0] != want {
+			t.Errorf("%q: listed %+v, want %+v", c.text, ex.Favourites, want)
+		}
+	}
+}
+
 // The stored scan and the log of a check of such a file have none of it either.
 func TestNothingBeforeAnAtSignIsStoredOrLogged(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{})
