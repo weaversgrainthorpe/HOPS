@@ -135,7 +135,7 @@ test.describe('dead-link report', () => {
 
     await row.getByRole('checkbox', { name: 'Tick Deadnas' }).check();
     await box.getByRole('button', { name: 'Turn on status checks (1)' }).click();
-    await expect(box.locator('[data-state="watched"]')).toContainText('Status checks turned on for 1 tile. If it stays down, it’ll be listed in the Dead links list below.');
+    await expect(box.locator('[data-state="watched"]')).toContainText("Status checks turned on for 1 tile. If it stays down, it'll be listed in the Dead links list below.");
     await expect(row).toContainText('Status check on');
 
     const dash = await readDashboard(page, f.dash);

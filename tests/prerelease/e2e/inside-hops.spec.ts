@@ -110,7 +110,7 @@ for (const mode of ['light', 'dark'] as const) {
     await box.getByRole('button', { name: 'Check all links now' }).click();
     const refused = box.locator('[data-inside-group="refused"]');
     await expect(refused).toBeVisible();
-    await expect(refused).toContainText('Won’t open inside HOPS');
+    await expect(refused).toContainText("Won't open inside HOPS");
     await expect(refused.locator('[data-inside-row]')).toHaveCount(1);
     const row = refused.locator(`[data-inside-row="${f.p}-refuser"]`);
     await expect(row).toContainText('Refuser');

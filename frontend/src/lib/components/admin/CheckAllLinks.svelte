@@ -3,7 +3,7 @@
   import { named } from '#lib/utils/untitled.ts';
   import ProgressBar from '#lib/components/shared/ProgressBar.svelte';
   import SearchField from '#lib/components/shared/SearchField.svelte';
-  import { errorReason, errorReasonInline, notSaved, NO_REASON, NO_REASON_SHORT } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonInline, errorReasonShort, notSaved, NO_REASON, NO_REASON_SHORT } from '#lib/utils/errors.ts';
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
   // tile's address, whatever its status-check settings at any level, run by the server with the
   // status checker's own probe and rules (timeout, tile rules; ssh:// by connecting to its port).
@@ -74,6 +74,9 @@
   const running = $derived(check?.state === 'running' && !lostContact);
   const notChecked = $derived(check ? notCheckedText(check) : '');
 
+  /** Why, for a message in which more words follow in the same breath (it is shown in brackets). */
+  const whyInBrackets = (e: unknown) => errorReasonShort(errorReason(e, NO_REASON_SHORT));
+
   function stopPolling() {
     if (timer) clearTimeout(timer);
     timer = null;
@@ -100,7 +103,7 @@
     } catch (e) {
       if (destroyed || mine !== gen || check?.id !== c.id) return;
       pollFailures += 1;
-      pollError = errorReason(e, NO_REASON_SHORT);
+      pollError = whyInBrackets(e);
       if (pollFailures >= MAX_POLL_FAILURES) {
         lostContact = true;
         return;
@@ -162,23 +165,23 @@
     if (starting || running) return;
     starting = true;
     startError = '';
-    pollError = '';
-    pollFailures = 0;
-    lostContact = false;
     watchMsg = '';
     watchError = '';
-    ticked = {};
     deleteMsg = '';
     deleteError = '';
     gen++;
     stopPolling();
     try {
+      // Until HOPS has started one, the last results (and their ticks) stay as they are.
       check = await startLinkCheck();
       startedHere = true;
+      pollError = '';
+      pollFailures = 0;
+      lostContact = false;
+      ticked = {};
       now = new Date(hopsNow());
       if (check.state === 'running') schedule();
     } catch (e) {
-      check = null;
       startError = errorReasonInline(e);
     } finally {
       starting = false;
@@ -195,7 +198,7 @@
       check = await cancelLinkCheck(c.id);
       now = new Date(hopsNow());
     } catch (e) {
-      pollError = errorReason(e, NO_REASON_SHORT);
+      pollError = whyInBrackets(e);
       toast.error(`Couldn't cancel the check: ${errorReasonInline(e)}.`);
     } finally {
       cancelling = false;
@@ -406,11 +409,11 @@
   function stoppedText(f: LinkCheckFailure): string {
     switch (f.stoppedBy) {
       case 'global':
-        return 'Its status check can’t be turned on yet: status checks are turned off in Settings › Global settings › Status checks.';
+        return "Its status check can't be turned on yet: status checks are turned off in Settings › Global settings › Status checks.";
       case 'dashboard':
       case 'tab':
       case 'folder':
-        return `Its status check can’t be turned on yet: status checks are Off for its ${f.stoppedBy}. Turn them On there first.`;
+        return `Its status check can't be turned on yet: status checks are Off for its ${f.stoppedBy}. Turn them On there first.`;
     }
     return '';
   }
@@ -471,7 +474,7 @@
       }
     }
     if (turnedOn.size) {
-      watchMsg = `Status checks turned on for ${count(turnedOn.size, 'tile')}. ${turnedOn.size === 1 ? 'If it stays down, it’ll' : 'If they stay down, they’ll'} be listed in the Dead links list below.`;
+      watchMsg = `Status checks turned on for ${count(turnedOn.size, 'tile')}. ${turnedOn.size === 1 ? "If it stays down, it'll" : "If they stay down, they'll"} be listed in the Dead links list below.`;
       toast.success(watchMsg);
       onwatched?.();
     }
@@ -580,7 +583,7 @@
             <option value="">Any reason</option>
             {#each REASON_GROUPS as [g, label] (g)}
               {@const o = reasonOpts.find((x) => x.value === g)}
-              <option value={g}>{label} ({o?.count ?? 0})</option>
+              <option value={g}>{label} ({formatCount(o?.count ?? 0)})</option>
             {/each}
           </select>
         </label>
@@ -660,7 +663,7 @@
               {:else if f.watched}
                 <span class="detail"><span class="watched" title="Its status check is on">Status check on</span></span>
               {:else if f.stoppedBy}
-                <span class="detail"><span class="watched" title={stoppedText(f)}>Can’t turn on</span></span>
+                <span class="detail"><span class="watched" title={stoppedText(f)}>Can't turn on</span></span>
               {/if}
               <span class="detail"><code>{f.url}</code></span>
               <span class="detail" data-reason>{f.reason || NO_REASON}{f.ssh ? ' (SSH port)' : ''}</span>
@@ -686,10 +689,10 @@
     <!-- Tiles set to open Inside HOPS (R3.6-IH): the same request read the site's answer. Those whose site doesn't let
          other pages show it, then those HOPS couldn't tell about; each group only when it has a tile. -->
     {#if inside && inside.refused.length > 0}
-      {@render insideGroup('Won’t open inside HOPS', insideRefusedText(inside.refused.length), inside.refused, 'refused')}
+      {@render insideGroup("Won't open inside HOPS", insideRefusedText(inside.refused.length), inside.refused, 'refused')}
     {/if}
     {#if inside && inside.unknown.length > 0}
-      {@render insideGroup('Couldn’t check whether these open inside HOPS', insideUnknownText(inside.unknown.length), inside.unknown, 'unknown')}
+      {@render insideGroup("Couldn't check whether these open inside HOPS", insideUnknownText(inside.unknown.length), inside.unknown, 'unknown')}
     {/if}
     {#if insideSummary}<p class="muted" data-inside-summary>{insideSummary}</p>{/if}
   {/if}
