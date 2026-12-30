@@ -1,7 +1,7 @@
 <script lang="ts">
   import CloseButton from '#lib/components/shared/CloseButton.svelte';
   import { countWords, formatCount } from '#lib/utils/formatCount.ts';
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import LoadError from '#lib/components/shared/LoadError.svelte';
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
@@ -14,6 +14,7 @@
   import { toldWhy } from '#lib/stores/auth.ts';
   import { showOnDashboard } from '#lib/utils/showIt.ts';
   import { portal } from '#lib/utils/portal.ts';
+  import { focusTrap } from '#lib/utils/focusTrap.ts';
   import { backdropClose } from '#lib/utils/backdropClose.ts';
   import { named } from '#lib/utils/untitled.ts';
   import { safeOpenUrl, tileUrlProblem } from '#lib/utils/url.ts';
@@ -159,11 +160,6 @@
     if (selectedIndex >= results.length) selectedIndex = 0;
   });
 
-  onMount(async () => {
-    await tick();
-    inputEl?.focus();
-  });
-
   // "Locate" (shared with the dead-link report): reveal it on its dashboard, then close. A click on a
   // result locates it (owner 2026-11-24); Enter opens it.
   // A tab: switches to it (Shift+Enter also marks its tab briefly).
@@ -244,6 +240,7 @@
     aria-modal="true"
     aria-labelledby="search-title"
     tabindex="-1"
+    use:focusTrap={{ initialFocus: 'input' }}
     onclick={(e) => e.stopPropagation()}
     onkeydown={(e) => dialogContentKeydown(e, onClose)}
   >

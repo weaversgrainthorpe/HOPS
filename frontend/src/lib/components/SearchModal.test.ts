@@ -240,6 +240,28 @@ describe('SearchModal closing', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  // A29-6: as every other window (utils/focusTrap).
+  it('Tab stays inside Search, and closing it puts the focus back where it was', async () => {
+    const from = document.createElement('button');
+    document.body.appendChild(from);
+    from.focus();
+    const { unmount } = render(SearchModal, { onClose: () => {} });
+    const input = screen.getByRole('textbox', { name: /search/i });
+    await vi.waitFor(() => expect(document.activeElement).toBe(input));
+    await fireEvent.input(input, { target: { value: 'tile' } });
+    await tick();
+    const buttons = [...document.querySelectorAll<HTMLElement>('.search-panel button')];
+    const last = document.querySelector<HTMLElement>('.search-results li:last-child button')!;
+    last.focus();
+    await fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(buttons[0]);
+    await fireEvent.keyDown(buttons[0], { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    unmount();
+    expect(document.activeElement).toBe(from);
+    from.remove();
+  });
+
   it('Escape does not close search under a dialog opened on top of it', async () => {
     const onClose = vi.fn();
     render(SearchModal, { onClose });
