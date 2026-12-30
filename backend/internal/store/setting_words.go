@@ -38,6 +38,7 @@ var settingLabels = map[string]string{
 	"discovery.max_parallel_probes":      "Devices scanned at once",
 	"discovery.per_host_timeout_seconds": "Time per port",
 	"discovery.max_scan_minutes":         "Longest scan",
+	"discovery.domain":                   "Your domain", // Settings › Discovery › New scan's box
 	"syslog.enabled":                     "Send logs",
 	"syslog.server":                      "Server",
 	"syslog.port":                        "Port",
@@ -68,11 +69,11 @@ func SettingLabel(key string) string {
 
 // PageSettingLabels is the label of every setting that has a row on Settings › Global settings (a
 // setting with a column, or one of the three lists), by key. Syslog's old On/Off has none: its label is
-// kept above only for the upgrade's listing.
+// kept above only for the upgrade's listing. Nor has Your domain: it is typed on Settings › Discovery › New scan.
 func PageSettingLabels() map[string]string {
 	out := map[string]string{}
 	for k, v := range settingLabels {
-		if subscribable(k) {
+		if subscribable(k) && k != settings.KeyDiscoveryDomain {
 			out[k] = v
 		}
 	}

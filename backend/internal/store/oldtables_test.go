@@ -774,8 +774,12 @@ func TestSettingWordsCoverEverySetting(t *testing.T) {
 			}
 			continue
 		}
-		if d.Key != settings.KeyDiscoveryDomain && strings.TrimSpace(labels[d.Key]) == "" {
+		if l := SettingLabel(d.Key); l == d.Key || strings.TrimSpace(l) == "" {
 			t.Errorf("%s has no label", d.Key)
+		}
+		// Your domain is Discovery's New scan's own box (Task 9.06, A06-9): named as it is there, with no row on the page.
+		if _, has := labels[d.Key]; has == (d.Key == settings.KeyDiscoveryDomain) {
+			t.Errorf("%s: a label for a row on the Settings page: %v", d.Key, has)
 		}
 		if d.Key == settings.KeyDisplayDateStyle {
 			continue
