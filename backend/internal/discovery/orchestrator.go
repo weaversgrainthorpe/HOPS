@@ -1335,6 +1335,10 @@ var snmpSweep = snmpProbeHosts
 // scan's target set. Each source is best-effort — a failure becomes a
 // scan warning (shown on the Discovery page) and the other sources continue. Returns a non-nil PassiveHints even
 // on total failure (so callers can iterate without nil checks).
+//
+// When the scan itself is stopped (ctx: a Cancel, HOPS shutting down, the time
+// limit) it leaves at once and warns of nothing more: what wasn't asked then is
+// no fault of the network, and the scan's own end says it was stopped.
 func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, allow hostAllowlist) *PassiveHints {
 	hints := newPassiveHints()
 
@@ -1344,6 +1348,9 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	mctx, mcancel := context.WithTimeout(ctx, mdnsListenWindow+500*time.Millisecond)
 	defer mcancel()
 	entries, err := browseMDNS(mctx, allow)
+	if ctx.Err() != nil {
+		return hints
+	}
 	if err != nil {
 		slog.Warn("discovery: mDNS browse failed",
 			"component", "discovery", "error", err)
@@ -1369,14 +1376,17 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// never emit Results. Bounded by a 4s child ctx so a stalled DNS
 	// server can't drag out the prelude.
 	dctx, dcancel := context.WithTimeout(ctx, 4*time.Second)
+	defer dcancel()
 	namesWarning, dnsWarnings := enrichDNSForHosts(dctx, allow, hints)
+	if ctx.Err() != nil {
+		return hints
+	}
 	if namesWarning != nil {
 		o.addWarning(scanID, *namesWarning)
 	}
 	for _, w := range dnsWarnings {
 		o.addWarning(scanID, w)
 	}
-	dcancel()
 
 	// SSDP / UPnP — multicast M-SEARCH plus a follow-up XML fetch
 	// per responder. Catches smart TVs, Roku, Sonos, IGD routers,
@@ -1384,7 +1394,11 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// known port and would otherwise be invisible to the active loop.
 	// Bounded by a 6s child ctx (listen window + fetch round-trips).
 	sctx, scancel := context.WithTimeout(ctx, ssdpListenWindow+3*time.Second)
+	defer scancel()
 	devs, err := browseSSDP(sctx, allow)
+	if ctx.Err() != nil {
+		return hints
+	}
 	var unsent *partialSendError
 	if errors.As(err, &unsent) {
 		// Only some of its questions couldn't be sent: said as that, with any other failure.
@@ -1414,7 +1428,6 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	for _, d := range devs {
 		hints.putSSDP(d.Host, d)
 	}
-	scancel()
 
 	// SNMP v2c with "public" — best-effort sweep of every target IP.
 	// Catches printers, managed switches, UPS units, server BMCs that
@@ -1430,7 +1443,11 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 		return x.Compare(y)
 	})
 	snctx, sncancel := context.WithTimeout(ctx, snmpSweepTime(len(allowedIPs)))
+	defer sncancel()
 	snmpResults, err := snmpSweep(snctx, allowedIPs)
+	if ctx.Err() != nil {
+		return hints
+	}
 	var notAsked *snmpNotAskedError
 	if errors.As(err, &notAsked) {
 		// Said with its numbers, and any other failure with it (Task 9.13).
@@ -1445,7 +1462,6 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	for _, r := range snmpResults {
 		hints.putSNMP(r.Host, r)
 	}
-	sncancel()
 
 	slog.Info("discovery passive prelude complete",
 		"component", "discovery",
