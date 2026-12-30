@@ -128,10 +128,6 @@ export interface PreviewReading {
   bringIn: string[];
   icons: string[];
   leaveOut: string[];
-  /** "3 backgrounds and 5 icons at web addresses on other sites: HOPS tries once…", or null (Task 195). */
-  copyIn: string | null;
-  /** How many pictures the import will copy in (for "Importing and copying n pictures into HOPS…"). */
-  copyTotal: number;
 }
 
 /** The preview's line for the pictures HOPS will copy in from other sites, or null when none. */
@@ -180,8 +176,7 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
   } else if (autoMatchIcons && matched > 0) {
     icons.push(`Auto-match icons gives ${count(matched, 'tile')} an icon that matches ${theirNames(matched)} when you import`);
   }
-  const copyTotal = (p.copyIn?.backgrounds ?? 0) + (p.copyIn?.icons ?? 0);
-  return { kind: p.kind, bringIn, icons, leaveOut: p.notCarried ?? [], copyIn: copyInLine(p.copyIn), copyTotal };
+  return { kind: p.kind, bringIn, icons, leaveOut: p.notCarried ?? [] };
 }
 
 /** add for a new name; replace, keep (both) or skip for a name already used. */
