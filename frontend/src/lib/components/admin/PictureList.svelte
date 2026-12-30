@@ -99,6 +99,11 @@
      * a request of its own, and together they can take minutes.
      */
     working?: boolean;
+    /**
+     * Out, for a dialog with a Save: pictures are uploading, or joining what they were uploaded for (a slideshow). Its
+     * Save waits for them, however many there are, so nothing is saved without them.
+     */
+    uploadsPending?: boolean;
     /** Out: the built-in Sources with their counts (Settings › Icons' "All icons are inside HOPS"). */
     sources?: PictureList['sources'];
     /** Out: why the list couldn't be read ('' when it was): Settings › Icons says its counts couldn't be worked out. */
@@ -113,7 +118,7 @@
 
   let {
     kind, mode = 'manage', onchoose, chosen = [], multiple = false, ondeleted, oneditplace, actionsInTitleRow = false,
-    busyUploading = $bindable(false), working = $bindable(false), sources = $bindable([]), loadError = $bindable(''), belowToolbar, dialogZ,
+    busyUploading = $bindable(false), working = $bindable(false), uploadsPending = $bindable(false), sources = $bindable([]), loadError = $bindable(''), belowToolbar, dialogZ,
     ownerName = ''
   }: Props = $props();
 
@@ -375,9 +380,11 @@
 
   // ── The change on its way (working) ──
   let changes = $state(0);
+  let uploads = $state(0);
   let addingFromAddress = $state(false);
   $effect(() => {
     working = changes > 0 || addingFromAddress;
+    uploadsPending = uploads > 0;
   });
   // The list has gone (its dialog closed, or a background changed to a type with no list): it holds nothing now, and
   // an upload still on its way chooses nothing; what came of it is said in a toast (sayUploaded).
@@ -385,6 +392,7 @@
   onDestroy(() => {
     gone = true;
     working = false;
+    uploadsPending = false;
   });
   async function hold(change: () => Promise<void>): Promise<void> {
     changes++;
@@ -420,7 +428,17 @@
     addFiles(files);
   }
   function addFiles(files: File[]) {
-    void (files.length === 1 ? hold(() => handleFiles(files)) : handleFiles(files));
+    const add = async () => {
+      let show: PictureAdded | null;
+      uploads++;
+      try {
+        show = await handleFiles(files);
+      } finally {
+        uploads--;
+      }
+      if (show) await reveal(show.entry.ref, show.entry.name ?? '');
+    };
+    void (files.length === 1 ? hold(add) : add());
   }
   /** The title row's From address (actionsInTitleRow): shows or hides the form. */
   export function toggleFromAddress() {
@@ -435,7 +453,8 @@
     for (const a of added) if (a.reused || a.sameName) toast.success(addedText(a));
   }
 
-  async function handleFiles(files: File[]) {
+  /** Uploads files and gives them to the dialog; returns the one to show in the list, null when there is none to show. */
+  async function handleFiles(files: File[]): Promise<PictureAdded | null> {
     const choicesBefore = choices;
     uploading = true;
     uploadResults = [];
@@ -464,10 +483,13 @@
       uploading = false;
       uploadProgress = '';
     }
-    if (gone) return sayUploaded(results, added);
-    if (!firstAdded) return;
+    const goneMeanwhile = () => {
+      if (gone) sayUploaded(results, added);
+      return gone;
+    };
+    if (goneMeanwhile() || !firstAdded) return null;
     await reload();
-    if (gone) return sayUploaded(results, added);
+    if (goneMeanwhile()) return null;
     if (choosing && multiple) {
       // A slideshow: every uploaded background joins it (one already in it stays in it). One HOPS can't find is
       // said beside the upload's results, never dropped quietly (R3.4 review B2).
@@ -475,7 +497,7 @@
       for (const a of added) {
         if (chosen.includes(a.entry.ref)) continue;
         const row = await rowOf(a.entry.ref);
-        if (gone) return sayUploaded(results, added);
+        if (goneMeanwhile()) return null;
         if (row) onchoose?.(row);
         else notJoined.push({ file: a.entry.name ?? '', ok: false, message: notJoinedText(a.entry.name ?? '') });
       }
@@ -485,17 +507,17 @@
       // (the picker stays open so its result can be read). Which one HOPS used, when the picture was already there,
       // is said in a toast, as the picker closes (R3.4 review B4).
       const row = await rowOf(firstAdded.entry.ref);
-      if (gone) return sayUploaded(results, added);
+      if (goneMeanwhile()) return null;
       if (row && choices === choicesBefore) {
         if (firstAdded.reused) toast.success(addedText(firstAdded));
         onchoose?.(row);
-        return;
+        return null;
       }
     }
     // Which one HOPS used, when a picture was already there, is said in a toast too: showing the row below can
     // scroll the results card out of view (owner, preview 84838a67: "no message").
     for (const a of added) if (a.reused) toast.success(addedText(a));
-    await reveal(firstAdded.entry.ref, firstAdded.entry.name ?? '');
+    return firstAdded;
   }
 
   /**

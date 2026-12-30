@@ -41,11 +41,13 @@
   let section = $state<BackgroundSection>();
   /** A change its picture list started is on its way (an upload, From address, a delete). */
   let working = $state(false);
+  /** Pictures are uploading for it: Save waits, so it is never saved without them (as Edit icon's). */
+  let uploadsPending = $state(false);
   /** A refused Save, shown by the buttons (no silent failures). */
   let saveError = $state('');
 
   function handleSave() {
-    if (!section || busy || working) return;
+    if (!section || busy || working || uploadsPending) return;
     const r = section.build();
     if (!r.ok) {
       saveError = r.problem;
@@ -72,14 +74,14 @@
     {#if placeName}<p class="place-name" data-place-name>{placeName}</p>{/if}
   {/snippet}
 
-  <BackgroundSection bind:this={section} {background} {level} {runtime} {onOpenDashboardSettings} {manageLink} bind:working />
+  <BackgroundSection bind:this={section} {background} {level} {runtime} {onOpenDashboardSettings} {manageLink} bind:working bind:uploadsPending />
 
   {#snippet footer()}
     {#if saveError || hostError}
       <p class="field-error save-error" role="alert">{saveError || hostError}</p>
     {/if}
     <ActionButton action="cancel" onclick={onCancel} disabled={busy || working} />
-    <ActionButton action="save" onclick={handleSave} {busy} disabled={working} />
+    <ActionButton action="save" onclick={handleSave} busy={busy || uploadsPending} disabled={working} />
   {/snippet}
 </Modal>
 

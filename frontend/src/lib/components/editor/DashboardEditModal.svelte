@@ -161,6 +161,8 @@
   let saving = $state(false);
   /** A change the Background section's picture list started is on its way (an upload, From address, a delete). */
   let backgroundWorking = $state(false);
+  /** Pictures are uploading for its background: Save waits, so it is never saved without them (as Edit icon's). */
+  let uploadsPending = $state(false);
   /** A refused Save (a name, address or background that can't be kept, an open draft, the draft or the server refusing). */
   let problem = $state('');
 
@@ -175,7 +177,7 @@
   }
 
   async function handleSave() {
-    if (saving || backgroundWorking || !headerSection || !settingsSection) return;
+    if (saving || backgroundWorking || uploadsPending || !headerSection || !settingsSection) return;
     problem = '';
     // Everything is checked before anything is written.
     if (nameProblem || pathProblem) {
@@ -365,6 +367,7 @@
         manageLink={false}
         bind:listShown={backgroundListShown}
         bind:working={backgroundWorking}
+        bind:uploadsPending
       />
     {/if}
   </div>
@@ -396,7 +399,7 @@
       <p class="problem" role="alert">{problem}</p>
     {/if}
     <ActionButton action="cancel" onclick={() => !saving && onClose()} disabled={saving || backgroundWorking} />
-    <ActionButton action="save" onclick={handleSave} disabled={settingsInvalid || backgroundWorking} busy={saving} />
+    <ActionButton action="save" onclick={handleSave} disabled={settingsInvalid || backgroundWorking} busy={saving || uploadsPending} />
   {/snippet}
 </Modal>
 

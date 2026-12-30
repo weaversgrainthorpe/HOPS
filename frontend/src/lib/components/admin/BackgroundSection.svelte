@@ -97,9 +97,11 @@
     listShown?: boolean;
     /** Out: a change the picture list started is on its way (PictureList): the host can't be closed or saved. */
     working?: boolean;
+    /** Out: pictures are uploading for this background (PictureList): the host's Save waits for them. */
+    uploadsPending?: boolean;
   }
 
-  let { background, level, runtime, onOpenDashboardSettings, manageLink = true, listShown = $bindable(false), working = $bindable(false) }: Props = $props();
+  let { background, level, runtime, onOpenDashboardSettings, manageLink = true, listShown = $bindable(false), working = $bindable(false), uploadsPending = $bindable(false) }: Props = $props();
 
   /** The slideshow limit the server's document rules enforce. */
   const MAX_IMAGES = 200;
@@ -793,6 +795,7 @@
       kind="background"
       bind:this={pictureList}
       bind:working
+      bind:uploadsPending
       mode="choose"
       chosen={backgroundType === 'slideshow' ? slideshowImages : singleImageUrl ? [singleImageUrl] : []}
       multiple={backgroundType === 'slideshow'}
