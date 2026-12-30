@@ -7,11 +7,14 @@ import (
 	"image"
 	"image/png"
 	"log/slog"
+	"math"
 	"net/http"
 	"path"
 	"strings"
 
 	"golang.org/x/image/draw"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // An upload's checks on a picture (tenet 12, one way): Upload on Settings › Icons and Settings › Backgrounds, From
@@ -65,8 +68,8 @@ func checkImageHeaderMax(data []byte, maxSide, maxPixels int) (string, error) {
 	}
 	if cfg.Width > maxSide || cfg.Height > maxSide ||
 		int64(cfg.Width)*int64(cfg.Height) > int64(maxPixels) {
-		return "", fmt.Errorf("%w (%d×%d) is too large: at most %d pixels per side and %.1f megapixels",
-			ErrImageTooLarge, cfg.Width, cfg.Height, maxSide, float64(maxPixels)/1_000_000)
+		return "", fmt.Errorf("%w (%d×%d) is too large: at most %s pixels per side and %.1f megapixels",
+			ErrImageTooLarge, cfg.Width, cfg.Height, counted.Text(maxSide), float64(maxPixels)/1_000_000)
 	}
 	return format, nil
 }
@@ -89,7 +92,8 @@ func DecodeIconPNG(data []byte) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// ResizeImage fits src within maxWidth × maxHeight, keeping its shape; a smaller picture is never made bigger.
+// ResizeImage fits src within maxWidth × maxHeight, keeping its shape (a side is never less than 1 pixel); a smaller
+// picture is never made bigger.
 func ResizeImage(src image.Image, maxWidth, maxHeight int) image.Image {
 	srcBounds := src.Bounds()
 	scale := float64(maxWidth) / float64(srcBounds.Dx())
@@ -99,7 +103,8 @@ func ResizeImage(src image.Image, maxWidth, maxHeight int) image.Image {
 	if scale > 1 {
 		scale = 1
 	}
-	dst := image.NewRGBA(image.Rect(0, 0, int(float64(srcBounds.Dx())*scale), int(float64(srcBounds.Dy())*scale)))
+	side := func(n int) int { return max(1, int(math.Round(float64(n)*scale))) }
+	dst := image.NewRGBA(image.Rect(0, 0, side(srcBounds.Dx()), side(srcBounds.Dy())))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, srcBounds, draw.Over, nil)
 	return dst
 }
