@@ -7,7 +7,7 @@ import type { FolderPart, ItemSize, TreeDashboard, TreeItem, GridBox, TileItem }
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '#lib/stores/editSession.ts';
 import { findLayoutDashboard, layoutDoc } from '#lib/stores/config.ts';
 import { errorReasonShort } from '#lib/utils/errors.ts';
-import { afterPageFault } from '#lib/utils/reportWhere.ts';
+import { sayFailed } from './sayFailed';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
 import { clearSelection, selectOnly, selectTabsOnly, selectionInDraft, selectionNotice, showTabKeepingSelection } from '#lib/stores/nodeSelection.ts';
@@ -1012,14 +1012,9 @@ export function actionTitle(a: SelectionAction): string | undefined {
   return a.disabledReason ?? a.hint;
 }
 
-/**
- * An action or menu item broke: said by its on-screen name. A refusal of HOPS's own (TreeOpError) keeps its reason;
- * any other error is the program's own text, which goes to the browser's console only.
- */
+/** An action or menu item broke: said by its on-screen name (sayFailed). */
 export function sayActionFailed(label: string, err: unknown): void {
-  const what = `Couldn't do "${label.replace(/…$/, '')}"`;
-  console.error(what, err);
-  toast.error(err instanceof TreeOpError ? `${what}: ${err.message}` : `${what}. ${afterPageFault(get(dirty))}`);
+  sayFailed(`Couldn't do "${label.replace(/…$/, '')}"`, err);
 }
 
 /**

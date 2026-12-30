@@ -84,7 +84,7 @@ describe('a drag, and a tile handed over by Add to HOPS', () => {
   it('a tab that can\'t be shown during it', () => {
     setTabSwitcher(() => { throw cloned(); });
     crumbAction('tab:t2')!();
-    expect(said.mock.calls.map((c: unknown[]) => c[0])).toEqual(["Couldn't switch tab during the drag: reload the page and try again"]);
+    expect(said.mock.calls.map((c: unknown[]) => c[0])).toEqual([`Couldn't switch tab during the drag. ${RELOAD}`]);
     expect(logged()).toContain('could not be cloned');
   });
   it('the tile that was handed over: the words sent back to Add to HOPS', () => {

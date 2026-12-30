@@ -60,6 +60,7 @@ import { apply, session, undoToast } from '#lib/stores/editSession.ts';
 import { landingProblem } from '../bounds';
 import { toast } from '#lib/stores/toast.ts';
 import { sayGrownCopies } from '../grownCopies';
+import { sayFailed } from '../sayFailed';
 import type { GrownCopy } from '../treeOps';
 import { clearSelection, resetViewedTabForTests, selectOnly, selectionInDraft, toggleNode, viewedTabChanged } from '#lib/stores/nodeSelection.ts';
 import { countedIds, selectionTargets } from '../selection';
@@ -1021,7 +1022,7 @@ function rememberBoxPage(dashboardId: string, folderId: string, page: number, be
   try {
     setFolderPage(dashboardId, folderId, page);
   } catch (e) {
-    toast.error(`Couldn't show the page holding the drop: ${refusalWords(e, 'reload the page and try again')}`);
+    sayFailed("Couldn't show the page holding the drop", e);
   }
 }
 
@@ -1583,7 +1584,7 @@ function openForDrag(d: TreeDashboard, id: string): void {
   try {
     setDragOpens(d.id, stack);
   } catch (e) {
-    toast.error(`Couldn't open the folder during the drag: ${refusalWords(e, 'reload the page and try again')}`);
+    sayFailed("Couldn't open the folder during the drag", e);
     return;
   }
   // Decoration only: it fades in where it opened (never a transform, so the drop target is never moved).
@@ -1623,7 +1624,7 @@ function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): { box?: stri
         else setInPlacePage(dashboardId, fid, p);
       });
     } catch (e) {
-      toast.error(`Couldn't keep the folder open after the drop: ${refusalWords(e, 'reload the page and try again')}`);
+      sayFailed("Couldn't keep the folder open after the drop", e);
     }
   };
   return { ...(box !== undefined ? { box } : {}), ...(box !== undefined && lay.pages[box] !== undefined ? { page: lay.pages[box] } : {}), remember };
@@ -1697,7 +1698,7 @@ function flipPage(d: TreeDashboard, arg: string): void {
     } else if (Object.values(get(openInPlaceFor(d.id))).includes(a[0])) setInPlacePage(d.id, a[0], a[1]);
     else setFolderPage(d.id, a[0], a[1]);
   } catch (e) {
-    toast.error(`Couldn't turn the folder's page during the drag: ${refusalWords(e, 'reload the page and try again')}`);
+    sayFailed("Couldn't turn the folder's page during the drag", e);
   }
 }
 
@@ -2155,7 +2156,7 @@ function switchDragTab(tabId: string): void {
     ok = tabSwitcher(tabId);
   } catch (e) {
     ok = false;
-    toast.error(`Couldn't switch tab during the drag: ${refusalWords(e, 'reload the page and try again')}`);
+    sayFailed("Couldn't switch tab during the drag", e);
   }
   // A switch that did not happen must not leave a later, unrelated tab change pre-approved.
   if (ok === false && activeTab !== tabId) allowedTab = null;
@@ -2185,7 +2186,7 @@ session.subscribe((s) => {
       try {
         setFolderPage(w.dashboardId, w.folderId, want);
       } catch (e) {
-        toast.error(`Couldn't ${want === w.was ? 'forget' : 'show'} the folder's page: ${refusalWords(e, 'reload the page and try again')}`);
+        sayFailed(`Couldn't ${want === w.was ? 'forget' : 'show'} the folder's page`, e);
       }
     }
   }
