@@ -840,7 +840,6 @@ var httpNoisePatterns = [][]byte{
 	[]byte("Apache2 Ubuntu Default Page"),
 	[]byte("Apache2 Debian Default Page"),
 	[]byte("Test Page for the Apache HTTP Server"),
-	[]byte("It works!"),
 	[]byte("Welcome to Nginx Proxy Manager"),
 	[]byte("Congratulations! You've successfully started the Nginx Proxy Manager"),
 	[]byte("If you see this page, the nginx web server is successfully installed"),
@@ -848,6 +847,9 @@ var httpNoisePatterns = [][]byte{
 	[]byte("IIS Windows Server"),
 	[]byte("The plain HTTP request was sent to HTTPS port"), // nginx, plain http:// to its https port
 }
+
+// itWorksMaxBytes: Apache's own "It works!" page is under 250 bytes; those words in a bigger page are its author's.
+const itWorksMaxBytes = 512
 
 // isHTTPNoise returns true for responses that look like a default
 // placeholder page.
@@ -862,6 +864,9 @@ func isHTTPNoise(snap *HTTPSnapshot) bool {
 			return true
 		}
 	}
+	if len(snap.Body) <= itWorksMaxBytes && bytes.Contains(snap.Body, []byte("It works!")) {
+		return true
+	}
 	// Title is just an HTTP status reason phrase or a default-site
 	// placeholder name (e.g. NPM's "Default Site", OpenResty defaults).
 	switch strings.TrimSpace(extractHTMLTitle(snap.Body)) {
@@ -872,7 +877,7 @@ func isHTTPNoise(snap *HTTPSnapshot) bool {
 		"404 Not Found", "403 Forbidden", "401 Unauthorized",
 		"500 Internal Server Error", "503 Service Unavailable":
 		return true
-	case "Default Site", "Welcome", "Welcome to OpenResty!",
+	case "Default Site", "Welcome to OpenResty!",
 		"Index of /", "Forbidden":
 		return true
 	}
