@@ -283,6 +283,26 @@ func TestCommand_StoppedMeanwhile(t *testing.T) {
 	w.ends("ctrl-c-during", exitNot, false)
 }
 
+// The last thing that is waited for is the new HOPS's answer. Ctrl+C while that is on its way puts everything back too, as it says.
+func TestCommand_StoppedAtTheLastAnswer(t *testing.T) {
+	for _, last := range []string{"Health", "Listens"} {
+		w := newWindow(t, "move", "y")
+		started := false
+		w.onHit = func(name string) {
+			started = started || name == "Start"
+			if started && name == last {
+				w.onHit = nil
+				w.signals <- os.Interrupt
+				w.signals <- syscall.SIGHUP
+			}
+		}
+		w.ends(last, exitNot, false, "Stopping. Everything is put back first", "Stopped, as you asked", "HOPS 3.1.0 is back as it was, with all your data, and it is running")
+		if text := flat(w.screen.String()); strings.Contains(text, "installed and running") {
+			t.Errorf("%s: it was stopped, and says that it worked:\n%s", last, text)
+		}
+	}
+}
+
 // The window is closed, or the connection lost: the work goes on to its end, and the log says how it ended.
 func TestCommand_WindowGone(t *testing.T) {
 	w := newWindow(t, "upgrade", "y")
