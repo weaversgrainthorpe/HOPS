@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Factory reset on the tables (phase 3.9 b9; USER_GUIDE "Factory reset"): every dashboard, tab, folder and tile goes,
@@ -216,6 +217,29 @@ func TestADamagedDatabaseThatCantBeHeldStillIsCopiedAndToldApart(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(filepath.Dir(live), name)); err != nil || !bytes.Equal(got, broken) {
 		t.Fatalf("the copy: %q, %v", got, err)
+	}
+}
+
+// Task 9.06 (R06-1): a disk that can't answer whether a name is free (here a file stands where the data folder is) ends
+// the copy with that error; HOPS never asks for ever.
+func TestADamagedCopyWhoseNameCantBeLookedUpFails(t *testing.T) {
+	notAFolder := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notAFolder, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db := created(t)
+	ended := make(chan error, 1)
+	go func() {
+		_, _, err := keepDamagedCopy(context.Background(), db, filepath.Join(notAFolder, liveDBName))
+		ended <- err
+	}()
+	select {
+	case err := <-ended:
+		if err == nil {
+			t.Fatal("no error")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("still looking for a free name after 10 seconds")
 	}
 }
 

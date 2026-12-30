@@ -524,6 +524,29 @@ func TestBackupsTablesRestoreIsRefusedWhenTheSafetyBackupFails(t *testing.T) {
 	}
 }
 
+// Task 9.06 (R06-1): a damaged database is copied aside instead of the safety backup; when that copy can't be kept
+// either, the restore is refused and says so, as the factory reset does.
+func TestBackupsTablesRestoreSaysTheDamagedCopyCouldntBeKept(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	live := store.LiveDBPath(r.config.DataDir)
+	r.backups.SetHooks(store.BackupHooks{Create: func(string) error {
+		if err := os.Rename(live, live+".gone"); err != nil {
+			t.Error(err)
+		}
+		return &store.DatabaseDamaged{Detail: "the test's damage"}
+	}})
+	code, b := send(t, h, http.MethodPost, "/api/backups/"+made["name"].(string), map[string]any{"password": "a-new-password-1"}, session, csrf)
+	if want := "Couldn't take a safety backup first, so nothing was restored. HOPS's database is damaged, and a copy of it couldn't " +
+		"be kept aside either. Run Check database on Settings › Database."; code != http.StatusInternalServerError || b["error"] != want {
+		t.Fatalf("restore: %d %v\nwant %q", code, b, want)
+	}
+	if r.backups.PendingRestore() {
+		t.Fatal("a refused restore was staged")
+	}
+}
+
 // A refused restore reads one lead, then the reason as its own sentence, and says once that nothing was restored
 // (3.6b browser review S4); a restore that couldn't be got ready names the disk only when the disk is the cause
 // (server review S12).

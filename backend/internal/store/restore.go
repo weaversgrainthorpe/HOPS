@@ -235,7 +235,7 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 		// replaced is never lost, and the restore goes on (owner 2026-11-28: "Restore anyway, say what was lost").
 		copyName, _, cerr := keepDamagedCopy(ctx, s.db, live)
 		if cerr != nil {
-			return nil, &SafetyBackupFailed{Err: fmt.Errorf("%w; and keeping a copy of the damaged database failed: %v", err, cerr)}
+			return nil, &SafetyBackupFailed{Err: damagedCopyNotKept("", err, cerr)}
 		}
 		out.DamagedCopy = copyName
 	case err != nil:
@@ -475,6 +475,13 @@ func stageFailed(step string, err error) *Failure {
 	return f
 }
 
+// damagedCopyNotKept is a restore or a factory reset stopped (lead says which, "" when the page does) because the
+// database is damaged (err) and keepDamagedCopy failed too (cerr).
+func damagedCopyNotKept(lead string, err, cerr error) *Failure {
+	return &Failure{What: lead + "HOPS's database is damaged, and a copy of it couldn't be kept aside either. Run Check " +
+		"database on Settings › Database", Technical: "keeping a copy of the damaged database: " + cerr.Error(), Err: errors.Join(err, cerr)}
+}
+
 // keepDamagedCopy copies the damaged database at live (and its write-ahead log) as it is to
 // hops.db.damaged-<UTC time> beside it, and answers that name. The files are copied while a read transaction is
 // held on db: while a reader holds its snapshot SQLite never resets
@@ -496,6 +503,8 @@ func keepDamagedCopy(ctx context.Context, db *sql.DB, live string) (name string,
 	for n := 2; ; n++ {
 		if _, err := os.Lstat(dst); errors.Is(err, fs.ErrNotExist) {
 			break
+		} else if err != nil {
+			return "", false, fmt.Errorf("looking for a free name for the copy: %w", err)
 		}
 		dst = fmt.Sprintf("%s-%d", base, n)
 	}

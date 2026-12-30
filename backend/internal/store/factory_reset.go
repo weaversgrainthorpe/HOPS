@@ -76,9 +76,7 @@ func (s *BackupService) FactoryReset(ctx context.Context, opts FactoryResetOptio
 	case errors.As(err, &damaged):
 		name, whole, cerr := keepDamagedCopy(ctx, s.db, LiveDBPath(s.dataDir))
 		if cerr != nil {
-			return nil, &Failure{What: resetBackupLead + ": HOPS's database is damaged, and a copy of it couldn't be kept " +
-				"aside either. Run Check database on Settings › Database", Technical: "keeping a copy of the damaged database: " +
-				cerr.Error(), Err: errors.Join(err, cerr)}
+			return nil, damagedCopyNotKept(resetBackupLead+": ", err, cerr)
 		}
 		done.DamagedCopy, done.DamagedCopyWhole = name, whole
 	case err != nil:
