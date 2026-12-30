@@ -1,0 +1,6 @@
+HOPS 3.2.0 works again, with all your data.
+
+To open it, type this in a web browser on this computer. Other computers can only open it
+through a reverse proxy on this computer, because Settings › Global settings › Server ›
+Listen on is set to "This computer only":
+  http://127.0.0.1:8080

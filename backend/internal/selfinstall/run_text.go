@@ -19,6 +19,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Every word of Run. The last lines are read by somebody whose dashboards were off a moment ago: they say
@@ -152,8 +154,13 @@ func (w *work) portNow() int {
 	return port
 }
 
-// onlyHere: HOPS is told to answer only this computer itself.
+// onlyHere: HOPS is told to answer only this computer itself, by its --host, or else by Listen on in its settings, which it notes in the
+// data folder when it starts.
 func (w *work) onlyHere() bool {
+	if w.p.Host == "" {
+		_, listen, _ := safemode.LastAddr(w.data)
+		return listen == settings.ListenLocal
+	}
 	host := withoutBrackets(w.p.Host)
 	a, err := netip.ParseAddr(host)
 	return host == "localhost" || err == nil && a.IsLoopback()
@@ -168,6 +175,10 @@ func (w *work) howToOpen(p *page) {
 		return u.String()
 	}
 	switch {
+	case w.onlyHere() && host == "":
+		p.say("To open it, type this in a web browser on this computer. Other computers can only open it through a reverse proxy on this computer, because %s is set to \"This computer only\":", listenSetting)
+		p.run(at("127.0.0.1"))
+		return
 	case w.onlyHere():
 		p.say("To open it, type this in a web browser on this computer. It doesn't answer other computers, because it is started with --host %s:", w.p.Host)
 		p.run(at(host))

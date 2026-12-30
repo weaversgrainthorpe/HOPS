@@ -793,6 +793,9 @@ func (d *decider) isNewer(in *hopsfind.Install, version string) string {
 // portSetting is where HOPS's port is changed.
 const portSetting prose = "Settings › Global settings › Server › Port HOPS answers on"
 
+// listenSetting is where it is chosen whether other computers can open HOPS.
+const listenSetting prose = "Settings › Global settings › Server › Listen on"
+
 // otherPort refuses a --port that isn't HOPS's own. data is its data folder, "" for a new HOPS, and port its own, if that is
 // known.
 func (d *decider) otherPort(data string, port int, known bool) string {
