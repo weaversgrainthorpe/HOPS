@@ -922,6 +922,15 @@ describe('/settings/icons', () => {
 		expect((within(dlg).getByLabelText('Move its icons to') as HTMLSelectElement).value).toBe('uploads');
 	});
 
+	// A33-12: a whole message in brackets, with a second full stop after it.
+	it("HOPS can't be reached: the counts give only that as the reason, once, in brackets", async () => {
+		api.getPictureList.mockRejectedValue(new HopsUnreachableError());
+		render(Page);
+		await waitFor(() => expect(document.querySelector('.offline-note')?.textContent?.trim()).toBe(
+			"The built-in icons and your own icons are all kept inside HOPS, so they always show, with or without the internet, but the built-in icons couldn't be counted (HOPS couldn't be reached)."
+		));
+	});
+
 	it('a failed usage refresh marks every "where used" as possibly out of date', async () => {
 		api.getPictureUsage.mockResolvedValueOnce(structuredClone(usage)).mockRejectedValueOnce(new Error('timed out'));
 		const charlie = pictureRow('yours:3', 'Charlie');
@@ -1002,7 +1011,7 @@ describe('/settings/icons', () => {
 		api.getPictureList.mockRejectedValue(new Error('server down'));
 		render(Page);
 		expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load the icons: server down");
-		await waitFor(() => expect(document.querySelector('.offline-note')?.textContent).toContain("couldn't be counted (server down)"));
+		await waitFor(() => expect(document.querySelector('.offline-note')?.textContent).toContain("couldn't be counted (server down)."));
 		expect(document.querySelector('.offline-note')?.textContent).not.toMatch(/\(\d/);
 		// The Category list shows no counts (they would be too low), never wrong ones.
 		const cat = screen.getByLabelText('Category') as HTMLSelectElement;
