@@ -761,8 +761,9 @@
    * Writes the changed rule fields into the link part: empty/Normal removes the key (absent = today). The codes
    * box's text becomes ranges here; Save is off while the box holds text it can't read (StatusCheckRules).
    */
-  // Why Save is refused while the status check's rules hold something that can't be saved (the box says so too, and
-  // Save is off; this covers a submit that reaches Save anyway). Never dropped quietly: nothing is saved.
+  // Why Save is refused while the status check's rules hold something that can't be saved. The box says so too, and
+  // Save is off then; this is for a rule made wrong after Save was clicked, while HOPS adds the page's own icon
+  // (handleSave waits for it, and the form can still be typed in). Never dropped quietly: nothing is saved.
   let rulesSaveError = $state('');
   // Gone once the rules change (the box's own message takes over again).
   $effect(() => {
