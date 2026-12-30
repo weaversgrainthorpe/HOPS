@@ -484,7 +484,7 @@ export function formatMinutes(minutes: number): string {
 	return formatDuration(minutes * 60000);
 }
 
-/** How long since `since` ("for 9 days 2 hours"); UNKNOWN_TIME when it can't be read. */
+/** How long since `since` ("9 days 2 hours"); UNKNOWN_TIME when it can't be read. */
 export function durationSince(since: string | number | Date | null | undefined, now: Date = new Date(hopsNow())): string {
 	const d = toMoment(since);
 	return d ? formatDuration(now.getTime() - d.getTime()) : UNKNOWN_TIME;

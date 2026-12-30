@@ -106,13 +106,13 @@ export class ConflictError extends Error {
 /**
  * 409 from a write to a dashboard that is being edited in another browser (HOPS's edit lease). The
  * message is the server's sentence (""Lab" is being edited in another browser (Chrome on Windows,
- * since 10:42). Save or discard there first."), with the time in this browser's clock.
+ * since 10:42). Save or discard there first."), with the time in the HOPS time zone.
  */
 export class EditLeaseError extends Error {
   dashboardId: string;
   dashboardName: string;
   holderLabel: string;
-  /** Since when that browser has edited it, HH:MM in this browser's clock ('' when unknown). */
+  /** Since when that browser has edited it, in the HOPS time zone: HH:MM today, else the date and time ('' when unknown). */
   since: string;
   /** This browser's own edit was taken over by another browser (the words say so). */
   takenOver: boolean;
@@ -137,14 +137,14 @@ function editLeaseErrorOf(body: Record<string, unknown>, fallback = ''): EditLea
     String(body.dashboardId ?? ''),
     String(body.dashboardName ?? ''),
     String(body.holderLabel ?? ''),
-    localClock(body.since),
+    sinceWords(body.since),
     body.takenOver === true,
     body.sameBrowser === true
   );
 }
 
-/** The moment in this browser's clock: the time today, else the date and time ('' when unreadable). */
-function localClock(v: unknown): string {
+/** The moment in the HOPS time zone: the time today, else the date and time ('' when unreadable). */
+function sinceWords(v: unknown): string {
   return typeof v === 'string' && isKnownTime(v) ? formatTimeOrDateTime(v) : '';
 }
 
@@ -1757,7 +1757,6 @@ export async function discardPendingRestore(): Promise<void> {
   await fetchAPI('/backups/pending-restore', { method: 'DELETE' });
 }
 
-/** Where a backup downloads from (GET, admin session cookie): one .zip with the database and its images. */
 /** A backup file HOPS has no details of, as it is in the backups folder (to add it back with Add a backup from a file). */
 export async function downloadBackupLeftover(name: string): Promise<Blob> {
   const response = await askHops(`${API_BASE}/backups/leftover?name=${encodeURIComponent(name)}`, { credentials: 'same-origin' });
@@ -1783,6 +1782,7 @@ export async function downloadOldFile(file: OldFile): Promise<Blob> {
   return readAnswer(() => response.blob(), 'download');
 }
 
+/** Where a backup downloads from (GET, admin session cookie): one .zip with the database and its images. */
 export function backupDownloadUrl(name: string): string {
   return `${API_BASE}/backups/${encodeURIComponent(name)}`;
 }
