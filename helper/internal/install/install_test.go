@@ -644,7 +644,7 @@ func TestLineWithCodeForNewAddressMoves(t *testing.T) {
 // Once pairing has used the command's one-time code, no message says to run
 // that command again: it says to get a new one.
 func TestNoRunAgainOnceTheCodeIsUsed(t *testing.T) {
-	const next = " Put that right, then get a new command (Settings › HOPS helpers › Add a computer)."
+	const next = " Once the cause is put right, get a new command (Settings › HOPS helpers › Add a computer)."
 	again := regexp.MustCompile(`(?i)run (this|the) (install )?command again`)
 
 	// A first install that fails after pairing.
@@ -837,7 +837,7 @@ func TestFailedUpdateStartsTheHelperAgain(t *testing.T) {
 		f.self = filepath.Join(t.TempDir(), "gone")
 		_, err := Install(Options{Version: "3.2.1"}, f)
 		if err == nil || !strings.Contains(err.Error(), "copying the program") ||
-			!strings.HasSuffix(err.Error(), " The HOPS helper is running again. Put that right, then run the same command again.") {
+			!strings.HasSuffix(err.Error(), " The HOPS helper is running again. Once the cause is put right, run the same command again.") {
 			t.Errorf("%s: err %v", goos, err)
 		}
 		if f.svc.stops != 1 || f.svc.starts != 1 || !f.svc.running {
@@ -851,7 +851,7 @@ func TestFailedUpdateStartsTheHelperAgain(t *testing.T) {
 		f.svc.neverRuns = true
 		_, err = Install(o, f)
 		if err == nil || !strings.HasSuffix(err.Error(), " The HOPS helper isn't running now, so tiles can't run scripts on this computer. "+
-			"Put that right, then get a new command (Settings › HOPS helpers › Add a computer).") {
+			"Once the cause is put right, get a new command (Settings › HOPS helpers › Add a computer).") {
 			t.Errorf("%s: not running: err %v", goos, err)
 		}
 		f.svc.neverRuns = false

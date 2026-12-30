@@ -789,9 +789,9 @@ func install(o Options, sys Sys) (Result, error) {
 // command whose one-time code was used can't be run again.
 func nextText(codeUsed bool) string {
 	if codeUsed {
-		return " Put that right, then get a new command (Settings › HOPS helpers › Add a computer)."
+		return " Once the cause is put right, get a new command (Settings › HOPS helpers › Add a computer)."
 	}
-	return " Put that right, then run the same command again."
+	return " Once the cause is put right, run the same command again."
 }
 
 // saveRepair writes a re-pair's new link into the settings an earlier
