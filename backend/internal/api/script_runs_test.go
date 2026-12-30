@@ -511,8 +511,8 @@ func TestRunsEventStreamsPerClient(t *testing.T) {
 }
 
 // I2: a re-pair kicks the old link; if the helper never links again its
-// run ends offline after the countdown and the tile is free again.
-func TestRunsRepairWithoutReconnectEndsOffline(t *testing.T) {
+// run ends (HOPS can't tell how) after the countdown and the tile is free again.
+func TestRunsRepairWithoutReconnectEndsTheRun(t *testing.T) {
 	g, f := linked(t)
 	g.rt.helperReg.OfflineGrace = 20 * time.Millisecond
 	g.putTiles(scriptTile("t1", f.id))
@@ -525,11 +525,11 @@ func TestRunsRepairWithoutReconnectEndsOffline(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		l := g.list(false)
-		if len(l) == 1 && l[0].RunID == id && l[0].State == helpers.StatusOffline {
+		if len(l) == 1 && l[0].RunID == id && l[0].State == helpers.StatusNoAnswer {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("run never ended offline: %+v", l)
+			t.Fatalf("run never ended: %+v", l)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

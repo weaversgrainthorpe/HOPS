@@ -454,24 +454,37 @@ func TestRunsStopWithNoWordSaysItCantTell(t *testing.T) {
 	}
 }
 
-func TestRunsHelperGoneEndsOffline(t *testing.T) {
+// A computer off the network for OfflineGrace: its script probably runs on (the helper stops none when its link goes), so
+// the run ends with HOPS saying it can't tell, never as one that ended early (A19-2).
+func TestRunsHelperGoneSaysItCantTell(t *testing.T) {
 	g := newRig(t)
 	g.reg.OfflineGrace = 10 * time.Millisecond
 	id := g.start(t, g.tile("t1"))
 	g.reg.Disconnect(g.conn)
 	deadline := time.Now().Add(5 * time.Second)
-	for g.runs.Visible("home", Caller{})[0].State != StatusOffline {
+	for g.runs.Visible("home", Caller{})[0].State == StateRunning {
 		if time.Now().After(deadline) {
-			t.Fatal("never offline")
+			t.Fatal("never ended")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := lines(replay(t, g, id, 0)); got != "end:offline" {
+	if got := lines(replay(t, g, id, 0)); got != "end:no-answer" {
 		t.Errorf("replay %s", got)
 	}
 	ri := g.runs.Visible("home", Caller{})[0]
-	if want := fmt.Sprintf("\"%s\" stopped answering while \"%s\" ran; its end wasn't seen.", ri.ComputerName, ri.Action); ri.End == nil || ri.End.Reason != want {
-		t.Errorf("offline reason %+v, want %q", ri.End, want)
+	if want := fmt.Sprintf("\"%s\" stopped answering while \"%s\" ran, so HOPS can't tell whether the script finished. Look on that computer.", ri.ComputerName, ri.Action); ri.End == nil || ri.End.Reason != want {
+		t.Errorf("reason %+v, want %q", ri.End, want)
+	}
+}
+
+// The same when the computer is removed from HOPS during the run: nothing stopped its script.
+func TestRunsHelperRemovedSaysItCantTell(t *testing.T) {
+	g := newRig(t)
+	g.start(t, g.tile("t1"))
+	g.runs.HelperRemoved(g.id)
+	ri := g.runs.Visible("home", Caller{})[0]
+	if want := "\"pgdev\" was removed from HOPS during this run, so HOPS can't tell whether the script finished. Look on that computer."; ri.State != StatusNoAnswer || ri.End == nil || ri.End.Reason != want {
+		t.Errorf("state %q, end %+v; want %s, %q", ri.State, ri.End, StatusNoAnswer, want)
 	}
 }
 
