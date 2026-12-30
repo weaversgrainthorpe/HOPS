@@ -30,8 +30,8 @@
 #                       first active storage that does.
 #   --yes               Do not ask; use the flags and defaults as given.
 #                       Needed when there is no terminal.
-#   --dry-run           Print every pct/pveam/pvesm/pvesh command that
-#                       would run, change nothing, and exit 0.
+#   --dry-run           Print each command that would change something, run
+#                       none of them, and exit 0.
 #   -h, --help          Show this help.
 #
 # HOPS listens on port 8080 on a fresh install (change it later in HOPS,
@@ -106,7 +106,8 @@ Options:
   --template-storage <name> Where the Debian 12 template is kept (default:
                             local, else the first storage allowing templates)
   --yes                     No questions; use flags and defaults
-  --dry-run                 Print the commands that would run; change nothing
+  --dry-run                 Print each command that would change something, and
+                            run none of them
   -h, --help                This help
 EOF
 }

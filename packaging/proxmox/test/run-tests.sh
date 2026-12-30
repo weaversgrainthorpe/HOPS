@@ -139,6 +139,10 @@ if runit dry_ct 0 --dry-run --url http://172.16.0.50:8099; then
   hasnt $t log "$MUTATING" && ok "dry-run CT prints commands, runs nothing mutating"
 fi
 
+if runit help 0 --help; then
+  has help out '^  --dry-run +Print each command that would change something, and$' && has help out '^ +run none of them$' && hasnt help log . && ok "--help says what --dry-run prints"
+fi
+
 echo "== dry-run CT off Proxmox (placeholders)"
 : > "$work/noprox.log"
 rc=0; bash "$SCRIPT" --dry-run --url http://172.16.0.50:8099 > "$work/noprox.out" 2>&1 < /dev/null || rc=$?
