@@ -140,7 +140,7 @@ func leftOutTilePictures(doc configdoc.Obj) (map[string]bool, error) {
 	}
 	out := map[string]bool{}
 	configdoc.Walk(current, func(_, _ configdoc.Obj, _ []configdoc.Obj, node configdoc.Obj) bool {
-		if tileLeftOutForAddress(node) && !configdoc.IconHidden(node, true) {
+		if tileLeftOutForAddress(node) && !configdoc.IconHidden(node) {
 			if s, _ := node["iconUrl"].(string); strings.TrimSpace(s) != "" {
 				out[strings.TrimSpace(s)] = true
 			}

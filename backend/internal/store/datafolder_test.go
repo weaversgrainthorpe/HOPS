@@ -1020,8 +1020,7 @@ func TestFindOutsideIsWhatTheConverterAsks(t *testing.T) {
 		"iconUrl": "`+u("tab.png")+`", "background": {"type": "image", "value": "`+u("off.jpg")+`", "inherit": true},
 		"root": {"columns": 48, "children": [`+
 		link("a", "0", `"iconUrl": "`+u("a.png")+`"`)+", "+
-		link("b", "4", `"iconUrl": "`+u("hidden.png")+`", "noIcon": true`)+", "+
-		`{"id": "n", "kind": "tile", "type": "note", "name": "N", "noIcon": true, "iconUrl": "`+u("note.png")+`", "placement": {"x": 8, "y": 0, "w": 4, "h": 4}}, `+
+		`{"id": "n", "kind": "tile", "type": "note", "name": "N", "iconUrl": "`+u("note.png")+`", "placement": {"x": 8, "y": 0, "w": 4, "h": 4}}, `+
 		folder3("f", "0, 8", `"iconUrl": "`+u("folder.png")+`", "background": {"type": "image", "value": "`+u("fbg.jpg")+`"}`,
 			`{"id": "c", "kind": "tile", "type": "link", "name": "C", "url": "https://c.example.com", "iconUrl": "`+u("c.png")+`"}`)+", "+
 		folder3("g", "16, 8", `"iconUrl": "`+u("hiddenfolder.png")+`", "showTitle": false`, "")+

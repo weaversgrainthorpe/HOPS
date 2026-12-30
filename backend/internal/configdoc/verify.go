@@ -705,8 +705,7 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 
 // checkFolderShape requires a folder's shape, when present, to be one of
 // FolderShapes and its tabPosition, when present, one of FolderTabPositions and
-// its minimisedIcon, when present, one of FolderMinimisedIcons and its
-// itemSizing, when present, one of FolderItemSizings.
+// its minimisedIcon, when present, one of FolderMinimisedIcons.
 // Anything else (a retired name such as "folder-tab", a typo, a non-string,
 // markup) is refused with a message naming the field, the value
 // and the allowed names: the renderer's "unknown shape" note is only a
@@ -729,7 +728,6 @@ func (v *verifier) checkFolderShape(n string, f Obj) {
 	check("shape", FolderShapes)
 	check("tabPosition", FolderTabPositions)
 	check("minimisedIcon", FolderMinimisedIcons)
-	check("itemSizing", FolderItemSizings)
 }
 
 // IsNote reports whether tile node n is a note (type "note").
@@ -753,11 +751,10 @@ func IsWideNote(n Obj) bool {
 
 // checkNoteShape requires a tile's shape, when present, to be one of NoteShapes
 // and the tile to be a note: a shape is only ever one of these names, never
-// markup, and no other tile has one. The same goes for a note's pin, pinMetal
+// markup, and no other tile has one. The same goes for a note's pin
 // and tape (Task 111), each one of its list, and its pinColor, a #rgb or
-// #rrggbb colour (what the colour picker makes); and its noteTail, notePinAt
-// and noteFold (Task 139), each one of its list, and its noteDroop, true or
-// false.
+// #rrggbb colour (what the colour picker makes); and its notePinAt (Task 139),
+// one of its list, and its noteDroop, true or false.
 func (v *verifier) checkNoteShape(n string, t Obj) {
 	// noteOnly reports whether t may hold key: absent, or present on a note.
 	noteOnly := func(key string) (raw any, check bool) {
@@ -783,11 +780,8 @@ func (v *verifier) checkNoteShape(n string, t Obj) {
 	}
 	oneOf("shape", NoteShapes)
 	oneOf("pin", NotePins)
-	oneOf("pinMetal", PinMetals)
 	oneOf("tape", NoteTapes)
-	oneOf("noteTail", NoteTails)
 	oneOf("notePinAt", NotePinAts)
-	oneOf("noteFold", NoteFolds)
 	if raw, check := noteOnly("noteDroop"); check {
 		if _, ok := raw.(bool); !ok {
 			v.add("%s: noteDroop is %s, want true or false (or absent)", n, trunc(show(raw)))

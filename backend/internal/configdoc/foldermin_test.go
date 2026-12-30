@@ -24,8 +24,6 @@ func TestFolderMinCellsOf_DocumentShapes(t *testing.T) {
 		{"malformed content is no children", Obj{"kind": "folder", "contentSize": "small", "content": Obj{"children": "nope"}}, 4, 6},
 		{"content not an object is no children", Obj{"kind": "folder", "contentSize": "small", "content": "nope"}, 4, 6},
 		{"a contents size that is not text is Medium", Obj{"kind": "folder", "contentSize": 3}, 6, 8},
-		{"an item size that is not text is Medium", Obj{"kind": "folder", "itemSizing": "own", "contentSize": "small",
-			"content": Obj{"children": []any{Obj{"kind": "link", "size": 8}}}}, 6, 8},
 		{"a folder inside with no content object counts as an item", Obj{"kind": "folder", "contentSize": "small",
 			"content": Obj{"children": []any{Obj{"kind": "folder", "contentSize": "large"}}}}, 4, 6},
 		{"a folder inside is read in", Obj{"kind": "folder", "contentSize": "small",

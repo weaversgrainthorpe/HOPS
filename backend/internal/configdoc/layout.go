@@ -24,19 +24,17 @@ import (
 //     size's span, of any whole height; tab-level items never overlap and sit
 //     on whole cells inside the RootColumns columns;
 //   - a note tile's `shape`, when present, is one of NoteShapes; no other
-//     tile has a shape; likewise its `pin` (NotePins), `pinMetal`
-//     (PinMetals), `tape` (NoteTapes) and `pinColor` (a #rgb or #rrggbb
-//     colour), Task 111; and its `noteTail` (NoteTails), `notePinAt`
-//     (NotePinAts), `noteFold` (NoteFolds) and `noteDroop` (true or
-//     false), Task 139;
+//     tile has a shape; likewise its `pin` (NotePins), `tape`
+//     (NoteTapes) and `pinColor` (a #rgb or #rrggbb colour), Task 111;
+//     and its `notePinAt` (NotePinAts) and `noteDroop` (true or false),
+//     Task 139;
 //   - a folder has `size` and `contentSize` (one of ItemSizes), no
 //     `layout`, and its content has no `columns`: its children are an
 //     ordered list with no placements;
 //   - at most one folder inside any one folder is open (display "expanded");
 //   - a folder's `shape`, when present, is one of FolderShapes and its
 //     `tabPosition`, when present, one of FolderTabPositions; its
-//     `minimisedIcon`, when present, one of FolderMinimisedIcons; its
-//     `itemSizing`, when present, one of FolderItemSizings;
+//     `minimisedIcon`, when present, one of FolderMinimisedIcons;
 //   - a tab's, tile's or folder's `textColor`, when present, is one of
 //     TextColors, and a tile's or folder's `description`, when present, is text;
 //   - a tab-level folder's open box is at least FolderMinCellsOf, which
@@ -189,7 +187,7 @@ func FolderMinCellsOf(folder Obj) (w, h int) {
 // minFolderOf reads document-form folder f into a MinFolder, no deeper than itemsMin looks.
 func minFolderOf(f Obj, depth int) MinFolder {
 	cs, _ := f["contentSize"].(string)
-	m := MinFolder{ContentSize: cs, OwnSizing: f["itemSizing"] == "own"}
+	m := MinFolder{ContentSize: cs}
 	content, _ := f["content"].(Obj)
 	kids, _ := content["children"].([]any)
 	for _, k := range kids {
