@@ -314,6 +314,7 @@ func run() bool {
 	ln, err := openServing(apiRouter, cfg.DataDir, cfg.BindHost, port, listen)
 	if err != nil {
 		slog.Error("server failed to start", "error", err)
+		fmt.Fprintln(os.Stderr, "HOPS couldn't start: "+err.Error()) // for whoever starts HOPS in a window
 		os.Exit(1)
 	}
 	serviceListens()

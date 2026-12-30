@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
@@ -82,7 +84,7 @@ func TestOpenListenerFallsBackToTheLastAddressThatWorked(t *testing.T) {
 	}
 }
 
-// No address that worked before: HOPS stops with the reason (as before),
+// No address that worked before: HOPS stops with the reason and what to do,
 // and remembers nothing.
 func TestOpenListenerWithNothingToFallBackTo(t *testing.T) {
 	dir := t.TempDir()
@@ -93,11 +95,47 @@ func TestOpenListenerWithNothingToFallBackTo(t *testing.T) {
 	defer busy.Close()
 	bad := busy.Addr().(*net.TCPAddr).Port
 	_, _, err = openListener(dir, "127.0.0.1", bad, settings.ListenAll)
-	if err == nil || !strings.Contains(err.Error(), "already used by another program") {
-		t.Fatalf("err = %v", err)
+	if want := fmt.Sprintf("port %d is already used by another program on this computer, and there is no other address that worked before to go back to. "+
+		stopTheOther, bad); err == nil || err.Error() != want {
+		t.Fatalf("err:\n got %v\nwant %s", err, want)
 	}
 	if _, _, ok := safemode.LastAddr(dir); ok {
 		t.Fatal("a port that couldn't be used was remembered")
+	}
+}
+
+// stopTheOther is what to do about a port another program has, as DEPLOY.md › HOPS won't start says it.
+const stopTheOther = "Stop the other program, or give that program another port. Then start HOPS."
+
+// Task 9.18 (A18-3): with the last port that worked taken too, what to do is said once; and a reason that no other program
+// causes never sends the reader looking for one.
+func TestOpenListenerSaysWhatToDo(t *testing.T) {
+	was := netListen
+	t.Cleanup(func() { netListen = was })
+	for name, c := range map[string]struct {
+		saved, last error
+		want        string
+	}{
+		"both taken": {syscall.EADDRINUSE, syscall.EADDRINUSE, "port 9000 is already used by another program on this computer, and the last port that worked (8080) " +
+			"can't be used either: port 8080 is already used by another program on this computer. " + stopTheOther},
+		"not allowed, and the last one taken": {syscall.EACCES, syscall.EADDRINUSE, "HOPS isn't allowed to use port 9000 on this computer (numbers below 1024 need " +
+			"special permission), and the last port that worked (8080) can't be used either: port 8080 is already used by another program on this computer. " + stopTheOther},
+		"no such address": {syscall.EADDRNOTAVAIL, syscall.EADDRNOTAVAIL, "this computer has no such address to listen on for port 9000, and the last port that worked (8080) " +
+			"can't be used either: this computer has no such address to listen on for port 8080. Put that right, then start HOPS again."},
+	} {
+		dir := t.TempDir()
+		if err := safemode.RememberAddr(dir, 8080, settings.ListenAll); err != nil {
+			t.Fatal(err)
+		}
+		netListen = func(_, addr string) (net.Listener, error) {
+			if strings.HasSuffix(addr, ":9000") {
+				return nil, c.saved
+			}
+			return nil, c.last
+		}
+		if _, _, err := openListener(dir, "", 9000, settings.ListenAll); err == nil || err.Error() != c.want {
+			t.Errorf("%s:\n got %v\nwant %s", name, err, c.want)
+		}
 	}
 }
 

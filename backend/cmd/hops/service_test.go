@@ -423,6 +423,10 @@ func TestAServiceThatCantListenEndsWithTheReasonInItsLog(t *testing.T) {
 	if log := fileText(t, filepath.Join(dir, "logs", "hops.log")); !strings.Contains(log, "server failed to start") ||
 		!strings.Contains(log, strconv.Itoa(port)) {
 		t.Errorf("the log file doesn't say why:\n%s", log)
+	} else if plain := fmt.Sprintf("\nHOPS couldn't start: port %d is already used by another program on this computer, and there is no other address "+
+		"that worked before to go back to. "+stopTheOther+"\n", port); !strings.Contains(log, plain) {
+		// Task 9.18 (A18-3): the same as plain text, for somebody who starts HOPS in a window.
+		t.Errorf("no plain line on standard error:\n%s", log)
 	}
 }
 
