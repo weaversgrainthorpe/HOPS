@@ -89,7 +89,7 @@ describe('linkGuard: one link look (rulebook 1)', () => {
       'lib/components/admin/DashboardList.svelte': 1, // Open (the same tab, Task 123); Tab order is a dialog button (Task 147)
       'lib/components/admin/BackupsPanel.svelte': 1, // Download (a server file: an <a download>, rulebook 57)
       'routes/+page.svelte': 1, // Open <dashboard>
-      'routes/[dashboard]/+page.svelte': 1, // Go home (a missing dashboard's way onwards)
+      'lib/components/shared/GoHomeLink.svelte': 1, // Go home (a missing dashboard's or page's way onwards, and a faulted page's)
       'routes/add/+page.svelte': 1 // Open the dashboard
     };
     const found: Record<string, number> = {};
