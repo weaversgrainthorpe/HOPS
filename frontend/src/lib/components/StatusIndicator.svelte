@@ -122,7 +122,7 @@
     position: absolute;
     top: var(--dot-inset, 0.375rem);
     right: var(--dot-inset, 0.375rem);
-    background: rgba(0, 0, 0, 0.4);
+    background: var(--tile-dot-backdrop);
     border-radius: 50%;
     padding: 2px;
     box-sizing: border-box;
@@ -146,12 +146,12 @@
      Desaturated grey signals "this isn't fresh data" without competing
      visually with an actual server-down state. */
   .status-indicator.offline {
-    color: rgba(148, 163, 184, 0.85);
+    color: var(--tile-dot-unsure);
   }
 
   /* Stale / fetch-failed: grey, so old data never reads as a live status. */
   .status-indicator.stale {
-    color: rgba(148, 163, 184, 0.85);
+    color: var(--tile-dot-unsure);
   }
 
   @keyframes spin {
