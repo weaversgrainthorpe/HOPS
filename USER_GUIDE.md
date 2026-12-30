@@ -2609,7 +2609,7 @@ and so does leaving the page.
 - A long list can be narrowed and sorted. Filter by **Dashboard**, then
   **Tab** (the chosen dashboard's) and **Folder** (the chosen tab's; a folder
   includes the folders inside it), by **Reason** (*Timed out*, *Couldn't
-  connect*, *Answered with an error (404, 403…)*, *Service problem (500,
+  connect*, *Answered with an error (404, 400…)*, *Service problem (500,
   502…)*, *Other*; each row still shows its exact reason), with **Only tiles
   that can be turned on**, or by searching names and addresses.
   **Sort by** *Where it is* (dashboards, tabs and folders in reading order,

@@ -214,6 +214,9 @@ Each install writes `/etc/systemd/system/hops.service` again, so don't edit that
 it opens a file for your own changes, which stays as it is. Save it, and [restart
 HOPS](DEPLOY.md#running-as-a-system-service).
 
+The one exception is `--host`: the note on the [Listen on](USER_GUIDE.md#listen-on) row, in **Settings › Global
+settings**, says how to take it out of that file, and a later install keeps it out.
+
 **Do you write a service of your own?** Start HOPS in it with `--data` and a folder, and add `Restart=on-failure`, so
 that HOPS is started again if it ever fails.
 

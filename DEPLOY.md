@@ -89,8 +89,8 @@ the option, the command shows all it has, and does nothing else.
 again, type the command with `--host 0.0.0.0` (`-Host 0.0.0.0` on Windows). While HOPS is started with `--host`,
 [Listen on](USER_GUIDE.md#listen-on) in its Settings can't be changed. If you start HOPS yourself, take `--host` out of
 the line that starts it, to change **Listen on** again. On Windows and a Mac, the service that the command makes keeps the
-option. On Linux, the note on the **Listen on** row says how to open the service for changes of your own. **Listen on**
-can't choose one of the computer's addresses: only `--host` does that.
+option. On Linux, the note on the **Listen on** row says how to take it out of the service. **Listen on** can't choose one
+of the computer's addresses: only `--host` does that.
 
 ## 2. Install or upgrade
 
@@ -546,8 +546,8 @@ the page is *HOPS can't start safely* or *HOPS couldn't update your saved dashbo
    why, and what to do.
    - **It says that HOPS isn't allowed to open its database, or couldn't open it:** check that the disk isn't full,
      and that the account HOPS runs as may read and change [its data folder](#the-data-folder). Then restart HOPS.
-   - **It says that the database is damaged:** the lines below it say what to do. Where they are the steps to put a
-     backup back, follow them; with Docker, follow [Put a backup back by
+   - **It says that the database is damaged:** that line, or the lines below it, say what to do. Where they are the
+     steps to put a backup back, follow them; with Docker, follow [Put a backup back by
      hand](DEPLOY-DETAILS.md#put-a-backup-back-by-hand) instead.
 3. **Does it say to start the HOPS you had before?** [Rolling back](#rolling-back-to-the-version-you-had) has the steps.
    With Docker, [Go back: Docker](DEPLOY-DETAILS.md#go-back-docker) says which of its steps you need.

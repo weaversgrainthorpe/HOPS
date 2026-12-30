@@ -284,7 +284,8 @@ var (
 
 // refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path): what
 // happened as its lead, and its step, then the request for a report when the outcome asks for one. Settings isn't open
-// on that page, so it names no Settings page, and the report says where HOPS's log is.
+// on that page, so it names no Settings page, and the report says where HOPS's log is. For this HOPS's own data in a damaged
+// database, the steps are those to put a backup back by hand, as when that database can't be opened (databaseNotOpened).
 func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStartError {
 	why, todo := out.Plain, ""
 	f := out.Failure
@@ -301,6 +302,10 @@ func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStar
 		step = "1. " + stopHOPS + ". " + strings.TrimSuffix(todo, ".") + "."
 	}
 	steps := []string{step}
+	if todo == store.DamagedToDoThisHOPS {
+		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
+		steps = settingsUnreadableAtStart(dir, program).Steps
+	}
 	if out.Report {
 		steps = append(steps, "2. "+plainerr.ReportOnStartPage+".")
 	}
@@ -319,10 +324,12 @@ func databaseNotOpened(dir string, err error) *safemode.UnsafeStartError {
 	path := store.LiveDBPath(dir)
 	f := &store.UpgradeFailure{Kind: store.UpgradeFailUnreadable, What: "it couldn't open its database",
 		ToDo: "Start HOPS again to try once more. If it happens again, " + plainerr.DataFolderCheckAtStartFor(err)}
-	damaged := dbcheck.MeansDamage(err)
+	putBack := false // the steps are those to put a backup back by hand
 	switch {
-	case damaged:
+	case dbcheck.MeansDamage(err):
 		f.What = "its database is damaged"
+		f.ToDo = damagedWithNoBackupToUnpack(dir)
+		putBack = f.ToDo == ""
 	case notAllowed(path, err):
 		f.What = "it isn't allowed to open its database"
 		f.ToDo = "Check that the account HOPS runs as is allowed to read and change the folder " + dir +
@@ -330,7 +337,7 @@ func databaseNotOpened(dir string, err error) *safemode.UnsafeStartError {
 	}
 	u := refusedStart(dir, path, api.UpgradeOutcome{Failure: f})
 	first := strings.TrimPrefix(u.Steps[0], "1. ")
-	if damaged {
+	if putBack {
 		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
 		u.Steps = settingsUnreadableAtStart(dir, program).Steps
 		first = "Put a backup back to see your dashboards again: the steps are on the lines below."
@@ -343,6 +350,35 @@ func databaseNotOpened(dir string, err error) *safemode.UnsafeStartError {
 		}
 	}
 	return u
+}
+
+// damagedWithNoBackupToUnpack is what to do about the damaged database in dir when its backups folder has nothing that the steps
+// to put a backup back by hand can unpack: a file ending in .db.gz, as HOPS makes them since 3.2.0. The older HOPS's backups (.db)
+// are for the HOPS before, or there are none at all, or no backups folder yet. "": there is one, or HOPS couldn't look, so those
+// steps are shown.
+func damagedWithNoBackupToUnpack(dir string) string {
+	folder := filepath.Join(dir, store.BackupsFolder)
+	entries, err := os.ReadDir(folder)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("couldn't look in the backups folder, so the 'can't start' page shows the steps to put a backup back", "component", "database", "error", err)
+		return ""
+	}
+	older := false
+	for _, e := range entries {
+		switch name := e.Name(); {
+		case !e.Type().IsRegular():
+		case strings.HasSuffix(name, backupname.CompressedSuffix):
+			return ""
+		case strings.HasPrefix(name, backupname.Prefix) && strings.HasSuffix(name, backupname.Suffix):
+			older = true
+		}
+	}
+	if older {
+		return "The backups in " + folder + " are all from an older HOPS. " + store.DamagedToDoOlderHOPS
+	}
+	return "There is no backup in " + folder + " to put your dashboards back with. You can start a new HOPS: take the first 3 steps " +
+		store.BackByHandUnder + ". They keep the damaged database. If you have a backup somewhere else, such as one you downloaded, " +
+		"add it to the new HOPS and restore it there"
 }
 
 // notAllowed: err, from opening the database at path, is that HOPS may not read or change it. SQLite says only that it

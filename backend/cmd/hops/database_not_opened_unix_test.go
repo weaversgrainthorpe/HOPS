@@ -233,6 +233,9 @@ func TestADatabaseHOPSCantOpen(t *testing.T) {
 				t.Fatal(err)
 			}
 			db := store.LiveDBPath(dir)
+			if c.todo == nil { // the steps to put a backup back are for a folder that has one (Task 8.74)
+				putBackupsFolder(t, dir, "hops-backup-2026-12-20_09-00-00Z_startup.db.gz")
+			}
 			c.harm(t, dir, db)
 			before := everything(t, dir)
 			log := refusedStartServed(t, dir, port, func(address string) {
@@ -313,6 +316,106 @@ func TestADatabaseHOPSCantOpen(t *testing.T) {
 				t.Errorf("the steps aren't below the line:\n%s", log)
 			}
 		})
+	}
+}
+
+// Task 8.74: the steps to put a backup back unpack a file ending in .db.gz, which no HOPS before 3.2.0 made. When the backups
+// folder has none, the page doesn't ask for one: it says what is there, and what can be done with that. A folder HOPS can't look
+// in is never taken for one with no backups: the steps stay, and HOPS's log has why.
+func TestADamagedDatabasesStepsFitTheBackupsThereAre(t *testing.T) {
+	const (
+		compressed = "hops-backup-2026-12-20_09-00-00Z_startup.db.gz"
+		plain      = "hops-backup-2026-10-01_09-00-00_startup.db"
+	)
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byHand := func(dir string) []string { return settingsUnreadableAtStart(dir, program).Steps }
+	older := func(dir string) []string {
+		return []string{"1. " + stopHOPS + ". The backups in " + filepath.Join(dir, "backups") + " are all from an older HOPS. Start the HOPS you had " +
+			"before again, and restore a recent backup in it (in HOPS 2, click Backups in its Admin Panel to do that). If that HOPS doesn't start or " +
+			"can't restore one, put a backup back by hand. The steps are in its guide: for HOPS 3, under Database problems " +
+			"(https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems); for HOPS 2, under Database issues " +
+			"(https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again."}
+	}
+	none := func(dir string) []string {
+		return []string{"1. " + stopHOPS + ". There is no backup in " + filepath.Join(dir, "backups") + " to put your dashboards back with. You can start " +
+			"a new HOPS: take the first 3 steps under Put a backup back by hand, in Installation & Deployment: the details, at " +
+			"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand. They keep the damaged database. If you " +
+			"have a backup somewhere else, such as one you downloaded, add it to the new HOPS and restore it there."}
+	}
+	inDocker := inContainer
+	t.Cleanup(func() { inContainer = inDocker })
+	for _, c := range []struct {
+		name     string
+		backups  func(t *testing.T, dir string)
+		want     func(dir string) []string
+		couldnt  bool // HOPS couldn't look, and its log says so
+		byRights bool
+	}{
+		{name: "one of 3.2.0's", backups: func(t *testing.T, dir string) { putBackupsFolder(t, dir, compressed) }, want: byHand},
+		{name: "one of 3.2.0's among older ones", backups: func(t *testing.T, dir string) { putBackupsFolder(t, dir, plain, compressed) }, want: byHand},
+		{name: "only an older HOPS's", backups: func(t *testing.T, dir string) { putBackupsFolder(t, dir, plain, plain+".images.json", ".notices.json") }, want: older},
+		{name: "none", backups: func(t *testing.T, dir string) { putBackupsFolder(t, dir) }, want: none},
+		{name: "only files that aren't backups", backups: func(t *testing.T, dir string) {
+			putBackupsFolder(t, dir, "readme.txt", "."+compressed+".tmp")
+			if err := os.Mkdir(filepath.Join(dir, "backups", compressed), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, want: none},
+		{name: "no backups folder", backups: func(*testing.T, string) {}, want: none},
+		{name: "a backups folder HOPS may not look in", backups: func(t *testing.T, dir string) {
+			putBackupsFolder(t, dir, plain)
+			if err := os.Chmod(filepath.Join(dir, "backups"), 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "backups"), 0o700) })
+		}, want: byHand, couldnt: true, byRights: true},
+	} {
+		for _, docker := range []bool{false, true} {
+			t.Run(c.name+", in Docker "+strconv.FormatBool(docker), func(t *testing.T) {
+				if c.byRights && os.Geteuid() == 0 {
+					t.Log("running as root: rights can't be tested")
+					return
+				}
+				inContainer = func() bool { return docker }
+				dir := filepath.Dir(olderData(t, ""))
+				c.backups(t, dir)
+				if err := os.Truncate(store.LiveDBPath(dir), 5000); err != nil {
+					t.Fatal(err)
+				}
+				_, err := startIn(context.Background(), dir, "3.2.0", startNow, noFetch)
+				if err == nil {
+					t.Fatal("the database was opened")
+				}
+				logs := captureStartLogs(t)
+				u := databaseNotOpened(dir, err)
+				want := c.want(dir)
+				if !slices.Equal(u.Steps, want) {
+					t.Errorf("the steps:\n got %q\nwant %q", u.Steps, want)
+				}
+				if u.Lead != saysDamaged+"." {
+					t.Errorf("the lead: %q", u.Lead)
+				}
+				// HOPS's log is all the admin has when nobody can sign in: what to do is on its line, or on the lines below it.
+				if first := strings.TrimPrefix(want[0], "1. "); len(want) == 1 && !strings.HasSuffix(u.Msg, " "+first) {
+					t.Errorf("the log line lacks %q:\n%s", first, u.Msg)
+				}
+				if said := strings.Contains(logs.String(), "couldn't look in the backups folder"); said != c.couldnt {
+					t.Errorf("the log says that HOPS couldn't look: %v, want %v:\n%s", said, c.couldnt, logs.String())
+				}
+			})
+		}
+	}
+	// What the page counts on: the guide's first 3 steps end with a new HOPS that runs.
+	guide, err := os.ReadFile(filepath.Join("..", "..", "..", "DEPLOY-DETAILS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, steps, _ := strings.Cut(string(guide), "\n### Put a backup back by hand\n")
+	if steps, _, _ = strings.Cut(steps, "\n4. "); !strings.Contains(steps, "\n3. **Start HOPS,**") {
+		t.Errorf("the third step of the guide isn't the one that starts HOPS:\n%s", steps)
 	}
 }
 

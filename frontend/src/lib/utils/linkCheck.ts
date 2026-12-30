@@ -101,7 +101,7 @@ export type ReasonGroup = 'timeout' | 'connect' | 'http4' | 'http5' | 'other';
 export const REASON_GROUPS: ReadonlyArray<[ReasonGroup, string]> = [
   ['timeout', 'Timed out'],
   ['connect', "Couldn't connect"],
-  ['http4', 'Answered with an error (404, 403…)'],
+  ['http4', 'Answered with an error (404, 400…)'],
   ['http5', 'Service problem (500, 502…)'],
   ['other', 'Other']
 ];

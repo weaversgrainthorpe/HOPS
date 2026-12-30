@@ -1,16 +1,21 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
@@ -205,6 +210,185 @@ func TestTheDamagedDatabaseStepNamesTheGuideOfTheHOPSBefore(t *testing.T) {
 		// Any other cause keeps its words, whichever HOPS made the data.
 		if f := u.fail(UpgradeFailBackup, errors.New("disk I/O error")); f.ToDo != otherToDo {
 			t.Errorf("form %q, another cause: %q", form, f.ToDo)
+		}
+	}
+}
+
+// Task 8.74: the check before the backup ran out of time, so it couldn't say that the database is damaged, and making the backup then
+// failed on that damage: what is said is the same as when the check finds it, never that the disk may be full.
+func TestABackupThatFailsOnTheDamageSaysTheDatabaseIsDamaged(t *testing.T) {
+	inTime := oldSafetyCheckTimeout
+	oldSafetyCheckTimeout = time.Nanosecond
+	t.Cleanup(func() { oldSafetyCheckTimeout = inTime })
+	for _, c := range []struct{ release, doc, todo string }{
+		{"v2.2.1", "configdoc/testdata/v2_basic.json", upgradeDamagedToDoHOPS2},
+		{"v3.1.0", "configdoc/testdata/v2_basic.v31.json", upgradeDamagedToDo},
+	} {
+		t.Run(c.release, func(t *testing.T) {
+			in := oldInstall(t, c.release, c.doc)
+			closeDB(t, in.db)
+			path := in.path("hops.db")
+			corruptRoot(t, path, "users") // not read before the backup is made
+			before, kept := fileSum(t, path), backupFiles(t, in.dir)
+			db := openFile(t, path, "")
+			_, err := Upgrade(context.Background(), db, in.dir, "3.2.0", func(context.Context) (string, error) {
+				made, _, err := OldSafetyBackup(db, path, testUpgradeReason)
+				return made, err
+			}, in.fetch.fetch, oldNow)
+			var checked *OldDataDamaged
+			var f *UpgradeFailure
+			if !errors.As(err, &f) || f.Kind != UpgradeFailBackup || errors.As(err, &checked) || !strings.Contains(f.Detail(), "failed to write backup") {
+				t.Fatalf("not a backup that failed while it was made: %#v", err)
+			}
+			if f.What != upgradeDamagedWhat || f.ToDo != c.todo {
+				t.Errorf("\n got %q\n     %q\nwant %q\n     %q", f.What, f.ToDo, upgradeDamagedWhat, c.todo)
+			}
+			closeDB(t, db)
+			if now := backupFiles(t, in.dir); fileSum(t, path) != before || !slices.Equal(now, kept) {
+				t.Errorf("the database was changed, or the backups folder was: %q, was %q", now, kept)
+			}
+		})
+	}
+}
+
+// What a database that can't be read is said to be, and what to do, for each reader (Task 8.74).
+const (
+	readDamagedWhat  = "Your HOPS database is damaged, so HOPS couldn't read all of it and didn't change anything"
+	readDamagedOlder = "Start the HOPS you had before again, and restore a recent backup in it (in HOPS 2, click Backups in its Admin Panel " +
+		"to do that). If that HOPS doesn't start or can't restore one, put a backup back by hand. The steps are in its guide: for HOPS 3, " +
+		"under Database problems (https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems); for HOPS 2, under " +
+		"Database issues (https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again"
+	readDamagedThis = "Put a backup back by hand: the steps are under Put a backup back by hand, in Installation & Deployment: the details, " +
+		"at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand"
+	readDamagedAny = "Have you just upgraded HOPS? " + readDamagedOlder + ". If you haven't upgraded it, put a backup back by hand: the steps " +
+		"are under Put a backup back by hand, in Installation & Deployment: the details, at " +
+		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand"
+	tryOnceMore = "Start HOPS again to try once more. If it happens again, check that HOPS is allowed to use its data folder and that the " +
+		"disk it is on is working"
+)
+
+// overwritePage overwrites one page of the database file at path, as a failing disk does.
+func overwritePage(t *testing.T, path string, page func(file []byte, size int) int) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := int(binary.BigEndian.Uint16(b[16:]))
+	at := (page(b, size) - 1) * size
+	copy(b[at:at+size], bytes.Repeat([]byte{0xff}, size))
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// lastSchemaPage is the last page of the list of tables, which doesn't fit in the file's first page.
+func lastSchemaPage(t *testing.T) func([]byte, int) int {
+	return func(b []byte, _ int) int {
+		if b[100] != 5 { // an interior page: the list goes on in others
+			t.Fatalf("the list of tables is all in the first page (kind %d)", b[100])
+		}
+		return int(binary.BigEndian.Uint32(b[108:]))
+	}
+}
+
+// Task 8.74: a database so damaged that HOPS can't tell what it holds, or can't read its dashboards, is said to be damaged, never
+// that the disk or the rights may be to blame, and the step is one its reader can take: the older HOPS for an older HOPS's data, a
+// backup put back by hand for this HOPS's own.
+func TestADatabaseTooDamagedToUpgradeIsSaidToBeDamaged(t *testing.T) {
+	this := func(t *testing.T) string {
+		dir := t.TempDir()
+		db := openIn(t, dir)
+		if err := FreshInstall(context.Background(), db, dir, "3.2.0", freshNow); err != nil {
+			t.Fatal(err)
+		}
+		closeDB(t, db)
+		return filepath.Join(dir, "hops.db")
+	}
+	older := func(t *testing.T) string {
+		in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+		closeDB(t, in.db)
+		return in.path("hops.db")
+	}
+	for name, c := range map[string]struct {
+		file func(t *testing.T) string
+		harm func(t *testing.T, path string)
+		todo string
+	}{
+		"an older HOPS's dashboards": {older, func(t *testing.T, path string) { corruptRoot(t, path, "config") }, readDamagedOlder},
+		"this HOPS's own record":     {this, func(t *testing.T, path string) { corruptRoot(t, path, "data_facts") }, readDamagedThis},
+		"an older HOPS's tables":     {older, func(t *testing.T, path string) { overwritePage(t, path, lastSchemaPage(t)) }, readDamagedAny},
+		"this HOPS's tables":         {this, func(t *testing.T, path string) { overwritePage(t, path, lastSchemaPage(t)) }, readDamagedAny},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := c.file(t)
+			c.harm(t, path)
+			before := fileSum(t, path)
+			db := openFile(t, path, "")
+			_, ferr := FindForm(context.Background(), db)
+			_, uerr := Upgrade(context.Background(), db, filepath.Dir(path), "3.2.0", nil, nil, oldNow)
+			for call, err := range map[string]error{"FindForm": ferr, "Upgrade": uerr} {
+				var f *UpgradeFailure
+				if !errors.As(err, &f) {
+					t.Fatalf("%s: %v", call, err)
+				}
+				if f.What != readDamagedWhat || f.ToDo != c.todo {
+					t.Errorf("%s:\n got %q\n     %q\nwant %q\n     %q", call, f.What, f.ToDo, readDamagedWhat, c.todo)
+				}
+				if f.Kind != UpgradeFailUnreadable || f.AsksForReport() || !dbcheck.MeansDamage(f) || f.Detail() == "" {
+					t.Errorf("%s: %+v", call, f)
+				}
+			}
+			closeDB(t, db)
+			if fileSum(t, path) != before {
+				t.Error("the database was changed")
+			}
+		})
+	}
+}
+
+// Task 8.74: only an error that means damage is said to be damage; every other cause keeps its words, at each place that reads.
+func TestOnlyDamageIsSaidToBeDamage(t *testing.T) {
+	junk := filepath.Join(t.TempDir(), "hops.db")
+	if err := os.WriteFile(junk, bytes.Repeat([]byte("not a database"), 400), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, damage := openFile(t, junk, "").Exec(`SELECT name FROM sqlite_master`) // SQLite's own error
+	if damage == nil {
+		t.Fatal("a file that isn't a database was read")
+	}
+	causes := map[string]struct {
+		err     error
+		damaged bool
+	}{
+		"damaged":          {damage, true},
+		"damaged, wrapped": {fmt.Errorf("reading: %w", damage), true},
+		"busy":             {errors.New("database is locked (5) (SQLITE_BUSY)"), false},
+		"too slow":         {fmt.Errorf("reading: %w", context.DeadlineExceeded), false},
+		"not allowed":      {&os.PathError{Op: "open", Path: "x", Err: syscall.EACCES}, false},
+		"the disk":         {errors.New("disk I/O error (10)"), false},
+	}
+	for name, c := range causes {
+		f := unreadableData("HOPS couldn't read its database", DamagedToDoThisHOPS, c.err)
+		what, todo := "HOPS couldn't read its database, so it didn't change anything", tryOnceMore
+		if c.damaged {
+			what, todo = readDamagedWhat, readDamagedThis
+		}
+		if f.Kind != UpgradeFailUnreadable || f.What != what || f.ToDo != todo || f.Technical != c.err.Error() || f.Err != c.err {
+			t.Errorf("finding the form, %s: %+v", name, f)
+		}
+
+		// Reading the old tables, once the form is known: a failure of the store, with the cause inside it.
+		const table = "HOPS couldn't read its old table of icons, so it changed nothing and keeps your data as it was"
+		for form, guide := range map[OldForm]string{OldHOPS2: upgradeDamagedToDoHOPS2, OldHOPS3: upgradeDamagedToDo} {
+			f := (&upgrade{release: "3.2.0", form: form}).fail(UpgradeFailUnreadable, failure(table, "reading icons", c.err))
+			what, todo := table, tryOnceMore+". The HOPS you had before still opens your data"
+			if c.damaged {
+				what, todo = readDamagedWhat, guide
+			}
+			if f.What != what || f.ToDo != todo || f.Technical != "reading icons: "+c.err.Error() {
+				t.Errorf("reading the tables of %s, %s: %+v", form, name, f)
+			}
 		}
 	}
 }

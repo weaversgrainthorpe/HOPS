@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The owner's rule (2026-12-08): an upgrade that can't be made is rejected; the data is left as it was, and the HOPS
@@ -49,6 +51,81 @@ func TestAFailedUpgradeOfOlderDataShowsTheUpgradesOwnWords(t *testing.T) {
 	}
 }
 
+// overwriteTable overwrites the first page of table's rows in the database file at dbPath, as a failing disk does.
+func overwriteTable(t *testing.T, dbPath, table string) {
+	t.Helper()
+	db, err := sqlitefile.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page, size int64
+	if err := db.QueryRow(`SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&page); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`PRAGMA page_size`).Scan(&size); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(dbPath, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt(bytes.Repeat([]byte{0xff}, int(size)), (page-1)*size); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Task 8.74: a database damaged where HOPS reads first says so on the page too, never that the disk or the rights may be to
+// blame. An older HOPS's data sends its reader to that HOPS; this HOPS's own has the page's own steps to put a backup back, as a
+// damaged database that can't be opened has, and never an older HOPS.
+func TestADatabaseDamagedWhereHOPSReadsFirstSaysSoOnThePage(t *testing.T) {
+	const lead = "HOPS can't start: Your HOPS database is damaged, so HOPS couldn't read all of it and didn't change anything."
+	refused := func(t *testing.T, dbPath, table string) *safemode.UnsafeStartError {
+		t.Helper()
+		overwriteTable(t, dbPath, table)
+		sw := runStart(t, filepath.Dir(dbPath), "3.2.0")
+		if sw.Unsafe == nil {
+			t.Fatalf("not refused: %+v", sw.Outcome)
+		}
+		if sw.Unsafe.Lead != lead {
+			t.Errorf("lead:\n got %q\nwant %q", sw.Unsafe.Lead, lead)
+		}
+		if shown := pageText(sw.Unsafe); strings.Contains(shown, "the disk it is on") || strings.Contains(shown, "malformed") {
+			t.Errorf("the page blames the disk, or has technical words: %q", shown)
+		}
+		return sw.Unsafe
+	}
+	t.Run("an older HOPS's", func(t *testing.T) {
+		u := refused(t, olderData(t, ""), "config")
+		if want := []string{"1. " + stopHOPS + ". " + store.DamagedToDoOlderHOPS + "."}; !slices.Equal(u.Steps, want) {
+			t.Errorf("steps:\n got %q\nwant %q", u.Steps, want)
+		}
+	})
+	t.Run("this HOPS's own", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := runStart(t, dir, "3.2.0").Store.Close(); err != nil {
+			t.Fatal(err)
+		}
+		u := refused(t, store.LiveDBPath(dir), "data_facts")
+		program, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := settingsUnreadableAtStart(dir, program).Steps; !slices.Equal(u.Steps, want) {
+			t.Errorf("steps:\n got %q\nwant %q", u.Steps, want)
+		}
+		// HOPS's log has where the steps are.
+		if !strings.HasSuffix(u.Msg, store.DamagedToDoThisHOPS) {
+			t.Errorf("the log line: %q", u.Msg)
+		}
+	})
+}
+
 // Task 8.62: older (3.1) data in a database that is really damaged (one of its pages is overwritten): the page says that
 // it is damaged and what to do, never that the disk may be full, and the start changes nothing.
 func TestAnUpgradeOfADamagedDatabaseSaysSoOnThePage(t *testing.T) {
@@ -59,30 +136,7 @@ func TestAnUpgradeOfADamagedDatabaseSaysSoOnThePage(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dbPath := olderData(t, fixtureDoc(t, c.doc))
-			db, err := sqlitefile.Open(dbPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var page, size int64
-			if err := db.QueryRow(`SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = 'icons'`).Scan(&page); err != nil {
-				t.Fatal(err)
-			}
-			if err := db.QueryRow(`PRAGMA page_size`).Scan(&size); err != nil {
-				t.Fatal(err)
-			}
-			if err := db.Close(); err != nil {
-				t.Fatal(err)
-			}
-			f, err := os.OpenFile(dbPath, os.O_RDWR, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.WriteAt(bytes.Repeat([]byte{0xff}, int(size)), (page-1)*size); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.Close(); err != nil {
-				t.Fatal(err)
-			}
+			overwriteTable(t, dbPath, "icons")
 			sw := runStart(t, filepath.Dir(dbPath), "3.2.0")
 			if sw.Unsafe == nil {
 				t.Fatalf("not refused: %+v", sw.Outcome)

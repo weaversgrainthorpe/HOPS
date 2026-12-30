@@ -579,7 +579,7 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 func dockerSteps() []string {
 	return []string{
 		"1. Restart HOPS: in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml, type docker compose restart. A database that was busy for a moment reads fine at the next start.",
-		"2. If this page comes back, put back a backup by hand. The steps are under Put a backup back by hand, in Installation & Deployment: the details, at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand",
+		"2. If this page comes back, put back a backup by hand. The steps are " + store.BackByHandUnder,
 	}
 }
 

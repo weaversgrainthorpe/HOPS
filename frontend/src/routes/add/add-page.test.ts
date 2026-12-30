@@ -28,7 +28,9 @@ import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/au
 import type { Config } from '$lib/types';
 import { FOUND_ICON_NOTE } from '$lib/utils/addressLookup';
 import type { PictureEntry } from '$lib/generated/wire';
-import { begin, resetEditSessionForTests, session } from '$lib/stores/editSession';
+import { begin, holdBusy, resetEditSessionForTests, session } from '$lib/stores/editSession';
+import { toast } from '$lib/stores/toast';
+import { MAX_DASHBOARD_NODES } from '$lib/generated/layout';
 import { revealRequest } from '$lib/stores/reveal';
 import { get } from 'svelte/store';
 import AddPage from './+page.svelte';
@@ -298,6 +300,40 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
     const id = get(session)!.draft.tabs[0].items[0].id;
     expect(get(revealRequest)).toMatchObject({ dashboardId: 'a', tabId: 't', folderIds: [], tileId: id, mark: 'copies', called: 'the new tile' });
     expect(api.saveDashboard).not.toHaveBeenCalled();
+  });
+
+  // Task 8.74 (owner, 2026-12-29): the dashboard refuses the tile. The reason is in the message at the bottom of the screen, which goes
+  // by itself; what stays on the page names the dashboard, never "your unsaved changes" there may not be.
+  const messages = () => get(toast).map((t) => t.message);
+  const full = () => {
+    const c = whole();
+    const items = Array.from({ length: MAX_DASHBOARD_NODES }, (_, i) => ({ id: `n${i}`, kind: 'link', name: `Tile ${i}`, placement: { x: 0, y: i }, link: { statusCheck: false, url: 'http://192.168.1.10' } }));
+    (c.dashboards[0].tabs![0] as unknown as { items: unknown[] }).items = items;
+    return c;
+  };
+  it.each([
+    ['the dashboard is full', full, () => null, /^That would make 5,001 tiles and folders on this dashboard; a dashboard holds at most 5,000\.$/],
+    ['HOPS is busy with it', whole, () => holdBusy('Moving the tile…'), /^Moving the tile… Wait for it to finish, then try again\.$/]
+  ])('says that the tile was not added to that dashboard, and what to do, when %s', async (_, doc, hold, why) => {
+    config.set(doc());
+    begin('a');
+    const release = hold();
+    const before = get(session)!.draft;
+    try {
+      render(AddPage);
+      await screen.findByRole('form', { name: 'Add to HOPS' });
+      await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Example'));
+      screen.getByRole('button', { name: 'Add' }).click();
+      await waitFor(() =>
+        expect(document.querySelector('#add-error')?.textContent).toBe(
+          'The tile was not added to Home. The message at the bottom of the screen says why (click Add to see it again). Put that right, or choose another place for the tile.'
+        )
+      );
+      expect(messages().some((m) => why.test(m)), messages().join(' | ')).toBe(true);
+      expect(get(session)!.draft).toBe(before);
+    } finally {
+      release?.();
+    }
   });
 });
 
