@@ -162,4 +162,9 @@ describe('DragLayer: its marks in every preset, light and dark', () => {
         expect(ratio(t[colour] ?? '', mixColours(t[under], t['--accent-solid'], tint)), `${name}, on ${under} tinted`).toBeGreaterThanOrEqual(3);
       }
   });
+
+  it("the read-out of a folder's size while it is resized is at least 4.5 to 1 on its own fill", () => {
+    const colour = token('.reason.readout', 'color'), fill = token('.reason.readout', 'background');
+    for (const { name, t } of themes) expect(ratio(t[colour] ?? '#ffffff', t[fill]), name).toBeGreaterThanOrEqual(4.5);
+  });
 });

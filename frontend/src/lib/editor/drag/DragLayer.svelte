@@ -344,6 +344,7 @@
   /* The live "cols × rows" of a folder inside a folder's maximum: a plain readout, not a warning. */
   .reason.readout {
     background: var(--accent-solid);
+    color: var(--on-accent);
     font-variant-numeric: tabular-nums;
   }
   /* While a resize is held, room below the tab so the page can scroll on and a folder grow past the
