@@ -25,7 +25,7 @@ func (r restoreAtStart) applied() bool { return r.Applied != nil && r.Applied.Ap
 // reportRestore says what the start did with a staged restore, as the store's notices (phase 3.6c: shown at the
 // top of the admin's pages, and the restore that failed on Settings › Backups too), never only in the log. What
 // couldn't be raised is returned, for the router to show this run (saying it couldn't be saved). journalLeft: why
-// the restore's journal couldn't be removed ("" when it was), a condition the router shows while it lasts.
+// the restore's journal is still there ("" when it isn't), a condition the router shows while it lasts.
 func reportRestore(db *sql.DB, r restoreAtStart) (unsaved []store.NewNotice, journalLeft string) {
 	ctx := context.Background()
 	now := hopstime.NowMillis()
@@ -51,7 +51,7 @@ func reportRestore(db *sql.DB, r restoreAtStart) (unsaved []store.NewNotice, jou
 	a := r.Applied
 	if a != nil {
 		if a.JournalLeft != "" {
-			slog.Error("the restore journal couldn't be removed", "component", "backup", "error", a.JournalLeft)
+			slog.Error("couldn't tidy up after the last restore", "component", "backup", "error", a.JournalLeft)
 			journalLeft = a.JournalLeft
 		}
 		switch a.Outcome {

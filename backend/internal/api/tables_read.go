@@ -43,7 +43,8 @@ type UpgradeOutcome struct {
 	// the admin after sign-in: raised in the store's notices (SetUpgradeOutcome); one that can't be is shown for
 	// the run, saying so.
 	Notices []store.NewNotice
-	// RestoreJournalLeft: why a restore's journal couldn't be removed ("" when it was): shown while it lasts.
+	// RestoreJournalLeft: why a restore's journal is still there: it, or a file it is kept for, couldn't be removed ("":
+	// it is gone): shown while it lasts.
 	RestoreJournalLeft string
 	// SlowSavingFolder: the data folder, when SQLite wouldn't take its fast way of saving (WAL) there at this start (a
 	// network share, say): the admin is told for the run (slowSavingNotice); "" when it did.

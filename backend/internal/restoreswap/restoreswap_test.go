@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -187,7 +188,7 @@ func TestRestoreCrashAfterEachStep(t *testing.T) {
 		{"aside-wal", OutcomeUndone, "current-in-wal"},
 		{"aside-shm", OutcomeUndone, "current-in-wal"},
 		{"rename-in", OutcomeRecoveredApplied, "restored"},
-		{"mark-applied", OutcomeRecoveredApplied, "restored"},
+		{"mark-applied", OutcomeNone, "restored"}, // the restored data was in place: only its tidying up was left (A20-7)
 		{"cleanup", OutcomeNone, "restored"}, // only the journal was left: the restore had finished
 	}
 	for _, tc := range steps {
@@ -591,7 +592,7 @@ func TestARestoreJournalTempLeftByACrashChangesNothingInTheRecovery(t *testing.T
 				t.Fatalf("restart after a crash at %s: %v", step, err)
 			}
 			want := map[string]Outcome{"journal": OutcomeUndone, "aside": OutcomeUndone, "rename-in": OutcomeRecoveredApplied,
-				"mark-applied": OutcomeRecoveredApplied, "cleanup": OutcomeNone}[step]
+				"mark-applied": OutcomeNone, "cleanup": OutcomeNone}[step]
 			if res.Outcome != want {
 				t.Fatalf("outcome %v, want %v (as with no temporary file: TestRestoreCrashAfterEachStep)", res.Outcome, want)
 			}
@@ -603,6 +604,149 @@ func TestARestoreJournalTempLeftByACrashChangesNothingInTheRecovery(t *testing.T
 				t.Fatal("journal left behind")
 			}
 		})
+	}
+}
+
+// stuckFor makes every rename and delete of the files named fail, as a file another program holds open does on
+// Windows, until the returned function lets them go.
+func stuckFor(t *testing.T, paths ...string) (letGo func()) {
+	t.Helper()
+	stuck := func(p string) bool { return slices.Contains(paths, p) }
+	renameFile = func(from, to string) error {
+		if stuck(from) {
+			return errors.New("injected: held open")
+		}
+		return os.Rename(from, to)
+	}
+	removeFile = func(p string) error {
+		if stuck(p) {
+			return errors.New("injected: held open")
+		}
+		return os.Remove(p)
+	}
+	letGo = func() { renameFile, removeFile = os.Rename, os.Remove }
+	t.Cleanup(letGo)
+	return letGo
+}
+
+// saveSomething changes the data in use, as a day of work in HOPS does.
+func saveSomething(t *testing.T, dbPath string) {
+	t.Helper()
+	db := openDB(t, dbPath)
+	if _, err := db.Exec(`UPDATE config SET data = '{"v":"saved-since"}' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+}
+
+// A restore HOPS undid is never applied by a later start (A20-1): while the staged file can be neither set aside nor
+// deleted the journal is kept, so each start undoes the restore again, and it is said (JournalLeft).
+func TestAnUndoneRestoreThatCantBeSetAsideIsNeverAppliedLater(t *testing.T) {
+	dbPath := restoreFixture(t)
+	crashAfter = func(step string) bool { return step == "aside-shm" }
+	recoverAndApply(dbPath)
+	crashAfter = nil
+	letGo := stuckFor(t, PendingRestorePath(dbPath))
+	res, err := recoverAndApply(dbPath)
+	if err != nil || res.Outcome != OutcomeUndone {
+		t.Fatalf("the start that undid it: %+v, %v", res, err)
+	}
+	if !strings.Contains(res.JournalLeft, "held open") {
+		t.Errorf("the restore that couldn't be set aside isn't said: %+v", res)
+	}
+	saveSomething(t, dbPath)
+	letGo()
+	res, err = recoverAndApply(dbPath)
+	if v := configValue(t, dbPath); err != nil || res.Outcome != OutcomeUndone || !strings.Contains(v, "saved-since") {
+		t.Fatalf("the next start: %+v, %v, on the data %s; want the undone restore left out and what was saved since kept", res, err, v)
+	}
+	for _, p := range []string{PendingRestorePath(dbPath), RestoreJournalPath(dbPath)} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s is still there once it could be moved", p)
+		}
+	}
+	if _, err := os.Stat(dbPath + FailedRestoreSuffix); err != nil {
+		t.Error("the undone restore wasn't set aside")
+	}
+}
+
+// A journal that couldn't be deleted after an undo never stops the next start (A20-2): the staged file is set aside
+// and nothing is moved aside, so the data in use is the data from before the restore. It is said while it lasts.
+func TestAJournalLeftAfterAnUndoDoesntStopTheNextStart(t *testing.T) {
+	for name, undone := range map[string]func(t *testing.T, dbPath string) (letGo func(), res RestoreResult){
+		"an interrupted restore undone at a start": func(t *testing.T, dbPath string) (func(), RestoreResult) {
+			crashAfter = func(step string) bool { return step == "aside-shm" }
+			recoverAndApply(dbPath)
+			crashAfter = nil
+			letGo := stuckFor(t, RestoreJournalPath(dbPath))
+			res, err := recoverAndApply(dbPath)
+			if err != nil || res.Outcome != OutcomeUndone {
+				t.Fatalf("%+v, %v", res, err)
+			}
+			return letGo, res
+		},
+		"a restore that couldn't be put in place": func(t *testing.T, dbPath string) (func(), RestoreResult) {
+			letGo := stuckFor(t, RestoreJournalPath(dbPath))
+			rename := renameFile
+			renameFile = func(from, to string) error {
+				if to == dbPath && from == PendingRestorePath(dbPath) {
+					return errors.New("injected")
+				}
+				return rename(from, to)
+			}
+			res, err := recoverAndApply(dbPath)
+			var nu *StagedNotUsable
+			if !errors.As(err, &nu) || nu.KeptAs == "" {
+				t.Fatalf("%+v, %v", res, err)
+			}
+			return letGo, res
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dbPath := restoreFixture(t)
+			letGo, res := undone(t, dbPath)
+			if !strings.Contains(res.JournalLeft, "held open") {
+				t.Errorf("the journal left isn't said: %+v", res)
+			}
+			saveSomething(t, dbPath)
+			res, err := recoverAndApply(dbPath) // still held open
+			if err != nil || res.Outcome != OutcomeNone || !strings.Contains(res.JournalLeft, "held open") {
+				t.Fatalf("the next start: %+v, %v; want HOPS to run, and say the journal is still there", res, err)
+			}
+			letGo()
+			if res, err = recoverAndApply(dbPath); err != nil || res != (RestoreResult{}) {
+				t.Fatalf("the start after the journal could be deleted: %+v, %v", res, err)
+			}
+			if v := configValue(t, dbPath); !strings.Contains(v, "saved-since") {
+				t.Fatalf("data %s, want what was saved since", v)
+			}
+			if _, err := os.Stat(RestoreJournalPath(dbPath)); !os.IsNotExist(err) {
+				t.Error("journal left behind")
+			}
+		})
+	}
+}
+
+// A restore that finished is never told as one that was interrupted (A20-7): a file of the replaced database that
+// can't be deleted yet is said as tidying up left (JournalLeft), at each start until it goes.
+func TestAFinishedRestoreWithAFileLeftIsntToldAsInterrupted(t *testing.T) {
+	dbPath := restoreFixture(t)
+	aside := dbPath + preApplySuffix
+	letGo := stuckFor(t, aside)
+	res, err := recoverAndApply(dbPath)
+	if err != nil || res.Outcome != OutcomeApplied || !strings.Contains(res.JournalLeft, "held open") {
+		t.Fatalf("the start that applied it: %+v, %v; want applied, and the file left said", res, err)
+	}
+	res, err = recoverAndApply(dbPath)
+	if err != nil || res.Outcome != OutcomeNone || !strings.Contains(res.JournalLeft, "held open") {
+		t.Fatalf("the next start: %+v, %v; want no news of a restore, and the file still left said", res, err)
+	}
+	letGo()
+	if res, err = recoverAndApply(dbPath); err != nil || res != (RestoreResult{}) || len(asideFiles(dbPath)) != 0 {
+		t.Fatalf("once it can be deleted: %+v, %v, left %v", res, err, asideFiles(dbPath))
+	}
+	if v := configValue(t, dbPath); !strings.Contains(v, "restored") {
+		t.Fatalf("data %s", v)
 	}
 }
 

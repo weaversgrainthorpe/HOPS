@@ -131,10 +131,12 @@ func (s *BackupService) PendingRestorePath() string {
 	return restoreswap.PendingRestorePath(LiveDBPath(s.dataDir))
 }
 
-// PendingRestore: a restore is staged, waiting for the next start.
+// PendingRestore: a restore is staged, waiting for the next start. One with its journal beside it doesn't wait: a start
+// undid it and couldn't set it aside, and the next start tries that again (restoreswap).
 func (s *BackupService) PendingRestore() bool {
 	_, err := os.Lstat(s.PendingRestorePath())
-	return err == nil
+	_, undone := os.Lstat(restoreswap.RestoreJournalPath(LiveDBPath(s.dataDir)))
+	return err == nil && undone != nil
 }
 
 // DiscardPendingRestore cancels the waiting restore (fs.ErrNotExist when none waits): the staged file and

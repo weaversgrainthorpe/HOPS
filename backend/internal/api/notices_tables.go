@@ -178,8 +178,9 @@ func (r *Router) wireStored(n store.ShownNotice, now time.Time) notice {
 	return w
 }
 
-// journalLeftNotice: the journal a restore's apply writes couldn't be removed at start, and is still there (worked
-// out each time: once the retry before the next restore removes it, the notice goes; review S17 c).
+// journalLeftNotice: the journal a restore's apply writes, or a file it is kept for, couldn't be removed at start, and
+// the journal is still there (worked out each time: once the retry before the next restore removes it, the notice goes;
+// review S17 c).
 func (r *Router) journalLeftNotice() (notice, bool) {
 	if r.upgrade.RestoreJournalLeft == "" {
 		return notice{}, false

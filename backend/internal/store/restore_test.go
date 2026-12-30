@@ -488,6 +488,20 @@ func TestARestoreThatCouldntBeGotReadyNamesTheDiskOnlyWhenItIsTheCause(t *testin
 	}
 }
 
+// A restore a start undid and couldn't set aside (its journal is kept beside it: restoreswap) isn't one that waits: the
+// next start sets it aside, never applies it, so Settings › Backups doesn't offer to restart HOPS to finish it.
+func TestAnUndoneRestoreStillThereIsntSaidToWait(t *testing.T) {
+	f := newBackupFixture(t)
+	writeFiles(t, f.s.PendingRestorePath())
+	if !f.s.PendingRestore() {
+		t.Fatal("a staged restore isn't said to wait")
+	}
+	writeFiles(t, restoreswap.RestoreJournalPath(LiveDBPath(f.dir)))
+	if f.s.PendingRestore() {
+		t.Fatal("an undone restore is said to wait for HOPS to restart")
+	}
+}
+
 // An older backup whose conversion fails at the start: today's data is kept, the stage is set aside, and the
 // words lead with the conversion and say where to report it, with the technical cause kept for Details (3.6b
 // review S14 (a), S5, S6).
