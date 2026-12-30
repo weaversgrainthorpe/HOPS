@@ -193,7 +193,10 @@ test('edit mode: the row stays (dimmed, inert, not in the layout) and nothing be
   await expect(row(page)).toBeVisible();
   await expect(row(page)).toHaveAttribute('data-recent-editing', '');
   await expect(row(page).locator('[data-recent-note]')).toHaveText('Recently used — not part of the layout');
-  expect(Number(await row(page).evaluate((e) => getComputedStyle(e).opacity))).toBeLessThan(0.6);
+  // Its heading, tiles and menu button are faded, never the note that says why.
+  const opacity = (sel: string) => row(page).evaluate((e, s) => Number(getComputedStyle(s ? e.querySelector(s)! : e).opacity), sel);
+  for (const sel of ['.recent-title', '.recent-tiles', '.recent-menu-wrap']) expect(await opacity(sel), sel).toBeLessThan(0.6);
+  for (const sel of ['', '[data-recent-note]']) expect(await opacity(sel), sel || 'the row').toBe(1);
   // Inert: no tab stops, and a click does not open the tile.
   expect(await row(page).evaluate((e) => e.matches('[inert]'))).toBe(true);
   await row(page).locator('button.recent-chip').click({ force: true, timeout: 1500 }).catch(() => {}); // inert: swallowed, nothing opens

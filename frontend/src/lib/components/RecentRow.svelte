@@ -79,7 +79,6 @@
     data-recent-row
     data-recent-editing={editing ? '' : undefined}
     inert={editing}
-    title={editing ? 'Recently used — not part of the layout' : undefined}
   >
     <h2 class="recent-title">Recently used</h2>
     <ul class="recent-tiles">
@@ -137,9 +136,12 @@
     min-width: 0;
   }
   .recent-row.editing {
-    opacity: 0.45;
     pointer-events: none;
     user-select: none;
+  }
+  /* Its parts are faded, not the row: the note that says why stays at full strength. */
+  .recent-row.editing :is(.recent-title, .recent-tiles, .recent-menu-wrap) {
+    opacity: 0.45;
   }
   .recent-title {
     flex: 0 0 auto;
