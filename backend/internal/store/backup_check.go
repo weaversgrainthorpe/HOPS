@@ -154,9 +154,7 @@ func backupCheckWhy(err error) string {
 		return nu.Why
 	case errors.As(err, &unchecked):
 		return "HOPS couldn't check it (" + plainerr.LogsHaveReason + ")"
-	}
-	s := strings.ToLower(err.Error())
-	if strings.Contains(s, "no space left") {
+	case plainerr.Cause(err) == "the disk is full": // on Windows too
 		return "there wasn't room on the disk to unpack it"
 	}
 	return "HOPS couldn't read its file (" + plainerr.LogsHaveReason + ")"

@@ -1152,6 +1152,9 @@ func extractChecked(f *zip.File, want ArchiveFile, dst string, limit int64, word
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(rc, limit+1))
 	if err != nil {
+		if isFileFailure(err) {
+			return failure(addFromFileFailed, "unpacking "+f.Name, err)
+		}
 		return changedArchiveErr(f.Name+" is damaged in the archive", err)
 	}
 	if n > limit {
@@ -1189,8 +1192,7 @@ func unpackArchivePicture(p archivePicture, work string) (path string, size int6
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(rc, p.limit+1))
 	if err != nil {
-		var pe *fs.PathError
-		if errors.As(err, &pe) {
+		if isFileFailure(err) {
 			return fail(failure(addFromFileFailed, "unpacking "+p.entry.Name, err))
 		}
 		return fail(changedArchiveErr(p.entry.Name+" is damaged in the archive", err))

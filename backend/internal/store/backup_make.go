@@ -787,7 +787,7 @@ func gunzipTo(src, dst string, limit int64) (err error) {
 	defer func() { _ = in.Close() }() // read only
 	zr, err := gzip.NewReader(in)
 	if err != nil {
-		return &damagedFile{err}
+		return unpackFailed(err)
 	}
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -807,13 +807,13 @@ func gunzipTo(src, dst string, limit int64) (err error) {
 	}
 	n, err := io.Copy(out, r)
 	if err != nil {
-		return &damagedFile{err}
+		return unpackFailed(err)
 	}
 	if limit > 0 && n > limit {
 		return errTooLarge
 	}
 	if err := zr.Close(); err != nil {
-		return &damagedFile{err}
+		return unpackFailed(err)
 	}
 	return out.Sync()
 }
@@ -823,6 +823,21 @@ type damagedFile struct{ err error }
 
 func (e *damagedFile) Error() string { return "the compressed file is damaged: " + e.err.Error() }
 func (e *damagedFile) Unwrap() error { return e.err }
+
+// unpackFailed is err, met while unpacking a compressed file, as what it is: a file HOPS couldn't read or write (the
+// disk is full, say), as it is; anything else is the compressed bytes' own damage.
+func unpackFailed(err error) error {
+	if isFileFailure(err) {
+		return err
+	}
+	return &damagedFile{err}
+}
+
+// isFileFailure: err is a failed read or write of a file on disk, never the fault of what is being unpacked.
+func isFileFailure(err error) bool {
+	var pe *fs.PathError
+	return errors.As(err, &pe)
+}
 
 var errTooLarge = errors.New("larger than the limit")
 

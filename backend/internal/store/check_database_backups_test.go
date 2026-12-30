@@ -1,8 +1,11 @@
 package store
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
@@ -48,5 +51,15 @@ func TestCheckDatabaseBackupsPartOnAHealthyHOPSFindsNoFilesToDelete(t *testing.T
 	p := partOf(t, runCheck(f, false), dbcheck.PartBackups)
 	if p.State != dbcheck.PartOK || p.Files == nil || *p.Files != (dbcheck.BackupFolderFiles{}) {
 		t.Fatalf("backups part %+v files %+v", p, p.Files)
+	}
+}
+
+// Task 9.01 (A01-1): a backup there was no room to unpack is said so, on Windows too (whose own words differ).
+func TestABackupWithNoRoomToUnpackItSaysSo(t *testing.T) {
+	for _, why := range []error{syscall.ENOSPC, errors.New("There is not enough space on the disk.")} {
+		err := unpackFailed(&fs.PathError{Op: "write", Path: "backup.db", Err: why})
+		if got := backupCheckWhy(err); got != "there wasn't room on the disk to unpack it" {
+			t.Errorf("%v: %q", why, got)
+		}
 	}
 }
