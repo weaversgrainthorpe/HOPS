@@ -197,7 +197,8 @@ fi
 echo "== version mismatch on health from host fails"
 if STUB_HOPS_VERSION=3.2.0 runit badver 1 --yes --url http://172.16.0.50:8099 --version 3.2.1-rc1; then
   has badver log '^pct exec 105 -- bash /root/hops-install.sh --yes --url http://172.16.0.50:8099 --version 3.2.1-rc1$' &&
-  has badver out "^HOPS was installed in container 105, but what answers at http://10\\.0\\.0\\.42:8080 isn't a working HOPS 3\\.2\\.1-rc1\\.$" &&
+  has badver out "^What answers at http://10\\.0\\.0\\.42:8080 isn't a working HOPS 3\\.2\\.1-rc1\\.$" &&
+  has badver out "^HOPS was installed in the new container 105, which is still there\\.$" &&
   has badver out "$REMOVE" && plain badver && ok "wrong version on /api/health is a failure"
 fi
 
@@ -205,7 +206,7 @@ echo "== a version from before 3.2.0 is refused before anything is created"
 for v in 3.1.0 v3.1.0 2.2.1 3.0.0-rc1; do
   if runit "old_$v" 1 --yes --version "$v"; then
     t="old_$v"
-    has $t out "This script only installs HOPS 3.2.0 and newer, not HOPS ${v#v}" &&
+    has $t out "^This script only installs HOPS 3\\.2\\.0 and newer, not HOPS ${v#v}\\.$" && has $t out "$NOTHING" && hasnt $t out 'Nothing was' &&
     has $t out "https://github.com/weaversgrainthorpe/HOPS/blob/v${v#v}/DEPLOY.md" &&
     hasnt $t log '^curl ' && hasnt $t log '^pct ' && ok "--version $v is refused before any download"
   fi
@@ -216,7 +217,7 @@ for v in 3.2.0 3.2.0-rc1 3.10.0 4.0.0; do
   fi
 done
 if STUB_OLD_RELEASE=1 runit old_url 1 --yes --url http://172.16.0.50:8099; then
-  has old_url out 'What is at "http://172.16.0.50:8099" is a HOPS older than 3.2.0' && hasnt old_url log '^pct create' && has old_url out "$NOTHING" && plain old_url &&
+  has old_url out '^What is at "http://172\.16\.0\.50:8099" is a HOPS older than 3\.2\.0, and this script only installs HOPS 3\.2\.0 and newer\.$' && hasnt old_url out 'Nothing was' && hasnt old_url log '^pct create' && has old_url out "$NOTHING" && plain old_url &&
   ok "an older release at --url is refused before creation"
 fi
 

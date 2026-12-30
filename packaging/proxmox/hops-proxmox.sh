@@ -320,7 +320,7 @@ if [[ -n $version && ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]];
 fi
 # An older install.sh doesn't know --yes, and an older HOPS can't install itself.
 if [[ $version =~ ^([0-9]+)\.([0-9]+)\. ]] && (( 10#${BASH_REMATCH[1]} < 3 || (10#${BASH_REMATCH[1]} == 3 && 10#${BASH_REMATCH[2]} < 2) )); then
-  fail "This script only installs HOPS 3.2.0 and newer, not HOPS $version. Nothing was downloaded or created." \
+  fail "This script only installs HOPS 3.2.0 and newer, not HOPS $version." \
     "The steps for HOPS $version are in the guide of that version: https://github.com/weaversgrainthorpe/HOPS/blob/v$version/DEPLOY.md"
 fi
 named --url "Download address"
@@ -390,7 +390,7 @@ else
   [[ $install_sha == "$listed" ]] || fail "The file install.sh arrived damaged: it isn't the one in the list at $from (SHA256SUMS), and it wasn't used." "${broken[@]}"
   log "install.sh checksum OK ($install_sha)"
   # Seen before the container is made: an install.sh of before 3.2.0 would refuse --yes in it.
-  grep -q '^INSTALLS_ITSELF=' "$tmp/install.sh" || fail "What is at $from is a HOPS older than 3.2.0, and this script only installs HOPS 3.2.0 and newer. Nothing was created." \
+  grep -q '^INSTALLS_ITSELF=' "$tmp/install.sh" || fail "What is at $from is a HOPS older than 3.2.0, and this script only installs HOPS 3.2.0 and newer." \
     "Run the command again with --version and a newer one from $RELEASES, or with a --url that holds HOPS 3.2.0 or newer."
 fi
 
@@ -512,7 +512,7 @@ install_ct() {
   if (( dry )); then return 0; fi
   if ! health_from_host "$ip" "$CT_HEALTH_TIMEOUT"; then
     if [[ -n $health_body ]]; then
-      fail "HOPS was installed in container $id, but what answers at http://$ip:$HOPS_PORT isn't a working HOPS${version:+ $version}." \
+      fail "What answers at http://$ip:$HOPS_PORT isn't a working HOPS${version:+ $version}." \
         "To see what HOPS says about itself, type:" "  pct exec $id -- journalctl -u hops --no-pager"
     fi
     fail "This server gets no answer from HOPS at http://$ip:$HOPS_PORT." \
