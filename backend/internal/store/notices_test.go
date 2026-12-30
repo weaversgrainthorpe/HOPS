@@ -450,3 +450,14 @@ func TestNoNoticeWritesATimeInItsWords(t *testing.T) {
 		}
 	}
 }
+
+// Task 9.06 (A06-2): a restore puts the backup's settings back and brings none of today's, so a restore that failed at
+// that step never says today's settings were to be kept.
+func TestAFailedRestoreNeverSaysTodaysSettingsAreBroughtIn(t *testing.T) {
+	why, _ := restoreCauseWords(RestoreStepCarry)
+	for _, w := range []string{why, carryFailed} {
+		if strings.Contains(w, "setting") || !strings.Contains(w, "today's list of backups and notices") {
+			t.Errorf("%q", w)
+		}
+	}
+}

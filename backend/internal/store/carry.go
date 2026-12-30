@@ -118,7 +118,7 @@ func restoreRefused(cause, detail string) *Refused {
 }
 
 // carryFailed: the carry failed for a cause that isn't the staged file's.
-const carryFailed = "HOPS couldn't carry today's backups and settings into the restored data"
+const carryFailed = "HOPS couldn't carry today's list of backups and notices into the restored data"
 
 // Carry carries today's facts into the staged file (see above). It never writes to livePath. picturesDir is
 // the data folder's pictures/ folder, where restored pictures are looked for.
