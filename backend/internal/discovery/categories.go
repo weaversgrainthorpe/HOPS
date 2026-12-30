@@ -65,7 +65,7 @@ var categoryCatalogue = []CategoryInfo{
 	{CategoryAutomation, "Smart home", "mdi:home-automation", true, ""},
 	{CategoryStorage, "Storage", "mdi:nas", true, ""},
 	{CategorySurveillance, "Surveillance", "mdi:cctv", true, ""},
-	{CategoryVirtualization, "Virtualization", "mdi:server", true, ""},
+	{CategoryVirtualization, "Virtualisation", "mdi:server", true, ""},
 }
 
 // BuiltinCategories returns a copy of the built-in categories.

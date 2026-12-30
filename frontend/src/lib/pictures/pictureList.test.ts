@@ -59,12 +59,12 @@ describe('rowParts: what a row shows after its name', () => {
 
 describe("a built-in names its set, and a background row says its sizes (R3.4 fifth-builder rulings c and the losses)", () => {
 	it('"Built-in · <set>" in the row and its facts; a set named just "Built-in" (as every built-in background is) is not said twice', () => {
-		const plex = row({ builtIn: true, addedBy: undefined, source: 'app', category: 'media', categoryName: 'Media & Streaming' });
+		const plex = row({ builtIn: true, addedBy: undefined, source: 'app', category: 'media', categoryName: 'Media & streaming' });
 		expect(originTag(plex, 'Dashboard Icons')).toBe('Built-in · Dashboard Icons');
 		expect(originTag(plex, 'Built-in')).toBe('Built-in');
 		expect(originTag(plex)).toBe('Built-in');
-		expect(rowParts(plex, false, { setName: 'Dashboard Icons' })).toEqual([{ text: 'Media & Streaming' }, { text: 'Built-in · Dashboard Icons', kind: 'tag' }]);
-		expect(rowFacts(plex, { setName: 'Dashboard Icons' })).toBe('Built-in · Dashboard Icons · Media & Streaming');
+		expect(rowParts(plex, false, { setName: 'Dashboard Icons' })).toEqual([{ text: 'Media & streaming' }, { text: 'Built-in · Dashboard Icons', kind: 'tag' }]);
+		expect(rowFacts(plex, { setName: 'Dashboard Icons' })).toBe('Built-in · Dashboard Icons · Media & streaming');
 		// One of yours has no set.
 		expect(originTag(row(), 'Dashboard Icons')).toBe('Uploaded');
 	});

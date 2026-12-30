@@ -106,7 +106,7 @@ var specificApps = map[string]string{
 	"keycloak":    "security",
 	"crowdsec":    "security",
 
-	// Virtualization
+	// Virtualisation
 	"proxmox":    "virtualization",
 	"vmware":     "virtualization",
 	"virtualbox": "virtualization",
@@ -173,7 +173,7 @@ func keywordGuess(iconName string) (category string, ok bool) {
 		}
 	}
 	// Last, a suffix keyword at a word's end ("nordvpn"): only when no keyword matched outright, so
-	// "truenas-scale" stays with truenas (Operating Systems), not "nas".
+	// "truenas-scale" stays with truenas (Operating systems), not "nas".
 	for _, category := range keywordCategoryOrder {
 		for _, keyword := range categoryKeywords[category] {
 			if suffixKeywords[keyword] && endsAWord(nameLower, keyword) {

@@ -27,23 +27,23 @@ var BuiltInIconCategories = []BuiltInIconCategory{
 	// Pages' own icons, saved when a tile is made with one: built in too.
 	{foundIconsCategoryID, foundIconsCategoryName, "mdi:lan"},
 	{"containers", "Containers", "mdi:docker"},
-	{"media", "Media & Streaming", "mdi:play-circle"},
+	{"media", "Media & streaming", "mdi:play-circle"},
 	{"downloads", "Downloads", "mdi:download"},
 	{"monitoring", "Monitoring", "mdi:chart-line"},
-	{"storage", "Storage & Cloud", "mdi:cloud"},
+	{"storage", "Storage & cloud", "mdi:cloud"},
 	{"networking", "Networking", "mdi:network"},
 	{"databases", "Databases", "mdi:database"},
 	{"development", "Development", "mdi:code-tags"},
 	{"communication", "Communication", "mdi:forum"},
 	{"automation", "Automation", "mdi:home-automation"},
-	{"os", "Operating Systems", "mdi:desktop-tower"},
+	{"os", "Operating systems", "mdi:desktop-tower"},
 	{"security", "Security", "mdi:shield-lock"},
-	{"cloud", "Cloud Providers", "mdi:cloud-outline"},
+	{"cloud", "Cloud providers", "mdi:cloud-outline"},
 	{"hardware", "Hardware", "mdi:chip"},
-	{"virtualization", "Virtualization", "mdi:server"},
+	{"virtualization", "Virtualisation", "mdi:server"},
 	{"audio", "Audio", "mdi:waveform"},
-	{"cameras", "Cameras & Surveillance", "mdi:cctv"},
-	{"sensors", "Smart Home & Sensors", "mdi:home-thermometer"},
+	{"cameras", "Cameras & surveillance", "mdi:cctv"},
+	{"sensors", "Smart home & sensors", "mdi:home-thermometer"},
 	// App icons no rule places (Task 154; BuiltInAppIcon).
 	{otherAppsCategoryID, otherAppsCategoryName, "mdi:apps"},
 }
@@ -124,7 +124,7 @@ var BuiltInIconPicks = []BuiltInIconPick{
 	{"hardware-ssd", "SSD", "mdi:harddisk", "hardware"},
 	{"hardware-gpu", "GPU", "mdi:expansion-card", "hardware"},
 	{"hardware-server", "Server Hardware", "mdi:server", "hardware"},
-	{"virtualization-generic", "Virtualization", "mdi:server-network", "virtualization"},
+	{"virtualization-generic", "Virtualisation", "mdi:server-network", "virtualization"},
 	{"virtualization-vm", "Virtual Machine", "mdi:monitor-multiple", "virtualization"},
 	{"virtualization-hypervisor", "Hypervisor", "mdi:layers", "virtualization"},
 	{"virtualization-cluster", "Cluster", "mdi:server-network-outline", "virtualization"},
@@ -161,7 +161,7 @@ var BuiltInIconPicks = []BuiltInIconPick{
 	{"audio-metronome", "Metronome", "mdi:metronome", "audio"},
 	{"audio-record-player", "Record Player", "mdi:record-player", "audio"},
 
-	// Cameras & Surveillance - CCTV, NVR, security cameras, motion
+	// Cameras & surveillance - CCTV, NVR, security cameras, motion
 	{"cameras-cctv", "CCTV Camera", "mdi:cctv", "cameras"},
 	{"cameras-cctv-off", "CCTV Off", "mdi:cctv-off", "cameras"},
 	{"cameras-video", "Video", "mdi:video", "cameras"},
@@ -193,7 +193,7 @@ var BuiltInIconPicks = []BuiltInIconPick{
 	{"cameras-radar", "Radar", "mdi:radar", "cameras"},
 	{"cameras-magnify-scan", "Scan", "mdi:magnify-scan", "cameras"},
 
-	// Smart Home & Sensors - lights, switches, thermostats, doors, windows, env sensors
+	// Smart home & sensors - lights, switches, thermostats, doors, windows, env sensors
 	{"sensors-thermometer", "Thermometer", "mdi:thermometer", "sensors"},
 	{"sensors-thermostat", "Thermostat", "mdi:thermostat", "sensors"},
 	{"sensors-thermostat-box", "Thermostat Box", "mdi:thermostat-box", "sensors"},

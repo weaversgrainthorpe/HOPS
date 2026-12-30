@@ -165,3 +165,55 @@ func TestAScriptFieldOnAHOPS2TileIsListed(t *testing.T) {
 		t.Errorf("it isn't the link it was: %+v", it)
 	}
 }
+
+// A16-15 (owner, 2026-12-30: "yes"): 7 built-in icon categories, and the built-in icon Virtualisation, are spelled the UK way
+// with a capital on the first word only: on a new install, and after an upgrade, which never takes a release's own name
+// for one the admin gave. A category the admin renamed keeps that name.
+func TestBuiltInIconCategoryNamesAreUKSpelling(t *testing.T) {
+	want := map[string]string{"media": "Media & streaming", "storage": "Storage & cloud", "os": "Operating systems", "cloud": "Cloud providers",
+		"virtualization": "Virtualisation", "cameras": "Cameras & surveillance", "sensors": "Smart home & sensors"}
+	for key, name := range want { // the name every list shows: a new install's, and any other without a name of the admin's
+		if c, ok := BuiltInCategory(IconCategories, key); !ok || c.Name != name {
+			t.Errorf("%s is named %q, want %q", key, c.Name, name)
+		}
+	}
+	if c, _ := BuiltInCategory(DiscoveryCategories, "virtualization"); c.Name != "Virtualisation" {
+		t.Errorf("Discovery's category is named %q", c.Name)
+	}
+	if ic, _, err := BuiltInIcon("mdi:server-network"); err != nil || ic.Name != "Virtualisation" {
+		t.Errorf("the icon is named %q (%v)", ic.Name, err)
+	}
+	for _, old := range []struct {
+		release string
+		form    OldForm
+	}{{"v2.2.1", OldHOPS2}, {"v3.0.1", OldHOPS3}, {"v3.1.0", OldHOPS3}} {
+		t.Run(old.release, func(t *testing.T) {
+			db := oldDB(t, old.release, adminRow)
+			out := mustUpgradeOld(t, db, old.form)
+			wantRows(t, db, `SELECT builtin_key FROM icon_categories WHERE name IS NOT NULL`) // none has a name of its own
+			wantRows(t, db, `SELECT builtin_key FROM icons WHERE name IS NOT NULL`)
+			if c := changesOf(out, ChangeBuiltInKept); len(c) != 0 {
+				t.Errorf("listed as changed by the admin: %+v", c)
+			}
+			db = oldDB(t, old.release, adminRow, `UPDATE icon_categories SET name = 'My systems' WHERE id = 'os'`)
+			out = mustUpgradeOld(t, db, old.form)
+			wantRows(t, db, `SELECT builtin_key || '=' || name FROM icon_categories WHERE name IS NOT NULL`, "os=My systems")
+			if c := changesOf(out, ChangeBuiltInKept); len(c) != 1 || !strings.Contains(c[0].Words(), `built-in icon category "Operating systems"`) {
+				t.Errorf("the renamed one: %+v", c)
+			}
+		})
+	}
+}
+
+// A tile whose name has the old spelling still gets the icon it got.
+func TestATileNamedVirtualizationKeepsItsIcon(t *testing.T) {
+	m, err := readIconLibrary(t.Context(), created(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Virtualization", "Virtualisation"} {
+		if hit, ok := m.Match(name); !ok || hit.Ref != "mdi:server-network" {
+			t.Errorf("a tile named %s gets %+v, %v", name, hit, ok)
+		}
+	}
+}
