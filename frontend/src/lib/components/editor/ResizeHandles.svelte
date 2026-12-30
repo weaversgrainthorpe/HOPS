@@ -4,8 +4,8 @@
    * and the bottom-right corner of its RENDERED box. Dragging one is a drag of the
    * drag engine (dragController.resizeSource): snapped to whole cells, pushes grid neighbours aside
    * as previewed, Escape cancels, each resize is one undo step. The parent renders these only where
-   * resizing applies: open folders on a tab — never tiles, minimised folders, items inside a
-   * folder or the phone (stacked) layout.
+   * resizing applies: a folder open on a tab, a folder open inside a folder (`inner`) and a note on a tab
+   * (`widthOnly`); never tiles, minimised folders or the phone (stacked) layout.
    * Keyboard: select the item and press Shift+Arrow keys (EditToolbar).
    */
   import type { ContainerMetrics } from '#lib/layout/geometry.ts';

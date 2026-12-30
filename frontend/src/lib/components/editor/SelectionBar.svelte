@@ -16,8 +16,9 @@
   // The ticked row: the actions for the ticked items. It shows while multi-select is on ($ticking), as
   // the top row of the one floating editing bar at the bottom of the screen (EditToolbar draws it above
   // its usual row: Task 130, owner 2026-11-22), so the top of the dashboard stays clear. It is always ONE
-  // row; the count at its start always shows in full, and when the buttons after it don't fit they
-  // scroll sideways (with a visible scrollbar and an edge marker on the side that has more).
+  // row; the total at its start always shows (what follows it is cut with "…" past half the row; the tip
+  // has it all), and when the buttons after it don't fit they scroll sideways (with a visible scrollbar
+  // and an edge marker on the side that has more).
 
   /** The tab being viewed (Make a folder names the tab its folder lands on when it is another one). */
   let { tabId = null }: { tabId?: string | null } = $props();
@@ -336,7 +337,7 @@
 
 {#if shown}
   <!-- The ticked row, the top row of the floating editing bar. Focus is on its buttons (one Tab stop, roving),
-       never on the toolbar itself. The count sits outside the part that scrolls, so it always shows in full. -->
+       never on the toolbar itself. The count sits outside the part that scrolls, so its total always shows. -->
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div class="selection-bar" role="toolbar" aria-label="Ticked items" use:roving onkeydown={onBarKey}>
     {#if !cutMode}
