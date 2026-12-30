@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
+	"time"
 )
 
 // Every spelling of the metadata address normalises to it and is
@@ -124,4 +126,37 @@ func TestDialerPinsAndRefusesRebinding(t *testing.T) {
 	if calls != len(answers) {
 		t.Errorf("lookup calls = %d", calls)
 	}
+}
+
+// A name whose first address never answers (an old IPv6 address, say) doesn't use the whole wait: the next address is
+// tried in time (A20-5). Asked as a status check asks: the wait is the request's, which net/http doesn't pass on to
+// the dial.
+func TestAnAddressThatNeverAnswersLeavesTimeForTheNext(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	old := dialLiteral
+	defer func() { dialLiteral = old }()
+	dialLiteral = func(d *net.Dialer, ctx context.Context, network, address string) (net.Conn, error) {
+		if strings.HasPrefix(address, "[2001:db8::1]") {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		return old(d, ctx, network, address)
+	}
+	d := &Dialer{Lookup: func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("2001:db8::1"), netip.MustParseAddr("127.0.0.1")}, nil
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "http://nas.example.lan:"+port+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := &http.Transport{DialContext: d.DialContext, DisableKeepAlives: true}
+	resp, err := tr.RoundTrip(req)
+	if err != nil {
+		t.Fatalf("the address that answers was never tried: %v", err)
+	}
+	resp.Body.Close()
 }

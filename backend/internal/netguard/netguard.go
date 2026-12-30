@@ -191,8 +191,16 @@ type Dialer struct {
 	Lookup LookupFunc
 }
 
+// nextAddressAfter is how long an address of a name is waited for while the name has another to try: one that never
+// answers (an old IPv6 address, say) must not use the whole wait. A set time, not a share of the wait: net/http doesn't
+// tell the dial how long its request may take. The last address has all the time left.
+const nextAddressAfter = time.Second
+
+// dialLiteral connects to one checked address; tests stand in for an address that never answers.
+var dialLiteral = (*net.Dialer).DialContext
+
 // DialContext resolves address's host once, refuses it if any resolved
-// address is blocked, and connects to a vetted IP literal.
+// address is blocked, and connects to a vetted IP literal, trying the name's addresses in turn (nextAddressAfter).
 func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
@@ -223,12 +231,17 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	}
 	nd := &net.Dialer{Timeout: d.Timeout, Control: Control}
 	var lastErr error
-	for _, a := range addrs {
+	for i, a := range addrs {
 		a = Normalize(a)
 		if (strings.HasSuffix(network, "4") && !a.Is4()) || (strings.HasSuffix(network, "6") && !a.Is6()) {
 			continue
 		}
-		conn, err := nd.DialContext(ctx, network, net.JoinHostPort(a.String(), port))
+		dctx, cancel := ctx, context.CancelFunc(func() {})
+		if i < len(addrs)-1 {
+			dctx, cancel = context.WithTimeout(ctx, nextAddressAfter)
+		}
+		conn, err := dialLiteral(nd, dctx, network, net.JoinHostPort(a.String(), port))
+		cancel()
 		if err == nil {
 			return conn, nil
 		}
