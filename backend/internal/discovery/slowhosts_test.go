@@ -52,7 +52,7 @@ func TestSlowHostFactLines(t *testing.T) {
 			"192.168.1.8: Port 80 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.",
 		}},
 		{scanfacts.SlowHost{Host: "192.168.1.9", Stopped: scanfacts.SlowStoppedPorts}, []string{
-			"192.168.1.9: HOPS ran out of time before it had tried every port, so a page here may be missing, and an app here may be listed under a general name.",
+			"192.168.1.9: HOPS ran out of time before it had read every page, so a page here may be missing, and an app here may be listed under a general name.",
 		}},
 	}
 	for _, c := range cases {

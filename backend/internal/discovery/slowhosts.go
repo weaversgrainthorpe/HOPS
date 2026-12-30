@@ -17,7 +17,7 @@ import (
 // What Diagnostics says about a slow machine.
 const (
 	slowHostOutOfTime   = "HOPS ran out of time before every app check had run, so an app here may be listed under a general name."
-	slowHostBeforePorts = "HOPS ran out of time before it had tried every port, so a page here may be missing, and an app here may be listed under a general name."
+	slowHostBeforePorts = "HOPS ran out of time before it had read every page, so a page here may be missing, and an app here may be listed under a general name."
 	slowHostPortStopped = "Port %d stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name."
 )
 
@@ -77,7 +77,7 @@ func OutOfTimeWarning(hosts []string) string {
 }
 
 // noteSlowHost writes host into the tables when it ran out of time (before
-// its app checks, or before every port was tried) or a port stopped
+// its app checks, or before every page was read) or a port stopped
 // answering. If it can't be saved, the scan says so (never only in the log);
 // a scan replaced by a newer one just stops.
 func (o *Orchestrator) noteSlowHost(scanID, host, hostname string, outOfTime, beforePorts bool, stopped []int) {

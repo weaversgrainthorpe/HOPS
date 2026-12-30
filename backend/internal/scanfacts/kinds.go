@@ -105,7 +105,7 @@ var GatewayProblems = []string{GatewayNoRoute, GatewayUnreadable, GatewayUnsuppo
 // of time; only ports stopped answering.
 const (
 	SlowStoppedChecks = "checks" // its app checks
-	SlowStoppedPorts  = "ports"  // trying every port
+	SlowStoppedPorts  = "ports"  // reading the page of every port that answered
 )
 
 // SlowHostStops is every slow-machine stop, in the order above.

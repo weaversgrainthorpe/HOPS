@@ -952,7 +952,7 @@ type gatewayProbe struct {
 	// "" asks by address only.
 	name string
 	// outOfTime: the gateway's own time ran out (not a whole-scan stop), so
-	// not every port may have been tried or judged (Task 118).
+	// not every port may have been judged (Task 118).
 	outOfTime bool
 }
 

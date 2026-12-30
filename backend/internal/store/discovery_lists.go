@@ -53,7 +53,7 @@ var (
 		discovery.GatewayNotChecked, discovery.GatewaySkipped, discovery.GatewayStopped, discovery.GatewayOutOfTime}
 	// GatewayProblems: why the gateway wasn't found or wasn't checked.
 	GatewayProblems = scanfacts.GatewayProblems
-	// SlowHostStops: what a machine's time ran out before: its app checks, or trying every port. Empty: it
+	// SlowHostStops: what a machine's time ran out before: its app checks, or reading every page. Empty: it
 	// didn't run out of time; only ports stopped answering.
 	SlowHostStops = scanfacts.SlowHostStops
 	// FileGroups: as discovery names them, in the order the results page shows them.
