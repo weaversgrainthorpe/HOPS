@@ -32,6 +32,7 @@ const (
 	WarnSSDPPartial            = "ssdp-partial"              // Count of Total questions for them couldn't be sent (Detail)
 	WarnSSDPUnread             = "ssdp-unread"               // Count of the Total media devices that answered didn't say readably what they are
 	WarnSNMPPartial            = "snmp-partial"              // HOPS couldn't ask every printer, switch and UPS (Detail)
+	WarnSNMPNotAsked           = "snmp-not-asked"            // HOPS ran out of time before asking Count of Total addresses whether they are one
 	WarnDetectorsUnreadable    = "detectors-unreadable"      // your detectors couldn't be read (Detail)
 	WarnDetectorNothingToMatch = "detector-nothing-to-match" // your detector Subject has nothing left to match
 	WarnDetectorBadPattern     = "detector-bad-pattern"      // your detector Subject has a pattern HOPS can't use
@@ -49,7 +50,7 @@ const (
 )
 
 // WarningKinds is every warning kind, in the order above.
-var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSSDPUnread, WarnSNMPPartial, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnDomainUnusable, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
+var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSSDPUnread, WarnSNMPPartial, WarnSNMPNotAsked, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnDomainUnusable, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
 
 // Why an address that answered isn't listed (LeftOut.Reason; store.LeftOutReasons), and the values each uses.
 const (

@@ -50,6 +50,8 @@ func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 		"mdns-partial":  "Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send 1,500 of its 2,000 questions for them.",
 		"ssdp-partial":  "Some smart TVs and media players may be missing: HOPS couldn't send 1,500 of its 2,000 questions for them.",
 		"ssdp-capped":   "Some smart TVs and media players may be missing: more than 1,500 devices answered, and HOPS asks only the first 1,500 what they are.",
+		"snmp-not-asked": "Printers, switches and UPSes may be missing: HOPS ran out of time before it had asked 1,500 of the 2,000 addresses. " +
+			"To ask them all, click New scan on Settings › Discovery and scan a smaller range.",
 		"ssdp-unread": "Some smart TVs and media players may be missing: 2,000 devices answered, but 1,500 of them didn't say what they are in a " +
 			"way HOPS can read. If one you want isn't in the results, add its tile yourself while editing a dashboard.",
 	} {

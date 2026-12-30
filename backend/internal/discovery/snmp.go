@@ -33,6 +33,10 @@ const (
 	snmpPort           = 161
 	snmpCommunity      = "public"
 	snmpPerHostTimeout = 1500 * time.Millisecond
+	// snmpAtOnce: how many hosts are asked at once; snmpSweepMax: the most a
+	// sweep may take (snmpSweepTime).
+	snmpAtOnce         = 64
+	snmpSweepMax       = time.Minute
 	snmpVersion2c      = 1 // RFC1905: SNMPv2c uses version=1 on the wire
 	snmpMaxResponseLen = 4096
 
@@ -58,15 +62,37 @@ type snmpResult struct {
 // dialUDP opens the per-host SNMP socket (a var so tests can make it fail).
 var dialUDP = net.DialUDP
 
+// snmpSweepTime is how long the sweep of n hosts may take: time for every one
+// of them though none answers, and a little over. At most snmpSweepMax, so the
+// largest ranges don't hold a scan up; what wasn't asked then is said.
+func snmpSweepTime(n int) time.Duration {
+	rounds := (n + snmpAtOnce - 1) / snmpAtOnce
+	return min(time.Duration(rounds)*snmpPerHostTimeout+2*time.Second, snmpSweepMax)
+}
+
+// snmpNotAskedError: the sweep's time ran out before notAsked of the total
+// hosts were asked. also is what else went wrong in the sweep (nil when nothing).
+type snmpNotAskedError struct {
+	notAsked, total int
+	also            error
+}
+
+func (e *snmpNotAskedError) Error() string {
+	s := fmt.Sprintf("%d of %d hosts not asked (ran out of time)", e.notAsked, e.total)
+	if e.also != nil {
+		s += "; " + e.also.Error()
+	}
+	return s
+}
+
 // snmpProbeHosts runs an SNMPv2c GET against every host in `hosts`,
-// concurrently up to a small parallelism cap. Hosts that don't answer
+// snmpAtOnce at a time. Hosts that don't answer
 // within snmpPerHostTimeout have no SNMP (a real answer) and are skipped.
 // Returns one result per responding host, plus an error when the sweep
 // couldn't ask every host: some were never reached before the context
-// ended, or a request couldn't be sent from this side.
+// ended (*snmpNotAskedError), or a request couldn't be sent from this side.
 func snmpProbeHosts(ctx context.Context, hosts []string) ([]snmpResult, error) {
-	const parallel = 64
-	sem := make(chan struct{}, parallel)
+	sem := make(chan struct{}, snmpAtOnce)
 	var (
 		wg       sync.WaitGroup
 		mu       sync.Mutex
@@ -76,12 +102,12 @@ func snmpProbeHosts(ctx context.Context, hosts []string) ([]snmpResult, error) {
 	)
 	notProbed := 0
 	for i, h := range hosts {
+		sem <- struct{}{}
 		if ctx.Err() != nil {
 			notProbed = len(hosts) - i
 			break
 		}
 		wg.Add(1)
-		sem <- struct{}{}
 		go func(host string) {
 			defer wg.Done()
 			defer func() { <-sem }()
@@ -103,15 +129,14 @@ func snmpProbeHosts(ctx context.Context, hosts []string) ([]snmpResult, error) {
 		}(h)
 	}
 	wg.Wait()
-	switch {
-	case notProbed > 0 && sendErrs > 0:
-		return out, fmt.Errorf("%d of %d hosts not asked (ran out of time) and %d couldn't be sent to: %v", notProbed, len(hosts), sendErrs, firstErr)
-	case notProbed > 0:
-		return out, fmt.Errorf("%d of %d hosts not asked (ran out of time)", notProbed, len(hosts))
-	case sendErrs > 0:
-		return out, fmt.Errorf("%d of %d hosts couldn't be sent to: %v", sendErrs, len(hosts), firstErr)
+	var err error
+	if sendErrs > 0 {
+		err = fmt.Errorf("%d of %d hosts couldn't be sent to: %v", sendErrs, len(hosts), firstErr)
 	}
-	return out, nil
+	if notProbed > 0 {
+		err = &snmpNotAskedError{notAsked: notProbed, total: len(hosts), also: err}
+	}
+	return out, err
 }
 
 // snmpGetSysInfo issues a single SNMP GetRequest for sysDescr + sysName

@@ -1421,13 +1421,23 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// don't speak HTTP. Hosts with SNMP off or a non-default community
 	// return nothing (a real answer); hosts the sweep never reached and
 	// local send errors are reported as a warning. Bounded by snmpPerHostTimeout per host,
-	// capped by an outer 8s budget across the whole sweep.
-	snctx, sncancel := context.WithTimeout(ctx, 8*time.Second)
-	allowedIPs := make([]string, 0, len(allow))
-	for ip := range allow {
-		allowedIPs = append(allowedIPs, ip)
-	}
+	// and by snmpSweepTime across the whole sweep. The addresses are asked in
+	// order, so a sweep cut short leaves out the same ones every time.
+	allowedIPs := allowHostList(allow)
+	slices.SortFunc(allowedIPs, func(a, b string) int {
+		x, _ := netip.ParseAddr(a)
+		y, _ := netip.ParseAddr(b)
+		return x.Compare(y)
+	})
+	snctx, sncancel := context.WithTimeout(ctx, snmpSweepTime(len(allowedIPs)))
 	snmpResults, err := snmpSweep(snctx, allowedIPs)
+	var notAsked *snmpNotAskedError
+	if errors.As(err, &notAsked) {
+		// Said with its numbers, and any other failure with it (Task 9.13).
+		slog.Warn("discovery: SNMP sweep ran out of time", "component", "discovery", "error", notAsked)
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSNMPNotAsked, Count: notAsked.notAsked, Total: notAsked.total})
+		err = notAsked.also
+	}
 	if err != nil {
 		slog.Warn("discovery: SNMP sweep incomplete", "component", "discovery", "error", err)
 		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSNMPPartial, Detail: plainerr.Reason(err)})

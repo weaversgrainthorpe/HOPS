@@ -2,7 +2,10 @@ package discovery
 
 import (
 	"context"
+	"errors"
+	"net"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
@@ -48,5 +51,64 @@ func TestADeviceHOPSCouldntReadIsNotSaidAsNotAsked(t *testing.T) {
 	}, nil)
 	if want := (scanfacts.Warning{Kind: scanfacts.WarnSSDPUnread, Count: 1, Total: 7}); len(got) != 1 || got[0] != want {
 		t.Errorf("warnings = %+v, want only %+v", got, want)
+	}
+}
+
+// Task 9.13, A13-05: the question printers and switches answer has time for every address of the 2 home networks a scan
+// may cover, though none answers, and the addresses are asked in order, so no scan leaves out others than the last did.
+func TestEveryAddressOfALargerRangeIsAsked(t *testing.T) {
+	ask := func(ranges string) (ips []string, rounds float64) {
+		preludeWith(t, context.Background(), ranges, nil, func(ctx context.Context, hosts []string) ([]snmpResult, error) {
+			end, ok := ctx.Deadline()
+			if !ok {
+				t.Fatal("the question has no time limit")
+			}
+			ips, rounds = hosts, float64(time.Until(end))/float64(snmpPerHostTimeout)
+			return nil, nil
+		})
+		return ips, rounds
+	}
+	for _, ranges := range []string{"192.0.2.0/24", "192.0.2.0/24, 198.51.100.0/24", "10.9.0.0/21"} {
+		ips, rounds := ask(ranges)
+		if need := float64(len(ips)) / snmpAtOnce; rounds < need {
+			t.Errorf("%s: time for %.1f rounds of %d addresses, want %.1f for its %d", ranges, rounds, snmpAtOnce, need, len(ips))
+		}
+	}
+	// The largest range a scan can have doesn't hold it up for the 25 minutes asking it all would take.
+	ips, rounds := ask("10.9.0.0/16")
+	if waits := time.Duration(rounds * float64(snmpPerHostTimeout)); waits > time.Minute {
+		t.Errorf("a /16 is asked for %v, want a minute at most", waits)
+	}
+	if len(ips) != 65534 || ips[0] != "10.9.0.1" || ips[9] != "10.9.0.10" || ips[65533] != "10.9.255.254" {
+		t.Errorf("%d addresses, from %q: not in order", len(ips), ips[:10])
+	}
+}
+
+// What wasn't asked for want of time is said with its numbers, apart from what couldn't be sent, which keeps its own.
+func TestAddressesNotAskedAreCounted(t *testing.T) {
+	ended, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	got := preludeWith(t, context.Background(), "192.0.2.0/24", nil, func(_ context.Context, hosts []string) ([]snmpResult, error) {
+		return snmpProbeHosts(ended, hosts)
+	})
+	if want := (scanfacts.Warning{Kind: scanfacts.WarnSNMPNotAsked, Count: 254, Total: 254}); len(got) != 1 || got[0] != want {
+		t.Errorf("warnings = %+v, want only %+v", got, want)
+	}
+
+	// Both: 1 couldn't be sent to, and the time ended with the rest still to ask.
+	old := dialUDP
+	t.Cleanup(func() { dialUDP = old })
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer stop()
+	dialUDP = func(string, *net.UDPAddr, *net.UDPAddr) (*net.UDPConn, error) {
+		<-ctx.Done()
+		return nil, errors.New("network is unreachable")
+	}
+	got = preludeWith(t, context.Background(), "192.0.2.0/24", nil, func(_ context.Context, hosts []string) ([]snmpResult, error) {
+		return snmpProbeHosts(ctx, hosts)
+	})
+	if len(got) != 2 || got[0] != (scanfacts.Warning{Kind: scanfacts.WarnSNMPNotAsked, Count: 190, Total: 254}) ||
+		got[1].Kind != scanfacts.WarnSNMPPartial {
+		t.Errorf("warnings = %+v, want 190 of 254 not asked, and the others' failure", got)
 	}
 }
