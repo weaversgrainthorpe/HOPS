@@ -170,7 +170,7 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
     await fireEvent.click(btn('Move t1 down'));
     await fireEvent.click(btn('Save'));
     expect(screen.getByRole('alert').textContent).toBe(
-      'Not saved: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the tab order.'
+      'Not saved: "Home" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then save the tab order.'
     );
     expect(save).not.toHaveBeenCalled();
     expect(rows()[0]).toBe('t2');

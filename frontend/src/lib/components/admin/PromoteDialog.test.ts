@@ -139,7 +139,7 @@ describe('PromoteDialog: refused while the target dashboard is being edited (aud
     await fireEvent.click(promote());
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Not added: "Showcase" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then add the tiles.'
+      'Not added: "Showcase" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then add the tiles.'
     );
   });
 
@@ -154,7 +154,7 @@ describe('PromoteDialog: refused while the target dashboard is being edited (aud
     await fireEvent.input(screen.getByLabelText('New tab name'), { target: { value: 'Found' } });
     await fireEvent.click(promote());
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/"Showcase" has unsaved changes in this browser/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/"Showcase" is being edited in this browser/);
     await fireEvent.click(document.getElementById('promote-dash-d:d1')!); // the shared tree, dashboards only
     await fireEvent.click(promote());
     expect(onSubmit).toHaveBeenCalledWith({ dashboardId: 'd1', newTab: { name: 'Found' } });

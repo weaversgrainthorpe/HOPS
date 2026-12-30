@@ -151,7 +151,7 @@ describe('/settings/reset', () => {
 			await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
 			await flush();
 			expect(api.resetConfig).not.toHaveBeenCalled();
-			const why = 'error:Not reset: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then reset.';
+			const why = 'error:Not reset: "Home" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then reset.';
 			expect([...new Set(t.seen)]).toEqual([why]);
 			expect(get(confirmModalState).isOpen).toBe(false);
 		} finally {

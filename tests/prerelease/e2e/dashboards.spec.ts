@@ -154,12 +154,12 @@ test('another tab of this browser with unsaved changes: Delete and the Edit dash
   await y.goto('/settings');
   const row = y.locator('.dashboard-item', { hasText: name });
   await row.getByRole('button', { name: `Delete ${name}` }).click();
-  await expect(y.getByText(`Not deleted: "${name}" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboard.`)).toBeVisible();
+  await expect(y.getByText(`Not deleted: "${name}" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then delete the dashboard.`)).toBeVisible();
   await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
   const dlg = y.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByLabel('Dashboard name').fill(`${name} Y`);
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dlg.getByRole('alert')).toContainText(`Not saved: "${name}" has unsaved changes in this browser`);
+  await expect(dlg.getByRole('alert')).toContainText(`Not saved: "${name}" is being edited in this browser`);
   await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   // Saved, and edit mode left, in the first tab: this tab hears it and reads the layout again, so

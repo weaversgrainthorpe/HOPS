@@ -99,7 +99,7 @@ describe('BackupsPanel', () => {
 
   it('a dashboard being edited (open edit session or parked draft): Restore is refused with the reason, nothing sent (audit #4)', async () => {
     vi.mocked(restoreBackup).mockClear();
-    const why = 'Not restored: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then restore the backup.';
+    const why = 'Not restored: "Home" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then restore the backup.';
     vi.mocked(anyBeingEditedRefusal).mockReturnValue(why);
     try {
       render(BackupsPanel);
@@ -796,7 +796,7 @@ describe('BackupsPanel', () => {
     it('Restart HOPS is refused while a dashboard is being edited, and its question says what is lost (I3)', async () => {
       listed({ backups: [backup], problems: [], pendingRestore: true });
       vi.mocked(restartAndWait).mockClear();
-      const why = 'Not restarted: "Home" has unsaved changes in this browser.';
+      const why = 'Not restarted: "Home" is being edited in this browser.';
       vi.mocked(anyBeingEditedRefusal).mockReturnValue(why);
       try {
         render(BackupsPanel);

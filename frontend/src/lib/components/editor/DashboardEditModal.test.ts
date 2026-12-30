@@ -831,7 +831,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await section('Settings');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the dashboard.');
+		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then save the dashboard.');
 		expect(api.saveDashboard).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 	});
@@ -845,7 +845,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent(/has unsaved changes in this browser/);
+		expect(await screen.findByRole('alert')).toHaveTextContent(/is being edited in this browser/);
 		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 

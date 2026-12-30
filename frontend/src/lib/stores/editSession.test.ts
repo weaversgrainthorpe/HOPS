@@ -31,7 +31,7 @@ import type { FolderItem } from '#lib/types/layout.ts';
 import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict, addPictureEntry,
-	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft,
+	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft, discardParked,
 	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast,
 	recordCrossMove, rebaseCleanSession, park, sessionBusy, UNDOING_MOVE, CROSS_UNDO_TIMEOUT_MS, crossMoveUndoable, undoCrossMove, type CrossMove
 } from './editSession';
@@ -772,6 +772,38 @@ describe('sign-out', () => {
 		expect(get(parkedDraft)).toBeNull();
 		await flush();
 		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('while changes to another dashboard are kept, editing a second one is refused in words, so a second expiry never replaces them (Task 9.34, A34-2)', async () => {
+		vi.mocked(api.getConfig).mockImplementation(async () => doc()); // read again at each sign-out and sign-in
+		await enableEditMode();
+		apply('1', setName('mine'));
+		const mine = draft();
+		isAuthenticated.set(false); // the sign-in ran out
+		isAuthenticated.set(true);
+		await vi.waitFor(() => expect(get(layoutDoc)?.dashboards).toHaveLength(2));
+		const err = vi.spyOn(toast, 'error');
+
+		setRoute('other');
+		expect(await enableEditMode()).toBe(false);
+		expect(get(session)).toBeNull();
+		expect(get(editMode)).toBe(false);
+		expect(err).toHaveBeenCalledTimes(1);
+		expect(err).toHaveBeenCalledWith(
+			'You still have unsaved changes to "D", kept from before you were signed out. Open "D" and click the pencil in the top bar to save them, or click Discard at the top of this page. Then you can edit this dashboard.'
+		);
+		isAuthenticated.set(false); // and again
+		isAuthenticated.set(true);
+		await vi.waitFor(() => expect(get(layoutDoc)?.dashboards).toHaveLength(2));
+		expect(get(parkedDraft)?.draft).toBe(mine);
+
+		// Discarded: the second dashboard can be edited.
+		const gone = discardParked();
+		await flush();
+		closeConfirmModal(true);
+		expect(await gone).toBe(true);
+		expect(await enableEditMode()).toBe(true);
+		expect(get(session)?.dashboardId).toBe('other');
 	});
 
 	it('the unload guard prompts while a draft is parked, and not when nothing is dirty or parked', async () => {

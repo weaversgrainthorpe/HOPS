@@ -235,7 +235,7 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
     await tick();
     expect(get(confirmModalState).isOpen).toBe(false);
     expect(lastError()).toBe(
-      'Not deleted: "Fancy" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboard.'
+      'Not deleted: "Fancy" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then delete the dashboard.'
     );
     expect(api.deleteDashboard).not.toHaveBeenCalled();
   });
@@ -249,7 +249,7 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete Fancy' }));
     await tick();
-    expect(lastError()).toMatch(/^Not deleted: "Fancy" has unsaved changes in this browser/);
+    expect(lastError()).toMatch(/^Not deleted: "Fancy" is being edited in this browser/);
     expect(api.deleteDashboard).not.toHaveBeenCalled();
     expect(screen.getByText('Fancy')).toBeInTheDocument();
   });
@@ -765,7 +765,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
     await tick();
     await tickRow('Zeta');
     await tickRow('alpha');
-    const reason = 'Can\'t delete: "alpha" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboards. Or untick it.';
+    const reason = 'Can\'t delete: "alpha" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then delete the dashboards. Or untick it.';
     expect(bulk()).toHaveAttribute('aria-disabled', 'true');
     expect(bulk()).toHaveAttribute('title', reason);
     expect(bulk()).toHaveAccessibleDescription(reason);
@@ -904,7 +904,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
     begin('a');
     await tick();
     expect(bulk()).toHaveAttribute('aria-disabled', 'true');
-    expect(bulk()!.getAttribute('title')).toMatch(/^Can't delete: "alpha" has unsaved changes in this browser/);
+    expect(bulk()!.getAttribute('title')).toMatch(/^Can't delete: "alpha" is being edited in this browser/);
   });
 
   it('with an unsaved order: the deleted ones leave it, the rest of it stays unsaved, and the page says which', async () => {

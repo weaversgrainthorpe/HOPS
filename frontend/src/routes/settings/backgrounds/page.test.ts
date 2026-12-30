@@ -856,7 +856,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			const dlg = await openPicker('Home › Media', 'Tab background');
 			await pick(dlg);
 			await fireEvent.click(saveBtn(dlg));
-			await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Not saved: "Home" has unsaved changes in this browser.'));
+			await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Not saved: "Home" is being edited in this browser.'));
 			expect(api.saveDashboard).not.toHaveBeenCalled();
 			expect(dlg.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 		} finally {

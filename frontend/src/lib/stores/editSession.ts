@@ -386,7 +386,7 @@ export function dashboardsBeingEdited(): Set<string> {
  * `refused` leads ("Not saved"), `then` ends ("save the tab order").
  */
 export function beingEditedMessage(refused: string, name: string, then: string): string {
-  return `${refused}: "${name}" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then ${then}.`;
+  return `${refused}: "${name}" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then ${then}.`;
 }
 
 /**
@@ -431,8 +431,9 @@ function close(): void {
 /**
  * Start a session on a dashboard, from the stored layout. Refuses — with a
  * visible error, leaving no session — when the layout is stale (refreshing)
- * or missing, or the dashboard is not in it. Beginning the dashboard that is
- * already open keeps the existing session.
+ * or missing, or the dashboard is not in it, or while changes to another
+ * dashboard are kept from a sign-out (parkedDraft). Beginning the dashboard
+ * that is already open keeps the existing session.
  */
 export function begin(dashboardId: string): void {
   const cur = get(state);
@@ -448,6 +449,14 @@ export function begin(dashboardId: string): void {
     sessionConflict.set(null);
     setState(parked, { edit: true });
     toast.info('Your unsaved changes are back. Save them when you are ready.');
+    return;
+  }
+  // Changes to another dashboard are still kept (one draft is, no more): a second expiry would replace them.
+  if (parked) {
+    const kept = parked.saved.name || parked.saved.path;
+    toast.error(
+      `You still have unsaved changes to "${kept}", kept from before you were signed out. Open "${kept}" and click the pencil in the top bar to save them, or click Discard at the top of this page. Then you can edit this dashboard.`
+    );
     return;
   }
   if (get(layoutStale)) {

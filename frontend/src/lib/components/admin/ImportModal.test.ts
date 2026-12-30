@@ -337,12 +337,12 @@ describe('ImportModal', () => {
       await fireEvent.click(screen.getByRole('radio', { name: /Replace/ }));
       await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
       expect(await screen.findByTestId('import-error')).toHaveTextContent(
-        'Not imported: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then import.'
+        'Not imported: "Home" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then import.'
       );
       apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
       expect(park()).toBe(true);
       await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
-      expect(screen.getByTestId('import-error')).toHaveTextContent(/"Home" has unsaved changes in this browser/);
+      expect(screen.getByTestId('import-error')).toHaveTextContent(/"Home" is being edited in this browser/);
       expect(api.importConfig).not.toHaveBeenCalled();
       // Keep both writes nothing to Home, so it goes ahead.
       vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', notCarried: [] } as never);

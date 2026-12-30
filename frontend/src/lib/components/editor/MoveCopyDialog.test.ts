@@ -325,13 +325,13 @@ describe('Move or copy: the same after-state on this dashboard as to another, an
       await expand(/^Other/);
       expect(item(/^OT/).textContent).toContain('Being edited');
       await fireEvent.click(item(/^OT/));
-      expect(screen.getByText(/^Not moved or copied: "Other" has unsaved changes in this browser/)).toBeInTheDocument();
+      expect(screen.getByText(/^Not moved or copied: "Other" is being edited in this browser/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
       expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
       // And called directly, it is refused before sending, saying why.
       const err = vi.spyOn(toast, 'error');
       expect(await transferSelection(['a'], 'move', 'o', { tabId: 'ot' })).toBe(false);
-      expect(err.mock.calls.at(-1)![0]).toMatch(/^Not moved: "Other" has unsaved changes in this browser/);
+      expect(err.mock.calls.at(-1)![0]).toMatch(/^Not moved: "Other" is being edited in this browser/);
       expect(api.transferNodes).not.toHaveBeenCalled();
     } finally {
       setOtherTabsEditing(null);

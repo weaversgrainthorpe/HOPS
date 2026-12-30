@@ -177,10 +177,12 @@ describe('other tabs of this browser count for the "being edited" rule', () => {
 		expect(dashboardsBeingEdited().has('o')).toBe(false);
 		setOtherTabsEditing(() => new Set(['o']));
 		expect(dashboardsBeingEdited().has('o')).toBe(true);
+		// True of an edit session with nothing changed too (Task 9.34, A34-3): Save and Discard are greyed out
+		// there, so what works, leaving edit mode, is said.
 		expect(beingEditedRefusal('o', 'Other', 'Not deleted', 'delete the dashboard')).toBe(
-			'Not deleted: "Other" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboard.'
+			'Not deleted: "Other" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then delete the dashboard.'
 		);
-		expect(anyBeingEditedRefusal('Not reset', 'reset')).toMatch(/^Not reset: "Other" has unsaved changes in this browser/);
+		expect(anyBeingEditedRefusal('Not reset', 'reset')).toMatch(/^Not reset: "Other" is being edited in this browser\./);
 		setOtherTabsEditing(null);
 		expect(anyBeingEditedRefusal('Not reset', 'reset')).toBe('');
 	});
