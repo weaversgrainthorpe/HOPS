@@ -61,8 +61,10 @@
   let error = $state('');
   let saving = $state(false);
 
-  // Escape (or the ×) closes the icon editor first, as in the tab and folder dialogs.
+  // Escape (or the ×) closes the icon editor first, as in the tab and folder dialogs. While it saves it can't be
+  // closed: closing wouldn't stop the save (as Edit dashboard).
   function beforeClose(): boolean {
+    if (saving) return false;
     if (iconOpen) {
       iconOpen = false;
       return false;
@@ -143,7 +145,7 @@
     {#if error}<p class="field-error" id={`${id}-error`} role="alert">{error}</p>{/if}
   </form>
   {#snippet footer()}
-    <ActionButton action="cancel" onclick={onclose} />
+    <ActionButton action="cancel" onclick={onclose} disabled={saving} />
     <ActionButton action="save" type="submit" form={formId} busy={saving} />
   {/snippet}
 </Modal>

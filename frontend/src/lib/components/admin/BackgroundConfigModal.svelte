@@ -39,11 +39,13 @@
   }: Props = $props();
 
   let section = $state<BackgroundSection>();
+  /** A change its picture list started is on its way (an upload, From address, a delete). */
+  let working = $state(false);
   /** A refused Save, shown by the buttons (no silent failures). */
   let saveError = $state('');
 
   function handleSave() {
-    if (!section || busy) return;
+    if (!section || busy || working) return;
     const r = section.build();
     if (!r.ok) {
       saveError = r.problem;
@@ -62,21 +64,22 @@
   }
 </script>
 
-<!-- Above the tab or folder dialog that opens it; below confirm dialogs (critical). -->
-<Modal id="background-config" onClose={onCancel} onKeydown={onDialogKey} size="xlarge" zIndex="var(--z-modal-overlay)">
+<!-- Above the tab or folder dialog that opens it; below confirm dialogs (critical). It can't be closed while the host
+     saves or its picture list changes something: closing wouldn't stop it (as Edit dashboard). -->
+<Modal id="background-config" onClose={onCancel} onBeforeClose={() => !busy && !working} onKeydown={onDialogKey} size="xlarge" zIndex="var(--z-modal-overlay)">
   {#snippet header()}
     <h2 id="background-config-title" class="title"><Icon icon="mdi:image-outline" width="28" />{LEVEL_TEXT[level].title}</h2>
     {#if placeName}<p class="place-name" data-place-name>{placeName}</p>{/if}
   {/snippet}
 
-  <BackgroundSection bind:this={section} {background} {level} {runtime} {onOpenDashboardSettings} {manageLink} />
+  <BackgroundSection bind:this={section} {background} {level} {runtime} {onOpenDashboardSettings} {manageLink} bind:working />
 
   {#snippet footer()}
     {#if saveError || hostError}
       <p class="field-error save-error" role="alert">{saveError || hostError}</p>
     {/if}
-    <ActionButton action="cancel" onclick={onCancel} />
-    <ActionButton action="save" onclick={handleSave} {busy} />
+    <ActionButton action="cancel" onclick={onCancel} disabled={busy || working} />
+    <ActionButton action="save" onclick={handleSave} {busy} disabled={working} />
   {/snippet}
 </Modal>
 

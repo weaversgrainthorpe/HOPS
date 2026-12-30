@@ -165,6 +165,7 @@
   }
 
   function handleBeforeClose(): boolean {
+    if (saving) return false; // closing wouldn't stop the save (as Edit dashboard)
     if (showIconEditor) {
       showIconEditor = false;
       return false;

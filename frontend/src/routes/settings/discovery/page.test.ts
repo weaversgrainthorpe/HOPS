@@ -879,6 +879,44 @@ describe('editing a discovery row with the tile dialog', () => {
     await waitFor(() => expect(m.getLatestScan.mock.calls.length).toBeGreaterThan(reads));
     expect(goto).not.toHaveBeenCalled();
   });
+
+  // A35-2: the tiles are in, and the page for them couldn't be opened: the dialog is held only while HOPS works.
+  it("an added dashboard that couldn't be opened is said, and the dialog closes", async () => {
+    m.addResults.mockResolvedValue({ promoted: 2, dashboardPath: '/found' });
+    vi.mocked(goto).mockRejectedValueOnce(new Error('the page did not load'));
+    const error = vi.spyOn(toast, 'error');
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('button.edit-row').length).toBe(2));
+    for (const box of container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')) await fireEvent.click(box);
+    await fireEvent.click(screen.getByRole('button', { name: 'Add 2 to dashboard' }));
+    const add = await screen.findByRole('dialog', { name: 'Add 2 tiles to a dashboard' });
+    await fireEvent.click(within(add).getByLabelText('A new dashboard'));
+    await fireEvent.input(within(add).getByLabelText('New dashboard name'), { target: { value: 'Found' } });
+    await fireEvent.click(within(add).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(goto).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add 2 tiles to a dashboard' })).toBeNull());
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't open "Found": /));
+    error.mockRestore();
+  });
+
+  it("the row's Edit… dialog stays open while its save is on its way", async () => {
+    let answered!: (v: unknown) => void;
+    const { container } = render(Page);
+    const dlg = await openEdit(container, 0);
+    await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
+    const real = m.setResult.getMockImplementation() as ((...a: unknown[]) => unknown) | undefined;
+    m.setResult.mockImplementation((...a: unknown[]) => new Promise((r) => (answered = r)).then(() => real?.(...a)));
+    try {
+      await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(m.setResult).toHaveBeenCalled());
+      expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+      await fireEvent.click(within(dlg).getByRole('button', { name: /^Close/ }));
+      expect(screen.queryByRole('dialog', { name: /^Edit the tile to add: / })).not.toBeNull();
+    } finally {
+      answered(undefined);
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit the tile to add: / })).toBeNull());
+  });
 });
 
 // A change that meets a result the latest scan no longer has (a new scan or Clear replaced it): HOPS answers 404. Said

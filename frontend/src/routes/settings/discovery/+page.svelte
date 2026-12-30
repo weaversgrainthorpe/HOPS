@@ -685,12 +685,17 @@
       applySavedLayout(resp);
       stopReading();
       // Take the user to where their new tiles now live; without one, this page reads the scan again (its rows Added).
-      if (resp.dashboardPath) goto(dashboardHref(resp.dashboardPath));
-      else {
-        promoting = false;
-        showPromote = false;
-        await refresh();
+      if (resp.dashboardPath) {
+        try {
+          await goto(dashboardHref(resp.dashboardPath));
+        } catch (e) {
+          toast.error(`Couldn't open "${dashName}": ${errorReason(e)}`);
+        }
+        if (destroyed) return;
       }
+      promoting = false;
+      showPromote = false;
+      await refresh();
     } catch (e) {
       promoting = false;
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
@@ -1197,6 +1202,7 @@
     onSave={(e, extra) => finishRowEdit(r, e, extra)}
     onCancel={() => (editingRow = null)}
     saveError={rowEditError}
+    busy={rowEditBusy ? 'save' : undefined}
   />
 {/if}
 

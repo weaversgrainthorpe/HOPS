@@ -11,7 +11,8 @@
    * what to do instead of what deleting does, and Cancel only. `more` counts the places HOPS named but didn't list.
    * Locate reveals the place, then closes the question (as Search's Locate does), so the place is never
    * left under the dialog, even when it is on this same page (an icon category on Settings › Icons).
-   * Nothing is deleted: it is the same as Cancel.
+   * Nothing is deleted: it is the same as Cancel. While the delete is on its way neither closes it (closing
+   * wouldn't stop it, as Edit dashboard).
    * `locate` false (a picker, opened while editing): each place is its line only, with no Locate, by
    * ManageLink's rule (Task 123): nothing that would leave the edit, only where following it can't end one.
    * The question that comes before it (unused, or where it is used couldn't be checked) is
@@ -81,16 +82,16 @@
   let shown = $derived(places.map((p, i) => listed(p.label, p.usage, i)));
 </script>
 
-<Modal {id} {title} titleIcon="mdi:alert-circle-outline" onClose={oncancel} size="medium" {zIndex}>
+<Modal {id} {title} titleIcon="mdi:alert-circle-outline" onClose={oncancel} onBeforeClose={() => !busy} size="medium" {zIndex}>
   <div class="dialog-form">
     <p>{#if note}{note}{' '}{/if}It is used by {total === 1 ? `this ${what}` : `these ${countWords(total, what)}`}:</p>
-    <PlacesList label="Where it is used" places={shown} onlocate={oncancel} />
+    <PlacesList label="Where it is used" places={shown} onlocate={() => !busy && oncancel()} />
     {#if more > 0}<p>…and {countWords(more, `more ${moreWhat}`)}.</p>{/if}
     {#if refused}<p>{refused}</p>{:else}<p>If you delete it: {afterText}</p>{/if}
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   </div>
   {#snippet footer()}
-    <ActionButton action="cancel" onclick={oncancel} />
+    <ActionButton action="cancel" onclick={oncancel} disabled={busy} />
     {#if !refused && ondelete}
       <ActionButton action="delete" label="Delete anyway" {busy} onclick={ondelete} />
     {/if}

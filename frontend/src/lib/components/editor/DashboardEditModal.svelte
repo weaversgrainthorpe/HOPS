@@ -159,6 +159,8 @@
   let settingsInvalid = $state(false);
   let settingsLoadFailed = $state(false);
   let saving = $state(false);
+  /** A change the Background section's picture list started is on its way (an upload, From address, a delete). */
+  let backgroundWorking = $state(false);
   /** A refused Save (a name, address or background that can't be kept, an open draft, the draft or the server refusing). */
   let problem = $state('');
 
@@ -173,7 +175,7 @@
   }
 
   async function handleSave() {
-    if (saving || !headerSection || !settingsSection) return;
+    if (saving || backgroundWorking || !headerSection || !settingsSection) return;
     problem = '';
     // Everything is checked before anything is written.
     if (nameProblem || pathProblem) {
@@ -267,14 +269,15 @@
 </script>
 
 <!-- While settings are saving it can't be closed (Cancel, X, backdrop, Escape): a Cancel that
-     didn't discard would be a lie, since the save then goes on to apply the draft. -->
+     didn't discard would be a lie, since the save then goes on to apply the draft. Nor while its Background
+     section uploads, adds or deletes a picture. -->
 <Modal
   id="dashboard-edit"
   title={heading.title}
   titleName={heading.titleName}
   titleIcon="mdi:view-dashboard-edit-outline"
   {onClose}
-  onBeforeClose={() => !saving}
+  onBeforeClose={() => !saving && !backgroundWorking}
   size="xlarge"
   zIndex={raised ? 'calc(var(--z-modal-overlay) + 50)' : undefined}
 >
@@ -361,6 +364,7 @@
         runtime={{ reducedMotion: $reducedMotion }}
         manageLink={false}
         bind:listShown={backgroundListShown}
+        bind:working={backgroundWorking}
       />
     {/if}
   </div>
@@ -391,8 +395,8 @@
     {#if problem}
       <p class="problem" role="alert">{problem}</p>
     {/if}
-    <ActionButton action="cancel" onclick={() => !saving && onClose()} disabled={saving} />
-    <ActionButton action="save" onclick={handleSave} disabled={settingsInvalid} busy={saving} />
+    <ActionButton action="cancel" onclick={() => !saving && onClose()} disabled={saving || backgroundWorking} />
+    <ActionButton action="save" onclick={handleSave} disabled={settingsInvalid || backgroundWorking} busy={saving} />
   {/snippet}
 </Modal>
 

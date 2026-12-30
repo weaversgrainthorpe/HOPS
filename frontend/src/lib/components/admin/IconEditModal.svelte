@@ -512,7 +512,7 @@
 </script>
 
 
-<Modal id="icon-edit" {title} titleIcon="mdi:image-edit-outline" {onClose} size="medium">
+<Modal id="icon-edit" {title} titleIcon="mdi:image-edit-outline" {onClose} onBeforeClose={() => !isUploadingIcon} size="medium">
   <div class="body">
     {#if iconUrl}
       <!-- Custom uploaded icon — preview reflects the chosen icon
@@ -655,8 +655,9 @@
 
   </div>
   {#snippet footer()}
-    <ActionButton action="cancel" onclick={onClose} />
-    <!-- Held while an upload runs, so the uploaded picture always reaches the field (never a Save that drops it). -->
+    <!-- Both held while an upload runs, so the uploaded picture always reaches the field (never a Save that drops it),
+         and Cancel never closes the dialog on an upload it doesn't stop. -->
+    <ActionButton action="cancel" onclick={onClose} disabled={isUploadingIcon} />
     <ActionButton action="save" onclick={save} busy={isUploadingIcon} />
   {/snippet}
 </Modal>

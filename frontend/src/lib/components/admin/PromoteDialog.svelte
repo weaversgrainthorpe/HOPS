@@ -103,7 +103,8 @@
   }
 </script>
 
-<Modal id="promote" title={`Add ${tiles} to a dashboard`} titleIcon="mdi:view-dashboard-outline" onClose={onCancel} size="medium">
+<!-- While the tiles are being added it can't be closed: closing wouldn't stop it (as Edit dashboard). -->
+<Modal id="promote" title={`Add ${tiles} to a dashboard`} titleIcon="mdi:view-dashboard-outline" onClose={onCancel} onBeforeClose={() => !busy} size="medium">
   <div class="body">
     <fieldset class="where">
       <legend>Where should the tiles go?</legend>
@@ -192,7 +193,7 @@
   </div>
   {#snippet footer()}
     <div class="actions">
-      <ActionButton action="cancel" onclick={onCancel} />
+      <ActionButton action="cancel" onclick={onCancel} disabled={busy} />
       <ActionButton action="add" busy={busy} disabled={!target} title={whyNot || undefined} aria-describedby={whyNot ? 'promote-why' : undefined} onclick={submit} />
     </div>
   {/snippet}

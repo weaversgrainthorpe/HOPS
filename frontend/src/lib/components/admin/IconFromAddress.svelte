@@ -33,9 +33,11 @@
     addLabel?: string;
     /** What the picture becomes: one of Your icons (default) or one of Your backgrounds. */
     kind?: 'icon' | 'background';
+    /** Out: Add is on its way (the picker that holds the form can't be closed then). */
+    adding?: boolean;
   }
 
-  let { onAdded, onCancel, addLabel = 'Add', kind = 'icon' }: Props = $props();
+  let { onAdded, onCancel, addLabel = 'Add', kind = 'icon', adding = $bindable(false) }: Props = $props();
   const isIcon = $derived(kind === 'icon');
 
   let address = $state('');
@@ -90,6 +92,7 @@
     }
     error = '';
     busy = 'add';
+    adding = true;
     try {
       const saved = await addPictureFromAddress(kind, preview.dataUrl, name.trim());
       address = '';
@@ -100,6 +103,7 @@
       error = `Couldn't add the ${isIcon ? 'icon' : 'background'}: ${errText(e)}`;
     } finally {
       busy = null;
+      adding = false;
     }
   }
 </script>
@@ -159,7 +163,7 @@
     {/if}
   </small>
   {#if onCancel}
-    <div class="actions"><ActionButton action="cancel" onclick={onCancel} /></div>
+    <div class="actions"><ActionButton action="cancel" onclick={onCancel} disabled={busy === 'add'} /></div>
   {/if}
 </div>
 

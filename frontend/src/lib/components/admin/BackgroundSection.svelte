@@ -95,9 +95,11 @@
     /** Out: whether the picture list (and its Category drop-down) is shown, so a host showing its own
      *  manage line shows it only where there are categories (Task 5.A8c, S7). */
     listShown?: boolean;
+    /** Out: a change the picture list started is on its way (PictureList): the host can't be closed or saved. */
+    working?: boolean;
   }
 
-  let { background, level, runtime, onOpenDashboardSettings, manageLink = true, listShown = $bindable(false) }: Props = $props();
+  let { background, level, runtime, onOpenDashboardSettings, manageLink = true, listShown = $bindable(false), working = $bindable(false) }: Props = $props();
 
   /** The slideshow limit the server's document rules enforce. */
   const MAX_IMAGES = 200;
@@ -790,6 +792,7 @@
     <PictureList
       kind="background"
       bind:this={pictureList}
+      bind:working
       mode="choose"
       chosen={backgroundType === 'slideshow' ? slideshowImages : singleImageUrl ? [singleImageUrl] : []}
       multiple={backgroundType === 'slideshow'}

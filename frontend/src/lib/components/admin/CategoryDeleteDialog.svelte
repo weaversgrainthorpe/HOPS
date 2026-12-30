@@ -128,7 +128,7 @@
 
 {#if open}
   {@const cd = open}
-  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:alert-circle-outline" onClose={() => (open = null)} size="small" initialFocus=".close-btn">
+  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:alert-circle-outline" onClose={() => (open = null)} onBeforeClose={() => !busy} size="small" initialFocus=".close-btn">
     <form id="category-delete-form" class="dialog-form" onsubmit={(e) => { e.preventDefault(); void run(cd.category, target); }}>
       <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${countWords(cd.count, noun.one, noun.many)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
       <div class="field">
@@ -138,7 +138,7 @@
       {#if error}<p class="field-error" role="alert">{error}</p>{/if}
     </form>
     {#snippet footer()}
-      <ActionButton action="cancel" onclick={() => (open = null)} />
+      <ActionButton action="cancel" onclick={() => (open = null)} disabled={busy} />
       <ActionButton action="delete" label={moveLabel} type="submit" form="category-delete-form" {busy} disabled={!target} />
     {/snippet}
   </Modal>

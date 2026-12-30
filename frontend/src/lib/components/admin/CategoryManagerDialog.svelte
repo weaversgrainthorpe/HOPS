@@ -13,7 +13,8 @@
    * Save, Delete), so there is nothing to Cancel and no footer button (UI rulebook 30). Edit category,
    * the delete questions and the icon editor open over it, as nested dialogs do elsewhere (each is
    * portalled after it, so it is on top). Closing it is the page's cue to read its lists again
-   * (`onclose`), so the Category filter and every row's category show a change at once.
+   * (`onclose`), so the Category filter and every row's category show a change at once; it can't be closed while a
+   * category is being added or deleted, or those lists would be read before the change.
    */
   import type { ComponentProps, Snippet } from 'svelte';
   import Modal from '#lib/components/shared/Modal.svelte';
@@ -23,7 +24,7 @@
 
   type ListProps = ComponentProps<typeof YourCategories>;
 
-  interface Props extends ListProps {
+  interface Props extends Omit<ListProps, 'adding'> {
     /** The × (or Escape, or the backdrop). */
     onclose: () => void;
     /** Why the categories couldn't be read ('' when they could): said above the list, with Retry. */
@@ -36,9 +37,10 @@
 
   let { onclose, loadError, onretry, notice, ...list }: Props = $props();
   const page = $derived(CATEGORY_PAGES[list.kind]);
+  let adding = $state(false);
 </script>
 
-<Modal id="category-manager" title={page.title} titleIcon={MANAGE_CATEGORIES.icon} onClose={onclose} size="medium">
+<Modal id="category-manager" title={page.title} titleIcon={MANAGE_CATEGORIES.icon} onClose={onclose} onBeforeClose={() => !adding && !list.busy} size="medium">
   <div class="manager-body" data-category-manager={list.kind}>
     <p class="hint intro">
       Add your own categories, change their names and icons, or delete them. Every change is saved straight away.
@@ -48,7 +50,7 @@
       <LoadError what="the categories" error={loadError} stale={list.loaded} retryLabel="Retry the categories" {onretry} />
     {/if}
     {#if notice}{@render notice()}{/if}
-    <YourCategories {...list} />
+    <YourCategories {...list} bind:adding />
   </div>
 </Modal>
 

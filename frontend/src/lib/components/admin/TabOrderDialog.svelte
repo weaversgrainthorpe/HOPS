@@ -14,7 +14,7 @@
   //     latest version (the dialog stays open, saying so). A save that went through closes it.
   // A dialog is closed, not navigated away from, so its list never joins the page's leave guard
   // (OrderList pageGuard={false}): ×, Escape or Cancel just closes it and the unsaved order is dropped,
-  // as every HOPS dialog does.
+  // as every HOPS dialog does. Not while its save is on its way: closing wouldn't stop it (as Edit dashboard).
   import { get } from 'svelte/store';
   import { config, layoutFormProblem, noteMigrationFailure, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, configError } from '#lib/stores/config.ts';
   import { apply, beingEditedRefusal, session } from '#lib/stores/editSession.ts';
@@ -180,7 +180,7 @@
   }
 </script>
 
-<Modal id="{id}-tab-order" title="Tab order" titleName={openedName || dash?.name || undefined} titleIcon="mdi:sort" {onClose} size="large">
+<Modal id="{id}-tab-order" title="Tab order" titleName={openedName || dash?.name || undefined} titleIcon="mdi:sort" {onClose} onBeforeClose={() => !busy} size="large">
   <div class="tab-order" data-tab-order-dialog>
     {#if !dash && !inEditor && $configError}
       <!-- Never "Loading…" forever: the configuration could not be read. -->

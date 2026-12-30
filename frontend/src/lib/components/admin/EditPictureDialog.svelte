@@ -139,7 +139,7 @@
   }
 </script>
 
-<Modal {id} title={heading.title} titleName={heading.titleName} titleIcon="mdi:pencil" onClose={onclose} size="small" {zIndex}>
+<Modal {id} title={heading.title} titleName={heading.titleName} titleIcon="mdi:pencil" onClose={onclose} onBeforeClose={() => !saving} size="small" {zIndex}>
   <form id={formId} class="dialog-form" onsubmit={(e) => { e.preventDefault(); void submit(); }}>
     <div class="edit-preview" data-testid="edit-preview">
       {#if newPicture && newPreview}
@@ -174,7 +174,7 @@
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   </form>
   {#snippet footer()}
-    <ActionButton action="cancel" onclick={onclose} />
+    <ActionButton action="cancel" onclick={onclose} disabled={saving} />
     <ActionButton action="save" type="submit" form={formId} busy={saving} />
   {/snippet}
 </Modal>

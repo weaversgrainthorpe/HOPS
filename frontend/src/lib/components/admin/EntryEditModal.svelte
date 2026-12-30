@@ -82,11 +82,13 @@
      * editor: not passed, so not shown.
      */
     outsideEditor?: boolean;
+    /** Whoever opened it is saving or deleting the tile (outside edit mode): the dialog waits, and can't be closed. */
+    busy?: 'save' | 'delete';
     /** Why the last confirm was refused by HOPS (shown above the buttons; the dialog stays open). */
     saveError?: string;
   }
 
-  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, pageIcon, rowHopsIcon = '', outsideEditor = false, saveError = '' }: Props = $props();
+  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, pageIcon, rowHopsIcon = '', outsideEditor = false, busy, saveError = '' }: Props = $props();
 
   // Size (one of the five sizes): picking one stages it (checked at once, refusals shown
   // inline); Save passes it as `{ size }` so the editor sets the span on a tab. Not picking passes
@@ -595,9 +597,10 @@
   });
 
   function handleBeforeClose(): boolean {
-    // Held while the page's own icon is being added (as Edit dashboard is while it saves): a Cancel that didn't
-    // cancel would be a lie, since the save then goes on, on whatever tile is open by then.
-    if (iconSaving) return false;
+    // Held while the page's own icon is being added, or whoever opened it saves or deletes the tile (as Edit dashboard
+    // is while it saves): a Cancel that didn't cancel would be a lie, since the save then goes on, on whatever tile is
+    // open by then.
+    if (waiting) return false;
     if (showIconEditor) {
       showIconEditor = false;
       return false;
@@ -630,6 +633,7 @@
   let iconSaveError = $state('');
   /** Save waits for HOPS to add the icon: the form can't be used or closed meanwhile, and Save shows it is working. */
   let iconSaving = $state(false);
+  const waiting = $derived(iconSaving || !!busy);
   /** The name left empty: said under it (Task 5.A8c, S5; the folder dialog's "A folder needs a name."). */
   let nameProblem = $state('');
   let pinPicker = $state<ColorPicker>();
@@ -640,7 +644,7 @@
   onDestroy(() => (gone = true));
 
   async function handleSave() {
-    if (iconSaving) return;
+    if (waiting) return;
     iconSaveError = '';
     nameProblem = (editedEntry.name ?? '').trim() ? '' : isNote ? 'A note needs a name.' : 'A tile needs a name.';
     if (nameProblem) return;
@@ -861,7 +865,7 @@
 >
   <!-- The folder dialog's parts in its order (item 19): the item itself, then Colour, Display, Status
        check and Move or copy, each a section with its own heading. -->
-  <form id="entry-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }} novalidate inert={iconSaving}>
+  <form id="entry-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }} novalidate inert={waiting}>
     <div class="form-grid">
       <div class="form-group full-width">
         <label for="entry-type">Tile type</label>
@@ -1355,10 +1359,10 @@
     <div class="modal-actions">
       <div class="actions-left">
         {#if onDelete}
-          <ActionButton action="delete" onclick={handleDelete} disabled={iconSaving} />
+          <ActionButton action="delete" onclick={handleDelete} busy={busy === 'delete'} disabled={waiting} />
         {/if}
         {#if entry.id && onDuplicate}
-          <ActionButton action="duplicate" onclick={onDuplicate} disabled={dirty || iconSaving}
+          <ActionButton action="duplicate" onclick={onDuplicate} disabled={dirty || waiting}
             aria-describedby={dirty ? 'entry-dup-hint' : undefined} />
         {/if}
       </div>
@@ -1369,9 +1373,9 @@
         <p class="dup-hint" id="entry-dup-hint" role="status">Save your changes before duplicating.</p>
       {/if}
       <div class="action-right">
-        <ActionButton action="cancel" onclick={onCancel} disabled={iconSaving} />
-        <ActionButton action={entry.id || forRow ? 'save' : 'create'} type="submit" form="entry-edit-form" busy={iconSaving}
-          disabled={!isNote && !isScript && statusSetting === 'on' && !rulesValid} />
+        <ActionButton action="cancel" onclick={onCancel} disabled={waiting} />
+        <ActionButton action={entry.id || forRow ? 'save' : 'create'} type="submit" form="entry-edit-form" busy={iconSaving || busy === 'save'}
+          disabled={waiting || (!isNote && !isScript && statusSetting === 'on' && !rulesValid)} />
       </div>
     </div>
   {/snippet}

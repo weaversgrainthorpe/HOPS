@@ -21,6 +21,8 @@
   /** The last export's failure, with its reason (also toasted). */
   let failure = $state<string | null>(null);
   let saving = $state(false);
+  /** An export or the Save is on its way: the dialog can't be closed (closing wouldn't stop it, as Edit dashboard). */
+  const busy = $derived(exporting || exportingId !== null || saving);
   // Every dashboard the server exports, in display order.
   const allDashboards = $derived($dashboards);
 
@@ -54,6 +56,7 @@
   title="Export dashboards"
   titleIcon="mdi:export"
   onClose={onClose}
+  onBeforeClose={() => !busy}
   size="medium"
 >
   <p class="description">Save dashboards to a file that Import can read back. Each export holds the dashboards with their tabs, folders and tiles, and the icons and backgrounds they use. Settings and the icons library are not included: they are in Settings › Backups. The theme is in neither: each browser keeps its own.</p>

@@ -93,6 +93,12 @@
     actionsInTitleRow?: boolean;
     /** Out: an upload is running. */
     busyUploading?: boolean;
+    /**
+     * Out, for the dialog that holds the list: one change it started is on its way (a picture uploading, being added
+     * from its address or being deleted), so the dialog can't be closed. Several files at once don't hold it: each is
+     * a request of its own, and together they can take minutes.
+     */
+    working?: boolean;
     /** Out: the built-in Sources with their counts (Settings › Icons' "All icons are inside HOPS"). */
     sources?: PictureList['sources'];
     /** Out: why the list couldn't be read ('' when it was): Settings › Icons says its counts couldn't be worked out. */
@@ -107,7 +113,7 @@
 
   let {
     kind, mode = 'manage', onchoose, chosen = [], multiple = false, ondeleted, oneditplace, actionsInTitleRow = false,
-    busyUploading = $bindable(false), sources = $bindable([]), loadError = $bindable(''), belowToolbar, dialogZ,
+    busyUploading = $bindable(false), working = $bindable(false), sources = $bindable([]), loadError = $bindable(''), belowToolbar, dialogZ,
     ownerName = ''
   }: Props = $props();
 
@@ -367,6 +373,28 @@
     await reveal(ref, name);
   }
 
+  // ── The change on its way (working) ──
+  let changes = $state(0);
+  let addingFromAddress = $state(false);
+  $effect(() => {
+    working = changes > 0 || addingFromAddress;
+  });
+  // The list has gone (its dialog closed, or a background changed to a type with no list): it holds nothing now, and
+  // an upload still on its way chooses nothing.
+  let gone = false;
+  onDestroy(() => {
+    gone = true;
+    working = false;
+  });
+  async function hold(change: () => Promise<void>): Promise<void> {
+    changes++;
+    try {
+      await change();
+    } finally {
+      changes--;
+    }
+  }
+
   // ── Upload and From address ──
   let uploading = $state(false);
   $effect(() => {
@@ -378,7 +406,10 @@
 
   /** The title row's Upload (actionsInTitleRow). */
   export function upload(files: File[]) {
-    void handleFiles(files);
+    addFiles(files);
+  }
+  function addFiles(files: File[]) {
+    void (files.length === 1 ? hold(() => handleFiles(files)) : handleFiles(files));
   }
   /** The title row's From address (actionsInTitleRow): shows or hides the form. */
   export function toggleFromAddress() {
@@ -413,7 +444,7 @@
       uploading = false;
       uploadProgress = '';
     }
-    if (!firstAdded) return;
+    if (!firstAdded || gone) return;
     await reload();
     if (choosing && multiple) {
       // A slideshow: every uploaded background joins it (one already in it stays in it). One HOPS can't find is
@@ -509,7 +540,7 @@
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });
-    if (ok) await doDelete(row, false, places !== null);
+    if (ok) await hold(() => doDelete(row, false, places !== null));
   }
 
   async function doDelete(row: PictureRow, clear: boolean, listed = true) {
@@ -651,7 +682,7 @@
   {#if !actionsInTitleRow}
     <div class="toolbar" role="group" aria-label={`${isIcon ? 'Icon' : 'Background'} actions`}>
       <UploadButton what={words.many} inputLabel={`Choose ${isIcon ? 'icon images' : 'backgrounds'} to upload`} accept={isIcon ? ICON_UPLOAD_TYPES : BACKGROUND_UPLOAD_TYPES}
-        {uploading} disabled={!list} onfiles={(f) => void handleFiles(f)} />
+        {uploading} disabled={!list} onfiles={addFiles} />
       <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!list}>From address</Button>
     </div>
   {/if}
@@ -664,7 +695,7 @@
 
   {#if showFromAddress}
     <div class="from-address-panel">
-      <IconFromAddress {kind} addLabel={choosing ? 'Add and use' : 'Add'} onAdded={(a) => void fromAddressAdded(a)} onCancel={() => (showFromAddress = false)} />
+      <IconFromAddress {kind} addLabel={choosing ? 'Add and use' : 'Add'} bind:adding={addingFromAddress} onAdded={(a) => void hold(() => fromAddressAdded(a))} onCancel={() => (showFromAddress = false)} />
     </div>
   {/if}
   {#if uploadProgress}<p class="muted" role="status">{uploadProgress}</p>{/if}
@@ -782,7 +813,7 @@
     error={inUseError}
     busy={deleting === target.row.entry.ref}
     oncancel={() => (inUse = null)}
-    ondelete={() => void doDelete(target.row, true)}
+    ondelete={() => void hold(() => doDelete(target.row, true))}
     zIndex={dialogZ}
     locate={!choosing}
   />

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
@@ -412,6 +412,45 @@ describe('Manage detectors', () => {
     expect(alert.textContent).toContain('keep exploded');
     expect(screen.getByText('new-builtin-pattern')).toBeTruthy(); // still in the modal, context kept
     expect(alert.closest('#detector-compare-modal, [role="dialog"]')).not.toBeNull();
+  });
+
+  // A35-2: Keep mine or Reset to built-in is on its way: the dialog can't be closed until HOPS answers.
+  for (const [name, call] of [[/Keep mine/, 'keepChangedDetector'], [/Reset to built-in/, 'resetDetector']] as const) {
+    it(`Compare stays open while its ${name.source} is on its way`, async () => {
+      m.listDetectors.mockResolvedValue(stale());
+      let answered!: (v: unknown) => void;
+      m[call].mockReturnValue(new Promise((r) => (answered = r)));
+      render(Page);
+      await fireEvent.click(await screen.findByRole('button', { name: /Compare/ }));
+      const dlg = await screen.findByRole('dialog', { name: /^Compare/ });
+      try {
+        await fireEvent.click(within(dlg).getByRole('button', { name }));
+        await waitFor(() => expect(m[call]).toHaveBeenCalledTimes(1));
+        expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+        expect(within(dlg).getByRole('button', { name })).toBeDisabled();
+        await fireEvent.click(within(dlg).getByRole('button', { name: /^Close/ }));
+        await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+        expect(screen.queryByText('new-builtin-pattern')).not.toBeNull();
+      } finally {
+        answered({ ok: true });
+      }
+      await waitFor(() => expect(screen.queryByText('new-builtin-pattern')).toBeNull());
+    });
+  }
+
+  it("a row's own Keep mine doesn't close another detector's Compare", async () => {
+    const two = det({ ref: 'core/other', id: 2, name: 'Zed', changed: true, outOfDate: true, builtInNow: det({ rules: { 'body-pattern': ['other-pattern'] } }) });
+    m.listDetectors.mockResolvedValue(answer([changedAndOutOfDate(), two]));
+    let answered!: (v: unknown) => void;
+    m.keepChangedDetector.mockReturnValue(new Promise((r) => (answered = r)));
+    render(Page);
+    await fireEvent.click((await screen.findAllByRole('button', { name: /Keep mine/ }))[0]);
+    expect(m.keepChangedDetector).toHaveBeenCalledWith('core/pihole');
+    await fireEvent.click(screen.getAllByRole('button', { name: /Compare/ })[1]);
+    await screen.findByText('other-pattern');
+    answered({ ok: true });
+    await waitFor(() => expect(m.listDetectors).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('other-pattern')).not.toBeNull();
   });
 
   it('a failed Reset from inside Compare shows the error inside the Compare modal', async () => {

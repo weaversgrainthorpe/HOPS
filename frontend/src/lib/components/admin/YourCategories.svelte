@@ -54,6 +54,8 @@
     reveal?: string;
     /** A category is being deleted. */
     busy?: boolean;
+    /** Out: a category is being added (CategoryAddForm). */
+    adding?: boolean;
     /** Adds a category called `name`, with no icon; resolves to the new category's id. A failure throws. */
     create: (name: string) => Promise<string>;
     /** Reads what lists the categories again, after an add or an edit; a failed read throws. */
@@ -67,7 +69,7 @@
   }
 
   let {
-    kind, categories, takenNames, counts, noun, loaded, loadFailed, builtIns, reveal = '', busy = false, create, reload, save, ondelete,
+    kind, categories, takenNames, counts, noun, loaded, loadFailed, builtIns, reveal = '', busy = false, adding = $bindable(false), create, reload, save, ondelete,
     countText
   }: Props = $props();
 
@@ -145,7 +147,7 @@
         {/each}
       </ul>
     {/if}
-    <CategoryAddForm {takenNames} {create} {reload} spaced={categories.length === 0} onadded={(c) => void added(c)} />
+    <CategoryAddForm {takenNames} {create} {reload} bind:adding spaced={categories.length === 0} onadded={(c) => void added(c)} />
     {#if addedMissing}<p class="field-error" role="alert" data-testid="category-added-missing">{addedMissing}</p>{/if}
     {#if builtIns.length > 0}
       <h3 id="builtin-categories-heading" class="sub-title builtin-title">Built-in categories</h3>

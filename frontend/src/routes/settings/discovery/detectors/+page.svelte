@@ -49,6 +49,9 @@
   // The last failed action: shown as a banner, never only as a toast.
   let actionError = $state('');
   let comparing = $state<ListedDetector | null>(null);
+  /** The detector whose Keep mine or Reset to built-in is on its way: its Compare can't be closed until HOPS answers. */
+  let deciding = $state<{ ref: string; what: 'keep' | 'reset' } | null>(null);
+  const waiting = $derived(comparing && deciding?.ref === comparing.ref ? deciding.what : '');
   let filter = $state<'all' | 'bundled' | 'user'>('all');
   let editing = $state<ListedDetector | null>(null);
   let creating = $state(false);
@@ -209,8 +212,9 @@
   async function handleKeepMine(d: ListedDetector) {
     actionError = '';
     try {
-      await keepChangedDetector(d.ref);
-      comparing = null;
+      deciding = { ref: d.ref, what: 'keep' };
+      await keepChangedDetector(d.ref).finally(() => (deciding = null));
+      if (comparing?.ref === d.ref) comparing = null;
       await refresh();
       toast.success(`Keeping your version of "${d.name}"`);
     } catch (e) {
@@ -233,8 +237,9 @@
     if (!ok) return;
     actionError = '';
     try {
-      await resetDetector(d.ref);
-      comparing = null;
+      deciding = { ref: d.ref, what: 'reset' };
+      await resetDetector(d.ref).finally(() => (deciding = null));
+      if (comparing?.ref === d.ref) comparing = null;
       await refresh();
       toast.success(`Reset "${d.name}" to built-in`);
     } catch (e) {
@@ -544,7 +549,7 @@
 {/if}
 
 {#if comparing}
-  <Modal id="detector-compare-modal" title="Compare — {comparing.name}" titleIcon="mdi:compare" size="large" onClose={() => { comparing = null; actionError = ''; }}>
+  <Modal id="detector-compare-modal" title="Compare — {comparing.name}" titleIcon="mdi:compare" size="large" onBeforeClose={() => !waiting} onClose={() => { comparing = null; actionError = ''; }}>
     {#if actionError}
       <div class="alert-error notice" role="alert">{actionError}</div>
     {/if}
@@ -574,13 +579,13 @@
     {#snippet footer()}
       <div class="stale-actions">
         <!-- Cancel beside the actions (the × closes it too); never a footer Close. -->
-        <ActionButton action="cancel" onclick={() => { comparing = null; actionError = ''; }} />
+        <ActionButton action="cancel" disabled={!!waiting} onclick={() => { comparing = null; actionError = ''; }} />
         {#if comparing}
           {@const c = comparing}
           {#if c.outOfDate}
-            <Button variant="secondary" onclick={() => handleKeepMine(c)}>Keep mine</Button>
+            <Button variant="secondary" loading={waiting === 'keep'} disabled={!!waiting} onclick={() => handleKeepMine(c)}>Keep mine</Button>
           {/if}
-          <Button variant="secondary" onclick={() => handleResetOverride(c)}>Reset to built-in</Button>
+          <Button variant="secondary" loading={waiting === 'reset'} disabled={!!waiting} onclick={() => handleResetOverride(c)}>Reset to built-in</Button>
         {/if}
       </div>
     {/snippet}
