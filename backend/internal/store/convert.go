@@ -847,10 +847,10 @@ func (x *rd) colourOf(k, s string) string {
 // ---- dashboards -------------------------------------------------------------------------------
 
 // dashboardNames is the name of each dashboard of an older document's list, by its place there: its own, or for one with
-// none (every release let Rename save an empty box, or only spaces) one HOPS gives it, listed as ChangeNameGiven: its
-// address's ("home" for /home), or "Dashboard 2", its place in the order, when that is empty too, numbered by the one
-// clash rule (sampleplace) when another dashboard has it. Never "Untitled": no dashboard is called that (review 3.6c
-// list r13, R13-10).
+// none (every release let Rename save an empty box, or only spaces) one HOPS gives it, listed (ChangeAddressGiven with
+// reasonNoName): its address's ("home" for /home), or "Dashboard 2", its place in the order, when that is empty too,
+// numbered by the one clash rule (sampleplace) when another dashboard has it. Never "Untitled": no dashboard is called
+// that (review 3.6c list r13, R13-10).
 func dashboardNames(list []any) []string {
 	names, order := make([]string, len(list)), make([]int, len(list))
 	rank := make([]float64, len(list))
@@ -897,8 +897,8 @@ func (c *converter) dashboard(o configdoc.Obj, name string, paths map[string]boo
 	x := c.open(p, id, o)
 	x.take("id")
 	if old := x.text("name"); strings.TrimSpace(old) == "" {
-		ch := x.change(ChangeNameGiven, "name")
-		ch.Old, ch.New = old, name
+		ch := x.change(ChangeAddressGiven, "name")
+		ch.Reason, ch.Old, ch.New = reasonNoName, old, name
 		c.note(ch)
 	}
 	c.nameFits(x, d.Name)

@@ -111,9 +111,9 @@ var severalSteps = map[string][]string{
 	ChangeNoAddress:          {"To give it one: ", "To give each an address: "},
 	ChangeNameTooLong:        {"To shorten it: ", "To shorten them: "},
 	// "the part after "?" that holds it" is the key: one in each address, so it stays.
-	ChangeAddressHasKey:   {"To take it out: ", "To take them out: "},
-	ChangeAddressGiven:    {"To choose another address: ", "To choose other addresses: "},
-	ChangeNameGiven:       {"To choose another name: ", "To choose other names: "},
+	ChangeAddressHasKey: {"To take it out: ", "To take them out: "},
+	ChangeAddressGiven: {"To choose another address: ", "To choose other addresses: ",
+		"To choose another name: ", "To choose other names: "},
 	ChangeTextColourShown: {"To check or change it: ", "To check or change them: "},
 	// "look at the tab and tidy it": the one tab they are on, so it stays.
 	ChangeFolderGrown:         {},

@@ -78,11 +78,10 @@ const (
 	// ChangeUnknownField: a setting HOPS doesn't know, not kept.
 	ChangeUnknownField = "unknown-field"
 	// ChangeAddressGiven: a dashboard given an address (reasonNoAddress, reasonAddressTaken,
-	// reasonAddressTakenAgain, reasonAddressUnusable, reasonAddressOnePart).
+	// reasonAddressTakenAgain, reasonAddressUnusable, reasonAddressOnePart); or (reasonNoName) one with no name, which
+	// every release let Rename save, given a name (dashboardNames; its name now is the place's). The name has no kind
+	// of its own, as the kinds are fixed (ChangeKinds).
 	ChangeAddressGiven = "address-given"
-	// ChangeNameGiven: a dashboard with no name (every release let Rename save none) given one (dashboardNames); its
-	// name now is the place's.
-	ChangeNameGiven = "name-given"
 	// ChangeNoDashboards: the data held no dashboards (normally it holds some, R2).
 	ChangeNoDashboards = "no-dashboards"
 	// ChangeSizeSet: a HOPS 2 tile size HOPS doesn't know, set to Medium (configdoc.MigrateV2WithLayout).
@@ -325,9 +324,11 @@ const (
 	reasonUnknownKind      = "unknown-background-kind"
 	reasonColourNoFit      = "colour-no-fit"
 	reasonColourFilled     = "colour-filled"
-	reasonSeeThrough       = "colour-see-through"
 	reasonNotSlideshow     = "not-slideshow"
 	reasonNoPictureChosen  = "no-picture-chosen"
+	// reasonSeeThrough: a colour kept without how see-through it was, so the thing's own opacity is what's left. Its
+	// stored name is one the fixed list has (ChangeReasons).
+	reasonSeeThrough = "own-opacity-kept"
 	// What shows now (pictures removed).
 	reasonGenericIcon    = "generic-icon"
 	reasonBehind         = "behind"
@@ -866,6 +867,9 @@ func WordsFor(c Change) string {
 			"works the same. "+nothingToDo)
 	case ChangeAddressGiven:
 		switch c.Reason {
+		case reasonNoName:
+			return lineAt(c.Place, "it had no name, so it is now called "+quotedText(nameOr(c.Place.Dashboard))+
+				". To choose another name: "+editWords(c.Place)+", and change Dashboard name")
 		case reasonAddressTaken:
 			return lineAt(c.Place, "another dashboard had the same address, so this one now has the address it already "+
 				"opened at, "+textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
@@ -884,9 +888,6 @@ func WordsFor(c Change) string {
 		}
 		return lineAt(c.Place, "it had no address of its own, so it now has the address it already opened at, "+
 			textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
-	case ChangeNameGiven:
-		return lineAt(c.Place, "it had no name, so it is now called "+quotedText(nameOr(c.Place.Dashboard))+". To choose another name: "+
-			editWords(c.Place)+", and change Dashboard name")
 	case ChangeNoDashboards:
 		return "Your dashboards: there were no dashboards in your old data, so HOPS starts with none of yours. If you " +
 			"expected some, to restore an earlier backup: on Settings › Backups, click " + dbcheck.RestoreButton + " on the row of the backup you want"

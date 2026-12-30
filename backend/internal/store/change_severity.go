@@ -46,7 +46,8 @@ func (c Change) LookAt() bool {
 	case ChangeFolderColourDropped:
 		return true
 	case ChangeAddressGiven:
-		return c.Reason == reasonAddressTakenAgain || c.Reason == reasonAddressUnusable || c.Reason == reasonAddressOnePart
+		return c.Reason == reasonAddressTakenAgain || c.Reason == reasonAddressUnusable ||
+			c.Reason == reasonAddressOnePart || c.Reason == reasonNoName
 	case ChangeBackupNumber:
 		return c.Count > 0 // keeping by age has gone: "To keep a backup"; the same number asks nothing
 	case ChangeV2Setting:

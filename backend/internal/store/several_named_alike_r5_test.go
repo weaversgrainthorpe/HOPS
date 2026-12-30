@@ -25,7 +25,7 @@ func TestEveryLineForTwoNamedAlike(t *testing.T) {
 		name string
 		c    Change
 	}{}, everyLine...), alikeOnlyLines...) {
-		if l.c.Kind == ChangeAddressGiven {
+		if l.c.Kind == ChangeAddressGiven && l.c.Reason != reasonNoName {
 			continue // each dashboard has an address of its own, so two never read alike (review 3.6c list r5, R5-8)
 		}
 		if _, _, _, named := yourListNamedAlike(l.c, WordsFor(l.c)); l.c.Place.Kind == "" && !named {

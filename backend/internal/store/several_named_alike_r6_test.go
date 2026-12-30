@@ -150,7 +150,7 @@ var alikeOnlyLines = []struct {
 // line for it; the line made in its place is one real data can give.
 func TestNoMergedLineForAnAddressGiven(t *testing.T) {
 	for _, l := range everyLine {
-		if l.c.Kind != ChangeAddressGiven {
+		if l.c.Kind != ChangeAddressGiven || l.c.Reason == reasonNoName {
 			continue
 		}
 		a, b := l.c, l.c

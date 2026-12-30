@@ -63,7 +63,7 @@ func TestUpgradeNamesADashboardWithNoName(t *testing.T) {
 			c := changeOf(t, got, id, "name")
 			want := `Dashboard "` + name + `": it had no name, so it is now called "` + name + `". To choose another name: open the ` +
 				"dashboard, click the pencil in the top bar, then Dashboard in the bar at the bottom, and change Dashboard name"
-			if c.Kind != ChangeNameGiven || c.Words() != want || !c.LookAt() {
+			if c.Kind != ChangeAddressGiven || c.Reason != reasonNoName || c.Words() != want || !c.LookAt() {
 				t.Errorf("%s: %s %q (look at: %v), want %q", id, c.Kind, c.Words(), c.LookAt(), want)
 			}
 		}
@@ -86,7 +86,7 @@ func TestImportNamesADashboardWithNoName(t *testing.T) {
 			t.Fatalf("dashboards %q, want %q", have, namelessWant)
 		}
 		for _, c := range im.Changes {
-			if c.Kind == ChangeNameGiven {
+			if c.Kind == ChangeAddressGiven && c.Reason == reasonNoName {
 				lines = append(lines, c.Words())
 			}
 		}
@@ -134,7 +134,7 @@ func TestImportChoicesForADashboardWithNoName(t *testing.T) {
 	}
 	var lines []string
 	for _, c := range im.Changes {
-		if c.Kind == ChangeNameGiven {
+		if c.Kind == ChangeAddressGiven && c.Reason == reasonNoName {
 			lines = append(lines, c.Words())
 		}
 	}

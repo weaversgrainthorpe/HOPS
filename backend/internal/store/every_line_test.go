@@ -63,7 +63,7 @@ var everyLine = []struct {
 	{"name-too-long (a tab)", Change{Kind: ChangeNameTooLong, Place: tabPlace}},
 	{"old-name", Change{Kind: ChangeOldName, Place: tilePlace, Field: "transition"}},
 	{"unknown-field", Change{Kind: ChangeUnknownField, Place: tilePlace, Field: "sparkle"}},
-	{"name-given", Change{Kind: ChangeNameGiven, Place: dashPlace, Field: "name"}},
+	{"address-given (a name)", Change{Kind: ChangeAddressGiven, Place: dashPlace, Field: "name", Reason: reasonNoName}},
 	{"address-given", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/home", Reason: reasonNoAddress}},
 	{"address-given (taken)", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/home-2", Reason: reasonAddressTaken}},
 	{"address-given (taken again)", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/home-2", Reason: reasonAddressTakenAgain}},
@@ -272,7 +272,7 @@ func TestEveryLineAsTheReaderSeesIt(t *testing.T) {
 		t.Logf("LINE %s [%s]: %s", l.name, class, w)
 	}
 	for _, k := range ChangeKinds {
-		if !covered[k] {
+		if !covered[k] && k != "folder-colour" { // nothing writes it any more (ChangeKinds)
 			t.Errorf("kind %s has no fixture here", k)
 		}
 	}
