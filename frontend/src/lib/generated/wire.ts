@@ -829,7 +829,7 @@ export interface ShownResult {
 export interface Edits {
   name: string;
   url: string;
-  description: string;
+  description?: string;
   icon: string;
   colour: string;
   opacity?: number;

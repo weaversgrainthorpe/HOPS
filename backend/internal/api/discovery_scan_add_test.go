@@ -245,7 +245,8 @@ func TestAddFromTheLatestScanAppliesEveryEdit(t *testing.T) {
 		store.NewResult{Name: "Quiet", URL: "http://192.0.2.7/", Icon: "app:proxmox"})
 	on, off := true, false
 	f8, f9, f7 := 0.8, 0.9, 0.7
-	editRow(t, r, ids[0], store.Edits{Name: "Hypervisor", URL: "https://pve.example.lan:8006/", Description: "The cluster",
+	cluster := "The cluster"
+	editRow(t, r, ids[0], store.Edits{Name: "Hypervisor", URL: "https://pve.example.lan:8006/", Description: &cluster,
 		OpenMode: "iframe", Size: "large", Icon: "mdi:server", IconBacking: "#112233", AwayURL: "https://pve.example.invalid/",
 		StatusCheck: &on, CheckTimeoutSeconds: 120, CheckMustContain: "Proxmox", UpCodes: []store.CodeRange{{From: 200, To: 399}},
 		Colour: "#336699", Opacity: &f8, TextOpacity: &f9, IconOpacity: &f7, TextColour: "light", Edited: true})
@@ -281,6 +282,45 @@ func TestAddFromTheLatestScanAppliesEveryEdit(t *testing.T) {
 	}
 	if q := tiles[2]; q.Icon != "app:proxmox" || q.Link.StatusCheck || q.Link.OpenMode != "newtab" || q.TextColor != "" {
 		t.Fatalf("the row's own icon, check off, the defaults stored empty: %+v %+v", q, q.Link)
+	}
+}
+
+// A description emptied in Edit… stays empty: on the row, read again, and on the tile Add makes. One left alone is
+// what HOPS found.
+func TestADescriptionEmptiedInEditStaysEmpty(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	const found = "Network-wide ad blocker"
+	ids := latestRows(t, r, store.NewResult{Name: "Emptied", URL: "http://192.0.2.5/", Description: found},
+		store.NewResult{Name: "Left alone", URL: "http://192.0.2.6/", Description: found})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	for i, edits := range []map[string]any{{"description": "", "edited": true}, {"colour": "#336699", "edited": true}} {
+		if code, body := send(t, h, http.MethodPatch, resultPath(ids[i]), map[string]any{"edits": edits}, session, csrf); code != http.StatusOK {
+			t.Fatalf("Edit… %v: %d %v", edits, code, body)
+		}
+	}
+	_, scan, _ := getJSON(t, h, "/api/discovery/scan", session)
+	latest, _ := scan["scan"].(map[string]any)
+	rows, _ := latest["results"].([]any)
+	if len(rows) != 2 {
+		t.Fatalf("the rows: %v", scan)
+	}
+	for i, want := range []any{"", nil} {
+		if got := rows[i].(map[string]any)["edits"].(map[string]any)["description"]; got != want {
+			t.Errorf("row %d reads back a changed description of %#v, want %#v", i, got, want)
+		}
+	}
+	before := assembled(t, r, "lab")
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf); code != http.StatusOK {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	tiles := newTiles(assembled(t, r, "lab"), before)
+	if len(tiles) != 2 {
+		t.Fatalf("tiles: %+v", tiles)
+	}
+	if tiles[0].Description != "" || tiles[1].Description != found {
+		t.Errorf("the tiles' descriptions: %q (want none) and %q (want %q)", tiles[0].Description, tiles[1].Description, found)
 	}
 }
 

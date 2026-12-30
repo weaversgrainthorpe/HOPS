@@ -361,7 +361,7 @@ func readResultsOf(ctx context.Context, q querier, s *LatestScan, only int64) er
   coalesce(r.icon_choice, ''), coalesce(ic.builtin_key, ''), r.icon_id, coalesce(r.page_icon_url, ''),
   coalesce(r.http_code, 0), coalesce(r.server, ''), coalesce(r.name_source, ''), coalesce(r.file_address, ''),
   coalesce(r.no_site_name, ''), r.path_word, r.internet, r.cert_not_valid, r.choice,
-  coalesce(r.edit_name, ''), coalesce(r.edit_url, ''), coalesce(r.edit_description, ''), coalesce(r.edit_icon_choice, ''),
+  coalesce(r.edit_name, ''), coalesce(r.edit_url, ''), r.edit_description, coalesce(r.edit_icon_choice, ''),
   coalesce(ei.builtin_key, ''), r.edit_icon_id, coalesce(r.edit_colour, ''), r.edit_opacity, r.edit_text_opacity,
   r.edit_icon_opacity, coalesce(r.edit_text_colour, ''), coalesce(r.edit_icon_backing, ''), coalesce(r.edit_open_mode, ''),
   coalesce(r.edit_size, ''), coalesce(r.edit_away_url, ''), r.edit_status_check, coalesce(r.edit_check_timeout_seconds, 0),

@@ -111,6 +111,15 @@ describe("Edit…: the row's Edits, saved whole", () => {
     });
     expect(editsFromEntry(r, entry, { size: 'small' }).size).toBe('small');
   });
+  it("a description emptied stays empty when Edit… opens again; one left as HOPS found it is saved as none", () => {
+    const entry = rowEntry(r, 'Plex', r.url);
+    for (const emptied of [{ ...entry, description: '' }, { ...entry, description: undefined }] as TileItem[]) {
+      const edits = editsFromEntry(r, emptied, {});
+      expect(edits.description).toBe('');
+      expect(rowEntry({ ...r, edits }, 'Plex', r.url).description).toBe('');
+    }
+    expect(editsFromEntry(r, entry, {}).description).toBeUndefined();
+  });
   it("a name or address the same as HOPS's is saved as none (HOPS's), anything else as typed", () => {
     expect(rowEdits(r, 'Plex', 'http://10.0.0.5:32400/')).toMatchObject({ name: '', url: '' });
     expect(rowEdits(r, 'Films', 'http://10.0.0.5:32400/web')).toMatchObject({ name: 'Films', url: 'http://10.0.0.5:32400/web', awayUrl: 'https://plex.example.com/' });

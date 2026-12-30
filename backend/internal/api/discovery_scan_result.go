@@ -36,8 +36,8 @@ func resultTile(res store.ShownResult, newSize string) (it *store.Item, pageIcon
 	name, address := resultTileName(res), resultTileAddress(res)
 	it = &store.Item{ID: id, Kind: store.KindLink, Name: name, Size: newSize, Description: res.Description,
 		Link: &store.Link{URL: address, AwayURL: e.AwayURL}}
-	if e.Description != "" {
-		it.Description = e.Description
+	if e.Description != nil {
+		it.Description = *e.Description
 	}
 	if e.Size != "" {
 		it.Size = e.Size
