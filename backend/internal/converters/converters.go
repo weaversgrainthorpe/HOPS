@@ -1035,7 +1035,7 @@ func (f *ImportFile) Format() (string, error) {
 			return "hops-v3", nil
 		}
 		// Check for Homer-specific fields
-		if _, hasServices := yamlMap["services"]; hasServices {
+		if services, hasServices := yamlMap["services"]; hasServices && !isCompose(services) {
 			return "homer", nil
 		}
 
@@ -1060,6 +1060,16 @@ func (f *ImportFile) Format() (string, error) {
 	}
 
 	return "", formatProblem(data)
+}
+
+// isCompose reports whether a file's services are Docker Compose's (each its image or build), not Homer's list (A16-5).
+func isCompose(services any) bool {
+	for _, s := range asMap(services) {
+		if m := asMap(s); m["image"] != nil || m["build"] != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // jsonMarked is true when its key is in the JSON object, whatever its value (which is never copied).

@@ -1,6 +1,7 @@
 package converters
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -57,5 +58,34 @@ func TestDashySignInAndHiddenFoldersAreSaid(t *testing.T) {
 	_, notes, err := ConvertFromDashy([]byte("appConfig:\n  auth: {}\n" + open))
 	if err != nil || len(notes) != 0 {
 		t.Errorf("a dashboard open to everyone: %q, %v", texts(notes), err)
+	}
+}
+
+// a16Refusal is the refusal of a file Import can't bring in, as Import reads it (hopsFile).
+func a16Refusal(t *testing.T, file string) *FormatError {
+	t.Helper()
+	_, _, _, err := hopsFile([]byte(file))
+	var fe *FormatError
+	if !errors.As(err, &fe) {
+		t.Fatalf("got %v, want a refusal in plain words", err)
+	}
+	return fe
+}
+
+// A16-5: a docker-compose.yml, often beside Homer's config.yml, has services too, but it isn't Homer's: it is refused
+// as no dashboard file, never with a line of it to change. A Homer file whose services are written wrongly still is
+// Homer's.
+func TestComposeFileIsNotHomers(t *testing.T) {
+	const want = "HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for " + lookedFor + ". This file has Docker containers instead."
+	for _, file := range []string{
+		"services:\n  plex:\n    image: plex:latest\n    ports: [\"32400:32400\"]\nvolumes:\n  data:\n",
+		"services:\n  homer:\n    build: .\n",
+	} {
+		if fe := a16Refusal(t, file); fe.Problem != ProblemNotDashboard || fe.Error() != want {
+			t.Errorf("got  %q\nwant %q", fe.Error(), want)
+		}
+	}
+	if fe := a16Refusal(t, "title: Lab\nservices:\n  name: Apps\n"); !strings.Contains(fe.Error(), "couldn't read this Homer file") {
+		t.Errorf("a Homer file: %q", fe.Error())
 	}
 }

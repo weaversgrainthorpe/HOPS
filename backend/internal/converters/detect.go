@@ -112,6 +112,9 @@ func formatProblem(data []byte) *FormatError {
 		if len(keys) > 1 && len(keys) <= noteListMax {
 			has = strings.Join(keys[:len(keys)-1], ", ") + " and " + keys[len(keys)-1]
 		}
+		if isCompose(x["services"]) {
+			has = "Docker containers" // never "services", which Homer's file has too
+		}
 		return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for %s. This file has %s instead.",
 			lookedFor, has)}
 	case []any:
