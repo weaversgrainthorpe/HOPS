@@ -930,3 +930,20 @@ describe('coloured tabs: hover and unreadable colours', () => {
     expect(container.querySelector('[data-tab-button="t2"]')?.hasAttribute('aria-describedby')).toBe(false);
   });
 });
+
+// Task 9.28, A28-5: it sent the admin to Settings, where no tab can be added.
+describe('a dashboard with no tabs says where to add one', () => {
+  const TITLE = 'No tabs yet on this dashboard';
+  const said = (container: HTMLElement) => [...container.querySelectorAll('.empty-dashboard p, .empty-dashboard a')].map((e) => e.textContent?.trim());
+  const show = () => said(render(Dashboard, { dashboard: { ...layoutD1, tabs: [] } }).container);
+  const HINT = 'Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).';
+
+  it('signed in: the clicks that add one, and no way to Settings', () => {
+    isAuthenticated.set(true);
+    expect(show()).toEqual([TITLE, HINT, 'To add one, click the pencil in the top bar, then Add your first tab.']);
+  });
+
+  it('a visitor is only told it has none', () => {
+    expect(show()).toEqual([TITLE]);
+  });
+});

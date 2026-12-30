@@ -14,7 +14,7 @@
   import PartyTime from './PartyTime.svelte';
   import { partyActive, endParty } from '#lib/stores/easterEggs.ts';
   import { config, layoutStale, loadConfig, configError, stickyBarsFor } from '#lib/stores/config.ts';
-  import { toldWhy } from '#lib/stores/auth.ts';
+  import { isAuthenticated, toldWhy } from '#lib/stores/auth.ts';
   import { drawnIcon, entryLists, provideIconEntries } from '#lib/icons/iconPointer.ts';
   import { provideBackgroundEntries } from '#lib/backgrounds/backgroundPointer.ts';
   import { stickyBars, stuckHeight } from '#lib/layout/stickyBars.ts';
@@ -987,17 +987,20 @@
       </div>
     {/if}
   {:else}
+    <!-- Signed in: where to add one, as an empty tab says it (TabCanvas). A visitor is only told there are none. -->
     <div class="empty-dashboard">
       <p>No tabs yet on this dashboard</p>
-      <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
+      {#if $phoneScreen || $isAuthenticated}
+        <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
+      {/if}
       {#if $phoneScreen}
-        <!-- A narrow screen has no Settings (Task 92). -->
+        <!-- A narrow screen can't edit (Task 92). -->
         <p class="hint">To add tabs, use a tablet or computer.</p>
-      {:else if $editTooNarrow}
-        <!-- Nor has a window narrower than 720 px (Task 109). -->
+      {:else if $isAuthenticated && $editTooNarrow}
+        <!-- Nor can a window narrower than 720 px (Task 109). -->
         <p class="hint">{EDIT_TOO_NARROW_TEXT}</p>
-      {:else}
-        <a class="btn btn-primary" href="/settings">Open settings</a>
+      {:else if $isAuthenticated}
+        <p class="hint">To add one, click the pencil in the top bar, then Add your first tab.</p>
       {/if}
     </div>
   {/if}
