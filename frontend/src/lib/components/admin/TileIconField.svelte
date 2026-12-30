@@ -46,11 +46,11 @@
      * it to the draft's icons list as it is (a dashboard's) on Save. Undefined when the pick has none (a set icon).
      */
     entry?: PictureEntry;
-    /** What the icon is for, in the refusal ("this tile"). */
+    /** What the icon is for ("this tile", "this detector"): what the found icon's note says is saved. */
     pointerFor?: string;
     /**
      * The page's own icon an address lookup offers (a data:image address), shown while the pointer
-     * is empty. It is not a pointer: the dialog saves it as one of your icons when the tile is saved.
+     * is empty. It is not a pointer: the dialog saves it as one of your icons when the thing it is for (`pointerFor`) is saved.
      */
     found?: string;
     /**
@@ -79,6 +79,9 @@
     page,
     emptyPointer = ''
   }: Props = $props();
+
+  /** "the tile", "the detector": as the found icon's note names it. */
+  const owner = $derived(pointerFor.replace(/^this /, 'the '));
 
   // A dashboard's pointer, drawn (a built-in by its key, one of yours from the dashboard's entries), and as the
   // fields the picker shows. One this HOPS can't draw shows as nothing chosen, and is kept until another is picked.
@@ -256,7 +259,7 @@
 {/if}
 
 {#if foundShown && !deletedPicture}
-  <small class="found-note" data-testid="found-icon-note">Added to {DISCOVERED_PLACE} when the tile is saved, and the tile uses it from there.</small>
+  <small class="found-note" data-testid="found-icon-note">Added to {DISCOVERED_PLACE} when {owner} is saved, and {owner} uses it from there.</small>
 {/if}
 
 {#if curIcon && !curUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(curIcon)}

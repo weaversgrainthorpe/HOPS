@@ -305,7 +305,7 @@
     </div>
 
     {#if saveError}
-      <div class="error">{saveError}</div>
+      <p class="field-error" role="alert">{saveError}</p>
     {/if}
   </div>
 
@@ -342,11 +342,5 @@
   fieldset.signatures legend { padding: 0 0.5rem; }
   .check { display: inline-flex; gap: 0.4rem; align-items: center; cursor: pointer; }
   .enabled-row { display: flex; flex-direction: column; gap: 0.3rem; justify-content: center; }
-  .error {
-    background: color-mix(in srgb, var(--color-error) 10%, transparent); color: var(--color-error-text);
-    border: 1px solid color-mix(in srgb, var(--color-error) 35%, transparent);
-    border-radius: 0.4rem; padding: 0.5rem 0.8rem;
-    font-size: var(--font-small);
-  }
   .footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.5rem; }
 </style>
