@@ -122,7 +122,7 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 		return nil, &ImageFetchError{Reason: reason, Unreached: unreached, Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". " + next}
 	}
 	if snap.Status < 200 || snap.Status > 299 {
-		return nil, &ImageFetchError{Status: snap.Status, Reason: fmt.Sprintf("the site answered with an error (HTTP %d %s)", snap.Status, http.StatusText(snap.Status)), Words: fmt.Sprintf("That address answered with an error (HTTP %d %s), not a picture. Check the address: open it in your browser, then right-click the picture › Copy image address.", snap.Status, http.StatusText(snap.Status))}
+		return nil, &ImageFetchError{Status: snap.Status, Reason: fmt.Sprintf("the site answered with an error (%s)", httpStatusWords(snap.Status)), Words: fmt.Sprintf("That address answered with an error (%s), not a picture. Check the address: open it in your browser, then right-click the picture › Copy image address.", httpStatusWords(snap.Status))}
 	}
 	if int64(len(snap.Body)) > max {
 		return nil, &ImageFetchError{TooLarge: true, Reason: "the picture is too large", Words: "the picture is too large"}
@@ -146,6 +146,11 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 		return nil, &ImageFetchError{NotPicture: true, Reason: fmt.Sprintf("it isn't a picture (it is %s)", declared), Words: fmt.Sprintf("That address didn't return a picture (it returned %s). %s", declared, copyImageAddress)}
 	}
 	return nil, &ImageFetchError{NotPicture: true, Reason: "it isn't a picture HOPS can read", Words: "That address didn't return a picture HOPS can read. " + copyImageAddress}
+}
+
+// httpStatusWords is an HTTP status with its name, when it has one: "HTTP 404 Not Found", "HTTP 520".
+func httpStatusWords(status int) string {
+	return strings.TrimSpace(fmt.Sprintf("HTTP %d %s", status, http.StatusText(status)))
 }
 
 // looksLikeHTML: a page sent without (or with a wrong) type. A byte-order

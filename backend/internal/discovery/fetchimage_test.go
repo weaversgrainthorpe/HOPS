@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -61,6 +62,22 @@ func TestFetchImage_AnSVGIsToldAsAnUploadIs(t *testing.T) {
 		srv.Close()
 		if got := err == nil && img.ContentType == "image/svg+xml"; got != want {
 			t.Errorf("%q: %v, %v", body, got, err)
+		}
+	}
+}
+
+// Task 9.11, A11-15: a status with no name of its own (Cloudflare's 520) is said without a space where the name would be.
+func TestFetchImage_AStatusWithNoNameReadsRight(t *testing.T) {
+	for status, want := range map[int]string{520: "(HTTP 520)", 404: "(HTTP 404 Not Found)"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		u, err := ParseLookupURL(srv.URL + "/logo.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = FetchImage(context.Background(), u, 1<<20, nil)
+		srv.Close()
+		if fe, ok := IsImageFetchError(err); !ok || !strings.Contains(fe.Words, want) || !strings.Contains(fe.Reason, want) {
+			t.Errorf("%d: %v, want %q in it", status, err, want)
 		}
 	}
 }

@@ -117,7 +117,7 @@ export function detectorRefusal(d: DetectorToCheck, offMayBeEmpty: boolean): str
   const rules = d.rules;
   for (const p of rules.path ?? []) {
     if (!p.startsWith('/') || p.includes('..')) {
-      return no(`each page in "Extra pages to check" must start with / and can't contain "..", and ${shown(p)} doesn't. Change it, then save`);
+      return no(`${shown(p)} can't be used: each page in "Extra pages to check" must start with / and can't contain "..". Change it, then save`);
     }
   }
   const certs = (rules['cert-name'] ?? []).map((n) => n.trim());

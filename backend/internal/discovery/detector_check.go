@@ -38,8 +38,8 @@ func CheckDefinition(d *scanfacts.Detector, offMayBeEmpty bool) error {
 	r := d.Rules
 	for _, p := range r[scanfacts.RulePath] {
 		if !strings.HasPrefix(p, "/") || strings.Contains(p, "..") {
-			return invalid(`each page in "Extra pages to check" must start with / and can't contain "..", and ` +
-				shownValue(p) + ` doesn't. Change it, then save`)
+			return invalid(shownValue(p) + ` can't be used: each page in "Extra pages to check" must start with / and can't ` +
+				`contain "..". Change it, then save`)
 		}
 	}
 	if certs := r[scanfacts.RuleCertName]; len(certs) > 0 {
