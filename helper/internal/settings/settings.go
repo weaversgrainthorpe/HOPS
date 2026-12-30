@@ -2,13 +2,14 @@
 // linked to (its address, this helper's id and secret) and the HOPS actions
 // folder.
 //
-// The file holds {hops, helperId, secret, folder}. The installed service
-// names it with "run --settings" (Linux /etc/hops-helper/settings.json,
-// Windows %ProgramData%\HOPS helper\settings.json): the install writes it
-// as the administrator and the service only reads it. Only the helper writes it (mode 0600),
-// always atomically (a temporary file, synced, then renamed over the old
-// one), so a crash or a full disk never leaves half a file. Nobody is ever
-// asked to edit it: the install line sets it.
+// The file holds {hops, helperId, secret, folder}. The install writes it as
+// the administrator, and the installed service, which names it with
+// "run --settings", only reads it: /etc/hops-helper/settings.json on Linux
+// and macOS (root's, mode 0640, readable through the hops-helper group),
+// %ProgramData%\HOPS helper\settings.json on Windows (readable by the
+// account through the folder's permissions). It is always written atomically
+// (a temporary file, synced, then renamed over the old one), so a crash or a
+// full disk never leaves half a file. Nobody is ever asked to edit it.
 package settings
 
 import (

@@ -4,12 +4,13 @@
 #   hops-helper-<version>-linux-amd64         hops-helper-<version>-linux-arm64
 #   hops-helper-<version>-linux-armv7
 #   hops-helper-<version>-darwin-amd64        hops-helper-<version>-darwin-arm64
-# Each is the whole helper: run it and it installs itself for the account
-# that ran it. Pure Go, no CGO, release build (no dev test flags).
+# Each is the whole helper: "hops-helper install", with HOPS's address and a
+# code (the command from HOPS gives both), sets it up as a service. Pure Go,
+# no CGO, release build (no dev test flags).
 # The release and CI workflows call this script; run it locally the same way.
 #
 # The Windows downloads carry the HOPS icon and version information
-# (Properties → Details; Apps & features). go-winres makes them from
+# (Properties → Details). go-winres makes them from
 # cmd/hops-helper/winres/ (winres.json and the icon PNGs that
 # scripts/build-icons.sh draws). go-winres is a build-time tool only,
 # pinned to an exact version in helper/tools/go.mod (hashes in
