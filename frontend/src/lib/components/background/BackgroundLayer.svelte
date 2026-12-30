@@ -193,6 +193,8 @@
       let current = -1;
       /** The first image's preload is in flight. */
       let firstLoading = false;
+      /** Whose turn it is to be asked for again, once every one has failed. */
+      let turn = 0;
 
       const running = () => animate && !paused;
       const startInterval = () => {
@@ -201,7 +203,7 @@
         }
       };
 
-      /** None could be shown: the plain colour, until they are tried again after one interval (HOPS may only have been away). */
+      /** None could be shown: the plain colour, and after one interval the next of them is asked for again (HOPS may only have been away). */
       const giveUp = () => {
         stopAll();
         firstLoading = false;
@@ -211,12 +213,15 @@
         if (usable.length > 0) {
           retryId = setTimeout(() => {
             retryId = undefined;
-            showFirst(0);
+            retry();
           }, every);
         }
       };
 
-      /** Show the first usable image that loads, from index i on. */
+      /** Once all have failed: one an interval, each in its turn, never all of them every time. */
+      const retry = () => showFirst(turn++ % usable.length);
+
+      /** Show the first usable image that loads, from index i on; once all have failed, only the one at i is tried. */
       const showFirst = (i: number) => {
         if (i >= usable.length) return giveUp();
         firstLoading = true;
@@ -230,7 +235,8 @@
           if (running()) startInterval();
         }, () => {
           report(pointerOf[i]);
-          showFirst(i + 1);
+          if (allFailed) giveUp();
+          else showFirst(i + 1);
         });
       };
 
@@ -299,7 +305,9 @@
           return;
         }
         if (current < 0) {
-          if (!firstLoading && retryId === undefined) showFirst(0);
+          if (firstLoading || retryId !== undefined) return;
+          if (allFailed) retry();
+          else showFirst(0);
           return;
         }
         if (running()) {

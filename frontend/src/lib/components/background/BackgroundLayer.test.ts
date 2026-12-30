@@ -431,6 +431,45 @@ describe('BackgroundLayer', () => {
     expect(onLoad).toHaveBeenCalledWith(pic('/pictures/a.jpg')); // so Edit mode's "couldn't be loaded" goes
   });
 
+  // Task 9.28, R30-4: all 20 were asked for again at every retry, for as long as the page was open.
+  it('every background of a slideshow gone: after the first showing, one is asked for an interval, each in its turn', async () => {
+    const urls = Array.from({ length: 20 }, (_, i) => `/pictures/p${i}.jpg`);
+    const props = { background: { ...slideshow(urls), interval: 5 }, scope: 'viewport' as const, animate: true, paused: false };
+    const { container, rerender } = render(BackgroundLayer, props);
+    const failAll = async () => {
+      let n = 0;
+      for (let i; (i = FakeImage.all[n]); n++) {
+        i.fail();
+        await settle();
+      }
+      return FakeImage.all.map((x) => x.src);
+    };
+    await settle();
+    expect(await failAll()).toEqual(urls); // the first showing tries them all
+    for (let n = 0; n < 21; n++) {
+      FakeImage.all = [];
+      vi.advanceTimersByTime(5_000);
+      expect(await failAll()).toEqual([urls[n % 20]]);
+      expect(container.querySelector('.background-fallback')).not.toBeNull();
+    }
+    // Shown again after a tab's own background covered it: one here too.
+    FakeImage.all = [];
+    await rerender({ ...props, paused: true });
+    await rerender({ ...props, paused: false });
+    await settle();
+    expect(await failAll()).toEqual([urls[1]]);
+    // One is back: it shows, and the slideshow goes on.
+    FakeImage.all = [];
+    vi.advanceTimersByTime(5_000);
+    img(urls[2]).load();
+    await settle();
+    expect(visibleImage(container)).toBe(`url("${urls[2]}")`);
+    vi.advanceTimersByTime(5_000);
+    img(urls[3]).load();
+    await settle();
+    expect(visibleImage(container)).toBe(`url("${urls[3]}")`);
+  });
+
   it('a single background that failed is asked for once an interval, and shows when HOPS answers', async () => {
     const { container } = render(BackgroundLayer, {
       background: { kind: 'picture', picture: pic('/pictures/a.jpg') }, scope: 'viewport'
