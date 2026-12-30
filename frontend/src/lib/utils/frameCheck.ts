@@ -64,7 +64,7 @@ export function frameAskFailedNotice(name: string, why: string): string {
 /** Check all links now: the group of tiles whose site won't open inside HOPS, its explanation. */
 export function insideRefusedText(n: number): string {
   const they = n === 1 ? 'This tile is' : 'These tiles are';
-  const its = n === 1 ? 'its site doesn’t' : 'their sites don’t';
+  const its = n === 1 ? "its site doesn't" : "their sites don't";
   const window = n === 1 ? 'its window stays' : 'their windows stay';
   return `${they} set to open Inside HOPS, but ${its} let other pages show ${n === 1 ? 'it' : 'them'}, so ${window} blank. Click Edit… and set "When clicked, open" to In a new tab or In this tab.`;
 }

@@ -507,7 +507,7 @@ describe('Check all links now: tiles set to open Inside HOPS', () => {
     const refused = await screen.findByText("Won't open inside HOPS");
     const group = refused.closest('[data-inside-group]') as HTMLElement;
     expect(group.dataset.insideGroup).toBe('refused');
-    expect(group.textContent).toContain('This tile is set to open Inside HOPS, but its site doesn’t let other pages show it');
+    expect(group.textContent).toContain('This tile is set to open Inside HOPS, but its site doesn\'t let other pages show it');
     expect(group.querySelectorAll('[data-inside-row]')).toHaveLength(1);
     expect([...group.querySelectorAll('button')].some((b) => /Locate/.test(b.textContent ?? '') || b.getAttribute('aria-label') === 'Locate')).toBe(true);
     const unknown = document.querySelector('[data-inside-group="unknown"]') as HTMLElement;
