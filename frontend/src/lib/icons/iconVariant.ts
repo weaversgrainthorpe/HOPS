@@ -51,23 +51,21 @@ const solidEnough = (color: string, opacity: number | null | undefined) => {
 };
 
 /**
- * What is behind an item's icon: its icon backing if it has one, else its own colour, else (no colour,
- * one that can't be read, or a see-through one, as over a background picture) the theme's. A faint
- * backing or colour (below SEE_THROUGH_BELOW, counting its alpha and opacity) is see-through: what is
- * under it decides.
+ * The colour behind an item's icon: its icon backing if it has one, else its own colour, else null (no
+ * colour, one that can't be read, or a see-through one, as over a background picture): the theme's surface.
+ * A faint backing or colour (below SEE_THROUGH_BELOW, counting its alpha and opacity) is see-through: what
+ * is under it decides.
  */
+export function colourBehind(surface: IconSurface): string | null {
+	const { iconBgColor: backing, color } = surface;
+	if (backing && solidEnough(backing, surface.iconBgOpacity) && parseHex(backing)) return backing;
+	if (color && solidEnough(color, surface.opacity) && parseHex(color)) return color;
+	return null;
+}
+
+/** Whether what is behind an item's icon (colourBehind) is dark or light. */
 export function iconBackdrop(surface: IconSurface, theme: Backdrop): Backdrop {
-	const backing = surface.iconBgColor;
-	if (backing && solidEnough(backing, surface.iconBgOpacity)) {
-		const b = backdropOf(backing);
-		if (b) return b;
-	}
-	const color = surface.color;
-	if (color && solidEnough(color, surface.opacity)) {
-		const b = backdropOf(color);
-		if (b) return b;
-	}
-	return theme;
+	return backdropOf(colourBehind(surface)) ?? theme;
 }
 
 const SUFFIX: Record<string, string> = { b: '', l: '-light', d: '-dark' };

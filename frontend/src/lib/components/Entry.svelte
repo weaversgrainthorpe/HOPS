@@ -1,7 +1,7 @@
 <script lang="ts">
   import { clamp01 } from '#lib/utils/opacity.ts';
   import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
-  import { iconBackdrop } from '#lib/icons/iconVariant.ts';
+  import { colourBehind, iconBackdrop, type IconSurface } from '#lib/icons/iconVariant.ts';
   import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
   // One tile as the layout renderer draws it (view mode and inside the v3
   // editor, whose containers handle selection, menus and dialogs).
@@ -352,7 +352,9 @@
   const coloured = $derived(!text.themed);
   // What is behind its icon (Task 115): its icon background, else its colour as drawn, else (none, or
   // see-through) the theme's. A built-in icon is drawn in its light or dark version to suit it.
-  const iconOn = $derived(iconBackdrop({ color: coloured ? text.fill : null, opacity: Number(bgOpacity), iconBgColor: entry.iconBgColor, iconBgOpacity: Number(iconOpacity) }, $themeBackdrop));
+  // A brand icon keeps its brand's colour only where that stands out from it (A30-6).
+  const iconSurface = $derived<IconSurface>({ color: coloured ? text.fill : null, opacity: Number(bgOpacity), iconBgColor: entry.iconBgColor, iconBgOpacity: Number(iconOpacity) });
+  const iconOn = $derived(iconBackdrop(iconSurface, $themeBackdrop));
 
   // The size class follows the tile (a changed Size shows at once, no reload).
   const sizeClass = $derived(sizeOf(entry.size));
@@ -385,7 +387,7 @@
       {#if drawn.address}
         <img use:chosenIconOnError={drawn.address} src={iconSrc(drawn.address, iconOn)} alt="" />
       {:else}
-        <ColoredIcon icon={drawn.name || 'mdi:application'} width="100%" />
+        <ColoredIcon icon={drawn.name || 'mdi:application'} width="100%" behind={colourBehind(iconSurface)} ordinary={coloured ? text.text : null} />
       {/if}
     </div>
     {#if isScript}{@render runMarks()}{/if}

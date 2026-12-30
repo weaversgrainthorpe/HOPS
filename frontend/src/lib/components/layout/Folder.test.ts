@@ -766,6 +766,14 @@ describe('a minimised folder can show its own icon', () => {
     expect(own.style.backgroundColor).toBe('rgb(51, 102, 153)');
     expect(own.classList.contains('has-bg')).toBe(true);
   });
+  it('a brand icon keeps its brand colour only where it stands out from the folder or its icon background (A30-6)', async () => {
+    addIcon('simple-icons:github', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 });
+    for (const [extra, colour] of [[{}, ''], [{ color: '#ffffff' }, 'rgb(24, 23, 23)'], [{ iconBgColor: '#ffffff' }, 'rgb(24, 23, 23)']] as const) {
+      const { container, unmount } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'simple-icons:github', ...extra })]);
+      expect((tileOf(container).querySelector('[data-own-icon] svg') as SVGElement).style.color, JSON.stringify(extra)).toBe(colour);
+      unmount();
+    }
+  });
   it('one of your pictures is drawn as its picture, never as an iconify icon too (one pointer)', async () => {
     const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'yours:f' })]);
     const own = tileOf(container).querySelector('[data-own-icon]')!;

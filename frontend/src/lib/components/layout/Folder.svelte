@@ -39,7 +39,7 @@
   import { drawnIcon, entryLists, hasIcon, iconEntriesGetter } from '#lib/icons/iconPointer.ts';
   import { clamp01 } from '#lib/utils/opacity.ts';
   import { iconSrc, chosenIconOnError, showChosenIcon } from '#lib/utils/packagedIcon.ts';
-  import { iconBackdrop } from '#lib/icons/iconVariant.ts';
+  import { colourBehind, iconBackdrop, type IconSurface } from '#lib/icons/iconVariant.ts';
   import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
   /**
    * THE folder : one component draws every folder, everywhere, in view and edit
@@ -461,13 +461,13 @@
    * What is behind a folder's icon (Task 115): its icon background (when drawn), else its colour as drawn
    * (the Outlined look is see-through: only a line), else the theme's. Picks a built-in icon's light or dark version.
    */
-  const iconOnOf = (f: FolderItem, backing: boolean) =>
-    iconBackdrop({
-      color: shapeOf(f.folder.shape) === 'folder-outline' ? null : deriveFolderColours(f.color, f.textColor).fill,
-      opacity: f.opacity ?? 0.95,
-      iconBgColor: backing ? f.iconBgColor : null,
-      iconBgOpacity: Number(iconOpacityOf(f))
-    }, $themeBackdrop);
+  const iconSurfaceOf = (f: FolderItem, backing: boolean): IconSurface => ({
+    color: shapeOf(f.folder.shape) === 'folder-outline' ? null : deriveFolderColours(f.color, f.textColor).fill,
+    opacity: f.opacity ?? 0.95,
+    iconBgColor: backing ? f.iconBgColor : null,
+    iconBgOpacity: Number(iconOpacityOf(f))
+  });
+  const iconOnOf = (f: FolderItem, backing: boolean) => iconBackdrop(iconSurfaceOf(f, backing), $themeBackdrop);
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */
   let ownIconFailed = $state<string | null>(null);
   const collapsedLabel = $derived(
@@ -986,7 +986,7 @@
     {:else if d.address}
       <img src={iconSrc(d.address, iconOnOf(f, true))} alt="" class={o.imgClass} onerror={(e) => { if (showChosenIcon(e.currentTarget as HTMLImageElement, d.address)) return; if (o.own) ownIconFailed = d.address ?? null; }} />
     {:else if d.name}
-      {#if o.own}<ColoredIcon icon={d.name} width={o.width} />{:else}<Icon icon={drawnIconName(d.name)} width={o.width} />{/if}
+      {#if o.own}<ColoredIcon icon={d.name} width={o.width} behind={colourBehind(iconSurfaceOf(f, true))} ordinary={tabText(f)} />{:else}<Icon icon={drawnIconName(d.name)} width={o.width} />{/if}
     {/if}
   </span>
 {/snippet}

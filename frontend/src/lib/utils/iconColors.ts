@@ -1,3 +1,5 @@
+import { contrastRatio } from './colorContrast';
+
 // Brand colors for Simple Icons
 // These are the official brand colors from https://simpleicons.org/
 
@@ -143,9 +145,16 @@ export const ICON_COLORS: Record<string, string> = {
   'simple-icons:virtualbox': '#183A61'
 };
 
+/** The least a brand's colour must stand out from what is behind the icon (WCAG, a picture that carries meaning). */
+const MIN_ICON_CONTRAST = 3;
+
 /**
- * Get the brand color for an icon
+ * The brand colour an icon is drawn in on `behind`, or undefined: no brand colour, or one that is lost there
+ * (under 3:1) while `ordinary`, the colour of the icons beside it, stands out better.
  */
-export function getIconColor(iconName: string): string | undefined {
-  return ICON_COLORS[iconName];
+export function brandColourOn(iconName: string, behind: string, ordinary: string): string | undefined {
+  const brand = ICON_COLORS[iconName];
+  if (!brand) return undefined;
+  const its = contrastRatio(brand, behind);
+  return its >= MIN_ICON_CONTRAST || its >= contrastRatio(ordinary, behind) ? brand : undefined;
 }
