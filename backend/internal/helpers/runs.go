@@ -819,7 +819,8 @@ func (r *Runs) endLocked(ru *run, status, reason string) {
 // HOPS holds for that helper that was queued on an earlier link and isn't
 // in the helper's list ended without HOPS seeing its end, so it is ended
 // lost, or no answer when nothing ever came back from it or the computer is a
-// Mac (never left running for ever). Runs in the list that HOPS doesn't have (it restarted while they ran) are only logged: how many, never the
+// Mac (never left running for ever). Runs in the list that HOPS doesn't
+// have (it restarted while they ran) are only logged: how many, never the
 // ids, which are the helper's own words.
 func (r *Runs) Hello(helperID string, active []string, gen uint64) {
 	have := make(map[string]bool, len(active))
