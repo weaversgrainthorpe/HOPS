@@ -191,3 +191,38 @@ describe('400 px: unchanged from Task 92', () => {
 		expect(note()).toBeNull();
 	});
 });
+
+describe('Add to HOPS has no dashboard to edit (A28-3)', () => {
+	const at = (path: string, dashboard?: string) =>
+		setPage({ url: new URL(`http://localhost${path}`), params: dashboard ? { dashboard } : {}, route: { id: dashboard ? '/[dashboard]' : path } });
+	beforeEach(() => at('/add'));
+	afterEach(() => at('/d', 'd'));
+
+	it('no pencil there, signed in or not; the dashboards and Settings stay', () => {
+		setWidth(1000);
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		expect(within(bar()).queryByRole('button', { name: 'Enter edit mode' })).toBeNull();
+		expect(screen.getByRole('button', { name: /switch dashboard/ })).toBeTruthy();
+		expect(within(bar()).getByRole('link', { name: "Settings (you're signed in)" })).toBeTruthy();
+		cleanup();
+		isAuthenticated.set(false);
+		render(Navbar, {});
+		expect(within(bar()).queryByRole('button', { name: 'Enter edit mode' })).toBeNull();
+	});
+
+	it('an edit left open behind that page keeps the pencil, the way out of edit mode', () => {
+		setWidth(1000);
+		isAuthenticated.set(true);
+		editMode.set(true);
+		render(Navbar, {});
+		expect(within(bar()).getByRole('button', { name: 'Exit edit mode' })).toBeTruthy();
+	});
+
+	it('too narrow to edit: the page says so itself, so the bar has no note', () => {
+		setWidth(600);
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		expect(note()).toBeNull();
+	});
+});

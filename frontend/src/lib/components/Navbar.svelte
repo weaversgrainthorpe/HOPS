@@ -71,11 +71,12 @@
     currentPath === '/settings' || currentPath.startsWith('/settings/') ||
     currentPath === '/admin' || currentPath.startsWith('/admin/')
   );
-  // True only when the current page is an actual dashboard (i.e. somewhere
-  // that has tiles to edit). "/" only forwards to a dashboard (or says there
-  // is none) and the admin pages have their own UI — on neither does
-  // dashboard edit-mode make sense, so the navbar's Edit toggle hides there.
+  // Every page but "/" (it only forwards to a dashboard, or says there is none) and the admin pages (they
+  // have their own UI): a dashboard, or Add to HOPS, whose bar keeps the menu of dashboards.
   let isDashboardPage = $derived(currentPath !== '/' && !isAdminPage);
+  // Add to HOPS has no dashboard to edit: the pencil hides there, as on "/" and the admin pages, unless an edit
+  // was left open behind it (the pencil is the way out).
+  let onAddPage = $derived(currentPath === '/add');
   let showThemePicker = $state(false);
   let showExport = $state(false);
   let showHelp = $state(false);
@@ -112,13 +113,15 @@
   // settle counts as a way in still needed, and a session that ended mid-edit keeps its pencil,
   // the way out of edit mode.
   let buttonsHidden = $derived($signedOutButtonsHidden && !$isAuthenticated && !$sessionUnsettled);
-  let showPencil = $derived(isDashboardPage && (!buttonsHidden || $editMode) && !(tooNarrow && $isAuthenticated));
+  let showPencil = $derived(
+    isDashboardPage && ((!buttonsHidden && !onAddPage) || $editMode) && !(tooNarrow && $isAuthenticated)
+  );
   // The gear's hover and screen-reader name: signed in, it says so, as its green dot does (Task 181).
   let gearName = $derived($isAuthenticated ? "Settings (you're signed in)" : 'Settings');
 
   // Signed in on a dashboard in a window too narrow to edit: the note, in the pencil's place. (Settings and
   // Add to HOPS show the same words as their page, NeedsBiggerScreen; there is no note there.)
-  let showTooNarrowNote = $derived(isDashboardPage && tooNarrow && $isAuthenticated);
+  let showTooNarrowNote = $derived(isDashboardPage && !onAddPage && tooNarrow && $isAuthenticated);
   // A click or tap on the note says its words in the usual short message (a touch screen has no hover).
   // Once at a time: a second press while it shows adds no second copy.
   function sayTooNarrow() {
