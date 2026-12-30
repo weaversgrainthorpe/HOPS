@@ -3,6 +3,7 @@ package converters
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -665,9 +666,33 @@ func subtitleFolder(subtitle string) *models.Group {
 // it is in the file.
 var dashyAppSettings = map[string]string{
 	"theme": "theme", "layout": "layout", "iconSize": "icon size",
-	"language": "language", "auth": "sign-in", "hideComponents": "hidden parts of the page", "customCss": "custom styles",
+	"language": "language", "hideComponents": "hidden parts of the page", "customCss": "custom styles",
 	"cssThemes": "extra themes", "colorPalette": "colours", "defaultOpeningMethod": "how tiles open",
 	"statusCheckInterval": "how often status checks run", "webSearch": "web search", "backgroundImg": "background",
+}
+
+// dashyHides: a section's displayData setting that hid it from some people (hideForGuests, showForUsers, …).
+func dashyHides(key string) bool {
+	return strings.HasPrefix(key, "hideFor") || strings.HasPrefix(key, "showFor")
+}
+
+// dashyAccessNote is the note of a Dashy dashboard people had to sign in to see (auth, appConfig's), or with folders
+// hidden from some of them: HOPS shows it to anyone, so it says how to keep it to yourself (A16-1; R17). None for
+// neither.
+func dashyAccessNote(auth any, hidden []string) []Note {
+	var had []string
+	if len(asMap(auth))+len(asList(auth)) > 0 {
+		had = append(had, "asked for a sign-in before it showed this dashboard")
+	}
+	if len(hidden) > 0 {
+		had = append(had, "hid "+countNoun(len(hidden), "folder")+" from some people: "+noteList(hidden))
+	}
+	if len(had) == 0 {
+		return nil
+	}
+	return []Note{checkNote("Dashy " + strings.Join(had, ", and ") + ". HOPS shows this dashboard to anyone who can open HOPS. " +
+		"To keep it to yourself: on Settings › Dashboards, click the pencil on its row, then Settings in the Edit dashboard " +
+		"dialog, tick Admin only, and click Save.")}
 }
 
 // dashyAppNames is Dashy's app settings, in plain words where known.
@@ -742,12 +767,13 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 		leftKind{label: "keyboard shortcuts", keys: []string{"hotkey"}, advice: "HOPS has no keyboard shortcut for a tile.", nothing: true},
 	)
 	folders := newLeftOut("folder", []string{"name", "items", "widgets", "icon", "id"},
-		// displayData.collapsed is brought in (the folder starts closed); the rest isn't.
+		// displayData.collapsed is brought in (the folder starts closed) and who it was hidden from has a note of its
+		// own (dashyAccessNote); the rest isn't.
 		leftKind{label: "display settings", keys: []string{"displayData"},
 			advice: "The folder takes HOPS's own look. To change it: open the dashboard, click the pencil in the top bar, then the folder's pencil.",
 			present: func(v any) bool {
 				for _, k := range keysOf(v) {
-					if k != "collapsed" {
+					if k != "collapsed" && !dashyHides(k) {
 						return true
 					}
 				}
@@ -762,7 +788,7 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	dashboard := models.Dashboard{ID: "home", Name: name, Path: configdoc.AddressFromName(name), Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 
-	var otherTargets, widgetSections, nestedSubs []string
+	var otherTargets, widgetSections, nestedSubs, hiddenSections []string
 	icons := &iconTally{}
 	unusable := &unopenable{}
 	// appConfig's statusCheck turns every tile's check on unless the tile says otherwise (b14: brought in).
@@ -803,8 +829,12 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 			rs := asMap(rawSections[i])
 			folders.check(rs, section.Name)
 			rawItems = asList(rs["items"])
-			if c, _ := asMap(rs["displayData"])["collapsed"].(bool); c {
+			display := asMap(rs["displayData"])
+			if c, _ := display["collapsed"].(bool); c {
 				group.Collapsed = true
+			}
+			if slices.ContainsFunc(sortedKeys(display), func(k string) bool { return dashyHides(k) && truthy(display[k]) }) {
+				hiddenSections = append(hiddenSections, section.Name)
 			}
 		}
 		group.Icon, group.IconURL = icons.folder(section.Name, section.Icon)
@@ -887,7 +917,9 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	}
 	dashboard.Tabs = append(dashboard.Tabs, tab)
 
-	notes := append(fields.notes(), icons.notes()...)
+	app := asMap(raw["appConfig"])
+	notes := append(dashyAccessNote(app["auth"], hiddenSections), fields.notes()...)
+	notes = append(notes, icons.notes()...)
 	if len(widgetSections) > 0 {
 		notes = append(notes, nothingNote(fmt.Sprintf("Not brought in: Dashy widgets, which HOPS doesn't have, in these sections (a section with only widgets was not imported): %s.", noteList(widgetSections))))
 	}
@@ -922,11 +954,12 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 			page[k] = v
 		}
 	}
-	// appConfig's statusCheck is brought in (each tile's check): only the rest of appConfig is listed.
-	if appRest := asMap(raw["appConfig"]); appRest != nil {
+	// appConfig's statusCheck is brought in (each tile's check) and its auth has a note of its own (dashyAccessNote): only
+	// the rest of appConfig is listed.
+	if app != nil {
 		rest := map[string]any{}
-		for k, v := range appRest {
-			if k != "statusCheck" {
+		for k, v := range app {
+			if k != "statusCheck" && k != "auth" {
 				rest[k] = v
 			}
 		}
@@ -943,7 +976,6 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 		{key: "pageInfo.footerText", label: "footer"},
 		{key: "pageInfo.logo", label: logoLabel(dashy.PageInfo.Logo)},
 	})
-	app := asMap(raw["appConfig"])
 	var pageAdvice []string
 	if app["statusCheckInterval"] != nil {
 		pageAdvice = append(pageAdvice, statusAdvice)
