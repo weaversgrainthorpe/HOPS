@@ -862,7 +862,7 @@
     if (p.kind === BACKUP_PROBLEMS.rotationFailed) {
       // Each named as the rows name a backup (its time to the second, what made it), never by its file name.
       if (p.backups?.length) {
-        return `Old backups couldn't be deleted (${at}): ${notDeletedWords(p.backups, $dateStyle)}${p.count ? `; the other ${formatCount(p.count)} were deleted` : ''}`;
+        return `Old backups couldn't be deleted (${at}): ${notDeletedWords(p.backups, $dateStyle)}${!p.count ? '' : p.count === 1 ? '; the other one was deleted' : `; the other ${formatCount(p.count)} were deleted`}`;
       }
       return `Old backups couldn't be deleted (${at}): ${p.reason}`;
     }

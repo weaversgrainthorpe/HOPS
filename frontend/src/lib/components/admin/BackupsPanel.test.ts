@@ -396,6 +396,17 @@ describe('BackupsPanel', () => {
     );
   });
 
+  it('a clean-up that deleted one old backup and not another says "the other one was deleted"', async () => {
+    listed({
+      backups: [backup],
+      problems: [{ kind: 'rotation-failed', at: '2026-10-26T07:00:06Z', reason: '', count: 1,
+        backups: [{ createdAt: '2026-10-24T09:00:05Z', reason: 'startup', why: "HOPS isn't allowed to change its backups folder" }] }]
+    });
+    render(BackupsPanel);
+    const p = await screen.findByText(/^Old backups couldn't be deleted/);
+    expect(p.textContent).toMatch(/its backups folder; the other one was deleted$/);
+  });
+
   // The backup before a save is made before HOPS knows whether the save is accepted, so nothing here says it was saved.
   it('a backup before a save that was not made never says that the save went through', async () => {
     listed({

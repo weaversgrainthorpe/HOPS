@@ -183,7 +183,10 @@ func backupFactProblems(f store.BackupFacts) []store.BackupProblem {
 			if len(rf.Failed) > 1 {
 				reason = counted.Text(len(rf.Failed)) + " old backups couldn't be deleted (" + strings.Join(whys, "; ") + ")"
 			}
-			if rf.Deleted > 0 {
+			switch {
+			case rf.Deleted == 1:
+				reason += "; the other one was deleted"
+			case rf.Deleted > 1:
 				reason += "; the other " + counted.Text(rf.Deleted) + " were deleted"
 			}
 		}
