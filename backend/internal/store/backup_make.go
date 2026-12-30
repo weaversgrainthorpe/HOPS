@@ -778,53 +778,58 @@ func gzipTo(src, dst string) (err error) {
 }
 
 // gunzipTo unpacks the compressed file src into a new file dst (0600), as a stream, writing at most limit bytes
-// (0: no limit). errTooLarge when it holds more.
-func gunzipTo(src, dst string, limit int64) error { return gunzipOwned(src, dst, limit, nil) }
-
-// gunzipOwned is gunzipTo; own, when it isn't nil, gets the new file, whole and still open, to give it an owner. The file is
-// always one made here: a file or a link that is at dst already is refused.
-func gunzipOwned(src, dst string, limit int64, own func(made *os.File) error) (err error) {
+// (0: no limit). errTooLarge when it holds more. The file is always one made here: a file or a link that is at dst already is refused.
+func gunzipTo(src, dst string, limit int64) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = in.Close() }() // read only
-	zr, err := gzip.NewReader(in)
-	if err != nil {
-		return &damagedFile{err}
-	}
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL|noFollow, 0o600)
-	if err != nil {
+	out, err := gunzip(in, limit, func() (*os.File, error) { return os.OpenFile(dst, newFileOnly, 0o600) })
+	if out == nil {
 		return err
 	}
-	defer func() {
-		if cerr := out.Close(); cerr != nil && err == nil {
-			err = cerr
-		}
-		if err != nil {
-			_ = os.Remove(dst) // the error returned says nothing was unpacked
-		}
-	}()
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(dst) // the error returned says nothing was unpacked
+	}
+	return err
+}
+
+// newFileOnly opens a file for writing only by making it: never one that is there, nor through a link.
+const newFileOnly = os.O_WRONLY | os.O_CREATE | os.O_EXCL | noFollow
+
+// gunzip unpacks in into the file that create makes, writing at most limit bytes (0: no limit), and answers that file still open,
+// with an error too: the caller closes it, and removes it after an error.
+func gunzip(in io.Reader, limit int64, create func() (*os.File, error)) (*os.File, error) {
+	zr, err := gzip.NewReader(in)
+	if err != nil {
+		return nil, &damagedFile{err}
+	}
+	out, err := create()
+	if err != nil {
+		return nil, err
+	}
 	var r io.Reader = zr
 	if limit > 0 {
 		r = io.LimitReader(zr, limit+1)
 	}
 	n, err := io.Copy(out, r)
 	if err != nil {
-		return &damagedFile{err}
+		return out, &damagedFile{err}
 	}
 	if limit > 0 && n > limit {
-		return errTooLarge
+		return out, errTooLarge
 	}
 	if err := zr.Close(); err != nil {
-		return &damagedFile{err}
+		return out, &damagedFile{err}
 	}
-	if own != nil {
-		if err := own(out); err != nil {
-			return err
-		}
-	}
-	return out.Sync()
+	return out, nil
 }
 
 // damagedFile: a compressed file's bytes are damaged (not a disk failure of HOPS's own).

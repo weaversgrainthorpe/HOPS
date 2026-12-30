@@ -12,8 +12,8 @@ import (
 	"testing"
 )
 
-// R16-5: unpacking makes its file itself. A file or a link that is there by then is refused, and is neither written nor given an owner.
-func TestGunzipOwnedRefusesWhatIsThere(t *testing.T) {
+// R16-5: unpacking makes its file itself. A file or a link that is there by then is refused, and isn't written.
+func TestGunzipToRefusesWhatIsThere(t *testing.T) {
 	dir := t.TempDir()
 	var packed bytes.Buffer
 	zw := gzip.NewWriter(&packed)
@@ -27,7 +27,7 @@ func TestGunzipOwnedRefusesWhatIsThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dst := range []string{victim, link, dangling} {
-		err := gunzipOwned(src, dst, 0, func(*os.File) error { t.Errorf("%s was given an owner", dst); return nil })
+		err := gunzipTo(src, dst, 0)
 		if !errors.Is(err, fs.ErrExist) {
 			t.Errorf("%s: %v, want it refused as there already", dst, err)
 		}

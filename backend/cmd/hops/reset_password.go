@@ -58,6 +58,7 @@ type accountOps struct {
 	switchTo   func(uid, gid int) error
 	writable   func(path string) bool
 	sudo       func() bool                          // whether this computer has sudo; nil is no
+	owner      func(fi fs.FileInfo) fileInfo        // the owner and identity in what the system said of a file
 	give       func(f *os.File, uid, gid int) error // gives the open file f to an account
 }
 

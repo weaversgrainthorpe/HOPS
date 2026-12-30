@@ -66,13 +66,16 @@ func TestUnpackBackup_GivesTheFileToHOPSsAccount(t *testing.T) {
 		given := 0
 		acct := accountOps{on: selfinstall.Linux, euid: func() int { return c.euid }, sudo: func() bool { return c.sudo },
 			stat: func(path string, _ bool) (fileInfo, error) {
-				switch {
-				case path == filepath.Dir(p):
-					return fileInfo{uid: 1001, gid: 1002}, nil
-				case path == installed.Data() && c.data:
+				if path == installed.Data() && c.data {
 					return fileInfo{uid: 998, gid: 999}, nil
 				}
 				return fileInfo{}, fs.ErrNotExist
+			},
+			owner: func(is fs.FileInfo) fileInfo {
+				if folder, err := os.Stat(filepath.Dir(p)); err != nil || !os.SameFile(is, folder) {
+					t.Errorf("%s: asked whose %s is, want the backup's folder (%v)", name, is.Name(), err)
+				}
+				return fileInfo{uid: 1001, gid: 1002}
 			},
 			give: func(f *os.File, uid, gid int) error {
 				open, err := f.Stat()
@@ -93,7 +96,7 @@ func TestUnpackBackup_GivesTheFileToHOPSsAccount(t *testing.T) {
 	}
 	// A disk that keeps no owners (a USB stick): said, and nothing left behind.
 	p := packedBackup(t)
-	acct := accountOps{on: selfinstall.Linux, euid: func() int { return 0 }, stat: func(string, bool) (fileInfo, error) { return fileInfo{uid: 1001}, nil },
+	acct := accountOps{on: selfinstall.Linux, euid: func() int { return 0 }, owner: func(fs.FileInfo) fileInfo { return fileInfo{uid: 1001} },
 		give: func(f *os.File, _, _ int) error {
 			return &fs.PathError{Op: "chown", Path: f.Name(), Err: errors.New("operation not permitted")}
 		}}

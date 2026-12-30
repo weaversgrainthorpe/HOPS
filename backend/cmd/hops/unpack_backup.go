@@ -38,7 +38,7 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 	}
 	out, err := store.UnpackBackupFile(args[0], func(path string) error {
 		return store.CheckBackupFile(context.Background(), path)
-	}, acct.ownerOfUnpacked(program, args[0]))
+	}, acct.ownerOfUnpacked(program))
 	if err != nil {
 		sayNotUnpacked(stderr, args[0], err, program, acct)
 		return 1
@@ -62,12 +62,16 @@ func sayNotUnpacked(stderr io.Writer, file string, err error, program string, ac
 		return
 	}
 	var no *store.NotUsableBackup
+	var link *store.NotAPlainBackup
 	var unchecked *store.BackupUnchecked
 	var unopened *store.Failure
 	packed := strings.HasSuffix(file, backupname.CompressedSuffix)
 	switch {
 	case errors.As(err, &no):
 		hopsfind.Say(stderr, "Couldn't unpack %s: %s. Nothing was changed; try another backup.\n", file, no.Why)
+	case errors.As(err, &link):
+		hopsfind.Say(stderr, "Couldn't unpack %s: %s. Nothing was changed. Copy the backup itself into the same folder under a new name, "+
+			"then type the line again with that name.\n", file, link.Why)
 	case !packed: // it says what to do with that file
 		hopsfind.Say(stderr, "Couldn't unpack %s: %v. Nothing was changed.\n", file, err)
 	case exists(filepath.Join(filepath.Dir(file), store.UnpackedPrefix+strings.TrimSuffix(filepath.Base(file), ".gz"))): // it was unpacked before
@@ -134,23 +138,20 @@ func (a accountOps) installed(program string) bool {
 	return program == selfinstall.Layout{On: a.on}.Program()
 }
 
-// ownerOfUnpacked gives the file unpacked from file, run as root, to the account whose HOPS will use it: the owner of the installed
-// HOPS's data folder, else of the folder the backup is in. It works on the open file that was just made, never on a name, so no other
-// file changes owner. Nil for anybody but root, whose files are their own already, and on Windows, where a folder's rights decide.
-func (a accountOps) ownerOfUnpacked(program, file string) func(*os.File) error {
-	if a.on == selfinstall.Windows || a.euid == nil || a.euid() != 0 || a.stat == nil || a.give == nil {
+// ownerOfUnpacked gives the unpacked file, run as root, to the account whose HOPS will use it: the owner of the installed
+// HOPS's data folder, else of the folder it is in. It works on the open file that was just made, and on the folder as it was opened,
+// never on a name, so no other file changes owner. Nil for anybody but root, whose files are their own already, and on Windows,
+// where a folder's rights decide.
+func (a accountOps) ownerOfUnpacked(program string) func(*os.File, fs.FileInfo) error {
+	if a.on == selfinstall.Windows || a.euid == nil || a.euid() != 0 || a.owner == nil || a.give == nil {
 		return nil
 	}
-	l := selfinstall.Layout{On: a.on}
-	to, err := a.stat(filepath.Dir(file), true)
-	if a.installed(program) {
-		if data, derr := a.stat(l.Data(), true); derr == nil {
-			to, err = data, nil
-		}
-	}
-	return func(made *os.File) error {
-		if err != nil {
-			return err
+	return func(made *os.File, folder fs.FileInfo) error {
+		to := a.owner(folder)
+		if a.installed(program) {
+			if data, err := a.stat(selfinstall.Layout{On: a.on}.Data(), true); err == nil {
+				to = data
+			}
 		}
 		return a.give(made, to.uid, to.gid)
 	}

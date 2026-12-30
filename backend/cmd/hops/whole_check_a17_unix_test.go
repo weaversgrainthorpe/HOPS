@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -99,7 +100,7 @@ func TestUnpackBackup_NeverThroughALink(t *testing.T) {
 		if err := os.Symlink(c.to, unpacked+c.at); err != nil {
 			t.Fatal(err)
 		}
-		acct := accountOps{on: selfinstall.Linux, euid: func() int { return 0 }, stat: func(string, bool) (fileInfo, error) { return fileInfo{uid: 1001}, nil },
+		acct := accountOps{on: selfinstall.Linux, euid: func() int { return 0 }, owner: func(fs.FileInfo) fileInfo { return fileInfo{uid: 1001} },
 			give: func(f *os.File, _, _ int) error {
 				if got, err := f.Stat(); err != nil || os.SameFile(got, before) {
 					t.Errorf("%s: gave away the file the link leads to (%v)", name, err)
