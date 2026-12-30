@@ -218,14 +218,6 @@ func TestDoorRefusals(t *testing.T) {
 		{"video icon", func() (*Added, error) {
 			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: webmBytes(), Name: "N"})
 		}, "isn't a picture HOPS can use"},
-		// N2 (R3.4 review): an SVG that declares its own entities is refused, saying why and what to do; one that uses
-		// them too.
-		{"svg declaring entities", func() (*Added, error) {
-			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Name: "N", Bytes: []byte(`<!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg"></svg>`)})
-		}, "this SVG declares its own entities, which HOPS doesn't accept. Save it again without them, then upload it"},
-		{"svg using its entities", func() (*Added, error) {
-			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Name: "N", Bytes: []byte(`<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg"><title>&a;</title></svg>`)})
-		}, "this SVG declares its own entities, which HOPS doesn't accept. Save it again without them, then upload it"},
 		{"blank name", func() (*Added, error) {
 			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("x"), Name: "  "})
 		}, "needs a name"},
@@ -477,6 +469,20 @@ func TestDoorRefusesUnreadableSVG(t *testing.T) {
 	ok := `<?xml version="1.0"?><!-- a comment --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4"/></svg>`
 	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: []byte(ok), Name: "Fine"}); err != nil {
 		t.Fatalf("a readable SVG: %v", err)
+	}
+}
+
+// An SVG names its encoding once, at its start: one that names it again further in is refused at once, as a browser refuses
+// it. (Go's reader would read the rest again each time, doubling its letters: 700 bytes made 26 MB, 2,000 all memory.)
+func TestDoorRefusesAnSVGThatNamesItsEncodingAgain(t *testing.T) {
+	const names = `<?xml version="1.0" encoding="iso-8859-1"?>`
+	for what, svg := range map[string]string{
+		"in the picture":             names + `<svg>` + strings.Repeat(names, 16) + strings.Repeat("\xff", 100) + `</svg>`,
+		"in the picture, first time": `<svg>` + names + `</svg>`,
+		"before the picture":         names + names + `<svg></svg>`,
+		"after its DOCTYPE":          `<!DOCTYPE svg>` + names + `<svg></svg>`,
+	} {
+		refusedAsUnreadable(t, what, svg)
 	}
 }
 

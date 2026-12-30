@@ -660,7 +660,7 @@ func isSVG(b []byte) bool {
 			if bytes.HasPrefix(s, []byte("<!--")) {
 				end = []byte("-->")
 			} else if open, close := bytes.IndexByte(s, '['), bytes.IndexByte(s, '>'); bytes.HasPrefix(s, []byte("<!DOCTYPE")) && open >= 0 && open < close {
-				// A DOCTYPE with declarations of its own ([…]): still an SVG, so svgReadable can say why it is refused.
+				// A DOCTYPE with declarations of its own ([…]): still an SVG, and svgReadable checks them.
 				end = []byte("]")
 			}
 			i := bytes.Index(s, end)
@@ -686,22 +686,34 @@ var errSVGEntities = errors.New("the SVG declares its own entities")
 // xmlVersion11 is the start of an SVG that says it is XML 1.1, up to the 1 that makes it so.
 var xmlVersion11 = regexp.MustCompile(`^(\s*<\?xml\s+version\s*=\s*["']1\.)1`)
 
-// svgReadable: an SVG's text is one well-formed <svg> picture (strict XML, no entity HOPS doesn't know, nothing
-// but comments and white space after it), so a browser can draw it. isSVG only looked at its start. Its start may be
-// one an older drawing program wrote, which browsers take and Go's reader doesn't (A05-1): a byte order mark, XML 1.1,
-// or an encoding other than UTF-8.
+// svgReadable: an SVG's text is one well-formed <svg> picture (strict XML, no name (entity) but XML's and those it
+// declares itself, nothing but comments and white space after it), so a browser can draw it. isSVG only looked at its
+// start. Its start may be one an older drawing program wrote, which browsers take and Go's reader doesn't (A05-1): a byte
+// order mark, XML 1.1, or an encoding other than UTF-8.
 func svgReadable(b []byte) error {
-	b = svgText(b)
-	d := xml.NewDecoder(bytes.NewReader(xmlVersion11.ReplaceAll(b, []byte("${1}0"))))
+	return svgPicture(xmlVersion11.ReplaceAll(svgText(b), []byte("${1}0")), nil)
+}
+
+// svgPicture is svgReadable's check of text; shown is what the reader puts in place of each name declared so far (none
+// for a file; for the text of one of its names, those checked before it).
+func svgPicture(text []byte, shown map[string]string) error {
+	d := xml.NewDecoder(bytes.NewReader(text))
 	d.Strict = true
-	d.CharsetReader = eachByteACharacter
+	d.Entity = shown
+	encoded, begun := false, false // the encoding was named; the DOCTYPE or the picture has begun
+	d.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) {
+		// Only once, at its start: Go's reader would read the rest again each time, its letters doubled each time.
+		if encoded || begun {
+			return nil, errors.New("the encoding named again, or after the start")
+		}
+		encoded = true
+		var err error
+		text, err = eachByteACharacter(in)
+		return bytes.NewReader(text), err
+	}
 	depth, roots := 0, 0
 	for {
 		tok, err := d.Token()
-		// Its own entity declarations (in its DOCTYPE): refused, saying so (R3.4 review N2), before any use of one.
-		if dir, ok := tok.(xml.Directive); ok && bytes.Contains(dir, []byte("<!ENTITY")) {
-			return errSVGEntities
-		}
 		if errors.Is(err, io.EOF) {
 			if depth != 0 || roots != 1 {
 				return errors.New("the picture's text ends before it is complete")
@@ -712,13 +724,34 @@ func svgReadable(b []byte) error {
 			return err
 		}
 		switch t := tok.(type) {
+		case xml.Directive:
+			if bytes.Contains(t, []byte("<!ENTITY")) {
+				if begun {
+					return errors.New("names declared after the start")
+				}
+				names, err := svgNamesOf(t)
+				if err != nil {
+					return err
+				}
+				if _, err := names.writtenOut(text, nil); err != nil {
+					return err
+				}
+				d.Entity = names.shown
+			}
+			begun = true
 		case xml.StartElement:
+			begun = true
 			if depth == 0 {
 				if roots++; roots > 1 || t.Name.Local != "svg" {
 					return fmt.Errorf("a second or non-svg top element <%s>", t.Name.Local)
 				}
 			}
 			depth++
+			for _, a := range t.Attr {
+				if d.Entity != nil && strings.Contains(a.Value, svgNamePart) {
+					return fmt.Errorf("a part of a picture in the setting %s", a.Name.Local)
+				}
+			}
 		case xml.EndElement:
 			depth--
 		case xml.CharData:
@@ -731,7 +764,7 @@ func svgReadable(b []byte) error {
 
 // eachByteACharacter reads the text of an SVG that names an encoding, whichever it is, as one character for each byte:
 // enough to check how the SVG is built, all svgReadable does (its letters are never used, and its own bytes are kept).
-func eachByteACharacter(_ string, in io.Reader) (io.Reader, error) {
+func eachByteACharacter(in io.Reader) ([]byte, error) {
 	b, err := io.ReadAll(in)
 	if err != nil {
 		return nil, err
@@ -740,7 +773,7 @@ func eachByteACharacter(_ string, in io.Reader) (io.Reader, error) {
 	for _, c := range b {
 		out = utf8.AppendRune(out, rune(c))
 	}
-	return bytes.NewReader(out), nil
+	return out, nil
 }
 
 func contains(list []string, v string) bool {

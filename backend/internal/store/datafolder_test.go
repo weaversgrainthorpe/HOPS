@@ -697,7 +697,7 @@ func TestDataFolderDamagedListsDontStopTheUpgrade(t *testing.T) {
 
 // fakeFetch answers by address, writing in small pieces as a network fetch does: ok gives a picture, "fail" a
 // site error, "slow" waits for the time to run out, "stuck" ignores its time until release is closed, "text"
-// isn't a picture, "big" goes on past any limit, "odd" fails with a reason HOPS doesn't name, "nohttps" fails
+// isn't a picture, "illustrator" is an SVG that declares its own names, "big" goes on past any limit, "odd" fails with a reason HOPS doesn't name, "nohttps" fails
 // over https. It counts its calls and keeps the addresses asked.
 type fakeFetch struct {
 	calls   atomic.Int32
@@ -740,6 +740,8 @@ func (f *fakeFetch) fetch(ctx context.Context, address string, w io.Writer) erro
 		return write([]byte("<html>no</html>"))
 	case strings.Contains(address, "damaged"):
 		return write(damagedPNG) // a PNG's first bytes, then junk
+	case strings.Contains(address, "illustrator"):
+		return write([]byte(illustratorSVG("from a site")))
 	case strings.Contains(address, "same"):
 		return write(pngBytes("the same picture")) // every such address serves one picture
 	case strings.Contains(address, "big"):

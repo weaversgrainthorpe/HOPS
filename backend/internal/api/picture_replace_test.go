@@ -95,6 +95,42 @@ func TestReplacePictureKeepsTheIconAndItsUses(t *testing.T) {
 	}
 }
 
+// svgWithItsOwnNames is an SVG that declares names of its own, as Adobe Illustrator saves one by default.
+const svgWithItsOwnNames = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+	<!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">
+	<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+]>
+<svg xmlns:i="&ns_ai;" xmlns="&ns_svg;" viewBox="0 0 9 9"><g i:extraneous="self"><rect width="9" height="9"/></g></svg>`
+
+// Upload icons and Replace picture take an SVG that declares its own names (Task 9.05b, R05-1), and HOPS serves its own
+// bytes.
+func TestUploadAndReplaceTakeAnSVGWithItsOwnNames(t *testing.T) {
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	served := func(address string) string {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, address, nil))
+		return w.Body.String()
+	}
+	code, up := uploadTo(t, h, "/api/icons/upload", "a.svg", "image/svg+xml", []byte(svgWithItsOwnNames), map[string]string{"name": "logo"}, session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("Upload icons: %d %v", code, up)
+	}
+	if served(entryOf(t, up)["address"].(string)) != svgWithItsOwnNames {
+		t.Fatal("Upload icons: HOPS doesn't serve the file's own bytes")
+	}
+	_, png := uploadTo(t, h, "/api/icons/upload", "b.png", "image/png", pngBytes(t), map[string]string{"name": "router"}, session, csrf)
+	other := strings.Replace(svgWithItsOwnNames, "<rect", "<circle/><rect", 1)
+	code, re := replaceTo(t, h, iconReplacePrefix+entryOf(t, png)["ref"].(string), "c.svg", "image/svg+xml", []byte(other), nil, session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("Replace picture: %d %v", code, re)
+	}
+	if served(re["address"].(string)) != other {
+		t.Fatal("Replace picture: HOPS doesn't serve the file's own bytes")
+	}
+}
+
 // A bad file is refused in the upload's own words, and the icon keeps its picture.
 func TestReplacePictureRefusesABadFileInTheUploadsWords(t *testing.T) {
 	_, h, db := tablesInstall(t, "v2_basic.v31.json")
@@ -116,7 +152,7 @@ func TestReplacePictureRefusesABadFileInTheUploadsWords(t *testing.T) {
 	}{
 		{"not a picture", "notes.txt", "text/plain", []byte("shopping list")},
 		{"over the pixel limit", "huge.png", "image/png", shadePNG(t, 61, 2049, 1)},
-		{"an SVG with entities", "e.svg", "image/svg+xml", []byte(`<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg">&a;</svg>`)},
+		{"an SVG that declares its own names, cut short", "e.svg", "image/svg+xml", []byte(svgWithItsOwnNames[:len(svgWithItsOwnNames)-6])},
 	} {
 		uc, ub := uploadTo(t, h, "/api/icons/upload", c.file, c.ct, c.data, map[string]string{"name": "x"}, session, csrf)
 		rc, rb := replaceTo(t, h, iconReplacePrefix+ref, c.file, c.ct, c.data, nil, session, csrf)
