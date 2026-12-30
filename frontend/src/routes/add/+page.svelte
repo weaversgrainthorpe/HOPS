@@ -455,10 +455,6 @@
   function addIntoDraft(target: TreeDashboard) {
     const address = url.trim();
     const tile: TileItem = { ...blankTile(target), name: cleanName(name), link: { statusCheck: false, url: address }, ...iconFields() };
-    if (address.length > URL_MAX) {
-      error = `That address is too long (over ${formatCount(URL_MAX)} characters).`;
-      return;
-    }
     // A parked draft (kept from before a sign-out) comes back into the session first.
     if ($session?.dashboardId !== target.id) begin(target.id);
     const draft = $session?.dashboardId === target.id ? $session.draft : null;

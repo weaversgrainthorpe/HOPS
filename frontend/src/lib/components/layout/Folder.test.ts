@@ -713,7 +713,7 @@ describe('folders open in place inside a box (view mode)', () => {
     await openSub('s');
     await tick();
     const box = inPlaceEl(container, 's')!;
-    expect(box.classList.contains('cells')).toBe(true);
+    expect(box.style.getPropertyValue('--nest-cell')).toBe(`${400 / 12}px`);
     // Its own row, the full width of the box's 11 cells, below the Medium before it.
     expect(box.style.gridColumn).toBe('1 / span 11');
     // Two Mediums across its 10 inner cells, its rows capped by its maximum (and its parent's page):

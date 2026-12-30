@@ -554,21 +554,18 @@
    * openInPlace). On a phone the same, its block the full width of its parent (Task 7).
    */
   const inner = $derived.by(() => {
-    if (!inPlace) return null;
-    if (block) {
-      // Its items keep their size (R6): the parent's cell, on the block's inner cells.
-      const cellPx = parent.unitPx;
-      const widthPx = block.innerCols * cellPx;
-      const pg = block.paged ?? null;
-      return {
-        metrics: { columns: block.innerCols, unitPx: cellPx, rowPx: cellPx, innerWidthPx: widthPx, flow: { span: 1, perRow: block.innerCols } } as ContainerMetrics,
-        slots: block.inner.slots,
-        widthPx,
-        paged: pg,
-        shown: pg ? kids.slice(pg.start, pg.end) : kids
-      };
-    }
-    return null;
+    if (!inPlace || !block) return null;
+    // Its items keep their size (R6): the parent's cell, on the block's inner cells.
+    const cellPx = parent.unitPx;
+    const widthPx = block.innerCols * cellPx;
+    const pg = block.paged ?? null;
+    return {
+      metrics: { columns: block.innerCols, unitPx: cellPx, rowPx: cellPx, innerWidthPx: widthPx, flow: { span: 1, perRow: block.innerCols } } as ContainerMetrics,
+      slots: block.inner.slots,
+      widthPx,
+      paged: pg,
+      shown: pg ? kids.slice(pg.start, pg.end) : kids
+    };
   });
   /** The page item `idx` is on. */
   function pageOfItem(idx: number): number {
@@ -1102,7 +1099,6 @@
     class:selected
     class:editable={editing}
     class:dragging
-    class:cells={!!block}
     class:at-max={editing && !!block?.atMax}
     class:tabbed={!!inTab}
     data-node-id={folder.id}
@@ -1120,7 +1116,7 @@
         }
       : undefined}
     oncontextmenu={editing ? menu : undefined}
-    style:--nest-cell={block ? `${parent.unitPx}px` : undefined}
+    style:--nest-cell={`${parent.unitPx}px`}
     style:color={inTab ? undefined : inPlaceText}
   >
     <FolderShape look={inTab ? shapeLook : { ...shapeLook, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
@@ -1189,16 +1185,12 @@
         {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
       </span>
       <!-- After the edit handle's slot: the handle (drawn leftwards from it) never covers the notes or the arrows. -->
-      {#if block}
-        {#each editing ? innerBarNotes : [] as n (n.kind)}
-          <!-- A press shows its words over the page (revealNote makes it a button): its parent cuts off what is drawn inside it. -->
-          <span class="note-icon" class:danger={n.danger} title={n.text} {...n.attrs} use:revealNote={{ text: n.text, danger: n.danger }}
-            ><Icon icon="mdi:alert-circle-outline" /></span
-          >
-        {/each}
-      {:else}
-        {@render lookNotes(folder, 'bar-note')}
-      {/if}
+      {#each editing ? innerBarNotes : [] as n (n.kind)}
+        <!-- A press shows its words over the page (revealNote makes it a button): its parent cuts off what is drawn inside it. -->
+        <span class="note-icon" class:danger={n.danger} title={n.text} {...n.attrs} use:revealNote={{ text: n.text, danger: n.danger }}
+          ><Icon icon="mdi:alert-circle-outline" /></span
+        >
+      {/each}
       {#if inner?.paged?.pageBar && !arrowsCantFit}
         <!-- Bigger than a whole page of its parent: it holds that page and pages its own items; its page
              arrows are in its bar (batch D), so they show whatever its page can hold. -->
@@ -1217,9 +1209,6 @@
           ondblclick={own}
           onpointerdown={noDrag}
         />
-      {/if}
-      {#if !block}
-        <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement="inline" reveal />
       {/if}
       {@render controls(
         `Minimise ${boxName}`,
@@ -1242,7 +1231,7 @@
       {#if kids.length === 0}
         <span class="empty-note open-empty">Empty folder</span>
       {:else if inner}
-        <div class="page" data-folder-page-content={folder.id} style:width={inner.widthPx === null ? undefined : `${inner.widthPx}px`}>
+        <div class="page" data-folder-page-content={folder.id} style:width="{inner.widthPx}px">
           <ContainerView
             items={inner.shown}
             metrics={inner.metrics}
@@ -1906,7 +1895,7 @@
     border-radius: 0.35rem;
   }
   /* A folder open in place — a 1px border (.folder's), a bar and body padding (in cells, on a tab and a
-     phone alike: .cells below), filling its block of
+     phone alike: below), filling its block of
      the parent's cells; no tab (Ruling D). Its edge always shows. */
   .folder.inplace {
     border-color: color-mix(in srgb, currentColor 45%, transparent);
@@ -1967,24 +1956,15 @@
     font-variant-numeric: tabular-nums;
   }
   /* The same bar as .folder-header — name, handle and minimise in the same places — only
-     compact (28px). */
+     compact (its height and padding: below, in cells). */
   .inplace-header {
-    --pad-l: 0.75rem;
-    position: relative;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    height: 28px;
-    padding: 0 0.5rem 0 var(--pad-l);
     box-sizing: border-box;
     flex: none;
     min-width: 0;
   }
-  /* The bar is 28px high: a compact icon (and backing) so it never overflows the bar. */
-  .inplace-header :global(.folder-icon-img) {
-    width: 18px;
-    height: 18px;
-  }
+  /* A compact backing, so the icon never overflows the bar. */
   .inplace-header :global(.folder-icon-backing) {
     flex: none;
   }
@@ -2098,7 +2078,7 @@
     white-space: nowrap;
     text-align: start;
   }
-  .folder.inplace.cells .inplace-header {
+  .folder.inplace .inplace-header {
     --bar: calc(var(--nest-cell) * 0.75 - 1px);
     --ctl: min(1.5rem, calc(var(--bar) - 1px));
     --ctl-margin: max(2px, calc((24px - var(--ctl)) / 2));
@@ -2145,17 +2125,17 @@
     outline: 2px solid var(--accent-solid);
     outline-offset: -1px;
   }
-  .folder.inplace.cells .inplace-header > .icon-slot {
+  .folder.inplace .inplace-header > .icon-slot {
     margin-right: calc(var(--nest-cell) * 0.2);
   }
-  .folder.inplace.cells .inplace-header .nested-name {
+  .folder.inplace .inplace-header .nested-name {
     font-size: inherit;
     line-height: min(1.3em, var(--bar));
   }
   /* The name's target (view mode) is 24 px tall however short the bar: its ::before runs from the
      folder's own top edge (its 1px border) down, across the name's whole width — clear of the controls'
      boxes beside it, never over its parent's items above. */
-  .folder.inplace.cells .inplace-header .title-close::before {
+  .folder.inplace .inplace-header .title-close::before {
     content: '';
     position: absolute;
     left: 0;
@@ -2165,7 +2145,7 @@
        round 1): 24 px where that is room enough (1920), else less (17 px at 1024, about 21.7 px at 1280). */
     height: min(24px, calc(var(--bar) + 1px + var(--nest-cell) * 0.125 - 0.5px));
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls button) {
+  .folder.inplace .inplace-header :global(.folder-controls button) {
     position: relative;
     height: var(--ctl);
     width: var(--ctl);
@@ -2175,10 +2155,10 @@
   /* The close is last: its target may reach into the bar's right padding (never past it). On its left a
      1 px clear gap (pageNav CTL_GAP_PX) beyond its margin, so its 24 px target never reaches into the last
      navigator part's 24 px box, whatever whole pixels the browser snaps their edges to (Task 38). */
-  .folder.inplace.cells .inplace-header :global(.folder-controls) {
+  .folder.inplace .inplace-header :global(.folder-controls) {
     margin: 0 max(0px, calc(var(--ctl-margin) - var(--nest-cell) * 0.25)) 0 calc(var(--ctl-margin) + 1px);
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls button)::before {
+  .folder.inplace .inplace-header :global(.folder-controls button)::before {
     content: '';
     position: absolute;
     left: 50%;
@@ -2188,12 +2168,12 @@
     top: calc((var(--ctl) - var(--bar)) / 2 - 1px);
     height: 24px;
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls) {
+  .folder.inplace .inplace-header :global(.folder-controls) {
     gap: 0;
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls svg),
-  .folder.inplace.cells .inplace-header :global(.folder-icon-img),
-  .folder.inplace.cells .inplace-header :global(.folder-icon-backing svg) {
+  .folder.inplace .inplace-header :global(.folder-controls svg),
+  .folder.inplace .inplace-header :global(.folder-icon-img),
+  .folder.inplace .inplace-header :global(.folder-icon-backing svg) {
     width: min(18px, calc(var(--nest-cell) * 0.5));
     height: min(18px, calc(var(--nest-cell) * 0.5));
   }
@@ -2203,7 +2183,7 @@
   .folder.inplace.tabbed {
     border-color: transparent;
   }
-  .folder.inplace.cells .inplace-header.tabbed {
+  .folder.inplace .inplace-header.tabbed {
     justify-content: flex-end;
   }
   /* Not clipped: its name's 24 px target (.title-close::before) reaches below the tab, as in the bar. */
@@ -2225,7 +2205,7 @@
     display: flex;
     min-width: 0;
   }
-  .folder.inplace.cells .inplace-body {
+  .folder.inplace .inplace-body {
     padding: calc(var(--nest-cell) * 0.125 - 0.5px) calc(var(--nest-cell) * 0.5 - 1px);
   }
   /* Its bar is first, so it always shows (its close and page arrows reachable). Only in a page too short
@@ -2233,7 +2213,6 @@
      edge, never over its parent's items; its items there are drawn smaller and named (inPlace.pagedFolder). */
   .inplace-body {
     position: relative;
-    padding: 0.5rem;
     flex: 1;
     min-height: 0;
     overflow: hidden;
@@ -2554,7 +2533,7 @@
      the icon's own width (a 24 px slot would raise every folder's minimum, NESTED_BAR_MIN_CELLS). Its tick box is
      inside its top-left corner (Task 134), a whole 24 px target; the folder's menu also has Tick / Untick (Task 117,
      NodeContextMenu). */
-  .folder.inplace.cells .inplace-header > .icon-slot {
+  .folder.inplace .inplace-header > .icon-slot {
     min-width: 0;
   }
   .folder.editable,

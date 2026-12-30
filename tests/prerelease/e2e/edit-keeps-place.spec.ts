@@ -965,7 +965,7 @@ test.describe('every tick box: a whole 24 px badge, never clipped or covered, to
       await page.mouse.move(0, 0);
       await flourishesDone(page);
       if (cell) {
-        const cells = await page.evaluate(() => [...document.querySelectorAll('.folder.inplace.cells')].map((e) => parseFloat(getComputedStyle(e).getPropertyValue('--nest-cell'))));
+        const cells = await page.evaluate(() => [...document.querySelectorAll('.folder.inplace')].map((e) => parseFloat(getComputedStyle(e).getPropertyValue('--nest-cell'))));
         expect(cells.length, 'folders open in place on cells were drawn').toBeGreaterThan(0);
         for (const c of cells) expect(Math.abs(c - cell), `the cells are about ${cell} px (${c})`).toBeLessThanOrEqual(1.5);
       }

@@ -157,7 +157,7 @@
   }
 
   /* In a folder open in place's title bar: each part is a 24 px wide box drawn no taller than the bar
-     (--ctl, --bar: Folder.svelte's .cells bar; a phone's 28 px bar otherwise), its 24 x 24 target its
+     (--ctl, --bar: Folder.svelte's bar), its 24 x 24 target its
      ::before — from the folder's own top edge down, never over its parent's items above. Boxes touch,
      so targets never overlap. */
   .inplace-pages {
