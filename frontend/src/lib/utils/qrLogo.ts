@@ -69,6 +69,22 @@ function escapeXml(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
 }
 
+// Joined pictures and marks count with what they belong to: a family emoji is one picture.
+const NAME_PARTS = /\p{Extended_Pictographic}(?:[\p{M}\p{Emoji_Modifier}]|\u200D\p{Extended_Pictographic})*|[^\p{M}\p{Cf}]/gu;
+
+/**
+ * How wide a name is at most, in ems. The font is the reader's, so each kind of letter counts as in the widest usual
+ * bold one (DejaVu Sans Bold).
+ */
+function nameEms(name: string): number {
+	return (name.match(NAME_PARTS) ?? []).reduce((sum, c) => {
+		if (/^\p{Extended_Pictographic}/u.test(c)) return sum + 1.25;
+		if (/[mwMW&@%#+=<>\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u.test(c)) return sum + 1.05;
+		if (/[fijlrtI\s\p{P}]/u.test(c)) return sum + 0.5;
+		return sum + (/\p{Lu}/u.test(c) ? 0.84 : 0.72);
+	}, 0);
+}
+
 /**
  * A downloadable copy of a QR code SVG labelled with its dashboard's name above it, on white, so a
  * printed code says what it opens. The code itself (with its bunny) is unchanged; the name is text,
@@ -81,15 +97,8 @@ export function withNameLabel(qrSvg: string, name: string): string {
 	if (!open || !vb || vb[1] !== vb[2]) throw new Error('Unexpected QR code SVG');
 	const n = Number(vb[1]);
 	const label = n * 0.2; // the band above the code
-	// In a bold sans-serif a small letter takes about 0.6em, a capital 0.8em and a letter of another script (Chinese,
-	// say) up to 1em; never larger than the band allows.
-	const largest = label * 0.6;
-	const widest = n * 0.92;
-	const ems = [...name].reduce((sum, c) => sum + (/[\p{Ll}\p{Nd}\p{P}\s]/u.test(c) ? 0.6 : /\p{Lu}/u.test(c) ? 0.8 : 1), 0);
-	const long = ems * largest > widest;
-	const fontSize = long ? widest / ems : largest;
-	// The font is the reader's, so a long name is fitted to the width exactly, whatever the letters measure there.
-	const fit = long ? `textLength="${widest}" lengthAdjust="spacingAndGlyphs" ` : '';
+	// The band allows no larger; a longer name is drawn smaller, never stretched or squeezed.
+	const fontSize = Math.min(label * 0.6, (n * 0.92) / nameEms(name));
 	const total = n + label;
 	const inner =
 		open[0]
@@ -99,7 +108,7 @@ export function withNameLabel(qrSvg: string, name: string): string {
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${pxW}" height="${(pxW * total) / n}" viewBox="0 0 ${n} ${total}">` +
 		`<rect data-qr-label-bg="" x="0" y="0" width="${n}" height="${total}" fill="#ffffff"/>` +
-		`<text data-qr-name="" x="${n / 2}" y="${label * 0.68}" text-anchor="middle" font-size="${fontSize}" ${fit}` +
+		`<text data-qr-name="" x="${n / 2}" y="${label * 0.68}" text-anchor="middle" font-size="${fontSize}" ` +
 		`font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-weight="700" fill="#111827">` +
 		`${escapeXml(name)}</text>${inner}</svg>`
 	);

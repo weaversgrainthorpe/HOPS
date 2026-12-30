@@ -168,25 +168,30 @@ describe('withNameLabel', () => {
 		expect(size('A very long dashboard name for the downstairs wall tablet')).toBeLessThan(size('Home'));
 	});
 
-	// Task 9.31 (A31-5): a letter's width depends on the font of whoever opens the picture, so a name that could be
-	// wider than the code is given a set width (textLength), which the browser fits it to in any font.
-	it('a name that could be wider than the code, in capitals above all, is fitted to the code width', async () => {
+	// Task 9.31 (A31-5) and 9.31b (R31-2): the font is the reader's. Each name with its width in ems, measured in the
+	// widest of the usual ones (DejaVu Sans Bold; Chinese letters are 1em in any font): it fits there, so it fits in
+	// the narrower ones, and it is never stretched or squeezed (no textLength).
+	it('a name of any length and any script fits the code width, in its natural shape', async () => {
 		const qr = await buildQrSvg(URL_);
 		const label = (name: string) => {
 			const root = parse(withNameLabel(qr, name)).documentElement;
 			const text = root.querySelector('text[data-qr-name]')!;
 			const width = Number(root.getAttribute('viewBox')!.split(' ')[2]);
-			return { width, size: Number(text.getAttribute('font-size')), fitted: text.getAttribute('textLength'), adjust: text.getAttribute('lengthAdjust') };
+			expect(text.hasAttribute('textLength'), name).toBe(false);
+			return Number(text.getAttribute('font-size')) / width;
 		};
-		for (const name of ['HOME NETWORK DASHBOARD', 'MEDIA AND DOWNLOADS', 'MEDIA SERVER', 'Home network and servers', '家庭网络服务器面板']) {
-			const l = label(name);
-			expect(Number(l.fitted), name).toBeGreaterThan(l.width * 0.8);
-			expect(Number(l.fitted), name).toBeLessThanOrEqual(l.width);
-			expect(l.adjust, name).toBe('spacingAndGlyphs');
+		const ems: Record<string, number> = {
+			'HOME NETWORK DASHBOARD': 16.88, 'MEDIA AND DOWNLOADS': 14.16, 'MEDIA SERVER': 8.4, WWWWWWWWW: 9.93,
+			'Home network and servers': 15.21, 'Modem backup': 8.54, 'Homework hub': 8.5, 'Living room lights': 10.19,
+			'Little utilities': 7.62, 'Домашняя сеть': 8.94, 'הבית והמשפחה של': 8.88, '家庭网络服务器面板': 9
+		};
+		for (const [name, wide] of Object.entries(ems)) {
+			expect(label(name) * wide, name).toBeLessThan(0.98);
+			expect(label(name) * wide, `${name}: not needlessly small`).toBeGreaterThan(0.7);
 		}
-		// Capitals are wider, so they are drawn smaller to begin with rather than only squeezed.
-		expect(label('HOME NETWORK DASHBOARD').size).toBeLessThan(label('home network dashboard').size);
-		// A short name keeps its natural shape: it is never stretched across the code.
-		for (const name of ['Home', 'HOME', 'Living room']) expect(label(name).fitted, name).toBeNull();
+		// A short name has the full size, whatever it is made of: a family emoji is one picture, not 3.
+		for (const name of ['Home', 'HOME', 'Living room', 'Kids \u{1F468}\u200D\u{1F469}\u200D\u{1F467}']) expect(label(name), name).toBeCloseTo(0.12);
+		// A letter of another script counts as a small letter does, not as a Chinese one.
+		expect(label('הביתוהמשפחהשלי')).toBeCloseTo(label('aaaaaaaaaaaaaa'));
 	});
 });
