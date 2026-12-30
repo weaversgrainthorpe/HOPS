@@ -284,7 +284,10 @@
         type="text"
         placeholder="Name, address or description…"
         aria-labelledby="search-title search-input-desc"
-        oninput={() => (refusedKind = null)}
+        oninput={() => {
+          refusedKind = null;
+          selectedIndex = 0; // Enter opens the best match of what is typed now
+        }}
         onkeydown={handleKeydown}
       />
     </div>
@@ -333,7 +336,7 @@
       <ul class="search-results">
         {#each results as r, i (r.dashboardId + '·' + r.tabId + '·' + r.kind + '·' + r.id)}
           <li class:selected={i === selectedIndex} data-kind={r.kind}>
-            <button type="button" onclick={() => showResult(r, false, true)} onmouseenter={() => selectedIndex = i}>
+            <button type="button" onclick={() => showResult(r, false, true)} onmousemove={() => selectedIndex = i}>
               <div class="result-icon">
                 {#if r.kind === 'tab'}
                   <Icon icon="mdi:tab" width="20" />

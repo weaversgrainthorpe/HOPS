@@ -328,6 +328,29 @@ describe('SearchModal open vs show', () => {
     expect(get(revealRequest)).toMatchObject({ kind: 'folder', folderIds: ['outer', 'mid', 'inner'], tileId: 'inner' });
   });
 
+  // A29-3: type a name and press Enter opens the best match, wherever the highlight or the mouse was before.
+  const highlighted = () => [...document.querySelectorAll('.search-results li')].findIndex((li) => li.classList.contains('selected'));
+  it('typing on puts the highlight back on the best match', async () => {
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('t');
+    await key({ key: 'ArrowDown' });
+    expect(highlighted()).toBe(1);
+    await type('e');
+    expect(document.querySelectorAll('.search-results li').length).toBeGreaterThan(1);
+    expect(highlighted()).toBe(0);
+  });
+  it('results drawn under a mouse that rests move no highlight; moving the mouse does', async () => {
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('t');
+    const row = document.querySelectorAll('.search-results li')[1].querySelector('button')!;
+    await fireEvent.mouseEnter(row);
+    expect(highlighted()).toBe(0);
+    await fireEvent.mouseMove(row);
+    expect(highlighted()).toBe(1);
+  });
+
   it('arrow keys move the selection', async () => {
     render(SearchModal, { onClose: () => {} });
     await tick();
