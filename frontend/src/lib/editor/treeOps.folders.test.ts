@@ -171,6 +171,62 @@ describe('copy, paste and duplicate inside folders', () => {
   });
 });
 
+// A save refuses 2 folders open inside one folder (the server's checkOneOpen), so a folder that arrives in a folder
+// arrives closed, as the server's own move to another dashboard and the upgrade have it.
+describe('a folder put into a folder arrives closed, so a save never refuses 2 open in one', () => {
+  /** t1: Media and Tools, both starting Open, a tile, and Box, which holds an open folder already. */
+  const d = deepFreeze(wireFixture({
+    id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1,
+    tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
+      folder('media', [tile('m')], p(0, 0, 8, 6)), folder('tools', [tile('o')], p(8, 0, 8, 6)), tile('a', p(16, 0)),
+      folder('box', [folder('in', [tile('i')]), tile('n')], p(0, 6, 8, 6))
+    ] }]
+  } as unknown as TreeDashboard) as TreeDashboard);
+  const ids = new Set(['d', 't1', 'media', 'm', 'tools', 'o', 'a', 'box', 'in', 'i', 'n']);
+  /** The folders open directly inside folder `id`, by name. */
+  const openIn = (dd: TreeDashboard, id: string) =>
+    folderIn(dd, id).folder.items.filter((n) => n.kind === 'folder' && n.folder.open).map((n) => n.name);
+
+  it('Make a folder, of 2 folders', () => {
+    const r = groupIntoNewFolder(d, ['media', 'tools'], ids);
+    expect(order(r.dashboard, r.folderId)).toEqual(['media', 'tools']);
+    expect(openIn(r.dashboard, r.folderId)).toEqual([]);
+  });
+  it('dropped on a tile to make a folder', () => {
+    const r = mergeIntoNewFolder(d, ['media', 'tools'], 'a', ids);
+    expect(openIn(r.dashboard, r.folderId)).toEqual([]);
+  });
+  it('moved in, one after the other', () => {
+    const one = moveNodes(d, ['media'], { tabId: 't1', folderId: 'box' }, []);
+    const two = moveNodes(one, ['tools'], { tabId: 't1', folderId: 'box' }, []);
+    expect(order(two, 'box')).toEqual(['in', 'n', 'media', 'tools']);
+    expect(openIn(two, 'box')).toEqual(['in']);
+  });
+  it('moved from one folder to another', () => {
+    const r = moveBetween(d, ['in'], { tabId: 't1', folderId: 'media' }, 0);
+    expect(openIn(r, 'media')).toEqual([]);
+  });
+  it('pasted, copied and duplicated in', () => {
+    const nodes = [node(root(d), 'media'), node(root(d), 'tools')];
+    expect(openIn(pasteSnapshot(d, nodes, { tabId: 't1', folderId: 'box' }, 0, ids).dashboard, 'box')).toEqual(['in']);
+    expect(openIn(copyNodes(d, ['media', 'tools'], { tabId: 't1', folderId: 'box' }, 0, ids).dashboard, 'box')).toEqual(['in']);
+    expect(openIn(duplicateNode(d, 'in', ids).dashboard, 'box')).toEqual(['in']);
+  });
+  it('a new folder added in a folder', () => {
+    const r = insertNode(d, { ...blankFolder(), id: 'new' }, { tabId: 't1', folderId: 'box' }, 0);
+    expect(openIn(r, 'box')).toEqual(['in']);
+  });
+  it('taken out into the folder above (Extract and delete)', () => {
+    const deep = moveBetween(d, ['box'], { tabId: 't1', folderId: 'media' }, 0);
+    expect(openIn(extractFolder(deep, 'box'), 'media')).toEqual([]);
+  });
+  it('one only given another place in the folder it is in is left as it was', () => {
+    const r = moveBetween(d, ['in'], { tabId: 't1', folderId: 'box' }, 1);
+    expect(order(r, 'box')).toEqual(['n', 'in']);
+    expect(openIn(r, 'box')).toEqual(['in']);
+  });
+});
+
 describe('mergeIntoNewFolder', () => {
   it('on the tab: a Medium folder, its items at their own size, [target, dragged] at the target\'s position', () => {
     const r = mergeIntoNewFolder(dash(), ['L'], 'a', ALL);

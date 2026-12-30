@@ -202,12 +202,13 @@ function removeIds(d: TreeDashboard, ids: Set<string>): TreeDashboard {
 
 // ---------------------------------------------------------------- shapes per level
 
-/** A node as it sits in a folder: no placement. Its own size is kept. */
-function unplaced(n: TreeItem): TreeItem {
-  if (!('placement' in n)) return n;
-  const out = { ...n } as Record<string, unknown>;
-  delete out.placement;
-  return out as unknown as TreeItem;
+/**
+ * A node arriving in a folder: no placement, its own size kept, and a folder closed (only one can be open in a
+ * folder: a save refuses 2), as the server's move to another dashboard has it.
+ */
+function arrivingInFolder(n: TreeItem): TreeItem {
+  const { placement: _placement, ...rest } = n;
+  return (rest.kind === 'folder' ? { ...rest, folder: { ...rest.folder, open: false } } : rest) as TreeItem;
 }
 
 /**
@@ -341,7 +342,8 @@ function shapeFor(
   const r = resolveRef(d, to);
   if (r.folder) {
     const index = typeof where === 'number' ? checkIndex(where) : END;
-    return { add: nodes.map(unplaced), index };
+    // One moved within the folder it is in already arrives nowhere new: left as it is.
+    return { add: nodes.map((n) => (r.items.includes(n) ? n : arrivingInFolder(n))), index };
   }
   if (!Array.isArray(where) || where.length !== nodes.length) {
     throw new TreeOpError('Each tile and folder on the tab needs a position.');
@@ -615,7 +617,7 @@ function newFolderInPlace(d: TreeDashboard, anchorId: string, members: string[],
       // Its items each keep their own size, so it has no one size for them (decision 4: a save drops a value its
       // other choices hide; "kept while empty" is an empty folder's only).
       open: false, itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true,
-      stopsStatusChecks: false, items: members.map((id) => unplaced(findNode(d, id)))
+      stopsStatusChecks: false, items: members.map((id) => arrivingInFolder(findNode(d, id)))
     }
   };
   // The anchor stays in the tree until the folder replaces it, so the folder keeps its place.
@@ -683,7 +685,7 @@ export function extractFolder(d: TreeDashboard, folderId: string): TreeDashboard
   const ref = refOf(loc);
   const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
   const without = removeIds(d, new Set([folderId]));
-  if (parent) return commit(without, ref, items.map(unplaced), loc.index);
+  if (parent) return commit(without, ref, items.map(arrivingInFolder), loc.index);
   const cols = ROOT_COLUMNS;
   const fp = folder.kind === 'folder' && isPlaced(folder) ? clampPlacement(folder.placement as GridBox, cols) : { x: 0, y: 0 };
   const work: TreeItem[] = [...resolveRef(without, ref).items];
