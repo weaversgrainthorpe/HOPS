@@ -14,8 +14,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
@@ -108,6 +110,9 @@ type NewPicture struct {
 	// tag or a guessed one. It is stored only on a new entry; a picture already in the list keeps the
 	// origin it first came in with.
 	AddedBy string
+	// Had: HOPS had this picture already (an older HOPS's own at its upgrade, or one in an export HOPS wrote), so an
+	// SVG that declares its own entities is kept as it was (A05-1). Any other picture that does is refused.
+	Had bool
 }
 
 // Added is what the door did.
@@ -340,8 +345,9 @@ func (p *Pictures) withPicturesAs(ctx context.Context, db *sql.DB, plain, what s
 }
 
 // add is the door, inside transaction q. The pending, when not nil, is a file the door touched.
-// takes is whether the door takes b into list, by what b is: its kind (media), or the refusal add answers.
-func takes(list pictureList, b []byte) (string, error) {
+// takes is whether the door takes b into list, by what b is: its kind (media), or the refusal add answers. had is
+// NewPicture's Had.
+func takes(list pictureList, b []byte, had bool) (string, error) {
 	if len(b) == 0 {
 		return "", refusedAdd(pictureEmpty, "no bytes")
 	}
@@ -351,7 +357,9 @@ func takes(list pictureList, b []byte) (string, error) {
 	}
 	if media == "image/svg+xml" {
 		if err := svgReadable(b); errors.Is(err, errSVGEntities) {
-			return "", refusedAdd(pictureSVGEntities, "svg: "+err.Error())
+			if !had {
+				return "", refusedAdd(pictureSVGEntities, "svg: "+err.Error())
+			}
 		} else if err != nil {
 			return "", refusedAdd(pictureSVGUnreadable, "svg: "+err.Error())
 		}
@@ -362,7 +370,7 @@ func takes(list pictureList, b []byte) (string, error) {
 // TakesIcon is nil when the door would take b as an icon of yours, else its refusal (as Adder.Icon would answer),
 // so a caller that may leave a picture out (Discovery's Add, a page's own icon) can, before the one save.
 func TakesIcon(b []byte) error {
-	_, err := takes(iconList, b)
+	_, err := takes(iconList, b, false)
 	return err
 }
 
@@ -375,7 +383,7 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 		return nil, pend, failure(addFailed, "checking how the picture came in",
 			fmt.Errorf("%w: how the picture came in is %q, not one of %s for %s", errFaultInHOPS, in.AddedBy, strings.Join(list.origins, ", "), list.table))
 	}
-	media, err := takes(list, in.Bytes)
+	media, err := takes(list, in.Bytes, in.Had)
 	if err != nil {
 		return nil, pend, err
 	}
@@ -654,11 +662,18 @@ func isSVG(b []byte) bool {
 // errSVGEntities: the SVG declares entities of its own (HOPS doesn't accept them; the words say what to do).
 var errSVGEntities = errors.New("the SVG declares its own entities")
 
+// xmlVersion11 is the start of an SVG that says it is XML 1.1, up to the 1 that makes it so.
+var xmlVersion11 = regexp.MustCompile(`^(\s*<\?xml\s+version\s*=\s*["']1\.)1`)
+
 // svgReadable: an SVG's text is one well-formed <svg> picture (strict XML, no entity HOPS doesn't know, nothing
-// but comments and white space after it), so a browser can draw it. isSVG only looked at its start.
+// but comments and white space after it), so a browser can draw it. isSVG only looked at its start. Its start may be
+// one an older drawing program wrote, which browsers take and Go's reader doesn't (A05-1): a byte order mark, XML 1.1,
+// or an encoding other than UTF-8.
 func svgReadable(b []byte) error {
-	d := xml.NewDecoder(bytes.NewReader(b))
+	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	d := xml.NewDecoder(bytes.NewReader(xmlVersion11.ReplaceAll(b, []byte("${1}0"))))
 	d.Strict = true
+	d.CharsetReader = eachByteACharacter
 	depth, roots := 0, 0
 	for {
 		tok, err := d.Token()
@@ -691,6 +706,20 @@ func svgReadable(b []byte) error {
 			}
 		}
 	}
+}
+
+// eachByteACharacter reads the text of an SVG that names an encoding, whichever it is, as one character for each byte:
+// enough to check how the SVG is built, all svgReadable does (its letters are never used, and its own bytes are kept).
+func eachByteACharacter(_ string, in io.Reader) (io.Reader, error) {
+	b, err := io.ReadAll(in)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, 0, len(b)+len(b)/8)
+	for _, c := range b {
+		out = utf8.AppendRune(out, rune(c))
+	}
+	return bytes.NewReader(out), nil
 }
 
 func contains(list []string, v string) bool {

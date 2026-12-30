@@ -430,6 +430,34 @@ func TestDoorRefusesUnreadableSVG(t *testing.T) {
 	}
 }
 
+// svgsBrowsersDraw are good SVGs whose first line isn't the usual one: older drawing programs wrote them, and a browser
+// draws each.
+var svgsBrowsersDraw = map[string]string{
+	"iso-8859-1": "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<!-- Generator: Adobe Illustrator 16.0.0 -->\n" +
+		`<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">` +
+		"<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Caf\xe9</title></svg>",
+	"windows-1252": "<?xml version=\"1.0\" encoding=\"windows-1252\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><title>\x93Plex\x94</title></svg>",
+	"utf8":         "<?xml version=\"1.0\" encoding=\"utf8\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><title>Café</title></svg>",
+	"version 1.1":  `<?xml version="1.1" encoding="UTF-8" standalone="no"?><svg xmlns="http://www.w3.org/2000/svg"></svg>`,
+	"byte mark":    "\xef\xbb\xbf<?xml version=\"1.0\" encoding=\"utf-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+}
+
+// Each is taken as an icon, its own bytes kept (A05-1); one cut short is still refused, whatever its first line says.
+func TestDoorTakesSVGsWithAnOlderFirstLine(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	for name, svg := range svgsBrowsersDraw {
+		if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: []byte(svg), Name: name}); err != nil {
+			t.Errorf("%s: %v (%s)", name, err, detailOf(err))
+		} else if got, err := os.ReadFile(filepath.Join(p.Dir(), fingerprint([]byte(svg))+".svg")); err != nil || string(got) != svg {
+			t.Errorf("%s: its own bytes aren't kept: %v", name, err)
+		}
+		if err := TakesIcon([]byte(strings.TrimSuffix(svg, "</svg>"))); err == nil {
+			t.Errorf("%s: cut short, it was taken", name)
+		}
+	}
+}
+
 // A disk that is full says so in its plain words: what to check, not only that it failed.
 func TestDoorDiskFullSaysWhatToCheck(t *testing.T) {
 	ctx := context.Background()

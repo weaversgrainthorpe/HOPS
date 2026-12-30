@@ -95,7 +95,7 @@ func (p previewPics) UploadCheck(list, ref string, b []byte) ([]byte, error) {
 	if list == "backgrounds" {
 		door = backgroundList
 	}
-	if _, err := takes(door, b); err != nil {
+	if _, err := takes(door, b, false); err != nil {
 		return nil, errors.New(filePictureWhy(reasonNotAPicture, list))
 	}
 	return b, nil

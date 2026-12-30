@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -1484,5 +1485,79 @@ VALUES ('upload-3', 'Broken', '', 'containers', '', '`+damaged+`', 0)`)
 	wantRows(t, in.db, `SELECT kind || ' ' || reason FROM removed_pictures WHERE address = '`+damaged+`'`, "icon not-picture")
 	if !listed(t, in.db, `your icon "Broken" wasn't a picture HOPS can use, so it was removed. Nothing used it. Its old address is on Settings › Database › Removed pictures.`) {
 		t.Fatalf("no line for the damaged picture in %q", listing(t, in.db))
+	}
+}
+
+// A05-1: an SVG icon an older HOPS drew is still there after the upgrade, whatever its first line says, and one that
+// declares its own entities too (older drawing programs wrote both; no older HOPS looked at an SVG's text): from the
+// icons list, from a file only a tile names, from a picture kept inside the data, and from a file nothing names. An
+// export of it can be brought in to another HOPS.
+func TestUpgradeKeepsTheSVGIconsAnOlderHOPSDrew(t *testing.T) {
+	entities := func(name string) string {
+		return `<?xml version="1.0" encoding="iso-8859-1"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd" [
+	<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+]><svg xmlns="&ns_svg;"><title>` + name + `</title></svg>`
+	}
+	svgs := map[string]string{"entities": entities("listed")}
+	for name, svg := range svgsBrowsersDraw {
+		svgs[name] = svg
+	}
+	var rows []string
+	for _, name := range sortedKeys(svgs) {
+		rows = append(rows, `INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset)
+VALUES ('svg-`+name+`', '`+name+`', '', 'containers', '', '/icons/`+strings.ReplaceAll(name, " ", "-")+`.svg', 0)`)
+	}
+	in := oldInstall(t, "v3.1.0", "", rows...)
+	tile := func(id, icon string) string {
+		return `{"id": "` + id + `", "kind": "tile", "type": "link", "name": "` + id + `", "size": "medium", "url": "https://` + id +
+			`.example.com/", "iconUrl": "` + icon + `", "openMode": "newtab"}`
+	}
+	mustExec(t, in.db, `INSERT INTO config (id, data) VALUES (1, ?)`, `{"schemaVersion": 3, "layoutVersion": 2, "dashboards": [
+		{"id": "d", "name": "Home", "path": "/home", "tabs": [{"id": "t", "name": "Main", "root": {"columns": 24, "children": [
+		{"id": "f", "kind": "folder", "name": "Media", "display": "expanded", "shape": "rounded", "showTitle": true, "size": "medium",
+		"contentSize": "medium", "placement": {"x": 0, "y": 0, "w": 6, "h": 6}, "content": {"children": [`+
+		tile("listed", "/icons/entities.svg")+`, `+tile("alone", "/icons/tile-only.svg")+`, `+
+		tile("inside", "data:image/svg+xml;base64,"+base64.StdEncoding.EncodeToString([]byte(entities("inside"))))+`]}}]}}]}]}`)
+	for name, svg := range svgs {
+		in.put("icons/"+strings.ReplaceAll(name, " ", "-")+".svg", []byte(svg))
+	}
+	in.put("icons/tile-only.svg", []byte(entities("tile only")))
+	in.put("icons/nothing-names-it.svg", []byte(entities("nothing")))
+	in.mustUpgrade()
+	kept := func(svg string) int {
+		return count(t, in.db, `SELECT count(*) FROM icons WHERE picture_sha256 = '`+fingerprint([]byte(svg))+`'`)
+	}
+	for name, svg := range svgs {
+		if kept(svg) != 1 {
+			t.Errorf("%s: the icon is gone", name)
+		}
+	}
+	for _, name := range []string{"tile only", "inside", "nothing"} {
+		if kept(entities(name)) != 1 {
+			t.Errorf("%s: the icon is gone", name)
+		}
+	}
+	if n := count(t, in.db, `SELECT count(*) FROM items WHERE kind = 'link' AND icon_id IS NULL`); n != 0 {
+		t.Errorf("%d tiles lost their icon", n)
+	}
+	for _, l := range listing(t, in.db) {
+		if strings.Contains(l, "wasn't a picture") || strings.Contains(l, "isn't a picture") {
+			t.Errorf("listed: %q", l)
+		}
+	}
+	if t.Failed() {
+		return
+	}
+	var dash string
+	if err := in.db.QueryRow(`SELECT id FROM dashboards`).Scan(&dash); err != nil {
+		t.Fatal(err)
+	}
+	out, err := ExportFile(context.Background(), in.db, NewPictures(in.path("pictures")), ExportScope{DashboardID: dash}, exportAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := created(t)
+	if got := importFile(t, other, newPictures(t), fileBytes(t, out.File)); len(got.Icons.Added) != 3 || len(got.Missing) != 0 {
+		t.Fatalf("the import added %q, left out %+v; want the 3 icons", got.Icons.Added, got.Missing)
 	}
 }

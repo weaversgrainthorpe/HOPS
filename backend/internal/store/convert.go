@@ -1423,7 +1423,8 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 		// A dry run (an import's preview, ImportFilePreview): nothing is brought in, and the thing keeps its picture.
 		return resolved{ref: dryRunRef}
 	}
-	in := NewPicture{Bytes: pic.Bytes, Name: TidyName(name, "Picture"), AddedBy: originOf(old)}
+	_, had := c.pics.(folderPictures) // HOPS's own older data, never an import's file
+	in := NewPicture{Bytes: pic.Bytes, Name: TidyName(name, "Picture"), AddedBy: originOf(old), Had: had && !outside}
 	var added *Added
 	var err error
 	if list == "icons" {
