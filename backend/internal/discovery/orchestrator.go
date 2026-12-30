@@ -51,8 +51,8 @@ type Orchestrator struct {
 
 	// minute is the unit of discovery.max_scan_minutes; tests shrink it.
 	minute time.Duration
-	// hostBudget, when set, replaces each machine's time budget (15 × the
-	// per-request timeout, at least 10 s); tests shrink it.
+	// hostBudget, when set, replaces each machine's time for its pages and app
+	// checks (15 × the per-request timeout, at least 10 s); tests shrink it.
 	hostBudget time.Duration
 	// requestTimeout, when set, replaces the per-request timeout setting
 	// (whole seconds); tests shrink it.
@@ -999,24 +999,6 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		timeout = o.requestTimeout
 	}
 
-	// Per-host total budget. The per-request timeout above bounds each
-	// individual call, but a single host with many open ports + detector
-	// path probes + favicon fetches can serialise into 30-60s of work.
-	// Cap the whole probe pipeline at 15 × the per-request budget so a
-	// slow tail (NPM, NAS) doesn't keep the active loop sitting at
-	// 250/254 for two minutes.
-	hostBudget := 15 * timeout
-	if hostBudget < 10*time.Second {
-		hostBudget = 10 * time.Second
-	}
-	if o.hostBudget > 0 {
-		hostBudget = o.hostBudget
-	}
-	scanCtx := ctx // the whole scan's: only the user's Stop or its time limit ends it
-	hctx, hcancel := context.WithTimeout(ctx, hostBudget)
-	defer hcancel()
-	ctx = hctx
-
 	probe := newHostProbe(host, timeout)
 
 	// Hostname enrichment: prefer mDNS-derived names (already
@@ -1050,44 +1032,72 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		return false, nil
 	}
 
-	// Probe the port allowlist in parallel rather than serially: a
-	// /24 of mostly-closed hosts used to be N × timeout per host
-	// (worst case = ports × timeout). With this small per-host
-	// semaphore that drops to ceil(ports / sem) × timeout. The
-	// per-host concurrency stays modest so a /24 doesn't multiply
-	// up into thousands of in-flight sockets.
-	//
-	// A TCP-open port is recorded regardless of HTTP outcome. HTTP
-	// failure still records the open port so detectors that match on
-	// port alone can run (the HTTPResponses map just won't have an
-	// entry for that port).
-	type portHit struct {
-		port   int
-		snap   *HTTPSnapshot
-		plain  bool   // TLS-expected port that only answered plain HTTP
-		byName string // the gateway's name, when the page answered only by it
-		err    error
-	}
+	// Try the ports a few at a time, not one after another: a machine whose
+	// firewall never answers takes ceil(ports / sem) × timeout. The number at
+	// once stays modest so a /24 doesn't multiply up into thousands of
+	// in-flight sockets.
 	const perHostPortConcurrency = 8
 	portSem := make(chan struct{}, perHostPortConcurrency)
-	hitsCh := make(chan portHit, len(ports))
+	answered := make([]bool, len(ports))
 	var pwg sync.WaitGroup
-	for _, port := range ports {
+	for i, port := range ports {
 		if ctx.Err() != nil {
 			break
 		}
 		pwg.Add(1)
 		portSem <- struct{}{}
-		go func(p int) {
+		go func(i, p int) {
 			defer pwg.Done()
 			defer func() { <-portSem }()
-			if !tcpConnectProbe(ctx, host, p, timeout) {
-				return
-			}
-			// Standard TLS ports get https://; everything else is
-			// http://. Apps that self-sign on non-standard ports
-			// (Sonarr v4 etc.) are out of scope until Phase 4 lets
-			// detectors declare a per-port protocol.
+			answered[i] = tcpConnectProbe(ctx, host, p, timeout)
+		}(i, port)
+	}
+	pwg.Wait()
+	for i, port := range ports {
+		if answered[i] {
+			probe.OpenPorts = append(probe.OpenPorts, port) // in the order they were given
+		}
+	}
+	open := append([]int(nil), probe.OpenPorts...)
+	if len(open) == 0 {
+		return false, nil
+	}
+
+	// The machine's time for its pages and app checks. The per-request timeout
+	// above bounds each individual call, but a single host with many open
+	// ports + detector path probes + favicon fetches can serialise into 30-60s
+	// of work. Capped at 15 × the per-request budget so a slow tail (NPM, NAS)
+	// doesn't keep the active loop sitting at 250/254 for two minutes. It
+	// starts here: the port tries above have their own limit, and ports that
+	// never answer would otherwise use it all up (Task 9.13).
+	hostBudget := 15 * timeout
+	if hostBudget < 10*time.Second {
+		hostBudget = 10 * time.Second
+	}
+	if o.hostBudget > 0 {
+		hostBudget = o.hostBudget
+	}
+	scanCtx := ctx // the whole scan's: only the user's Stop or its time limit ends it
+	ctx, hcancel := context.WithTimeout(scanCtx, hostBudget)
+	defer hcancel()
+
+	// The page of each open port. A port whose page couldn't be got stays
+	// open, so detectors that match on port alone can run (the HTTPResponses
+	// map just won't have an entry for that port).
+	type portPage struct {
+		snap   *HTTPSnapshot
+		plain  bool   // TLS-expected port that only answered plain HTTP
+		byName string // the gateway's name, when the page answered only by it
+		err    error
+	}
+	pages := make([]portPage, len(open))
+	for i, port := range open {
+		pwg.Add(1)
+		portSem <- struct{}{}
+		go func(i, p int) {
+			defer pwg.Done()
+			defer func() { <-portSem }()
+			// Standard TLS ports get https://; everything else is http://.
 			get := func(tlsOn bool) (*HTTPSnapshot, error) {
 				return httpGetProbe(ctx, host, p, "/", tlsOn, timeout)
 			}
@@ -1097,56 +1107,46 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 				// address gives no answer at all.
 				named, nerr := httpGetProbeAs(ctx, host, p, "/", true, gw.name, timeout)
 				if nerr == nil && WebPageProblem(named) == nil {
-					hitsCh <- portHit{port: p, snap: named, byName: gw.name}
+					pages[i] = portPage{snap: named, byName: gw.name}
 					return
 				}
 				snap, plain, err := fetchRoot(true, get)
 				switch {
 				case err == nil:
-					hitsCh <- portHit{port: p, snap: snap, plain: plain}
+					pages[i] = portPage{snap: snap, plain: plain}
 				case nerr == nil:
-					hitsCh <- portHit{port: p, snap: named, byName: gw.name}
+					pages[i] = portPage{snap: named, byName: gw.name}
 				default:
-					hitsCh <- portHit{port: p, err: err}
+					pages[i] = portPage{err: err}
 				}
 				return
 			}
 			snap, plain, err := fetchRoot(isTLSExpectedPort(p), get)
 			if err != nil {
-				// TCP open but HTTP failed — still record as open
-				// so TCP-only or port-based detectors can match.
-				hitsCh <- portHit{port: p, snap: nil, err: err}
+				pages[i] = portPage{err: err}
 				return
 			}
-			hitsCh <- portHit{port: p, snap: snap, plain: plain}
-		}(port)
+			pages[i] = portPage{snap: snap, plain: plain}
+		}(i, port)
 	}
 	pwg.Wait()
-	close(hitsCh)
-	// The machine's time ran out before every port had been tried.
+	// The machine's time ran out before every open port had been asked for its page.
 	portsCut := ctx.Err() != nil
 
-	for h := range hitsCh {
-		probe.OpenPorts = append(probe.OpenPorts, h.port)
-		if h.snap != nil {
-			probe.HTTPResponses[h.port] = h.snap
-		} else if h.err != nil {
-			probe.rootErr[h.port] = h.err
+	for i, port := range open {
+		pg := pages[i]
+		if pg.snap != nil {
+			probe.HTTPResponses[port] = pg.snap
+		} else if pg.err != nil {
+			probe.rootErr[port] = pg.err
 		}
-		if h.plain {
-			probe.plainHTTP[h.port] = true
+		if pg.plain {
+			probe.plainHTTP[port] = true
 		}
-		if h.byName != "" {
-			probe.byName[h.port] = h.byName
+		if pg.byName != "" {
+			probe.byName[port] = pg.byName
 		}
 	}
-	// The open ports in the order they were given (they answer in any order).
-	order := make(map[int]int, len(ports))
-	for i, p := range ports {
-		order[p] = i
-	}
-	sort.Slice(probe.OpenPorts, func(i, j int) bool { return order[probe.OpenPorts[i]] < order[probe.OpenPorts[j]] })
-	open := append([]int(nil), probe.OpenPorts...)
 
 	// noteHost: a machine that ran out of its time (not a whole-scan stop),
 	// or whose ports stopped answering, is saved for the scan's warning and
@@ -1162,11 +1162,6 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		}
 		o.noteSlowHost(scanID, host, probe.Hostname, outOfTime, outOfTime && portsCut, probe.stoppedPorts())
 	}
-	if len(probe.OpenPorts) == 0 {
-		noteHost()
-		return false, open
-	}
-
 	// Run the specific detectors, detectorConcurrency at a time (Task 119):
 	// one after another, a machine that answers slowly, or never answers
 	// paths it doesn't have, used up its whole time on them. Each one's hits
