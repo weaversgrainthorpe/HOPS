@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -124,11 +125,14 @@ func runErrorStatus(code string) int {
 	return http.StatusConflict // offline, unknown, outdated
 }
 
+// visitorNotNow is what someone who isn't signed in reads when HOPS itself couldn't do it: the why is the admin's
+// only, and in the log.
+const visitorNotNow = "HOPS can't do that right now. Try again in a minute."
+
 // writeRunError answers a refusal from helpers.Runs (or a failure). When
 // the refusal is about a known computer its name comes too ("computer"), so
-// the page can word it with the tile's own action. A failure's own text
-// goes to an admin only; a signed-out caller gets plain words (both are
-// logged).
+// the page can word it with the tile's own action. A failure's own text is
+// in the log only.
 func writeRunError(w http.ResponseWriter, err error, signedIn bool) {
 	var e *helpers.Error
 	if errors.As(err, &e) {
@@ -147,13 +151,12 @@ func writeRunError(w http.ResponseWriter, err error, signedIn bool) {
 		}
 		return
 	}
-	slog.Error("script run request failed", "component", "helpers", "error", err)
-	if !signedIn {
-		writeCode(w, http.StatusInternalServerError, "server-error",
-			"HOPS couldn't do that because of a problem on the HOPS server. The details are in HOPS's log.")
-		return
+	slog.Error("script run request failed", "component", "helpers", "error", storeDetail(err))
+	text := visitorNotNow
+	if signedIn {
+		text = "HOPS hit a problem running this. " + plainerr.TryAgain
 	}
-	writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't do that: "+err.Error())
+	writeCode(w, http.StatusInternalServerError, "server-error", text)
 }
 
 // runCaller says who asks. A request with a valid session that owes no
@@ -245,7 +248,7 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, s
 	at, err := store.ScriptTileOn(context.Background(), r.storeDB, dashboardID, tileID)
 	if err != nil {
 		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", runTablesUnreadable)
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", runTablesUnreadable(signedIn))
 		return helpers.TileRef{}, false
 	}
 	if !at.DashboardFound || at.Kind == "" || (at.AdminOnly && !signedIn) {
@@ -253,7 +256,7 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, s
 		return helpers.TileRef{}, false
 	}
 	if at.Script == nil {
-		writeCode(w, http.StatusBadRequest, "not-a-script-tile", "This tile doesn't run a script.")
+		writeCode(w, http.StatusBadRequest, "not-a-script-tile", "This tile doesn't run a script any more. Reload the page.")
 		return helpers.TileRef{}, false
 	}
 	sc := at.Script
@@ -270,12 +273,21 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, s
 	return ref, true
 }
 
-// runTablesUnreadable: the tables couldn't be read for a run's start or check; dashboardsUnreadable: for the
-// dots, a run list or a run's stop.
-const (
-	runTablesUnreadable  = "HOPS can't read its dashboards right now, so it can't run this. Try again in a moment."
-	dashboardsUnreadable = "HOPS can't read its dashboards right now. Reload the page in a moment."
-)
+// runTablesUnreadable: the tables couldn't be read for a run's start or check.
+func runTablesUnreadable(signedIn bool) string {
+	if !signedIn {
+		return "HOPS can't run this right now. Try again in a minute."
+	}
+	return "HOPS can't read its dashboards right now, so it can't run this. " + plainerr.ReloadAgain
+}
+
+// dashboardsUnreadable: the same for the dots, a run list or a run's stop.
+func dashboardsUnreadable(signedIn bool) string {
+	if !signedIn {
+		return visitorNotNow
+	}
+	return "HOPS can't read its dashboards right now. " + plainerr.ReloadAgain
+}
 
 // handleRunItem: GET /api/runs/{id}/events, POST /api/runs/{id}/stop.
 func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
@@ -374,7 +386,7 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	}
 	if err != nil {
 		slog.Error("remote script tile dots: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable)
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable(by.SignedIn))
 		return
 	}
 	// An Admin only dashboard is unknown to a viewer (admin_only.go).
@@ -389,8 +401,12 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	}
 	states, err := r.helperRuns.ComputerStates(tiles, by)
 	if err != nil {
-		slog.Error("remote script tile dots: can't read the helpers", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its computers. Reload the page in a moment.")
+		slog.Error("remote script tile dots: can't read the helpers", "component", "helpers", "error", storeDetail(err))
+		text := visitorNotNow
+		if by.SignedIn {
+			text = "HOPS couldn't read its list of computers. " + plainerr.ReloadAgain
+		}
+		writeCode(w, http.StatusInternalServerError, "server-error", text)
 		return
 	}
 	writeJSON(w, map[string]any{"tiles": states})

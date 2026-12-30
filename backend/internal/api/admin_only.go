@@ -45,7 +45,7 @@ func (r *Router) dashboardHiddenFromViewer(w http.ResponseWriter, dashboardID st
 	hidden, err := r.hiddenFromViewer(dashboardID)
 	if err != nil {
 		slog.Error("admin-only check: can't read the dashboards", "component", "api", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable)
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable(false))
 		return false, false
 	}
 	return hidden, true

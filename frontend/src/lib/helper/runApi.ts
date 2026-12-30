@@ -142,10 +142,12 @@ export const visitorCantRun = (what: string): string =>
 	`${what} can't run: the computer it runs on isn't set up for it now. Tell whoever runs this HOPS.`;
 
 /**
- * Each code's own words. Those that name the tile or its computer ('computer-offline',
- * 'sign-in-needed', a vanished run) are worded with the tile in runs.ts; these are the plain ones.
+ * This page's own words for a refusal. HOPS's answer brings its own sentence, and that is what the page shows
+ * (refusal, below; R28): the words here are for what only the page knows (HOPS not reached, an answer it can't read,
+ * a request it got wrong), and for the codes runs.ts words with the tile's name. A code without words here came
+ * without HOPS's sentence too: the 'http' words say so.
  */
-export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
+export const RUN_ERROR_MESSAGES = {
 	'computer-offline': "This tile's computer isn't connected to HOPS right now. Check it is switched on and the HOPS helper is running.",
 	'helper-uninstalled':
 		"The HOPS helper was uninstalled from this tile's computer, so its scripts can't run. To use this tile again, add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile (in edit mode: the tile's Edit… › Computer).",
@@ -157,39 +159,35 @@ export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
 	'too-many-streams': 'Too many run outputs are open from here at once. Close some and try again.',
 	'rate-limited': 'Too many runs started from here in the last minute. Wait a moment.',
 	'run-unknown': "HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted.",
-	'tile-unknown': "This tile isn't on that dashboard any more. Reload the page.",
-	'not-a-script-tile': "This tile doesn't name a script to run. Edit the tile and choose one.",
-	'config-unreadable': `HOPS can't read its dashboards right now, so it can't run this. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`,
 	'json-only': 'HOPS refused the request: this page sent it in a form HOPS doesn\'t take. Reload the page.',
 	'bad-request': REFUSED_AS_INVALID,
-	'server-error': `HOPS hit a problem running this. Try again; ${IF_IT_KEEPS_HAPPENING}.`,
-	'dashboard-unknown': "This dashboard isn't on HOPS any more. Reload the page.",
-	'sign-in-unreadable': "HOPS couldn't check your sign-in because it couldn't read its database, so nothing was run. Reload the page in a minute.",
 	csrf: "HOPS refused this because the page's sign-in check is out of date. Reload the page and try again.",
 	unreachable: HOPS_UNREACHABLE,
 	http: `HOPS gave an answer this page didn't understand. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`,
 	'stream-lost': "HOPS stopped sending this run's output and couldn't be asked again. The script may still be running.",
 	'display-failed': "This page couldn't show the run's output. The script carries on; reload the page to see it again."
-};
+} satisfies Partial<Record<RunErrorCode, string>>;
+
+/** Refusals of a request this page got wrong: HOPS's sentence is for a developer, so the page's own is shown. */
+const PAGE_FAULTS = new Set<string>(['bad-request', 'json-only']);
 
 export class RunError extends Error {
 	readonly code: RunErrorCode;
 	/** The computer's name, when HOPS named it. */
 	readonly computer?: string;
-	/** HOPS's own words, or the cause (shown under the message). */
+	/** The cause, when there is one to add (shown under the message). */
 	readonly reason?: string;
 	readonly status?: number;
 	/** The start of HOPS that answered (X-HOPS-Boot-Id), when it said. */
 	readonly bootId?: string;
 
-	constructor(code: RunErrorCode, opts: { computer?: string; reason?: string; status?: number; bootId?: string } = {}) {
-		// A sign-in HOPS couldn't check: HOPS's own sentence is the message (it says what to do).
-		const own = code === 'sign-in-unreadable' && opts.reason ? opts.reason : '';
-		super(own || RUN_ERROR_MESSAGES[code]);
+	/** `said`: HOPS's own sentence for this refusal, which is then the message. */
+	constructor(code: RunErrorCode, opts: { said?: string; computer?: string; reason?: string; status?: number; bootId?: string } = {}) {
+		super(opts.said || ((RUN_ERROR_MESSAGES as Partial<Record<RunErrorCode, string>>)[code] ?? RUN_ERROR_MESSAGES.http));
 		this.name = 'RunError';
 		this.code = code;
 		if (opts.computer) this.computer = opts.computer;
-		if (opts.reason && !own) this.reason = opts.reason;
+		if (opts.reason) this.reason = opts.reason;
 		if (opts.status !== undefined) this.status = opts.status;
 		if (opts.bootId) this.bootId = opts.bootId;
 	}
@@ -231,7 +229,7 @@ function isRunInfo(v: unknown): v is RunInfo {
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** The refusal in a non-2xx answer, each code its own RunError; anything else is 'http'. */
+/** The refusal in a non-2xx answer, each code its own RunError in HOPS's own words; anything else is 'http'. */
 async function refusal(res: Response): Promise<RunError> {
 	let body: unknown = null;
 	try {
@@ -243,8 +241,10 @@ async function refusal(res: Response): Promise<RunError> {
 	const code = typeof b.error === 'string' ? b.error : '';
 	const computer = typeof b.computer === 'string' ? b.computer : undefined;
 	const message = typeof b.message === 'string' ? b.message : undefined;
-	if (code === 'sign-in-unreadable') return new RunError('sign-in-unreadable', { status: res.status, reason: message, bootId: bootOf(res) });
-	if (SERVER_CODES.has(code)) return new RunError(code as RunErrorCode, { computer, status: res.status, bootId: bootOf(res) });
+	if (SERVER_CODES.has(code)) {
+		const said = PAGE_FAULTS.has(code) ? undefined : message;
+		return new RunError(code as RunErrorCode, { said, computer, status: res.status, bootId: bootOf(res) });
+	}
 	if (res.status === 403) return new RunError('csrf', { status: 403, reason: message });
 	if (res.status === 502 || res.status === 503 || res.status === 504) {
 		return new RunError('unreachable', { status: res.status, reason: `HOPS isn't answering properly (error ${res.status}). Try again in a moment.` });

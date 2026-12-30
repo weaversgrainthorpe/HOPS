@@ -126,13 +126,26 @@ describe('calls', () => {
 		[429, 'rate-limited', undefined],
 		[404, 'tile-unknown', undefined],
 		[503, 'config-unreadable', undefined]
-	])('%i %s: its own RunError (with the computer HOPS named)', async (status, code, computer) => {
-		const fetch = vi.fn(async () => json(status, { error: code, message: 'words', ...(computer ? { computer } : {}) }));
+	])("%i %s: its own RunError in HOPS's own words (with the computer HOPS named)", async (status, code, computer) => {
+		const fetch = vi.fn(async () => json(status, { error: code, message: "HOPS's own words.", ...(computer ? { computer } : {}) }));
 		const e = (await api(fetch).startRun('t1', 'd1').catch((x) => x)) as RunError;
 		expect(e).toBeInstanceOf(RunError);
 		expect(e.code).toBe(code);
 		expect(e.computer).toBe(computer);
-		expect(e.message).toBe(RUN_ERROR_MESSAGES[e.code]);
+		expect(e.message).toBe("HOPS's own words.");
+		expect(e.reason).toBeUndefined();
+	});
+
+	it("a request this page got wrong: the page's words, never the server's words for a developer", async () => {
+		const fetch = vi.fn(async () => json(400, { error: 'bad-request', message: 'Send {"dashboardId": "…", "tileId": "…"}.' }));
+		await expect(api(fetch).startRun('t1', 'd1')).rejects.toMatchObject({ code: 'bad-request', message: RUN_ERROR_MESSAGES['bad-request'] });
+		fetch.mockResolvedValueOnce(json(415, { error: 'json-only', message: 'Send this as application/json.' }));
+		await expect(api(fetch).startRun('t1', 'd1')).rejects.toMatchObject({ code: 'json-only', message: RUN_ERROR_MESSAGES['json-only'] });
+	});
+
+	it('a known refusal that came without its words is still said', async () => {
+		const fetch = vi.fn(async () => json(404, { error: 'tile-unknown' }));
+		await expect(api(fetch).startRun('t1', 'd1')).rejects.toMatchObject({ code: 'tile-unknown', message: RUN_ERROR_MESSAGES.http });
 	});
 
 	it("Task 162: HOPS's own 503 sign-in-unreadable: its sentence, never 'unreachable'", async () => {
