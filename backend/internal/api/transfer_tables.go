@@ -296,10 +296,7 @@ func transferItemsOn(src, dst *store.Dashboard, body transferRequest, want map[s
 			n = c
 		}
 		if tabLevel {
-			w, h, ok := store.TabSpan(n)
-			if !ok {
-				return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("%q has a size HOPS doesn't know. Open it in edit mode, choose its size, save, then try again.", itemLabel(n)))
-			}
+			w, h, _ := store.TabSpan(n) // the tables hold no other size
 			b := space.placeCells(minY, float64(w), float64(h))
 			p := &store.Placement{X: int(b.x), Y: int(b.y)}
 			if n.Folder != nil || (n.Note != nil && n.Placement != nil && n.Placement.W > 0) {

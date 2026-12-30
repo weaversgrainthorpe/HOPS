@@ -262,13 +262,8 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, s
 	sc := at.Script
 	ref := helpers.TileRef{DashboardID: dashboardID, TileID: tileID, Computer: sc.Computer, Action: sc.Action,
 		SignedInOnly: sc.SignedInOnly, ShowOutput: sc.ShowOutput}
-	if sc.StopAfterMinutes != nil && *sc.StopAfterMinutes >= 1 {
-		// Held to 7 days: never an overflow that would mean "no limit".
-		ref.StopAfterMinutes = min(int64(*sc.StopAfterMinutes), helpers.MaxStopAfterMinutes)
-	}
-	if strings.TrimSpace(ref.Action) == "" {
-		writeCode(w, http.StatusBadRequest, "not-a-script-tile", "This tile names no script to run. Edit the tile and choose one.")
-		return helpers.TileRef{}, false
+	if sc.StopAfterMinutes != nil {
+		ref.StopAfterMinutes = int64(*sc.StopAfterMinutes)
 	}
 	return ref, true
 }

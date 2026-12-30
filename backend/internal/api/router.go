@@ -308,9 +308,6 @@ func (rl *RateLimiter) Stop() {
 // SetLimit updates the per-IP attempt limit at runtime. Existing recorded
 // attempts are unaffected; the new limit applies on the next Allow call.
 func (rl *RateLimiter) SetLimit(limit int) {
-	if limit <= 0 {
-		return
-	}
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 	rl.limit = limit
@@ -360,12 +357,9 @@ func (rl *RateLimiter) Refund(ip string) {
 // the settings service, not the static config — those are now configurable
 // via the GUI in /api/settings.
 func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, settingsSvc *store.LiveSettings, startTime time.Time, discoveryOrch *discovery.Orchestrator) (*Router, http.Handler) {
-	// Login rate limit comes from settings (default 20/min, validated by the
-	// settings service so it's always sane here).
+	// Login rate limit comes from settings (default 20/min; the settings
+	// service gives 1 to 1,000, never another number).
 	rateLimit := settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin)
-	if rateLimit <= 0 {
-		rateLimit = 20
-	}
 
 	// The trusted proxy list, as it was at this start (a change applies after a restart).
 	trustedList := settingsSvc.TrustedProxies()
@@ -421,9 +415,7 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 
 	// Live-update the rate limit when the admin changes it via Settings.
 	settingsSvc.Subscribe(settings.KeyAuthLoginRateLimitPerMin, func() {
-		if n := settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin); n > 0 {
-			r.rateLimiter.SetLimit(n)
-		}
+		r.rateLimiter.SetLimit(settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin))
 	})
 
 	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
