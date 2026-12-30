@@ -299,7 +299,7 @@ func serve(args []string) int {
 		return fail("The HOPS helper stopped: %v", err)
 	}
 	if !stopsScripts {
-		warnActive(rn)
+		warnActive(rn, runtime.GOOS)
 	}
 	return 0
 }
@@ -357,8 +357,8 @@ func stopAll(rn *runner.Runner) {
 }
 
 // warnActive says which scripts are still running as the helper quits, and
-// what happens to them.
-func warnActive(rn *runner.Runner) {
+// what ends them on goos (see stopsScripts).
+func warnActive(rn *runner.Runner, goos string) {
 	var names []string
 	for _, ri := range rn.Runs() {
 		if ri.State == runner.StateRunning {
@@ -369,11 +369,11 @@ func warnActive(rn *runner.Runner) {
 		log.Print("HOPS helper quitting")
 		return
 	}
-	fate := "they keep running on their own"
-	if runtime.GOOS == "windows" {
-		fate = "Windows ends them with the helper"
+	by := "systemd"
+	if goos == "windows" {
+		by = "Windows"
 	}
-	log.Printf("HOPS helper quitting with %d script(s) still running (%s): %s", len(names), fate, strings.Join(names, ", "))
+	log.Printf("HOPS helper quitting; %s ends the %d script(s) still running: %s", by, len(names), strings.Join(names, ", "))
 }
 
 // account is the user account this helper runs as, without a Windows

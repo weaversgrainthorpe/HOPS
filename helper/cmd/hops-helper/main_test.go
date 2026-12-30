@@ -4,14 +4,18 @@ package main
 
 import (
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/actions"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/instance"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
 )
 
@@ -289,5 +293,41 @@ func TestServiceStderr(t *testing.T) {
 	os.Stderr = old
 	if serviceStderr(p) {
 		t.Error("a terminal's standard error taken as the service's")
+	}
+}
+
+// waitingScript puts a script in a new actions folder that runs until the
+// test ends (it goes with its folder).
+func waitingScript(t *testing.T) (folder string) {
+	t.Helper()
+	folder = t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "backup.sh"), []byte("echo started\nwhile [ -f \"$0\" ]; do sleep 0.1; done\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
+
+// What the log says of a script still running as the helper quits: on Linux
+// systemd ends it, on Windows its job does (A22-3).
+func TestQuitSaysWhatEndsTheScripts(t *testing.T) {
+	folder := waitingScript(t)
+	rn := runner.New(outputCap)
+	if _, err := rn.Start(actions.Action{Name: "backup", File: "backup.sh"}, folder, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rn.StopAll(5 * time.Second) })
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	log.SetFlags(0)
+	for goos, want := range map[string]string{
+		"linux":   "HOPS helper quitting; systemd ends the 1 script(s) still running: backup\n",
+		"windows": "HOPS helper quitting; Windows ends the 1 script(s) still running: backup\n",
+	} {
+		buf.Reset()
+		warnActive(rn, goos)
+		if buf.String() != want {
+			t.Errorf("%s: %q, want %q", goos, buf.String(), want)
+		}
 	}
 }
