@@ -135,3 +135,24 @@ func TestImportASecondTimeAddsNoPictureAgain(t *testing.T) {
 		t.Errorf("the second import's icons %+v, want Big reused and none added", got)
 	}
 }
+
+// Keep both brings a dashboard in as "Home (2)": the line for a password taken out of one of its addresses names it so,
+// never your other dashboard (A04-4).
+func TestImportSecretsNameTheDashboardAsItIsHereNow(t *testing.T) {
+	db, p := created(t), newPictures(t)
+	mustSave(t, db, &Dashboard{ID: "mine", Name: "Home", Path: "/home", Tabs: []*Tab{{ID: "t", Name: "Main", Items: []*Item{}}}}, 0)
+	b := []byte(`{"dashboards": [
+		{"id": "home", "name": "Home", "background": {"type": "image", "value": "https://cdn.example.com/b.png?token=S"},
+		 "tabs": [{"id": "t1", "name": "T", "groups": [{"id": "g2", "name": "G", "entries": [{"id": "p", "name": "Plex", "url": "https://u:S@plex.example.com"}]}]}]},
+		{"id": "lab", "name": "Lab", "tabs": [{"id": "t3", "name": "T", "groups": [{"id": "g4", "name": "G", "entries": [
+			{"id": "n", "name": "NAS", "url": "https://u:S@nas.example.com"}]}]}]}]}`)
+	f := &exportFixture{db: db, p: p}
+	got := importWith(t, f, b, ImportOptions{Choices: choose(previewOf(t, f, b), ImportKeepBoth, ImportAdd)})
+	var said []string
+	for _, x := range got.Secrets.Places {
+		said = append(said, x.Kind+" "+x.Name+" on "+x.Dashboard)
+	}
+	if want := []string{"dashboard Home (2) on Home (2)", "tile Plex on Home (2)", "tile NAS on Lab"}; !slices.Equal(said, want) {
+		t.Errorf("said %q, want %q", said, want)
+	}
+}

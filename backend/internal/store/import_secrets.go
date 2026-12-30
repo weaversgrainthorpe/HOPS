@@ -31,9 +31,9 @@ type ImportSecrets struct {
 // SecretPlace is one dashboard, tab, folder or tile whose address or picture address lost a password or key. Each list
 // names what was taken out (configdoc.StripURLSecretsNamed: configdoc.LoginPart, a parameter's name), never a value.
 type SecretPlace struct {
-	Dashboard string // its dashboard's name in the file
+	Dashboard string // its dashboard's name: in the file, and in an import's result as it is called here now (nameAsHere)
 	Kind      string // "dashboard", "tab", "folder" or "tile"
-	Name      string // its name in the file
+	Name      string // its name in the file; a dashboard's as Dashboard
 	// Address and Away: what a tile's address and away address lost. Icon and Background: what its icon's and
 	// background's picture address lost.
 	Address, Away, Icon, Background []string

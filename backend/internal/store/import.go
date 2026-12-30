@@ -218,7 +218,8 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 	}
 	var out *Imported
 	err = pics.withPicturesAs(ctx, db, importFailed, "the import", func(tx *sql.Tx, add *Adder) error {
-		im := &importer{ctx: ctx, q: tx, add: add, file: file, now: hopstime.NowMillis(), out: &Imported{}, opts: opts,
+		im := &importer{ctx: ctx, q: tx, add: add, file: file, now: hopstime.NowMillis(), opts: opts,
+			out:     &Imported{Secrets: onlyChosenSecrets(secrets, opts.Choices)}, // before nameAsHere, which renames them
 			outside: outside, offered: map[string]*outsideCopy{}, made: map[string]madeID{}}
 		im.startMatching() // before the file's own icons are added: the library as it is here
 		run := im.run
@@ -229,7 +230,6 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 			return err
 		}
 		out = im.out
-		out.Secrets = onlyChosenSecrets(secrets, opts.Choices)
 		return nil
 	})
 	if err != nil {
@@ -1207,6 +1207,13 @@ func (im *importer) nameAsHere() {
 		for j := range im.out.FilePictures[i].Uses {
 			rename(&im.out.FilePictures[i].Uses[j].Place.Dashboard)
 		}
+	}
+	for i := range im.out.Secrets.Places {
+		p := &im.out.Secrets.Places[i]
+		if p.Kind == "dashboard" {
+			rename(&p.Name)
+		}
+		rename(&p.Dashboard)
 	}
 	for i := range im.out.Addresses.Tiles {
 		rename(&im.out.Addresses.Tiles[i].Dashboard)
