@@ -84,11 +84,15 @@
   /** "the tile", "the detector": as the found icon's note names it. */
   const owner = $derived(pointerFor.replace(/^this /, 'the '));
 
+  /** The icon HOPS found for a Discovery result can be one of yours (its detector's): deleted here, it is gone too. */
+  let foundIconDeleted = $state(false);
+  /** The pointer an empty icon stands for now: `emptyPointer`, or once that is deleted the page's own icon, if it has one. */
+  const emptyNow = $derived(!foundIconDeleted ? emptyPointer : page ? PAGE_ICON : '');
   /**
    * The icon that takes the place of a deleted (or cleared) one, in the notes' words: a Discovery result's own icon
-   * from HOPS, or the one a lookup found on the page. "": none, so the default icon shows, or no icon.
+   * from HOPS, or the page's own. "": none, so the default icon shows, or no icon.
    */
-  const fallback = $derived(emptyPointer && emptyPointer !== PAGE_ICON ? 'the icon HOPS found for it' : emptyPointer || found ? "the page's own icon" : '');
+  const fallback = $derived(emptyNow && emptyNow !== PAGE_ICON ? 'the icon HOPS found for it' : emptyNow || found ? "the page's own icon" : '');
 
   // A dashboard's pointer, drawn (a built-in by its key, one of yours from the dashboard's entries), and as the
   // fields the picker shows. One this HOPS can't draw shows as nothing chosen, and is kept until another is picked.
@@ -142,15 +146,16 @@
   function pictureDeleted(row: PictureRow) {
     const ref = row.entry.ref;
     if (draft.entry?.ref === ref) draft.entry = undefined;
+    if (ref === emptyPointer) foundIconDeleted = true;
     if (ref !== pointer) return;
     deletedPicture = pointerName || row.name || 'your icon';
-    pointer = emptyPointer || undefined;
+    pointer = emptyNow || undefined;
     entry = undefined;
   }
   // Another icon was given to the field from outside, such as by a lookup. (A choice made here clears it itself: it may
   // be the very icon that took the deleted one's place.)
   $effect(() => {
-    if ((pointer ?? '').trim() && pointer !== emptyPointer) deletedPicture = '';
+    if ((pointer ?? '').trim() && pointer !== emptyNow) deletedPicture = '';
   });
 
   function saveDraft() {
@@ -169,7 +174,7 @@
     // A set icon typed by its name; none (cleared by hand) is what an empty icon is here.
     else {
       if (draft.icon?.trim()) deletedPicture = '';
-      pointer = draft.icon?.trim() || emptyPointer || undefined;
+      pointer = draft.icon?.trim() || emptyNow || undefined;
     }
   }
 
