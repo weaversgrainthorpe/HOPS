@@ -389,18 +389,25 @@ describe('across tabs', () => {
     crumbUnder = 'tab:t1';
     moveTo(70, 900);
     flush();
+    // A26-6: what holding there does, by the tab's name.
+    expect(get(drag)!.target).toEqual({ kind: 'invalid', reason: 'Hold it over "Main" to go back to that tab, or drop it on the dashboard or inside a folder.' });
     vi.advanceTimersByTime(OPEN_DWELL_MS);
     expect(switched).toEqual(['t2', 't1']);
     expect(get(drag)).not.toBeNull();
   });
 
-  it('a crumb for the tab the drag is already on does nothing (no dwell)', () => {
+  it('a crumb for the tab the drag is already on does nothing (no dwell), and nothing says it does (A26-6)', async () => {
+    render(DragBreadcrumb);
     startMouseDrag(source('a'), 50, 50);
     crumbUnder = 'tab:t1';
     moveTo(70, 900);
     flush();
+    await tick();
     expect(get(drag)?.dwell).toBeUndefined();
-    expect(get(drag)?.target?.kind).toBe('invalid');
+    expect(get(drag)?.target).toEqual({ kind: 'invalid', reason: 'Drop it on the dashboard or inside a folder.' });
+    const crumb = document.querySelector('[data-drag-crumb="tab:t1"]')!;
+    expect(crumb.getAttribute('aria-label')).toBe('Main tab, the one shown');
+    expect(crumb.closest('nav')!.getAttribute('aria-label')).toBe('Where the drag is');
   });
 });
 

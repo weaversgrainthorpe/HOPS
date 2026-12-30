@@ -44,7 +44,7 @@ export interface HitResult {
    * bar order, viewport px. Tab reorder resolves to the nearest gap from these.
    */
   tabBoxes?: { id: string; left: number; top: number; width: number; height: number }[];
-  /** A drag-breadcrumb crumb under the pointer (`data-drag-crumb`: "tab:<id>" or "folder:<depth>"). */
+  /** A drag-breadcrumb crumb under the pointer (`data-drag-crumb`: "tab:<id>"). */
   crumb?: string;
   /**
    * A STACKED container (phones): the rendered boxes of its own items (its direct `data-node-id`

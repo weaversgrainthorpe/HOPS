@@ -327,6 +327,8 @@ function insideDragged(d: TreeDashboard, ids: string[], id: string): boolean {
 const ripe = (state: DragState, key: string): boolean => state.dwell?.key === key && state.dwell.ripe === true;
 
 const SELF = "A folder can't go inside itself.";
+/** Where a tile or folder can be dropped, over a spot where it can't. */
+const NOWHERE = 'Drop it on the dashboard or inside a folder.';
 
 /** The dragged items in the order they land in an order (reading order); `ids` for one item. */
 const orderOf = (state: Pick<DragState, 'ids' | 'order'>): string[] =>
@@ -464,13 +466,17 @@ function resolveTabOrder(state: DragState, hit: HitResult, draft: TreeDashboard)
  */
 export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboard): DropTarget {
   if (state.tab !== undefined) return resolveTabOrder(state, hit, draft);
-  if (hit.crumb !== undefined) return invalid('Dropping on the path changes nothing — hold over a crumb to go back to that level.');
+  if (hit.crumb !== undefined) {
+    // A tab's name at the bottom of the screen (DragBreadcrumb): held over, another tab opens; the one shown does nothing.
+    const other = draft.tabs.find((t) => `tab:${t.id}` === hit.crumb && t.id !== state.tabId);
+    return invalid(other ? `Hold it over "${named(other.name)}" to go back to that tab, or drop it on the dashboard or inside a folder.` : NOWHERE);
+  }
   if (hit.tabId !== undefined) return resolveTabAppend(state, hit.tabId, draft);
   // An open folder's own targets: its title bar, its empty body.
   if (hit.folderBar) return resolveIntoFolder(state, hit.folderBar.folderId, draft);
   if (hit.emptyFolder !== undefined) return resolveIntoFolder(state, hit.emptyFolder.folderId, draft);
   const c = hit.container;
-  if (!c) return invalid(hit.tabBar ? 'Drop it on a tab, the dashboard, or inside a folder.' : 'Drop it on the dashboard or inside a folder.');
+  if (!c) return invalid(hit.tabBar ? 'Drop it on a tab, the dashboard, or inside a folder.' : NOWHERE);
   const ids = state.ids;
   const to = c.ref;
   const bad = checkIds(draft, ids, to.folderId);
