@@ -431,20 +431,9 @@ func isPictureFileName(name string) bool {
 // ErrNotABackupName: the name isn't a backup file's.
 var ErrNotABackupName = errors.New("that isn't a backup's name")
 
-// validBackupName: a plain backup file name, nothing that could leave the backups folder.
+// validBackupName: a name a backup's file can have, listed or not (isBackupFileName), so every backup HOPS shows can be
+// used: one put there by hand may have a space or brackets in its name. Nothing that could leave the backups folder.
 func validBackupName(name string) bool {
-	if len(name) > 200 || name != filepath.Base(name) || strings.Contains(name, "..") || !isBackupFileName(name) {
-		return false
-	}
-	return !strings.ContainsFunc(name, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-')
-	})
-}
-
-// validLeftoverName: a name the backups folder's list of files HOPS has no details of can show (isBackupFileName), so
-// each file it shows can be downloaded and deleted: one put there by hand may have a space or brackets in its name.
-// Nothing that could leave the folder.
-func validLeftoverName(name string) bool {
 	return name == filepath.Base(name) && !strings.ContainsAny(name, `/\`) && isBackupFileName(name)
 }
 
@@ -511,7 +500,7 @@ var ErrNoLeftover = errors.New("that file isn't there any more; reload the page"
 // DeleteBackupFileWithNoRow deletes a backup file HOPS has no row for. A file that has a row is refused
 // (ErrNoLeftover): Delete is the way to delete a backup.
 func (s *BackupService) DeleteBackupFileWithNoRow(ctx context.Context, name string) error {
-	if !validLeftoverName(name) {
+	if !validBackupName(name) {
 		return ErrNotABackupName
 	}
 	// One at a time with making and adding: a backup being added stands in the folder a moment before its row.
@@ -526,7 +515,7 @@ func (s *BackupService) DeleteBackupFileWithNoRow(ctx context.Context, name stri
 // BackupFileWithNoRow is the path of the backup file name in the backups folder that HOPS has no row for (so it
 // can be downloaded, then added back with Add a backup from a file: 3.6b review S3), with when it was saved.
 func (s *BackupService) BackupFileWithNoRow(ctx context.Context, name string) (string, time.Time, error) {
-	if !validLeftoverName(name) {
+	if !validBackupName(name) {
 		return "", time.Time{}, ErrNotABackupName
 	}
 	if err := s.notListed(ctx, name); err != nil {
