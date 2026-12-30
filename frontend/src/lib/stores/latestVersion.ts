@@ -114,7 +114,8 @@ export const NEVER_CHECKED =
 /** The shared ending (wording round W10): HOPS couldn't write the answer, so another click may fail the same way. */
 export const NOT_KEPT =
 	`HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again; ${IF_IT_KEEPS_HAPPENING}.`;
-export const UNREAD = "Couldn't read what HOPS's last check for a newer version found. To ask GitHub again: click Check now.";
+const ASK_AGAIN = 'To ask GitHub again: click Check now.';
+export const UNREAD = `Couldn't read what HOPS's last check for a newer version found. ${ASK_AGAIN}`;
 
 export function latestLine(view: LatestView, now: Date = new Date(hopsNow()), style?: DateStyle): LatestLine {
 	const line = answerLine(view, now, style);
@@ -142,7 +143,7 @@ function answerLine(view: LatestView, now: Date, style?: DateStyle): LatestLine 
 			const mine = (a.current ?? '').replace(/-dev.*$/, '');
 			return {
 				tone: 'normal',
-				text: `You're running HOPS ${mine}, newer than the latest release on GitHub (${a.latest}).${checked ? ` Checked ${checked}.` : ''}`
+				text: `When HOPS last checked${checked ? ` (${checked})` : ''}, the latest release on GitHub was ${a.latest}. You're running HOPS ${mine}. ${ASK_AGAIN}`
 			};
 		}
 		case 'never':

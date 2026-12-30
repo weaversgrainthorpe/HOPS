@@ -45,10 +45,13 @@ describe('About HOPS: every latest-version state has its words', () => {
 		);
 		expect(whenChecked(TODAY, NOW)).toMatch(/^\d{2}:\d{2}$/); // a time today, no date
 	});
-	it('ahead: a dev build says it is newer than the latest release, no link', () => {
-		const l = latestLine(answer({ state: 'ahead', current: '3.2.0-dev.57.c4fcfa41', latest: '3.1.0', checkedAt: TODAY }), NOW);
-		expect(l.text).toBe(`You're running HOPS 3.2.0, newer than the latest release on GitHub (3.1.0). Checked ${whenChecked(TODAY, NOW)}.`);
+	// An upgrade keeps the answer of the last check, so the line says what GitHub had THEN: never that this HOPS is newer
+	// than the latest release now (A17-3).
+	it('ahead: what the last check found, when, and how to ask again', () => {
+		const l = latestLine(answer({ state: 'ahead', current: '3.2.0-dev.57.c4fcfa41', latest: '3.1.0', checkedAt: EARLIER }), NOW);
+		expect(l.text).toBe("When HOPS last checked (12 Nov 2026, 09:05), the latest release on GitHub was 3.1.0. You're running HOPS 3.2.0. To ask GitHub again: click Check now.");
 		expect(l.link).toBeUndefined();
+		expect(latestLine(answer({ state: 'ahead', latest: '3.1.0' }), NOW).text).toContain('When HOPS last checked, the latest');
 	});
 	it('never: says HOPS does not check by itself, what Check now does and what is sent', () => {
 		const l = latestLine(answer({ state: 'never' }), NOW);
