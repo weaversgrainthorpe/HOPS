@@ -95,6 +95,12 @@ func FetchInternetImage(ctx context.Context, u *url.URL, max int64) (*FetchedIma
 	return fetchImageWith(ctx, fileFollowClient(fr.dialIn(FileZoneInternet), fileTLS(FileZoneInternet)), u, max)
 }
 
+// takenPictureTypes are the types HOPS takes, as a site may call them.
+var takenPictureTypes = map[string]bool{
+	"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "image/svg+xml": true,
+	"image/x-icon": true, "image/vnd.microsoft.icon": true,
+}
+
 // fetchImageWith is FetchImage over client.
 func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max int64) (*FetchedImage, error) {
 	ctx, cancel := context.WithTimeout(ctx, LookupTimeout)
@@ -140,9 +146,9 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 	switch {
 	case declared == "text/html" || declared == "application/xhtml+xml" || looksLikeHTML(snap.Body):
 		return nil, &ImageFetchError{NotPicture: true, Reason: "it is a web page, not a picture", Words: "That address didn't return a picture (it returned a web page). " + copyImageAddress}
-	case strings.HasPrefix(declared, "image/"):
+	case strings.HasPrefix(declared, "image/") && !takenPictureTypes[declared]:
 		return nil, &ImageFetchError{NotPicture: true, Reason: fmt.Sprintf("it is a picture of a type HOPS can't use (%s)", declared), Words: fmt.Sprintf("That address returned a picture of a type HOPS can't use (%s). HOPS takes PNG, JPEG, GIF, WebP, SVG and ICO: save the picture in one of those and upload it instead.", declared)}
-	case declared != "":
+	case declared != "" && !takenPictureTypes[declared]:
 		return nil, &ImageFetchError{NotPicture: true, Reason: fmt.Sprintf("it isn't a picture (it is %s)", declared), Words: fmt.Sprintf("That address didn't return a picture (it returned %s). %s", declared, copyImageAddress)}
 	}
 	return nil, &ImageFetchError{NotPicture: true, Reason: "it isn't a picture HOPS can read", Words: "That address didn't return a picture HOPS can read. " + copyImageAddress}

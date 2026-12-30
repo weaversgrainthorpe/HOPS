@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -78,6 +79,31 @@ func TestFetchImage_AStatusWithNoNameReadsRight(t *testing.T) {
 		srv.Close()
 		if fe, ok := IsImageFetchError(err); !ok || !strings.Contains(fe.Words, want) || !strings.Contains(fe.Reason, want) {
 			t.Errorf("%d: %v, want %q in it", status, err, want)
+		}
+	}
+}
+
+// Task 9.10, R11-9: a file its site calls an SVG (or another type HOPS takes) that isn't one is no picture HOPS can
+// read; only a type HOPS doesn't take is refused for its type, with the types it takes.
+func TestFetchImage_ADeclaredTypeThatIsntOne(t *testing.T) {
+	for declared, want := range map[string]string{
+		"image/svg+xml; charset=utf-8": "That address didn't return a picture HOPS can read. " + copyImageAddress,
+		"image/png":                    "That address didn't return a picture HOPS can read. " + copyImageAddress,
+		"image/bmp":                    "That address returned a picture of a type HOPS can't use (image/bmp). ",
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", declared)
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss></rss>`))
+		}))
+		defer srv.Close()
+		u, err := ParseLookupURL(srv.URL + "/x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = FetchImage(context.Background(), u, 1<<20, nil)
+		var fe *ImageFetchError
+		if !errors.As(err, &fe) || !fe.NotPicture || !strings.HasPrefix(fe.Words, want) {
+			t.Errorf("%s: %+v, want %q", declared, fe, want)
 		}
 	}
 }
