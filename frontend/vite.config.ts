@@ -51,6 +51,12 @@ function presetsVersion(): string {
 }
 
 export default defineConfig({
+	build: {
+		// The browsers the CSS and scripts are written for: Vite 7's own list, so that HOPS keeps working on older iPads,
+		// iPhones and kiosk browsers. Vite 8's newer one writes "@media (width<=480px)" for "(max-width: 480px)", which
+		// those skip whole. Checked at the end of every build (scripts/check-old-browsers.mjs).
+		target: ['chrome107', 'edge107', 'firefox104', 'safari16']
+	},
 	// iconifyOwnEndpoint: the shipped page names no outside icon service (Task 171).
 	plugins: [
 		iconifyOwnEndpoint(),
