@@ -353,7 +353,9 @@ func takes(list pictureList, b []byte) (string, error) {
 		return "", refusedAdd(pictureUnknownKind(list), "kind "+orNone(media))
 	}
 	if media == "image/svg+xml" {
-		if err := svgReadable(b); err != nil {
+		if err := svgReadable(b); errors.Is(err, errSVGWritten) {
+			return "", refusedAdd(pictureSVGWritten, "svg: "+err.Error())
+		} else if err != nil {
 			return "", refusedAdd(pictureSVGUnreadable, "svg: "+err.Error())
 		}
 	}

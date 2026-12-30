@@ -26,6 +26,9 @@ const (
 	svgNameText, svgNamePart = "x", "\U0010FFFF"
 )
 
+// errSVGWritten marks a refusal for how an SVG's names are written: the picture itself may be sound (pictureSVGWritten).
+var errSVGWritten = errors.New("the way its names are written")
+
 var (
 	svgDoctype = regexp.MustCompile(`^DOCTYPE\s(?:[^\["']|"[^"]*"|'[^']*')*\[((?s:.*))\]\s*$`)
 	// svgDeclares is one declaration: a name (1) with its text (2), or one of what a part may hold (3), which may use no
@@ -52,13 +55,13 @@ type svgNames struct {
 func svgNamesOf(doctype []byte) (*svgNames, error) {
 	m := svgDoctype.FindSubmatch(doctype)
 	if m == nil {
-		return nil, errors.New("a DOCTYPE HOPS can't read")
+		return nil, fmt.Errorf("%w: a DOCTYPE HOPS can't read", errSVGWritten)
 	}
 	names := &svgNames{declared: map[string]*svgName{}, shown: map[string]string{}}
 	for rest := bytes.TrimSpace(m[1]); len(rest) > 0; {
 		d := svgDeclares.FindSubmatch(rest)
 		if d == nil {
-			return nil, errors.New("a declaration HOPS doesn't take (a name from outside the file, or one it can't read)")
+			return nil, fmt.Errorf("%w: a declaration HOPS doesn't take (a name from outside the file, or one it can't read)", errSVGWritten)
 		}
 		if name := string(d[1]); name != "" && names.declared[name] == nil { // the first of 2 counts, as in browsers
 			names.declared[name] = &svgName{text: svgCharacter.ReplaceAllStringFunc(string(d[2][1:len(d[2])-1]), svgCharacterOf)}
@@ -91,7 +94,7 @@ func svgCharacterOf(number string) string {
 func (s *svgNames) check(name string, inside int) error {
 	n := s.declared[name]
 	if inside+max(n.deep, 1) > maxSVGNamesDeep {
-		return errors.New("names inside one another too deep, or in a circle")
+		return fmt.Errorf("%w: names inside one another too deep, or in a circle", errSVGWritten)
 	}
 	if n.deep > 0 {
 		return nil
@@ -138,7 +141,7 @@ func (s *svgNames) writtenOut(text []byte, each func(name string) error) (int, e
 			}
 		}
 		if long += n.long; long > maxSVGNamesText {
-			return 0, errors.New("its names, written out, would make it far too long")
+			return 0, fmt.Errorf("%w: its names, written out, would make it far too long", errSVGWritten)
 		}
 	}
 }

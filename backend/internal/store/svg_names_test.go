@@ -309,3 +309,37 @@ VALUES ('svg-1', 'Kept', '', 'containers', '', '/icons/kept.svg', 0)`)
 		t.Errorf("Upload icons, its file there: %v", err)
 	}
 }
+
+// A sound SVG HOPS can't use for the way its names are written is refused at Upload icons and Replace picture in words of
+// its own, with what to do, never as damaged (owner, 2026-12-30; R05b-2); one that is cut short, or whose name holds a
+// broken part, is still said to be that.
+func TestAnSVGRefusedForTheWayItIsWrittenSaysSo(t *testing.T) {
+	ctx := context.Background()
+	const written = "HOPS can't use the way this SVG picture is written. Open it in your drawing program, save it again as a " +
+		"plain SVG, then upload that"
+	db, p := created(t), newPictures(t)
+	yours, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: []byte(`<svg><title>yours</title></svg>`), Name: "Yours"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, c := range map[string]struct{ svg, want string }{
+		"a name from outside":          {svgNaming(`<!ENTITY a SYSTEM "a.txt">`, `<svg></svg>`), written},
+		"names that grow too long":     {svgNaming(`<!ENTITY a "`+strings.Repeat("lol", 30_000)+`">`, `<svg>`+strings.Repeat("&a;", 30)+`</svg>`), written},
+		"names too deep":               {svgNaming(namesInside(42), `<svg></svg>`), written},
+		"a declaration HOPS can't use": {svgNaming(`<!ENTITY a "b"><!ATTLIST svg id CDATA "&a;">`, `<svg></svg>`), written},
+		"cut short":                    {`<svg><g>`, pictureSVGUnreadable},
+		"with names, cut short":        {strings.TrimSuffix(strings.TrimSpace(illustratorSVG("short")), "</svg>"), pictureSVGUnreadable},
+		"a name holding a broken part": {svgNaming(`<!ENTITY a "<g>">`, `<svg>&a;</svg>`), pictureSVGUnreadable},
+	} {
+		_, added := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: []byte(c.svg), Name: what})
+		_, replaced := p.ReplaceIconPicture(ctx, db, yours.ID, []byte(c.svg), nil)
+		for door, err := range map[string]error{"Upload icons": added, "Replace picture": replaced} {
+			var r *Refused
+			if !errors.As(err, &r) || !strings.HasSuffix(r.Plain(), "nothing was changed: "+c.want) {
+				t.Errorf("%s, %s: %v; want it refused with %q", what, door, err, c.want)
+				continue
+			}
+			plainWords(t, r.Plain())
+		}
+	}
+}

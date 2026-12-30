@@ -38,7 +38,9 @@ func refusedAdd(what, detail string) *Refused {
 const (
 	pictureEmpty         = "the file is empty. Choose another file"
 	pictureSVGUnreadable = "the SVG picture's text can't be read (it may be damaged or cut short). Choose another file"
-	pictureNoCategory    = "the category you chose isn't there any more. Reload the page, choose a category, then try again"
+	pictureSVGWritten    = "HOPS can't use the way this SVG picture is written. Open it in your drawing program, save it " +
+		"again as a plain SVG, then upload that"
+	pictureNoCategory = "the category you chose isn't there any more. Reload the page, choose a category, then try again"
 )
 
 func pictureUnknownKind(l pictureList) string {
