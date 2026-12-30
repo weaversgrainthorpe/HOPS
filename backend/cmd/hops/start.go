@@ -283,27 +283,23 @@ var (
 	restartHOPS = howByHand(runtime.GOOS).restart
 )
 
-// refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path): what
+// refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path), out's Failure: what
 // happened as its lead, and its step, then the request for a report when the outcome asks for one. Settings isn't open
 // on that page, so it names no Settings page, and the report says where HOPS's log is. For this HOPS's own data in a damaged
 // database, the steps are those to put a backup back by hand, as when that database can't be opened (databaseNotOpened).
 func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStartError {
-	why, todo := out.Plain, ""
 	f := out.Failure
-	if f != nil {
-		why, todo = f.What, f.ToDo
-	}
 	step := "1. " + restartHOPS + "."
 	switch {
-	case f != nil && f.Kind == store.UpgradeFailNewer:
+	case f.Kind == store.UpgradeFailNewer:
 		// Never "replace" data a newer HOPS wrote (review 2, N7).
 		step = "1. " + stopHOPS + ", then start the newer HOPS that last used this data folder (" + dir +
 			") again. Nothing in it was changed."
-	case todo != "":
-		step = "1. " + stopHOPS + ". " + strings.TrimSuffix(todo, ".") + "."
+	case f.ToDo != "":
+		step = "1. " + stopHOPS + ". " + strings.TrimSuffix(f.ToDo, ".") + "."
 	}
 	steps := []string{step}
-	if todo == store.DamagedToDoThisHOPS {
+	if f.ToDo == store.DamagedToDoThisHOPS {
 		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
 		steps = settingsUnreadableAtStart(dir, program).Steps
 	}
@@ -312,7 +308,7 @@ func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStar
 	}
 	return &safemode.UnsafeStartError{
 		Msg:   out.Plain, // its technical words are logged by failedOutcome
-		Lead:  "HOPS can't start: " + strings.TrimSuffix(why, ".") + ".",
+		Lead:  "HOPS can't start: " + strings.TrimSuffix(f.What, ".") + ".",
 		Files: []string{path},
 		Steps: steps,
 	}

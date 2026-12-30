@@ -34,7 +34,7 @@ func upgradeAtStart(ctx context.Context, db *sql.DB, dir, running string, backup
 		}
 	}
 	res, err := store.Upgrade(ctx, db, dir, running, backup, fetch, now)
-	out := outcomeOf(res, err, running)
+	out := outcomeOf(res, err)
 	if err == nil && !out.Failed && res.Form == store.FormNew {
 		if n, ok := recordRunning(ctx, db, running); !ok {
 			out.Notices = append(out.Notices, n)
@@ -70,14 +70,11 @@ func addSampleAtStart(ctx context.Context, db *sql.DB, dir string, now int64) er
 
 // outcomeOf is what the upgrade's answer means for the admin: a failure on the start-up page; what went
 // wrong after a committed conversion as a notice.
-func outcomeOf(res *store.UpgradeResult, err error, running string) api.UpgradeOutcome {
+func outcomeOf(res *store.UpgradeResult, err error) api.UpgradeOutcome {
 	if err != nil {
 		return failedOutcome(err)
 	}
 	var out api.UpgradeOutcome
-	if res.NewerData { // checked before the upgrade; kept so the store's own answer is never dropped
-		return newerDataOutcome(running, "", "the store found data last used by a newer HOPS")
-	}
 	if res.Converted {
 		slog.Info("converted the data to its new form", "component", "upgrade", "from", res.Form, "listed", res.Listed)
 		out.Reported = true // the conversion raised its report (the check at start is a line of it)
@@ -105,7 +102,7 @@ const (
 	// unknownRecordText: the value recorded is in HOPS's log only (review 1, finding 16b; fix round 25).
 	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it makes a safety backup before using " +
 		"it, and that backup couldn't be made: %s. HOPS didn't change your data"
-	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it"
+	newerDataText = "This data was last used by a newer HOPS (%s), so this HOPS (%s) didn't change it"
 )
 
 // newFormVersionCheck is Task 199's version check on the new form, from data_facts: the same release again
@@ -168,12 +165,8 @@ func recordRunning(ctx context.Context, db *sql.DB, running string) (n store.New
 }
 
 func newerDataOutcome(running, last, detail string) api.UpgradeOutcome {
-	named := ""
-	if last != "" {
-		named = " (" + last + ")"
-	}
 	slog.Error("this data was last used by a newer HOPS; HOPS didn't change it", "component", "upgrade", "running", running, "detail", detail)
-	return refusedOutcome(&store.UpgradeFailure{Kind: store.UpgradeFailNewer, What: fmt.Sprintf(newerDataText, named, running),
+	return refusedOutcome(&store.UpgradeFailure{Kind: store.UpgradeFailNewer, What: fmt.Sprintf(newerDataText, last, running),
 		ToDo: "Start the newer HOPS again"})
 }
 

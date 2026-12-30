@@ -399,12 +399,7 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 		hopsfind.Say(stderr, couldntCheck, dbPath, hopsfind.ErrReason(err))
 		return fileInfo{}, false, false
 	}
-	name, gid, lookupErr := "", 0, error(nil)
-	if acct.lookupUser != nil {
-		name, gid, lookupErr = acct.lookupUser(fi.uid)
-	} else {
-		lookupErr = errors.New("no user lookup")
-	}
+	name, gid, lookupErr := acct.lookupUser(fi.uid)
 	sudoUser := name
 	if lookupErr != nil || name == "" {
 		name = textf("user id %d", fi.uid)
@@ -436,10 +431,8 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 		}
 		if di.uid != 0 {
 			owner, chownTo := textf("user id %d", di.uid), strconv.Itoa(di.uid) // chown takes the bare number
-			if acct.lookupUser != nil {
-				if n, _, err := acct.lookupUser(di.uid); err == nil && n != "" {
-					owner, chownTo = n, n
-				}
+			if n, _, err := acct.lookupUser(di.uid); err == nil && n != "" {
+				owner, chownTo = n, n
 			}
 			hopsfind.Say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example sudo chown %s %s) and run it again.\n", dbPath, dataDir, owner, hopsfind.ShellQuote(chownTo), hopsfind.ShellQuote(dbPath))
 			return fileInfo{}, false, false
