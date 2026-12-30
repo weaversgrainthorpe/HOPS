@@ -49,8 +49,6 @@ func pictureUnknownKind(l pictureList) string {
 	return "the file isn't a picture HOPS can use as a background. Choose a PNG, JPEG, GIF, WebP or SVG picture, or an MP4 or WebM video"
 }
 
-// alreadyThere tells the admin which entry HOPS used for a picture that was already there (owner:
-// "if at point of loading new logos we can identify an existing logo we should - and inform admin").
 // sameNameWords: a new entry called name, which same other entries of yours already have (Task 5.A8b, owner
 // 2026-12-22: "replace picture"): said, with how to give the one you had this picture instead.
 func sameNameWords(l pictureList, name string, same int) string {
@@ -74,8 +72,10 @@ func aOrAnWord(what string) string {
 	return "a " + what
 }
 
-// alreadyThere names the one of yours that has the same picture. It names no page: it is shown on Settings › Icons
-// itself as well as in the pickers (Task 5.A8c, U12), and a background is never a "picture" (owner 2026-11-21).
+// alreadyThere tells the admin which one of yours HOPS used for a picture that was already there (owner: "if at point
+// of loading new logos we can identify an existing logo we should - and inform admin"). It names no page: it is shown
+// on Settings › Icons itself as well as in the pickers (Task 5.A8c, U12), and a background is never a "picture" (owner
+// 2026-11-21).
 func alreadyThere(l pictureList, name string) string {
 	if l.table == "backgrounds" {
 		return fmt.Sprintf("This background is already one of your backgrounds, %q; HOPS used that one", trunc(name))

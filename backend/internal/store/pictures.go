@@ -344,7 +344,6 @@ func (p *Pictures) withPicturesAs(ctx context.Context, db *sql.DB, plain, what s
 	return nil
 }
 
-// add is the door, inside transaction q. The pending, when not nil, is a file the door touched.
 // takes is whether the door takes b into list, by what b is: its kind (media), or the refusal add answers. had is
 // NewPicture's Had.
 func takes(list pictureList, b []byte, had bool) (string, error) {
@@ -374,6 +373,7 @@ func TakesIcon(b []byte) error {
 	return err
 }
 
+// add is the door, inside transaction q. The pending, when not nil, is a file the door touched.
 func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewPicture) (*Added, *pending, error) {
 	var pend *pending
 	// How it came in is the caller's to say, never guessed (an "upload" default would put a wrong tag on a
@@ -612,11 +612,11 @@ func (p *Pictures) writeFileWith(path string, fill func(f *os.File) error) error
 	return nil
 }
 
-// pictureKind is the kind of picture b is, by its first bytes, or "" for anything HOPS can't use.
 // PictureKind is what a picture's bytes are (its media type), told from its first bytes as the door tells it; ""
 // for anything the door doesn't take.
 func PictureKind(b []byte) string { return pictureKind(b) }
 
+// pictureKind is the kind of picture b is, by its first bytes, or "" for anything HOPS can't use.
 func pictureKind(b []byte) string {
 	switch t := http.DetectContentType(b); t {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm":
