@@ -749,9 +749,10 @@ function describe(d: TreeDashboard, ids: string[]): string {
   return countedIds(d, ids);
 }
 
+/** Where a drop went, by name, in quotes. */
 function destName(d: TreeDashboard, to: ContainerRef): string {
-  if (to.folderId !== undefined) return findIn(d, to.folderId)?.name || 'the folder';
-  return d.tabs.find((t) => t.id === to.tabId)?.name || 'the tab';
+  if (to.folderId !== undefined) return `"${named(findIn(d, to.folderId)?.name)}"`;
+  return `"${named(d.tabs.find((t) => t.id === to.tabId)?.name)}"`;
 }
 
 /** A move that would put every item back exactly where it is (and push nothing). */
@@ -792,10 +793,6 @@ function announce(label: string, before: TreeDashboard): void {
   undoToast(label, before);
 }
 
-function tabName(d: TreeDashboard, tabId: string): string {
-  return d.tabs.find((t) => t.id === tabId)?.name || 'the tab';
-}
-
 /** Apply exactly state.target via apply(); 'invalid' → nothing changes and the reason is toasted. */
 /**
  * `openBox`: a closed folder on the tab the drag opened by holding, which the drop lands inside: it is
@@ -829,7 +826,7 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
 
   if (t.kind === 'tab-order') {
     if (t.tabIds.join('\u0000') === d.tabs.map((x) => x.id).join('\u0000')) return; // same order: no change
-    const label = `Moved the "${tabName(d, state.tab ?? '')}" tab`;
+    const label = `Moved the "${named(d.tabs.find((x) => x.id === state.tab)?.name)}" tab`;
     if (apply('Reorder tabs', (dd) => reorderTabs(dd, t.tabIds))) announce(label, before);
     return;
   }
@@ -1143,7 +1140,7 @@ function startTabDrag(p: Press, x: number, y: number) {
     pointer: { x, y },
     target: null,
     grab: grabOf(p, rect),
-    ghost: { widthPx: Math.max(24, rect.width), heightPx: Math.max(24, rect.height), label: tab.name || 'Tab' }
+    ghost: { widthPx: Math.max(24, rect.width), heightPx: Math.max(24, rect.height), label: named(tab.name) }
   });
 }
 

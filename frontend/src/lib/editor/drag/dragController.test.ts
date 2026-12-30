@@ -284,7 +284,7 @@ describe('drag engine — dropping', () => {
     drop(850, 550);
     expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(16, 10));
     expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual(p(18, 10));
-    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Main');
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to "Main"');
   });
 
   it('grid push preview equals the committed placements', () => {
@@ -322,7 +322,7 @@ describe('drag engine — dropping', () => {
     drop(350, 50);
     expect(draft()).not.toBe(before);
     const t = get(toast).at(-1)!;
-    expect(t.message).toBe('Moved "A" to Main');
+    expect(t.message).toBe('Moved "A" to "Main"');
     expect(t.action?.label).toBe('Undo');
     t.action!.onClick();
     expect(draft()).toBe(before);
@@ -343,7 +343,7 @@ describe('drag engine — dropping', () => {
     expect(kids.map((n) => n.id)).toEqual(['x', 'a']);
     expect('placement' in kids[1]).toBe(false);
     expect(draft().tabs[0].items.some((n) => n.id === 'a')).toBe(false);
-    expect(get(toast).at(-1)?.message).toBe('Moved "A" to F1');
+    expect(get(toast).at(-1)?.message).toBe('Moved "A" to "F1"');
   });
 
   it('out of a folder onto the tab: placed at the pointer cell at its Size\'s span', () => {
@@ -1398,7 +1398,7 @@ describe('a group drag (multi-select, Task 6)', () => {
     expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual({ x: 32, y: 20, w: 4, h: 4 });
     expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual({ x: 28, y: 20, w: 4, h: 4 });
     expect(undos()).toBe(1);
-    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Main');
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to "Main"');
     undoEdit();
     expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0));
     expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual(p(2, 0));
@@ -1448,7 +1448,7 @@ describe('a group drag (multi-select, Task 6)', () => {
     const t2 = draft().tabs[1].items;
     expect(ids(t2)).toEqual(['fa', 'a', 'g']);
     expect(draft().tabs[0].items.some((n) => n.id === 'a' || n.id === 'g')).toBe(false);
-    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Two');
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to "Two"');
     expect(undos()).toBe(1);
   });
 

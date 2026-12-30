@@ -35,6 +35,7 @@
   import { minimisedPlacement, nodeBox, type NodeBox } from '#lib/layout/geometry.ts';
   import { portal } from '#lib/utils/overlayActions.ts';
   import { findIn } from '../editorActions';
+  import { named } from '#lib/utils/untitled.ts';
 
   const live = $derived($drag);
   /**
@@ -77,8 +78,8 @@
     if (!t || !live?.over) return null;
     if (t.kind === 'merge') return 'Make a folder';
     if (holding) return HOLD_TO_MAKE_FOLDER_CUE;
-    if (t.kind === 'into-folder') return `Into "${(d && findIn(d, t.folderId)?.name) || 'folder'}"`;
-    if (t.kind === 'tab-append') return `Add to "${d?.tabs.find((x) => x.id === t.tabId)?.name || 'tab'}"`;
+    if (t.kind === 'into-folder') return `Into "${named(d ? findIn(d, t.folderId)?.name : '')}"`;
+    if (t.kind === 'tab-append') return `Add to "${named(d?.tabs.find((x) => x.id === t.tabId)?.name)}"`;
     return null;
   });
   /** How many items the drag carries (a group shows a stack and this count). */
