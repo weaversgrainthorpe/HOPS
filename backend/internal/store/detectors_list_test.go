@@ -167,8 +167,8 @@ func TestACopyMadeIn310IsOutOfDateOnlyWhenItsBuiltInChangedSince(t *testing.T) {
 			marked++
 		}
 	}
-	if len(old) != 93 || marked != 8 {
-		t.Errorf("%d of %d copies are out of date, want 8 of 93", marked, len(old))
+	if len(old) != 93 || marked != 11 {
+		t.Errorf("%d of %d copies are out of date, want 11 of 93", marked, len(old))
 	}
 	if s := listedDetector(t, got, "core/sonarr"); s.OutOfDate || s.BuiltInNow == nil || s.BuiltInNow.Icon != "app:sonarr" {
 		t.Errorf("sonarr (only its icon's stored name changed) = %+v, want up to date, with the built-in beside it", s)

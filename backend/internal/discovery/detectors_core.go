@@ -695,7 +695,8 @@ func bundledDetectors() []Detector {
 		// on the wire. pgAdmin / phpMyAdmin / Adminer ARE the
 		// browser-accessible entry point for database administration;
 		// the raw protocol ports (5432 / 3306 / etc.) live outside
-		// the dashboard scope.
+		// the dashboard scope. Their bare names in a page's body are no
+		// sign: a dashboard with their tiles has them too.
 		httpFingerprintDetector{
 			id: "core/pgadmin", name: "pgAdmin 4", icon: "app:pgadmin", category: CategoryOther,
 			description: "pgAdmin 4 — PostgreSQL web admin",
@@ -709,7 +710,7 @@ func bundledDetectors() []Detector {
 			urlPath:       "/pgadmin4/",
 			ownFolder:     true,
 			titleContains: []string{"pgAdmin"},
-			bodyContains:  []string{"pgAdmin 4", "pgAdmin4", "pga4_session", "pgadmin4"},
+			bodyContains:  []string{"pga4_session"},
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
@@ -720,7 +721,7 @@ func bundledDetectors() []Detector {
 			urlPath:       "/phpmyadmin/",
 			ownFolder:     true,
 			titleContains: []string{"phpMyAdmin"},
-			bodyContains:  []string{"phpMyAdmin", "pma_password"},
+			bodyContains:  []string{"pma_password"},
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
@@ -731,7 +732,6 @@ func bundledDetectors() []Detector {
 			urlPath:       "/adminer/",
 			ownFolder:     true,
 			titleContains: []string{"Adminer"},
-			bodyContains:  []string{"Adminer", "adminer"},
 			confidence:    ConfidenceHigh,
 		},
 		// ---- Batch: AI category and more web UIs (v3) ----

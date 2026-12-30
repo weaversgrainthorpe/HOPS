@@ -63,7 +63,8 @@ func TestFrozen310HashesDifferExactlyForChangedBuiltins(t *testing.T) {
 			got[d.ID()] = true
 		}
 	}
-	rules := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true, "core/immich": true, "core/tplink-deco": true, "core/opnsense": true}
+	rules := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true, "core/immich": true, "core/tplink-deco": true, "core/opnsense": true,
+		"core/pgadmin": true, "core/phpmyadmin": true, "core/adminer": true}
 	want := map[string]bool{"core/guacamole": true, "core/viewpower": true} // the page their tile opens (A11-03)
 	for id := range rules {
 		want[id] = true

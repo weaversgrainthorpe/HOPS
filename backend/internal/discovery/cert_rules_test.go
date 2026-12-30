@@ -27,6 +27,8 @@ var builtinsChangedIn32 = map[string]bool{
 	"core/immich":      true, // its ping answer ({"res":"pong"}) names it (Task 110)
 	"core/tplink-deco": true, // only the Deco web app's markers name it, never the brand (Task 121)
 	"core/opnsense":    true, // port 8443 and the Server: OPNsense any-port rule (Task 131)
+	// Their bare names in a page's body no longer name them (Task 9.08, R10-9).
+	"core/pgadmin": true, "core/phpmyadmin": true, "core/adminer": true,
 }
 
 // builtinsNewIn32 lists the bundled detectors 3.2 added: they have no 3.1.0
@@ -83,6 +85,22 @@ func TestPiholeNotMatchedByMerelyMentioningIt(t *testing.T) {
 	} {
 		if hits := runOn(d, 80, &HTTPSnapshot{Status: 200, Body: []byte(body)}); len(hits) != 0 {
 			t.Errorf("%s: matched core/pihole: %+v", name, hits)
+		}
+	}
+}
+
+// A dashboard that only links to a database's web page on another computer isn't that page (Task 9.08, R10-9); the
+// page itself is told by its title.
+func TestADashboardThatLinksToADatabasePageIsntOne(t *testing.T) {
+	dashboard := []byte(`<html><head><title>Homepage</title></head><body><a href="http://db.lan/phpmyadmin/">phpMyAdmin</a>` +
+		`<a href="http://db.lan/pgadmin4/"><img src="/icons/pgadmin.svg">pgAdmin 4</a><a href="http://db.lan/adminer.php">Adminer</a></body></html>`)
+	for id, title := range map[string]string{"core/phpmyadmin": "phpMyAdmin", "core/pgadmin": "pgAdmin 4", "core/adminer": "Login - Adminer"} {
+		d := coreByID(t, id)
+		if hits := runOn(d, 80, &HTTPSnapshot{Status: 200, Body: dashboard}); len(hits) != 0 {
+			t.Errorf("%s: matched a page that only links to it: %+v", id, hits)
+		}
+		if hits := runOn(d, 80, &HTTPSnapshot{Status: 200, Body: []byte("<html><head><title>" + title + "</title></head><body></body></html>")}); len(hits) != 1 {
+			t.Errorf("%s: its own page isn't found: %+v", id, hits)
 		}
 	}
 }
