@@ -536,6 +536,7 @@ func recoverInterrupted(dbPath string) (RestoreResult, bool, error) {
 				}
 				return res, true, nil
 			}
+			slog.Warn("couldn't set the undone restore's unpacked copy aside, so HOPS deleted it; the backup it came from is untouched", "component", "backup", "file", pending)
 			res.Detail = "The restore that was undone couldn't be put aside, so it was deleted"
 		}
 		res.JournalLeft = tryRemoveJournal(dbPath)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -696,6 +697,37 @@ func TestAnUndoneRestoreThatCantBeSetAsideIsNeverAppliedLater(t *testing.T) {
 				t.Error("the undone restore wasn't set aside")
 			}
 		})
+	}
+}
+
+// An undone restore's staged file that a later start can delete but not set aside (R20b-1): that start brings no news, so
+// HOPS's log is where it says that the file was deleted.
+func TestAnUndoneRestoreDeletedByALaterStartIsInTheLog(t *testing.T) {
+	dbPath := restoreFixture(t)
+	letGo := stuckFor(t, PendingRestorePath(dbPath))
+	if _, err := recoverAndApply(dbPath); err == nil {
+		t.Fatal("the restore was put in place")
+	}
+	letGo()
+	renameFile = func(from, to string) error {
+		if from == PendingRestorePath(dbPath) {
+			return errors.New("injected: the older copy is held open")
+		}
+		return os.Rename(from, to)
+	}
+	var logs strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	res, err := recoverAndApply(dbPath)
+	if err != nil || res.Outcome != OutcomeNone || res.JournalLeft != "" {
+		t.Fatalf("%+v, %v; want no news", res, err)
+	}
+	if _, err := os.Stat(PendingRestorePath(dbPath)); !os.IsNotExist(err) {
+		t.Fatal("the staged file wasn't deleted")
+	}
+	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "so HOPS deleted it; the backup it came from is untouched") {
+		t.Errorf("the log doesn't say that it was deleted:\n%s", logs.String())
 	}
 }
 
