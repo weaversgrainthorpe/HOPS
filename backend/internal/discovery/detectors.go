@@ -660,9 +660,8 @@ func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, at
 // filters out ports already claimed by a specific detector).
 //
 // One emission per port lets the diagnostics view surface ALL
-// unidentified HTTP services, not just those on 80/443. Detector ID
-// is namespaced by https-yes/no so the diagnostic UI can still group
-// the two flavours of fallback.
+// unidentified HTTP services, not just those on 80/443. Its ID is the
+// same for http and https.
 type httpFallbackDetector struct{}
 
 func (d httpFallbackDetector) ID() string   { return "core/http-fallback" }

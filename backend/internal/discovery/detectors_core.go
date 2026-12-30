@@ -1,5 +1,8 @@
 package discovery
 
+// hopsPageMark is in the page of every HOPS since 2.0 (frontend/src/app.html).
+const hopsPageMark = `content="HOPS - Home Operations Portal System"`
+
 // coreDetectors is the bundled set of specific app detectors shipped
 // with HOPS. Each one declares the ports it cares about, a body or
 // header signature unique enough to avoid false positives, and a
@@ -19,24 +22,21 @@ package discovery
 //  3. If neither body nor title works, add one or two paths to `paths`
 //     so the detector fetches an admin/login/API page that does carry
 //     identifying text.
-//  4. Pick an icon name from the bundled dashboard-icons set
-//     (`assets/dashboard-icons/`). The orchestrator persists it
-//     verbatim; the curate UI lets the admin override.
+//  4. Name an icon inside HOPS by its pointer: "app:<name>" for an app's
+//     own picture (`assets/dashboard-icons/`), else "mdi:<name>". The
+//     orchestrator persists it verbatim; the curate UI lets the admin
+//     override.
 //  5. Pick a category (categories.go has the catalogue). When in doubt,
 //     `CategoryOther` is fine — the admin can re-categorise in the
 //     curate UI before promoting.
-//  6. Add the service's default port to lightActivePorts in probe.go if
-//     it isn't already there — otherwise the orchestrator never gets a
-//     chance to fetch a response and your detector never runs.
+//  6. Declare the service's default ports in `ports`: every scan but a
+//     Listen only one tries every detector's ports
+//     (effectivePortsForScan). lightActivePorts in probe.go stays short.
 //
 // Confidence guidance:
 //   - high   → unique body / title / header signature (Pi-hole, Proxmox)
 //   - medium → ambiguous signal that's still narrowed by port
 //   - low    → reserve for the generic HTTP fallback only
-//
-// hopsPageMark is in the page of every HOPS since 2.0 (frontend/src/app.html).
-const hopsPageMark = `content="HOPS - Home Operations Portal System"`
-
 func coreDetectors() []Detector {
 	ds := bundledDetectors()
 	for i, d := range ds {
@@ -47,6 +47,7 @@ func coreDetectors() []Detector {
 	return ds
 }
 
+// bundledDetectors is coreDetectors' list before its patterns are compiled.
 func bundledDetectors() []Detector {
 	return []Detector{
 		httpFingerprintDetector{
