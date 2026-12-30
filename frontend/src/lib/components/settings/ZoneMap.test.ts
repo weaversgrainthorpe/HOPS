@@ -257,6 +257,15 @@ describe('the Time zone map', () => {
 		expect(onpick).toHaveBeenLastCalledWith('Europe/London');
 	});
 
+	// Task 9.39 (A39-12): Alt+Left is the browser's Back (Command+Left on a Mac), never the next hour west.
+	it.each([{ altKey: true }, { metaKey: true }, { ctrlKey: true }])('an arrow with %o held is left to the browser', async (held) => {
+		const { onpick } = show('Europe/Paris');
+		const f = await frame();
+		// fireEvent answers false when the page stopped the browser's own action.
+		expect(await fireEvent.keyDown(f, { key: 'ArrowLeft', ...held })).toBe(true);
+		expect(onpick).not.toHaveBeenCalled();
+	});
+
 	it('what goes under the map (the tick box) is drawn there, above the credit', async () => {
 		const { createRawSnippet } = await import('svelte');
 		const below = createRawSnippet(() => ({ render: () => '<p data-testid="under-map">Tick box here</p>' }));
@@ -317,6 +326,18 @@ describe('the Time zone map', () => {
 			expect(screen.queryByTestId('zone-map-credit')).toBeNull();
 			expect(document.querySelector('select')).toBeNull();
 			expect(load).not.toHaveBeenCalled();
+		});
+
+		// Task 9.39 (A39-13): the drop-down says its own refusals under the row (the page's words); this one was the map's.
+		it("a refused click on the map isn't said under the drop-down once the window is narrower", async () => {
+			width.mockReturnValue(1200);
+			show();
+			await fireEvent.click(await frame(), { clientX: 2050, clientY: 1350 });
+			expect(problem()).toContain('Choose another place.');
+			width.mockReturnValue(455);
+			window.dispatchEvent(new Event('resize'));
+			await waitFor(() => expect(screen.queryByTestId('zone-map-frame')).toBeNull());
+			expect(problem()).toBeNull();
 		});
 
 		it('review 3, finding 2: a saved zone with no hour is said without naming a map', async () => {
