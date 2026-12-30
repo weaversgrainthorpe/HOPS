@@ -136,6 +136,23 @@ describe('TabEditModal Duplicate (audit #6)', () => {
   });
 });
 
+describe('TabEditModal Move or copy to… (A24-2)', () => {
+  it('waits while the dialog has unsaved changes, and says why, as Duplicate does', async () => {
+    const onMoveCopy = vi.fn();
+    render(TabEditModal, { tabName: 'Media', onSave: vi.fn(), onCancel: vi.fn(), onMoveCopy });
+    const move = screen.getByRole('button', { name: /Move or copy to/ }) as HTMLButtonElement;
+    expect(move.disabled).toBe(false);
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Movies' } });
+    move.click(); // as a person's click: a held button ignores it
+    expect(onMoveCopy).not.toHaveBeenCalled();
+    expect(move.disabled).toBe(true);
+    expect(screen.getByText('Save your changes before moving or copying.').id).toBe(move.getAttribute('aria-describedby'));
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Media' } });
+    await fireEvent.click(move);
+    expect(onMoveCopy).toHaveBeenCalledTimes(1);
+  });
+});
+
 // Decision 5 (phase 3.2b step 14): Reset sets a look value absent and shows "Default"; the save passes it absent.
 describe('the tab dialog: Reset shows Default and saves the key absent', () => {
   it('icon opacity and background opacity', async () => {

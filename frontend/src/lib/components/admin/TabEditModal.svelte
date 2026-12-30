@@ -101,7 +101,7 @@
   }
   // svelte-ignore state_referenced_locally
   const baseline = formSnapshot();
-  /** Unsaved changes: Duplicate copies the tab as it is in the draft, so it waits and says why
+  /** Unsaved changes: Duplicate and Move or copy to… take the tab as it is in the draft, so they wait and say why
    *  (the same rule as the tile and folder dialogs). */
   const dirty = $derived(formSnapshot() !== baseline);
 
@@ -205,9 +205,11 @@
       <!-- The same section and button as the tile and folder dialogs. -->
       <section class="dialog-section" aria-labelledby="tab-move-heading">
         <h3 id="tab-move-heading" class="part-title">Move or copy</h3>
-        <Button variant="secondary" class="move-btn" onclick={onMoveCopy}>
+        <Button variant="secondary" class="move-btn" onclick={onMoveCopy} disabled={dirty}
+          aria-describedby={dirty ? 'tab-move-hint' : undefined}>
           <Icon icon="mdi:folder-move" width="18" /> Move or copy to…
         </Button>
+        {#if dirty}<p class="hint move-hint" id="tab-move-hint" role="status">Save your changes before moving or copying.</p>{/if}
       </section>
     {/if}
 
@@ -264,6 +266,10 @@
     color: var(--color-error-text);
   }
 
+  /* Why Move or copy to… waits: under its button (the look is app.css .hint). */
+  .move-hint {
+    margin: 0.35rem 0 0;
+  }
   :global(.move-btn) {
     display: inline-flex;
     align-items: center;

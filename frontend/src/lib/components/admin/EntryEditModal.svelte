@@ -214,7 +214,7 @@
     return JSON.stringify([editedEntry, link, openMode, noteShape, notePin, pinColour, pinMetal, noteTape, noteTail, notePinAt, noteDroop, noteFold, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
   }
   let baseline = $state<string | null>(null);
-  /** Unsaved changes in the dialog (Duplicate would copy the saved tile without them). */
+  /** Unsaved changes in the dialog: Duplicate and Move or copy to… take the saved tile, without them, so both wait. */
   const dirty = $derived(baseline !== null && formSnapshot() !== baseline);
 
   // The Tile type dropdown: Link, SSH (a link tile whose ssh:// URL is built from
@@ -1358,9 +1358,11 @@
     {#if onMoveCopy && entry.id}
       <section class="dialog-section" aria-labelledby="entry-move-heading">
         <h3 id="entry-move-heading" class="part-title">Move or copy</h3>
-        <Button variant="secondary" class="move-btn" onclick={onMoveCopy}>
+        <Button variant="secondary" class="move-btn" onclick={onMoveCopy} disabled={dirty}
+          aria-describedby={dirty ? 'entry-move-hint' : undefined}>
           <Icon icon="mdi:folder-move" width="18" /> Move or copy to…
         </Button>
+        {#if dirty}<p class="hint move-hint" id="entry-move-hint" role="status">Save your changes before moving or copying.</p>{/if}
       </section>
     {/if}
   </form>
@@ -1629,6 +1631,10 @@
     color: var(--text-primary);
   }
 
+  /* Why Move or copy to… waits: under its button (the look is app.css .hint). */
+  .move-hint {
+    margin: 0.35rem 0 0;
+  }
   :global(.move-btn) {
     display: inline-flex;
     align-items: center;

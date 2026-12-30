@@ -183,7 +183,7 @@
   }
   // svelte-ignore state_referenced_locally
   const baseline = formSnapshot();
-  /** Unsaved changes: Duplicate copies the SAVED folder, so it waits and says why. */
+  /** Unsaved changes: Duplicate and Move or copy to… take the SAVED folder, so they wait and say why. */
   const dirty = $derived(formSnapshot() !== baseline);
 
   // A merge creates "New folder" and opens this dialog with the name selected for editing.
@@ -406,9 +406,11 @@
     {#if onMoveCopy && !isNew}
       <section class="dialog-section" aria-labelledby="folder-move-heading">
         <h3 id="folder-move-heading" class="part-title">Move or copy</h3>
-        <Button variant="secondary" class="move-btn" onclick={onMoveCopy}>
+        <Button variant="secondary" class="move-btn" onclick={onMoveCopy} disabled={dirty}
+          aria-describedby={dirty ? 'folder-move-hint' : undefined}>
           <Icon icon="mdi:folder-move" width="18" /> Move or copy to…
         </Button>
+        {#if dirty}<p class="hint move-hint" id="folder-move-hint" role="status">Save your changes before moving or copying.</p>{/if}
       </section>
     {/if}
   </form>
@@ -572,6 +574,10 @@
     align-items: flex-start;
     gap: 0.35rem;
     margin-top: 0.85rem;
+  }
+  /* Why Move or copy to… waits: under its button (the look is app.css .hint). */
+  .move-hint {
+    margin: 0.35rem 0 0;
   }
   :global(.move-btn),
   :global(.fit-btn) {
