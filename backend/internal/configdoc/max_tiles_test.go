@@ -31,7 +31,7 @@ func TestFolderMaxTiles_ValidAccepted(t *testing.T) {
 		Obj{"cols": 5, "rows": 2},
 	} {
 		d := maxTilesDash(v)
-		if err := VerifyDashboard(d); err != nil {
+		if err := verifyOne(d); err != nil {
 			t.Errorf("maxTiles %v refused: %v", v, err)
 		}
 	}
@@ -53,7 +53,7 @@ func TestFolderMaxTiles_OtherValuesRefusedNamingFolderAndField(t *testing.T) {
 		{[]any{4.0, 3.0}, "maxTiles"},
 	}
 	for _, c := range cases {
-		err := VerifyDashboard(maxTilesDash(c.v))
+		err := verifyOne(maxTilesDash(c.v))
 		if err == nil {
 			t.Errorf("maxTiles %#v accepted", c.v)
 			continue
@@ -83,10 +83,10 @@ func TestMaxTilesLimit_SharedWithFrontend(t *testing.T) {
 	if c.Limit != MaxTilesLimit {
 		t.Fatalf("max_tiles.json limit %d, MaxTilesLimit %d", c.Limit, MaxTilesLimit)
 	}
-	if err := VerifyDashboard(maxTilesDash(Obj{"cols": float64(c.Limit), "rows": float64(c.Limit)})); err != nil {
+	if err := verifyOne(maxTilesDash(Obj{"cols": float64(c.Limit), "rows": float64(c.Limit)})); err != nil {
 		t.Errorf("the limit itself refused: %v", err)
 	}
-	if err := VerifyDashboard(maxTilesDash(Obj{"cols": float64(c.Limit + 1), "rows": 1.0})); err == nil {
+	if err := verifyOne(maxTilesDash(Obj{"cols": float64(c.Limit + 1), "rows": 1.0})); err == nil {
 		t.Error("one past the limit accepted")
 	}
 }

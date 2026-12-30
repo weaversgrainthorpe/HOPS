@@ -264,17 +264,11 @@ func tileAt(id string, i int) Obj {
 		"placement": Obj{"x": i % (RootColumns / 2) * 2, "y": i / (RootColumns / 2) * 2, "w": 2, "h": 2}}
 }
 
-func TestVerifyDashboard_StructureAndPlacement(t *testing.T) {
+func TestVerifyIDs_StructureAndPlacement(t *testing.T) {
 	bad := tileNode("a")
 	delete(bad, "placement")
-	wantProblem(t, VerifyDashboard(v3Dash([]any{bad})), "placement")
-	wantProblem(t, VerifyDashboard(v3Dash([]any{tileAt("a", 0), tileAt("a", 1)})), "duplicate id")
-	d := v3Dash(nil)
-	d["path"] = ""
-	wantProblem(t, VerifyDashboard(d), "path")
-	d = v3Dash(nil)
-	delete(d, "settings")
-	wantProblem(t, VerifyDashboard(d), "settings")
+	wantProblem(t, verifyOne(v3Dash([]any{bad})), "placement")
+	wantProblem(t, verifyOne(v3Dash([]any{tileAt("a", 0), tileAt("a", 1)})), "duplicate id")
 }
 
 // showcaseDash is a Showcase-style dashboard: a grid tab with a tile at its root.

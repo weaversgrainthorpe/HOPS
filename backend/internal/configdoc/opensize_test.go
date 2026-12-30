@@ -20,7 +20,7 @@ func openSizeDash(openSize any, onTab bool) Obj {
 func TestOpenSize_NotChecked(t *testing.T) {
 	for _, onTab := range []bool{false, true} {
 		d := openSizeDash(Obj{"rows": 2, "cols": 2}, onTab)
-		if err := VerifyDashboard(d); err != nil {
+		if err := verifyOne(d); err != nil {
 			t.Errorf("onTab=%v: the verifier no longer checks openSize, got %v", onTab, err)
 		}
 	}

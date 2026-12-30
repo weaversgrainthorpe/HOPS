@@ -145,3 +145,23 @@ func TestALongSlideshowsStepNamesWhatIsOnScreen(t *testing.T) {
 		wantLine(t, Change{Kind: ChangeClamped, Place: c.place, Field: "images", Old: 201.0, New: 200.0}, c.want+".")
 	}
 }
+
+// A HOPS 2 tile that carries a remote script tile's field, which HOPS 2 never wrote, stays the link it was, and the list names
+// the field: it is never taken over without a word.
+func TestAScriptFieldOnAHOPS2TileIsListed(t *testing.T) {
+	doc := rawFixture(t, "configdoc/testdata/v2_basic.json")
+	tab := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)
+	tile := tab["groups"].([]any)[0].(configdoc.Obj)["entries"].([]any)[0].(configdoc.Obj)
+	tile["action"] = "backup"
+	up, _, _, _, err := configdoc.MigrateV2WithLayout(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := mustConvert(t, up, nil)
+	if c := changeOf(t, got, tile["id"].(string), "action"); c.Kind != ChangeUnknownField {
+		t.Errorf("listed as %s: %s", c.Kind, c.Words())
+	}
+	if it := itemOf(t, got, tile["id"].(string)); it.Link == nil || it.Script != nil {
+		t.Errorf("it isn't the link it was: %+v", it)
+	}
+}

@@ -26,10 +26,9 @@ var SampleConfig string
 // SampleDoc returns a fresh, verified copy of the Sample document.
 func SampleDoc() (configdoc.Obj, error) { return parseSample(SampleConfig) }
 
-// parseSample decodes raw as a v3 document and verifies it as the store and
-// import paths do: schemaVersion 3, the current layout version, unique ids,
-// and every dashboard well-formed (placements, folder minimums, tile URLs,
-// size bounds). Anything else is an error; nothing is ever silently fixed.
+// parseSample decodes raw as a v3 document and checks its form: schemaVersion 3, the current layout version, unique ids
+// and a well-formed tree. Anything else is an error; nothing is ever silently fixed. Its values (addresses, sizes, the
+// layout) are the converter's and the save's to check, as every dashboard's are (store/sample_add.go).
 func parseSample(raw string) (configdoc.Obj, error) {
 	var doc configdoc.Obj
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
@@ -44,15 +43,6 @@ func parseSample(raw string) (configdoc.Obj, error) {
 	ds, _ := doc["dashboards"].([]any)
 	if len(ds) == 0 {
 		return nil, fmt.Errorf("default config verification failed: no dashboards")
-	}
-	for _, d := range ds {
-		dash, ok := d.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("default config verification failed: a dashboard is not an object")
-		}
-		if err := configdoc.VerifyDashboard(dash); err != nil {
-			return nil, fmt.Errorf("default config verification failed: %w", err)
-		}
 	}
 	return doc, nil
 }

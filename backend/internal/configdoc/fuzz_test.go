@@ -40,8 +40,6 @@ func FuzzMigrateVerify(f *testing.F) {
 				if !ok {
 					continue
 				}
-				_ = VerifyDashboard(dm)
-				_ = VerifyDashboard(dm)
 				if v3, sizes, err := convertOneV2(dm); err == nil {
 					_ = VerifyMigrationFull(Obj{"dashboards": []any{dm}},
 						Obj{"schemaVersion": SchemaVersion, LayoutVersionKey: LayoutVersion, "dashboards": []any{v3}}, nil, sizes)

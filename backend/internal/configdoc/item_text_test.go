@@ -34,7 +34,7 @@ func textDash(field string, value any, onFolder, nested bool) Obj {
 }
 
 func TestVerify_TextColourAndDescription(t *testing.T) {
-	verifiers := map[string]func(Obj) error{"save": VerifyDashboard, "import": VerifyDashboard}
+	verifiers := map[string]func(Obj) error{"VerifyIDs": verifyOne}
 	for name, verify := range verifiers {
 		for _, onFolder := range []bool{false, true} {
 			for _, nested := range []bool{false, true} {
@@ -93,7 +93,7 @@ func TestTextColourAndDescription_RoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := back["config"].(Obj)["dashboards"].([]any)[0].(Obj)
-	if err := VerifyDashboard(got); err != nil {
+	if err := verifyOne(got); err != nil {
 		t.Fatalf("round-tripped dashboard refused: %v", err)
 	}
 	kids := got["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"].([]any)
@@ -112,14 +112,14 @@ func TestVerify_TabTextColour(t *testing.T) {
 		if ok != nil {
 			d["tabs"].([]any)[0].(Obj)["textColor"] = ok
 		}
-		if err := VerifyDashboard(d); err != nil {
+		if err := verifyOne(d); err != nil {
 			t.Errorf("tab textColor %v refused: %v", ok, err)
 		}
 	}
 	for _, bad := range []any{"white", "", 1.0} {
 		d := currentDash()
 		d["tabs"].([]any)[0].(Obj)["textColor"] = bad
-		err := VerifyDashboard(d)
+		err := verifyOne(d)
 		if err == nil || !strings.Contains(err.Error(), "textColor") {
 			t.Errorf("tab textColor %v: %v, want a refusal naming textColor", bad, err)
 		}

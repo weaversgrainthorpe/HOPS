@@ -25,12 +25,12 @@ func TestSizeSpan_FiveSizes(t *testing.T) {
 func TestVerify_RefusesUnknownSize(t *testing.T) {
 	d := currentDash(currentTile("m", "medium", 0, 0))
 	rootKids(d)[0].(Obj)["size"] = "huge"
-	err := VerifyDashboard(d)
+	err := verifyOne(d)
 	wantProblem(t, err, `"small"`, `"smallplus"`, `"medium"`, `"mediumplus"`, `"large"`)
 	// A folder's size and contentSize name all five too.
 	d = currentDash(currentFolder("f", 0, 0, 8, 12))
 	rootKids(d)[0].(Obj)["contentSize"] = "huge"
-	wantProblem(t, VerifyDashboard(d), "contentSize", `"mediumplus"`)
+	wantProblem(t, verifyOne(d), "contentSize", `"mediumplus"`)
 }
 
 func TestRootColumns_Is48(t *testing.T) {
@@ -58,7 +58,7 @@ func TestFolderMin_DoubledV31BoxesStillValid(t *testing.T) {
 		w, h := b[0]*2, b[1]*2
 		d := currentDash(currentFolder("f", 0, 0, w, h, inner(currentTile("a", "small", 0, 0))))
 		rootKids(d)[0].(Obj)["contentSize"] = cs
-		if err := VerifyDashboard(d); err != nil {
+		if err := verifyOne(d); err != nil {
 			t.Errorf("contentSize %s box %dx%d: %v", cs, w, h, err)
 		}
 		// 3.1's minimum widths (2, 3, 5) doubled are exactly the new minimum widths.

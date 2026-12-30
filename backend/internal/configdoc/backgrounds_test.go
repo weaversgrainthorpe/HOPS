@@ -70,9 +70,6 @@ func TestVerifyIDs_BackgroundShape(t *testing.T) {
 				t.Errorf("%s/%s: %v", level, name, err)
 			}
 		}
-		if err := VerifyDashboard(dash0(bgDoc(level, Obj{"type": "image", "opacity": 2.0}))); err == nil {
-			t.Errorf("%s: VerifyDashboard accepted opacity 2", level)
-		}
 	}
 }
 
@@ -99,12 +96,6 @@ func TestBackgroundTiming_NeverRejected_Verify(t *testing.T) {
 			doc := bgDoc(level, bg)
 			if err := VerifyIDs(doc); err != nil {
 				t.Errorf("%s/%s: VerifyIDs rejected: %v", level, name, err)
-			}
-			if err := VerifyDashboard(dash0(doc)); err != nil {
-				t.Errorf("%s/%s: VerifyDashboard rejected: %v", level, name, err)
-			}
-			if err := VerifyDashboard(dash0(doc)); err != nil {
-				t.Errorf("%s/%s: VerifyDashboard rejected: %v", level, name, err)
 			}
 		}
 	}

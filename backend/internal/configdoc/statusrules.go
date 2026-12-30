@@ -2,10 +2,8 @@ package configdoc
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // Limits on a tile's optional status-check rules. A tile's own wait goes as high as the dashboard's and the global
@@ -78,48 +76,4 @@ func codeNumber(s string) (int, bool) {
 	}
 	n, err := strconv.Atoi(s)
 	return n, err == nil
-}
-
-// whole reports x as an integer when it is a JSON number with no fraction.
-func whole(x any) (int, bool) {
-	switch n := x.(type) {
-	case int:
-		return n, true
-	case int64:
-		return int(n), true
-	case float64:
-		if n == math.Trunc(n) && math.Abs(n) < 1e9 {
-			return int(n), true
-		}
-	}
-	return 0, false
-}
-
-// checkTileRules refuses malformed rule fields on a tile's statusCheck; null
-// reads as absent.
-func (v *verifier) checkTileRules(id any, sc Obj) {
-	if x, has := sc["timeoutSeconds"]; has && x != nil {
-		if n, ok := whole(x); !ok || n < 1 || n > MaxTileTimeoutSeconds {
-			v.add("tile %s: statusCheck.timeoutSeconds is %s, want a whole number of seconds from 1 to %d (or null)", show(id), trunc(show(x)), MaxTileTimeoutSeconds)
-		}
-	}
-	if x, has := sc["upCodes"]; has && x != nil {
-		s, ok := x.(string)
-		if !ok {
-			v.add("tile %s: statusCheck.upCodes is %s, want text such as 200-299, 404 (or null)", show(id), trunc(show(x)))
-		} else if _, err := ParseUpCodes(s); err != nil {
-			v.add("tile %s: statusCheck.upCodes: %v", show(id), err)
-		}
-	}
-	if x, has := sc["mustContain"]; has && x != nil {
-		s, ok := x.(string)
-		switch {
-		case !ok:
-			v.add("tile %s: statusCheck.mustContain is %s, want text (or null)", show(id), trunc(show(x)))
-		case strings.TrimSpace(s) == "":
-			v.add("tile %s: statusCheck.mustContain is blank; leave it empty (null) or give the text to look for", show(id))
-		case utf8.RuneCountInString(s) > MaxMustContainRunes:
-			v.add("tile %s: statusCheck.mustContain is longer than %d characters", show(id), MaxMustContainRunes)
-		}
-	}
 }

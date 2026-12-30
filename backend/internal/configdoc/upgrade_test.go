@@ -226,11 +226,6 @@ func TestUpgradeLayout_ResultVerifies(t *testing.T) {
 	if err := VerifyIDs(out); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range out["dashboards"].([]any) {
-		if err := VerifyDashboard(d.(Obj)); err != nil {
-			t.Fatal(err)
-		}
-	}
 }
 
 func TestVerifyLayoutUpgrade_CatchesTamper(t *testing.T) {

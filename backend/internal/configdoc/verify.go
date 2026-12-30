@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
@@ -63,102 +62,8 @@ func VerifyIDs(doc Obj) error {
 	return nil
 }
 
-// VerifyDashboard checks one dashboard on its own: non-empty string path, the converter-owned keys (revision, the
-// six settings keys) and a well-formed tree in the current layout form whose ids are non-empty and unique within the
-// dashboard, with every field the tree's shape needs. The layout rules (the grid, overlaps, open folders, folder
-// minimums and the size bounds) are the store's alone (store/layout_rules.go, check.go), which every save of a
-// converted dashboard or the Sample passes. It returns a *VerifyError.
-func VerifyDashboard(d Obj) error {
-	v := &verifier{}
-	id, _ := d["id"].(string)
-	if p, ok := d["path"].(string); !ok || p == "" {
-		v.add("dashboard %q: path is %s, want a non-empty string", id, show(d["path"]))
-	}
-	v.checkWhole(id, d)
-	v.checkOwned(id, d)
-	v.checkIDs(Obj{"dashboards": []any{d}})
-	v.checkNewItemSize(d)
-	v.checkAdminOnly(d)
-	v.checkSshScripts(d)
-	v.checkStatusChecks(d)
-	v.checkTileURLs(d)
-	v.checkAwayURLs(d)
-	if len(v.problems) > 0 {
-		return &VerifyError{Problems: v.problems}
-	}
-	return nil
-}
-
-// checkWhole refuses a write of anything less than a whole dashboard: without a
-// tabs array (an empty one is fine: the converter and every create write
-// tabs: []), or an index entry of GET /api/config?dashboard= (marked partial).
-// Stored, either would replace the dashboard's content with nothing.
-func (v *verifier) checkWhole(id string, d Obj) {
-	for _, p := range wholeProblems(id, d) {
-		v.add("%s, so it was not saved", p)
-	}
-}
-
-func wholeProblems(id string, d Obj) []string {
-	var out []string
-	if _, ok := d["tabs"].([]any); !ok {
-		out = append(out, fmt.Sprintf("dashboard %q: tabs is %s, want an array: this is not a whole dashboard", id, trunc(show(d["tabs"]))))
-	}
-	if p := partialProblem(id, d); p != "" {
-		out = append(out, p)
-	}
-	return out
-}
-
-func partialProblem(id string, d Obj) string {
-	if _, has := d["partial"]; has {
-		return fmt.Sprintf("dashboard %q: it is marked partial (an index entry, not a whole dashboard)", id)
-	}
-	return ""
-}
-
-// checkStatusChecks requires every status-check setting below the dashboard
-// to be well-typed: a tab's or folder's statusChecksEnabled is true, false or
-// absent/null (Enabled), and a tile's statusCheck is an object (or absent/null:
-// Off) whose enabled is true, false, null or absent (Off). Run on saves and
-// imports only (not on the whole stored document), so legacy stored data
-// never blocks unrelated writes.
-func (v *verifier) checkStatusChecks(d Obj) {
-	triOK := func(x any) bool { _, isBool := x.(bool); return x == nil || isBool }
-	tabs, _ := d["tabs"].([]any)
-	for j, t := range tabs {
-		tm, _ := t.(Obj)
-		if tm != nil && !triOK(tm["statusChecksEnabled"]) {
-			v.add("tab[%d] %s: statusChecksEnabled is %s, want true or false (or absent for Enabled)", j, show(tm["id"]), trunc(show(tm["statusChecksEnabled"])))
-		}
-	}
-	Walk(Obj{"dashboards": []any{d}}, func(_, _ Obj, _ []Obj, n Obj) bool {
-		switch n["kind"] {
-		case "folder":
-			if !triOK(n["statusChecksEnabled"]) {
-				v.add("folder %s: statusChecksEnabled is %s, want true or false (or absent for Enabled)", show(n["id"]), trunc(show(n["statusChecksEnabled"])))
-			}
-		case "tile":
-			sc := n["statusCheck"]
-			if sc == nil {
-				break
-			}
-			scm, ok := sc.(Obj)
-			if !ok {
-				v.add("tile %s: statusCheck is %s, want an object whose enabled is true, false or null", show(n["id"]), trunc(show(sc)))
-			} else if !triOK(scm["enabled"]) {
-				v.add("tile %s: statusCheck.enabled is %s, want true, false or null (null reads as Off)", show(n["id"]), trunc(show(scm["enabled"])))
-			}
-			if ok {
-				v.checkTileRules(n["id"], scm)
-			}
-		}
-		return true
-	})
-}
-
-// Bounds on one natively saved dashboard: the editor and renderer
-// stay responsive, and a request cannot make the server walk an unbounded tree.
+// Bounds on one dashboard of HOPS 3.0 to 3.1, which the store's conversion holds it to (BoundCrossed): the editor and
+// renderer stay responsive, and a file cannot make the server walk an unbounded tree.
 const (
 	MaxDashboardNodes = 5000
 	MaxNestingDepth   = 12
@@ -953,126 +858,9 @@ func trimmedEqual(a, b any) bool {
 	return ok1 && ok2 && strings.TrimSpace(as) == strings.TrimSpace(bs)
 }
 
-// checkNewItemSize requires the dashboard's "New item size" (the size of tiles and folders added from
-// now on) to be one of ItemSizes, or absent/null (Medium). Anything else is refused by name, never
-// quietly drawn as Medium.
-func (v *verifier) checkNewItemSize(d Obj) {
-	val, has := d["newItemSize"]
-	if !has || val == nil {
-		return
-	}
-	if s, ok := val.(string); ok {
-		for _, k := range ItemSizes {
-			if s == k {
-				return
-			}
-		}
-	}
-	id, _ := d["id"].(string)
-	v.add("dashboard %q: newItemSize is %s, want one of %s (or absent for Medium)", id, show(val), strings.Join(ItemSizes, ", "))
-}
-
-// checkAdminOnly: a dashboard's adminOnly is true or false, or absent (off). Anything else is
-// refused by name: the viewers' filter (api/admin_only.go) hides any other value too, so a wrong
-// type would hide a dashboard the admin can't see is marked.
-func (v *verifier) checkAdminOnly(d Obj) {
-	val, has := d["adminOnly"]
-	if !has {
-		return
-	}
-	if _, ok := val.(bool); ok {
-		return
-	}
-	id, _ := d["id"].(string)
-	v.add("dashboard %q: adminOnly is %s, want true or false", id, show(val))
-}
-
 // Limits of a remote script tile (type "sshScript"), shared with the editor.
 const (
 	SSHActionMaxChars      = 200
 	SSHStopAfterMinutesMax = 10080
 	SSHComputerMaxChars    = 64
 )
-
-// checkSshScripts checks the remote script fields. They belong to sshScript tiles only: on any other tile
-// type a field that is present (and not null) is refused by name, never dropped quietly. On an sshScript
-// tile: computer is required (the HOPS helper's id, 1 to 64 characters); action is required (1 to 200
-// characters, not only whitespace, no path separator); whenClicked, when present, is "run" or "confirm";
-// showOutput and signedInOnly are bools (signedInOnly absent means signed-in only: visitors may run the
-// tile only when it is false); stopAfterMinutes is a whole number from 1 to 10080. Each
-// refusal names the dashboard, the tile and the field.
-func (v *verifier) checkSshScripts(d Obj) {
-	dash, _ := d["id"].(string)
-	Walk(Obj{"dashboards": []any{d}}, func(_, _ Obj, _ []Obj, n Obj) bool {
-		if n["kind"] != "tile" {
-			return true
-		}
-		who := fmt.Sprintf("dashboard %q: tile %s", dash, show(n["id"]))
-		if n["type"] != "sshScript" {
-			what := "a link"
-			if t, _ := n["type"].(string); t == "note" {
-				what = "a note"
-			} else if t != "" && t != "link" {
-				what = fmt.Sprintf("type %s", show(n["type"]))
-			}
-			for _, k := range sshScriptFields {
-				if val, has := n[k]; has && val != nil {
-					v.add("%s: %s is only for remote script tiles (this tile is %s)", who, k, what)
-				}
-			}
-			return true
-		}
-		switch c, ok := n["computer"].(string); {
-		case !ok:
-			v.add("%s: computer is %s, want the computer's id (1 to %d characters): choose the computer in the tile's editor", who, trunc(show(n["computer"])), SSHComputerMaxChars)
-		case utf8.RuneCountInString(c) < 1 || utf8.RuneCountInString(c) > SSHComputerMaxChars || strings.TrimSpace(c) == "":
-			v.add("%s: computer is %s, want the computer's id (1 to %d characters)", who, trunc(show(c)), SSHComputerMaxChars)
-		}
-		a := n["action"]
-		s, ok := a.(string)
-		switch {
-		case !ok:
-			v.add("%s: action is %s, want a script name of 1 to %d characters", who, trunc(show(a)), SSHActionMaxChars)
-		case utf8.RuneCountInString(s) < 1 || utf8.RuneCountInString(s) > SSHActionMaxChars:
-			v.add("%s: action is %d characters, want 1 to %d", who, utf8.RuneCountInString(s), SSHActionMaxChars)
-		case strings.TrimSpace(s) == "":
-			v.add("%s: action is %s, want a script name, not only spaces", who, trunc(show(s)))
-		case strings.ContainsAny(s, `/\`):
-			v.add("%s: action is %s, want a script name with no slash or backslash", who, trunc(show(s)))
-		}
-		if w, has := n["whenClicked"]; has && w != nil && w != "run" && w != "confirm" {
-			v.add("%s: whenClicked is %s, want \"run\" or \"confirm\" (or absent)", who, trunc(show(w)))
-		}
-		for _, k := range []string{"showOutput", "signedInOnly"} {
-			if o, has := n[k]; has && o != nil {
-				if _, ok := o.(bool); !ok {
-					v.add("%s: %s is %s, want true or false (or absent)", who, k, trunc(show(o)))
-				}
-			}
-		}
-		if m, has := n["stopAfterMinutes"]; has && m != nil {
-			if f, ok := wholeNumber(m); !ok || f < 1 || f > SSHStopAfterMinutesMax {
-				v.add("%s: stopAfterMinutes is %s, want a whole number from 1 to %d (or absent for none)", who, trunc(show(m)), SSHStopAfterMinutesMax)
-			}
-		}
-		return true
-	})
-}
-
-// sshScriptFields are the tile fields only an sshScript tile may carry.
-var sshScriptFields = []string{"computer", "action", "showOutput", "whenClicked", "stopAfterMinutes", "signedInOnly"}
-
-// wholeNumber reports x as an integer when it is one (JSON numbers decode to float64, YAML to int).
-func wholeNumber(x any) (int64, bool) {
-	switch n := x.(type) {
-	case int:
-		return int64(n), true
-	case int64:
-		return n, true
-	case float64:
-		if n == math.Trunc(n) && math.Abs(n) < 1e15 {
-			return int64(n), true
-		}
-	}
-	return 0, false
-}

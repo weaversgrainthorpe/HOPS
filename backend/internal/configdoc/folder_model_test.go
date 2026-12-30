@@ -203,7 +203,7 @@ func TestVerifyMigration_RequiresLayoutVersion(t *testing.T) {
 	}
 }
 
-func TestVerifyDashboard_AcceptsCurrentForm(t *testing.T) {
+func TestVerifyIDs_AcceptsCurrentForm(t *testing.T) {
 	d := currentDash(
 		currentTile("s", "small", 0, 0),
 		currentTile("sp", "smallplus", 2, 0),
@@ -215,12 +215,12 @@ func TestVerifyDashboard_AcceptsCurrentForm(t *testing.T) {
 			inner(currentTile("a", "large", 0, 0)),
 			inner(currentFolder("sub", 0, 0, 0, 0, inner(currentTile("b", "small", 0, 0))))),
 	)
-	if err := VerifyDashboard(d); err != nil {
+	if err := verifyOne(d); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestVerifyDashboard_RefusesNonCurrentShapes(t *testing.T) {
+func TestVerifyIDs_RefusesNonCurrentShapes(t *testing.T) {
 	cases := map[string]struct {
 		mutate func(d Obj)
 		want   string
@@ -246,11 +246,11 @@ func TestVerifyDashboard_RefusesNonCurrentShapes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := currentDash(currentTile("m", "medium", 0, 0),
 				currentFolder("f", 8, 0, 10, 8, inner(currentTile("a", "medium", 0, 0))))
-			if err := VerifyDashboard(d); err != nil {
+			if err := verifyOne(d); err != nil {
 				t.Fatalf("base: %v", err)
 			}
 			tc.mutate(d)
-			wantProblem(t, VerifyDashboard(d), tc.want)
+			wantProblem(t, verifyOne(d), tc.want)
 		})
 	}
 }
