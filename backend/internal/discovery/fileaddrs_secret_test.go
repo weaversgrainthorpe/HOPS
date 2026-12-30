@@ -162,6 +162,34 @@ func TestAPasswordListGivesOnlyItsAddresses(t *testing.T) {
 	}
 }
 
+// A path is tried on the file's sites whose main page gives nothing: never a password that starts with "/", with an "@"
+// on its line or not (Task 9.08, R10-3). Only what a setting names as a path is one.
+func TestAPasswordIsNeverTriedAsAPath(t *testing.T) {
+	for _, text := range []string{
+		"http://usr:pwd '/pwd@nas.lan/\n", "usr:pwd (/pwd4711@nas.lan\n", "usr:pwd /pwd@nas.lan\n",
+		"http://nas.lan/ usr:pwd /pwd\n", "http://nas.lan usr /pwd4711\n", "http://nas.lan/ (usr, /pwd4711)\n",
+		"NAS,http://nas.lan/,usr,pwd /pwd4711,\n", "\"NAS\",\"http://nas.lan/\",\"usr\",\"/pwd4711\"\n",
+		"name,url,username,password\nNAS,http://nas.lan/,usr,\"/pwd,4711\"\n",
+		"http://nas.lan/\nusr\n/pwd4711\n", "url: http://nas.lan/\nusername: usr\npassword: /pwd4711\n",
+		`{"url":"http://nas.lan/","username":"usr","password":"/pwd4711"}`,
+	} {
+		if ex := ExtractAddresses(text); len(ex.Paths) != 0 {
+			t.Errorf("%q: %q would be tried on the file's sites", text, ex.Paths)
+		}
+	}
+	for _, c := range []struct{ text, want string }{
+		{"location /a/ {\nlocation = /b {\nlocation ^~ /c/ {\nlocation ~* /d {\n", "[/a /b /c /d]"},
+		{"handle_path /a* {\nhandle /b/* {\nroute /c {\n@tv path /d* /e/*\nredir /f /f/\nreverse_proxy /g/* 192.0.2.5:80\n", "[/a /b /c /d /e /f /g]"},
+		{"ProxyPass /a http://192.0.2.5/a\nProxyPass \"/b/\" \"http://192.0.2.5/b/\"\n<Location /c>\n<Location \"/d/\">\n", "[/a /b /c /d]"},
+		{"acl is_a path_beg /a /b\nstats uri /c\n", "[/a /b /c]"},
+		{`{"path": "/a"}, {"path":"/b/"}, {"base_url":"/c"}`, "[/a /b /c]"},
+	} {
+		if got := fmt.Sprint(ExtractAddresses(c.text).Paths); got != c.want {
+			t.Errorf("%q: path words %s, want %s", c.text, got, c.want)
+		}
+	}
+}
+
 // The stored scan and the log of a check of such a file have none of it either.
 func TestNothingBeforeAnAtSignIsStoredOrLogged(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{})

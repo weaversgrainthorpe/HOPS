@@ -128,7 +128,7 @@ func TestSampleProxies(t *testing.T) {
 	}, pairs: []string{
 		"nas.home.example.com>https|192.168.50.10|5001", "grafana.home.example.com>|192.168.50.21|3000",
 		"grafana.home.example.com>|fd00:50::21|3000", "grafana.lan>|192.168.50.21|3000", "grafana.lan>|fd00:50::21|3000",
-	}, paths: []string{"/stats", "/api", "/webman/index.cgi"}, proxySites: 3})
+	}, paths: []string{"/stats", "/api"}, proxySites: 3})
 	checkSample(t, sampleWant{file: "apache-sites.conf", addrs: []string{
 		"https|wiki.home.example.com|0|", "http|192.168.50.30|3000|", "http|192.168.50.10|5000|",
 		"|wiki.home.example.com|0|", "|wiki.lan|0|", "|files.home.example.com|0|",
@@ -165,7 +165,7 @@ func TestSampleLists(t *testing.T) {
 	checkSample(t, sampleWant{file: "services-inventory.csv", addrs: []string{
 		"http|192.168.50.20|8096|", "http|pihole.lan|0|/admin", "https|grafana.home.arpa|0|",
 		"|192.168.50.20|0|", "|192.168.50.2|0|", "|192.168.50.40|0|", "|10.0.0.25|0|", "|192.168.50.21|0|",
-	}, paths: []string{"/status/home"}, favs: 1})
+	}, favs: 1})
 	// A dashboard's settings: its links (the footer's and the docs' links are web addresses in the file too).
 	checkSample(t, sampleWant{file: "homer-config.yml", addrs: []string{
 		"https|github.com|0|/bastienwirtz/homer/blob/main/docs/configuration.md", "https|bulma.io|0|",
@@ -395,7 +395,7 @@ func TestExtractNonWebPortsCountedNotRead(t *testing.T) {
 			t.Errorf("%q: got %s and %d other, want %s and %d", c.text, got, ex.NmapOther, want, c.other)
 		}
 	}
-	if got := ExtractAddresses("/letsencrypt/acme.json /config/settings.yml /admin/index.php /grafana\n").Paths; !slices.Equal(got, []string{"/admin/index.php", "/grafana"}) {
+	if got := ExtractAddresses("path /letsencrypt/acme.json /config/settings.yml /admin/index.php /grafana\n").Paths; !slices.Equal(got, []string{"/admin/index.php", "/grafana"}) {
 		t.Errorf("path words %q", got)
 	}
 }
