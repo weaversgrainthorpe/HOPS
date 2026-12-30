@@ -29,9 +29,10 @@ import (
 //
 // An address the table doesn't name (a backup whose record couldn't tell which version a name had, or had no
 // record), or whose picture isn't in the pictures folder, is a picture the converter can't find: removed and
-// listed, as for any missing picture (Settings › Database › Removed pictures, event "restore"). The backgrounds
-// list a released HOPS kept beside its database travels in the backup's copy (database's
-// hops_backup_backgrounds table); a backup from before it had none keeps only what the dashboards name.
+// listed, as for any missing picture (Settings › Database › Removed pictures, event "restore"). A released HOPS
+// (3.1.0 and older) kept its backgrounds list beside its database and put it in no backup, so a backup it made
+// brings only the backgrounds its dashboards name: the usual case. Only the safety backup this HOPS makes of older
+// data before its upgrade holds the list (the hops_backup_backgrounds table, old_safety_backup.go).
 
 // restoreConvertNoAdmin: the restored backup's admin account couldn't be kept (StageRestore writes it). Only the why:
 // what to do (restoreAgainAsks) is said last, after "HOPS is still running …" (review 3.6c list r9, R9-7).
@@ -190,8 +191,9 @@ func pictureByPrint(pictures, sha string) (*oldFile, error) {
 	return nil, nil
 }
 
-// readBackupBackgrounds reads the backgrounds list a released HOPS put in each backup's copy
-// (hops_backup_backgrounds: present 0 when it had none); nil when there is none.
+// readBackupBackgrounds reads the backgrounds list this HOPS put in the safety backup it made of older data before its
+// upgrade (hops_backup_backgrounds: present 0 when there was no list); nil when there is none, as in every backup a
+// released HOPS made.
 func readBackupBackgrounds(ctx context.Context, db *sql.DB) (*oldBackgroundList, error) {
 	var n int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'hops_backup_backgrounds'`).Scan(&n); err != nil {

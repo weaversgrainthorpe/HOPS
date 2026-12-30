@@ -385,8 +385,8 @@ func replaceWith(tables ...string) func(ctx context.Context, q querier, d groupD
 // stopped after the first carry's commit, before the swap) still keeps that list.
 const onceRestoreConverted = "restore-converted"
 
-// onceRestoreNoBackgroundsList marks, beside onceRestoreConverted, a converted backup made before backups held the
-// backgrounds list. The carry raises restore-backgrounds-kept while it is
+// onceRestoreNoBackgroundsList marks, beside onceRestoreConverted, a converted backup with no backgrounds list (every
+// backup a released HOPS made; restore_convert.go). The carry raises restore-backgrounds-kept while it is
 // there (each carry: a second carry replaces the install notices the first raised it among), and ApplyRestore
 // removes it with the marks below once the restore is in place.
 const onceRestoreNoBackgroundsList = "restore-no-backgrounds-list"
@@ -401,7 +401,7 @@ const (
 )
 
 // markNotYetLogged, in the carry's transaction: the conversion's mark becomes "not yet logged, converted" (its time
-// kept), the restore is marked "not yet logged", and a backup made before the backgrounds list says so in its notice.
+// kept), the restore is marked "not yet logged", and a backup with no backgrounds list says so in its notice.
 // A mark already there (an earlier carry of this staged file) is kept as it was.
 func markNotYetLogged(ctx context.Context, q querier, now int64) error {
 	at, converted, err := DoneOnce(ctx, q, onceRestoreConverted)
