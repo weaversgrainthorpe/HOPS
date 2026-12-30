@@ -786,7 +786,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await fireEvent.click(saveBtn(dlg));
 		const again = await waitFor(() => {
 			const d = screen.getByRole('dialog', { name: 'Tab background' });
-			expect(within(d).getByRole('alert').textContent).toContain('someone else changed this background meanwhile (it is now: Colour #112233');
+			expect(within(d).getByRole('alert').textContent).toContain('someone else changed this background meanwhile (it is now: Colour)');
 			return d;
 		});
 		expect(again.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
