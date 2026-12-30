@@ -343,7 +343,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     vi.mocked(api.getConfig).mockClear();
     const err = vi.spyOn(toast, 'error');
     expect(await transferSelection(['a'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
-    expect(err).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^An error \\(${status}\\) came from between this browser and HOPS, not from HOPS itself\\. HOPS couldn't tell whether the tiles and folders were moved`)));
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/^An error came from between this browser and HOPS, not from HOPS itself\. HOPS couldn't tell whether the tiles and folders were moved/));
     expect(err.mock.calls.some(([m]) => /nothing was moved/.test(String(m)))).toBe(false);
     expect(api.getConfig).toHaveBeenCalled();
   });

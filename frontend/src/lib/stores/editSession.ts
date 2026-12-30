@@ -1,7 +1,7 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { TreeDashboard, TreeConfig } from '#lib/types/layout.ts';
 import type { PictureEntry } from '#lib/generated/wire.ts';
-import { saveDashboard, saveDashboardAsNew, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError } from '#lib/utils/api.ts';
+import { saveDashboard, saveDashboardAsNew, undoTransfer, httpStatusOf, noClearAnswer, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError } from '#lib/utils/api.ts';
 import { TreeOpError } from '#lib/editor/treeOps.ts';
 import { boundsProblem } from '#lib/editor/bounds.ts';
 import {
@@ -902,10 +902,7 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
     if (unknown) {
       // No answer from HOPS itself (the connection dropped, an unreadable answer, or a proxy's
       // 502/503/504 or bare 500): the server may have done it.
-      undoOutcomeUnknown(
-        m,
-        status === undefined ? 'The Undo got no answer from HOPS.' : `The Undo got an error (${status}) from between this browser and HOPS, not from HOPS itself.`
-      );
+      undoOutcomeUnknown(m, noClearAnswer(e));
       return false;
     }
     if (e instanceof ConflictError) {

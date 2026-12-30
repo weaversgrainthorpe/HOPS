@@ -27,7 +27,7 @@ import { withLook } from './dashboardLook';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '#lib/stores/config.ts';
 import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '#lib/stores/editSession.ts';
 import { countedIds, theseItems } from './selection';
-import { transferNodes, ConflictError, EditLeaseError, httpStatusOf, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '#lib/utils/api.ts';
+import { transferNodes, ConflictError, EditLeaseError, noClearAnswer, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '#lib/utils/api.ts';
 import { logError } from '#lib/utils/errors.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { clearSelection, selectOnly, toggleNode } from '#lib/stores/nodeSelection.ts';
@@ -1149,12 +1149,7 @@ function transferFailed(e: unknown, failure: string, mode: TransferRequest['mode
     const said = new EditLeaseError(`${failure}: ${e.message}`, e.dashboardId, e.dashboardName, e.holderLabel, e.since, e.takenOver);
     if (!offerEditLeaseTakeOver(said)) toast.error(said.message);
   } else if (outcomeUnknown(e)) {
-    const status = httpStatusOf(e);
-    unknown(
-      status === undefined
-        ? 'No clear answer came back from HOPS.'
-        : `An error (${status}) came from between this browser and HOPS, not from HOPS itself.`
-    );
+    unknown(noClearAnswer(e));
   } else {
     toast.error(e instanceof Error && e.message ? `${failure}: ${e.message}` : `${failure}.`);
   }

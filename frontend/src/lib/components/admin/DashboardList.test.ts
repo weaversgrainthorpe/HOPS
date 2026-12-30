@@ -835,7 +835,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
     await tickRow('Beta 10');
     await fireEvent.click(btn('Delete 2 dashboards'));
     await confirmYes();
-    await vi.waitFor(() => expect(lastToast('error')).toMatch(/^An error \(502\) came from between this browser and HOPS, not from HOPS itself\. HOPS couldn't tell whether the 2 dashboards were deleted/));
+    await vi.waitFor(() => expect(lastToast('error')).toMatch(/^An error came from between this browser and HOPS, not from HOPS itself\. HOPS couldn't tell whether the 2 dashboards were deleted/));
   });
 
   it('ticked dashboards hidden by the search: the question says so (several, and one)', async () => {

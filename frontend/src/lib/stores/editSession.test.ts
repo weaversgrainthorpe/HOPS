@@ -1247,8 +1247,8 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
 		const said = err.mock.calls.at(-1)![0] as string;
-		expect(said).toContain(`(${status})`);
-		expect(said).toMatch(/HOPS can't tell whether the move was undone.*where the tile is now\.$/);
+		expect(said).not.toContain(String(status)); // no web code in a message (A26-4)
+		expect(said).toMatch(/^An error came from between this browser and HOPS, not from HOPS itself\. HOPS can't tell whether the move was undone.*where the tile is now\.$/);
 		expect(said).not.toMatch(/still on/);
 		expect(api.getConfig).toHaveBeenCalled();
 		expect(get(session)!.crossMove).toBeUndefined();
@@ -1271,7 +1271,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		vi.mocked(api.getConfig).mockReturnValue(new Promise(() => {}));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err.mock.calls.at(-1)![0]).toBe("The Undo got no answer from HOPS. HOPS can't tell whether the move was undone, so the dashboards are being reloaded to show where the tile is now.");
+		expect(err.mock.calls.at(-1)![0]).toBe("No clear answer came back from HOPS. HOPS can't tell whether the move was undone, so the dashboards are being reloaded to show where the tile is now.");
 		expect(err.mock.calls.at(-1)![0]).not.toMatch(/still on/);
 		expect(api.getConfig).toHaveBeenCalled();
 		expect(get(session)!.crossMove).toBeUndefined();

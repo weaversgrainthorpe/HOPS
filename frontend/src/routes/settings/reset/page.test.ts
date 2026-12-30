@@ -104,7 +104,7 @@ describe('/settings/reset', () => {
 	it.each([
 		['no answer (a dropped connection)', () => new HopsUnreachableError(), 'No clear answer came back from HOPS.'],
 		['an answer cut off on its way', () => new Error(ANSWER_CUT_OFF), 'No clear answer came back from HOPS.'],
-		["a proxy's error", () => api.withHttpStatus(new HopsUnreachableError(), 504), 'An error (504) came from between this browser and HOPS, not from HOPS itself.']
+		["a proxy's error", () => api.withHttpStatus(new HopsUnreachableError(), 504), 'An error came from between this browser and HOPS, not from HOPS itself.']
 	])("%s: it says HOPS couldn't tell whether the reset was done, and reads the dashboards again", async (_why, thrown, lead) => {
 		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(thrown());
 		const { seen, unsub } = watchToasts();

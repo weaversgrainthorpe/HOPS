@@ -261,6 +261,16 @@ export function outcomeUnknown(e: unknown): boolean {
 }
 
 /**
+ * The first sentence of every message about an outcomeUnknown failure; the caller then says what HOPS couldn't tell.
+ * No answer, and an error from between this browser and HOPS (a proxy's), are said apart; never the error's number.
+ */
+export function noClearAnswer(e: unknown): string {
+  return httpStatusOf(e) === undefined
+    ? 'No clear answer came back from HOPS.'
+    : 'An error came from between this browser and HOPS, not from HOPS itself.';
+}
+
+/**
  * The page is out of date: HOPS was upgraded since it was loaded. The fallback for a 409 page_out_of_date whose body
  * has no detail, and the refusal of a write into an answer not in this build's wire form (config.ts layoutFormProblem).
  */

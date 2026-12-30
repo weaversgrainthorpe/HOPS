@@ -23,7 +23,7 @@ import {
   ConflictError,
   EditLeaseError,
   MigrationFailedError,
-  httpStatusOf,
+  noClearAnswer,
   outcomeUnknown,
   PAGE_OUT_OF_DATE,
 } from '#lib/utils/api.ts';
@@ -1126,11 +1126,7 @@ export async function deleteDashboard(id: string): Promise<void> {
 export function saidOutcomeUnknown(error: unknown, whatWasDone: string, howToTell = ''): boolean {
   if (error instanceof EditLeaseError || error instanceof ConflictError || error instanceof MigrationFailedError) return false;
   if ((error instanceof Error && error.message === 'SESSION_EXPIRED') || !outcomeUnknown(error)) return false;
-  const status = httpStatusOf(error);
-  const why = status === undefined
-    ? 'No clear answer came back from HOPS.'
-    : `An error (${status}) came from between this browser and HOPS, not from HOPS itself.`;
-  toast.error(`${why} HOPS couldn't tell whether ${whatWasDone}${howToTell ? `. ${howToTell}` : ', so the dashboards are being reloaded to show what is there now.'}`, 0);
+  toast.error(`${noClearAnswer(error)} HOPS couldn't tell whether ${whatWasDone}${howToTell ? `. ${howToTell}` : ', so the dashboards are being reloaded to show what is there now.'}`, 0);
   void loadConfig({ background: true });
   return true;
 }
