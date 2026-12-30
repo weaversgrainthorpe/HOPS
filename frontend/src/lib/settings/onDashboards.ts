@@ -173,7 +173,7 @@ export function alreadyMark(places: TilePlace[]): string {
 
 /**
  * Each tile a row is already on, for the shared places list (PlacesList, as Settings › HOPS helpers'
- * SSH script tiles list them): its path, Dashboard › Tab › Folder… › Tile, then how it matched after a dash,
+ * remote script tiles list them): its path, Dashboard › Tab › Folder… › Tile, then how it matched after a dash,
  * and the shared Locate (showOnDashboard) to the tile.
  */
 export function alreadyPlaces(places: TilePlace[]): Place[] {

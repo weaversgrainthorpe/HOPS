@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { writable } from 'svelte/store';
 
-// An SSH script tile: a click runs it (through runSshScript, keyed <dashboardId>/<tileId>), it has no
+// A remote script tile: a click runs it (through runSshScript, keyed <dashboardId>/<tileId>), it has no
 // address problem to show, and while it runs it shows a spinning marker and says so to screen readers.
 const r = vi.hoisted(() => ({
   run: vi.fn(async (_info: unknown) => {}),
@@ -68,7 +68,7 @@ beforeEach(() => {
 
 // Jonathan, 2026-11-11: a script tile shows whether its computer is connected before anyone clicks,
 // in the link tiles' status dot; never to a signed-out viewer of a signed-in-only tile.
-describe('Entry: SSH script tile computer dot', () => {
+describe('Entry: remote script tile computer dot', () => {
   const dotOf = (c: HTMLElement) => c.querySelector('[data-testid="script-dot"]') as HTMLElement | null;
   const imgOf = (c: HTMLElement) => c.querySelector('[data-testid="script-dot"] [role="img"]') as HTMLElement;
 
@@ -214,7 +214,7 @@ describe('Entry: SSH script tile computer dot', () => {
   });
 });
 
-describe('Entry: SSH script tile', () => {
+describe('Entry: remote script tile', () => {
   it('a click runs it, keyed by dashboard and tile; no address problem is shown', async () => {
     const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
     await tick();
@@ -285,7 +285,7 @@ describe('Entry: SSH script tile', () => {
 // The run on the tile itself (flourish 12): a ring while it runs; at its end a closing ring and a tick
 // (finished), or a shake and a red edge (failed); stopped by you just ends. Never on first load, never
 // under reduced motion, and the label gains the state either way.
-describe('Entry: SSH script tile shows its run', () => {
+describe('Entry: remote script tile shows its run', () => {
   type Call = { el: Element; frames: Keyframe[]; opts: KeyframeAnimationOptions; anim: { onfinish: (() => void) | null; oncancel: (() => void) | null; cancel(): void } };
   let calls: Call[] = [];
   let reduced = false;

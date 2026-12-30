@@ -1,4 +1,4 @@
-// SSH script tiles: the runs this page knows about, keyed by tileKey (<dashboardId>/<tileId>).
+// Remote script tiles: the runs this page knows about, keyed by tileKey (<dashboardId>/<tileId>).
 //
 // - A run belongs to the tile, not the browser: HOPS keeps one run per tile and asks the HOPS
 //   helper on the tile's computer to run it. A click on a tile that is starting or running reopens
@@ -6,7 +6,7 @@
 // - With "Show the output" on, the pop-up opens at once and shows lines as they come; closing it
 //   leaves the script running (the tile shows a running marker) and the end comes as a toast.
 // - With it off: "'<name>' is running…", then a toast at the end. Failures always show.
-// - Each page showing a dashboard with SSH script tiles asks HOPS what runs there (once at once,
+// - Each page showing a dashboard with remote script tiles asks HOPS what runs there (once at once,
 //   then every pollMs while the page is visible), so runs started from other browsers show their
 //   marker and their end toast here too, and a reload reattaches.
 // - Refusals (computer offline, not set up here, sign in needed, HOPS busy, too many starts…) each
@@ -293,7 +293,7 @@ export function runOutcome(run: Pick<TileRun, 'phase' | 'end' | 'refused'> | und
 	}
 }
 
-/** The SSH script part of a tile, as a run needs it (no part: show output, run at once, no limit, signed-in only). */
+/** The remote script part of a tile, as a run needs it (no part: show output, run at once, no limit, signed-in only). */
 export function tileInfo(entry: TileItem, dashboardId: string): ScriptTileInfo {
 	return {
 		key: `${dashboardId}/${entry.id}`,
@@ -397,11 +397,11 @@ export interface Runs {
 	runs: Readable<Record<string, TileRun>>;
 	popup: Readable<ScriptPopup | null>;
 	/**
-	 * Set when HOPS couldn't be asked what is running on a dashboard: the SSH script tiles show a quiet
+	 * Set when HOPS couldn't be asked what is running on a dashboard: the remote script tiles show a quiet
 	 * marker (the toast is given once per browser tab session). Cleared by the next answer.
 	 */
 	reattachProblem: Readable<Shown | null>;
-	/** A click on an SSH script tile. */
+	/** A click on a remote script tile. */
 	run(info: ScriptTileInfo): Promise<void>;
 	/** A tile on the page says what it is (its name for a run found from the list). */
 	register(info: ScriptTileInfo): void;
@@ -746,12 +746,12 @@ export function createRuns(deps: RunsDeps): Runs {
 		try {
 			found = await deps.activeRuns(dashboardId);
 		} catch (e) {
-			// Said: once per browser tab session as a toast, and quietly on each SSH script tile until
+			// Said: once per browser tab session as a toast, and quietly on each remote script tile until
 			// an answer comes. Never a silent "nothing is running".
 			const shown = shownFor(e, { name: '' }, deps.signedIn(), 'follow');
 			reattachProblem.set(shown);
 			if (firstWarning()) {
-				deps.toast.warning(`HOPS couldn't say which SSH scripts are running on this dashboard. ${both(shown)}`, 10000);
+				deps.toast.warning(`HOPS couldn't say which remote scripts are running on this dashboard. ${both(shown)}`, 10000);
 			}
 			return;
 		}
@@ -1014,7 +1014,7 @@ function watchSignIn(runs: Runs) {
 	});
 }
 
-/** A click on an SSH script tile (view mode): confirm if asked, run, and show what it prints. */
+/** A click on a remote script tile (view mode): confirm if asked, run, and show what it prints. */
 export function runSshScript(entry: TileItem, dashboardId: string): Promise<void> {
 	return scriptRuns().run(tileInfo(entry, dashboardId));
 }

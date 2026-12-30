@@ -619,7 +619,7 @@ describe('Status checks for the selection', () => {
     expect((nodeIn(off.dashboard, 't1') as TileItem).link).toEqual(rules);
   });
 
-  it('note and SSH script tiles are skipped with count', async () => {
+  it('note and remote script tiles are skipped with count', async () => {
     const r = statusAll(draft(), ['t2', 't3', 't4', 't5', 'F', 't6'], true);
     // t2, t6, and u1, u2, g1 inside the ticked folder F.
     expect(r.set).toBe(5);

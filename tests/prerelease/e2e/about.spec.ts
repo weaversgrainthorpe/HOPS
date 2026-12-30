@@ -10,7 +10,7 @@ const FEATURES = [
   'Multiple dashboards, each with its own tabs',
   'Folders inside folders, in 7 looks',
   'Tiles in 5 sizes: drag and drop, tick several, undo and redo',
-  'Link, SSH, SSH script and note tiles',
+  'Link, SSH, remote script and note tiles',
   'Run scripts on your computers through the HOPS helper',
   'Search every dashboard; keyboard navigation',
   'Home and away addresses',

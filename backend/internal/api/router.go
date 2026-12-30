@@ -116,7 +116,7 @@ type Router struct {
 	csrfKey           []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
 	helperReg         *helpers.Registry    // their live links
 	helperSeen        unsavedSeen          // "last seen" moments that couldn't be saved (helpers_link.go)
-	helperRuns        *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
+	helperRuns        *helpers.Runs        // Remote script runs, by tile, in memory (script_runs.go)
 	helperBundle      *helperbundle.Bundle // the HOPS helper downloads built into this binary (helper_install.go)
 	helperKeyMu       sync.Mutex           // guards helperKey
 	helperKey         []byte               // the HMAC key signing update keys, loaded once (helper_install.go)
@@ -659,7 +659,7 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/helpers", r.protected(r.handleHelpersList))
 	r.handle("/api/helpers/", r.protected(r.handleHelperItem))
 
-	// SSH script runs, by tile (script_runs.go). Public like the dashboards
+	// Remote script runs, by tile (script_runs.go). Public like the dashboards
 	// they are on; a signed-in-only tile's runs need a session, and a
 	// signed-in caller's POSTs the CSRF token.
 	r.handle("/api/runs", r.handleRuns)
@@ -971,7 +971,7 @@ func (r *Router) loggingMiddleware(next http.Handler) http.Handler {
 		if path == "/api/helpers/report" && sw.status < 400 {
 			level = slog.LevelDebug
 		}
-		// Every page showing a dashboard with SSH script tiles asks what is
+		// Every page showing a dashboard with remote script tiles asks what is
 		// running there every few seconds: debug, like the Logs page's reads.
 		// The same pages ask whether the tiles' computers are connected (the
 		// tiles' dots) every 15 s.

@@ -1,4 +1,4 @@
-// SSH script tiles talk to HOPS only (backend/internal/api/script_runs.go); HOPS asks the HOPS
+// Remote script tiles talk to HOPS only (backend/internal/api/script_runs.go); HOPS asks the HOPS
 // helper on the tile's computer. A run is asked for by tile, never by action:
 //
 //   GET  /api/runs/tile?dashboardId=&tileId=  → {computer, computerName}, or the refusal a start would get
@@ -285,7 +285,7 @@ function isComputerState(v: unknown): v is ComputerState {
 }
 
 export interface RunApi {
-	/** Each SSH script tile on the dashboard this caller could run, by tile id: is its computer connected? */
+	/** Each remote script tile on the dashboard this caller could run, by tile id: is its computer connected? */
 	computerStates(dashboardId: string, signal?: AbortSignal): Promise<Record<string, ComputerState>>;
 	checkTile(tileId: string, dashboardId: string): Promise<{ computer: string; computerName: string }>;
 	startRun(tileId: string, dashboardId: string): Promise<{ runId: string; existing: boolean; bootId?: string }>;

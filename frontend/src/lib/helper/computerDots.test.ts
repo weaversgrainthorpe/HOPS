@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 import { createComputerDots, dotFor, COMPUTER_POLL_MS, COMPUTER_ASK_TIMEOUT_MS } from './computerDots';
 import { RunError, type ComputerState } from './runApi';
 
-// SSH script tiles' dots: one ask per dashboard (never per tile), again every 15 s while the page is
+// Remote script tiles' dots: one ask per dashboard (never per tile), again every 15 s while the page is
 // visible; a failed ask is said (grey), never green, and drops the last answer; signed-in-only tiles
 // show nothing while the page isn't signed in.
 

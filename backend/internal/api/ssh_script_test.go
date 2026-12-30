@@ -10,7 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// SSH script tiles (3.2): type "sshScript" with computer, action, showOutput, whenClicked,
+// Remote script tiles (3.2): type "sshScript" with computer, action, showOutput, whenClicked,
 // stopAfterMinutes and signedInOnly.
 
 // scriptRig is a helper rig (a script tile runs on a paired computer: the rig pairs one) whose dashboard "home" has
@@ -123,7 +123,7 @@ func TestSshScriptValidValuesSave(t *testing.T) {
 	}
 }
 
-// On the tables (phase 3.9 b12y): a script tile saved through the dashboard's save keeps every SSH script field, and
+// On the tables (phase 3.9 b12y): a script tile saved through the dashboard's save keeps every remote script field, and
 // an export of it imported as a new dashboard (Keep both) keeps them too. Its YAML half is retired: the export is JSON
 // only since 2026-12-13 (nothing offers a YAML export; tenet 12).
 func TestSshScriptRoundTripJSON(t *testing.T) {
@@ -159,7 +159,7 @@ func TestSshScriptRoundTripJSON(t *testing.T) {
 				sc := it.Script
 				if sc == nil || sc.Computer != computer || sc.Action != "backup" || sc.ShowOutput || sc.WhenClicked != "confirm" ||
 					!sc.SignedInOnly || sc.StopAfterMinutes == nil || *sc.StopAfterMinutes != 90 {
-					t.Errorf("%s tile lost SSH script fields: %+v", where, sc)
+					t.Errorf("%s tile lost remote script fields: %+v", where, sc)
 				}
 			})
 		}
@@ -179,7 +179,7 @@ func TestSshScriptNotStatusChecked(t *testing.T) {
 	// The one rule (store.Checkable): a script tile is never probed, even with the check On; a link with an address is.
 	script := &store.Item{Kind: store.KindScript, Script: &store.Script{Action: "x"}, Link: &store.Link{URL: "https://example.com"}}
 	if store.Checkable(script) {
-		t.Error("an SSH script tile must never be status-checked, even with a URL and the check on")
+		t.Error("a remote script tile must never be status-checked, even with a URL and the check on")
 	}
 	if !store.Checkable(&store.Item{Kind: store.KindLink, Link: &store.Link{URL: "https://example.com"}}) {
 		t.Error("a link tile with a URL is still checkable")
@@ -263,7 +263,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 }
 
 func TestUpgradeWritesNoSshScriptFields(t *testing.T) {
-	// A plain 2.x entry gains none of the SSH script fields and is not made an SSH script tile.
+	// A plain 2.x entry gains none of the remote script fields and is not made a remote script tile.
 	doc, err := migrateV2Doc(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +275,7 @@ func TestUpgradeWritesNoSshScriptFields(t *testing.T) {
 			}
 		}
 		if n["type"] == "sshScript" {
-			t.Errorf("upgrade made %v an SSH script tile", n["id"])
+			t.Errorf("upgrade made %v a remote script tile", n["id"])
 		}
 		return true
 	})
@@ -290,7 +290,7 @@ func TestUpgradeWritesNoSshScriptFields(t *testing.T) {
 	}
 	if err := configdoc.VerifyDashboard(out["dashboards"].([]any)[0].(configdoc.Obj)); err == nil {
 		t.Error("a 2.x entry carrying action was converted and verified without a word")
-	} else if !strings.Contains(err.Error(), "action is only for SSH script tiles") {
+	} else if !strings.Contains(err.Error(), "action is only for remote script tiles") {
 		t.Errorf("unexpected refusal: %v", err)
 	}
 }

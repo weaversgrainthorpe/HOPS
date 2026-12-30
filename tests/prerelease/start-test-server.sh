@@ -66,7 +66,7 @@ FRONTEND_BUILD="$REPO_DIR/frontend/build"
 FRONTEND_ARGS=(--frontend "$FRONTEND_BUILD" --no-lan-multicast --status-loopback-only)  # dev build: Discovery sends nothing onto the real LAN; status checks look up no public site (the Sample has some)
 fi
 
-# The HOPS helper for the SSH script tile specs (e2e/ssh-script.spec.ts): always the -tags dev build
+# The HOPS helper for the remote script tile specs (e2e/ssh-script.spec.ts): always the -tags dev build
 # (its run --test-hops/--test-code/--test-folder/--test-time-scale flags exist only there); the
 # helper is a separate program, never part of the HOPS binary under test.
 HELPER_BIN="$REPO_DIR/helper/hops-helper-testdev"
@@ -82,7 +82,7 @@ log "Data dir: $DATA_DIR"
 BUNDLE_DIR=""
 HOPS_PID=""
 HELPER_PID=""
-# What the SSH script spec needs to find the helper started below (its pid and actions folder).
+# What the remote script spec needs to find the helper started below (its pid and actions folder).
 HELPER_INFO="${TMPDIR:-/tmp}/hops-prerelease-helper-$PORT.json"
 rm -f "$HELPER_INFO"
 # Where this server's database is, for a spec that must store what no write path makes (a folder

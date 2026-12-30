@@ -1,5 +1,5 @@
 <script lang="ts">
-  // An SSH script tile's dot: whether its computer is connected, in the place and look of a link
+  // A remote script tile's dot: whether its computer is connected, in the place and look of a link
   // tile's status dot. Green: connected. Red: offline, not set up on this HOPS, or its helper too
   // old. Grey: not known yet, or HOPS couldn't say (never green). Nothing at all for a signed-in-only
   // tile while this page isn't signed in. It comes from the helper's live link, not a status check.

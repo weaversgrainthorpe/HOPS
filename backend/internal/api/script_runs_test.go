@@ -66,7 +66,7 @@ func linked(t *testing.T) (*helperRig, *fakeHelper) {
 }
 
 // Runs are asked for by tile id only: an action in the body is ignored; a
-// tile that isn't an SSH script tile is refused.
+// tile that isn't a remote script tile is refused.
 func TestRunsStartByTileIDOnly(t *testing.T) {
 	g, f := linked(t)
 	tile := scriptTile("t1", f.id)
@@ -675,7 +675,7 @@ func TestRunsAnswersCarryTheBootID(t *testing.T) {
 	}
 }
 
-// The script tiles' dots: GET /api/runs/computers says, for each SSH script
+// The script tiles' dots: GET /api/runs/computers says, for each remote script
 // tile on a dashboard, whether its computer is connected now, from the live
 // link (never a probe). A signed-in-only tile is absent for a signed-out
 // caller: nothing of its computer reaches them.
@@ -754,7 +754,7 @@ func TestRunsComputerStates(t *testing.T) {
 	}
 }
 
-// A dashboard with no SSH script tiles answers an empty list (it is one), and
+// A dashboard with no remote script tiles answers an empty list (it is one), and
 // a broken helpers table is an error, never an empty list.
 func TestRunsComputerStatesEmptyAndFailure(t *testing.T) {
 	g := newHelperRig(t)

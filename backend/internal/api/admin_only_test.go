@@ -68,7 +68,7 @@ func (g *helperRig) inTables(id string) *store.Dashboard {
 }
 
 // seedAdminOnly stores, in the tables, "home" (public: a link tile "pubtile" with a status check) and then the
-// admin-only dashboard (a link tile with a status check, and an SSH script tile set to Anyone on computer, which
+// admin-only dashboard (a link tile with a status check, and a remote script tile set to Anyone on computer, which
 // must be a paired one). withHome false stores the admin-only one alone. Each link tile gets a kept "up" result
 // in tile_status, where the status badges read it.
 func seedAdminOnly(t *testing.T, g *helperRig, computer string, withHome bool) {
@@ -167,7 +167,7 @@ func viewerChecks(t *testing.T, g *helperRig, who, cookie, runID string) {
 		v("GET", "/api/status?id="+hiddenTile+"&id=pubtile", ""), v("GET", "/api/status?id="+madeUpTile+"&id=pubtile", ""),
 		hiddenTile, madeUpTile)
 
-	// SSH script tiles: start, the tile check, the computers' dots, the run list, its events and Stop.
+	// Remote script tiles: start, the tile check, the computers' dots, the run list, its events and Stop.
 	start := func(dash string) string {
 		return `{"dashboardId":"` + dash + `","tileId":"` + hiddenScript + `"}`
 	}

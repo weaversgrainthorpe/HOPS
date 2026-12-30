@@ -143,13 +143,13 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('/settings/helpers: how it works', () => {
-	it('says how SSH script tiles work in 3 steps, and has no Refresh button (it updates by itself)', async () => {
+	it('says how remote script tiles work in 3 steps, and has no Refresh button (it updates by itself)', async () => {
 		render(Page);
-		const how = screen.getByRole('list', { name: 'How SSH script tiles work' });
+		const how = screen.getByRole('list', { name: 'How remote script tiles work' });
 		expect(within(how).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
 			'1 · Add a computerRun one command on it. The HOPS helper installs and connects.',
 			'2 · Add scriptsPut scripts in its HOPS actions folder.',
-			'3 · Make a tileAdd an SSH script tile and pick the computer and script.'
+			'3 · Make a tileAdd a remote script tile and pick the computer and script.'
 		]);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		expect(screen.queryByRole('button', { name: /Refresh/ })).toBeNull();
@@ -877,8 +877,8 @@ describe('/settings/helpers: Add a computer', () => {
 			expect(note.contains(ok)).toBe(true);
 			expect(row('newbox').classList.contains('just-connected')).toBe(true);
 			expect(row('pgdev').classList.contains('just-connected')).toBe(false);
-			expect(within(note).getByText(/Then add an SSH script tile to a dashboard to run one\./).textContent).toContain('/home/sam/HOPS actions');
-			expect(within(note).getByText(/Then add an SSH script tile/).textContent).toContain('on "newbox".');
+			expect(within(note).getByText(/Then add a remote script tile to a dashboard to run one\./).textContent).toContain('/home/sam/HOPS actions');
+			expect(within(note).getByText(/Then add a remote script tile/).textContent).toContain('on "newbox".');
 			expect(within(note).getByRole('button', { name: 'Add another computer' })).toBeTruthy();
 			expect(within(note).getByRole('button', { name: 'Close' })).toBeTruthy();
 			// Add a computer folds back to its button: no stepper, no used command.
@@ -1421,7 +1421,7 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 	});
 });
 
-// Audit #11: Remove from HOPS lists the SSH script tiles that use the computer (as deleting an icon in
+// Audit #11: Remove from HOPS lists the remote script tiles that use the computer (as deleting an icon in
 // use lists its places), each with Locate; with none it says so; unread dashboards are never "none".
 describe('/settings/helpers: Remove from HOPS lists the tiles that use the computer', () => {
 	const ssh = (id: string, name: string, computer: string) => ({ kind: 'script', id, name, script: { computer, action: 'backup', showOutput: true, whenClicked: 'run', signedInOnly: true }, size: 'medium' });

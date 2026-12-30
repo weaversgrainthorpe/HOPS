@@ -202,7 +202,7 @@ async function censusEdit(page: Page) {
 const json = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) =>
   route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
 
-/** The SSH script run, answered in the browser: HOPS's /api/runs calls for the census run never reach
+/** The remote script run, answered in the browser: HOPS's /api/runs calls for the census run never reach
  *  the helper (a synthetic run with output, an error line and a failed end). */
 async function stubScriptRun(page: Page) {
   const helper = seeded('helper');
@@ -581,7 +581,7 @@ export const STATES: CensusState[] = [
     setup: async (p) => { await onCensus(p); await p.getByRole('button', { name: 'Open Ask each time' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-script-run', kind: 'dialog', title: 'SSH script run pop-up (the run is stubbed in the browser)', path: '/census',
+    id: 'dlg-script-run', kind: 'dialog', title: 'Remote script run pop-up (the run is stubbed in the browser)', path: '/census',
     setup: async (p) => {
       await stubScriptRun(p);
       await onCensus(p);

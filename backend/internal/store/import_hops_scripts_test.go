@@ -64,7 +64,7 @@ func TestImportHOPSExportLeavesOutAScriptTileWhoseComputerIsntPaired(t *testing.
 	}
 	const step = `To add it: on Settings › HOPS helpers, click Add a computer to pair that computer with this HOPS; ` +
 		`then open the dashboard, click the pencil in the top bar, then Add tile in the bar at the bottom, and choose ` +
-		`SSH script under Tile type`
+		`Remote script under Tile type`
 	why := ` because the computer it runs its script on isn't paired with this HOPS, and the file doesn't name that ` +
 		`computer (its script is "backup"). `
 	want := []string{

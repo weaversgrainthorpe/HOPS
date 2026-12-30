@@ -200,14 +200,14 @@ describe('the words that are given the reader', () => {
 		expect(staleReason(info, false)).toBe('Status unavailable — showing the last known value.');
 	});
 
-	it("an SSH script tile's computer dot", () => {
+	it("a remote script tile's computer dot", () => {
 		const tile = { id: 't', script: { signedInOnly: false, computer: 'c' } };
 		const dash = { error: WHY } as Parameters<typeof dotFor>[1];
 		expect(dotFor(tile, dash, false).text).toBe("HOPS couldn't say whether this tile's computer is connected.");
 		expect(dotFor(tile, dash, true).text).toBe(`HOPS couldn't say whether this tile's computer is connected: ${WHY}`);
 	});
 
-	it('an SSH script tile: a fault of HOPS itself is only said as such; what the visitor did or can do stays', () => {
+	it('a remote script tile: a fault of HOPS itself is only said as such; what the visitor did or can do stays', () => {
 		for (const e of [
 			new RunError('sign-in-unreadable', { reason: "HOPS couldn't check your sign-in because it couldn't read its database, so nothing was run." }),
 			new RunError('config-unreadable'),

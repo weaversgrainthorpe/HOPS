@@ -218,7 +218,7 @@
   const dirty = $derived(baseline !== null && formSnapshot() !== baseline);
 
   // The Tile type dropdown: Link, SSH (a link tile whose ssh:// URL is built from
-  // Host/Port/User), SSH script (kind script: runs a script on a computer through the HOPS helper there) or Note.
+  // Host/Port/User), Remote script (kind script: runs a script on a computer through the HOPS helper there) or Note.
   // A link tile whose URL starts with ssh:// opens as SSH.
   type Kind = 'link' | 'ssh' | 'script' | 'note';
   function kindOf(e: TileItem): Kind {
@@ -227,7 +227,7 @@
     return isSshUrl(e.link?.url) ? 'ssh' : 'link';
   }
 
-  // --- SSH script fields (kind script, its script part). No time limit is stored as absent; the rest is always
+  // --- Remote script fields (kind script, its script part). No time limit is stored as absent; the rest is always
   // said (the script part holds each as a yes/no or a choice). The server's rules are checked before Save (sshScriptProblems). ---
   type StopUnit = 'minutes' | 'hours';
   const SCRIPT_ICON = 'mdi:script-text-play-outline';
@@ -274,7 +274,7 @@
     }
   }
 
-  // The Computer list comes from HOPS (Settings › HOPS helpers; asked once per dialog, only for an SSH
+  // The Computer list comes from HOPS (Settings › HOPS helpers; asked once per dialog, only for a remote
   // script tile). A stored computer HOPS doesn't know (an imported dashboard, a removed computer) is
   // shown as unknown, never dropped quietly; a failed list says why.
   type ComputerList = { kind: 'idle' } | { kind: 'loading' } | { kind: 'listed'; computers: Computer[] } | { kind: 'failed'; why: string };
@@ -883,7 +883,7 @@
           <option value="link">Link — opens a web address when clicked</option>
           <option value="ssh">SSH — opens your computer's SSH app</option>
           {#if !forRow}
-            <option value="script">SSH script — runs a script on a computer with the HOPS helper</option>
+            <option value="script">Remote script — runs a script on a computer with the HOPS helper</option>
             <option value="note">Note — only shows text, with an icon if you like</option>
           {/if}
         </select>
@@ -956,7 +956,7 @@
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address. Same user as above.</small>
         </div>
       {:else if isScript}
-        <!-- SSH script, in four groups: what it runs (the Computer from Settings › HOPS helpers and its
+        <!-- Remote script, in four groups: what it runs (the Computer from Settings › HOPS helpers and its
              Script), the Name, when it's clicked, while it runs, who can run it; then "In short", saying
              what a click does. No address and no status check. -->
         <div class="form-group full-width script-group-head"><span class="group-label">What it runs</span></div>
@@ -1407,7 +1407,7 @@
     grid-column: 1 / -1;
   }
 
-  /* SSH script: tick boxes as on the settings page (the box, then its words), and the limit's row. */
+  /* Remote script: tick boxes as on the settings page (the box, then its words), and the limit's row. */
   .tick {
     display: flex;
     align-items: center;
@@ -1425,7 +1425,7 @@
     align-items: center;
     gap: 0.5rem;
   }
-  /* SSH script: small uppercase group labels, each group under a thin line. */
+  /* Remote script: small uppercase group labels, each group under a thin line. */
   .group-label {
     font-size: var(--font-tiny);
     font-weight: 700;

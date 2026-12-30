@@ -65,8 +65,8 @@
     type Platform
   } from '#lib/helper/computers.ts';
 
-  // Settings › HOPS helpers: how SSH script tiles work (3 steps), the computers paired with this HOPS
-  // (each runs the HOPS helper, which runs the scripts SSH script tiles name: one entry each, with its
+  // Settings › HOPS helpers: how remote script tiles work (3 steps), the computers paired with this HOPS
+  // (each runs the HOPS helper, which runs the scripts remote script tiles name: one entry each, with its
   // scripts and a Manage menu), and Add a computer: a stepper that gives one command to run on it and
   // waits for it to connect. A failed load is an error, never an empty list; a failed save says so
   // where it happened.
@@ -190,7 +190,7 @@
 
   const errText = (e: unknown) => errorReason(e);
 
-  /** The SSH script tiles that run on this computer (Remove from HOPS lists them), or null when the
+  /** The remote script tiles that run on this computer (Remove from HOPS lists them), or null when the
    *  dashboards aren't loaded (then that is said, never "no tiles"). */
   function tilesUsing(id: string) {
     const cfg = $config;
@@ -705,14 +705,14 @@
   <h2 class="section-title">HOPS helpers</h2>
 </header>
 <p class="lede">
-  A HOPS helper lets SSH script tiles run scripts on your own computers: install it on a computer once, and its scripts can
+  A HOPS helper lets remote script tiles run scripts on your own computers: install it on a computer once, and its scripts can
   be run from a tile.
 </p>
 
-<ol class="how" aria-label="How SSH script tiles work">
+<ol class="how" aria-label="How remote script tiles work">
   <li><b>1 · Add a computer</b><span>Run one command on it. The HOPS helper installs and connects.</span></li>
   <li><b>2 · Add scripts</b><span>Put scripts in its <span class="path">HOPS actions</span> folder.</span></li>
-  <li><b>3 · Make a tile</b><span>Add an SSH script tile and pick the computer and script.</span></li>
+  <li><b>3 · Make a tile</b><span>Add a remote script tile and pick the computer and script.</span></li>
 </ol>
 
 {#if info && !info.downloads.available}
@@ -746,7 +746,7 @@
   {:else if noComputers && !adding}
     <div class="empty-state" data-testid="no-computers">
       <p>
-        No computers yet. SSH script tiles run scripts on your own computers: back up a NAS, restart a service, wake a
+        No computers yet. Remote script tiles run scripts on your own computers: back up a NAS, restart a service, wake a
         PC. First add a computer. It takes one command on that computer.
       </p>
       <ActionButton action="add" label="Add a computer" busy={minting} onclick={startAdding} />
@@ -848,7 +848,7 @@
                 </p>
                 <p class="small">
                   <b>Next:</b> put your scripts in {#if a?.view?.listing?.folder}<span class="path">{a.view.listing.folder}</span>{:else}its HOPS actions folder{/if} on "{c.name}".
-                  Then add an SSH script tile to a dashboard to run one.
+                  Then add a remote script tile to a dashboard to run one.
                 </p>
                 <div class="buttons">
                   <ActionButton action="add" small label="Add another computer" onclick={startAdding} />

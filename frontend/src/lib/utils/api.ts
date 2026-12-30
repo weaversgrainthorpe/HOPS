@@ -1614,7 +1614,7 @@ export async function renameHelperComputer(id: string, name: string): Promise<Co
 }
 
 /**
- * Remove from HOPS refused: SSH script tiles run on that computer. The server's sentence, how many tiles, each one
+ * Remove from HOPS refused: remote script tiles run on that computer. The server's sentence, how many tiles, each one
  * it names (its dashboard, and its place there in words), and how many more it didn't name.
  */
 export class ComputerInUseError extends Error {
@@ -1902,7 +1902,7 @@ export interface AlsoAffected {
   otherSignIns: { lastActive: string }[];
   /** Dashboards being edited now; `here`: in this browser. `dashboardName` is '' when HOPS couldn't read it. */
   editing: { dashboardId: string; dashboardName: string; here: boolean }[];
-  /** The SSH script tiles' scripts running now, oldest first. */
+  /** The remote script tiles' scripts running now, oldest first. */
   runningScripts: { action: string; computerName: string }[];
 }
 

@@ -181,7 +181,7 @@
         <li><Icon icon="mdi:view-dashboard" width="18" /> Multiple dashboards, each with its own tabs</li>
         <li><Icon icon="mdi:folder-multiple" width="18" /> Folders inside folders, in 7 looks</li>
         <li><Icon icon="mdi:drag" width="18" /> Tiles in 5 sizes: drag and drop, tick several, undo and redo</li>
-        <li><Icon icon="mdi:console" width="18" /> Link, SSH, SSH script and note tiles</li>
+        <li><Icon icon="mdi:console" width="18" /> Link, SSH, remote script and note tiles</li>
         <li><Icon icon="mdi:script-text-play-outline" width="18" /> Run scripts on your computers through the HOPS helper</li>
         <li><Icon icon="mdi:keyboard" width="18" /> Search every dashboard; keyboard navigation</li>
         <li><Icon icon="mdi:home-switch-outline" width="18" /> Home and away addresses</li>

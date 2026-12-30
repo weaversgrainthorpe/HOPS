@@ -7,7 +7,7 @@
 //   - an uploaded icon in its own category, used by a tile (the in-use and category delete questions)
 //   - a second icon in that category
 //   - a "Census" dashboard (/census): that tile, an "inside HOPS" tile and an "ask each time" tile,
-//     an SSH script tile on the harness's paired dev helper (its run is stubbed in the browser), and
+//     a remote script tile on the harness's paired dev helper (its run is stubbed in the browser), and
 //     tiles for Recently used
 //   - a folder the census serves (in the browser) as stored below its minimum, as an older HOPS left
 //     it: its edit-mode warning and pop-up

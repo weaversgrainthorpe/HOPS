@@ -26,7 +26,7 @@ var wantSecurityHeaders = map[string]string{
 
 // wantConnectSrc is the whole connect-src: the app itself, and nothing else (Task 171: every icon
 // comes from HOPS, so no icon service is allowed). Nothing on the viewer's own computer
-// (127.0.0.1, localhost): SSH script tiles run through HOPS.
+// (127.0.0.1, localhost): remote script tiles run through HOPS.
 const wantConnectSrc = "'self'"
 
 // checkAppCSP asserts the deliberate shape of the app CSP.

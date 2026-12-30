@@ -54,7 +54,7 @@ type ScanTile struct {
 
 // NotChecked counts the tiles a scan does not probe, by why.
 type NotChecked struct {
-	SSHScripts int `json:"sshScripts"` // SSH script tiles
+	SSHScripts int `json:"sshScripts"` // Remote script tiles
 	Notes      int `json:"notes"`      // note tiles
 	NoAddress  int `json:"noAddress"`  // link tiles with no address
 	NotWeb     int `json:"notWeb"`     // an address that isn't http(s) or ssh

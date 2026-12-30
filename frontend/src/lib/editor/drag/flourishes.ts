@@ -34,7 +34,7 @@
  *    it pulses in view mode too.
  * 11. Extract and delete: the folder's items fly out of it as one group and land where they now are; the
  *    emptied folder (an empty shell) then shrinks and fades, quicker than a delete.
- * 12. An SSH script tile shows its run: while it runs a slow ring traces the tile's edge (CSS, in the
+ * 12. A remote script tile shows its run: while it runs a slow ring traces the tile's edge (CSS, in the
  *    tile); when it finishes the ring closes and a tick shows over the icon, then both fade; when it
  *    fails the tile gives a short shake and its edge flashes red. Stopped by you: it just ends.
  * 13. Pages outside a dashboard (Settings › HOPS helpers): a dot pulses once softly when its computer
@@ -1112,7 +1112,7 @@ export function playStatusPulse(dashboardId: string | undefined, el: HTMLElement
   }]);
 }
 
-// ---- 12. An SSH script tile's run ends --------------------------------------------------------------
+// ---- 12. A remote script tile's run ends --------------------------------------------------------------
 
 /** 12. A finished run: the ring over the icon closes, the tick shows and both fade (Jonathan: 1.5–2 s, clearly seen). */
 export const SCRIPT_DONE_MS = 1500;
@@ -1126,7 +1126,7 @@ export const SCRIPT_SHAKE_PX = 8;
 export type ScriptOutcome = 'finished' | 'failed' | 'quiet';
 
 /**
- * Call when an SSH script tile's run has just ended (never on first load: only a run the tile saw
+ * Call when a remote script tile's run has just ended (never on first load: only a run the tile saw
  * running). `tile` is the tile, `ring` its edge ring and `tick` its tick, all drawn already. `onEnd`
  * runs exactly once, however it ends (at once when nothing plays). True when something plays.
  */

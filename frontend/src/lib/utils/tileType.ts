@@ -1,7 +1,7 @@
 import { formatDuration } from './dateTime';
 import type { TileItem } from '#lib/types/index.ts';
 
-/** The tile fields only an SSH script tile carries: its script part (the server refuses it on any other kind). */
+/** The tile fields only a remote script tile carries: its script part (the server refuses it on any other kind). */
 export const SSH_ONLY_FIELDS = ['script'] as const;
 
 /** The tile fields only a link tile carries: its link part (address, away address, how it opens, its status check). */
@@ -27,13 +27,13 @@ export function fieldsForType<T extends Partial<TileItem>>(entry: T, kind: TileI
   return out as T;
 }
 
-/** Limits of an SSH script tile: the server's (verify.go), generated. */
+/** Limits of a remote script tile: the server's (verify.go), generated. */
 import { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MAX } from '#lib/generated/limits.ts';
 import { formatCount } from './formatCount';
 export { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MAX };
 
 /**
- * What's wrong with an SSH script tile's fields, by the server's rules (verify.go checkSshScripts):
+ * What's wrong with a remote script tile's fields, by the server's rules (verify.go checkSshScripts):
  * computer is a computer's id (1 to 64 characters); action is 1 to 200 characters (code points) with no
  * slash or backslash; stopAfterMinutes, when set, is a whole number from 1 to 10080. The editor checks these before
  * Save, so the server never has to refuse them. `typed`: the script's name is typed, not chosen from the computer's list.
@@ -58,8 +58,8 @@ export function sshScriptProblems(f: { computer: string; action: string; stopAft
 }
 
 /**
- * Whether an SSH script tile runs only for people signed in to HOPS. Safe by default: a tile without the
- * field (a new tile, one being changed to SSH script, an import or a hand-written file) is signed-in only;
+ * Whether a remote script tile runs only for people signed in to HOPS. Safe by default: a tile without the
+ * field (a new tile, one being changed to Remote script, an import or a hand-written file) is signed-in only;
  * visitors may run it only when the field is explicitly false (stored as Anyone). The server reads it the
  * same way (scriptSignedInOnly). Duplicates and copies keep the tile's own value.
  */

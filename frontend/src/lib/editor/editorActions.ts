@@ -273,7 +273,7 @@ function freshId(kind: 'tile' | 'folder'): string {
   throw new TreeOpError("HOPS couldn't add that just now. Try again.");
 }
 
-/** A link tile needs a URL (a note and an SSH script tile need none; the SSH script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, or null. */
+/** A link tile needs a URL (a note and a remote script tile need none; the remote script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, or null. */
 export function tileProblem(t: Partial<TileItem>): string | null {
   if (!t.name || !String(t.name).trim()) return 'A tile needs a name.';
   if (t.kind !== 'note' && t.kind !== 'script' && !isValidUrl(String(t.link?.url ?? ''))) {

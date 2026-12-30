@@ -14,7 +14,7 @@
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   /**
    * THE list of places that use something about to be removed (an icon in use, a helper computer's
-   * SSH script tiles): one line per place, with the one Locate button where the place can be shown.
+   * remote script tiles): one line per place, with the one Locate button where the place can be shown.
    */
   import { showOnDashboard } from '#lib/utils/showIt.ts';
 

@@ -68,7 +68,7 @@ const maxFallbackBody = 4 << 10
 // store.CheckedTiles (entriesToCheck).
 type Entry struct {
 	ID   string `json:"id"`
-	Type string `json:"type"` // "link" (default), "note" or "sshScript" — notes and SSH scripts are skipped
+	Type string `json:"type"` // "link" (default), "note" or "sshScript" — notes and remote scripts are skipped
 	URL  string `json:"url"`
 
 	// Effective settings of the owning dashboard when the pass started.

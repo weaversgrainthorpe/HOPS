@@ -1,4 +1,4 @@
-// SSH script tiles' dots: whether each tile's computer is connected, shown before anyone clicks.
+// Remote script tiles' dots: whether each tile's computer is connected, shown before anyone clicks.
 //
 // - The state comes from the HOPS helper's live link (GET /api/runs/computers), never from a probe:
 //   script tiles stay out of status checks, Dead links and failure history.

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
-// The tile editor's SSH script type: the Computer (from Settings › HOPS helpers; offline ones marked,
+// The tile editor's Remote script type: the Computer (from Settings › HOPS helpers; offline ones marked,
 // an unknown one shown as such), the Action list asked live from that computer through HOPS (said "as of"
 // when it came; a text box saying why when there is none, never an old list), Show the output, When clicked,
 // Stop it after, Only when signed in; no address, no status check; the server's rules checked before
@@ -60,14 +60,14 @@ async function chooseComputer(id: string) {
 }
 afterEach(() => editMode.set(false));
 
-describe('EntryEditModal: SSH script tiles', () => {
-  it('offers the SSH script type with its own words', () => {
+describe('EntryEditModal: remote script tiles', () => {
+  it('offers the Remote script type with its own words', () => {
     open(link);
     const opt = [...typeSelect().options].find((o) => o.value === 'script');
-    expect(opt?.textContent).toBe('SSH script — runs a script on a computer with the HOPS helper');
+    expect(opt?.textContent).toBe('Remote script — runs a script on a computer with the HOPS helper');
   });
 
-  it('switching a link to SSH script: the computers (offline marked), then that computer\'s actions; saved clean', async () => {
+  it('switching a link to Remote script: the computers (offline marked), then that computer\'s actions; saved clean', async () => {
     const { onSave } = open(link);
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });
     const comp = await computerSelect();
@@ -88,7 +88,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect((screen.getByRole('checkbox', { name: 'Show what the script prints' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('radio', { name: 'Run straight away' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('checkbox', { name: "Stop it if it's still running after" }) as HTMLInputElement).checked).toBe(false);
-    // Safe by default: a tile becoming an SSH script tile starts on Only people signed in to HOPS.
+    // Safe by default: a tile becoming a remote script tile starts on Only people signed in to HOPS.
     expect((screen.getByRole('radio', { name: 'Anyone who can see this dashboard' }) as HTMLInputElement).checked).toBe(false);
     expect((screen.getByRole('radio', { name: 'Only people signed in to HOPS' }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole('radio', { name: 'Anyone who can see this dashboard' }).getAttribute('aria-describedby')).toBe('script-anyone-hint');
@@ -114,7 +114,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(out.link).toBeUndefined();
   });
 
-  it('a new tile takes the action as its name when it has none, and an SSH script icon', async () => {
+  it('a new tile takes the action as its name when it has none, and a remote script icon', async () => {
     const { onSave } = open({ ...link, id: '', name: '', icon: '', link: { statusCheck: false } });
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });
     await chooseComputer('h-pg');
@@ -127,13 +127,13 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(out.icon).toBe('mdi:script-text-play-outline');
   });
 
-  it('an existing SSH script tile without the field is Only people signed in to HOPS (safe by default)', async () => {
+  it('an existing remote script tile without the field is Only people signed in to HOPS (safe by default)', async () => {
     open(script);
     await tick();
     expect((screen.getByRole('radio', { name: 'Only people signed in to HOPS' }) as HTMLInputElement).checked).toBe(true);
   });
 
-  it('an existing SSH script tile set to Anyone keeps Anyone (stored as false)', async () => {
+  it('an existing remote script tile set to Anyone keeps Anyone (stored as false)', async () => {
     const { onSave } = open({ ...script, script: { ...script.script!, signedInOnly: false } });
     await tick();
     expect((screen.getByRole('radio', { name: 'Anyone who can see this dashboard' }) as HTMLInputElement).checked).toBe(true);
@@ -146,7 +146,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(out.script?.signedInOnly).toBe(false);
   });
 
-  it('a new tile made an SSH script tile and switched to Anyone saves Anyone', async () => {
+  it('a new tile made a remote script tile and switched to Anyone saves Anyone', async () => {
     const { onSave } = open({ ...link, id: '', name: '', icon: '', link: { statusCheck: false } });
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });
     await chooseComputer('h-pg');
@@ -395,7 +395,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(text()).toContain(`Scripts in /home/sam/HOPS actions on "nas.example.lan", as of ${formatDate('2026-11-09T12:05:00Z', 'dateTime')}.`);
   });
 
-  it('switching an SSH script tile to a link drops its script part', async () => {
+  it('switching a remote script tile to a link drops its script part', async () => {
     const { onSave } = open({ ...script, script: { ...script.script!, showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 5, signedInOnly: true } });
     await screen.findByRole('combobox', { name: 'Script *' });
     await fireEvent.change(typeSelect(), { target: { value: 'link' } });

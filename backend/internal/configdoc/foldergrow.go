@@ -24,7 +24,7 @@ type MovedItem struct {
 	X, Y     int
 }
 
-// ItemKindOf is the kind of item node n is, as HOPS names it: "folder", "note", "script" (an SSH script tile) or
+// ItemKindOf is the kind of item node n is, as HOPS names it: "folder", "note", "script" (a remote script tile) or
 // "link" (any other tile). A note and a script tile are stored as "kind": "tile" with their "type" (review 3.6c list
 // fixes, M3); the store's converter reads an item's kind by this one rule too.
 func ItemKindOf(n Obj) string {

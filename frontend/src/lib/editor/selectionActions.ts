@@ -287,7 +287,7 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
  * Turn the status check On or Off for every selected tile that can be checked (pure): a link tile
  * with a web address (isCheckableTile). A ticked folder carries everything inside it, at any depth:
  * its tiles are set too, each once (tilesReached), and the folders' own Enabled/Disabled is left
- * alone. Tiles without a link (a note, an SSH script, a link with no address) are skipped and
+ * alone. Tiles without a link (a note, a remote script, a link with no address) are skipped and
  * counted, and so are ticked folders with no tile in them (`skipped.folders`). `tiles`: every
  * checkable tile reached, set or already so. A tile whose
  * own setting already is On (or Off: a tile with no check is Off) counts as set but is not rewritten,
@@ -984,7 +984,7 @@ function fitAction(ids: string[]): SelectionAction[] {
 
 /**
  * Status checks, when a tile with a link is among `ids` or inside a folder among them. An action that can never apply
- * isn't shown (TAB_ACTION_IDS' rule): an SSH script tile, a note and a tile with no link have no status check
+ * isn't shown (TAB_ACTION_IDS' rule): a remote script tile, a note and a tile with no link have no status check
  * (Task 5.B1b, U5).
  */
 function statusAction(ids: string[]): SelectionAction[] {

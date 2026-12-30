@@ -14,13 +14,13 @@ export const MAX_NAME_CHARS = 100;
 /** The longest name of a computer with the HOPS helper, in characters. (Go: store.HelperNameMax) */
 export const HELPER_NAME_MAX = 64;
 
-/** The longest action an SSH script tile may run, in characters. (Go: configdoc.SSHActionMaxChars) */
+/** The longest action a remote script tile may run, in characters. (Go: configdoc.SSHActionMaxChars) */
 export const SSH_ACTION_MAX_CHARS = 200;
 
-/** The longest an SSH script tile's action may run before it is stopped, in minutes. (Go: configdoc.SSHStopAfterMinutesMax) */
+/** The longest a remote script tile's action may run before it is stopped, in minutes. (Go: configdoc.SSHStopAfterMinutesMax) */
 export const SSH_STOP_AFTER_MINUTES_MAX = 10080;
 
-/** The longest computer id an SSH script tile may name, in characters. (Go: configdoc.SSHComputerMaxChars) */
+/** The longest computer id a remote script tile may name, in characters. (Go: configdoc.SSHComputerMaxChars) */
 export const SSH_COMPUTER_MAX_CHARS = 64;
 
 /** The longest a tile's own status check may wait for an answer, in seconds. (Go: configdoc.MaxTileTimeoutSeconds) */

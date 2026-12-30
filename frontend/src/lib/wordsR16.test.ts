@@ -38,7 +38,7 @@ describe('a nameless thing is "Untitled" everywhere', () => {
     };
     expect(alreadyPlaces([p])[0].label).toBe('Untitled › Untitled › Untitled › Untitled – same address');
   });
-  it('an SSH script tile\'s place on a nameless dashboard, tab, folder and tile', () => {
+  it('a remote script tile\'s place on a nameless dashboard, tab, folder and tile', () => {
     const d = {
       id: 'd', name: '', path: '/d', position: 0, adminOnly: false, revision: 1,
       tabs: [{ id: 't', name: ' ', stopsStatusChecks: false, items: [

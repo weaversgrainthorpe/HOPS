@@ -987,14 +987,14 @@ func (v *verifier) checkAdminOnly(d Obj) {
 	v.add("dashboard %q: adminOnly is %s, want true or false", id, show(val))
 }
 
-// Limits of an SSH script tile (type "sshScript"), shared with the editor.
+// Limits of a remote script tile (type "sshScript"), shared with the editor.
 const (
 	SSHActionMaxChars      = 200
 	SSHStopAfterMinutesMax = 10080
 	SSHComputerMaxChars    = 64
 )
 
-// checkSshScripts checks the SSH script fields. They belong to sshScript tiles only: on any other tile
+// checkSshScripts checks the remote script fields. They belong to sshScript tiles only: on any other tile
 // type a field that is present (and not null) is refused by name, never dropped quietly. On an sshScript
 // tile: computer is required (the HOPS helper's id, 1 to 64 characters); action is required (1 to 200
 // characters, not only whitespace, no path separator); whenClicked, when present, is "run" or "confirm";
@@ -1017,7 +1017,7 @@ func (v *verifier) checkSshScripts(d Obj) {
 			}
 			for _, k := range sshScriptFields {
 				if val, has := n[k]; has && val != nil {
-					v.add("%s: %s is only for SSH script tiles (this tile is %s)", who, k, what)
+					v.add("%s: %s is only for remote script tiles (this tile is %s)", who, k, what)
 				}
 			}
 			return true

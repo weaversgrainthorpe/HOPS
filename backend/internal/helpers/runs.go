@@ -269,7 +269,7 @@ func removedReason(computer string) string {
 	return fmt.Sprintf("\"%s\" was removed from HOPS during this run; its end wasn't seen.", computer)
 }
 
-// What an SSH script tile's dot says about its computer (ComputerStates).
+// What a remote script tile's dot says about its computer (ComputerStates).
 const (
 	StateOnline      = "online"      // its helper has a live link
 	StateOffline     = "offline"     // set up here, but not connected now

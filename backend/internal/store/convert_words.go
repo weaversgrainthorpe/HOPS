@@ -606,7 +606,7 @@ func placePencil(kind string, several bool) string {
 // then add the tile; severalSteps has its words for several.
 const scriptTileBack = "To add it: on Settings › HOPS helpers, click Add a computer to pair that computer with this " +
 	"HOPS; then open the dashboard, click the pencil in the top bar, then Add tile in the bar at the bottom, and choose " +
-	"SSH script under Tile type"
+	"Remote script under Tile type"
 
 // scriptSignedInWords is the script tile dialog's choice under Who can run it that keeps signed-out viewers from
 // running the script (EntryEditModal.svelte).

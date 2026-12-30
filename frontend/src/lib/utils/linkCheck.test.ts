@@ -81,8 +81,8 @@ describe('summaryText', () => {
 describe('notCheckedText', () => {
   it('lists every reason, plural-correct', () => {
     expect(notCheckedText(check({ notChecked: { sshScripts: 3, notes: 2, noAddress: 1, notWeb: 1, blocked: 2 } })))
-      .toBe("Not checked: 3 SSH script tiles, 2 notes, 1 tile with no address, 1 tile whose address isn't a web or SSH address, 2 blocked.");
-    expect(notCheckedText(check({ notChecked: { ...none, sshScripts: 1, notes: 1 } }))).toBe('Not checked: 1 SSH script tile, 1 note.');
+      .toBe("Not checked: 3 remote script tiles, 2 notes, 1 tile with no address, 1 tile whose address isn't a web or SSH address, 2 blocked.");
+    expect(notCheckedText(check({ notChecked: { ...none, sshScripts: 1, notes: 1 } }))).toBe('Not checked: 1 remote script tile, 1 note.');
     expect(notCheckedText(check({}))).toBe('');
   });
 

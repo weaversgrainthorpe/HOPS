@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { getCsrfToken, closeContext, readDashboard, seedDashboard, pairComputer, removeComputer } from '../helpers';
 import type { Item as WireItem, Script } from '../../../frontend/src/lib/generated/wire';
 
-// SSH script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
+// Remote script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
 // (run --test-hops/--test-code/--test-folder --test-time-scale 60: a 1-minute limit lasts 1 s). The
 // browser only ever talks to HOPS; HOPS asks the helper. Synthetic scripts only, written here into the
 // helper's temporary actions folder. Covers: the editor's Computer and Script lists, its In short line and
@@ -71,7 +71,7 @@ const closePopup = (page: Page, name: string) => popup(page, name).getByRole('bu
 const isStart = (r: Request) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/runs';
 const isStream = (r: Request) => r.method() === 'GET' && /^\/api\/runs\/[0-9a-f]+\/events$/.test(new URL(r.url()).pathname);
 
-test.describe.serial('SSH script tiles run on their computer through HOPS', () => {
+test.describe.serial('Remote script tiles run on their computer through HOPS', () => {
 	let info: { pid?: number; folder?: string; log?: string; skipped?: string };
 	let ctx: BrowserContext;
 	let page: Page;
@@ -145,7 +145,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await action.selectOption('say-hello');
 		await expect(dlg.locator('input#name')).toHaveValue('say-hello');
 		await expect(dlg.getByTestId('script-in-short')).toContainText(`In short: clicking this tile runs say-hello on ${COMPUTER}`);
-		// Safe by default: a new SSH script tile starts on Only people signed in to HOPS.
+		// Safe by default: a new remote script tile starts on Only people signed in to HOPS.
 		await expect(dlg.getByRole('radio', { name: 'Only people signed in to HOPS' })).toBeChecked();
 		await expect(dlg.getByRole('radio', { name: 'Anyone who can see this dashboard' })).not.toBeChecked();
 		await expect(dlg.locator('#script-anyone-hint')).toHaveText('Anyone who can see this dashboard can run this script, without signing in.');
