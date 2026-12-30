@@ -421,7 +421,7 @@ describe('folder layers', () => {
     await settle();
     // The same element (mounted before its text, so the change is announced).
     expect(node(container, 'f1').querySelector('[data-bg-failed-live]')).toBe(live);
-    expect(live.textContent).toBe("Background couldn't be loaded (Box). To choose another, right-click the folder, choose its Edit…, then click Background…");
+    expect(live.textContent).toBe("Background couldn't be loaded (\"Box\"). To choose another, right-click the folder, choose its Edit…, then click Background…");
     // The warning itself is a press-to-show button named by its full words (never by the drawn "!").
     const badge = node(container, 'f1').querySelector('[data-bg-failed="folder"]') as HTMLElement;
     expect(badge.getAttribute('role')).toBe('button');

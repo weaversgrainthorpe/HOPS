@@ -383,7 +383,7 @@
   let bgFailedSaid = $state('');
   const bgFailedNow = $derived(editing && failedFor(folder.folder.background, $failedBackgroundPictures).length > 0);
   $effect(() => {
-    bgFailedSaid = bgFailedNow ? backgroundNote('folder', `(${boxName})`) : '';
+    bgFailedSaid = bgFailedNow ? backgroundNote('folder', `("${boxName}")`) : '';
   });
   /**
    * Never silent: a tab-level folder STORED below its smallest open box (imported, converted, or saved

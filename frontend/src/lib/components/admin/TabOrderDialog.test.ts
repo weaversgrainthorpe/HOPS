@@ -427,12 +427,12 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
       open();
       expect(said()).toBe('');
       await fireEvent.click(btn('Move t2 down'));
-      expect(said()).toBe('t2 moved to position 3 of 6.');
+      expect(said()).toBe('"t2" moved to position 3 of 6.');
       const row = (id: string) => document.querySelector(`[data-tab-row="${id}"]`)!;
       await fireEvent.dragStart(row('t6'));
       await fireEvent.dragOver(row('t1'));
       await fireEvent.drop(row('t1'));
-      expect(said()).toBe('t6 moved to position 1 of 6.');
+      expect(said()).toBe('"t6" moved to position 1 of 6.');
       await tickRow('t3');
       await tickRow('t4');
       await fireEvent.click(btn('Move ticked to bottom'));
@@ -444,7 +444,7 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
       await tickRow('t3');
       await fireEvent.click(btn('Move ticked to top'));
       const first = said();
-      expect(first).toBe('t3 moved to position 1 of 6.');
+      expect(first).toBe('"t3" moved to position 1 of 6.');
       await fireEvent.click(btn('Move ticked to top'));
       const second = said();
       expect(second).not.toBe(first);

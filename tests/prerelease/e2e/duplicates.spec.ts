@@ -84,7 +84,7 @@ test.describe('duplicate finder', () => {
     const group = page.locator(`[data-dup-group="https://${f.host}"]`);
     await group.locator(`[data-dup-tile="${f.p}-plex2"] input[type=radio]`).check();
     await group.getByRole('button', { name: /Merge/ }).click();
-    await expect(group.locator('[data-merge-deletes]')).toHaveText(`Deletes 1 tile: ${f.a.name} › Plex`);
+    await expect(group.locator('[data-merge-deletes]')).toHaveText(`Deletes 1 tile: "${f.a.name} › Plex"`);
     await expect(group.locator('[data-merge-preview]')).toContainText('backup');
     // Nothing deleted yet.
     expect(await tileIds(page, f.a.id)).toContain(`${f.p}-plex1`);

@@ -543,9 +543,9 @@ describe('/settings/icons', () => {
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
 		expect(within(places).getAllByRole('listitem').map((l) => l.querySelector('.where')!.textContent)).toEqual([
-			'Tile "Plex" on Home › Main',
-			'Tile "Emby" on Media › Tab',
-			'Tile "Jelly" on Home › Main, in folder "Box"'
+			'Tile "Plex" on "Home › Main"',
+			'Tile "Emby" on "Media › Tab"',
+			'Tile "Jelly" on "Home › Main", in folder "Box"'
 		]);
 		// Each place has Locate, as a background picture's places do (C1: one in-use question).
 		expect(within(places).getAllByRole('button', { name: 'Locate' })).toHaveLength(3);
@@ -691,7 +691,7 @@ describe('/settings/icons', () => {
 		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
-		expect(dlg.textContent).toContain('Folder "New" on Home › Main');
+		expect(dlg.textContent).toContain('Folder "New" on "Home › Main"');
 		expect(dlg.textContent).toContain('since this list was read');
 	});
 

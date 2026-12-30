@@ -51,8 +51,8 @@ describe('a nameless thing is "Untitled" everywhere', () => {
   });
   it('an icon\'s place: the name in quotes, the dashboard by its one word', () => {
     const use = (kind: string, name: string, dashboard: string, more: Partial<IconUse> = {}) => ({ kind, name, dashboard, dashboardId: 'd', ...more }) as IconUse;
-    expect(usePlace(use('folder', '', 'Home'))).toBe('Folder "Untitled" on Home');
-    expect(usePlace(use('tile', 'Plex', '', { tab: 'Main' }))).toBe('Tile "Plex" on Untitled › Main');
+    expect(usePlace(use('folder', '', 'Home'))).toBe('Folder "Untitled" on "Home"');
+    expect(usePlace(use('tile', 'Plex', '', { tab: 'Main' }))).toBe('Tile "Plex" on "Untitled › Main"');
   });
   it('a folder\'s popup', () => {
     expect(folderHoverContent({ name: ' ' }).name).toBe('Untitled');

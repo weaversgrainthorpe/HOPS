@@ -205,8 +205,8 @@
           {#if merging === g.key}
             <div class="preview" role="group" aria-label="Merge preview" data-merge-preview>
               <p>
-                <strong>Keeps</strong> {tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}.<br />
-                <strong data-merge-deletes>Deletes {tileCount(doomed(g).length)}: {doomed(g).map((t) => `${t.path[0]} › ${named(t.name)}`).join(', ')}</strong>
+                <strong>Keeps</strong> "{tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}".<br />
+                <strong data-merge-deletes>Deletes {tileCount(doomed(g).length)}: {doomed(g).map((t) => `"${t.path[0]} › ${named(t.name)}"`).join(', ')}</strong>
               </p>
               <p class="muted" data-safety-net>{safetyNetText()} <a href={SAFETY_NET_LINK.href}>{SAFETY_NET_LINK.text}</a></p>
               <div class="btns">

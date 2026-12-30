@@ -270,7 +270,7 @@
     const total = order.length;
     const first = order.findIndex((x) => ids.has(x)) + 1;
     say(ids.size === 1
-      ? `${nameOf([...ids][0])} moved to position ${formatCount(first)} of ${formatCount(total)}.`
+      ? `"${nameOf([...ids][0])}" moved to position ${formatCount(first)} of ${formatCount(total)}.`
       : `${formatCount(ids.size)} ${nouns} moved to position ${formatCount(first)} of ${formatCount(total)}.`);
   }
 

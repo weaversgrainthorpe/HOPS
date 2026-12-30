@@ -38,6 +38,14 @@ describe('Duplicates merge and the signed-out view', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(SIGNED_OUT_VIEW);
     expect(api.saveDashboard).not.toHaveBeenCalled();
   });
+
+  it('the question before a merge names each tile and its place in quotes (R7)', async () => {
+    withGroups(1);
+    render(Duplicates);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Merge, keeping the selected tile/ }));
+    const asked = document.querySelector('[data-merge-preview] p')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(asked).toBe('Keeps "Home › Main › a0". Deletes 1 tile: "Home › b0"');
+  });
 });
 
 describe('what differs between the copies is said in the tile dialog\'s words', () => {
