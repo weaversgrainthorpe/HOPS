@@ -560,10 +560,11 @@ func (d httpFingerprintDetector) matchKinds(snap *HTTPSnapshot) (content bool, c
 		}
 	}
 	if len(d.titleContains) > 0 {
-		title := strings.ToLower(extractHTMLTitle(snap.Body))
-		if title != "" {
+		written := extractHTMLTitle(snap.Body)
+		if title := strings.ToLower(written); title != "" {
+			shown := strings.ToLower(decodedTitle(written)) // as a person reads it, and as Create detector fills it in
 			for _, needle := range d.titleContains {
-				if strings.Contains(title, strings.ToLower(needle)) {
+				if n := strings.ToLower(needle); strings.Contains(title, n) || strings.Contains(shown, n) {
 					return true, d.patterns.matchCert(snap)
 				}
 			}

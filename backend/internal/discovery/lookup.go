@@ -1067,8 +1067,7 @@ var titleOnlySignIn = regexp.MustCompile(`(?i)^` + signIn + `$`)
 // is only a sign-in word ("Login") or a placeholder (IsPlaceholderTitle:
 // "Loading..", "React App") is no name at all. At most 100 characters.
 func TidyTitle(t string) string {
-	t = strings.ToValidUTF8(htmlpkg.UnescapeString(t), "")
-	t = strings.Join(strings.FieldsFunc(t, unicode.IsSpace), " ")
+	t = decodedTitle(t)
 	if t == "" {
 		return ""
 	}
@@ -1085,6 +1084,13 @@ func TidyTitle(t string) string {
 		t = string([]rune(t)[:100])
 	}
 	return t
+}
+
+// decodedTitle is a page's title as a person reads it: its codes ("&amp;") turned into characters, each run of white
+// space one space.
+func decodedTitle(t string) string {
+	t = strings.ToValidUTF8(htmlpkg.UnescapeString(t), "")
+	return strings.Join(strings.FieldsFunc(t, unicode.IsSpace), " ")
 }
 
 // NameFromHostname: an IP address as it is; otherwise the first label after a
