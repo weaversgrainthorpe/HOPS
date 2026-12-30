@@ -28,7 +28,7 @@ export interface DashboardLook {
   path?: string;
   /** Changes to the dashboard's own settings (absent key = unchanged, null = inherit); undefined = none. */
   settings?: SettingsChanges;
-  /** Admin only: for a signed-in admin only. undefined leaves it as it is; off is stored as no key. */
+  /** Admin only: for a signed-in admin only. undefined leaves it as it is; off is stored as false. */
   adminOnly?: boolean;
 }
 

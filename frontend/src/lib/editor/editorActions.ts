@@ -394,7 +394,7 @@ function withoutFields(d: TreeDashboard, id: string, cleared: string[]): TreeDas
 }
 
 /**
- * Update a node's own fields from a dialog (id/kind/placement/content are never patched here).
+ * Update a node's own fields from a dialog (LOCKED ones are never patched here; a folder goes through editFolder).
  * `opts.size` (a tile's Size picked in the dialog) also sets its span, pushing grid
  * neighbours aside — in the SAME undo step. A refused size changes nothing and says why.
  */

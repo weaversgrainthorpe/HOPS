@@ -119,8 +119,8 @@ export interface DragState {
   ids: string[];
   /**
    * The same items in reading order (selection.selectionTargets): the order a group lands in wherever
-   * it is inserted into an order — a folder's (flow, stacked), the end of a folder or a tab
-   * (into-folder, tab-append), a merge's new folder (the tile first). Absent = `ids`.
+   * it is inserted into an order — a folder's (flow, stacked), the end of a folder (into-folder), a tab's
+   * first free cells (tab-append), a merge's new folder (the tile first). Absent = `ids`.
    */
   order?: string[];
   /** Ctrl/Cmd held: the drop copies (shown as "+" on the ghost). */
@@ -787,10 +787,10 @@ function announce(label: string, before: TreeDashboard): void {
   undoToast(label, before);
 }
 
-/** Apply exactly state.target via apply(); 'invalid' → nothing changes and the reason is toasted. */
 /**
+ * Apply exactly state.target via apply(); 'invalid' → nothing changes and the reason is toasted.
  * `openBox`: a closed folder on the tab the drag opened by holding, which the drop lands inside: it is
- * stored open (its saved `display`, as opening it by hand) in the drop's own undo step.
+ * stored open (its saved `folder.open`, as opening it by hand) in the drop's own undo step.
  */
 export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?: number; remember?: () => void } = {}): void {
   const t = state.target;

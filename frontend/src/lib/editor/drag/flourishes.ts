@@ -8,7 +8,7 @@
  * - The same cancel registry: cancelDropAnimations() stops every flourish too. It runs on drag start,
  *   on navigation and when the editor's canvas goes away. A flourish also stops when the setting
  *   changes so that it is no longer allowed.
- * - Transforms and opacity only, run through the Web Animations API. Each one is applied to an element
+ * - Transforms, opacity, corner rounding and a stroke's dashes only, run through the Web Animations API. Each one is applied to an element
  *   that is already drawn in its final state, or to a detached copy for a delete. The change it
  *   decorates is made first and is never delayed. Nothing is read back from an animation.
  * - Cheap (Pi Zero, Tenet 4). Boxes are measured once before a change is drawn and once after it,
@@ -444,7 +444,7 @@ function deleteGhost(el: HTMLElement, box: Box, hideItems = false): HTMLElement 
   return wrap;
 }
 
-/** The innermost drawn node around `el` (not `el` itself). */
+/** Every drawn node around `el`, innermost first (not `el` itself). */
 function enclosingNodeIds(el: HTMLElement): string[] {
   const out: string[] = [];
   let at = el.parentElement?.closest<HTMLElement>('[data-node-id]') ?? null;
