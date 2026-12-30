@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 )
 
@@ -126,6 +127,25 @@ func TestHealth_NoProxy(t *testing.T) {
 	}
 	if !slices.Equal(dialled, []string{"192.0.2.10:8080"}) {
 		t.Errorf("it called %q", dialled)
+	}
+}
+
+// HOPS answers only to names it knows (421 to any other), and a name after --host may not be one of those yet.
+func TestHealth_StartedWithAName(t *testing.T) {
+	names := api.NewHostCheck(func() []string { return nil }, "")
+	srv := httptest.NewServer(names.Front(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"status":"ok","version":"3.2.0"}`)
+	})))
+	defer srv.Close()
+	client := healthClient()
+	var dialled string
+	client.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dialled = addr // the name, which this test's computer doesn't know
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	got, err := askWith(client, "nas.example.lan", 8080)
+	if err != nil || got.Status != "ok" || got.Version != "3.2.0" || dialled != "nas.example.lan:8080" {
+		t.Errorf("at %s: %+v, %v", dialled, got, err)
 	}
 }
 
