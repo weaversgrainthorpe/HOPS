@@ -630,7 +630,7 @@ func installedMacSteps(how byHand) []string {
 		stop:    "in the same Terminal, type " + macStopLine + ". Then go to HOPS's folder: type cd \"/Library/Application Support/HOPS\"",
 		list:    "sudo ls -ltr data/backups",
 		unpack:  "sudo ./hops " + unpackBackupCommand + " data/backups/<backup_name>.db.gz",
-		keep:    "sudo mkdir -m 700 data.before, then sudo sh -c 'mv data/hops.db* data.before/'",
+		keep:    "sudo mkdir -m 700 data.before && sudo sh -c 'mv data/hops.db* data.before/'",
 		before:  "data.before",
 		put:     "sudo mv data/backups/unpacked-<backup_name>.db data/hops.db, then sudo chown _hops:_hops data/hops.db",
 		reset:   "sudo ./hops " + resetPasswordCommand + " --data \"/Library/Application Support/HOPS/data\"",
@@ -650,7 +650,7 @@ func installedLinuxSteps() []string {
 		stop:   "in the same terminal, type " + stop,
 		list:   "ls -ltr /var/lib/hops/backups",
 		unpack: "runuser -u hops -- /opt/hops/hops " + unpackBackupCommand + " /var/lib/hops/backups/<backup_name>.db.gz",
-		keep:   "mkdir -m 700 /var/lib/hops-before, then mv /var/lib/hops/hops.db* /var/lib/hops-before/",
+		keep:   "mkdir -m 700 /var/lib/hops-before && mv /var/lib/hops/hops.db* /var/lib/hops-before/",
 		before: "hops-before",
 		put:    "mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db",
 		reset:  "/opt/hops/hops " + resetPasswordCommand + " --data /var/lib/hops",
@@ -659,7 +659,7 @@ func installedLinuxSteps() []string {
 }
 
 // installedLines are the lines to type in installedSteps. restart is a whole sentence, and stop says where to type too. before is
-// the name of the folder that keep makes.
+// the name of the folder that keep makes; keep is 1 line that moves nothing when that folder is there already.
 type installedLines struct{ restart, stop, list, unpack, keep, before, put, reset, start string }
 
 // installedSteps are the steps of settingsSteps for a HOPS in the standard places, where each has a line to type.
@@ -668,7 +668,7 @@ func installedSteps(l installedLines) []string {
 		"1. " + l.restart + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS: " + l.stop + ".",
 		"3. Type " + l.list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + l.unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup: type " + l.keep + ". If it says that the folder is there already, you have done this before: use another name in place of " + l.before + ", each time. Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + l.put + ".",
+		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup. If the next line says that the folder is there already, you have done this before, and it moved nothing: type it again with another name in place of " + l.before + ", each time. Type " + l.keep + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + l.put + ".",
 		"5. A backup holds no admin password. Type " + l.reset + " and note the temporary password it prints.",
 		"6. Start HOPS: type " + l.start + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}

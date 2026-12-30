@@ -102,10 +102,11 @@ func TestCantStart_MacWords(t *testing.T) {
 	}
 }
 
-// thereAlready is what step 4 says about its folder: a second mkdir is refused, and mv then puts the unreadable database over the one that
-// was kept the first time (R18-4). The words are DEPLOY-DETAILS.md's, Put a backup back by hand.
-func thereAlready(folder string) string {
-	return "If it says that the folder is there already, you have done this before: use another name in place of " + folder + ", each time."
+// keepIt is step 4's start for the line that keeps the old database in folder. The line stops at a folder that is there already
+// (R16-7), and what to do then is said before the line, not after it. The words are DEPLOY-DETAILS.md's, Put a backup back by hand.
+func keepIt(folder, line string) string {
+	return "4. Keep the data HOPS can't read, as it may still hold what you changed since the backup. If the next line says that the folder is " +
+		"there already, you have done this before, and it moved nothing: type it again with another name in place of " + folder + ", each time. Type " + line + "."
 }
 
 // The steps for the HOPS that the install command put on a Mac: its data folder opens only with sudo, and the backup that is
@@ -127,7 +128,7 @@ func TestSettingsSteps_InstalledOnAMac(t *testing.T) {
 		"1. " + howByHand("darwin").restart + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same Terminal, type " + macStop + ". Then go to HOPS's folder: type " + folder + ".",
 		"3. Type " + list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup: type " + aside + ", then " + old + ". " + thereAlready("data.before") + " Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ", then " + own + ".",
+		keepIt("data.before", aside+" && "+old) + " Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ", then " + own + ".",
 		"5. A backup holds no admin password. Type " + reset + " and note the temporary password it prints.",
 		"6. Start HOPS: type " + macStart + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}
@@ -161,7 +162,7 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 			"Then type " + stop + ", then " + start + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same terminal, type " + stop + ".",
 		"3. Type " + list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup: type " + aside + ", then " + old + ". " + thereAlready("hops-before") + " Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ".",
+		keepIt("hops-before", aside+" && "+old) + " Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ".",
 		"5. A backup holds no admin password. Type " + reset + " and note the temporary password it prints.",
 		"6. Start HOPS: type " + start + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}
