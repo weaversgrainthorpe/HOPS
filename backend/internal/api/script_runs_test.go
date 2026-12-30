@@ -199,7 +199,7 @@ func TestRunsPostsNeedJSONAndCSRF(t *testing.T) {
 }
 
 // unknownComputerAnswer is the answer to a refusal for a computer HOPS doesn't have. The tables can't hold such a
-// tile (a script tile's computer must be paired: phase 3.8), so helpers.Runs' refusal is answered directly.
+// tile (a remote script tile's computer must be paired: phase 3.8), so helpers.Runs' refusal is answered directly.
 func unknownComputerAnswer(signedIn bool) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	writeRunError(w, &helpers.Error{Code: helpers.CodeUnknown}, signedIn)
@@ -675,7 +675,7 @@ func TestRunsAnswersCarryTheBootID(t *testing.T) {
 	}
 }
 
-// The script tiles' dots: GET /api/runs/computers says, for each remote script
+// The remote script tiles' dots: GET /api/runs/computers says, for each remote script
 // tile on a dashboard, whether its computer is connected now, from the live
 // link (never a probe). A signed-in-only tile is absent for a signed-out
 // caller: nothing of its computer reaches them.
@@ -701,7 +701,7 @@ func TestRunsComputerStates(t *testing.T) {
 			t.Fatalf("computers: %d %s", w.Code, w.Body)
 		}
 		if strings.Contains(w.Body.String(), "link1") {
-			t.Errorf("a link tile is not a script tile: %s", w.Body)
+			t.Errorf("a link tile is not a remote script tile: %s", w.Body)
 		}
 		return got.Tiles
 	}
@@ -760,7 +760,7 @@ func TestRunsComputerStatesEmptyAndFailure(t *testing.T) {
 	g := newHelperRig(t)
 	g.putTiles(configdoc.Obj{"id": "link1", "name": "Plex", "url": "http://plex.example.lan"})
 	if w := g.anon("GET", "/api/runs/computers?dashboardId=home", ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"tiles":{}}` {
-		t.Errorf("no script tiles: %d %s", w.Code, w.Body)
+		t.Errorf("no remote script tiles: %d %s", w.Code, w.Body)
 	}
 	g.putTiles(scriptTile("t1", g.newHelper().id))
 	if _, err := g.sdb.Exec(`ALTER TABLE helpers RENAME TO helpers_gone`); err != nil {

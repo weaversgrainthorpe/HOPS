@@ -105,8 +105,9 @@ func upgradedFrom(t *testing.T, dir, doc string) *sql.DB {
 
 // currentLayoutInstall is the store's database in dir holding doc, a document in this HOPS's layout: an upgraded 3.1.0
 // install with no dashboards, then doc's dashboards saved after it as a conversion saves them (store.ConvertAndSave,
-// as seedTables), each computer its script tiles name paired first (a script tile runs only on a paired computer),
-// and each uploaded icon and background it points at brought in as an upgrade brings one in (putOldPictures).
+// as seedTables), each computer its remote script tiles name paired first (a remote script tile runs only on a paired
+// computer), and each uploaded icon and background it points at brought in as an upgrade brings one in
+// (putOldPictures).
 func currentLayoutInstall(t *testing.T, dir string, doc configdoc.Obj) *sql.DB {
 	t.Helper()
 	db := oldInstallFor(t, dir, `{"schemaVersion": 3, "layoutVersion": 2, "dashboards": []}`)
@@ -130,7 +131,7 @@ func currentLayoutInstall(t *testing.T, dir string, doc configdoc.Obj) *sql.DB {
 	return db
 }
 
-// scriptComputer is the computer a script tile of a document names.
+// scriptComputer is the computer a remote script tile of a document names.
 var scriptComputer = regexp.MustCompile(`"computer":"([^"]+)"`)
 
 // folderPictures is the old pictures of a document that putOldPictures put in dir: an uploaded icon or background by its
@@ -240,7 +241,7 @@ func TestTablesReadIndexPlusOne(t *testing.T) {
 }
 
 // A viewer is sent nothing it may not see (R17), enforced by the server: no Admin only dashboard (not even
-// its id, by any route), no signed-in-only script tile's computer and script, no check's rules.
+// its id, by any route), no signed-in-only remote script tile's computer and script, no check's rules.
 func TestTablesReadSignedOutView(t *testing.T) {
 	_, h, db := tablesInstall(t, "v2_messy.v31.json")
 	index, err := store.Index(context.Background(), db)

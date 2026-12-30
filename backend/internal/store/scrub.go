@@ -72,7 +72,7 @@ var keepRules = map[string]string{
 	"link_tiles":            "one row per link tile item, and goes with it",
 	"link_tile_up_codes":    keepWithParent,
 	"note_tiles":            "one row per note item, and goes with it",
-	"script_tiles":          "one row per script tile item, and goes with it",
+	"script_tiles":          "one row per remote script tile item, and goes with it",
 	"picture_files":         "one row per picture file, kept only while an icon, background or backup uses it (the picture sweep)",
 	"icons":                 "your icons until the admin deletes them; a built-in's thin row only while something uses it or it was changed",
 	"backgrounds":           "your backgrounds until the admin deletes them; a built-in's thin row only while something uses it",

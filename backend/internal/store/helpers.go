@@ -51,7 +51,7 @@ var (
 	ErrHelperMoveKeyMissing = errors.New("HOPS has no Move key for the helper the move names")
 	ErrHelperHello          = errors.New("the hello doesn't say which link protocol it speaks")
 	ErrHelperName           = errors.New("a computer's name is 1 to " + counted.Text(HelperNameMax) + " characters")
-	ErrHelperInUse          = errors.New("script tiles run on the helper")
+	ErrHelperInUse          = errors.New("remote script tiles run on the helper")
 	ErrHelperEstablished    = errors.New("the helper has connected or said hello, so only the admin removes it")
 	ErrNoHelper             = errors.New("no helper has that id")
 	ErrHelperCredential     = errors.New("the helper's credential isn't one HOPS knows")
@@ -503,7 +503,7 @@ func affectHelper(ctx context.Context, db *sql.DB, plain, query string, args ...
 }
 
 // RemoveHelper forgets a helper (an admin's Remove): its credential stops working at once and its Move key
-// goes with it. While script tiles run on it, it is refused, naming the tiles (R27; the database's
+// goes with it. While remote script tiles run on it, it is refused, naming the tiles (R27; the database's
 // RESTRICT said plainly); nothing is changed.
 func RemoveHelper(ctx context.Context, db *sql.DB, id string) error {
 	return removeHelper(ctx, db, id, false)
@@ -540,7 +540,7 @@ func removeHelper(ctx context.Context, db *sql.DB, id string, onlyUnused bool) e
 				listed, more = listed[:maxUsesListed], len(listed)-maxUsesListed
 			}
 			r := helperRefused(ErrHelperInUse, inUseWords(name, usesPhrase(useList(listed), more)),
-				fmt.Sprintf("%d script tiles", len(uses)))
+				fmt.Sprintf("%d remote script tiles", len(uses)))
 			r.Uses, r.MoreUses = useList(listed), more
 			return r
 		}

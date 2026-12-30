@@ -562,12 +562,12 @@ func TestHelperHelloOrSeenFromAComputerNotPairedIsSaid(t *testing.T) {
 	}
 }
 
-// R27: a computer that script tiles run on can't be removed; the refusal names the tiles.
+// R27: a computer that remote script tiles run on can't be removed; the refusal names the tiles.
 func TestHelperWithScriptTilesCantBeRemoved(t *testing.T) {
-	db := seeded(t) // h1 "NAS" runs the script tile "Back up" on the "Main" tab of "Home"
+	db := seeded(t) // h1 "NAS" runs the remote script tile "Back up" on the "Main" tab of "Home"
 	before := helperRows(t, db)
 	err := RemoveHelper(bg, db, "h1")
-	wantRefusal(t, err, ErrHelperInUse, `"NAS"`, `the script tile "Back up" in the "Main" tab on the dashboard "Home"`, "choose another computer for each of those tiles (in edit mode: the tile's Edit… › Computer), or delete them")
+	wantRefusal(t, err, ErrHelperInUse, `"NAS"`, `the remote script tile "Back up" in the "Main" tab on the dashboard "Home"`, "choose another computer for each of those tiles (in edit mode: the tile's Edit… › Computer), or delete them")
 	var r *HelperRefusal
 	errors.As(err, &r)
 	if len(r.Uses) != 1 || r.MoreUses != 0 {

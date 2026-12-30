@@ -558,7 +558,7 @@ export const STATES: CensusState[] = [
 
 
   // ---- seeded by census-setup.ts (the Census dashboard, an icon in use, a category with icons)
-  { id: 'dash-census', kind: 'dashboard', title: 'Census dashboard (seeded: uploaded icon, script tile)', path: '/census', setup: onCensus },
+  { id: 'dash-census', kind: 'dashboard', title: 'Census dashboard (seeded: uploaded icon, remote script tile)', path: '/census', setup: onCensus },
   {
     id: 'q-delete-icon-in-use', sizes: EDIT_SIZES, kind: 'question', title: 'Delete an icon in use ("Delete anyway")', path: '/settings/icons',
     // Your icons are the one list's Source Yours (rework 3.4): under Both the seeded icon is paged among the built-ins.

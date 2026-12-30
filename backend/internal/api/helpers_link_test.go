@@ -32,7 +32,7 @@ type helperRig struct {
 	rt      *Router
 	h       http.Handler
 	db      *sql.DB // the old copy (sessions)
-	sdb     *sql.DB // the new tables: the dashboards and their script tiles, the computers, their codes and Move keys
+	sdb     *sql.DB // the new tables: the dashboards and their remote script tiles, the computers, their codes and Move keys
 	srv     *httptest.Server
 	session string
 	csrf    string
@@ -913,7 +913,7 @@ func TestHelperRenameAndValidation(t *testing.T) {
 }
 
 // putTiles stores, in the tables through the store's own save, the dashboard "home" (one tab "Main") with the
-// given tiles: an "sshScript" one as a script tile (computer, action, signedInOnly absent = signed-in only,
+// given tiles: an "sshScript" one as a remote script tile (computer, action, signedInOnly absent = signed-in only,
 // showOutput, stopAfterMinutes), anything else as a link tile (name, url). Called again, it replaces home's tiles.
 func (g *helperRig) putTiles(tiles ...configdoc.Obj) {
 	g.t.Helper()
@@ -968,7 +968,7 @@ func (g *helperRig) wantCode(w *httptest.ResponseRecorder, status int, code, mes
 	}
 }
 
-// putTableTile stores, in the tables, the script tile "Back up" (id) on the "Main" tab of the dashboard
+// putTableTile stores, in the tables, the remote script tile "Back up" (id) on the "Main" tab of the dashboard
 // "Home", run on computer.
 func (g *helperRig) putTableTile(id, computer string) {
 	g.t.Helper()
@@ -988,7 +988,7 @@ func (g *helperRig) putTableTile(id, computer string) {
 	}
 }
 
-// Remove from HOPS (owner ruling 1.8: no Remove anyway): while script tiles in the tables run on a computer it
+// Remove from HOPS (owner ruling 1.8: no Remove anyway): while remote script tiles in the tables run on a computer it
 // is refused (409 in-use), naming the tiles, force=1 or not; with none it is removed.
 func TestHelperRemoveInUseIsRefusedNamingTheTiles(t *testing.T) {
 	g := newHelperRig(t)
@@ -1007,7 +1007,7 @@ func TestHelperRemoveInUseIsRefusedNamingTheTiles(t *testing.T) {
 			} `json:"uses"`
 		}
 		json.Unmarshal(w.Body.Bytes(), &got)
-		if !strings.Contains(got.Message, `the script tile "Back up" in the "Main" tab on the dashboard "Home"`) || got.Tiles != 1 ||
+		if !strings.Contains(got.Message, `the remote script tile "Back up" in the "Main" tab on the dashboard "Home"`) || got.Tiles != 1 ||
 			len(got.Uses) != 1 || got.Uses[0].Dashboard != "Home" || !strings.Contains(got.Uses[0].Place, `"Back up"`) {
 			t.Errorf("remove%s: %s", q, w.Body)
 		}

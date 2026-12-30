@@ -614,14 +614,14 @@ describe('removeHelperComputer', () => {
 
 	it('the in-use refusal carries the tiles it names and how many more', async () => {
 		const body = {
-			error: 'in-use', message: 'Couldn\'t remove the computer "NAS", nothing was changed: script tiles run on it.', tiles: 12,
-			uses: [{ dashboard: 'Home', place: 'the script tile "Back up" in the "Main" tab' }], moreUses: 11
+			error: 'in-use', message: 'Couldn\'t remove the computer "NAS", nothing was changed: remote script tiles run on it.', tiles: 12,
+			uses: [{ dashboard: 'Home', place: 'the remote script tile "Back up" in the "Main" tab' }], moreUses: 11
 		};
 		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 409, headers: { 'Content-Type': 'application/json' } })));
 		const err = await removeHelperComputer('h1').catch((e) => e);
 		expect(err).toBeInstanceOf(ComputerInUseError);
 		expect(err.tiles).toBe(12);
-		expect(err.uses).toEqual([{ dashboard: 'Home', place: 'the script tile "Back up" in the "Main" tab' }]);
+		expect(err.uses).toEqual([{ dashboard: 'Home', place: 'the remote script tile "Back up" in the "Main" tab' }]);
 		expect(err.moreUses).toBe(11);
 	});
 });

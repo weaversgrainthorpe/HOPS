@@ -50,7 +50,7 @@ function fakeDeps() {
 	return { deps, streams, stopFns, toasts, store, clock, signOut: () => (signedIn = false) };
 }
 
-// A script tile; `over.script` changes some of its script part.
+// A remote script tile; `over.script` changes some of its script part.
 const tile = (over: Omit<Partial<TileItem>, 'script'> & { script?: Partial<Script> } = {}): TileItem =>
 	({
 		id: 't1',

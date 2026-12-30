@@ -127,8 +127,8 @@ func CheckedTilesOf(ctx context.Context, db *sql.DB, ids []string) ([]CheckedTil
 const maxTilesOf = 1000
 
 // TilesToScan is what Check all links now (Settings › Dashboards › Dead links) reads: every link tile as
-// CheckedTiles reads it, those with no address too (URL ""), and how many note and script tiles there are, which it
-// never probes.
+// CheckedTiles reads it, those with no address too (URL ""), and how many note and remote script tiles there are, which
+// it never probes.
 type TilesToScan struct {
 	Tiles   []CheckedTile
 	Notes   int
@@ -148,7 +148,7 @@ func ScanTiles(ctx context.Context, db *sql.DB) (TilesToScan, error) {
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM note_tiles), (SELECT count(*) FROM script_tiles)`).
 		Scan(&out.Notes, &out.Scripts); err != nil {
-		return TilesToScan{}, failure(statusTilesReadFailed, "counting the note and script tiles", err)
+		return TilesToScan{}, failure(statusTilesReadFailed, "counting the note and remote script tiles", err)
 	}
 	return out, nil
 }

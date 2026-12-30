@@ -21,7 +21,7 @@ import (
 type use struct {
 	Use
 	dashID string
-	tile   bool // a link or script tile's icon: without it, the tile shows HOPS's plain icon (showsPlainIcon)
+	tile   bool // a link or remote script tile's icon: without it, the tile shows HOPS's plain icon (showsPlainIcon)
 }
 
 // itemsCTE climbs from the items picked by %s (a query giving item, extra) to their tab, through the

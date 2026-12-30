@@ -495,7 +495,7 @@ func kindWord(kind string) string {
 	case KindNote:
 		return "note"
 	case KindScript:
-		return "script tile"
+		return "remote script tile"
 	default:
 		return "tile"
 	}

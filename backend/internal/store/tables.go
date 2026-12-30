@@ -46,8 +46,8 @@ const noIndex = "no index on purpose: small tables, read only to list what uses 
 var iconRule = Check{"icon_id set exactly when icon_choice is icon", "(icon_choice IS 'icon') = (icon_id IS NOT NULL)"}
 
 // noIconLookRule: a tab, a tile and a note drawn with no icon keep no icon background or icon opacity, as there is no
-// icon for them (decision 4; Task 5.A3c, owner 2026-12-20; the save's NoIconDrawn). A link or script tile with nothing
-// chosen draws the plain icon, so it keeps them; a folder's own icon has its own rules.
+// icon for them (decision 4; Task 5.A3c, owner 2026-12-20; the save's NoIconDrawn). A link or remote script tile with
+// nothing chosen draws the plain icon, so it keeps them; a folder's own icon has its own rules.
 var noIconLookRule = func(table string) Check {
 	drawn := "icon_choice IS 'icon'"
 	if table == "items" {

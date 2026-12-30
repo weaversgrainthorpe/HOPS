@@ -107,7 +107,7 @@
   let editedEntry = $state<TileItem>({ ...entry });
   /**
    * A link tile's own part as the dialog edits it (its address, away address, how it opens, its status check and
-   * the check's rules), written to the tile at Save; a note or script tile is saved without one (fieldsForType).
+   * the check's rules), written to the tile at Save; a note or remote script tile is saved without one (fieldsForType).
    */
   // svelte-ignore state_referenced_locally
   let link = $state<Link>({ statusCheck: false, ...entry.link });
@@ -706,8 +706,8 @@
     // previous link form). A note's icon is its own (optional, batch T): kept.
     // A note's own part (decision 4: the dialog keeps every choice whatever the shape, so Speech bubble and back keeps
     // the pin; saved with a shape that doesn't use one, the server drops it and says so). The defaults are stored as
-    // no key: Rounded (`plain`), Push pin, red, Brass, Top, Left, Centre, Straight, Right. A link or script tile has
-    // no note part (fieldsForType).
+    // no key: Rounded (`plain`), Push pin, red, Brass, Top, Left, Centre, Straight, Right. A link or remote script tile
+    // has no note part (fieldsForType).
     if (isNote) {
       const note: Note = { noteDroop };
       if (noteShape !== 'plain') note.shape = noteShape;

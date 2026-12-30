@@ -90,7 +90,7 @@ export function gatesAbove(
 }
 
 /**
- * True when the checker could ever probe this tile: a link tile with an address; anything else (a note, a script
+ * True when the checker could ever probe this tile: a link tile with an address; anything else (a note, a remote script
  * tile, a link with no address) is skipped whatever its setting says. Twin of the server's store.Checkable
  * (backend/internal/store/check_links.go); shared cases: backend/internal/store/testdata/checkable_tile_cases.json.
  */

@@ -50,7 +50,7 @@ func serve(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
 }
 
 // A visit by a name HOPS doesn't know gets the refusal (421) on every route, and nothing behind it runs: no
-// sign-in is tried (the limit isn't touched), no script tile is run, no page is read.
+// sign-in is tried (the limit isn't touched), no remote script tile is run, no page is read.
 func TestUnknownNameIsTurnedAwayBeforeAnything(t *testing.T) {
 	useComputerName(t, "pi-hops.example.lan")
 	r, h, _ := setupTestRouterInDir(t, t.TempDir())

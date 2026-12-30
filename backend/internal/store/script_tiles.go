@@ -6,11 +6,11 @@ import (
 	"errors"
 )
 
-// The script tiles as a script run needs them (phase 3.8 a3): one tile by its dashboard and id, and a
-// dashboard's script tiles, each a small read of the tables (never the whole dashboard).
+// The remote script tiles as a script run needs them (phase 3.8 a3): one tile by its dashboard and id, and a
+// dashboard's remote script tiles, each a small read of the tables (never the whole dashboard).
 
 // ScriptTileAt is what ScriptTileOn found. DashboardFound false: no dashboard has that id. Kind empty:
-// the dashboard has no tile or folder with that id (at any depth). Script is set exactly for a script tile.
+// the dashboard has no tile or folder with that id (at any depth). Script is set exactly for a remote script tile.
 type ScriptTileAt struct {
 	DashboardFound bool
 	AdminOnly      bool // the dashboard is Admin only
@@ -18,7 +18,7 @@ type ScriptTileAt struct {
 	Script         *Script
 }
 
-// OnDashboard is one script tile of a dashboard, by id.
+// OnDashboard is one remote script tile of a dashboard, by id.
 type OnDashboard struct {
 	ID     string
 	Script Script
@@ -82,7 +82,7 @@ FROM tree JOIN items i ON i.id = tree.id LEFT JOIN script_tiles s ON s.item_id =
 		return at, nil
 	}
 	if err != nil {
-		return ScriptTileAt{}, failure(readFailed, "reading a script tile", err)
+		return ScriptTileAt{}, failure(readFailed, "reading a remote script tile", err)
 	}
 	if at.Kind == KindScript {
 		if !hasScript {
@@ -94,7 +94,7 @@ FROM tree JOIN items i ON i.id = tree.id LEFT JOIN script_tiles s ON s.item_id =
 	return at, nil
 }
 
-// ScriptTilesOf reads every script tile of dashboard dashboardID (at any depth), in one read-only
+// ScriptTilesOf reads every remote script tile of dashboard dashboardID (at any depth), in one read-only
 // transaction. A failure is a *Failure, never an empty list.
 func ScriptTilesOf(ctx context.Context, db *sql.DB, dashboardID string) (DashboardScripts, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -109,7 +109,7 @@ func ScriptTilesOf(ctx context.Context, db *sql.DB, dashboardID string) (Dashboa
 	rows, err := tx.QueryContext(ctx, treeCTE+`SELECT s.item_id, `+scriptCols+`
 FROM tree JOIN script_tiles s ON s.item_id = tree.id`, dashboardID)
 	if err != nil {
-		return DashboardScripts{}, failure(readFailed, "reading the script tiles", err)
+		return DashboardScripts{}, failure(readFailed, "reading the remote script tiles", err)
 	}
 	defer rows.Close()
 	out.Tiles = []OnDashboard{}
@@ -117,12 +117,12 @@ FROM tree JOIN script_tiles s ON s.item_id = tree.id`, dashboardID)
 		var id string
 		var s scriptScan
 		if err := rows.Scan(append([]any{&id}, s.targets()...)...); err != nil {
-			return DashboardScripts{}, failure(readFailed, "reading a script tile", err)
+			return DashboardScripts{}, failure(readFailed, "reading a remote script tile", err)
 		}
 		out.Tiles = append(out.Tiles, OnDashboard{ID: id, Script: s.script()})
 	}
 	if err := rows.Err(); err != nil {
-		return DashboardScripts{}, failure(readFailed, "reading the script tiles", err)
+		return DashboardScripts{}, failure(readFailed, "reading the remote script tiles", err)
 	}
 	return out, nil
 }

@@ -1483,7 +1483,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 
 	it('the server refuses and the dashboards, read again, have a tile on it: refused, "put to use since", with Locate and no Remove anyway', async () => {
 		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
-		api.removeHelperComputer.mockRejectedValueOnce(new ComputerInUseError('Couldn\'t remove the computer "pgdev", nothing was changed.', 1, [{ dashboard: 'Home', place: 'the script tile "Backup" in the "Main" tab' }], 0));
+		api.removeHelperComputer.mockRejectedValueOnce(new ComputerInUseError('Couldn\'t remove the computer "pgdev", nothing was changed.', 1, [{ dashboard: 'Home', place: 'the remote script tile "Backup" in the "Main" tab' }], 0));
 		api.getConfig.mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [ssh('t1', 'Backup', 'a1')])] });
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
@@ -1512,15 +1512,15 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
 		api.getConfig.mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] });
 		api.removeHelperComputer.mockRejectedValue(new ComputerInUseError('Couldn\'t remove the computer "pgdev", nothing was changed.', 12,
-			[{ dashboard: 'Lab', place: 'the script tile "Back up" in the "Main" tab' }, { dashboard: 'Lab', place: 'the script tile "Scrub" in the folder "Admin" in the "Main" tab' }], 10));
+			[{ dashboard: 'Lab', place: 'the remote script tile "Back up" in the "Main" tab' }, { dashboard: 'Lab', place: 'the remote script tile "Scrub" in the folder "Admin" in the "Main" tab' }], 10));
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await removeIt('pgdev');
 		const dialog = await screen.findByRole('dialog', { name: 'Can\'t remove "pgdev" from HOPS yet' });
 		expect(within(dialog).getByText(/It is used by these 12 tiles:/)).toBeTruthy();
 		expect(within(dialog).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual([
-			'the script tile "Back up" in the "Main" tab on the dashboard "Lab"',
-			'the script tile "Scrub" in the folder "Admin" in the "Main" tab on the dashboard "Lab"'
+			'the remote script tile "Back up" in the "Main" tab on the dashboard "Lab"',
+			'the remote script tile "Scrub" in the folder "Admin" in the "Main" tab on the dashboard "Lab"'
 		]);
 		expect(dialog.textContent).toContain('…and 10 more tiles.');
 		expect(within(dialog).queryByRole('button', { name: /anyway/ })).toBeNull();

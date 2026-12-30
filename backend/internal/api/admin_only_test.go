@@ -186,7 +186,7 @@ func viewerChecks(t *testing.T, g *helperRig, who, cookie, runID string) {
 		v("POST", "/api/runs/"+runID+"/stop", "{}"), v("POST", "/api/runs/"+madeUpRun+"/stop", "{}"))
 }
 
-// startHiddenRun starts the admin-only dashboard's script tile as the admin; the run keeps going.
+// startHiddenRun starts the admin-only dashboard's remote script tile as the admin; the run keeps going.
 func startHiddenRun(t *testing.T, g *helperRig, f *fakeHelper) string {
 	t.Helper()
 	id, _ := runIDOf(t, g.admin("POST", "/api/runs", `{"dashboardId":"`+hiddenDashID+`","tileId":"`+hiddenScript+`"}`))

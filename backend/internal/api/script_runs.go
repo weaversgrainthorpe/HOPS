@@ -369,7 +369,7 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	}
 	found, err := store.ScriptTilesOf(req.Context(), r.storeDB, dashboardID)
 	if err != nil {
-		slog.Error("script tile dots: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
+		slog.Error("remote script tile dots: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
 		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable)
 		return
 	}
@@ -385,7 +385,7 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	}
 	states, err := r.helperRuns.ComputerStates(tiles, by)
 	if err != nil {
-		slog.Error("script tile dots: can't read the helpers", "component", "helpers", "error", err)
+		slog.Error("remote script tile dots: can't read the helpers", "component", "helpers", "error", err)
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its computers. Reload the page in a moment.")
 		return
 	}

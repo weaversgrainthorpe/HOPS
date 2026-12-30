@@ -27,7 +27,7 @@ const FEATURES = [
   'Export and import; tiles from Homer, Dashy and Heimdall',
   "An offline copy when HOPS can't be reached (over https)",
   "Dashboard QR codes and your phone's home screen",
-  "Viewing needs no password; changing anything, and running script tiles, needs the admin's (unless a tile lets visitors)",
+  "Viewing needs no password; changing anything, and running remote script tiles, needs the admin's (unless a tile lets visitors)",
   'Check for a newer HOPS when you ask',
   'Restart HOPS from Settings'
 ];

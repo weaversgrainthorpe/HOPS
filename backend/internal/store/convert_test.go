@@ -118,7 +118,7 @@ func oldPictureRefs(doc configdoc.Obj) []string {
 	return out
 }
 
-// computers is every script tile's computer in doc.
+// computers is every remote script tile's computer in doc.
 func computers(doc configdoc.Obj) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -368,7 +368,7 @@ func (m *meaning) pictureMeans(list, ref, now string) bool {
 	return sha == fingerprint(b)
 }
 
-// icon checks a level's icon. tile: a link or script tile (it has a No icon switch).
+// icon checks a level's icon. tile: a link or remote script tile (it has a No icon switch).
 func (m *meaning) icon(id string, o configdoc.Obj, now string, tile bool) {
 	u, s := strings.TrimSpace(str(o, "iconUrl")), strings.TrimSpace(str(o, "icon"))
 	ok := false

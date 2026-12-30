@@ -278,7 +278,7 @@ const (
 	StateUninstalled = "uninstalled" // its helper told HOPS it was uninstalled, and it isn't connected
 )
 
-// ComputerState is one script tile's computer as its dot shows it.
+// ComputerState is one remote script tile's computer as its dot shows it.
 type ComputerState struct {
 	State string `json:"state"`
 	// Computer is the id the stored tile names, so a page editing the tile

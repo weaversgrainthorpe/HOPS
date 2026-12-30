@@ -207,7 +207,7 @@
         <li><Icon icon="mdi:export" width="18" /> Export and import; tiles from Homer, Dashy and Heimdall</li>
         <li><Icon icon="mdi:cloud-off-outline" width="18" /> An offline copy when HOPS can't be reached (over https)</li>
         <li><Icon icon="mdi:qrcode" width="18" /> Dashboard QR codes and your phone's home screen</li>
-        <li><Icon icon="mdi:shield-key" width="18" /> Viewing needs no password; changing anything, and running script tiles, needs the admin's (unless a tile lets visitors)</li>
+        <li><Icon icon="mdi:shield-key" width="18" /> Viewing needs no password; changing anything, and running remote script tiles, needs the admin's (unless a tile lets visitors)</li>
         <li><Icon icon="mdi:update" width="18" /> Check for a newer HOPS when you ask</li>
         <li><Icon icon="mdi:restart" width="18" /> Restart HOPS from Settings</li>
       </ul>

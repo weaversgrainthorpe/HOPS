@@ -16,7 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The signed-out view of the dashboards: a signed-in-only script tile's
+// The signed-out view of the dashboards: a signed-in-only remote script tile's
 // computer, script and time limit, and every status check's own rules (the
 // "page must contain" text, the up codes and the wait), are an admin's alone.
 
@@ -30,9 +30,9 @@ const (
 )
 
 // seedSecrets stores, in the tables through the store's own save, dashboard "home" with a signed-in-only
-// script tile "sio" (on computer secret, with a time limit), a public script tile "pub" (on computer public) and
-// a link tile "lnk" whose check has rules; then "nofield", a script tile written without saying who may run
-// it, so it is what the table's own default makes it (signed in only, safe by default; as putTableTile
+// remote script tile "sio" (on computer secret, with a time limit), a public remote script tile "pub" (on computer
+// public) and a link tile "lnk" whose check has rules; then "nofield", a remote script tile written without saying who
+// may run it, so it is what the table's own default makes it (signed in only, safe by default; as putTableTile
 // writes one). secret and public are computers paired for the test.
 func seedSecrets(t *testing.T, g *helperRig) (secret, public string) {
 	t.Helper()
@@ -155,14 +155,14 @@ func TestSignedOutConfigHidesScriptAndCheckSecrets(t *testing.T) {
 		}
 		if nf := tileIn(t, w.Body.Bytes(), "nofield"); nf["name"] != "Reboot" || part(t, nf, "script")["signedInOnly"] != true ||
 			part(t, nf, "script")["computer"] != "" || part(t, nf, "script")["action"] != "" {
-			t.Errorf("%s: a script tile saved without saying who may run it isn't hidden: %v", path, nf)
+			t.Errorf("%s: a remote script tile saved without saying who may run it isn't hidden: %v", path, nf)
 		}
 		if _, has := ss["stopAfterMinutes"]; has {
 			t.Errorf("%s: stopAfterMinutes kept: %v", path, ss)
 		}
 		ps := part(t, tileIn(t, w.Body.Bytes(), "pub"), "script")
 		if ps["computer"] != publicComputer || ps["action"] != "say-hello" {
-			t.Errorf("%s: public script tile %v", path, ps)
+			t.Errorf("%s: public remote script tile %v", path, ps)
 		}
 		lk := part(t, tileIn(t, w.Body.Bytes(), "lnk"), "link")
 		if lk["statusCheck"] != true {

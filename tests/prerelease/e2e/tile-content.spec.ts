@@ -273,8 +273,9 @@ test.describe('tile content uses the tile', () => {
     await flourishesDone(page);
     await shot(page, 'sizes-1920');
   });
-  // A tile's dot (a script tile's computer dot, a link tile's status dot) never covers its name, at Small, 1½× and
-  // Medium. The two kinds are separate tests: a script tile can only be seeded on a computer HOPS has paired.
+  // A tile's dot (a remote script tile's computer dot, a link tile's status dot) never covers its name, at Small, 1½×
+  // and Medium. The two kinds are separate tests: a remote script tile can only be seeded on a computer HOPS has
+  // paired.
   const NAME = 'Wireless Access Point Controller';
   const sizes = ['small', 'smallplus', 'medium'] as const;
   async function dotsClearTheName(page: Page, f: { path: string; id: (s: string) => string }, kind: 'sc' | 'lk') {
@@ -331,7 +332,7 @@ test.describe('tile content uses the tile', () => {
     await dotsClearTheName(page, f, 'lk');
   });
 
-  test('a script tile\'s computer dot never covers its name, at Small, 1½× and Medium', async ({ page, context }) => {
+  test('a remote script tile\'s computer dot never covers its name, at Small, 1½× and Medium', async ({ page, context }) => {
     // A computer paired through HOPS's own routes that never connects: its dot is red, no helper needed.
     const computer = await pairComputer(page, context, 'e2e-dots.example.lan');
     computers.push(computer);

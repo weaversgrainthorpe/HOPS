@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// Owner rule F6 (2026-11-29: "helpers are new in 3.2 so will not need conversion"; convert.go): a script tile whose
-// computer this HOPS hasn't paired is left out and listed, never a refusal of the whole import. Task 3.12 b9c: the
-// same on this HOPS's own export ("format": "hops"), by the one rule (dropUnpairedScripts) the older file's import
+// Owner rule F6 (2026-11-29: "helpers are new in 3.2 so will not need conversion"; convert.go): a remote script tile
+// whose computer this HOPS hasn't paired is left out and listed, never a refusal of the whole import. Task 3.12 b9c:
+// the same on this HOPS's own export ("format": "hops"), by the one rule (dropUnpairedScripts) the older file's import
 // uses. Everything else imports, and the preview counts what the import brings in.
 func TestImportHOPSExportLeavesOutAScriptTileWhoseComputerIsntPaired(t *testing.T) {
 	ctx := context.Background()
@@ -45,7 +45,7 @@ func TestImportHOPSExportLeavesOutAScriptTileWhoseComputerIsntPaired(t *testing.
 		t.Fatalf("the preview: %v", err)
 	}
 	if pv.Counts.Tiles+pv.Counts.Notes != whole.Counts.Tiles+whole.Counts.Notes+1 {
-		t.Fatalf("the preview counts %+v here, %+v with no computer paired: want one more (the paired script tile)", pv.Counts, whole.Counts)
+		t.Fatalf("the preview counts %+v here, %+v with no computer paired: want one more (the paired remote script tile)", pv.Counts, whole.Counts)
 	}
 	got, err := ImportFile(ctx, db, p, file, ImportOptions{})
 	if err != nil {
@@ -68,22 +68,22 @@ func TestImportHOPSExportLeavesOutAScriptTileWhoseComputerIsntPaired(t *testing.
 	why := ` because the computer it runs its script on isn't paired with this HOPS, and the file doesn't name that ` +
 		`computer (its script is "backup"). `
 	want := []string{
-		`Dashboard "Home", tab "One": the script tile "Clean up" in the folder "F" wasn't brought in,` + why + step,
-		`Dashboard "Home", tab "One": the script tile "Back up" wasn't brought in,` + why + step,
+		`Dashboard "Home", tab "One": the remote script tile "Clean up" in the folder "F" wasn't brought in,` + why + step,
+		`Dashboard "Home", tab "One": the remote script tile "Back up" wasn't brought in,` + why + step,
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the import's lines:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
 	// The preview names each tile the import leaves out, in the same words for before it (wording round W1).
 	wantPreview := []string{
-		`Dashboard "Home", tab "One": the script tile "Clean up" in the folder "F" won't be brought in,` + why + step + `.`,
-		`Dashboard "Home", tab "One": the script tile "Back up" won't be brought in,` + why + step + `.`,
+		`Dashboard "Home", tab "One": the remote script tile "Clean up" in the folder "F" won't be brought in,` + why + step + `.`,
+		`Dashboard "Home", tab "One": the remote script tile "Back up" won't be brought in,` + why + step + `.`,
 	}
 	if got := ImportPreviewLines(pv.ScriptsLeftOut); strings.Join(got, "\n") != strings.Join(wantPreview, "\n") {
 		t.Fatalf("the preview's lines:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(wantPreview, "\n"))
 	}
 
-	// Every computer paired here: every script tile comes in, and nothing is said about them (as before b9c).
+	// Every computer paired here: every remote script tile comes in, and nothing is said about them (as before b9c).
 	all := created(t)
 	mustExec(t, all, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('gone', 'Old box', x'00', 1, 1)`)
 	mustExec(t, all, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('paired', 'Desk', x'00', 1, 1)`)

@@ -86,7 +86,7 @@ var (
 	ItemKinds = []string{"folder", "link", "note", "script"}
 	// OpenModes: how a link tile opens; empty = in a new tab.
 	OpenModes = []string{"newtab", "sametab", "iframe", "popup"}
-	// WhenClicked: what clicking a script tile does.
+	// WhenClicked: what clicking a remote script tile does.
 	WhenClicked = []string{"run", "confirm"}
 	// BackgroundKinds: what a background choice shows.
 	BackgroundKinds = []string{"colour", "picture", "slideshow"}

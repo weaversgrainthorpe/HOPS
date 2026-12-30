@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// Task 5.A5b, pen test B7: an import never brings in a script tile that lets signed-out viewers run a script on a
-// computer paired here. Every script tile an import keeps arrives for Only people signed in to HOPS, even from this
-// HOPS's own export, and each one the file let anyone run is listed: what changed, nothing to do unless the admin
+// Task 5.A5b, pen test B7: an import never brings in a remote script tile that lets signed-out viewers run a script on
+// a computer paired here. Every remote script tile an import keeps arrives for Only people signed in to HOPS, even from
+// this HOPS's own export, and each one the file let anyone run is listed: what changed, nothing to do unless the admin
 // wants to open it up again, and where.
 func TestEveryImportedScriptTileArrivesForOnlyPeopleSignedIn(t *testing.T) {
 	ctx := context.Background()
@@ -50,9 +50,9 @@ func TestEveryImportedScriptTileArrivesForOnlyPeopleSignedIn(t *testing.T) {
 		"Back up 1", "Clean up 1", "Reboot 1")
 
 	const step = `. Nothing to do, unless you want anyone who can see the dashboard to run the script: then open the ` +
-		`dashboard, click the pencil in the top bar, then the script tile's pencil, choose Anyone who can see this dashboard ` +
+		`dashboard, click the pencil in the top bar, then the remote script tile's pencil, choose Anyone who can see this dashboard ` +
 		`under Who can run it, and click Save`
-	const why = ` for Only people signed in to HOPS under Who can run it, as every script tile an import brings in ` +
+	const why = ` for Only people signed in to HOPS under Who can run it, as every remote script tile an import brings in ` +
 		`is, so signed-out viewers can't run the script`
 	var changes []Change
 	for _, c := range got.Changes {
@@ -62,16 +62,16 @@ func TestEveryImportedScriptTileArrivesForOnlyPeopleSignedIn(t *testing.T) {
 	}
 	lookAt, nothing := ImportChangeLines(changes, "")
 	want := []string{
-		`Dashboard "Home", tab "One": the script tile "Clean up" in the folder "F" was brought in` + why + step + `.`,
-		`Dashboard "Home", tab "One": the script tile "Reboot" was brought in` + why + step + `.`,
+		`Dashboard "Home", tab "One": the remote script tile "Clean up" in the folder "F" was brought in` + why + step + `.`,
+		`Dashboard "Home", tab "One": the remote script tile "Reboot" was brought in` + why + step + `.`,
 	}
 	if len(lookAt) != 0 || strings.Join(nothing, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the import's lines: to look at %q; nothing to do:\n%s\nwant (nothing to do)\n%s", lookAt,
 			strings.Join(nothing, "\n"), strings.Join(want, "\n"))
 	}
 	wantPreview := []string{
-		`Dashboard "Home", tab "One": the script tile "Clean up" in the folder "F" will be brought in` + why + step + `.`,
-		`Dashboard "Home", tab "One": the script tile "Reboot" will be brought in` + why + step + `.`,
+		`Dashboard "Home", tab "One": the remote script tile "Clean up" in the folder "F" will be brought in` + why + step + `.`,
+		`Dashboard "Home", tab "One": the remote script tile "Reboot" will be brought in` + why + step + `.`,
 	}
 	if got := ImportPreviewLines(pv.ScriptsLeftOut); strings.Join(got, "\n") != strings.Join(wantPreview, "\n") {
 		t.Fatalf("the preview's lines:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(wantPreview, "\n"))

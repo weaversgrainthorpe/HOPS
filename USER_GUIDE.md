@@ -1321,7 +1321,7 @@ appear in Dead links or failure history.
 Whether someone who isn't signed in sees the dot depends on **Who can run it**:
 see [Making a tile](#making-a-tile).
 
-In edit mode the dot is about the saved tile. If you add a script tile or
+In edit mode the dot is about the saved tile. If you add a remote script tile or
 choose another computer for one, its dot is grey and says *Save the
 dashboard to see whether "…" is connected.* until you save.
 

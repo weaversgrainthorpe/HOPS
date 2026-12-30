@@ -1090,7 +1090,7 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 		usual, usualPath := d.Name, d.Path
 		if fromFile {
 			// Before the count: a tile left out isn't brought in. An older file's were left out as it was converted
-			// (runOld), before its lines were made. A script tile whose computer isn't paired here is left out and
+			// (runOld), before its lines were made. A remote script tile whose computer isn't paired here is left out and
 			// listed by the one rule an older file's gets (dropUnpairedScripts; owner rule F6, Task 3.12 b9c).
 			gone, err := dropUnpairedScripts(im.ctx, im.q, d)
 			if err != nil {

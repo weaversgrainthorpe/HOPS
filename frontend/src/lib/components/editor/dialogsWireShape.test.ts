@@ -114,7 +114,7 @@ describe("each dialog's Save output over the fixtures (review 4, finding 4)", ()
     }
   });
 
-  it('the script tile dialog (no fixture has a script tile, so one is added to a fixture as the server would send it)', async () => {
+  it('the remote script tile dialog (no fixture has a remote script tile, so one is added to a fixture as the server would send it)', async () => {
     const [, base] = fixtures.find(([n]) => n.startsWith('v32_dev'))!;
     const d0 = structuredClone(base);
     const { x, y } = firstFreeCell(d0.tabs[0].items, 4, 4); // a Medium tile's square; its placement is its corner
@@ -128,7 +128,7 @@ describe("each dialog's Save output over the fixtures (review 4, finding 4)", ()
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(editNode('s1', onSave.mock.calls[0][0], onSave.mock.calls[0][1] ?? {})).toBe(true);
     expect(draft().tabs[0].items.find((n) => n.id === 's1')?.kind).toBe('script');
-    expectGoodShape('a script tile');
+    expectGoodShape('a remote script tile');
   });
 
   it.each(fixtures)('%s: the tab dialog (an edit, and a new tab)', async (_name, d0) => {

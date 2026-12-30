@@ -12,8 +12,9 @@ import (
 
 // Phase 3.8 a3: script runs read their tiles from the tables, never the old copy.
 
-// putLab saves, through the store, the dashboard "lab" (Admin only when adminOnly) with the script tile "lab-run"
-// set to Anyone on computer, inside a folder "box" with a signed-in-only script tile "lab-gated" beside it.
+// putLab saves, through the store, the dashboard "lab" (Admin only when adminOnly) with the remote script tile
+// "lab-run" set to Anyone on computer, inside a folder "box" with a signed-in-only remote script tile "lab-gated"
+// beside it.
 func (g *helperRig) putLab(computer string, adminOnly bool) {
 	g.t.Helper()
 	box := &store.Item{ID: "box", Kind: store.KindFolder, Name: "Tools", Folder: &store.Folder{Open: true, ShowTitle: true,

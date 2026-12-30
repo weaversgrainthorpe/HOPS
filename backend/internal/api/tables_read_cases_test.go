@@ -20,8 +20,8 @@ import (
 var updateReadCases = flag.Bool("update-read-cases", false, "rewrite the frontend's read cases file")
 
 // readCaseFixtures are configdoc's fixtures of every released form (and the Sample), and two in this HOPS's layout
-// (v3_full_fields.json, and testdata/v32_dev.json: wide and side-pinned notes, away addresses, script tiles, a folder
-// without its title, and pictures of yours on tabs, tiles, folders and in a slideshow; review 1, finding 8).
+// (v3_full_fields.json, and testdata/v32_dev.json: wide and side-pinned notes, away addresses, remote script tiles, a
+// folder without its title, and pictures of yours on tabs, tiles, folders and in a slideshow; review 1, finding 8).
 var readCaseFixtures = []string{"v2_basic.v31.json", "v2_messy.v31.json", "v3_showcase_export.json", "real_sample.json",
 	"real_weavers.json", "v3_full_fields.json", "v32_dev.json"}
 

@@ -13,8 +13,8 @@ import (
 // Remote script tiles (3.2): type "sshScript" with computer, action, showOutput, whenClicked,
 // stopAfterMinutes and signedInOnly.
 
-// scriptRig is a helper rig (a script tile runs on a paired computer: the rig pairs one) whose dashboard "home" has
-// one link tile "A" (e1).
+// scriptRig is a helper rig (a remote script tile runs on a paired computer: the rig pairs one) whose dashboard "home"
+// has one link tile "A" (e1).
 func scriptRig(t *testing.T) (g *helperRig, computer string) {
 	t.Helper()
 	g = newHelperRig(t)
@@ -23,7 +23,8 @@ func scriptRig(t *testing.T) (g *helperRig, computer string) {
 	return g, computer
 }
 
-// asScript makes tile e1 of wire dashboard d a script tile on computer, with set's changes (nil leaves a field out).
+// asScript makes tile e1 of wire dashboard d a remote script tile on computer, with set's changes (nil leaves a field
+// out).
 func asScript(d map[string]any, computer string, set map[string]any) map[string]any {
 	tile := itemByID(d, "e1")
 	delete(tile, "link")
@@ -40,12 +41,12 @@ func asScript(d map[string]any, computer string, set map[string]any) map[string]
 	return tile
 }
 
-// On the tables: each refused value is a refusal in plain words naming the script tile and its tab, with nothing
+// On the tables: each refused value is a refusal in plain words naming the remote script tile and its tab, with nothing
 // changed and the dashboard on the log's line (review 3.6c list r17, R17-2); a value of the wrong type is "couldn't
 // read… reload" (b5f part 8 F5).
 func TestSshScriptValidation(t *testing.T) {
 	const (
-		refused  = `Couldn't save the dashboard, nothing was changed: the script tile "A" on the "Main" tab: `
+		refused  = `Couldn't save the dashboard, nothing was changed: the remote script tile "A" on the "Main" tab: `
 		badName  = refused + `its script's name must be 1 to 200 characters, not only spaces, with no slash or backslash.`
 		notPair  = refused + `the computer it runs on isn't paired with HOPS any more; choose another under Computer (click the tile's pencil), or delete the tile; to run it on that computer again, pair the computer on Settings › HOPS helpers (click Add a computer), then choose it under Computer.`
 		stopTime = refused + `its stop-after time must be from 1 minute to 7 days.`
@@ -56,7 +57,7 @@ func TestSshScriptValidation(t *testing.T) {
 		nameRule = "detail=script_tiles.script_name: 1 to 200 characters, not only spaces, with no slash or backslash (given "
 	)
 	left := func(field string) string {
-		return `Not saved: this page left out a setting HOPS needs ("` + field + `") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`
+		return `Not saved: this page left out a setting HOPS needs ("` + field + `") on the remote script tile "A" on the "Main" tab; reload the page, then make your change again.`
 	}
 	cases := []struct {
 		name         string
@@ -123,11 +124,11 @@ func TestSshScriptValidValuesSave(t *testing.T) {
 	}
 }
 
-// On the tables (phase 3.9 b12y): a script tile saved through the dashboard's save keeps every remote script field, and
-// an export of it imported as a new dashboard (Keep both) keeps them too. Its YAML half is retired: the export is JSON
-// only since 2026-12-13 (nothing offers a YAML export; tenet 12).
+// On the tables (phase 3.9 b12y): a remote script tile saved through the dashboard's save keeps every remote script
+// field, and an export of it imported as a new dashboard (Keep both) keeps them too. Its YAML half is retired: the
+// export is JSON only since 2026-12-13 (nothing offers a YAML export; tenet 12).
 func TestSshScriptRoundTripJSON(t *testing.T) {
-	g := newHelperRig(t) // a script tile runs on a paired computer: the rig pairs one
+	g := newHelperRig(t) // a remote script tile runs on a paired computer: the rig pairs one
 	computer := g.newHelper().id
 	g.putTiles(configdoc.Obj{"id": "e1", "name": "A", "url": "https://a.example.com"})
 	r, h, storeDB, session, csrf := g.rt, g.h, g.sdb, g.session, g.csrf
@@ -164,7 +165,7 @@ func TestSshScriptRoundTripJSON(t *testing.T) {
 			})
 		}
 		if found != 1 {
-			t.Errorf("%s: %d script tiles on %q, want 1", where, found, dashboard)
+			t.Errorf("%s: %d remote script tiles on %q, want 1", where, found, dashboard)
 		}
 	}
 	check("stored", "Home")
@@ -176,7 +177,8 @@ func TestSshScriptRoundTripJSON(t *testing.T) {
 }
 
 func TestSshScriptNotStatusChecked(t *testing.T) {
-	// The one rule (store.Checkable): a script tile is never probed, even with the check On; a link with an address is.
+	// The one rule (store.Checkable): a remote script tile is never probed, even with the check On; a link with an address
+	// is.
 	script := &store.Item{Kind: store.KindScript, Script: &store.Script{Action: "x"}, Link: &store.Link{URL: "https://example.com"}}
 	if store.Checkable(script) {
 		t.Error("a remote script tile must never be status-checked, even with a URL and the check on")
@@ -202,11 +204,11 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 		want string
 	}{
 		{"a link with a script part", func(tile map[string]any) { tile["script"] = scriptPart() },
-			`Couldn't save the dashboard, nothing was changed: the tile "A" on the "Main" tab: it is a tile but carries a script tile's settings; reload the page and make the change again.`},
+			`Couldn't save the dashboard, nothing was changed: the tile "A" on the "Main" tab: it is a tile but carries a remote script tile's settings; reload the page and make the change again.`},
 		{"a note with a script part", func(tile map[string]any) {
 			delete(tile, "link")
 			tile["kind"], tile["note"], tile["script"] = "note", map[string]any{"noteDroop": false}, scriptPart()
-		}, `Couldn't save the dashboard, nothing was changed: the note "A" on the "Main" tab: it is a note but carries a script tile's settings; reload the page and make the change again.`},
+		}, `Couldn't save the dashboard, nothing was changed: the note "A" on the "Main" tab: it is a note but carries a remote script tile's settings; reload the page and make the change again.`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := tablesDump(t, g.db)
@@ -247,7 +249,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 		d := wireOf(t, g.h, g.session, "home")
 		asScript(d, computer, map[string]any{"action": "backup"})
 		if code, resp := send(t, g.h, http.MethodPut, "/api/dashboards/home", saveBody(d, d["revision"]), g.session, g.csrf); code != 200 {
-			t.Fatalf("to a script tile: %d %v", code, resp)
+			t.Fatalf("to a remote script tile: %d %v", code, resp)
 		}
 		d = wireOf(t, g.h, g.session, "home")
 		tile := itemByID(d, "e1")

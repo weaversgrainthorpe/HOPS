@@ -66,7 +66,7 @@ beforeEach(() => {
   isAuthenticated.set(false);
 });
 
-// Jonathan, 2026-11-11: a script tile shows whether its computer is connected before anyone clicks,
+// Jonathan, 2026-11-11: a remote script tile shows whether its computer is connected before anyone clicks,
 // in the link tiles' status dot; never to a signed-out viewer of a signed-in-only tile.
 describe('Entry: remote script tile computer dot', () => {
   const dotOf = (c: HTMLElement) => c.querySelector('[data-testid="script-dot"]') as HTMLElement | null;
@@ -412,7 +412,7 @@ describe('Entry: remote script tile shows its run', () => {
     });
   }
 
-  it('a script tile with No icon: the ring sits in the middle of the tile', async () => {
+  it('a remote script tile with No icon: the ring sits in the middle of the tile', async () => {
     setup();
     const { container } = render(Entry, { entry: { ...tile, icon: 'none' }, dashboardId: 'd1' });
     r.runs.set({ 'd1/t1': { phase: 'running' } });

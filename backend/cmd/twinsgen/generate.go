@@ -464,7 +464,7 @@ type choice struct {
 // type name (the `ts` struct tag), so the browser's field takes the list's own type (R28: one source).
 func choiceLists() []choice {
 	return []choice{
-		{"store.ItemKinds", "What an item is: a folder, or a link, note or script tile.", "ITEM_KINDS", "ItemKind", store.ItemKinds},
+		{"store.ItemKinds", "What an item is: a folder, or a link, note or remote script tile.", "ITEM_KINDS", "ItemKind", store.ItemKinds},
 		{"store.LineGroups", "The upgrade's list's two groups, in the order Show the list shows them: the lines you may want to look at, then the ones needing nothing.", "LINE_GROUPS", "LineGroup", store.LineGroups},
 		{"store.Sizes (configdoc.ItemSizes)", "The item sizes, smallest first (the size slider's order).", "ITEM_SIZES", "ItemSize", store.Sizes},
 		{"store.FolderShapes (configdoc.FolderShapes)", "The folder looks, in spec order.", "FOLDER_SHAPES", "FolderShape", store.FolderShapes},
@@ -483,7 +483,7 @@ func choiceLists() []choice {
 		{"store.BackgroundFits", "How a background picture fills its place.", "BACKGROUND_FITS", "BackgroundFit", store.BackgroundFits},
 		{"store.BackgroundTransitions", "How a slideshow moves to its next picture.", "BACKGROUND_TRANSITIONS", "TransitionName", store.BackgroundTransitions},
 		{"store.BackgroundKinds", "What a background is: a colour, one picture or a slideshow.", "BACKGROUND_KINDS", "BackgroundKind", store.BackgroundKinds},
-		{"store.WhenClicked", "What a click on a script tile does: run it at once, or ask first.", "WHEN_CLICKED", "WhenClicked", store.WhenClicked},
+		{"store.WhenClicked", "What a click on a remote script tile does: run it at once, or ask first.", "WHEN_CLICKED", "WhenClicked", store.WhenClicked},
 		{"store.HeaderLefts", "A dashboard header's left side: its own text, or none.", "HEADER_LEFTS", "HeaderLeft", store.HeaderLefts},
 		{"store.HeaderTitles", "A dashboard header's title: its own text, or none.", "HEADER_TITLES", "HeaderTitle", store.HeaderTitles},
 		{"store.PictureOrigins", "How an icon or background of yours came in: uploaded, From address, or found by Discovery (none on a built-in).", "PICTURE_ORIGINS", "PictureOrigin", store.PictureOrigins},

@@ -202,7 +202,7 @@ func FillBuiltInAddresses(icons, backgrounds []PictureEntry) error {
 }
 
 // RedactForSignedOut makes d (the caller's own copy, as Assemble gives it) what a signed-out viewer may see
-// (R17; today's redactInPlace): a signed-in-only script tile without its computer, script and time limit, and a
+// (R17; today's redactInPlace): a signed-in-only remote script tile without its computer, script and time limit, and a
 // status check without the tile's own rules (how long it waits, the text a page must contain, the answers that count as
 // up).
 func (d *Dashboard) RedactForSignedOut() {

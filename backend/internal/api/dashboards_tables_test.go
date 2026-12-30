@@ -320,7 +320,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 			delete(d["tabs"].([]any)[1].(map[string]any), "name")
 			return nil
 		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("name") on the "Untitled" tab; reload the page, then make your change again.`},
-		{"a script tile that leaves out showOutput", func(d map[string]any) any {
+		{"a remote script tile that leaves out showOutput", func(d map[string]any) any {
 			e := itemByID(d, "e1")
 			e["kind"] = "script"
 			delete(e, "link")
@@ -328,8 +328,8 @@ func TestTablesSaveRefusals(t *testing.T) {
 			delete(sc, "showOutput")
 			e["script"] = sc
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("showOutput") on the script tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
-		{"a script tile that leaves out whenClicked", func(d map[string]any) any {
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("showOutput") on the remote script tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
+		{"a remote script tile that leaves out whenClicked", func(d map[string]any) any {
 			e := itemByID(d, "e1")
 			e["kind"] = "script"
 			delete(e, "link")
@@ -337,8 +337,8 @@ func TestTablesSaveRefusals(t *testing.T) {
 			delete(sc, "whenClicked")
 			e["script"] = sc
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("whenClicked") on the script tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
-		{"a script tile that leaves out signedInOnly", func(d map[string]any) any {
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("whenClicked") on the remote script tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
+		{"a remote script tile that leaves out signedInOnly", func(d map[string]any) any {
 			e := itemByID(d, "e1")
 			e["kind"] = "script"
 			delete(e, "link")
@@ -346,7 +346,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 			delete(sc, "signedInOnly")
 			e["script"] = sc
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("signedInOnly") on the script tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("signedInOnly") on the remote script tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		// The read always sends these (the required-field principle, 2026-12-01): left out, a save is refused by
 		// name, never read as empty or false (review step 17, finding 2: a tab or folder emptied, a dashboard
 		// shown to visitors).

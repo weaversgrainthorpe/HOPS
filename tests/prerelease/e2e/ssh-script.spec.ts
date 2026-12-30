@@ -34,9 +34,9 @@ const SCRIPTS: Record<string, string> = {
 };
 
 type Tile = WireItem;
-// The wire form (data rework §4.1), seeded through seedDashboard: a script tile's settings are its `script` part, every
-// yes/no and its When clicked stated (a save refuses one left out). Open to all (signedInOnly false) unless `script`
-// says otherwise.
+// The wire form (data rework §4.1), seeded through seedDashboard: a remote script tile's settings are its `script`
+// part, every yes/no and its When clicked stated (a save refuses one left out). Open to all (signedInOnly false) unless
+// `script` says otherwise.
 function scriptTile(id: string, name: string, computer: string, action: string, x: number, script: Partial<Script> = {}): Tile {
 	return {
 		id, kind: 'script', name, icon: 'mdi:script-text-play-outline', size: 'medium',
@@ -156,7 +156,7 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 		expect((await saved).status()).toBe(200);
 		const made = (await readDashboard(page, dash.id)).tabs[0].items.find((c) => c.name === 'say-hello')!;
 		expect(made).toMatchObject({ kind: 'script', script: { computer: computerId, action: 'say-hello', signedInOnly: true } });
-		// A script tile has no link part: no address, open mode or status check.
+		// A remote script tile has no link part: no address, open mode or status check.
 		expect(made).not.toHaveProperty('link');
 		await page.locator('[aria-label="Exit edit mode"]').click();
 		await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
@@ -202,7 +202,7 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 			await expect(dot(page, 't-ghost').getByRole('img')).toHaveAttribute('title', `"${AWAY}" is offline: this tile can't run until it connects.`);
 			// Same place and look as a link tile's status dot.
 			await expect(page.locator('[data-node-id="t-open"] .status-badge')).toHaveCount(1);
-			// Asks for the whole dashboard, never one per tile (twelve script tiles here): at load, and again
+			// Asks for the whole dashboard, never one per tile (twelve remote script tiles here): at load, and again
 			// once sign-in is known (the poll is 15 s away).
 			expect(asks).toBeGreaterThan(0);
 			expect(asks).toBeLessThanOrEqual(2);

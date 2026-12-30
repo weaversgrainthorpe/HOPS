@@ -35,7 +35,7 @@ function setup(over: Partial<RunsDeps> = {}) {
 	return { runs, deps, streams };
 }
 
-// A script tile; `over.script` changes some of its script part.
+// A remote script tile; `over.script` changes some of its script part.
 const tile = (over: Omit<Partial<TileItem>, 'script'> & { script?: Partial<Script> } = {}): TileItem =>
 	({ id: 't1', kind: 'script', name: 'Restart Plex', icon: '', size: 'medium', ...over,
 		script: { computer: 'h1', action: 'restart-plex', showOutput: true, whenClicked: 'run', signedInOnly: true, ...over.script } }) as TileItem;

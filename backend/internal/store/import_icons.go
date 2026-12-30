@@ -12,7 +12,8 @@ import (
 // Auto-match icons at import (phase 3.9 b6b; the matcher is icon_match.go). When the admin ticks it, each tile that
 // came in with the plain icon (PlainIcon) gets the icon its name matches in this HOPS's library, inside the import's
 // one transaction. The rule is the old matcher's (api applyIconMatching), unchanged:
-//   - only link and script tiles: a note is drawn with no icon unless one is chosen for it, and a folder has its own;
+//   - only link and remote script tiles: a note is drawn with no icon unless one is chosen for it, and a folder has its
+//   own;
 //   - a tile with an icon of its own is never changed, nor one set to No icon;
 //   - the library is HOPS's picks (set icons, no picture), then the app icons HOPS packages (pictures; never the light
 //     or dark copy of one), then your icons (pictures), each by the name this HOPS shows (a built-in you renamed by
@@ -27,7 +28,7 @@ func PlainIcon(icon string) bool {
 	return icon == "" || icon == "mdi:application" || icon == "mdi:link" || strings.HasPrefix(icon, "mdi:help")
 }
 
-// matchable: an item auto-match gives an icon to (a link or script tile with the plain icon).
+// matchable: an item auto-match gives an icon to (a link or remote script tile with the plain icon).
 func matchable(it *Item) bool {
 	return (it.Kind == KindLink || it.Kind == KindScript) && PlainIcon(it.Icon)
 }

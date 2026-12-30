@@ -131,7 +131,7 @@ func (k *kindsQ) ExecContext(ctx context.Context, q string, args ...any) (sql.Re
 	return k.querier.ExecContext(ctx, q, args...)
 }
 
-// base2 is the sample with more to change: two script tiles, a second folder, a wide note, a tab of
+// base2 is the sample with more to change: two remote script tiles, a second folder, a wide note, a tab of
 // its own to delete.
 func base2() *Dashboard {
 	d := sample()

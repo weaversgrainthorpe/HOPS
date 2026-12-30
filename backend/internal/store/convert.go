@@ -1027,8 +1027,8 @@ func (c *converter) items(container *rd, tab *Tab, folder *Item) ([]*Item, error
 			return nil, err
 		}
 		if it.Script != nil && strings.TrimSpace(it.Script.Computer) == "" {
-			// A script tile that names no computer (no release had script tiles, so no released file has one): removed
-			// and listed, as one whose computer isn't paired here (dropUnpairedScripts; owner, 2026-11-29, F6).
+			// A remote script tile that names no computer (no release had remote script tiles, so no released file has one):
+			// removed and listed, as one whose computer isn't paired here (dropUnpairedScripts; owner, 2026-11-29, F6).
 			c.note(Change{Kind: ChangeScriptNoComputer, Place: c.placeOf[it.ID], ID: it.ID, New: it.Script.Action})
 			continue
 		}
@@ -1173,8 +1173,8 @@ func (c *converter) notFor(x *rd, k, reason string) {
 }
 
 // look reads what a tab, tile and folder share; kind is the place's (PlaceTab, or the item's kind). tile: a link or
-// script tile, which has a No icon switch. iconHidden: a folder whose icon nothing shows (decision 4), decided before
-// any picture is brought in, so nothing is added to Your icons for it.
+// remote script tile, which has a No icon switch. iconHidden: a folder whose icon nothing shows (decision 4), decided
+// before any picture is brought in, so nothing is added to Your icons for it.
 func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look {
 	l := Look{Icon: c.icon(x, tile, iconHidden)}
 	l.IconBgColor = x.colour("iconBgColor")
@@ -1709,7 +1709,7 @@ func (c *converter) background(x *rd, folder bool) *Background {
 	return out
 }
 
-// ---- link, note and script tiles --------------------------------------------------------------
+// ---- link, note and remote script tiles --------------------------------------------------------------
 
 func (c *converter) link(x *rd) *Link {
 	l := &Link{URL: x.text("url"), AwayURL: x.text(configdoc.AwayURLKey), OpenMode: x.choice("openMode", "link_tiles", "open_mode")}

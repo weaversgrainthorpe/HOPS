@@ -66,7 +66,7 @@ func scanFixture(t *testing.T, base, closed string) configdoc.Obj {
 	return doc
 }
 
-// scriptTile adds a script tile "script2" (its computer paired) to the fixture's first folder.
+// scriptTile adds a remote script tile "script2" (its computer paired) to the fixture's first folder.
 func scriptTile(t *testing.T, db *sql.DB) {
 	t.Helper()
 	mustExec(t, db, `INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0, NULL)`)
@@ -93,7 +93,7 @@ func scanServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 func TestPlanScan_SortsEveryTile(t *testing.T) {
 	srv, _ := scanServer(t)
 	c, db, _ := newTestCheckerDoc(t, scanFixture(t, srv.URL, closedPort(t)))
-	scriptTile(t, db) // a script tile's computer is paired in HOPS itself; no released HOPS had script tiles
+	scriptTile(t, db) // a remote script tile's computer is paired in HOPS itself; no released HOPS had remote script tiles
 	plan, err := c.PlanScan()
 	if err != nil {
 		t.Fatal(err)

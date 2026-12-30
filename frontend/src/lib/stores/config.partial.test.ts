@@ -953,7 +953,7 @@ describe('the signed-out buttons', () => {
   });
 });
 
-// The signed-out view (GET /api/config with no full sign-in) lacks a signed-in-only script tile's
+// The signed-out view (GET /api/config with no full sign-in) lacks a signed-in-only remote script tile's
 // computer and script and every status check's rules: the editor must never save from it.
 describe('the signed-out view', () => {
   const signedOut = (...ds: TreeDashboard[]): Config => ({ ...doc(...ds), signedOutView: true });

@@ -264,7 +264,7 @@ export interface RunApiDeps {
 	reconnectDelaysMs?: number[];
 }
 
-/** Whether a script tile's computer is connected now (GET /api/runs/computers), from its live link. */
+/** Whether a remote script tile's computer is connected now (GET /api/runs/computers), from its live link. */
 export const COMPUTER_STATES = ['online', 'offline', 'unknown', 'outdated', 'uninstalled'] as const;
 export type ComputerStateName = (typeof COMPUTER_STATES)[number];
 export interface ComputerState {
