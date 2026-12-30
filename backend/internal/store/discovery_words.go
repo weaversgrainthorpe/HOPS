@@ -506,6 +506,17 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "Some smart TVs and media players may be missing: HOPS couldn't send " +
 			counted.Text(w.Count) + " of its " + counted.Words(w.Total, "question", "questions") + " for them" + reasonIn(w.Detail) + "."
 	},
+	scanfacts.WarnSSDPUnread: func(w Warning, _ warningContext) string {
+		said := counted.Text(w.Count) + " of them didn't say what they are"
+		switch {
+		case w.Total == 1:
+			said = "it didn't say what it is"
+		case w.Count == 1:
+			said = "1 of them didn't say what it is"
+		}
+		return "Some smart TVs and media players may be missing: " + counted.Words(w.Total, "device", "devices") + " answered, but " + said +
+			" in a way HOPS can read. If one you want isn't in the results, add its tile yourself while editing a dashboard."
+	},
 	scanfacts.WarnSNMPPartial: func(w Warning, _ warningContext) string {
 		return "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them" + reasonIn(w.Detail) + "."
 	},

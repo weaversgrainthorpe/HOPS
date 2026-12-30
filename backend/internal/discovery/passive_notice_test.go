@@ -203,21 +203,25 @@ func TestSNMPProbeHosts_ReportsSendErrors(t *testing.T) {
 	}
 }
 
+// descriptionServer answers every request with status and body, as a device's description; its address.
+func descriptionServer(t *testing.T, status int, body string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
 // SSDP: a device that answered but whose description couldn't be read is
 // reported; readable ones are still returned.
 func TestFetchSSDPDevices_ReportsUnreadable(t *testing.T) {
-	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`<root><device><friendlyName>TV</friendlyName></device></root>`))
-	}))
-	defer good.Close()
-	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(`<root><device><friendlyName>Ghost</friendlyName></device></root>`))
-	}))
-	defer bad.Close()
+	good := descriptionServer(t, http.StatusOK, `<root><device><friendlyName>TV</friendlyName></device></root>`)
+	bad := descriptionServer(t, http.StatusInternalServerError, `<root><device><friendlyName>Ghost</friendlyName></device></root>`)
 	devs, err := fetchSSDPDevices(context.Background(), map[string]string{
-		good.URL + "/desc.xml": "127.0.0.1",
-		bad.URL + "/desc.xml":  "127.0.0.1",
+		good + "/desc.xml": "127.0.0.1",
+		bad + "/desc.xml":  "127.0.0.1",
 	})
 	if len(devs) != 1 || devs[0].FriendlyName != "TV" {
 		t.Errorf("devs = %+v, want just the TV", devs)

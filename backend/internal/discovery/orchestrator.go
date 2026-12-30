@@ -1399,6 +1399,13 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSSDPCapped, Count: ssdpMaxFetches})
 		err = capped.err
 	}
+	var unread *ssdpUnreadError
+	if errors.As(err, &unread) {
+		// They were asked, and answered: said as that, never as "couldn't ask" (Task 9.13).
+		slog.Warn("discovery: some SSDP devices couldn't be read", "component", "discovery", "error", unread)
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSSDPUnread, Count: unread.unread, Total: unread.total})
+		err = nil
+	}
 	if err != nil {
 		slog.Warn("discovery: SSDP browse failed",
 			"component", "discovery", "error", err)

@@ -166,6 +166,13 @@ func (e *ssdpCapError) Error() string {
 }
 func (e *ssdpCapError) Unwrap() error { return e.err }
 
+// ssdpUnreadError: of the total devices that answered, unread gave no description HOPS could read, so they aren't listed.
+type ssdpUnreadError struct{ unread, total int }
+
+func (e *ssdpUnreadError) Error() string {
+	return fmt.Sprintf("%d of %d UPnP devices answered but their description couldn't be read, so they aren't listed", e.unread, e.total)
+}
+
 // fetchSSDPDevices fetches the device description of each responder in pending
 // (its LOCATION → the IP address it answered from). Devices
 // that answered but whose description couldn't be read are counted and
@@ -186,7 +193,7 @@ func fetchSSDPDevices(ctx context.Context, pending map[string]string) ([]ssdpDev
 		out = append(out, dev)
 	}
 	if failed > 0 {
-		return out, fmt.Errorf("%d of %d UPnP devices answered but their description couldn't be read, so they aren't listed", failed, len(pending))
+		return out, &ssdpUnreadError{unread: failed, total: len(pending)}
 	}
 	return out, nil
 }

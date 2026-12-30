@@ -30,6 +30,7 @@ const (
 	WarnSSDPCapped             = "ssdp-capped"               // more media devices answered than HOPS asks (Count, the most it asks)
 	WarnSSDPFailed             = "ssdp-failed"               // HOPS couldn't ask for smart TVs and media players (Detail)
 	WarnSSDPPartial            = "ssdp-partial"              // Count of Total questions for them couldn't be sent (Detail)
+	WarnSSDPUnread             = "ssdp-unread"               // Count of the Total media devices that answered didn't say readably what they are
 	WarnSNMPPartial            = "snmp-partial"              // HOPS couldn't ask every printer, switch and UPS (Detail)
 	WarnDetectorsUnreadable    = "detectors-unreadable"      // your detectors couldn't be read (Detail)
 	WarnDetectorNothingToMatch = "detector-nothing-to-match" // your detector Subject has nothing left to match
@@ -48,7 +49,7 @@ const (
 )
 
 // WarningKinds is every warning kind, in the order above.
-var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSNMPPartial, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnDomainUnusable, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
+var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSSDPUnread, WarnSNMPPartial, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnDomainUnusable, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
 
 // Why an address that answered isn't listed (LeftOut.Reason; store.LeftOutReasons), and the values each uses.
 const (
