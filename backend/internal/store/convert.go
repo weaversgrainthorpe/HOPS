@@ -1682,7 +1682,7 @@ func (c *converter) background(x *rd, folder bool) *Background {
 		out.Interval = b.int("interval", "background_choices", "slide_seconds")
 		switch t := b.text("transition"); {
 		case t == "":
-		case t == "fade": // HOPS 3.0.0's own Sample's old name for crossfade (backgroundTransitions.ts)
+		case t == "fade": // what HOPS 3.0.0's own Sample stored for crossfade
 			out.Transition = "crossfade"
 			ch := b.change(ChangeOldName, "transition")
 			ch.Old, ch.New = t, "crossfade"
