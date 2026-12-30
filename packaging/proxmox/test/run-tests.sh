@@ -285,6 +285,8 @@ S=http://sam:geheim@172.16.0.50:8099
 menus boxes_secret 1 --url $S
 hasnt boxes_secret out geheim && hasnt boxes_secret log.wt geheim && has boxes_secret log.wt 'http://172\.16\.0\.50:8099' &&
   has boxes_secret log "^curl .* $S/install\\.sh$" && ok "a password in --url isn't shown in the menus, and is used when that box is left as it is"
+menus boxes_capitals 1 --url HTTP://${S#http://}
+hasnt boxes_capitals out geheim && hasnt boxes_capitals log.wt geheim && ok "nor is it with HTTP:// in capitals"
 asktty ask_secret y "$S"
 hasnt ask_secret out geheim && has ask_secret log "^curl .* $S/install\\.sh$" && ok "no whiptail: a password in --url isn't shown"
 runit badtstore 1 --yes --template-storage nope --url http://172.16.0.50:8099 && has badtstore out '^Proxmox has no active storage "nope" that can hold container templates\.$' && has badtstore out '^  pvesm status -content vztmpl$' && plain badtstore && hasnt badtstore log '^pveam (update|download)' && ok "bad template storage refused before pveam update"
@@ -388,6 +390,9 @@ if STUB_FAIL="$S/install.sh" runit secret_download 1 --yes --url $S; then has se
 if STUB_TAMPER=1 runit secret_damaged 1 --yes --url $S; then has secret_damaged out "at \"$U\"" && kept secret_damaged; fi
 if STUB_OLD_RELEASE=1 runit secret_old 1 --yes --url $S; then has secret_old out "at \"$U\"" && kept secret_old; fi
 if runit secret_wrong 1 --yes --url "$S/my hops"; then kept secret_wrong; fi
+typed secret_equals '^"--url" needs a space after it, not "="\.$' "--url=$S" && kept secret_equals
+typed secret_mistyped "^There is no option \"-url=$U\"\\.$" "-url=$S" && kept secret_mistyped
+typed secret_alone "^There is no option \"$U\"\\.$" "$S" && kept secret_alone
 if STUB_INSTALL_RC=3 runit secret_install 1 --yes --url $S; then
   has secret_install out '^Once that is put right, this tries it again in the same container\. First type the name and the password back into the address:$' &&
   has secret_install out "^  pct exec 105 -- bash /root/hops-install\\.sh --yes --url $U$" && kept secret_install; fi

@@ -116,6 +116,9 @@ EOF
 ct_storages() { pvesm status -content rootdir 2>/dev/null | awk 'NR>1 && $3=="active" {print $1}'; }
 tmpl_storages() { pvesm status -content vztmpl 2>/dev/null | awk 'NR>1 && $3=="active" {print $1}'; }
 
+# What was typed, as it is shown: an address in it without its name and password.
+without_password() { printf '%s' "$1" | sed 's|://[^/]*@|://|g'; }
+
 HELP=("To see the options and what each one needs, type:" "  bash hops-proxmox.sh --help")
 need() { [[ $# -ge 2 ]] || fail "\"$1\" needs a value after it." "${HELP[@]}"; }
 
@@ -141,12 +144,11 @@ while [[ $# -gt 0 ]]; do
     --yes|-y) yes=1; shift ;;
     --dry-run) dry=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) fail "There is no option \"$1\"." "${HELP[@]}" ;;
+    --id=*|--hostname=*|--cores=*|--memory=*|--disk=*|--storage=*|--bridge=*|--url=*|--version=*|--ssh-key=*|--template-storage=*)
+      fail "\"${1%%=*}\" needs a space after it, not \"=\"." "${HELP[@]}" ;;
+    *) fail "There is no option \"$(without_password "$1")\"." "${HELP[@]}" ;;
   esac
 done
-
-# An address as it is shown (as in install.sh).
-without_password() { printf '%s' "$1" | sed 's|^\([a-z]*://\)[^/]*@|\1|'; }
 
 # typed <cmd...> — a command as it has to be typed, but for a password in an address.
 typed() {
