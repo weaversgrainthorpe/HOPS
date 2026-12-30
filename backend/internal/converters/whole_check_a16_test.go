@@ -173,3 +173,22 @@ func TestHeimdallDatabaseLongAddress(t *testing.T) {
 		t.Errorf("the cut address isn't listed:\n%s", all)
 	}
 }
+
+// A16-11: Homer's page icon is said for what it is, never as a logo on the old dashboard's own server.
+func TestHomerPageIconIsNotItsLogo(t *testing.T) {
+	const services = "services:\n  - name: Apps\n    items:\n      - name: Plex\n        url: https://plex.example.lan\n"
+	const icon = "page icon (a HOPS dashboard has no icon; a tab, folder or tile can have one)"
+	for file, want := range map[string]string{
+		"icon: fas fa-home\n" + services: "Not brought in: Homer's " + icon + ". Nothing to do.",
+		"icon: fas fa-home\nlogo: assets/logo.png\n" + services: "Not brought in: Homer's logo (a file on the old dashboard's own server, which HOPS can't fetch) and " +
+			icon + ". Nothing to do.",
+	} {
+		_, notes, err := ConvertFromHomer([]byte(file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := noteWith(t, notes, "Homer's"); got != want {
+			t.Errorf("got  %q\nwant %q", got, want)
+		}
+	}
+}

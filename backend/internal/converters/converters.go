@@ -463,7 +463,7 @@ func (f *ImportFile) Homer() ([]byte, []Note, error) {
 		{key: "stylesheet", label: "theme and colours"},
 		{key: "footer", label: "footer"},
 		{key: "logo", label: logoLabel(homer.Logo)},
-		{key: "icon", label: logoLabel(homer.Logo)},
+		{key: "icon", label: "page icon (a HOPS dashboard has no icon; a tab, folder or tile can have one)"},
 		{key: "columns", label: "number of columns"},
 	})
 	var pageAdvice []string
