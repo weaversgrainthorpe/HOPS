@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
    * Settings › Database › Removed pictures (Task 195, owner 2026-11-27): when old data arrives (the first
-   * start after an update or a restore, or an import), HOPS tries once to copy each icon or background
+   * start after an upgrade or a restore, or an import), HOPS tries once to copy each icon or background
    * picture at a web address on another site into HOPS (once more, at the next start, only if
-   * an update didn't finish). Those it couldn't copy were removed; each pass that found any is one list here, kept until the admin deletes it (never
+   * an upgrade didn't finish). Those it couldn't copy were removed; each pass that found any is one list here, kept until the admin deletes it (never
    * replaced by a newer one): when it ran and what brought it, then each picture's old address (with any
    * password or key taken out), why, and where it was used (THE places list: Locate, and Edit… for a tile).
    * The model is the earlier "Not copied into HOPS yet" list (address, why, places), without Retry.
