@@ -1397,14 +1397,14 @@ export async function getPictureList(kind: PictureKind, ask: PictureListAsk = {}
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(ask)) if (v !== undefined && v !== '' && v !== 0) q.set(k, String(v));
   const r = (await fetchAPI(`${PICTURES[kind].list}${q.size ? `?${q}` : ''}`)) as PictureList | null;
-  if (!r || !Array.isArray(r.rows) || !Array.isArray(r.sources) || !Array.isArray(r.categories)) throw new Error('HOPS sent a list it could not read');
+  if (!r || !Array.isArray(r.rows) || !Array.isArray(r.sources) || !Array.isArray(r.categories)) throw new Error(ANSWER_UNREADABLE);
   return r;
 }
 
 /** GET …/usage: every used entry's places (an entry not listed is used nowhere). A failure throws. */
 export async function getPictureUsage(kind: PictureKind): Promise<PictureUsage> {
   const r = (await fetchAPI(`${PICTURES[kind].list}/usage`)) as PictureUsage | null;
-  if (!r || typeof r.fetchedAt !== 'string' || !Array.isArray(r.uses)) throw new Error('HOPS sent an answer it could not read');
+  if (!r || typeof r.fetchedAt !== 'string' || !Array.isArray(r.uses)) throw new Error(ANSWER_UNREADABLE);
   return r;
 }
 
@@ -1510,7 +1510,7 @@ export async function deletePicture(kind: PictureKind, ref: string, opts: { clea
 /** GET /api/icon-categories or /api/backgrounds/categories: HOPS's built-in categories, then yours. */
 export async function getPictureCategories(kind: PictureKind): Promise<CategoryList> {
   const r = (await fetchAPI(PICTURES[kind].categories)) as CategoryList | null;
-  if (!r || !Array.isArray(r.categories)) throw new Error('HOPS sent no category list');
+  if (!r || !Array.isArray(r.categories)) throw new Error(ANSWER_UNREADABLE);
   return r;
 }
 
@@ -1592,7 +1592,7 @@ async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Pro
     if (isBackendDownStatus(response.status)) throw new HopsUnreachableError();
     throw new Error(`HOPS isn't answering properly (error ${response.status}). Try again in a moment.`);
   }
-  if (response.status !== 204 && body === null) throw new Error("HOPS's answer isn't readable.");
+  if (response.status !== 204 && body === null) throw new Error(ANSWER_UNREADABLE);
   return body;
 }
 
@@ -1609,14 +1609,14 @@ export async function getHelperInstallInfo(): Promise<InstallInfo> {
 /** PUT /api/helpers/address: the HOPS address for helpers (as HOPS saved it). */
 export async function setHelperAddress(helperAddress: string): Promise<string> {
   const b = (await fetchHelpersAPI('/helpers/address', { method: 'PUT', body: JSON.stringify({ helperAddress }) })) as { helperAddress?: unknown };
-  if (typeof b?.helperAddress !== 'string') throw new Error("HOPS's answer isn't readable.");
+  if (typeof b?.helperAddress !== 'string') throw new Error(ANSWER_UNREADABLE);
   return b.helperAddress;
 }
 
 /** POST /api/helpers/codes: a one-time pairing code, good for an hour. */
 export async function mintHelperCode(): Promise<{ code: string; expiresAt: string; mintedAt?: string }> {
   const b = (await fetchHelpersAPI('/helpers/codes', { method: 'POST', body: '{}' })) as { code?: unknown; expiresAt?: unknown; mintedAt?: unknown };
-  if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string') throw new Error("HOPS's answer isn't readable.");
+  if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string') throw new Error(ANSWER_UNREADABLE);
   return { code: b.code, expiresAt: b.expiresAt, mintedAt: typeof b.mintedAt === 'string' ? b.mintedAt : undefined };
 }
 
@@ -1662,7 +1662,7 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
   if (b && typeof b === 'object' && b.listing && typeof b.listing === 'object' && typeof b.at === 'string') {
     return { listing: b.listing, at: b.at };
   }
-  throw new Error("HOPS's answer isn't readable.");
+  throw new Error(ANSWER_UNREADABLE);
 }
 
 // Settings › Backups. The shapes are the server's own (generated), used as they are sent.
@@ -1985,7 +1985,7 @@ const discoveryCategoryAddress = (ref: string) => `/discovery/categories/${encod
  */
 export async function getDiscoveryCategories(): Promise<DiscoveryCategoriesAnswer> {
   const r = (await fetchAPI('/discovery/categories')) as DiscoveryCategoriesAnswer | null;
-  if (!r || !Array.isArray(r.categories)) throw new Error('HOPS sent no category list');
+  if (!r || !Array.isArray(r.categories)) throw new Error(ANSWER_UNREADABLE);
   return r;
 }
 
@@ -2441,7 +2441,7 @@ function linkCheckOf(resp: unknown): LinkCheck {
   const v = resp as LinkCheck | null;
   if (!v || typeof v.id !== 'string' || typeof v.state !== 'string' || !Array.isArray(v.failed) || !v.notChecked ||
     !v.insideHops || !Array.isArray(v.insideHops.refused) || !Array.isArray(v.insideHops.unknown)) {
-    throw new Error('the server sent an unreadable answer');
+    throw new Error(ANSWER_UNREADABLE);
   }
   return v;
 }
@@ -2453,7 +2453,7 @@ export async function startLinkCheck(): Promise<LinkCheck> {
 /** The server's latest check (kept until a new one or a restart), or null: no check since HOPS started. */
 export async function getLastLinkCheck(): Promise<LinkCheck | null> {
   const resp = (await fetchAPI('/dead-links/check-all')) as { last?: unknown } | null;
-  if (!resp || typeof resp !== 'object' || !('last' in resp)) throw new Error('the server sent an unreadable answer');
+  if (!resp || typeof resp !== 'object' || !('last' in resp)) throw new Error(ANSWER_UNREADABLE);
   return resp.last === null ? null : linkCheckOf(resp.last);
 }
 
@@ -2477,6 +2477,6 @@ export interface FrameVerdict {
 /** The tile dialog's check (POST /api/frame-check): HOPS asks the site once and reads its answer's headers. */
 export async function checkFrame(url: string): Promise<FrameVerdict> {
   const v = (await fetchAPI('/frame-check', { method: 'POST', body: JSON.stringify({ url }) })) as FrameVerdict | null;
-  if (!v || (v.state !== 'opens' && v.state !== 'refuses' && v.state !== 'unknown')) throw new Error('the server sent an unreadable answer');
+  if (!v || (v.state !== 'opens' && v.state !== 'refuses' && v.state !== 'unknown')) throw new Error(ANSWER_UNREADABLE);
   return v;
 }

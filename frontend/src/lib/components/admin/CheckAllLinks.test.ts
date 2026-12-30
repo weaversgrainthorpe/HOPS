@@ -17,6 +17,7 @@ import * as api from '#lib/utils/api.ts';
 import { config } from '#lib/stores/config.ts';
 import type { Config } from '#lib/types/index.ts';
 import { toast } from '#lib/stores/toast.ts';
+import { ANSWER_UNREADABLE } from '#lib/utils/errors.ts';
 import CheckAllLinks from './CheckAllLinks.svelte';
 
 const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
@@ -219,6 +220,15 @@ describe('Check all links now', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     expect(screen.getByText(/^Cancelled after checking 1 of 3 tiles/)).toBeTruthy();
+  });
+
+  it('an answer the page cannot read is said in brackets as the clause alone, while it tries again itself', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ state: 'running', checked: 1 }));
+    vi.mocked(api.getLinkCheck).mockRejectedValue(new Error(ANSWER_UNREADABLE));
+    vi.mocked(api.cancelLinkCheck).mockResolvedValue(check({ state: 'cancelled', checked: 1 }));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await vi.waitFor(() => expect(screen.getByText("Couldn't get the progress (HOPS sent an answer this page can't read); trying again…")).toBeTruthy(), { timeout: 3000 });
   });
 
   it('after 3 failed progress requests it says contact was lost, never a stale result', async () => {

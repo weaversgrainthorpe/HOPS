@@ -64,6 +64,25 @@ describe("a 200 that isn't HOPS's answer", () => {
     expect((await caught(call())).message).toBe(ANSWER_UNREADABLE);
   });
 
+  // A30-10: an answer of HOPS's own kind but not the one asked for (an empty one, or without what the page needs) was said
+  // 5 other ways, some of them as if HOPS couldn't read its own answer, none with what to do next.
+  it.each<[string, () => Promise<unknown>]>([
+    ['the icons or backgrounds', () => api.getPictureList('icon')],
+    ['what uses them', () => api.getPictureUsage('icon')],
+    ['their categories', () => api.getPictureCategories('icon')],
+    ["Discovery's categories", () => api.getDiscoveryCategories()],
+    ['the HOPS helpers, a page that is not HOPS', () => { proxyPage(); return api.getHelperComputers(); }],
+    ["the helpers' address", () => api.setHelperAddress('http://nas.example.lan')],
+    ['a pairing code', () => api.mintHelperCode()],
+    ["a computer's actions", () => api.getHelperActions('h1')],
+    ['Check all links now', () => api.startLinkCheck()],
+    ['the last link check', () => api.getLastLinkCheck()],
+    ['whether a site opens Inside HOPS', () => api.checkFrame('http://nas.example.lan')]
+  ])("%s: an answer without what was asked for is said the one way", async (_what, call) => {
+    answer('{}');
+    expect((await caught(call())).message).toBe(ANSWER_UNREADABLE);
+  });
+
   // A write that must not be tried again blindly (a second copy, tiles added twice) keeps saying to check first.
   it.each<[string, () => Promise<unknown>, string]>([
     ['Duplicate', () => api.duplicateDashboard('d'), "HOPS didn't confirm the copy. Reload the page to check it's there."],

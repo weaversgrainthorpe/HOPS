@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError, getHelperActions, removeHelperComputer, ComputerInUseError } from './api';
 import { KEPT_HEADER, isKept, keptTime } from './swCache';
+import { ANSWER_UNREADABLE } from './errors';
 
 type Api = typeof import('./api');
 
@@ -598,7 +599,7 @@ describe('getHelperActions', () => {
 	it('anything else is unreadable, never an empty list', async () => {
 		for (const body of [{}, { listing: null, at: null }, { listing: { folder: '' } }, { problem: '' }, []]) {
 			answer(body);
-			await expect(getHelperActions('h1')).rejects.toThrow("HOPS's answer isn't readable.");
+			await expect(getHelperActions('h1')).rejects.toThrow(ANSWER_UNREADABLE);
 		}
 	});
 });
