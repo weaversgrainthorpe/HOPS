@@ -202,8 +202,8 @@ func usesOf(ctx context.Context, q querier, table string, id int64) ([]use, erro
 // to nothing chosen (HOPS's plain icon), a background to what's behind (the choice goes), a slideshow
 // picture out of its slideshow (and a slideshow left with none goes).
 var clearers = map[string]func(ctx context.Context, q querier, id int64) error{
-	"tabs.icon_id":                  clearIcon("tabs"),
-	"items.icon_id":                 clearIcon("items"),
+	"tabs.icon_id":                  clearIcon("tabs", "icon_backing = NULL", "icon_opacity = NULL"),
+	"items.icon_id":                 clearIcon("items", noteLosesIts("icon_backing"), noteLosesIts("icon_opacity")),
 	"icon_categories.icon_id":       clearIcon(IconCategories),
 	"background_categories.icon_id": clearIcon(BackgroundCategories),
 	"discovery_categories.icon_id":  clearIcon(DiscoveryCategories),
@@ -220,11 +220,19 @@ var clearers = map[string]func(ctx context.Context, q querier, id int64) error{
 	"slideshow_pictures.picture_id": clearSlides,
 }
 
-func clearIcon(table string) func(ctx context.Context, q querier, id int64) error {
+// clearIcon sets the icon of table's rows back to nothing chosen, and also what goes with it: a tab or a note then
+// draws no icon, so it keeps no icon background or icon opacity (NoIconDrawn; the layout's noIconLookRule).
+func clearIcon(table string, also ...string) func(ctx context.Context, q querier, id int64) error {
+	set := strings.Join(append([]string{"icon_choice = NULL", "icon_id = NULL"}, also...), ", ")
 	return func(ctx context.Context, q querier, id int64) error {
-		_, err := q.ExecContext(ctx, `UPDATE `+table+` SET icon_choice = NULL, icon_id = NULL WHERE icon_id = ?`, id)
+		_, err := q.ExecContext(ctx, `UPDATE `+table+` SET `+set+` WHERE icon_id = ?`, id)
 		return err
 	}
+}
+
+// noteLosesIts empties an item's column when the item is a note; a tile (it shows the plain icon) and a folder keep it.
+func noteLosesIts(column string) string {
+	return column + ` = CASE WHEN kind = '` + KindNote + `' THEN NULL ELSE ` + column + ` END`
 }
 
 // clearSlides takes picture id out of every slideshow, closing up the others' places; a slideshow left

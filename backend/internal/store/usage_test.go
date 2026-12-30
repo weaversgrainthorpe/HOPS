@@ -195,6 +195,40 @@ func TestDeleteClearsUses(t *testing.T) {
 	}
 }
 
+// A tab or note left with no icon keeps no icon background or icon opacity (NoIconDrawn), so deleting its icon takes
+// them too; a tile or folder keeps them. Task 9.07: the database refused the delete, every time.
+func TestDeleteClearsAnIconWithABackgroundAndOpacity(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("backed"), Name: "Backed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := sample()
+	half := 0.5
+	look := func(l *Look) { l.Icon, l.IconBgColor, l.IconOpacity = icon.Ref, "#112233", &half }
+	look(&d.Tabs[0].Look)
+	d.Walk(func(_ *Tab, _ []*Item, it *Item) { look(&it.Look) })
+	mustSave(t, db, d, 0)
+	if _, err := p.DeleteIcon(ctx, db, icon.ID, true); err != nil {
+		t.Fatalf("%v (%s)", err, detailOf(err))
+	}
+	if n := count(t, db, `SELECT count(*) FROM tabs WHERE icon_backing IS NOT NULL OR icon_opacity IS NOT NULL`); n != 0 {
+		t.Errorf("%d tabs keep an icon background or icon opacity with no icon", n)
+	}
+	kinds := map[string]bool{}
+	d.Walk(func(_ *Tab, _ []*Item, it *Item) { kinds[it.Kind] = true })
+	for _, kind := range []string{KindNote, KindLink, KindFolder} {
+		if !kinds[kind] {
+			t.Fatalf("no %s to try", kind)
+		}
+		kept := count(t, db, `SELECT count(*) FROM items WHERE kind = ? AND icon_id IS NULL AND icon_backing IS NOT NULL AND icon_opacity IS NOT NULL`, kind)
+		if all := count(t, db, `SELECT count(*) FROM items WHERE kind = ?`, kind); (kind == KindNote && kept != 0) || (kind != KindNote && kept != all) {
+			t.Errorf("%s: %d of %d keep their icon background and icon opacity", kind, kept, all)
+		}
+	}
+}
+
 // A slideshow whose every picture is deleted goes too: the dashboard shows what's behind.
 func TestDeleteEmptiesASlideshow(t *testing.T) {
 	ctx := context.Background()
