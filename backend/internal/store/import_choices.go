@@ -279,7 +279,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 				c.beforeImport = true
 				out.NamesTooLong = append(out.NamesTooLong, c)
 			}
-			if err := checkAsImported(d); err != nil {
+			if err := checkAsImported(d, file); err != nil {
 				return nil, err
 			}
 		}
@@ -730,16 +730,20 @@ func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, []int, error) {
 
 // checkAsImported refuses at the preview, in the import's words, a dashboard of this HOPS's own file that the import's
 // save would refuse (a file edited by hand, or damaged), so the preview never offers what the import then refuses
-// (Task 5.A6): the import's own steps before its save (place), on the preview's own copy of the file's dashboard.
-func checkAsImported(d *Dashboard) error {
+// (Task 5.A6): the import's own steps before its save (place), on the preview's own copy of the file's dashboard. A
+// built-in the file lists and this HOPS doesn't have (a later HOPS's) is no reason: the import leaves it out and says so.
+func checkAsImported(d *Dashboard, file *Export) error {
 	growUndersizedFolders(d, func(t *Tab, f *Item) Place {
 		return Place{Kind: KindFolder, Name: f.Name, Dashboard: d.Name, Tab: t.Name}
 	})
 	if err := (&importer{}).freshIDs(d); err != nil {
 		return err
 	}
-	keep := keptChoices{links: map[string]Link{}}
+	keep := keptChoices{links: map[string]Link{}, pictures: map[string]bool{}}
 	keepNoAddress(d, keep)
+	for _, e := range slices.Concat(file.Icons, file.Backgrounds) {
+		keep.pictures[e.Ref] = true
+	}
 	if err := checkDashboardWith(d, TabFolderBoxes(d), keep); err != nil {
 		var r *Refusal
 		if errors.As(err, &r) {

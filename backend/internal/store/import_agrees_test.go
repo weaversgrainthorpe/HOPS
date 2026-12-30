@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -55,5 +57,38 @@ func TestImportLostIconTakesItsLookAlong(t *testing.T) {
 	}
 	if len(lost) != 2 || !lost["Plex"] || lost["Films"] {
 		t.Errorf("missing %+v, want Plex with its look lost and Films without", got.Missing)
+	}
+}
+
+// A file from a later HOPS with a built-in icon and a built-in background this one doesn't have: the preview offers
+// it, and the import leaves those out and lists them (A04-2: the preview refused the whole file).
+func TestImportPreviewTakesALaterHOPSsBuiltIns(t *testing.T) {
+	half := 0.5
+	f := newExportFixture(t)
+	d := &Dashboard{ID: "later", Name: "Later", Path: "/later", Background: &Background{Kind: BackgroundPicture,
+		Picture: "preset:network-grid.jpg"}, Tabs: []*Tab{{ID: "lt", Name: "Main", Look: Look{Icon: "mdi:plex", IconOpacity: &half},
+		Items: []*Item{{ID: "la", Kind: KindLink, Name: "A", Placement: &Placement{}, Look: Look{Icon: "mdi:plex"},
+			Link: &Link{URL: "https://a.example.com"}}}}}}
+	mustSave(t, f.db, d, 0)
+	b := strings.NewReplacer(`"mdi:plex"`, `"mdi:later"`, `"preset:network-grid.jpg"`, `"preset:later.jpg"`).
+		Replace(string(fileBytes(t, f.export(t, ExportScope{DashboardID: "later"}).File)))
+	got, in := bothTake(t, []byte(b))
+	if in.Background != nil || in.Tabs[0].Icon != "" || in.Tabs[0].Items[0].Icon != "" {
+		t.Errorf("came in with %+v, %q and %q, want no background and no icon chosen", in.Background, in.Tabs[0].Icon, in.Tabs[0].Items[0].Icon)
+	}
+	var keys []string
+	for _, m := range got.Missing {
+		keys = append(keys, m.Key)
+	}
+	if !slices.Equal(keys, []string{"preset:later.jpg", "mdi:later"}) {
+		t.Errorf("listed %v, want both built-ins", keys)
+	}
+	// One the file doesn't list is no later HOPS's: the file is refused at the preview as at the import.
+	gone := strings.Replace(b, `"ref":"mdi:later"`, `"ref":"mdi:other"`, 1)
+	if gone == b {
+		t.Fatal("the file has no entry for mdi:later")
+	}
+	if _, err := ImportFilePreview(context.Background(), created(t), []byte(gone)); err == nil {
+		t.Error("the preview offered a file with a built-in icon neither HOPS nor the file has")
 	}
 }
