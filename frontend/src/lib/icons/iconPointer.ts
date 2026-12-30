@@ -30,9 +30,8 @@ export interface PageIconChoice {
 }
 
 export const isYoursIcon = (p: string | undefined): boolean => !!p && p.startsWith(YOURS);
-export const isAppIcon = (p: string | undefined): boolean => !!p && p.startsWith(APP);
 /** An app icon's name, from its pointer ("app:plex" → "plex"). */
-export const appIconName = (p: string): string => p.slice(APP.length);
+const appIconName = (p: string): string => p.slice(APP.length);
 
 /**
  * How a pointer is drawn:

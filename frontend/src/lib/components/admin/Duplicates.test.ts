@@ -60,16 +60,22 @@ describe('what differs between the copies is said in the tile dialog\'s words', 
     expect(await show(undefined, 'newtab')).not.toContain('opens');
   });
 
-  it("an app icon is said by its name, so 2 copies can be told apart; only one of yours is custom (A24-12)", async () => {
-    const t = (id: string, icon: string) => ({ ...tile(id, 'https://x.example.lan/'), name: 'X', icon });
+  it("each copy's icon, in the tile dialog's words: every kind reads differently, and never by a stored name (A24-12, R24-3)", async () => {
+    const pointers = ['app:plex', 'app:plexamp', 'yours:7', 'yours:8', 'yours:9', 'mdi:home', 'none', undefined];
+    const t = (id: string, icon?: string) => { const { icon: _, ...rest } = tile(id, 'https://x.example.lan/'); return { ...rest, name: 'X', ...(icon ? { icon } : {}) }; };
     config.set({
       format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
-      dashboards: [{ id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: onTab([t('a', 'app:plex'), t('b', 'app:plexamp'), t('c', 'yours:7')]) }] }]
+      dashboards: [{
+        id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1,
+        icons: [{ ref: 'yours:7', name: 'Router', address: '/pictures/r.png' }, { ref: 'yours:8', name: 'Switch', address: '/pictures/s.png' }],
+        tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: onTab(pointers.map((x, i) => t(`c${i}`, x))) }]
+      }]
     } as unknown as Config);
     render(Duplicates);
-    const words = await vi.waitFor(() => { const g = document.querySelector('[data-dup-group]'); if (!g) throw new Error('no group'); return g.textContent!.replace(/\s+/g, ' '); });
-    expect(words).toMatch(/icon plex\b/);
-    expect(words).toMatch(/icon plexamp\b/);
-    expect(words.match(/icon custom/g)).toHaveLength(1);
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-dup-tile]')).toHaveLength(pointers.length));
+    const said = [...document.querySelectorAll('[data-dup-tile]')].map((r) => r.querySelector('.detail')!.textContent);
+    expect(said).toEqual([
+      'Dashboard icon: plex', 'Dashboard icon: plexamp', 'Your icon: Router', 'Your icon: Switch', 'Icon missing', 'Built-in icon: home', 'No icon', 'Default icon'
+    ]);
   });
 });
