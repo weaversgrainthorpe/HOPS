@@ -190,9 +190,10 @@ func missingExamplesText(goos, folder string, errs []ExampleErr) string {
 
 // prepareFolder makes the HOPS actions folder (with any missing parents)
 // and, when the folder is new, puts the starter scripts in it (one
-// already there is the person's). It runs as the account (see Sys.AccountFolder), so it can only make and
-// write what the account itself may. Each failed example write is reported
-// in ExampleErrs; the folder and the other examples are still made.
+// already there is the person's). It runs as the account (see
+// Sys.AccountFolder), so it can only make and write what the account itself
+// may. Each failed example write is reported in ExampleErrs; the folder and
+// the other examples are still made.
 //
 // makePath makes the folder with any missing parents (nil: os.MkdirAll);
 // on Windows it can make each with an ACL of its own (see walkCreate).
