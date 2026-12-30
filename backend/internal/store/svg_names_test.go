@@ -256,7 +256,56 @@ func TestImportOfAnOlderFileTakesAnSVGThatDeclaresItsOwnNames(t *testing.T) {
 			t.Errorf("the tile %q lost its icon: %+v, %+v", name, im.FilePictures, im.Changes)
 		}
 	}
-	if len(im.FilePictures) != 1 || !strings.Contains(im.FilePictures[0].Line(), "short.svg") {
-		t.Errorf("left out: %+v; want only short.svg", im.FilePictures)
+	const why = `The icon "short.svg" couldn't be added: it isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO).`
+	if len(im.FilePictures) != 1 || !strings.HasPrefix(im.FilePictures[0].Line(), why) {
+		t.Errorf("left out: %+v; want only short.svg, as an SVG that can't be read", im.FilePictures)
+	} else {
+		plainWords(t, im.FilePictures[0].Line())
+	}
+}
+
+// Such an icon kept by the upgrade whose file has gone from HOPS's folder is put back with its own file, by Replace
+// picture and by Upload icons, as Check database says to; with its file there, Upload icons says it is already one of
+// yours (R05-2; review of 9.05, finding 1).
+func TestAnUpgradedSVGThatDeclaresItsOwnNamesCanBePutBack(t *testing.T) {
+	ctx := context.Background()
+	svg := []byte(illustratorSVG("kept"))
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset)
+VALUES ('svg-1', 'Kept', '', 'containers', '', '/icons/kept.svg', 0)`)
+	in.put("icons/kept.svg", svg)
+	in.mustUpgrade()
+	var id int64
+	if err := in.db.QueryRow(`SELECT id FROM icons WHERE picture_sha256 = ?`, fingerprint(svg)).Scan(&id); err != nil {
+		t.Fatalf("the upgrade didn't keep it: %v", err)
+	}
+	p := NewPictures(in.path("pictures"))
+	file := in.path("pictures/" + fingerprint(svg) + ".svg")
+	upload := func() error {
+		a, err := p.AddIcon(ctx, in.db, NewPicture{AddedBy: AddedByUpload, Bytes: svg, Name: "Kept"})
+		if err == nil && (a.ID != id || !strings.Contains(a.Notice, "already one of your icons")) {
+			return fmt.Errorf("%+v, want the icon it is", a)
+		}
+		return err
+	}
+	for what, put := range map[string]func() error{
+		"Upload icons": upload,
+		"Replace picture": func() error {
+			_, err := p.ReplaceIconPicture(ctx, in.db, id, svg, nil)
+			return err
+		},
+	} {
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		if err := put(); err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+		if got, err := os.ReadFile(file); err != nil || string(got) != string(svg) {
+			t.Errorf("%s: its file wasn't put back: %v", what, err)
+			in.put("pictures/"+filepath.Base(file), svg)
+		}
+	}
+	if err := upload(); err != nil {
+		t.Errorf("Upload icons, its file there: %v", err)
 	}
 }

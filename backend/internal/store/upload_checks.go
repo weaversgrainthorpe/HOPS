@@ -261,6 +261,9 @@ func asUploaded(list, claim string, b []byte) ([]byte, error) {
 			}
 			return nil, errors.New(iconUnreadable)
 		}
+		if kind == "image/svg+xml" && svgReadable(b) != nil { // the door's check, here for the true reason
+			return nil, errors.New(iconUnreadable)
+		}
 		out, err := IconAsUploaded(kind, b)
 		if errors.Is(err, ErrImageTooLarge) {
 			return nil, err

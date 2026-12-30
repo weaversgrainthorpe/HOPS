@@ -112,9 +112,6 @@ type NewPicture struct {
 	// tag or a guessed one. It is stored only on a new entry; a picture already in the list keeps the
 	// origin it first came in with.
 	AddedBy string
-	// Had: HOPS had this picture already (an older HOPS's own at its upgrade, or one in an export HOPS wrote), so an
-	// SVG that declares its own entities is kept as it was (A05-1). Any other picture that does is refused.
-	Had bool
 }
 
 // Added is what the door did.
@@ -346,9 +343,8 @@ func (p *Pictures) withPicturesAs(ctx context.Context, db *sql.DB, plain, what s
 	return nil
 }
 
-// takes is whether the door takes b into list, by what b is: its kind (media), or the refusal add answers. had is
-// NewPicture's Had.
-func takes(list pictureList, b []byte, had bool) (string, error) {
+// takes is whether the door takes b into list, by what b is: its kind (media), or the refusal add answers.
+func takes(list pictureList, b []byte) (string, error) {
 	if len(b) == 0 {
 		return "", refusedAdd(pictureEmpty, "no bytes")
 	}
@@ -357,11 +353,7 @@ func takes(list pictureList, b []byte, had bool) (string, error) {
 		return "", refusedAdd(pictureUnknownKind(list), "kind "+orNone(media))
 	}
 	if media == "image/svg+xml" {
-		if err := svgReadable(b); errors.Is(err, errSVGEntities) {
-			if !had {
-				return "", refusedAdd(pictureSVGEntities, "svg: "+err.Error())
-			}
-		} else if err != nil {
+		if err := svgReadable(b); err != nil {
 			return "", refusedAdd(pictureSVGUnreadable, "svg: "+err.Error())
 		}
 	}
@@ -371,7 +363,7 @@ func takes(list pictureList, b []byte, had bool) (string, error) {
 // TakesIcon is nil when the door would take b as an icon of yours, else its refusal (as Adder.Icon would answer),
 // so a caller that may leave a picture out (Discovery's Add, a page's own icon) can, before the one save.
 func TakesIcon(b []byte) error {
-	_, err := takes(iconList, b, false)
+	_, err := takes(iconList, b)
 	return err
 }
 
@@ -385,7 +377,7 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 		return nil, pend, failure(addFailed, "checking how the picture came in",
 			fmt.Errorf("%w: how the picture came in is %q, not one of %s for %s", errFaultInHOPS, in.AddedBy, strings.Join(list.origins, ", "), list.table))
 	}
-	media, err := takes(list, in.Bytes, in.Had)
+	media, err := takes(list, in.Bytes)
 	if err != nil {
 		return nil, pend, err
 	}
@@ -679,9 +671,6 @@ func isSVG(b []byte) bool {
 		}
 	}
 }
-
-// errSVGEntities: the SVG declares entities of its own (HOPS doesn't accept them; the words say what to do).
-var errSVGEntities = errors.New("the SVG declares its own entities")
 
 // xmlVersion11 is the start of an SVG that says it is XML 1.1, up to the 1 that makes it so.
 var xmlVersion11 = regexp.MustCompile(`^(\s*<\?xml\s+version\s*=\s*["']1\.)1`)

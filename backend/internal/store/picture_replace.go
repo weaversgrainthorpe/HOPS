@@ -63,7 +63,7 @@ func (p *Pictures) replacePicture(ctx context.Context, db *sql.DB, list pictureL
 		if err != nil {
 			return failure(changeFailed, "reading the entry", err)
 		}
-		media, err := takes(list, b, false) // the upload's own refusals, word for word
+		media, err := takes(list, b) // the upload's own refusals, word for word
 		if err != nil {
 			return err
 		}

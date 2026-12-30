@@ -811,7 +811,7 @@ func (im *importer) entries(l *fileList) error {
 	for _, a := range adds {
 		var added *Added
 		without(a.e.Category) // in a category this HOPS doesn't have: in Uploads (the door's rule for none)
-		in := NewPicture{Bytes: a.bytes, Name: a.e.Name, Category: cats[a.e.Category], AddedBy: AddedByUpload, Had: true}
+		in := NewPicture{Bytes: a.bytes, Name: a.e.Name, Category: cats[a.e.Category], AddedBy: AddedByUpload}
 		if l.list.table == "backgrounds" {
 			added, err = im.add.Background(in)
 		} else {

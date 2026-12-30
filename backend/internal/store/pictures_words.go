@@ -38,7 +38,6 @@ func refusedAdd(what, detail string) *Refused {
 const (
 	pictureEmpty         = "the file is empty. Choose another file"
 	pictureSVGUnreadable = "the SVG picture's text can't be read (it may be damaged or cut short). Choose another file"
-	pictureSVGEntities   = "this SVG declares its own entities, which HOPS doesn't accept. Save it again without them, then upload it"
 	pictureNoCategory    = "the category you chose isn't there any more. Reload the page, choose a category, then try again"
 )
 

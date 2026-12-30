@@ -1489,7 +1489,7 @@ VALUES ('upload-3', 'Broken', '', 'containers', '', '`+damaged+`', 0)`)
 }
 
 // A05-1: an SVG icon an older HOPS drew is still there after the upgrade, whatever its first line says, and one that
-// declares its own entities too (older drawing programs wrote both; no older HOPS looked at an SVG's text): from the
+// declares its own names (entities) too (older drawing programs wrote both; no older HOPS looked at an SVG's text): from the
 // icons list, from a file only a tile names, from a picture kept inside the data, and from a file nothing names. An
 // export of it can be brought in to another HOPS.
 func TestUpgradeKeepsTheSVGIconsAnOlderHOPSDrew(t *testing.T) {
