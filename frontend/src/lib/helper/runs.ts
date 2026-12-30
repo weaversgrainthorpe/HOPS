@@ -184,18 +184,12 @@ function withWhy(words: string, end: EndInfo): string {
 	return why ? `${words}.${why}` : words;
 }
 
-/** The end's words for each end status, as its toast says them. */
-export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: number }): string {
-	switch (end.status) {
-		case 'finished':
-			return withWhy(`Finished in ${formatDuration(end.durationMs)}`, end);
-		case 'failed':
-			return withWhy(
-				end.exitCode === undefined
-					? `Failed after ${formatDuration(end.durationMs)}`
-					: `Failed: the script ended with error code ${end.exitCode} after ${formatDuration(end.durationMs)}`,
-				end
-			);
+/** The ends endText words: finished and failed have words of their own, in endToast and in runStatus. */
+export type OtherEnd = Exclude<EndInfo['status'], 'finished' | 'failed'>;
+
+/** The words of every other end, for its toast (the pop-up's bar uses some of them too). */
+export function endText(status: OtherEnd, end: EndInfo, ctx: { action: string; stopAfterMinutes?: number }): string {
+	switch (status) {
 		case 'stopped':
 			// Never "by you": every page showing the tile says it, and HOPS doesn't know who pressed Stop.
 			return withWhy('Stopped before it finished', end);
@@ -256,14 +250,14 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 		case 'could-not-start':
 			return { tone: 'bad', word: "Couldn't start.", rest: sentence(e.reason?.trim() || 'No reason was given.', run.action) };
 		case 'missing-action':
-			return { tone: 'bad', word: "Couldn't start.", rest: sentence(endText(e, run)) };
+			return { tone: 'bad', word: "Couldn't start.", rest: sentence(endText(e.status, e, run)) };
 		case 'no-answer':
 			// Not an end: the script may still be running.
-			return { tone: 'warn', word: 'Lost contact.', rest: endText(e, run) };
+			return { tone: 'warn', word: 'Lost contact.', rest: endText(e.status, e, run) };
 		case 'lost':
 		case 'offline':
 			// HOPS's own words may end "…, so this run ended early.": the bold word already says it.
-			return { tone: 'warn', word: 'Ended early.', rest: endText(e, run).replace(/,? so this run ended early\.$/, '.') };
+			return { tone: 'warn', word: 'Ended early.', rest: endText(e.status, e, run).replace(/,? so this run ended early\.$/, '.') };
 	}
 }
 
@@ -534,9 +528,9 @@ export function createRuns(deps: RunsDeps): Runs {
 		if (e.status === 'finished') deps.toast.success(withWhy(`${q} finished`, e), why ? 10000 : undefined);
 		else if (e.status === 'failed') deps.toast.error(withWhy(e.exitCode === undefined ? `${q} failed` : `${q} failed (the script ended with error code ${e.exitCode})`, e), 10000);
 		// Stopped as asked is news; with a reason, some of it may still be running.
-		else if (e.status === 'stopped' && why) deps.toast.warning(`${q}: ${endText(e, r)}`, 10000);
-		else if (e.status === 'stopped') deps.toast.info(`${q}: ${endText(e, r)}`);
-		else deps.toast.error(`${q}: ${endText(e, r)}`, 10000);
+		else if (e.status === 'stopped' && why) deps.toast.warning(`${q}: ${endText(e.status, e, r)}`, 10000);
+		else if (e.status === 'stopped') deps.toast.info(`${q}: ${endText(e.status, e, r)}`);
+		else deps.toast.error(`${q}: ${endText(e.status, e, r)}`, 10000);
 	}
 
 	/** Shows a tile's pop-up (null: none), and streams its run, no other. */

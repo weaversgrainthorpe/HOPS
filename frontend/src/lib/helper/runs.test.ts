@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
 import { formatDuration, formatMinutes } from '#lib/utils/dateTime.ts';
-import { createRuns, endText, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
+import { createRuns, endText, runStatus, tileInfo, vanishedShown, type OtherEnd, type RunsDeps, type TileRun } from './runs';
 import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import type { TileItem } from '#lib/types/index.ts';
 import type { Script } from '#lib/generated/wire.ts';
@@ -79,11 +79,11 @@ const info = (over: Partial<RunInfo> & Pick<RunInfo, 'runId' | 'tileId'>): RunIn
 const listEnd = (f: ReturnType<typeof fakeDeps>, runId: string, tileId: string, e: Partial<EndInfo> & Pick<EndInfo, 'status'>) =>
 	f.deps.activeRuns.mockResolvedValue([info({ runId, tileId, state: e.status, end: { durationMs: 2300, ...e } })]);
 
-describe('endText: each end status has its own words', () => {
-	const ctx = { action: 'restart-plex', stopAfterMinutes: 5 };
-	it.each<[EndInfo, string]>([
-		[{ status: 'finished', exitCode: 0, durationMs: 2300 }, 'Finished in 2 seconds'],
-		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed: the script ended with error code 3 after 2 seconds'],
+describe('endText: each end but finished and failed has its own words', () => {
+	const ctx: { action: string; stopAfterMinutes?: number } = { action: 'restart-plex', stopAfterMinutes: 5 };
+	type Other = EndInfo & { status: OtherEnd };
+	const words = (end: Other, c = ctx) => endText(end.status, end, c);
+	it.each<[Other, string]>([
 		[{ status: 'stopped', durationMs: 2300 }, 'Stopped before it finished'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
@@ -97,39 +97,39 @@ describe('endText: each end status has its own words', () => {
 			"\"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen."
 		]
 	])('%o → %s', (e, want) => {
-		expect(endText(e, ctx)).toBe(want);
+		expect(words(e)).toBe(want);
 	});
 
 	it('Task 8.40: a viewer reads HOPS\'s sentence after a stop that left something running, in the toast and the run bar', () => {
 		const left = 'Some of what the script started may still be running. The admin of this HOPS sees why on this tile when signed in.';
-		const stopped: EndInfo = { status: 'stopped', durationMs: 65_000, reason: left };
-		const timedOut: EndInfo = { status: 'timed-out', durationMs: 300_000, reason: left };
-		expect(endText(stopped, ctx)).toBe(`Stopped before it finished. ${left}`);
-		expect(endText(timedOut, ctx)).toBe(`Stopped after its time limit (5 minutes). ${left}`);
+		const stopped: Other = { status: 'stopped', durationMs: 65_000, reason: left };
+		const timedOut: Other = { status: 'timed-out', durationMs: 300_000, reason: left };
+		expect(words(stopped)).toBe(`Stopped before it finished. ${left}`);
+		expect(words(timedOut)).toBe(`Stopped after its time limit (5 minutes). ${left}`);
 		const bar = (end: EndInfo) => runStatus({ phase: 'ended', lines: [], ...ctx, end });
 		expect(bar(stopped)).toEqual({ tone: 'warn', word: 'Stopped', rest: `by you after 1 minute 5 seconds. ${left}` });
 		expect(bar(timedOut)).toEqual({ tone: 'warn', word: 'Stopped', rest: `after its time limit (5 minutes). ${left}` });
 	});
 
 	it('lost and offline without HOPS\'s words still say what happened', () => {
-		expect(endText({ status: 'lost', durationMs: 0 }, ctx)).toBe("The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.");
-		expect(endText({ status: 'offline', durationMs: 0 }, ctx)).toBe(
+		expect(words({ status: 'lost', durationMs: 0 })).toBe("The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.");
+		expect(words({ status: 'offline', durationMs: 0 })).toBe(
 			"This tile's computer stopped answering while \"restart-plex\" ran; its end wasn't seen."
 		);
-		expect(endText({ status: 'no-answer', durationMs: 0 }, ctx)).toBe(
+		expect(words({ status: 'no-answer', durationMs: 0 })).toBe(
 			"This tile's computer didn't answer Stop, so HOPS can't tell whether the script stopped. Look on that computer."
 		);
 	});
 
 	it('a time limit of whole hours reads in hours; an unknown one is left out', () => {
-		expect(endText({ status: 'timed-out', durationMs: 1 }, { action: 'x', stopAfterMinutes: 120 })).toBe(
+		expect(words({ status: 'timed-out', durationMs: 1 }, { action: 'x', stopAfterMinutes: 120 })).toBe(
 			'Stopped after its time limit (2 hours)'
 		);
-		expect(endText({ status: 'timed-out', durationMs: 1 }, { action: 'x' })).toBe('Stopped after its time limit');
+		expect(words({ status: 'timed-out', durationMs: 1 }, { action: 'x' })).toBe('Stopped after its time limit');
 	});
 
 	it('could-not-start with no reason still says so', () => {
-		expect(endText({ status: 'could-not-start', durationMs: 0 }, { action: 'x' })).toBe("Couldn't start: no reason was given");
+		expect(words({ status: 'could-not-start', durationMs: 0 }, { action: 'x' })).toBe("Couldn't start: no reason was given");
 	});
 
 	it('durations and limits read naturally', () => {
