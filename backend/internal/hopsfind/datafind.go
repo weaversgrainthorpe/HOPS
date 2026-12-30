@@ -527,9 +527,9 @@ func isResetRun(args []string) bool {
 }
 
 // isHOPSProgram reports whether a program path names HOPS (hops,
-// hops-linux-arm64, hops-windows-amd64.exe, ...).
+// hops-linux-arm64, hops-windows-amd64.exe, ...), and not the HOPS helper.
 func isHOPSProgram(p string) bool {
-	return strings.HasPrefix(strings.ToLower(filepath.Base(p)), "hops")
+	return strings.HasPrefix(strings.ToLower(filepath.Base(p)), "hops") && !isHelper(p)
 }
 
 // readArgs reads HOPS's arguments as HOPS does: the options given, each by its name without dashes (the last one counts;
