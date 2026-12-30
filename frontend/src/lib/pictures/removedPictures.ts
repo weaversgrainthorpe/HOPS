@@ -16,12 +16,7 @@ import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '#lib/icons/iconManage.t
 /** The page, for links and words. */
 export const REMOVED_PICTURES_HREF = '/settings/database/removed-pictures';
 
-/**
- * What brought a pass, as its heading begins: "When HOPS was updated", "When "x.json" was imported". A pass whose
- * event this page doesn't know (the database takes only these three, so only a database changed outside HOPS has one)
- * says so in the same shape, rather than giving a reason that may be wrong (its time is still shown); the words read
- * before its time in the heading and before "HOPS removed these pictures" in the Delete button's question (W11, w312b).
- */
+/** What brought a pass, as its heading begins: "When HOPS was updated", "When "x.json" was imported". */
 export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 	switch (rec.event) {
 		case 'upgrade':
@@ -30,8 +25,6 @@ export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 			return 'When a backup was restored';
 		case 'import':
 			return rec.file ? `When "${rec.file}" was imported` : 'When a file was imported';
-		default:
-			return "When HOPS did something this list doesn't name";
 	}
 }
 
@@ -45,15 +38,9 @@ export function summaryLine(rec: RemovedRecord): string {
 		const where = [rec.copiedIcons > 0 ? UPLOADS_PLACE : '', rec.copiedBackgrounds > 0 ? BACKGROUND_UPLOADS_PLACE : ''].filter(Boolean);
 		parts.push(`Copied ${pictures(copied)} into HOPS, to ${where.join(' and ')}.`);
 	}
-	parts.push(rec.removed > 0 ? `Removed ${pictures(rec.removed)}.` : 'Nothing was removed.');
-	if (rec.removed > rec.rows.length) {
-		parts.push(`The first ${formatCount(rec.rows.length)} are listed here; HOPS lists at most that many for one pass.`);
-	}
+	parts.push(`Removed ${pictures(rec.removed)}.`);
 	return parts.join(' ');
 }
-
-/** A list whose stored rows HOPS can't read (review F8). */
-export const DAMAGED_LIST = "This list is damaged, so HOPS can't show which pictures it holds. Delete it if you no longer need it.";
 
 /**
  * What the removal left a picture's places with: a tile got HOPS's plain icon, and anything else (a folder, a tab, a
@@ -108,11 +95,7 @@ export function removedText(records: readonly RemovedRecord[], fetchedAt: string
 	const lines = [`HOPS: pictures that couldn't be kept. Fetched at ${fileTime(fetchedAt)}.`, ''];
 	if (records.length === 0) lines.push('No removed pictures.', '');
 	for (const rec of records) {
-		if (rec.damaged) {
-			lines.push(`${eventWords(rec)}, ${fileTime(rec.at)}`, DAMAGED_LIST, '');
-			continue;
-		}
-		lines.push(`${eventWords(rec)}, ${fileTime(rec.at)}`, summaryLine(rec), ...(rec.notes ?? []), '');
+		lines.push(`${eventWords(rec)}, ${fileTime(rec.at)}`, summaryLine(rec), '');
 		rec.rows.forEach((row, i) => {
 			lines.push(`${i + 1}. ${pictureWord(row)}: ${row.address}`);
 			lines.push(`   Why: ${row.why ?? ''}`);
@@ -135,10 +118,6 @@ function csvField(v: string): string {
 export function removedCsv(records: readonly RemovedRecord[]): string {
 	const rows = [['When', 'What happened', 'Picture', 'Address', 'Why', 'Where it was used'].map(csvField).join(',')];
 	for (const rec of records) {
-		if (rec.damaged) {
-			rows.push([fileTime(rec.at), eventWords(rec), '', '', DAMAGED_LIST, ''].map(csvField).join(','));
-			continue;
-		}
 		for (const row of rec.rows) {
 			rows.push(
 				[fileTime(rec.at), eventWords(rec), pictureWord(row), row.address, row.why ?? '', placesOf(row).map(whereText).join('; ')].map(csvField).join(',')

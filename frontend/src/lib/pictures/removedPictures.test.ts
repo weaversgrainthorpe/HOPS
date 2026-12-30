@@ -40,20 +40,13 @@ describe('removed pictures', () => {
 		expect(eventWords({ event: 'restore' })).toBe('When a backup was restored');
 	});
 
-	it("says it doesn't know why for an event it doesn't know, never a reason that may be wrong", () => {
-		const odd = { event: 'something-new' } as unknown as Pick<RemovedRecord, 'event' | 'file'>;
-		// Worded as its siblings are ("When HOPS was updated"), read before the list's time and before "HOPS removed these pictures" (w312b).
-		expect(eventWords(odd)).toBe("When HOPS did something this list doesn't name");
-		expect(eventWords(odd)).not.toContain('updated');
-	});
-
-	it('says what was copied in and where it went, and what was removed; a capped list says so', () => {
+	it('says what was copied in and where it went, and what was removed', () => {
 		expect(summaryLine(rec)).toBe('Copied 2 pictures into HOPS, to Uploads in Settings › Icons. Removed 2 pictures.');
 		expect(summaryLine({ ...rec, copiedIcons: 1, copiedBackgrounds: 1 })).toBe(
 			'Copied 2 pictures into HOPS, to Uploads in Settings › Icons and Uploads in Settings › Backgrounds. Removed 2 pictures.'
 		);
 		expect(summaryLine(rec)).not.toContain('Your icons');
-		expect(summaryLine({ ...rec, copiedIcons: 0, removed: 2500 })).toBe('Removed 2,500 pictures. The first 2 are listed here; HOPS lists at most that many for one pass.');
+		expect(summaryLine({ ...rec, copiedIcons: 0, removed: 2500 })).toBe('Removed 2,500 pictures.');
 	});
 
 	// Task 6.1, R5-2: with no icon chosen a tile shows the plain icon, and a folder, tab or category none. Task 9.39
@@ -143,20 +136,20 @@ describe('removed pictures', () => {
 		expect(lines[2]).toContain('"Couldn\'t reach the site, ""really"""');
 	});
 
-	// Task 8.63: near midnight the day is the HOPS time zone's, in both files; a damaged list's time too.
+	// Task 8.63: near midnight the day is the HOPS time zone's, in both files.
 	it('both files give every time in the HOPS time zone, with its offset, and the day it is there', () => {
 		const late = { ...rec, at: '2026-11-27T23:30:00Z' };
-		const damaged = { ...rec, id: 4, at: '2026-07-01T03:15:00Z', damaged: true };
+		const summer = { ...rec, id: 4, at: '2026-07-01T03:15:00Z' };
 		setHopsTimeZone('Asia/Kolkata');
-		const t = removedText([late, damaged], '2026-11-27T23:45:00Z').split('\n');
+		const t = removedText([late, summer], '2026-11-27T23:45:00Z').split('\n');
 		expect(t[0]).toBe("HOPS: pictures that couldn't be kept. Fetched at 2026-11-28T05:15:00.000+05:30.");
 		expect(t).toContain('When "home.json" was imported, 2026-11-28T05:00:00.000+05:30');
 		setHopsTimeZone('America/New_York');
-		const again = removedText([damaged], '2026-11-28T00:30:00Z').split('\n');
+		const again = removedText([summer], '2026-11-28T00:30:00Z').split('\n');
 		expect(again[0]).toContain('Fetched at 2026-11-27T19:30:00.000-05:00.');
 		expect(again).toContain('When "home.json" was imported, 2026-06-30T23:15:00.000-04:00');
-		const csv = removedCsv([{ ...rec, at: '2026-11-28T00:30:00Z' }, damaged]).trimEnd().split('\r\n');
-		expect(csv.map((l) => l.split(',')[0])).toEqual(['When', '2026-11-27T19:30:00.000-05:00', '2026-11-27T19:30:00.000-05:00', '2026-06-30T23:15:00.000-04:00']);
+		const csv = removedCsv([{ ...rec, at: '2026-11-28T00:30:00Z' }, summer]).trimEnd().split('\r\n');
+		expect(csv.map((l) => l.split(',')[0])).toEqual(['When', '2026-11-27T19:30:00.000-05:00', '2026-11-27T19:30:00.000-05:00', '2026-06-30T23:15:00.000-04:00', '2026-06-30T23:15:00.000-04:00']);
 	});
 
 	it("a time that can't be read is written as HOPS sent it, never as another time", () => {

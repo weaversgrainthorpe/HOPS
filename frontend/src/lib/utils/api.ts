@@ -2226,7 +2226,7 @@ export async function previewBackgroundFromAddress(url: string): Promise<{ dataU
   return fetchAPI('/backgrounds/from-address', { method: 'POST', body: JSON.stringify({ url }) });
 }
 
-/** One picture HOPS removed because it couldn't copy it in (Task 195). `address` never holds a password or key. */
+/** One picture HOPS couldn't keep, and so removed (Task 195). `address` never holds a password or key. */
 export interface RemovedPicture {
   address: string;
   /** Why it was removed, in plain words. */
@@ -2257,13 +2257,9 @@ export interface RemovedRecord {
   file?: string;
   copiedIcons: number;
   copiedBackgrounds: number;
-  /** Every one removed: `rows` may hold fewer (the list keeps at most 2,000 a pass). */
+  /** How many it removed (never 0): each is in `rows`. */
   removed: number;
   rows: RemovedPicture[];
-  /** What the pass couldn't finish after its write, in plain words (entries of Your backgrounds left). */
-  notes?: string[];
-  /** Its stored rows can't be read: shown as damaged, still deletable (the others are read as usual). */
-  damaged?: boolean;
 }
 
 /** GET /api/pictures/removed: every record, newest first. */
