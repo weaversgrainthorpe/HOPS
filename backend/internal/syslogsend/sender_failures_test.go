@@ -18,6 +18,8 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -89,6 +91,75 @@ func TestUDPToADownServerStaysFailingAndSaysSoOnce(t *testing.T) {
 	if n := countMessages(buf, "syslog: sending log lines again"); n != 0 {
 		t.Fatalf("said 'again' %d times while the server was down", n)
 	}
+}
+
+// deadSocket is a UDP socket whose own address has gone: every write fails with err.
+type deadSocket struct {
+	net.Conn
+	err error
+}
+
+func (d deadSocket) Write([]byte) (int, error) {
+	return 0, &net.OpError{Op: "write", Net: "udp", Err: d.err}
+}
+
+// udpWithFirstSocketFailing sends 1 line over UDP to a server that listens, through a first socket whose every write
+// fails with err (each later one works), and is how many sockets were made after wait, and the lines that arrived.
+func udpWithFirstSocketFailing(t *testing.T, err error, wait func(lines chan string, dials *atomic.Int32)) {
+	t.Helper()
+	localLog(t)
+	pc, lerr := net.ListenPacket("udp", "127.0.0.1:0")
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	defer pc.Close()
+	lines := make(chan string, 10)
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, _, err := pc.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			lines <- string(b[:n])
+		}
+	}()
+	s := fastSender("box")
+	var dials atomic.Int32
+	s.dial = func(c Config, ctx context.Context) (net.Conn, error) {
+		conn, derr := c.dial(ctx)
+		if derr == nil && dials.Add(1) == 1 {
+			return deadSocket{conn, err}, nil
+		}
+		return conn, derr
+	}
+	s.Start()
+	defer s.StopWithin(50 * time.Millisecond)
+	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: portOf(pc.LocalAddr()), Protocol: ProtoUDP, MinLevel: slog.LevelDebug})
+	s.Enqueue(record(t, slog.LevelInfo, "after the network change"))
+	wait(lines, &dials)
+}
+
+// HOPS's own computer got another address, so its UDP socket, tied to the old one, can never send again: HOPS makes a
+// new one, and the waiting line goes (A19-3).
+func TestUDPSendsAgainAfterItsSocketStopsWorking(t *testing.T) {
+	udpWithFirstSocketFailing(t, syscall.EINVAL, func(lines chan string, _ *atomic.Int32) {
+		expectLine(t, lines, "after the network change")
+	})
+}
+
+// A refusal is about an earlier line, not the socket: the same one is kept.
+func TestUDPKeepsItsSocketAfterARefusal(t *testing.T) {
+	udpWithFirstSocketFailing(t, syscall.ECONNREFUSED, func(lines chan string, dials *atomic.Int32) {
+		select {
+		case l := <-lines:
+			t.Errorf("a line went through a new socket: %q", l)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if n := dials.Load(); n != 1 {
+			t.Errorf("%d sockets, want the first one kept", n)
+		}
+	})
 }
 
 func TestUDPRecoversOnlyAfterAQuietTime(t *testing.T) {

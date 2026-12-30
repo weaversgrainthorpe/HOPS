@@ -103,6 +103,7 @@ type Sender struct {
 	backoffMin, backoffMax time.Duration
 	udpQuiet               time.Duration
 	now                    func() time.Time
+	dial                   func(Config, context.Context) (net.Conn, error) // Config.dial; tests stand in for a socket that stops working
 }
 
 // New returns a sender that is off until Apply turns it on. hostname is this
@@ -123,6 +124,7 @@ func New(hostname string) *Sender {
 		backoffMax: BackoffMax,
 		udpQuiet:   UDPQuiet,
 		now:        time.Now,
+		dial:       Config.dial,
 	}
 }
 
@@ -435,7 +437,7 @@ func (s *Sender) run() {
 			closeConn()
 		}
 		if conn == nil {
-			c, err := cfg.dial(s.ctx)
+			c, err := s.dial(cfg, s.ctx)
 			if err != nil {
 				s.fail(gen, cfg, err)
 				if !wait() {
@@ -461,11 +463,13 @@ func (s *Sender) run() {
 		s.mu.Unlock()
 		_ = conn.SetWriteDeadline(deadline)
 		if _, err := conn.Write(payload); err != nil {
-			if cfg.Protocol != ProtoUDP {
+			if cfg.Protocol != ProtoUDP || !plainerr.ConnRefused(err) {
+				// UDP too: a socket whose own address has gone (this computer
+				// got another one) never sends again.
 				closeConn()
 			}
-			// UDP keeps its socket: a refusal is about an earlier datagram,
-			// and redialling would make the next write look like success.
+			// UDP keeps its socket after a refusal: that is about an earlier
+			// datagram, and redialling would make the next write look like success.
 			// The line stays queued and is tried again after the backoff.
 			s.fail(gen, cfg, &writeError{err: err})
 			if !wait() {
