@@ -753,6 +753,32 @@ describe('fix round 1', () => {
 		expect(get(r.runs)[KEY]).toBeUndefined();
 	});
 
+	// A37-2 (R17): only the open tab's tiles are drawn, so a run on another tab is of a tile this page hasn't seen.
+	it('signing out also takes the run of a tile on a tab not opened yet, as it may be signed-in only', async () => {
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
+		const r = createRuns(f.deps);
+		await r.refresh('d1'); // no tile registered
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'running' });
+		f.signOut();
+		r.signedOut();
+		expect(get(r.runs)[KEY]).toBeUndefined();
+		// One open to visitors is listed again at the next look.
+		await r.refresh('d1');
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'running', runId: 'r1' });
+	});
+
+	it('a list asked for while signed in and answered after signing out is not used', async () => {
+		let answer!: (v: RunInfo[]) => void;
+		f.deps.activeRuns.mockImplementationOnce(() => new Promise((res) => (answer = res)));
+		const r = createRuns(f.deps);
+		const look = r.refresh('d1');
+		f.signOut();
+		r.signedOut();
+		answer([info({ runId: 'r1', tileId: 't1' })]); // maybe a signed-in-only tile's, on a tab not opened yet
+		await look;
+		expect(get(r.runs)[KEY]).toBeUndefined();
+	});
+
 	it('m1: leaving a dashboard closes its streams and lets their output go; coming back finds them again', async () => {
 		vi.useFakeTimers();
 		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);

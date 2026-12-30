@@ -412,7 +412,7 @@ export interface Runs {
 	watchDashboard(dashboardId: string): () => void;
 	/** Ask HOPS what runs on this dashboard now (also what watchDashboard does first). */
 	refresh(dashboardId: string): Promise<void>;
-	/** The page signed out: every run of an "Only when signed in" tile goes, without a word. */
+	/** The page signed out: every run not known to be open to visitors goes, without a word. */
 	signedOut(): void;
 	stop(key: string): Promise<void>;
 	closePopup(): void;
@@ -742,6 +742,7 @@ export function createRuns(deps: RunsDeps): Runs {
 
 	async function list(dashboardId: string): Promise<void> {
 		const initial = !listed.has(dashboardId);
+		const askedSignedIn = deps.signedIn();
 		let found: RunInfo[];
 		try {
 			found = await deps.activeRuns(dashboardId);
@@ -755,10 +756,12 @@ export function createRuns(deps: RunsDeps): Runs {
 			}
 			return;
 		}
+		const signedIn = deps.signedIn();
+		// Signed out while HOPS was asked: the answer is the admin's, so it isn't used. The next look asks as a visitor.
+		if (askedSignedIn && !signedIn) return;
 		listed.add(dashboardId);
 		reattachProblem.set(null);
 		const followed = following();
-		const signedIn = deps.signedIn();
 		const answerBoot = deps.bootId?.();
 		const listedIds = new Set(found.map((ri) => ri.runId));
 		// A run this page lost touch with (the stream gave up, e.g. through a long HOPS restart, or HOPS
@@ -942,9 +945,11 @@ export function createRuns(deps: RunsDeps): Runs {
 		},
 		refresh,
 		signedOut() {
-			// Global Constraint: signed-out viewers see nothing of an "Only when signed in" tile's run.
+			// Global Constraint: signed-out viewers see nothing of an "Only when signed in" tile's run. A tile this
+			// page hasn't drawn (it is on another tab) may be one, so its run goes too: the next look brings it back
+			// if a visitor may see it.
 			const all = get(runs);
-			drop(Object.keys(all).filter((k) => tiles.get(k)?.signedInOnly), false);
+			drop(Object.keys(all).filter((k) => tiles.get(k)?.signedInOnly !== false), false);
 		},
 		async stop(key) {
 			const r = get(runs)[key];
