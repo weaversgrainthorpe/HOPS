@@ -197,7 +197,8 @@ export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: 
 				end
 			);
 		case 'stopped':
-			return withWhy('Stopped by you', end);
+			// Never "by you": every page showing the tile says it, and HOPS doesn't know who pressed Stop.
+			return withWhy('Stopped before it finished', end);
 		case 'timed-out':
 			return withWhy(`Stopped after its time limit${ctx.stopAfterMinutes ? ` (${formatMinutes(ctx.stopAfterMinutes)})` : ''}`, end);
 		case 'could-not-start':

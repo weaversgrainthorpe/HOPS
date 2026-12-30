@@ -84,7 +84,7 @@ describe('endText: each end status has its own words', () => {
 	it.each<[EndInfo, string]>([
 		[{ status: 'finished', exitCode: 0, durationMs: 2300 }, 'Finished in 2 seconds'],
 		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed: the script ended with error code 3 after 2 seconds'],
-		[{ status: 'stopped', durationMs: 2300 }, 'Stopped by you'],
+		[{ status: 'stopped', durationMs: 2300 }, 'Stopped before it finished'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
 		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called \"restart-plex\""],
@@ -104,7 +104,7 @@ describe('endText: each end status has its own words', () => {
 		const left = 'Some of what the script started may still be running. The admin of this HOPS sees why on this tile when signed in.';
 		const stopped: EndInfo = { status: 'stopped', durationMs: 65_000, reason: left };
 		const timedOut: EndInfo = { status: 'timed-out', durationMs: 300_000, reason: left };
-		expect(endText(stopped, ctx)).toBe(`Stopped by you. ${left}`);
+		expect(endText(stopped, ctx)).toBe(`Stopped before it finished. ${left}`);
 		expect(endText(timedOut, ctx)).toBe(`Stopped after its time limit (5 minutes). ${left}`);
 		const bar = (end: EndInfo) => runStatus({ phase: 'ended', lines: [], ...ctx, end });
 		expect(bar(stopped)).toEqual({ tone: 'warn', word: 'Stopped', rest: `by you after 1 minute 5 seconds. ${left}` });
@@ -274,8 +274,8 @@ describe('running a tile', () => {
 			[{ status: 'timed-out' }, { kind: 'error', text: "\"Restart Plex\": Stopped after its time limit" }],
 			[{ status: 'missing-action' }, { kind: 'error', text: "\"Restart Plex\": This computer's HOPS actions folder has no script called \"restart-plex\"" }],
 			// Task 7.25: the reason sent with an end is in its toast too; a stop that left something running is a warning.
-			[{ status: 'stopped' }, { kind: 'info', text: '"Restart Plex": Stopped by you' }],
-			[{ status: 'stopped', reason: 'Some of it may still be running.' }, { kind: 'warning', text: '"Restart Plex": Stopped by you. Some of it may still be running.' }],
+			[{ status: 'stopped' }, { kind: 'info', text: '"Restart Plex": Stopped before it finished' }],
+			[{ status: 'stopped', reason: 'Some of it may still be running.' }, { kind: 'warning', text: '"Restart Plex": Stopped before it finished. Some of it may still be running.' }],
 			[{ status: 'timed-out', reason: 'Some of it may still be running.' }, { kind: 'error', text: '"Restart Plex": Stopped after its time limit. Some of it may still be running.' }],
 			[{ status: 'failed', reason: "The HOPS helper couldn't tell how the script ended." }, { kind: 'error', text: '"Restart Plex" failed. The HOPS helper couldn\'t tell how the script ended.' }],
 			[{ status: 'finished', exitCode: 0, reason: 'A note.' }, { kind: 'success', text: '"Restart Plex" finished. A note.' }],
@@ -506,7 +506,7 @@ describe("what runs on a dashboard (a reload, other browsers)", () => {
 		]);
 		await vi.advanceTimersByTimeAsync(1000);
 		await vi.advanceTimersByTimeAsync(1000);
-		expect(f.toasts.slice(1)).toEqual([{ kind: 'info', text: "\"Restart Plex\": Stopped by you" }]);
+		expect(f.toasts.slice(1)).toEqual([{ kind: 'info', text: "\"Restart Plex\": Stopped before it finished" }]);
 		unwatch();
 		again();
 		const calls = f.deps.activeRuns.mock.calls.length;
@@ -992,7 +992,7 @@ describe('fix round 1', () => {
 		// HOPS lists it, ended, for a while.
 		listEnd(f, 'r1', 't1', { status: 'stopped' });
 		await vi.advanceTimersByTimeAsync(1000);
-		expect(f.toasts).toEqual([{ kind: 'info', text: "\"Restart Plex\": Stopped by you" }]);
+		expect(f.toasts).toEqual([{ kind: 'info', text: "\"Restart Plex\": Stopped before it finished" }]);
 		await vi.advanceTimersByTimeAsync(2000);
 		unwatch();
 		await vi.advanceTimersByTimeAsync(0);
