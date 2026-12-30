@@ -689,7 +689,7 @@ func (c *checker) col(where, table, column string, value any) {
 // sees: "its place across the tab isn't one HOPS can use; reload the page and make the change again" (review 3.7b
 // re-check R3).
 func colRefusal(table, column string, value any) (rule, detail string) {
-	what, named := colWords(table, column)
+	what, named := columnWords[column]
 	if !named || innerColumns[column] {
 		what = "value"
 	}

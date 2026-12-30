@@ -429,6 +429,8 @@ func technicalOf(err error) string {
 	return err.Error()
 }
 
+// run is the upgrade at a start, from its safety backup to its tidy. A restore's conversion never comes here: it calls
+// write itself (ConvertRestored).
 func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) error {
 	// 2. The safety backup: no conversion without it.
 	if backup == nil {
@@ -511,10 +513,8 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	}
 	res.Converted, res.Listed = true, len(changes)
 	logListed("upgrade", upgradeListName, changes) // committed: the change is made
-	if !u.restore {                                // a restore's conversion has no older notices to carry (only a data folder holds them)
-		for _, n := range u.carried {
-			LogNoticeDetail("upgrade", n)
-		}
+	for _, n := range u.carried {
+		LogNoticeDetail("upgrade", n)
 	}
 	if stoppedAt(stepCommit) {
 		return nil // a test's stop after the commit: the data is converted (the test sees what is left)
@@ -534,10 +534,8 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	if err != nil {
 		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Cause: technicalOf(err)})
 	}
-	if !u.restore { // a restore's backup brings no backups folder of its own
-		cleaned, sizes := cleanOlderBackups(u.ctx, u.dir, olderBackupsOf(u.df))
-		u.after, u.sizes = append(u.after, cleaned...), sizes
-	}
+	cleaned, sizes := cleanOlderBackups(u.ctx, u.dir, olderBackupsOf(u.df))
+	u.after, u.sizes = append(u.after, cleaned...), sizes
 	res.SpaceGivenBack = u.vacuum()
 	// The record that the tidy is done. If it can't be written, the next start tidies again (nothing more to
 	// remove) and gives the space back again: nothing is lost, so nothing to tell the admin (review 1, #9).

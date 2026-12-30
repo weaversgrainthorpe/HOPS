@@ -5,7 +5,7 @@ package store
 // column is never named by its database name in front of the admin. A test checks every column with
 // a rule, and every table rule, of those tables has words here.
 
-// columnWords names a column as the screen would: "<table>.<column>" first, then the column alone.
+// columnWords names a column as the screen would; a column name has the same words whatever its table.
 var columnWords = map[string]string{
 	"id":                          "inner reference",
 	"name":                        "name",
@@ -96,16 +96,6 @@ var columnWords = map[string]string{
 	"http_code":                   "status code",
 	"failing_since_at":            "failing time",
 	"sent_to":                     "address a site sends visitors to",
-	// A column whose words differ by table.
-}
-
-// colWords is the words for table.column, and whether there are any.
-func colWords(table, column string) (string, bool) {
-	if w, ok := columnWords[table+"."+column]; ok {
-		return w, true
-	}
-	w, ok := columnWords[column]
-	return w, ok
 }
 
 // ruleWords puts a table rule whose name uses column names into plain words; a rule not here is plain

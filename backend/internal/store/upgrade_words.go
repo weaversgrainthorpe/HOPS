@@ -9,7 +9,7 @@ import (
 )
 
 // The start-up upgrade's own listing lines and notices (phase 2.4), as facts like the rest of the listing
-// (convert_words.go): a kind, the old file in Old, the cause in Field (for HOPS's log only: logListed), a reason key.
+// (convert_words.go): a kind, the old file in Old, the cause in Cause (for HOPS's log only: logListed), a reason key.
 
 // The kinds of what can go wrong after the commit (design §5.2 step 7, §5.3 "old files that couldn't be
 // removed"): the data is converted and in use either way.
