@@ -278,7 +278,7 @@ describe('SelectionBar', () => {
     tickNode('b');
     await tick();
     recordCrossMove({
-      label: 'the tile', where: 'Other \u203a OT', nodeIds: ['z'],
+      label: 'the tile', where: '"Other \u203a OT"', nodeIds: ['z'],
       source: { id: 'd1', revisionAfter: 5, before: kit.home() },
       target: { id: 'o', revisionAfter: 2, before: kit.other() }
     });

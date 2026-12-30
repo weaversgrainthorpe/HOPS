@@ -52,9 +52,9 @@ test.describe('Blocked status checks page', () => {
       const inner = group.locator(`[data-key="${f.dashId}:${f.id('in')}"]`);
       await expect(inner).toContainText('Inner');
       await expect(inner).toContainText(`${f.name} › Main › Lab`);
-      await expect(inner).toContainText('Blocked by folder Lab');
+      await expect(inner).toContainText('Blocked by folder "Lab"');
       const quiet = group.locator(`[data-key="${f.dashId}:${f.id('q')}"]`);
-      await expect(quiet).toContainText('Blocked by tab Quiet +1 more');
+      await expect(quiet).toContainText('Blocked by tab "Quiet" +1 more');
       await expect(group.getByRole('link', { name: 'Open dashboard' })).toHaveAttribute('href', new RegExp(`${f.path}$`));
       // No bulk edits on this page.
       await expect(page.getByTestId('blocked-status-checks').getByRole('checkbox')).toHaveCount(0);

@@ -68,14 +68,14 @@ describe('level names and the badge tooltip', () => {
   });
   it('gatePlace', () => {
     expect(gatePlace('global', undefined)).toBe('in Settings › Global settings');
-    expect(gatePlace('tab', 'Main')).toBe('for tab Main');
-    expect(gatePlace('folder', '  ')).toBe('for folder Untitled');
+    expect(gatePlace('tab', 'Main')).toBe('for tab "Main"');
+    expect(gatePlace('folder', '  ')).toBe('for folder "Untitled"');
   });
   it('tooltip from the source', () => {
-    expect(disabledTooltip([dash], 'dashboard', 'd')).toBe('Not checked: status checks are Off for dashboard Home');
-    expect(disabledTooltip([dash], 'folder', 'f0')).toBe('Not checked: status checks are Off for folder Media');
+    expect(disabledTooltip([dash], 'dashboard', 'd')).toBe('Not checked: status checks are Off for dashboard "Home"');
+    expect(disabledTooltip([dash], 'folder', 'f0')).toBe('Not checked: status checks are Off for folder "Media"');
     expect(disabledTooltip([dash], 'global', '')).toBe('Not checked: status checks are Off in Settings › Global settings');
-    expect(disabledTooltip([dash], 'tab', 't')).toBe('Not checked: status checks are Off for tab Main');
+    expect(disabledTooltip([dash], 'tab', 't')).toBe('Not checked: status checks are Off for tab "Main"');
     expect(disabledTooltip([dash], 'folder', 'gone')).toBe('Not checked: status checks are Off for a folder above this tile');
     expect(disabledTooltip([dash], 'tile', 'x')).toBe('Status check is Off for this tile');
     expect(disabledTooltip([dash], undefined, undefined)).toBe('Status check is Off for this tile');

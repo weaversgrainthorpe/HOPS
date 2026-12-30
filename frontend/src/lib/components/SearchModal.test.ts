@@ -339,7 +339,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
     expect(screen.getByRole('heading')).toHaveTextContent('Search the loaded dashboards');
     expect(box).toHaveAccessibleName(expect.stringContaining('Search the loaded dashboards'));
     expect(box).toHaveAccessibleName(expect.stringContaining('Home'));
-    expect(screen.getByText(/Not searched yet \(still loading\): Lab\./)).toBeInTheDocument();
+    expect(screen.getByText(/Not searched yet \(still loading\): "Lab"\./)).toBeInTheDocument();
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [layoutD1, labFull] } as Config);
     await tick();
     expect(screen.getByRole('heading')).toHaveTextContent('Search all dashboards');
@@ -353,9 +353,9 @@ describe('SearchModal while the other dashboards are still arriving', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading the other dashboards…');
     await type('t');
     expect(screen.getByRole('button', { name: /Top Tile/ })).toBeInTheDocument();
-    expect(screen.getByText(/Showing matches from Home only/)).toBeInTheDocument();
+    expect(screen.getByText(/Showing matches from "Home" only/)).toBeInTheDocument();
     // Never the unlabelled all-dashboards list.
-    expect(document.querySelector('.search-results')?.closest('.search-panel')?.textContent).toContain('Home only');
+    expect(document.querySelector('.search-results')?.closest('.search-panel')?.textContent).toContain('"Home" only');
   });
 
   it('when the other dashboards could not be loaded: says so with Retry, and Retry recovers', async () => {
@@ -366,7 +366,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the other dashboards");
     await type('tile');
     expect(screen.getByRole('button', { name: /Top Tile/ })).toBeInTheDocument();
-    expect(screen.getByText(/Showing matches from Home only/)).toBeInTheDocument();
+    expect(screen.getByText(/Showing matches from "Home" only/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Other Dash Tile/ })).toBeNull();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -383,7 +383,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
       render(SearchModal, { onClose: () => {} });
       await tick();
       expect(screen.queryByText(/across all dashboards/)).toBeNull();
-      expect(document.querySelector('.search-empty-hint')).toHaveTextContent('Start typing to search Home.');
+      expect(document.querySelector('.search-empty-hint')).toHaveTextContent('Start typing to search "Home".');
       cleanup();
     }
     // Nothing held in full (an unknown address): no hint, the status says it all.
@@ -764,10 +764,10 @@ describe('SearchModal title and scope switch', () => {
       expect(screen.getByRole('heading')).toHaveTextContent('Search the loaded dashboards');
       expect(screen.queryByText(/all dashboards/i, { selector: 'h2' })).toBeNull();
       expect(screen.getByRole('status')).toHaveTextContent('Loading the other dashboards…');
-      expect(screen.getByText(/Not searched yet \(still loading\): Lab\./)).toBeInTheDocument();
-      expect(document.querySelector('.search-empty-hint')).toHaveTextContent('Start typing to search Home.');
+      expect(screen.getByText(/Not searched yet \(still loading\): "Lab"\./)).toBeInTheDocument();
+      expect(document.querySelector('.search-empty-hint')).toHaveTextContent('Start typing to search "Home".');
       await type('t');
-      expect(screen.getByText(/Showing matches from Home only/)).toBeInTheDocument();
+      expect(screen.getByText(/Showing matches from "Home" only/)).toBeInTheDocument();
     });
 
     it('when the others failed to load: says so with Retry and names the dashboard that was not searched', async () => {
@@ -776,7 +776,7 @@ describe('SearchModal title and scope switch', () => {
       render(SearchModal, { onClose: () => {} });
       await tick();
       expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the other dashboards: HOPS hit an error");
-      expect(screen.getByText("Not searched (couldn't load): Lab.")).toBeInTheDocument();
+      expect(screen.getByText('Not searched (couldn\'t load): "Lab".')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     });
 
@@ -788,7 +788,7 @@ describe('SearchModal title and scope switch', () => {
         vi.mocked(api.getDashboard).mockReturnValue(new Promise(() => {})); // stays on its way
         render(SearchModal, { onClose: () => {} });
         await tick();
-        const line = screen.getByText(/Not searched \(couldn't load\): Lab\. HOPS hit an error/).closest('[role="status"]') as HTMLElement;
+        const line = screen.getByText(/Not searched \(couldn't load\): "Lab"\. HOPS hit an error/).closest('[role="status"]') as HTMLElement;
         expect(line).not.toBeNull();
         const retry = screen.getByRole('button', { name: 'Retry loading Lab' });
         expect(line).toContainElement(retry);
@@ -797,7 +797,7 @@ describe('SearchModal title and scope switch', () => {
         await tick();
         expect(api.getDashboard).toHaveBeenCalledWith('d2');
         expect(get(dashboardFetches).d2).toBe('loading');
-        expect(screen.getByText(/Not searched yet \(still loading\): Lab\./)).toBeInTheDocument();
+        expect(screen.getByText(/Not searched yet \(still loading\): "Lab"\./)).toBeInTheDocument();
         expect(screen.queryByText(/couldn't load/)).toBeNull();
         cleanup();
         vi.mocked(api.getDashboard).mockReset();
@@ -810,14 +810,14 @@ describe('SearchModal title and scope switch', () => {
       vi.mocked(api.getConfig).mockReturnValue(new Promise(() => {}));
       render(SearchModal, { onClose: () => {} });
       await tick();
-      expect(screen.getByText("Not searched (couldn't load): Lab.")).toHaveAttribute('role', 'status');
+      expect(screen.getByText('Not searched (couldn\'t load): "Lab".')).toHaveAttribute('role', 'status');
       const retries = screen.getAllByRole('button', { name: /Retry/ });
       expect(retries).toHaveLength(1);
       await fireEvent.click(retries[0]);
       await tick();
       expect(api.getConfig).toHaveBeenCalled();
       expect(screen.getByText('Loading the other dashboards…')).toBeInTheDocument();
-      expect(screen.getByText(/Not searched yet \(still loading\): Lab\./)).toBeInTheDocument();
+      expect(screen.getByText(/Not searched yet \(still loading\): "Lab"\./)).toBeInTheDocument();
       vi.mocked(api.getConfig).mockReset();
     });
 

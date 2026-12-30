@@ -13,7 +13,7 @@
   import { ISSUES_ADDRESS, REPORT_WITH_LOG_FILE } from '#lib/utils/reportWhere.ts';
 
   interface Props {
-    /** What didn't load, as it finishes "Couldn't load …": "your dashboards", "this dashboard", its name. */
+    /** What didn't load, as it finishes "Couldn't load …": "your dashboards", "this dashboard", its name in quotes. */
     what: string;
     /** Why, as HOPS said it: shown to the signed-in admin only. */
     reason: string;

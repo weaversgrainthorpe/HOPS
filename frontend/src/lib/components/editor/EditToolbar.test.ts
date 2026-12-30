@@ -111,7 +111,7 @@ describe('EditToolbar', () => {
     const undoBtn = () => screen.getByRole('button', { name: /^Undo/ }) as HTMLButtonElement;
     expect(undoBtn().disabled).toBe(true);
     recordCrossMove({
-      label: 'the tile', where: 'Other \u203a OT', nodeIds: ['a'],
+      label: 'the tile', where: '"Other \u203a OT"', nodeIds: ['a'],
       source: { id: 'd1', revisionAfter: 5, before: kit.home() },
       target: { id: 'o', revisionAfter: 2, before: kit.other() }
     });

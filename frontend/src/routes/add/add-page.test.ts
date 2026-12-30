@@ -349,7 +349,7 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
     begin('a');
     render(AddPage);
     await screen.findByRole('form', { name: 'Add to HOPS' });
-    expect(screen.getByRole('note').textContent).toBe('Adds to Home, which you are editing. Click Save there to keep it.');
+    expect(screen.getByRole('note').textContent).toBe('Adds to "Home", which you are editing. Click Save there to keep it.');
   });
 
   it('asks the dashboard it goes back to to show the new tile, named as a new tile', async () => {
@@ -389,7 +389,7 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
       screen.getByRole('button', { name: 'Add' }).click();
       await waitFor(() =>
         expect(document.querySelector('#add-error')?.textContent).toBe(
-          'The tile was not added to Home. The message at the bottom of the screen says why (click Add to see it again). Put that right, or choose another place for the tile.'
+          'The tile was not added to "Home". The message at the bottom of the screen says why (click Add to see it again). Put that right, or choose another place for the tile.'
         )
       );
       expect(messages().some((m) => why.test(m)), messages().join(' | ')).toBe(true);
@@ -437,7 +437,7 @@ describe('Add to HOPS says where it adds', () => {
     config.set(whole());
     render(AddPage);
     await screen.findByRole('form', { name: 'Add to HOPS' });
-    await waitFor(() => expect(document.querySelector('#add-where-hint')?.textContent).toContain('Adds to Home › Main.'));
+    await waitFor(() => expect(document.querySelector('#add-where-hint')?.textContent).toContain('Adds to "Home › Main".'));
     everyLine('Add to HOPS, where it adds', document.querySelector('#add-where-hint')?.textContent?.trim() ?? '');
   });
 });

@@ -206,7 +206,7 @@ test.describe('multi-select on a computer', () => {
     ], { settings: homeSettings });
     const errors = await openEditing(page, home.path, home.id('a'));
     const pair = [home.id('a'), home.id('b')];
-    const where = `${lab.name} › Main`;
+    const where = `"${lab.name} › Main"`;
 
     const moveTo = async () => {
       // The one Move or copy dialog, from the bar: Lab's Main tab, Move.

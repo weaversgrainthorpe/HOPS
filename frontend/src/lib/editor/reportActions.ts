@@ -121,7 +121,7 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
     }
     return { ok: true, saved, savedIds, wayBack };
   } catch (e) {
-    const partial = saved.length ? ` Already saved before this failed: ${saved.join(', ')}.` : '';
+    const partial = saved.length ? ` Already saved before this failed: ${saved.map((n) => `"${n}"`).join(', ')}.` : '';
     if (e instanceof ConflictError) {
       let reloadError: string | undefined;
       try {
@@ -209,10 +209,10 @@ export function placeOf(d: TreeDashboard, id: string): string {
   return [ctx.dashboardName, ctx.tab?.name, ...ctx.folders.map((f) => f.name)].map(named).join(' › ');
 }
 
-/** What became of a tile that isn't on its row's dashboard: "deleted" or "moved to Other › Main". */
+/** What became of a tile that isn't on its row's dashboard: `deleted` or `moved to "Other › Main"`. */
 export function fateOf(t: Pick<ReportTile, 'id'>): string {
   const p = whereIsTile(t.id);
-  return p ? `moved to ${p.path.join(' › ')}` : 'deleted';
+  return p ? `moved to "${p.path.join(' › ')}"` : 'deleted';
 }
 
 /** The tile is gone from its row's dashboard: why nothing was done to it (the report then refreshes its rows). */
@@ -281,7 +281,7 @@ export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: 
   const gone: ReportTile[] = [];
   for (const t of targets) {
     const s = storedTile(t);
-    if (s) found.push({ t, d: s.dashboard, where: placeOf(s.dashboard, t.id) });
+    if (s) found.push({ t, d: s.dashboard, where: `"${placeOf(s.dashboard, t.id)}"` });
     else gone.push(t);
   }
   const goneIds = gone.map((t) => t.id);

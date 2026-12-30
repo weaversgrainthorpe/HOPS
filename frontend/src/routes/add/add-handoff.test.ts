@@ -64,7 +64,9 @@ async function openWithPageIcon() {
   render(AddPage);
   await screen.findByRole('form', { name: 'Add to HOPS' });
   await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
-  await waitFor(() => expect(screen.getByTestId('presence-note').textContent).toContain(other.editing ? 'the tile will be added to that edit' : 'straight away'));
+  await waitFor(() => expect(screen.getByTestId('presence-note').textContent).toBe(other.editing
+    ? '"Home" is open for editing in another tab — the tile will be added to that edit.'
+    : 'The tile is saved to "Home" straight away.'));
 }
 
 describe('Add to HOPS hands a tile with the page\'s own icon to the tab editing the dashboard', () => {
@@ -75,6 +77,7 @@ describe('Add to HOPS hands a tile with the page\'s own icon to the tab editing 
     await waitFor(() => expect(other.sent).toHaveLength(2), { timeout: 4000 });
     expect(other.sent[0]).toBeTruthy();
     expect(other.sent[1]).toBe(other.sent[0]);
+    expect((await screen.findByText(/didn't confirm/)).textContent).toMatch(/^Your other tab editing "Home" didn't confirm it took the tile/);
     expect(api.addFoundIcon).toHaveBeenCalledTimes(1);
   });
 
@@ -88,6 +91,25 @@ describe('Add to HOPS hands a tile with the page\'s own icon to the tab editing 
     expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 
+  // Names of dashboards read in quotes, as everywhere (R7, R26-3).
+  it('the result names the dashboard in quotes: added to the other tab\'s edit, started since, or saved', async () => {
+    other.editing = false;
+    other.answer = { ok: true };
+    await openWithPageIcon();
+    other.editing = true;
+    screen.getByRole('button', { name: 'Add' }).click();
+    expect(await screen.findByText('Added to your edit of "Home" in your other tab. You can close this tab.', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText('"Home" has unsaved changes in another tab now, so the tile went to that edit instead of being saved here.')).toBeInTheDocument();
+  });
+
+  it('saved here: "Added … to" names the dashboard in quotes', async () => {
+    other.editing = false;
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: whole() } as never);
+    await openWithPageIcon();
+    screen.getByRole('button', { name: 'Add' }).click();
+    expect(await screen.findByText('Added "Example" to "Home".', {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+
   it.each([
     ['That tab no longer exists.', 'That tab no longer exists'],
     ['that tab is no longer editing this dashboard', 'that tab is no longer editing this dashboard']
@@ -96,6 +118,6 @@ describe('Add to HOPS hands a tile with the page\'s own icon to the tab editing 
     await openWithPageIcon();
     screen.getByRole('button', { name: 'Add' }).click();
     const words = await screen.findByText(/couldn't take the tile/);
-    expect(words.textContent?.trim()).toBe(`Your other tab editing Home couldn't take the tile: ${said}. Nothing was added.`);
+    expect(words.textContent?.trim()).toBe(`Your other tab editing "Home" couldn't take the tile: ${said}. Nothing was added.`);
   });
 });

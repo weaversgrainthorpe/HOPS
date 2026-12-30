@@ -13,7 +13,7 @@
 import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem, TreeTab } from '#lib/types/layout.ts';
 import type { ContainerRef } from './treeOps';
 import { locate } from './treeOps';
-import { UNTITLED } from '#lib/utils/untitled.ts';
+import { UNTITLED, named } from '#lib/utils/untitled.ts';
 
 export type CheckSource = 'global' | 'dashboard' | 'tab' | 'folder' | 'tile';
 export type GateLevel = 'global' | 'dashboard' | 'tab' | 'folder';
@@ -126,7 +126,7 @@ function nameIn(dashboards: readonly ConfigDashboard[], id: string): string | un
     return undefined;
   };
   for (const d of dashboards) {
-    if (d.id === id) return label(d) ?? 'this dashboard';
+    if (d.id === id) return label(d) ?? UNTITLED;
     for (const t of Array.isArray(d.tabs) ? d.tabs : []) {
       if (t.id === id) return label(t) ?? UNTITLED;
       const r = walk((t.items ?? []));
@@ -143,13 +143,12 @@ export function levelNameIn(dashboards: TreeDashboard[], source: CheckSource | s
 }
 
 /**
- * Where a gate is, as the sentences say it: "in Settings › Global settings", or "for <level> <name>"
- * (a nameless one reads "for folder Untitled").
+ * Where a gate is, as the sentences say it: "in Settings › Global settings", or `for <level> "<name>"`
+ * (a nameless one reads `for folder "Untitled"`).
  */
 export function gatePlace(source: GateLevel, name: string | undefined): string {
   if (source === 'global') return 'in Settings › Global settings';
-  const n = name?.trim();
-  return n ? `for ${source} ${n}` : `for ${source} ${UNTITLED}`;
+  return `for ${source} "${named(name)}"`;
 }
 
 /** The badge tooltip for a tile that is not checked. */
@@ -216,7 +215,7 @@ export function contextForTab(d: Pick<TreeDashboard, 'id' | 'name'>): StatusCont
  */
 export function contextGateName(ctx: StatusContext, b: Block): string | undefined {
   if (b.source === 'global') return undefined;
-  if (b.source === 'dashboard') return ctx.dashboardName?.trim() || 'this dashboard';
+  if (b.source === 'dashboard') return label({ name: ctx.dashboardName });
   const lv: { id: string; name?: unknown } | undefined =
     ctx.tab && ctx.tab.id === b.sourceId ? ctx.tab : ctx.folders.find((f) => f.id === b.sourceId);
   return lv && label(lv);

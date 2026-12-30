@@ -416,7 +416,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		apply('Change', (d) => ({ ...d, settings: { statusChecksEnabled: false } }));
 		const { default: StatusCheckSetting } = await import('./StatusCheckSetting.svelte');
 		render(StatusCheckSetting, { props: { level: 'tab', value: 'enabled', context: { dashboardId: 'd1', dashboardName: 'D', tab: null, folders: [] } } });
-		expect(await screen.findByText('Status checks are Off for dashboard D, so this setting has no effect')).toBeInTheDocument();
+		expect(await screen.findByText('Status checks are Off for dashboard "D", so this setting has no effect')).toBeInTheDocument();
 	});
 });
 

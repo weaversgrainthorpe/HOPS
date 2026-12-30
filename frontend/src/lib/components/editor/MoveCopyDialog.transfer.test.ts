@@ -220,9 +220,9 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
     await waitFor(() => expect(toasts().some((t) => t.action?.label === 'Undo')).toBe(true));
     const t = toasts().find((x) => x.action?.label === 'Undo')!;
     expect(t.type).toBe('success');
-    expect(t.message).toBe('Moved the 2 tiles to Lab \u203a Main and saved both dashboards.');
+    expect(t.message).toBe('Moved the 2 tiles to "Lab \u203a Main" and saved both dashboards.');
     expect(get(crossMoveUndoable)).toBe(true);
-    expect(get(session)!.crossMove).toMatchObject({ label: 'the 2 tiles', where: 'Lab \u203a Main', nodeIds: ['a', 'b'] });
+    expect(get(session)!.crossMove).toMatchObject({ label: 'the 2 tiles', where: '"Lab \u203a Main"', nodeIds: ['a', 'b'] });
 
     // Undo sends both dashboards' exact pre-move copies, at the revisions the move left.
     vi.mocked(api.undoTransfer).mockResolvedValue({
@@ -236,7 +236,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
       source: { id: 'd1', revision: 6, dashboard: home() },
       target: { id: 'lab', revision: 4, dashboard: lab() }
     });
-    await waitFor(() => expect(ok).toHaveBeenCalledWith('Moved the 2 tiles back from Lab \u203a Main'));
+    await waitFor(() => expect(ok).toHaveBeenCalledWith('Moved the 2 tiles back from "Lab \u203a Main"'));
     expect(nodeIn(draft(), 'a')).toBeTruthy();
     expect(get(session)!.baseRevision).toBe(7);
     expect([...get(selectedNodes)]).toEqual(['a', 'b']);

@@ -257,7 +257,7 @@ describe('Check all links now', () => {
       if (!el) throw new Error('no failure');
       return el;
     });
-    expect(alert.textContent).toBe('Not saved: disk full. Already saved before this failed: Home.');
+    expect(alert.textContent).toBe('Not saved: disk full. Already saved before this failed: "Home".');
     // The tile that was saved is shown as watched; the other keeps its tickbox.
     expect(screen.queryByRole('checkbox', { name: 'Tick Tile a' })).toBeNull();
     expect(screen.getByRole('checkbox', { name: 'Tick Tile c' })).toBeTruthy();
@@ -350,7 +350,7 @@ describe('Check all links now', () => {
     await screen.findByText(/didn't answer/);
     expect(screen.queryByRole('checkbox', { name: 'Tick Tile a' })).toBeNull();
     expect(document.querySelector('[data-gone]')?.textContent).toContain('Deleted after this check ran');
-    expect(document.querySelector('[data-moved]')?.textContent).toContain('Moved since the check: it is now in Home › Other');
+    expect(document.querySelector('[data-moved]')?.textContent).toContain('Moved since the check: it is now in "Home › Other"');
     await fireEvent.click(screen.getAllByRole('button', { name: 'Locate' })[0]);
     expect(document.querySelector('[data-row-note]')?.textContent).toBe('"Tile a" was deleted after this check ran, so there is nothing to locate, edit or delete.');
   });

@@ -455,7 +455,7 @@
         for (const id of found) turnedOn.add(id);
       }
     } catch (e) {
-      const partial = saved.length ? ` Already saved before this failed: ${saved.join(', ')}.` : '';
+      const partial = saved.length ? ` Already saved before this failed: ${saved.map((n) => `"${n}"`).join(', ')}.` : '';
       if (e instanceof ConflictError) {
         watchError = `Not saved: a dashboard was changed somewhere else, so its status checks weren't turned on. Reloaded; tick the tiles and try again.${partial}`;
         void loadConfig({ background: true });
@@ -671,7 +671,7 @@
                 <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit, delete or turn on.</span>
               {/if}
               {#if f.moved && !f.gone}
-                <span class="note" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</span>
+                <span class="note" data-moved>Moved since the check: it is now in "{where(f)}", and Locate goes there.</span>
               {/if}
               {#if f.nowUrl !== undefined && !f.gone}
                 <span class="note" data-now-url>
@@ -712,7 +712,7 @@
             <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit or delete.</span>
           {/if}
           {#if f.moved && !f.gone}
-            <span class="note" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</span>
+            <span class="note" data-moved>Moved since the check: it is now in "{where(f)}", and Locate goes there.</span>
           {/if}
           {#if f.nowUrl !== undefined && !f.gone}
             <span class="note" data-now-url>Its address changed since the check: now <code>{f.nowUrl || '(none)'}</code>. Check again to test it.</span>

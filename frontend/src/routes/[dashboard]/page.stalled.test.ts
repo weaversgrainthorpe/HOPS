@@ -81,15 +81,15 @@ describe('a stalled connection', () => {
 
     await vi.advanceTimersByTimeAsync(LIGHT_READ_TIMEOUT_MS);
     await tick();
-    expect(screen.getByRole('heading', { name: "Couldn't load Beta" })).toBeInTheDocument();
-    const failure = screen.getByRole('heading', { name: "Couldn't load Beta" }).parentElement!;
+    expect(screen.getByRole('heading', { name: 'Couldn\'t load "Beta"' })).toBeInTheDocument();
+    const failure = screen.getByRole('heading', { name: 'Couldn\'t load "Beta"' }).parentElement!;
     expect(failure).toHaveTextContent(/Loading took too long/);
 
     online = true;
     await fireEvent.click(failure.querySelector('button')!);
     await vi.advanceTimersByTimeAsync(0);
     await tick();
-    expect(screen.queryByRole('heading', { name: "Couldn't load Beta" })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Couldn\'t load "Beta"' })).toBeNull();
     expect(reads.at(-1)).toContain('/config');
     expect(get(config)!.dashboards.find((d) => d.id === 'b')!.partial).toBeUndefined();
   });

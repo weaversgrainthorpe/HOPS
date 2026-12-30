@@ -99,7 +99,7 @@ test('Add puts the tile on the chosen dashboard, tab and folder; then Open the d
   await choose(f, d.name, 'Second');
   await expect(chosenRow(f)).toContainText('Second');
   await f.getByRole('button', { name: 'Add' }).click();
-  await expect(page.getByText(`Added "My Tool" to ${d.name}.`)).toBeVisible();
+  await expect(page.getByText(`Added "My Tool" to "${d.name}".`)).toBeVisible();
   let stored = await storedDash(page, d.id);
   const t2 = stored.tabs.find((t) => t.id === d.t2)!;
   const tile = t2.items.find((n) => n.name === 'My Tool')!;
@@ -239,7 +239,7 @@ test('while editing: /add proposes that dashboard and tab, adds INTO the draft (
   await expect(chosenRow(f)).toContainText('Second');
   await expect(f.locator('#add-where-hint')).toContainText(d.name);
   await expect(page.getByTestId('add-target')).toHaveText(`Adding to ${d.name}`);
-  await expect(page.getByText(`Adds to ${d.name}, which you are editing. Click Save there to keep it.`)).toBeVisible();
+  await expect(page.getByText(`Adds to "${d.name}", which you are editing. Click Save there to keep it.`)).toBeVisible();
   await f.getByRole('button', { name: 'Add' }).click();
 
   // Back in the editor on that dashboard and tab, the tile part of the unsaved changes.
@@ -324,10 +324,10 @@ test('an edit with unsaved changes in another tab: told up front; Add hands the 
     const f = addForm(b);
     await choose(f, d.name, 'Main');
     // Before any input: the note says where the tile will go.
-    await expect(b.getByTestId('presence-note')).toHaveText(`${d.name} is open for editing in another tab — the tile will be added to that edit.`);
+    await expect(b.getByTestId('presence-note')).toHaveText(`"${d.name}" is open for editing in another tab — the tile will be added to that edit.`);
     await expect(b.getByTestId('add-lookup')).toHaveText(/^Couldn't look up this address: .+\. Choose a name and icon yourself\.$/); // never silent
     await f.getByRole('button', { name: 'Add' }).click();
-    await expect(b.getByText(`Added to your edit of ${d.name} in your other tab. You can close this tab.`)).toBeVisible();
+    await expect(b.getByText(`Added to your edit of "${d.name}" in your other tab. You can close this tab.`)).toBeVisible();
 
     // In A: part of the draft, toasted, unsaved; Undo removes it (and only it); nothing was saved.
     await expect(page.getByText('Added "Grafana" from Add to HOPS — save to keep it.')).toBeVisible();
@@ -358,9 +358,9 @@ test('a clean edit in another tab: Add saves directly; that tab follows the new 
     await b.goto(addUrl({ url: 'https://direct.addh.test/', name: 'Direct One' }));
     const f = addForm(b);
     await choose(f, d.name, 'Main');
-    await expect(b.getByTestId('presence-note')).toHaveText(`${d.name} is open for editing in another tab with no unsaved changes — the tile will be saved and that tab updated.`);
+    await expect(b.getByTestId('presence-note')).toHaveText(`"${d.name}" is open for editing in another tab with no unsaved changes — the tile will be saved and that tab updated.`);
     await f.getByRole('button', { name: 'Add' }).click();
-    await expect(b.getByText(`Added "Direct One" to ${d.name}. The tab editing it was updated.`)).toBeVisible();
+    await expect(b.getByText(`Added "Direct One" to "${d.name}". The tab editing it was updated.`)).toBeVisible();
     expect((await storedDash(page, d.id)).revision).toBeGreaterThan(rev);
 
     // A follows (still editing, still clean), then a change of its own saves without a conflict.
@@ -408,7 +408,7 @@ test('the hand-off is not acknowledged: a visible failure with Copy / Retry; the
       BroadcastChannel.prototype.postMessage = (window as unknown as { __post: typeof BroadcastChannel.prototype.postMessage }).__post;
     });
     await f.getByRole('button', { name: 'Retry', exact: true }).click();
-    await expect(b.getByText(`Added to your edit of ${d.name} in your other tab. You can close this tab.`)).toBeVisible();
+    await expect(b.getByText(`Added to your edit of "${d.name}" in your other tab. You can close this tab.`)).toBeVisible();
     await expect(a.getByText('Zqx Handoff', { exact: true })).toHaveCount(1);
     expect(JSON.stringify(await storedDash(page, d.id))).not.toContain('Zqx Handoff');
 

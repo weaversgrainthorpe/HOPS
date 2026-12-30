@@ -48,7 +48,7 @@
   const where = (d: TreeDashboard, r: BlockedRow) => reportPath([d.name, ...r.path.slice(0, -1)]);
   function blockedByText(r: BlockedRow): string {
     const b = r.blockedBy;
-    const what = `${b.source} ${b.name}`;
+    const what = `${b.source} "${b.name}"`;
     return b.more ? `${what} +${formatCount(b.more)} more` : what;
   }
 

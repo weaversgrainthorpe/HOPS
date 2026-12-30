@@ -133,7 +133,7 @@ describe('tiles deleted from 2 dashboards: a save, and a backup, for each', () =
     vi.mocked(api.saveDashboard).mockImplementationOnce(saveFirst).mockRejectedValueOnce(new Error('disk full'));
     const r = await deleteReportTiles([plex, nas]);
     expect(r.ok).toBe(false);
-    expect(r.message).toContain('Already saved before this failed: Home.');
+    expect(r.message).toContain('Already saved before this failed: "Home".');
     expect(r.message).toContain(WAY_BACK);
   });
 });

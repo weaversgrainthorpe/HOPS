@@ -866,7 +866,7 @@ export function setLook(
 
 // ---------------------------------------------------------------- cross-dashboard transfer
 
-/** "Lab › Main" (› the folder's name when the items went into one): where a transfer put them. */
+/** `"Lab › Main"`, in its quotes (› the folder's name when the items went into one): where a transfer put them. */
 export function placeName(d: TreeDashboard, tabId: string, folderId?: string): string {
   const tab = d.tabs.find((t) => t.id === tabId);
   const parts = [named(d.name), named(tab?.name)];
@@ -874,7 +874,7 @@ export function placeName(d: TreeDashboard, tabId: string, folderId?: string): s
     const f = findIn(d, folderId);
     parts.push(f ? named(f.name) : 'a folder'); // "a folder" only when it is gone; a nameless one is "Untitled"
   }
-  return parts.join(' \u203a ');
+  return `"${parts.join(' \u203a ')}"`;
 }
 
 /**
@@ -913,11 +913,11 @@ export async function transferAndRebase(
   const where = !targetHeld || !Array.isArray(targetHeld.tabs)
     ? 'the other dashboard'
     : req.tabIds?.length
-      ? named(targetHeld.name)
+      ? `"${named(targetHeld.name)}"`
       : placeName(targetHeld, req.target.tabId, req.target.folderId);
   // While the request is out the editor is busy, exactly as during a move's Undo: every edit, undo,
   // redo and save is refused with this reason, so the session is still clean when the answer comes.
-  const release = holdBusy(`${req.mode === 'copy' ? 'Copying' : 'Moving'} to "${where}"…`);
+  const release = holdBusy(`${req.mode === 'copy' ? 'Copying' : 'Moving'} to ${where}…`);
   if (!release) {
     refusedWhileBusy();
     return false;

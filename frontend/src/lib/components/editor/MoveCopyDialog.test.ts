@@ -265,8 +265,8 @@ describe('MoveCopyDialog tree picker', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const t = get(toast).find((x) => x.action?.label === 'Undo');
-    expect(t?.message).toBe('Moved the tile to Other \u203a OT and saved both dashboards.');
-    expect(get(session)!.crossMove).toMatchObject({ nodeIds: ['a'], where: 'Other \u203a OT' });
+    expect(t?.message).toBe('Moved the tile to "Other \u203a OT" and saved both dashboards.');
+    expect(get(session)!.crossMove).toMatchObject({ nodeIds: ['a'], where: '"Other \u203a OT"' });
   });
 });
 
