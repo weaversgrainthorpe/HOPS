@@ -271,10 +271,10 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
       render(MoveCopyDialog, { ids: [], tabIds: ['t2'], onClose });
       expect(row('lab').textContent).toContain('Being edited');
       await fireEvent.click(row('lab'));
-      expect(screen.getByText(/^Not moved or copied: "Lab" is being edited in this browser/)).toBeInTheDocument();
+      expect(screen.getByText(/^Not moved or copied: "Lab" is being edited in another tab or window of this browser/)).toBeInTheDocument();
       expect(btn('Move')).toBeDisabled();
       expect(await transferTabs(['t2'], 'move', 'lab')).toBe(false);
-      expect(messages().at(-1)).toMatch(/^Not moved: "Lab" is being edited in this browser/);
+      expect(messages().at(-1)).toMatch(/^Not moved: "Lab" is being edited in another tab or window of this browser/);
       expect(api.transferNodes).not.toHaveBeenCalled();
     } finally {
       setOtherTabsEditing(null);

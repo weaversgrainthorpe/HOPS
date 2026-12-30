@@ -328,21 +328,25 @@ describe('ImportModal', () => {
 
   it('replacing a dashboard that is being edited (open session or parked draft) is refused with the reason; nothing is imported (audit #4)', async () => {
     const { config } = await import('#lib/stores/config.ts');
-    const { begin, apply, park, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
+    const { begin, apply, park, setOtherTabsEditing, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as never);
     try {
-      begin('d1');
+      setOtherTabsEditing(() => new Set(['d1']));
       render(ImportModal, { props: { onClose: vi.fn() } });
       await toChoices();
       await fireEvent.click(screen.getByRole('radio', { name: /Replace/ }));
       await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
       expect(await screen.findByTestId('import-error')).toHaveTextContent(
-        'Not imported: "Home" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then import.'
+        'Not imported: "Home" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then import.'
       );
+      setOtherTabsEditing(null);
+      begin('d1');
       apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
       expect(park()).toBe(true);
       await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
-      expect(screen.getByTestId('import-error')).toHaveTextContent(/"Home" is being edited in this browser/);
+      expect(screen.getByTestId('import-error')).toHaveTextContent(
+        'Not imported: you still have unsaved changes to "Home", kept from before you were signed out. Open "Home" and click the pencil in the top bar to save them, or click Discard at the top of this page, then import.'
+      );
       expect(api.importConfig).not.toHaveBeenCalled();
       // Keep both writes nothing to Home, so it goes ahead.
       vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', notCarried: [] } as never);
@@ -350,6 +354,7 @@ describe('ImportModal', () => {
       await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
       await vi.waitFor(() => expect(api.importConfig).toHaveBeenCalled());
     } finally {
+      setOtherTabsEditing(null);
       resetEditSessionForTests();
       config.set(null);
     }

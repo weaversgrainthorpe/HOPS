@@ -240,7 +240,7 @@ describe.each(cases)('$name rows', (c) => {
     const row = await c.row('plex');
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     const note = await waitFor(() => { const n = row.querySelector('[data-row-note]'); if (!n) throw new Error('no note'); return n; });
-    expect(note.textContent).toContain('Not deleted: "Home" is being edited in this browser');
+    expect(note.textContent).toContain('Not deleted: "Home" is being edited in another tab or window of this browser');
     expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 

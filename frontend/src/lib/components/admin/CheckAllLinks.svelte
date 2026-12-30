@@ -429,7 +429,7 @@
     const editing = dashboardsBeingEdited();
     const busy = [...byDash.values()].find((l) => editing.has(l[0].dashboardId));
     if (busy) {
-      watchError = beingEditedMessage('Not changed', busy[0].dashboardName, 'try again');
+      watchError = beingEditedMessage(busy[0].dashboardId, busy[0].dashboardName, 'Not changed', 'try again');
       return;
     }
 

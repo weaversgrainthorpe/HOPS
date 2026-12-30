@@ -15,11 +15,11 @@ describe('Settings › Dashboards: Delete for the ticked rows (pure)', () => {
     expect(deleteDashboardsRefusal([a, b], new Set())).toBe('');
     expect(deleteDashboardsRefusal([a, b], new Set(['x']))).toBe('');
     expect(deleteDashboardsRefusal([a, b], new Set(['b']))).toBe(
-      'Can\'t delete: "Beta" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then delete the dashboards. Or untick it.'
+      'Can\'t delete: "Beta" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then delete the dashboards. Or untick it.'
     );
     // One ticked: the single Delete's words.
     expect(deleteDashboardsRefusal([b], new Set(['b']), 'Not deleted')).toBe(
-      'Not deleted: "Beta" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then delete the dashboard.'
+      'Not deleted: "Beta" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then delete the dashboard.'
     );
   });
 

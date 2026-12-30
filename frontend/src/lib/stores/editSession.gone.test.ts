@@ -34,7 +34,7 @@ import { editMode, followRoute } from './editMode';
 import { toast } from './toast';
 import {
 	session, dirty, begin, apply, save, sessionGone, sessionConflict, resetEditSessionForTests,
-	dashboardsBeingEdited, beingEditedRefusal, anyBeingEditedRefusal, setOtherTabsEditing, sessionBusy
+	dashboardsBeingEdited, beingEditedRefusal, anyBeingEditedRefusal, setOtherTabsEditing, sessionBusy, park, parkedDraft
 } from './editSession';
 import ConflictBanner from '#lib/components/ConflictBanner.svelte';
 import type { TreeDashboard, TreeConfig } from '#lib/types/layout.ts';
@@ -180,11 +180,30 @@ describe('other tabs of this browser count for the "being edited" rule', () => {
 		// True of an edit session with nothing changed too (Task 9.34, A34-3): Save and Discard are greyed out
 		// there, so what works, leaving edit mode, is said.
 		expect(beingEditedRefusal('o', 'Other', 'Not deleted', 'delete the dashboard')).toBe(
-			'Not deleted: "Other" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then delete the dashboard.'
+			'Not deleted: "Other" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then delete the dashboard.'
 		);
-		expect(anyBeingEditedRefusal('Not reset', 'reset')).toMatch(/^Not reset: "Other" is being edited in this browser\./);
+		expect(anyBeingEditedRefusal('Not reset', 'reset')).toMatch(/^Not reset: "Other" is being edited in another tab or window of this browser\./);
 		setOtherTabsEditing(null);
 		expect(anyBeingEditedRefusal('Not reset', 'reset')).toBe('');
+	});
+});
+
+// Task 9.23, R34-1: "Open it … leave edit mode" can't be followed for changes kept from before a sign-out.
+describe('changes kept from before a sign-out: the refusal says so, with the 2 ways out', () => {
+	it('names the dashboard, save or Discard, then what was asked for; a kept draft here is said before another tab', () => {
+		begin('d');
+		apply('Rename', rename('Mine'));
+		expect(park()).toBe(true);
+		const name = get(parkedDraft)!.saved.name;
+		const ways = `kept from before you were signed out. Open "${name}" and click the pencil in the top bar to save them, or click Discard at the top of this page, then`;
+		expect(beingEditedRefusal('d', name, 'Not deleted', 'delete the dashboard')).toBe(
+			`Not deleted: you still have unsaved changes to "${name}", ${ways} delete the dashboard.`
+		);
+		expect(anyBeingEditedRefusal('Not reset', 'reset')).toBe(`Not reset: you still have unsaved changes to "${name}", ${ways} reset.`);
+		// Another dashboard, open in another tab at the same time, keeps its own words.
+		setOtherTabsEditing(() => new Set(['o']));
+		expect(beingEditedRefusal('o', 'Other', 'Not deleted', 'delete the dashboard')).toMatch(/^Not deleted: "Other" is being edited in another tab or window of this browser\./);
+		setOtherTabsEditing(null);
 	});
 });
 

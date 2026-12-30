@@ -137,25 +137,29 @@ describe('/settings/reset', () => {
 
 	it('refused, with the reason and nothing sent, while a dashboard has an open edit session or a parked draft (audit #4)', async () => {
 		const { config } = await import('#lib/stores/config.ts');
-		const { begin, apply, park, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
+		const { begin, apply, park, setOtherTabsEditing, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
 		config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as never);
 		const t = watchToasts();
 		try {
-			begin('d1');
+			setOtherTabsEditing(() => new Set(['d1']));
 			render(Page);
 			await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
 			await flush();
 			expect(get(confirmModalState).isOpen).toBe(false);
+			setOtherTabsEditing(null);
+			begin('d1');
 			apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
 			expect(park()).toBe(true);
 			await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
 			await flush();
 			expect(api.resetConfig).not.toHaveBeenCalled();
-			const why = 'error:Not reset: "Home" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then reset.';
-			expect([...new Set(t.seen)]).toEqual([why]);
+			const why = 'error:Not reset: "Home" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then reset.';
+			const kept = 'error:Not reset: you still have unsaved changes to "Home", kept from before you were signed out. Open "Home" and click the pencil in the top bar to save them, or click Discard at the top of this page, then reset.';
+			expect([...new Set(t.seen)]).toEqual([why, kept]);
 			expect(get(confirmModalState).isOpen).toBe(false);
 		} finally {
 			t.unsub();
+			setOtherTabsEditing(null);
 			resetEditSessionForTests();
 			config.set(null);
 		}

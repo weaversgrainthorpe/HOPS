@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, onTestFinished } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 vi.mock('#lib/utils/api.ts', async () => ({
@@ -165,12 +165,14 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
   });
 
   it('refuses while that dashboard is being edited, and sends nothing', async () => {
-    startSession('d1');
+    const { setOtherTabsEditing } = await import('#lib/stores/editSession.ts');
+    setOtherTabsEditing(() => new Set(['d1']));
+    onTestFinished(() => setOtherTabsEditing(null));
     open();
     await fireEvent.click(btn('Move t1 down'));
     await fireEvent.click(btn('Save'));
     expect(screen.getByRole('alert').textContent).toBe(
-      'Not saved: "Home" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then save the tab order.'
+      'Not saved: "Home" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then save the tab order.'
     );
     expect(save).not.toHaveBeenCalled();
     expect(rows()[0]).toBe('t2');

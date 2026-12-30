@@ -93,7 +93,7 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
   // Refused before anything is saved if any affected dashboard is open for editing here.
   const editing = dashboardsBeingEdited();
   const blocked = changes.find((c) => editing.has(c.dashboardId));
-  if (blocked) return { ok: false, message: beingEditedMessage(words.refused, blocked.dashboardName, words.then), saved: [], savedIds: [] };
+  if (blocked) return { ok: false, message: beingEditedMessage(blocked.dashboardId, blocked.dashboardName, words.refused, words.then), saved: [], savedIds: [] };
   const saved: string[] = [];
   const savedIds: string[] = [];
   try {

@@ -147,7 +147,7 @@ test.describe('tab order dialog (Settings › Dashboards)', () => {
       await dlg.getByRole('button', { name: 'Move Tab 6 to the top' }).click();
       await dlg.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(dlg.locator('[data-tab-order-problem]')).toHaveText(
-        `Not saved: "${d.name}" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then save the tab order.`
+        `Not saved: you still have unsaved changes to "${d.name}", kept from before you were signed out. Open "${d.name}" and click the pencil in the top bar to save them, or click Discard at the top of this page, then save the tab order.`
       );
       // A refusal keeps the dialog open, with the user's order.
       await expect(dlg.locator('[data-tab-row]').first()).toContainText('Tab 6');

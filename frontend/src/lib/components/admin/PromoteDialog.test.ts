@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, onTestFinished } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 // Iconify draws nothing in jsdom: a stub shows every Icon drawn, so a chip that draws one for an empty
 // icon is caught (Task 87 fix round 1).
@@ -131,19 +131,20 @@ describe('PromoteDialog: refused while the target dashboard is being edited (aud
   afterEach(async () => (await import('#lib/stores/editSession.ts')).resetEditSessionForTests());
 
   it('an open edit session on the target: refused with the reason, nothing submitted', async () => {
-    const { begin } = await import('#lib/stores/editSession.ts');
-    begin('s1');
+    const { setOtherTabsEditing } = await import('#lib/stores/editSession.ts');
+    setOtherTabsEditing(() => new Set(['s1']));
+    onTestFinished(() => setOtherTabsEditing(null));
     render(PromoteDialog, { count: 1, categories, busy: false, onSubmit, onCancel });
     await expand(/^Showcase/);
     await fireEvent.click(item(/^Free/));
     await fireEvent.click(promote());
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Not added: "Showcase" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then add the tiles.'
+      'Not added: "Showcase" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then add the tiles.'
     );
   });
 
-  it('a parked draft on the target: refused the same way; another dashboard and a new one still go', async () => {
+  it('a parked draft on the target: refused, saying its changes are kept; another dashboard and a new one still go', async () => {
     const { begin, apply, park } = await import('#lib/stores/editSession.ts');
     begin('s1');
     apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
@@ -154,7 +155,9 @@ describe('PromoteDialog: refused while the target dashboard is being edited (aud
     await fireEvent.input(screen.getByLabelText('New tab name'), { target: { value: 'Found' } });
     await fireEvent.click(promote());
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/"Showcase" is being edited in this browser/);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Not added: you still have unsaved changes to "Showcase", kept from before you were signed out. Open "Showcase" and click the pencil in the top bar to save them, or click Discard at the top of this page, then add the tiles.'
+    );
     await fireEvent.click(document.getElementById('promote-dash-d:d1')!); // the shared tree, dashboards only
     await fireEvent.click(promote());
     expect(onSubmit).toHaveBeenCalledWith({ dashboardId: 'd1', newTab: { name: 'Found' } });

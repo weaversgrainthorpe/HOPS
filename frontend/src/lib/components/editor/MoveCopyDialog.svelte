@@ -78,7 +78,7 @@
     const r = dest;
     if (!r || r.dashboardId === currentId || !editingElsewhere.has(r.dashboardId)) return '';
     const name = named(dashboards.find((d) => d.id === r.dashboardId)?.name);
-    return beingEditedMessage('Not moved or copied', name, 'move or copy here');
+    return beingEditedMessage(r.dashboardId, name, 'Not moved or copied', 'move or copy here');
   });
 
   /** Which rows can take the items, and why not. */

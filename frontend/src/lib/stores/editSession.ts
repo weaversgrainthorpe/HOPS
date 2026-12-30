@@ -384,9 +384,15 @@ export function dashboardsBeingEdited(): Set<string> {
  * Save, or (after a delete) be left with nothing to save to. Add to HOPS is the one exception: it
  * hands its tile to the open draft instead.
  * `refused` leads ("Not saved"), `then` ends ("save the tab order").
+ * Two cases, each with its own way out: changes kept in this tab from before a sign-out (the banner's words,
+ * ParkedDraftBanner), else another tab or window of this browser. This tab's own open session never shows this:
+ * leaving the dashboard's page ends it (editMode.followRoute).
  */
-export function beingEditedMessage(refused: string, name: string, then: string): string {
-  return `${refused}: "${name}" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then ${then}.`;
+export function beingEditedMessage(id: string, name: string, refused: string, then: string): string {
+  if (get(parkedState)?.dashboardId === id) {
+    return `${refused}: you still have unsaved changes to "${name}", kept from before you were signed out. Open "${name}" and click the pencil in the top bar to save them, or click Discard at the top of this page, then ${then}.`;
+  }
+  return `${refused}: "${name}" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then ${then}.`;
 }
 
 /**
@@ -395,16 +401,16 @@ export function beingEditedMessage(refused: string, name: string, then: string):
  */
 export function anyBeingEditedRefusal(refused: string, then: string): string {
   const open = get(state) ?? get(parkedState);
-  if (open) return beingEditedMessage(refused, open.saved.name || open.saved.path, then);
+  if (open) return beingEditedMessage(open.dashboardId, open.saved.name || open.saved.path, refused, then);
   const [other] = otherTabsEditing();
   if (!other) return '';
   const d = findLayoutDashboard(other, get(layoutDoc));
-  return beingEditedMessage(refused, d?.name || d?.path || other, then);
+  return beingEditedMessage(other, d?.name || d?.path || other, refused, then);
 }
 
 /** The refusal for a write to dashboard `id` ('' = nothing open, go ahead). See beingEditedMessage. */
 export function beingEditedRefusal(id: string, name: string, refused: string, then: string): string {
-  return dashboardsBeingEdited().has(id) ? beingEditedMessage(refused, name, then) : '';
+  return dashboardsBeingEdited().has(id) ? beingEditedMessage(id, name, refused, then) : '';
 }
 
 // Called when a session ends unexpectedly (a conflict reload that failed or

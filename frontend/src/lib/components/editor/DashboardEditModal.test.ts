@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, onTestFinished } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
@@ -822,8 +822,10 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
-	it('refused, with the reason and nothing sent, while the dashboard has an open edit session', async () => {
-		startSession('d1');
+	it('refused, with the reason and nothing sent, while the dashboard is being edited in another tab', async () => {
+		const { setOtherTabsEditing } = await import('#lib/stores/editSession.ts');
+		setOtherTabsEditing(() => new Set(['d1']));
+		onTestFinished(() => setOtherTabsEditing(null));
 		const onClose = vi.fn();
 		openDirect(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -831,12 +833,12 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await section('Settings');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" is being edited in this browser. Open it, save or discard any changes, click the pencil in the top bar to leave edit mode, then save the dashboard.');
+		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then save the dashboard.');
 		expect(api.saveDashboard).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
-	it('refused the same way while the dashboard has a parked (signed-out) draft', async () => {
+	it('refused, saying its changes are kept, while the dashboard has a parked (signed-out) draft', async () => {
 		startSession('d1');
 		const { apply } = await import('#lib/stores/editSession.ts');
 		apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
@@ -845,7 +847,9 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent(/is being edited in this browser/);
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Not saved: you still have unsaved changes to "D", kept from before you were signed out. Open "D" and click the pencil in the top bar to save them, or click Discard at the top of this page, then save the dashboard.'
+		);
 		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
