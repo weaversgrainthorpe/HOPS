@@ -248,8 +248,10 @@ after -Version.
                 $state.Ended = $true
                 return
             }
+            if ($name -eq 'yes' -and $value -match '^(no|false|0)$') { continue } # it asks, as without -Yes
             $again += " $option"
             if ($name -eq 'yes') {
+                if ($word -ne $option) { Stop-Mistyped "`"$option`" is typed by itself, without anything after it." }
                 $typed += '--yes'
                 continue
             }

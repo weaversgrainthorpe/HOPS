@@ -332,6 +332,23 @@ def same_options(ps1, files):
             yield f"it doesn't read -{name.capitalize()}"
 
 
+def yes_only_when_typed(ps1, _):
+    """-Yes=no asks, as without -Yes, and -Yes with anything else after it is refused"""
+    # What is done with a word, in the order of the script, up to where the option --yes is given to hops install.
+    m = re.search(r"\$option, \$value = \$word -split '\[:=\]', 2\n(.*?)\$typed \+= '--yes'\n", ps1, re.S)
+    if not m or ps1.count("'--yes'") != 1:
+        yield "it isn't found where --yes is given to hops install, 1 time"
+        return
+    at = 0
+    for what, step in (("goes on without --yes for no, false and 0", "if ($name -eq 'yes' -and $value -match '^(no|false|0)$') { continue }"),
+                       ("only then keeps it for the line to type", '$again += " $option"'),
+                       ("refuses anything else after it", 'if ($word -ne $option) { Stop-Mistyped "`"$option`" is typed by itself, without anything after it." }')):
+        at = m[1].find(step, at)
+        if at < 0:
+            yield f"it never {what}"
+            return
+
+
 def same_program(ps1, files):
     """it knows a HOPS that installs itself by the same line as install.sh"""
     line = re.search(r'^INSTALLS_ITSELF="(.*)"$', files[SH], re.M)[1]
@@ -351,7 +368,8 @@ def in_the_release(_, files):
 
 
 CHECKS = (plain_text, all_or_nothing, nothing_hidden, for_5_1, the_window_stays, straight_in_the_window, in_order,
-          private_folder, same_versions, the_words, an_older_windows, same_options, same_program, in_the_release)
+          private_folder, same_versions, the_words, an_older_windows, same_options, yes_only_when_typed,
+          same_program, in_the_release)
 
 # A mistake for each check: what is replaced in install.ps1 (or in the file that is named), and by what.
 MISTAKES = (
@@ -375,6 +393,8 @@ MISTAKES = (
     (an_older_windows, "if ($windows -and $windows.Major", "if ($windows.Major"),
     (an_older_windows, "type winver", "type ver"),
     (same_options, "port = 'a number'", "ports = 'a number'"),
+    (yes_only_when_typed, "-match '^(no|false|0)$'", "-match '^(no|false)$'"),
+    (yes_only_when_typed, "if ($word -ne $option) { Stop", "if ($false) { Stop"),
     (same_program, "'hops install [options]'", "'hops install'"),
     (in_the_release, ".github/workflows/release.yml", "install.sh install.ps1 >", "install.sh >"),
 )

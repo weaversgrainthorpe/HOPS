@@ -222,6 +222,12 @@ try {
             Shown = @('There is no option "-Nonsense". Nothing was downloaded or changed.', $usage); Never = @('Downloading') },
         @{ What = 'a word that is not an option is refused'; Words = @('nonsense'); Code = 2
             Shown = @('"nonsense" isn''t an option. Nothing was downloaded or changed.', $usage); Never = @('Downloading') },
+        @{ What = '-Yes with a value that is not one is refused'; Words = @('--yes=perhaps'); Code = 2
+            Shown = @('"--yes" is typed by itself, without anything after it. Nothing was downloaded or changed.', $usage)
+            Never = @('Downloading') },
+        # Whether it then asks shows only in an install that goes through, which is not tried here.
+        @{ What = '--yes=no is as no option, and is not refused'; Words = @('--yes=no', '-Url', "$web/nothing"); Code = 1
+            Shown = @("There is no file SHA256SUMS at `"$web/nothing`". $unchanged"); Never = @('typed by itself') },
         @{ What = 'a version that is not one is refused'; Words = @('-Version', 'newest'); Code = 2
             Shown = @('"-Version" needs a version after it, such as 3.2.0, not "newest". Nothing was downloaded or changed.')
             Never = @('Downloading') },
