@@ -251,3 +251,69 @@ func TestLookUpChecksTheCertificateOfAnIconOnTheInternet(t *testing.T) {
 		t.Errorf("%+v, icon asked for %d times", got, hits.Load())
 	}
 }
+
+// Task 9.13s, R13s-4: a name with both a home and an internet address is a home site's, as in Sites from a file
+// (zoneOfName): only its home addresses are tried, so its home-made certificate is fine whichever comes first. A home
+// address that doesn't answer is said as that: HOPS never goes on to the internet one. The certificate rule is still the
+// one of the address really connected to.
+func TestANameWithAHomeAddressIsOpenedAtHomeOnly(t *testing.T) {
+	withInternetAt(t, "127.0.0.2")
+	ca := newTestCA(t)
+	withInternetRoots(t, ca)
+	both := func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("127.0.0.2"), netip.MustParseAddr("127.0.0.1")}, nil
+	}
+	var homeHits, outHits atomic.Int32
+	port := tlsSiteAt(t, "127.0.0.1", leaf(t, nil, "nas.example.com"), plainPage(&homeHits))
+	ln, err := net.Listen("tcp", onPort("127.0.0.2", port)) // the same port on the internet: whoever answers there
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := &http.Server{Handler: plainPage(&outHits)}
+	var conns atomic.Int32
+	out.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	go func() { _ = out.Serve(ln) }()
+	t.Cleanup(func() { _ = out.Close() })
+	at := onPort("nas.example.com", port)
+	useAll3(t, "https://"+at, both).wantAllWork(t, "a home address after an internet one")
+	if n := conns.Load(); n != 0 {
+		t.Errorf("its internet address was opened %d times", n)
+	}
+
+	// Its home address doesn't answer: nothing is asked at the internet one, over https or http.
+	quiet, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := quiet.Addr().(*net.TCPAddr).Port
+	_ = quiet.Close()
+	ln2, err := net.Listen("tcp", onPort("127.0.0.2", dead))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out2 := &http.Server{Handler: out.Handler, ConnState: out.ConnState}
+	go func() { _ = out2.Serve(ln2) }()
+	t.Cleanup(func() { _ = out2.Close() })
+	for _, scheme := range []string{"https", "http"} {
+		got := useAll3(t, scheme+"://"+onPort("nas.example.com", dead), both)
+		got.wantNothingUsed(t, scheme+", home address not answering")
+		if want := "nothing is listening at that address; check that the service is running, and the port in the address"; got.look.Error != want {
+			t.Errorf("%s: Look up says %q, want %q", scheme, got.look.Error, want)
+		}
+	}
+	if n := conns.Load(); n != 0 {
+		t.Errorf("its internet address was opened %d times", n)
+	}
+
+	// Only internet addresses: checked, as before.
+	bad := tlsSiteAt(t, "127.0.0.2", leaf(t, nil, "cloud.example.com"), plainPage(&outHits))
+	got := useAll3(t, "https://"+onPort("cloud.example.com", bad), at127002)
+	got.wantNothingUsed(t, "only an internet address")
+	if !errors.Is(got.copyErr, ErrCertNotValid) {
+		t.Errorf("only an internet address: %v, want its certificate refused", got.copyErr)
+	}
+}

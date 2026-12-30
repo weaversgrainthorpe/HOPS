@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -438,8 +439,32 @@ func netguardDial(lookup netguard.LookupFunc) dialFunc {
 		if marked && err == nil {
 			pending.Store("")
 		}
-		return ips, err
+		return atHome(ips), err
 	}}).DialContext
+}
+
+// atHome is the addresses of one name that HOPS opens: only the home ones when it has any (zoneOfName's rule, as Sites
+// from a file opens it: a NAS with a home and an internet address stays home), else all. A name with an address HOPS
+// never connects to keeps every one: the dial refuses it.
+func atHome(ips []netip.Addr) []netip.Addr {
+	if len(ips) < 2 || slices.ContainsFunc(ips, netguard.Blocked) {
+		return ips
+	}
+	fr := newFileResolver()
+	if slices.ContainsFunc(ips, func(a netip.Addr) bool { return fr.zoneOfIP(a) == FileZoneInternet }) {
+		// Unreadable: only the private ones are known to be home; the certificate rule says so itself (zoneOfConn).
+		fr.own, _ = ownNetworks()
+	}
+	var home []netip.Addr
+	for _, a := range ips {
+		if fr.zoneOfIP(a) == FileZoneHome {
+			home = append(home, a)
+		}
+	}
+	if len(home) == 0 {
+		return ips
+	}
+	return home
 }
 
 // namePendingKey holds, in a request's context, the name HOPS is asking the address of, "" once it has it (*atomic.Value
