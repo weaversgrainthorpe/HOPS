@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -628,9 +630,28 @@ func pictureKind(b []byte) string {
 	return ""
 }
 
+// svgText is b without its byte order mark, and as UTF-8 when that mark says it is UTF-16 (R05-3): what isSVG and
+// svgReadable read. A picture's own bytes are always the ones kept.
+func svgText(b []byte) []byte {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(b, []byte("\xff\xfe")):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(b, []byte("\xfe\xff")):
+		order = binary.BigEndian
+	default:
+		return bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	}
+	units := make([]uint16, 0, len(b)/2)
+	for b = b[2:]; len(b) > 1; b = b[2:] {
+		units = append(units, order.Uint16(b))
+	}
+	return []byte(string(utf16.Decode(units)))
+}
+
 // isSVG: an SVG picture's text starts (after an XML declaration, comments and white space) with <svg.
 func isSVG(b []byte) bool {
-	s := bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	s := svgText(b)
 	for {
 		s = bytes.TrimLeft(s, " \t\r\n")
 		switch {
@@ -670,7 +691,7 @@ var xmlVersion11 = regexp.MustCompile(`^(\s*<\?xml\s+version\s*=\s*["']1\.)1`)
 // one an older drawing program wrote, which browsers take and Go's reader doesn't (A05-1): a byte order mark, XML 1.1,
 // or an encoding other than UTF-8.
 func svgReadable(b []byte) error {
-	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	b = svgText(b)
 	d := xml.NewDecoder(bytes.NewReader(xmlVersion11.ReplaceAll(b, []byte("${1}0"))))
 	d.Strict = true
 	d.CharsetReader = eachByteACharacter

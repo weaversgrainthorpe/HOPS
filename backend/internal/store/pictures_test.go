@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 )
 
 // Made-up pictures, each a real one-pixel picture that carries s as a text note, so each s is a picture of its own: HOPS
@@ -489,6 +490,17 @@ var svgsBrowsersDraw = map[string]string{
 	"utf8":         "<?xml version=\"1.0\" encoding=\"utf8\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><title>Café</title></svg>",
 	"version 1.1":  `<?xml version="1.1" encoding="UTF-8" standalone="no"?><svg xmlns="http://www.w3.org/2000/svg"></svg>`,
 	"byte mark":    "\xef\xbb\xbf<?xml version=\"1.0\" encoding=\"utf-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+	"utf-16":       svgAsUTF16(binary.LittleEndian),
+	"utf-16 big":   svgAsUTF16(binary.BigEndian),
+}
+
+// svgAsUTF16 is an SVG saved as UTF-16 (a choice in Illustrator's Save as SVG), its byte order mark first (R05-3).
+func svgAsUTF16(order binary.AppendByteOrder) string {
+	var b []byte
+	for _, u := range utf16.Encode([]rune("\ufeff<?xml version=\"1.0\" encoding=\"utf-16\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><title>Café 中</title></svg>")) {
+		b = order.AppendUint16(b, u)
+	}
+	return string(b)
 }
 
 // Each is taken as an icon, its own bytes kept (A05-1); one cut short is still refused, whatever its first line says.
@@ -501,7 +513,7 @@ func TestDoorTakesSVGsWithAnOlderFirstLine(t *testing.T) {
 		} else if got, err := os.ReadFile(filepath.Join(p.Dir(), fingerprint([]byte(svg))+".svg")); err != nil || string(got) != svg {
 			t.Errorf("%s: its own bytes aren't kept: %v", name, err)
 		}
-		if err := TakesIcon([]byte(strings.TrimSuffix(svg, "</svg>"))); err == nil {
+		if err := TakesIcon([]byte(svg[:len(svg)-len("</svg>")])); err == nil {
 			t.Errorf("%s: cut short, it was taken", name)
 		}
 	}
