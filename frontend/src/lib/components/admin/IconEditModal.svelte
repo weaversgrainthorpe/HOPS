@@ -351,10 +351,12 @@
   }
 
   /** Save: the typed name is handed over, then the caller keeps the changes. */
+  let bgPicker = $state<ColorPicker>();
   function save() {
     commitTyped();
     // Refused in the dialog, which stays open with the reason under the name box (Task 166).
     if (!iconUrl && !iconSetIncluded(iconSearch.trim())) return;
+    if (bgPicker?.refusal()) return; // shown under the colour code
     onSave();
   }
 
@@ -641,6 +643,7 @@
     {#if background}
       <div class="icon-bg-section">
         <ColorPicker
+          bind:this={bgPicker}
           label="Icon background"
           selectedColor={iconBgColor}
           onSelect={onIconBgColorChange}

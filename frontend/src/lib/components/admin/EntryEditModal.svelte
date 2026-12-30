@@ -625,11 +625,14 @@
   let iconSaving = $state(false);
   /** The name left empty: said under it (Task 5.A8c, S5; the folder dialog's "A folder needs a name."). */
   let nameProblem = $state('');
+  let pinPicker = $state<ColorPicker>();
+  let colourBlock = $state<ColourBlock>();
   async function handleSave() {
     if (iconSaving) return;
     iconSaveError = '';
     nameProblem = (editedEntry.name ?? '').trim() ? '' : isNote ? 'A note needs a name.' : 'A tile needs a name.';
     if (nameProblem) return;
+    if (pinPicker?.refusal() || colourBlock?.refusal()) return; // shown under the colour code
     if (foundOffered) {
       iconSaving = true;
       try {
@@ -1249,7 +1252,7 @@
                  (hidden) label, so the visible words above it are for the eye only: said once, not twice. -->
             <div class="look-option" data-pin-colour-choice>
               <span class="look-label" aria-hidden="true">Pin colour</span>
-              <ColorPicker label="Pin colour" hideLabel allowNone={false} selectedColor={pinColour} onSelect={(c) => (pinColour = c ?? PIN_DEFAULT_COLOUR)} />
+              <ColorPicker bind:this={pinPicker} label="Pin colour" hideLabel allowNone={false} selectedColor={pinColour} onSelect={(c) => (pinColour = c ?? PIN_DEFAULT_COLOUR)} />
             </div>
           {/if}
         {:else if noteShape === 'speech' || noteShape === 'thought'}
@@ -1299,7 +1302,7 @@
 
     <!-- A note's colour (Task 120): headed "Note colour", so it reads as the note's own colour, not part of the
          pin settings above it. After Look, as the folder dialog orders its Look and Colour (tenet 12). -->
-    <ColourBlock idPrefix="entry" title={isNote ? 'Note colour' : 'Colour'} color={editedEntry.color} onColor={(c) => (editedEntry.color = c)}
+    <ColourBlock bind:this={colourBlock} idPrefix="entry" title={isNote ? 'Note colour' : 'Colour'} color={editedEntry.color} onColor={(c) => (editedEntry.color = c)}
       opacity={editedEntry.opacity} onOpacity={(o) => (editedEntry.opacity = o)}
       bind:textColor contrast={textOn.contrastWarning ? textOn.contrast : null}
       noColourNote={textOn.themed ? 'Text colour applies when the tile has a colour.' : null}

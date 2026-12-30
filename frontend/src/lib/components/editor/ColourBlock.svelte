@@ -42,12 +42,16 @@
     idPrefix, color, onColor, opacity, onOpacity, textColor = $bindable(), textOpacity, onTextOpacity, iconOpacity, onIconOpacity,
     showIconOpacity, noBackgroundOpacity = null, contrast = null, noColourNote = null, children, title = 'Colour'
   }: Props = $props();
+
+  let picker = $state<ColorPicker>();
+  /** The picker's refusal (a typed code that is no colour), for the dialog's Save: said under its box. */
+  export const refusal = (): string => picker?.refusal() ?? '';
 </script>
 
 <section class="dialog-section" aria-labelledby="{idPrefix}-colour-heading" data-colour-block>
   <h3 id="{idPrefix}-colour-heading" class="part-title">{title}</h3>
   <div class="stack">
-    <ColorPicker label="Colour" hideLabel selectedColor={color} onSelect={onColor} />
+    <ColorPicker bind:this={picker} label="Colour" hideLabel selectedColor={color} onSelect={onColor} />
     {@render children?.()}
     <!-- The opacity fades the background only; the text and the icon have their own (a tile's status
          badge is never faded). -->

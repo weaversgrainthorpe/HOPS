@@ -119,9 +119,11 @@
 
   /** The name left empty: said under it (Task 5.A8c, S5; the folder dialog's words), never a silent refusal. */
   let problem = $state('');
+  let colours = $state<ColourBlock>();
   function handleSave() {
     problem = name.trim() ? '' : 'A tab needs a name.';
     if (problem) return;
+    if (colours?.refusal()) return; // shown under the colour code
     const bg = stagedBackground ? (stagedBackground.value ?? null) : undefined;
     // Only a changed choice is written.
     const sc = statusSetting !== initialStatus ? statusSetting === 'disabled' : undefined;
@@ -171,7 +173,7 @@
       <TileIconField bind:pointer={icon} bind:entry={iconEntry} pointerFor="this tab" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
     </div>
 
-    <ColourBlock idPrefix="tab" {color} onColor={(c) => (color = c)}
+    <ColourBlock bind:this={colours} idPrefix="tab" {color} onColor={(c) => (color = c)}
       {opacity} onOpacity={(o) => (opacity = o)}
       bind:textColor contrast={textOn.contrastWarning ? textOn.contrast : null}
       noColourNote={textOn.themed ? 'Text colour applies when the tab has a colour.' : null}

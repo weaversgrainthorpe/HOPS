@@ -121,6 +121,24 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(screen.getByRole('dialog', { name: 'Edit dashboard: Sample' })).toBe(dlg);
 	});
 
+	// Task 9.23 (R23-1): from any section, Save goes back to the colour code that can't be used and says why.
+	it('Save with a colour code typed that is not one: stays open on Background with why, and nothing is applied', async () => {
+		const onClose = vi.fn();
+		open(onClose);
+		await section('Background');
+		const box = screen.getByRole('textbox', { name: 'Custom colour (hex)' });
+		await fireEvent.input(box, { target: { value: '#1e29' } });
+		await fireEvent.blur(box);
+		await section('Name');
+		const before = undoDepth();
+		await save();
+		await waitFor(() => expect(screen.getByRole('tab', { name: 'Background' })).toHaveAttribute('aria-selected', 'true'));
+		expect(screen.getAllByRole('alert').map((x) => x.textContent?.trim())).toContain(
+			"Colour: That isn't a colour code, so the colour hasn't changed. Type # and then 6 characters, each 0 to 9 or a to f, or pick a colour above.");
+		expect(undoDepth()).toBe(before);
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
 	it('one Save applies the header and background to the draft as ONE undo step', async () => {
 		open();
 		await screen.findByText('Wait for an answer for');

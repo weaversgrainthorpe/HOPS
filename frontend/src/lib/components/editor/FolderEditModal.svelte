@@ -163,6 +163,7 @@
   /** A contents size refused here (shown in the dialog; Save is refused while it stands). */
   const contentSizeError = $derived(checkContentSize ? checkContentSize(contentSize) : null);
   let nameEl = $state<HTMLInputElement | null>(null);
+  let colourBlock = $state<ColourBlock>();
   /**
    * Fit works on the folder as saved in the draft: a staged change to how its items are sized would be
    * left out, so it waits until that change is saved (said, never a fit to the old sizes).
@@ -213,6 +214,7 @@
     problem = '';
     if (contentSizeError) return; // shown under Contents size
     if (shapeError) return; // shown under the look picker
+    if (colourBlock?.refusal()) return; // shown under the colour code
     // The pictures picked for its background go into the draft now, with the background (never at the pick).
     for (const e of stagedBackground?.entries ?? []) addPictureEntry('backgrounds', e);
     // The icon picked for it likewise (never at the pick).
@@ -324,7 +326,7 @@
 
     <!-- An outline has no fill to measure against, so no contrast is shown for it; Auto is the theme's text.
          Light and Dark apply with or without a colour; with none, Auto is the theme's text. -->
-    <ColourBlock idPrefix="folder" {color} onColor={(c) => (color = c)}
+    <ColourBlock bind:this={colourBlock} idPrefix="folder" {color} onColor={(c) => (color = c)}
       {opacity} onOpacity={(o) => (opacity = o)}
       noBackgroundOpacity={outlined ? 'An outlined folder is see-through, so its colour draws the outline only and it has no background opacity.' : null}
       bind:textColor contrast={!outlined && colours.contrastWarning ? colours.contrast : null}

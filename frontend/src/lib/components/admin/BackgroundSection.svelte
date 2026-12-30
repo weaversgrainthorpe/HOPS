@@ -301,6 +301,7 @@
     slideshowImages = slideshowImages.filter((_, i) => i !== index);
   }
 
+  let colourPicker = $state<ColorPicker>();
   /** The picture the form describes (undefined for None), or a reason it can't be saved. */
   function buildPicture(): { bg?: Background; problem?: string } {
     if (backgroundType === 'none') return {};
@@ -321,6 +322,8 @@
     else if (surfaceOpacity !== initial.opacity || stored.opacity !== surfaceOpacity) out.opacity = surfaceOpacity;
 
     if (backgroundType === 'color') {
+      const refused = colourPicker?.refusal();
+      if (refused) return { problem: `Colour: ${refused}` };
       if (owns(colorValue !== initial.color)) out.color = colorValue;
     } else if (backgroundType === 'image') {
       const url = singleImageUrl.trim();
@@ -526,6 +529,7 @@
        isn't a swatch keeps a swatch of its own: shown, and never changed unless the user picks. -->
   <div class="form-group">
     <ColorPicker
+      bind:this={colourPicker}
       label="Colour"
       allowNone={false}
       savedColor={storedColour}

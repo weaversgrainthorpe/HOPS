@@ -142,6 +142,17 @@
     return true;
   }
 
+  let hexBox = $state<HTMLInputElement>();
+  /**
+   * A dialog's Save asks this first: why what is typed in the box can't be used ('' when there is nothing to stop for),
+   * with the box in view and ready to type in. Never saved as if it had been taken.
+   */
+  export function refusal(): string {
+    if (takeTyped()) return '';
+    hexBox?.focus();
+    return hexProblem;
+  }
+
   function handleHexKey(e: KeyboardEvent) {
     // Enter saves the dialog: never as if something that is no colour code had been taken.
     if (e.key === 'Enter' && !takeTyped()) e.preventDefault();
@@ -217,6 +228,7 @@
     </label>
     <input
       type="text"
+      bind:this={hexBox}
       class="hex-input"
       aria-label="Custom colour (hex)"
       placeholder="#rrggbb"
