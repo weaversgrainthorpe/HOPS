@@ -151,6 +151,9 @@
             <p class="muted empty">{active ? 'Nothing printed yet.' : outputUnknown ? "This page didn't get what it printed." : 'It printed nothing.'}</p>
           {/each}
         </div>
+        {#if run.outputMissed && run.lines.length > 0}
+          <p class="note" data-testid="run-output-missed">This page lost contact before the end, so it didn't get anything printed after the last line above.</p>
+        {/if}
       {/if}
       {#if active}<p class="muted keeps-running" data-testid="run-keeps-running">Closing this leaves the script running.</p>{/if}
     </div>

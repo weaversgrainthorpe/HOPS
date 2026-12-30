@@ -248,6 +248,29 @@ describe('ScriptRunPopup: a run', () => {
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^(Ended early|Lost contact)\./));
 		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe(NOT_GOT);
 	});
+	// R29-2: some lines came, then the connection dropped: "It worked." above them never passes them off as all of it.
+	it("lines arrived, the connection dropped and the end comes from HOPS's list: the rest is said to be missing", async () => {
+		const end: EndInfo = { status: 'finished', exitCode: 0, durationMs: 2300 };
+		const { runs, streams } = setup({
+			activeRuns: vi.fn(async () => [{ runId: 'r1', tileId: 't1', action: 'restart-plex', computer: 'h1', computerName: 'pgdev', startedAt: '2026-12-30T10:00:00Z', state: 'finished' as const, end }])
+		});
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'out', seq: 1, line: 'Stopping Plex' });
+		streams.get('r1')!({ type: 'error', error: new RunError('stream-lost') });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Lost contact\./));
+		await runs.refresh('d1');
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 2 seconds. It worked.'));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe('Stopping Plex');
+		expect(screen.getByTestId('run-output-missed').textContent).toBe("This page lost contact before the end, so it didn't get anything printed after the last line above.");
+	});
+	it('lines arrived and this page followed the run to its end: nothing is said to be missing', async () => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'out', seq: 1, line: 'Stopping Plex' });
+		streams.get('r1')!({ type: 'end', seq: 2, status: 'finished', exitCode: 0, durationMs: 2300 });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Finished/));
+		expect(screen.queryByTestId('run-output-missed')).toBeNull();
+	});
 	it('a run this page followed to its end, with no lines: it printed nothing', async () => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));
