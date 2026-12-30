@@ -84,7 +84,7 @@ func TestSyslogStatusInLogsAndNotice(t *testing.T) {
 	n, ok := rt.syslogNotice(time.Now())
 	if !ok || n.ID != "syslog-failing" || !n.Sticky || n.Level != "warning" || n.Link == nil || n.Link.Href != "/settings/logs" ||
 		!strings.Contains(n.Text, "your syslog server 192.168.1.5:514") || !strings.Contains(n.Text, "connection refused") ||
-		!strings.Contains(n.Text, "120 lines waiting, 35 dropped.") || !strings.Contains(n.Text, "4 lines sent over UDP while it refused may not have arrived.") ||
+		!strings.Contains(n.Text, "120 lines waiting, 35 dropped. Lines written while it can't be reached may never arrive there, but HOPS's own log has them.") || !strings.Contains(n.Text, "4 lines sent over UDP while it refused may not have arrived.") ||
 		n.At != "2026-11-22T05:52:24Z" {
 		t.Fatalf("notice %+v", n)
 	}

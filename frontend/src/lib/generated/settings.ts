@@ -318,7 +318,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     type: "enum",
     default: "udp",
     restartRequired: false,
-    description: "UDP is the usual choice, but it can't tell whether a line arrived: if the server is down, lines are lost and HOPS can only say they may have been. TCP: HOPS notices when the server can't be reached, says so, and keeps up to 1,000 lines until it can; a line sent just as the server stops can still be lost. TLS: TCP, encrypted, and HOPS checks the server's certificate.",
+    description: "UDP is the usual choice, but it can't tell whether a line arrived: if the server is down, lines are lost and HOPS can only say they may have been. TCP: HOPS notices when the server can't be reached, says so, and keeps up to 1,000 lines until it can. When the server's computer is switched off or loses its network, HOPS can take many minutes to notice, and the lines it sends until then may be lost. TLS: TCP, encrypted, and HOPS checks the server's certificate. Whichever you choose, each line is also in HOPS's own log, whose newest lines are on Settings › Logs.",
     enum: ["udp","tcp","tls"],
   },
   {

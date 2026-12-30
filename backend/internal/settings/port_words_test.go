@@ -26,3 +26,21 @@ func TestSyslogSaysThatAPasswordCanSlipThrough(t *testing.T) {
 		t.Errorf("Send logs to a syslog server:\ngot  %s\nwant %s", d.Description, want)
 	}
 }
+
+// Over TCP or TLS a syslog server that is switched off, or loses its network, sends no goodbye, so HOPS can take many
+// minutes to notice, and what it sent until then is lost: the setting said only "a line sent just as the server stops"
+// could be (A19-4). Each line is in HOPS's own log whatever happens on the way.
+func TestSyslogSaysThatLinesCanBeLostUntilHopsNotices(t *testing.T) {
+	d, _ := Lookup(KeySyslogProtocol)
+	for _, want := range []string{
+		"When the server's computer is switched off or loses its network, HOPS can take many minutes to notice, and the lines it sends until then may be lost.",
+		"Whichever you choose, each line is also in HOPS's own log, whose newest lines are on Settings › Logs.",
+	} {
+		if !strings.Contains(d.Description, want) {
+			t.Errorf("Protocol says %q, want it to say %q", d.Description, want)
+		}
+	}
+	if strings.Contains(d.Description, "a line sent just as the server stops") {
+		t.Errorf("Protocol still says only a line can be lost: %q", d.Description)
+	}
+}

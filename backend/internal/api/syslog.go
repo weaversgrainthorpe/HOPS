@@ -112,7 +112,8 @@ func (r *Router) syslogNotice(now time.Time) (notice, bool) {
 		return notice{}, false
 	}
 	since := store.MomentMark // the page puts the moment there
-	text := fmt.Sprintf("HOPS can't send its log to your syslog server %s (since %s: %s). %s",
+	text := fmt.Sprintf("HOPS can't send its log to your syslog server %s (since %s: %s). %s "+
+		"Lines written while it can't be reached may never arrive there, but HOPS's own log has them.",
 		st.Target, since, st.Reason, waitingText(st))
 	if st.MaybeLost > 0 {
 		text += " " + counted.Words(int(st.MaybeLost), "line", "lines") + " sent over UDP while it refused may not have arrived."
