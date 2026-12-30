@@ -1775,49 +1775,6 @@ func (c *converter) link(x *rd) *Link {
 	}
 	sc.unused("type")             // always "http", HOPS's only kind; 3.0 and 3.1 wrote it too
 	sc.fromV2Leftover("interval") // never read: the dashboard's "Check every" decides; 3.0 and 3.1 wrote it too
-	rules := map[string]any{}
-	for _, k := range []string{"timeoutSeconds", "mustContain", "upCodes"} {
-		if v := sc.take(k); v != nil {
-			rules[k] = v
-		}
-	}
-	if !l.StatusCheck {
-		for _, k := range []string{"timeoutSeconds", "mustContain", "upCodes"} {
-			if v, has := rules[k]; has && !empty(v) {
-				sc.hidden(k, reasonCheckOff, v)
-			}
-		}
-		return l
-	}
-	// A rule HOPS couldn't use was ignored by the checker (configdoc.TileRules), so it is removed, never
-	// clamped.
-	if v, has := rules["timeoutSeconds"]; has {
-		f, ok := configdoc.Number(v)
-		if !ok || f != math.Trunc(f) || f < 1 || f > float64(configdoc.MaxTileTimeoutSeconds) {
-			sc.unknown("timeoutSeconds", reasonReadGlobal, v)
-		} else {
-			n := int(f)
-			l.TimeoutSeconds = &n
-		}
-	}
-	if v, has := rules["mustContain"]; has {
-		s, ok := v.(string)
-		if !ok || (s != "" && (strings.TrimSpace(s) == "" || utf8.RuneCountInString(s) > MaxMustContain)) {
-			sc.unknown("mustContain", "", v)
-		} else {
-			l.MustContain = s
-		}
-	}
-	if v, has := rules["upCodes"]; has {
-		s, ok := v.(string)
-		parsed, err := configdoc.ParseUpCodes(s)
-		if !ok || err != nil {
-			sc.unknown("upCodes", "", v)
-		}
-		for _, r := range parsed {
-			l.UpCodes = append(l.UpCodes, CodeRange{r.Lo, r.Hi})
-		}
-	}
 	return l
 }
 

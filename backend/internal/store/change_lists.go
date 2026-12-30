@@ -39,7 +39,7 @@ var changeReasonKeys = []string{
 	reasonNoIconOn, reasonNoIconToShow, reasonPictureIconShown, reasonLeftOff, reasonTitleOff, reasonNoteOpensNothing,
 	reasonNoteShowsIcon, reasonTileSquare, reasonInnerMaxTiles, reasonShapeNoTab, reasonFolderIconHidden, reasonItemsOwnSize,
 	reasonUseBehind, reasonColourNoPictures, reasonPictureOne, reasonSlideshowOwn, reasonUnknownKind, reasonColourNoFit, reasonColourFilled, reasonSeeThrough,
-	reasonNotSlideshow, reasonNoPictureChosen, reasonCheckOff, reasonPinnedOnly, reasonDroopCentre, reasonTapedOnly,
+	reasonNotSlideshow, reasonNoPictureChosen, reasonPinnedOnly, reasonDroopCentre, reasonTapedOnly,
 	reasonBubbleOnly, reasonStickyOnly, reasonWentWithColour, reasonGenericIcon, reasonBehind, reasonSlideGone,
 	reasonSlideshowEmpty, reasonReadStopped, reasonReadOpen, reasonReadLink, reasonReadCheckOff, reasonReadCrossfade,
 	reasonReadBehind, reasonReadGlobal, reasonNotAPicture, reasonUnreadable, reasonTooBig, reasonOpacityCarried,

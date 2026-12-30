@@ -48,6 +48,18 @@ func todaysSettings(it *store.Item, n configdoc.Obj) {
 			it.Script.StopAfterMinutes = &minutes
 		}
 	}
+	if sc, _ := n["statusCheck"].(configdoc.Obj); it.Link != nil && it.Link.StatusCheck {
+		if f, ok := sc["timeoutSeconds"].(float64); ok {
+			seconds := int(f)
+			it.Link.TimeoutSeconds = &seconds
+		}
+		it.Link.MustContain, _ = sc["mustContain"].(string)
+		codes, _ := sc["upCodes"].(string)
+		parsed, _ := configdoc.ParseUpCodes(codes)
+		for _, r := range parsed {
+			it.Link.UpCodes = append(it.Link.UpCodes, store.CodeRange{From: r.Lo, To: r.Hi})
+		}
+	}
 }
 
 // nodeOf is the tile or folder id anywhere in v, or nil.

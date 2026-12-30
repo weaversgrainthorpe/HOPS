@@ -336,7 +336,6 @@ const (
 	reasonSeeThrough       = "colour-see-through"
 	reasonNotSlideshow     = "not-slideshow"
 	reasonNoPictureChosen  = "no-picture-chosen"
-	reasonCheckOff         = "check-off"
 	reasonPinnedOnly       = "pinned-only"
 	reasonDroopCentre      = "droop-centre"
 	reasonTapedOnly        = "taped-only"
@@ -399,7 +398,6 @@ var changeReasonWords = map[string]string{
 	reasonColourFilled:     "it had no colour, so HOPS showed dark slate",
 	reasonNotSlideshow:     "only a slideshow moves from background to background",
 	reasonNoPictureChosen:  "it had no background chosen",
-	reasonCheckOff:         "its status check was off",
 	reasonPinnedOnly:       "only a pinned note has a pin",
 	reasonDroopCentre:      "a note droops only when its pin is at the left or the right",
 	reasonTapedOnly:        "only a taped note has tape",
@@ -425,8 +423,8 @@ var fieldWords = map[string]string{
 	"iconBgColor": "its icon's backing colour", "opacity": "its opacity", "textOpacity": "its text opacity",
 	"iconOpacity": "its icon opacity", "textColor": "its text colour", "icon": "its icon", "iconUrl": "its icon",
 	"noIcon": `its "No icon" switch`, "url": "its address", "awayUrl": "its away address", "openMode": "its way of opening",
-	"statusCheck": "its status check", "enabled": "its status check switch", "timeoutSeconds": "its check's wait",
-	"mustContain": `its "must contain" text`, "upCodes": "its status codes", "shape": "its shape", "pin": "its pin",
+	"statusCheck": "its status check", "enabled": "its status check switch",
+	"shape": "its shape", "pin": "its pin",
 	"pinColor": "its pin's colour", "pinMetal": "its pin's metal", "notePinAt": "its pin's place", "noteDroop": "its droop",
 	"tape": "its tape", "noteTail": "its tail", "noteFold": "its fold", "display": "its open or closed setting",
 	"contentSize": "its contents size", "itemSizing": `its "When open, its tiles are" choice`, "tabPosition": "its tab position",
@@ -1303,7 +1301,7 @@ var opacityFields = map[string]bool{"opacity": true, "textOpacity": true, "iconO
 
 // secondsFields and minutesFields are lengths of time (one shared wording, hopstime.DurationWords).
 var (
-	secondsFields = map[string]bool{"interval": true, "transitionDuration": true, "timeoutSeconds": true, "statusCheckTimeoutSeconds": true}
+	secondsFields = map[string]bool{"interval": true, "transitionDuration": true, "statusCheckTimeoutSeconds": true}
 	minutesFields = map[string]bool{"statusCheckIntervalMinutes": true, "editIdleTimeoutMinutes": true}
 )
 

@@ -48,9 +48,28 @@ func putTodaysSettings(t *testing.T, db *sql.DB, doc configdoc.Obj) {
 			t.Fatal(err)
 		}
 		tree.Dashboard.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
-			if n := nodes[it.ID]; n != nil {
+			n := nodes[it.ID]
+			if n == nil {
+				return
+			}
+			if n["type"] == "sshScript" {
 				it.Kind, it.Link = store.KindScript, nil
 				it.Script = &store.Script{Computer: "h", Action: "a", WhenClicked: "run", ShowOutput: true, SignedInOnly: true}
+				return
+			}
+			sc, _ := n["statusCheck"].(configdoc.Obj)
+			if f, ok := configdoc.Number(sc["timeoutSeconds"]); ok {
+				seconds := int(f)
+				it.Link.TimeoutSeconds = &seconds
+			}
+			it.Link.MustContain, _ = sc["mustContain"].(string)
+			codes, _ := sc["upCodes"].(string)
+			parsed, err := configdoc.ParseUpCodes(codes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range parsed {
+				it.Link.UpCodes = append(it.Link.UpCodes, store.CodeRange{From: r.Lo, To: r.Hi})
 			}
 		})
 		if _, err := store.SaveDashboard(ctx, db, tree.Dashboard, e.Revision); err != nil {
@@ -59,4 +78,7 @@ func putTodaysSettings(t *testing.T, db *sql.DB, doc configdoc.Obj) {
 	}
 }
 
-func todaysOnly(n configdoc.Obj) bool { return n["type"] == "sshScript" }
+func todaysOnly(n configdoc.Obj) bool {
+	sc, _ := n["statusCheck"].(configdoc.Obj)
+	return n["type"] == "sshScript" || sc["timeoutSeconds"] != nil || sc["mustContain"] != nil || sc["upCodes"] != nil
+}

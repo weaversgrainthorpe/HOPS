@@ -33,3 +33,11 @@ func TestConvertKnowsNoRemoteScriptTile(t *testing.T) {
 		t.Errorf("its kind: %+v", c)
 	}
 }
+
+func TestConvertKnowsNoCheckRulesOfATilesOwn(t *testing.T) {
+	got := wantUnknown(t, doc3(t, link("a", "0", `"statusCheck": {"enabled": true, "timeoutSeconds": 5, "mustContain": "ok", "upCodes": "200"}`), ""),
+		"a", "timeoutSeconds", "mustContain", "upCodes")
+	if l := itemOf(t, got, "a").Link; !l.StatusCheck || l.TimeoutSeconds != nil || l.MustContain != "" || l.UpCodes != nil {
+		t.Errorf("%+v, want its check on, by the dashboard's rules", l)
+	}
+}

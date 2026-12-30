@@ -35,7 +35,7 @@ var everyLine = []struct {
 	{"hidden (no icon to show)", Change{Kind: ChangeHidden, Place: tabPlace, Field: "iconOpacity", Reason: reasonNoIconToShow}},
 	{"leftovers", Change{Kind: ChangeLeftovers, Count: 3}},
 	{"clamped", Change{Kind: ChangeClamped, Place: tilePlace, Field: "opacity", Old: 1.5, New: 1.0}},
-	{"clamped (a length of time)", Change{Kind: ChangeClamped, Place: tilePlace, Field: "timeoutSeconds", Old: 900.0, New: 300.0}},
+	{"clamped (a length of time)", Change{Kind: ChangeClamped, Place: tilePlace, Field: "interval", Old: 900.0, New: 300.0}},
 	{"rounded", Change{Kind: ChangeRounded, Place: folderPlace, Field: "cols", Old: 4.5, New: 5.0}},
 	{"colour-written (filled)", Change{Kind: ChangeColourWritten, Place: folderPlace, Field: "color", Reason: reasonColourFilled}},
 	{"colour-dropped (a background)", Change{Kind: ChangeColourDropped, Place: Place{Kind: PlaceTab, Dashboard: "Home", Tab: "Apps",

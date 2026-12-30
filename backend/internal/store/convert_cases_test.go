@@ -213,7 +213,7 @@ func TestConvertFadeIsCrossfade(t *testing.T) {
 // Decision 4: values another choice hides are dropped, each listed with where and why.
 func TestConvertHiddenValues(t *testing.T) {
 	got := mustConvert(t, doc3(t,
-		link("a", "0", `"statusCheck": {"enabled": false, "timeoutSeconds": 5, "upCodes": "200"}`)+", "+
+		link("a", "0", "")+", "+
 			link("b", "40", `"noIcon": true, "iconBgColor": "#112233", "iconOpacity": 0.5`)+", "+
 			folder3("f", "4", `"shape": "rounded", "tabPosition": "left", "showTitle": false, "icon": "mdi:home", "maxTiles": {"cols": 2, "rows": 2}`, "")+", "+
 			`{"id": "n", "kind": "tile", "type": "note", "name": "N", "shape": "speech", "pin": "round", "noteTail": "left",
@@ -224,7 +224,6 @@ func TestConvertHiddenValues(t *testing.T) {
 		t.Fatalf("header %+v", d.Header)
 	}
 	for _, w := range [][3]string{{"d", "leftText", "switched off"}, {"d", "centerTitle", "switched off"},
-		{"a", "timeoutSeconds", "status check was off"}, {"a", "upCodes", "status check was off"},
 		{"f", "tabPosition", "its shape has no tab"}, {"f", "icon", "its title is hidden"},
 		{"f", "maxTiles", "only a folder inside a folder"}, {"n", "pin", "only a pinned note has a pin"},
 		{"n", "noIcon", "a note shows its icon"},

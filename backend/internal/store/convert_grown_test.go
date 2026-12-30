@@ -113,16 +113,15 @@ func notJSONNumbers(v any, at string) []string {
 }
 
 // One reader rule: the converter reads a Go whole number as the number it is, wherever it reads one (a
-// placement, a revision, an order, a dashboard's own setting, a tile's check), never as "not a number".
+// placement, a revision, an order, a dashboard's own setting), never as "not a number".
 func TestConverterReadsGoWholeNumbers(t *testing.T) {
-	doc := doc3(t, link("a", "0", `"statusCheck": {"enabled": true, "timeoutSeconds": 7}`),
+	doc := doc3(t, link("a", "0", ""),
 		`"revision": 4, "order": 2, "settings": {"statusCheckIntervalMinutes": 5}`)
 	d := doc["dashboards"].([]any)[0].(configdoc.Obj)
 	d["revision"], d["order"] = 4, int64(2)
 	d["settings"].(configdoc.Obj)["statusCheckIntervalMinutes"] = 5
 	a := d["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
 	a["placement"] = configdoc.Obj{"x": 8, "y": int64(4), "w": 4, "h": 4}
-	a["statusCheck"].(configdoc.Obj)["timeoutSeconds"] = 7
 	got := mustConvert(t, doc, nil)
 	if p := itemOf(t, got, "a").Placement; p == nil || p.X != 8 || p.Y != 4 {
 		t.Fatalf("placement %+v, want x 8, y 4", p)
@@ -133,9 +132,6 @@ func TestConverterReadsGoWholeNumbers(t *testing.T) {
 	}
 	if ds.Settings.StatusCheckIntervalMinutes == nil || *ds.Settings.StatusCheckIntervalMinutes != 5 {
 		t.Fatalf("interval %v, want 5", ds.Settings.StatusCheckIntervalMinutes)
-	}
-	if l := itemOf(t, got, "a").Link; l == nil || l.TimeoutSeconds == nil || *l.TimeoutSeconds != 7 {
-		t.Fatalf("link %+v, want its 7-second check kept", l)
 	}
 	for _, c := range got.conv.Changes {
 		if c.Kind == ChangeUnknownValue || c.Kind == ChangeUnknownField {
