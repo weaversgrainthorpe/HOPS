@@ -1,7 +1,7 @@
 <script lang="ts">
   import { dateStyle } from '#lib/utils/dateTime.ts';
   import { LOG_FILE_WHERE } from '#lib/utils/reportWhere.ts';
-  import { countWords } from '#lib/utils/formatCount.ts';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
   import Icon from '@iconify/svelte';
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
   import CopyButton from '#lib/components/shared/CopyButton.svelte';
@@ -124,7 +124,7 @@
   <h2 class="section-title">Logs</h2>
 </header>
 <p class="lede">
-  What HOPS has noted since it last started (up to the last {data?.capacity ?? 2000} lines). HOPS hides the passwords and
+  What HOPS has noted since it last started (up to the last {formatCount(data?.capacity ?? 2000)} lines). HOPS hides the passwords and
   keys it recognises, but one in an unusual place can slip through, so read the log before you share it. The full log is
   kept on the computer running HOPS: {LOG_FILE_WHERE}.
 </p>
