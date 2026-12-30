@@ -12,8 +12,8 @@ import (
 // 3.1.0; a setting, a HOPS helper or a backup's own change takes none, as in 3.1.0 (tables_writes_test.go).
 
 // dashboardsChange: method and path are one of the dashboards' own changes (dashboards_tables.go): Save, create,
-// duplicate, delete (one or several) and reorder, and the edit lease Edit takes and gives back. Move to, Copy to
-// and their Undo are transferChange's.
+// duplicate, delete (one or several) and reorder. Move to, Copy to and their Undo are transferChange's; the edit
+// lease Edit takes and gives back changes no data (tablesChange).
 func dashboardsChange(method, path string) bool {
 	if path == "/api/dashboards" {
 		return method == http.MethodPost // create
@@ -34,8 +34,6 @@ func dashboardsChange(method, path string) bool {
 		return method == http.MethodPut || method == http.MethodDelete
 	case sub == "duplicate":
 		return method == http.MethodPost
-	case sub == "edit-lease":
-		return method == http.MethodPost || method == http.MethodDelete
 	}
 	return false
 }
