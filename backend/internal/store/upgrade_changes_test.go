@@ -102,7 +102,7 @@ func TestListingLinesReadBackTheSame(t *testing.T) {
 		{Kind: ChangeClamped, Place: place, ID: "l1", Field: "opacity", Old: 1.5, New: 1.0},
 		{Kind: ChangeClamped, Place: place, Field: "interval", Old: 5, New: 30},
 		{Kind: ChangeHidden, Place: Place{Kind: KindFolder, Name: "Apps", Dashboard: "Home", Tab: "Main"}, Field: "maxTiles",
-			Reason: reasonInnerMaxTiles, Old: map[string]any{"cols": 2, "rows": nil}},
+			Reason: reasonShapeNoTab, Old: map[string]any{"cols": 2, "rows": nil}},
 		{Kind: ChangeUnknownValue, Place: place, Field: "maxTiles", Old: map[string]any{"cols": 3, "rows": 4}},
 		{Kind: ChangeUnknownField, Place: Place{Kind: PlaceDashboard, Dashboard: "Home"}, ID: "d1", Field: "futureKey",
 			Old: map[string]any{"a": []any{1.0, 2.0}}},

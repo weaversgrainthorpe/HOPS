@@ -312,7 +312,6 @@ func plainValue(v any) string {
 // The reasons.
 const (
 	// What hid a value (ChangeHidden).
-	reasonNoIconOn = "no-icon-on"
 	// reasonNoIconToShow: a tab or a note with no icon chosen draws none, so its icon background and icon opacity
 	// showed on nothing (Task 5.A3c, owner 2026-12-20).
 	reasonNoIconToShow     = "no-icon-to-show"
@@ -320,9 +319,7 @@ const (
 	reasonLeftOff          = "left-text-off"
 	reasonTitleOff         = "title-off"
 	reasonNoteOpensNothing = "note-opens-nothing"
-	reasonNoteShowsIcon    = "note-shows-icon"
 	reasonTileSquare       = "tile-square"
-	reasonInnerMaxTiles    = "inner-folder-only"
 	reasonShapeNoTab       = "shape-no-tab"
 	reasonFolderIconHidden = "folder-icon-hidden"
 	reasonUseBehind        = "use-behind"
@@ -371,15 +368,12 @@ const (
 )
 
 var changeReasonWords = map[string]string{
-	reasonNoIconOn:         `"No icon" was on`,
 	reasonNoIconToShow:     "it has no icon",
 	reasonPictureIconShown: "its picture icon was shown instead",
 	reasonLeftOff:          "the left text was switched off",
 	reasonTitleOff:         "the title was switched off",
 	reasonNoteOpensNothing: "a note doesn't open anything",
-	reasonNoteShowsIcon:    "a note shows its icon when it has one",
 	reasonTileSquare:       "a tile is always its size's square",
-	reasonInnerMaxTiles:    "only a folder inside a folder has one",
 	reasonShapeNoTab:       "its shape has no tab",
 	reasonFolderIconHidden: "its title is hidden, and closed it shows what's inside",
 	reasonUseBehind:        `it was set to "Use what's behind"`,

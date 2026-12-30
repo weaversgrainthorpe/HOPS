@@ -36,8 +36,8 @@ var ChangeKinds = []string{
 // and the removed-pictures reasons a picture at another website can't be copied for. TestEveryReasonIsListed
 // fails for a reason constant missing here.
 var changeReasonKeys = []string{
-	reasonNoIconOn, reasonNoIconToShow, reasonPictureIconShown, reasonLeftOff, reasonTitleOff, reasonNoteOpensNothing,
-	reasonNoteShowsIcon, reasonTileSquare, reasonInnerMaxTiles, reasonShapeNoTab, reasonFolderIconHidden,
+	reasonNoIconToShow, reasonPictureIconShown, reasonLeftOff, reasonTitleOff, reasonNoteOpensNothing,
+	reasonTileSquare, reasonShapeNoTab, reasonFolderIconHidden,
 	reasonUseBehind, reasonColourNoPictures, reasonPictureOne, reasonSlideshowOwn, reasonUnknownKind, reasonColourNoFit, reasonColourFilled, reasonSeeThrough,
 	reasonNotSlideshow, reasonNoPictureChosen, reasonWentWithColour, reasonGenericIcon, reasonBehind, reasonSlideGone,
 	reasonSlideshowEmpty, reasonReadStopped, reasonReadOpen, reasonReadLink, reasonReadCheckOff, reasonReadCrossfade,

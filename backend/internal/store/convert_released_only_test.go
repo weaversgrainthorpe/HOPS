@@ -77,3 +77,20 @@ func TestConvertKnowsOnlyTheSamplesNoteLooks(t *testing.T) {
 		}
 	}
 }
+
+// No icon on a tile and a closed folder's most tiles per page are in the built-in Sample, so they are read there; the
+// Sample never holds an icon beside No icon, No icon on a note, or a most per page on a folder of the tab itself.
+func TestConvertKnowsOnlyTheSamplesNoIconAndMostPerPage(t *testing.T) {
+	doc := doc3(t, link("a", "0", `"noIcon": true, "icon": "mdi:home", "iconUrl": "/icons/one.png"`)+", "+
+		`{"id": "n", "kind": "tile", "type": "note", "name": "N", "icon": "mdi:home", "noIcon": true, "placement": {"x": 8, "y": 0, "w": 4, "h": 4}}, `+
+		folder3("f", "16", `"maxTiles": {"cols": 2, "rows": 2}`, ""), "")
+	got := wantUnknown(t, doc, "a", "icon", "iconUrl")
+	wantUnknown(t, doc, "n", "noIcon")
+	wantUnknown(t, doc, "f", "maxTiles")
+	if a := itemOf(t, got, "a"); a.Icon != "none" {
+		t.Errorf("the tile's icon %q, want No icon", a.Icon)
+	}
+	if n := itemOf(t, got, "n"); n.Icon != "mdi:home" {
+		t.Errorf("the note's icon %q", n.Icon)
+	}
+}

@@ -1145,7 +1145,6 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 		return it, nil
 	case KindNote:
 		it.Look = c.look(x, "items", KindNote, false, false)
-		c.noteNoIcon(x, it)
 		it.Note = c.noteTile(x)
 		if tabLevel && configdoc.IsWideNote(raw) && w0 != nil && h0 != nil {
 			it.Placement.W, it.Placement.H = *w0, *h0
@@ -1215,16 +1214,12 @@ func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look 
 	l.IconOpacity = x.float("iconOpacity", table, "icon_opacity")
 	// With no icon drawn there is no icon look (Task 5.A3c, owner 2026-12-20): dropped as a save drops it, and listed.
 	if NoIconDrawn(kind, l.Icon) {
-		why := reasonNoIconToShow
-		if l.Icon == "none" && tile {
-			why = reasonNoIconOn
-		}
 		if l.IconBgColor != "" {
-			x.hidden("iconBgColor", why, l.IconBgColor)
+			x.hidden("iconBgColor", reasonNoIconToShow, l.IconBgColor)
 			l.IconBgColor = ""
 		}
 		if l.IconOpacity != nil {
-			x.hidden("iconOpacity", why, *l.IconOpacity)
+			x.hidden("iconOpacity", reasonNoIconToShow, *l.IconOpacity)
 			l.IconOpacity = nil
 		}
 	}
@@ -1237,35 +1232,16 @@ func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look 
 	return l
 }
 
-// noteNoIcon: a note has no No icon switch (it shows its icon when it has one): a switch that was on
-// beside an icon had no effect, so it is listed; on its own it held nothing.
-func (c *converter) noteNoIcon(x *rd, it *Item) {
-	if v := x.take("noIcon"); v == true && it.Icon != "" {
-		x.hidden("noIcon", reasonNoteShowsIcon, v)
-	} else if v != nil && v != true && v != false {
-		x.unknown("noIcon", "", v)
-	}
-}
-
-// icon reads a level's icon into one pointer. The picture (iconUrl) wins over the name (icon), and
-// No icon over both, as HOPS draws them. A picture that can't be kept is nothing chosen: HOPS's generic
+// icon reads a level's icon into one pointer. The picture (iconUrl) wins over the name (icon), as HOPS draws them. No
+// icon, which no released HOPS had, is read as the built-in Sample writes it: alone. A picture that can't be kept is nothing chosen: HOPS's generic
 // icon, never No icon (controller, 2026-11-29, per the owner's ruling for removed pictures).
 func (c *converter) icon(x *rd, tile, hidden bool) string {
-	none := false
-	if tile {
-		none = x.flag("noIcon", false)
+	if tile && x.flag("noIcon", false) {
+		return "none"
 	}
 	u := strings.TrimSpace(x.text("iconUrl"))
 	s := strings.TrimSpace(x.text("icon"))
 	switch {
-	case none:
-		if u != "" {
-			x.hidden("iconUrl", reasonNoIconOn, u)
-		}
-		if s != "" {
-			x.hidden("icon", reasonNoIconOn, s)
-		}
-		return "none"
 	case hidden:
 		if u != "" {
 			x.hidden("iconUrl", reasonFolderIconHidden, u)
@@ -1511,16 +1487,10 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 	f.MinimisedIcon = x.choice("minimisedIcon", "folders", "minimised_icon")
 	f.ShowTitle = x.flag("showTitle", true)
 	f.StopsStatusChecks = c.stops(x)
-	if mt := x.sub("maxTiles", x.place); mt != nil {
-		cols, rows := mt.int("cols", "folders", "max_cols"), mt.int("rows", "folders", "max_rows")
-		mt.done()
-		switch {
-		case parent == nil:
-			x.hidden("maxTiles", reasonInnerMaxTiles, map[string]any{"cols": intOrNil(cols), "rows": intOrNil(rows)})
-		case cols == nil || rows == nil:
-			x.unknown("maxTiles", "", map[string]any{"cols": intOrNil(cols), "rows": intOrNil(rows)})
-		default:
-			f.MaxTiles = &MaxTiles{Cols: *cols, Rows: *rows}
+	if parent != nil { // the built-in Sample's (no released HOPS had it); both numbers are checked before this
+		if mt := x.sub("maxTiles", x.place); mt != nil {
+			f.MaxTiles = &MaxTiles{Cols: *mt.int("cols", "folders", "max_cols"), Rows: *mt.int("rows", "folders", "max_rows")}
+			mt.done()
 		}
 	}
 	if f.TabPosition != "" && !slices.Contains(FolderShapesWithTab, f.Shape) {

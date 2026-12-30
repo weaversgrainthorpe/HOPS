@@ -215,9 +215,9 @@ func TestConvertHiddenValues(t *testing.T) {
 	got := mustConvert(t, doc3(t,
 		link("a", "0", "")+", "+
 			link("b", "40", `"noIcon": true, "iconBgColor": "#112233", "iconOpacity": 0.5`)+", "+
-			folder3("f", "4", `"shape": "rounded", "tabPosition": "left", "showTitle": false, "icon": "mdi:home", "maxTiles": {"cols": 2, "rows": 2}`, "")+", "+
+			folder3("f", "4", `"shape": "rounded", "tabPosition": "left", "showTitle": false, "icon": "mdi:home"`, "")+", "+
 			`{"id": "n", "kind": "tile", "type": "note", "name": "N", "shape": "speech",
-			  "icon": "mdi:home", "noIcon": true, "placement": {"x": 20, "y": 0, "w": 4, "h": 4}}`,
+			  "icon": "mdi:home", "placement": {"x": 20, "y": 0, "w": 4, "h": 4}}`,
 		`"header": {"leftText": "Hi", "showLeft": false, "centerTitle": "Mine", "showCenter": false}`), nil)
 	d := dash(t, got)
 	if d.Header.Left != "none" || d.Header.LeftText != "" || d.Header.Title != "none" || d.Header.TitleText != "" {
@@ -225,10 +225,8 @@ func TestConvertHiddenValues(t *testing.T) {
 	}
 	for _, w := range [][3]string{{"d", "leftText", "switched off"}, {"d", "centerTitle", "switched off"},
 		{"f", "tabPosition", "its shape has no tab"}, {"f", "icon", "its title is hidden"},
-		{"f", "maxTiles", "only a folder inside a folder"},
-		{"n", "noIcon", "a note shows its icon"},
 		// No icon keeps no icon look (Task 5.A3c, owner 2026-12-20).
-		{"b", "iconBgColor", `"No icon" was on`}, {"b", "iconOpacity", `"No icon" was on`}} {
+		{"b", "iconBgColor", "it has no icon"}, {"b", "iconOpacity", "it has no icon"}} {
 		c := changeOf(t, got, w[0], w[1])
 		if c.Kind != ChangeHidden || !strings.Contains(c.Words(), w[2]) || !strings.Contains(c.Words(), "though it never showed") {
 			t.Errorf("%s %s: %+v %q", w[0], w[1], c, c.Words())
@@ -240,7 +238,7 @@ func TestConvertHiddenValues(t *testing.T) {
 	if b := itemOf(t, got, "b"); b.Icon != "none" || b.IconBgColor != "" || b.IconOpacity != nil {
 		t.Fatalf("No icon's look: %+v", b.Look)
 	}
-	if f := itemOf(t, got, "f"); f.Icon != "" || f.Folder.TabPosition != "" || f.Folder.MaxTiles != nil {
+	if f := itemOf(t, got, "f"); f.Icon != "" || f.Folder.TabPosition != "" {
 		t.Fatalf("folder: icon %q %+v", f.Icon, f.Folder)
 	}
 }
