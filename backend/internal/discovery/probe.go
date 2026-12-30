@@ -104,9 +104,8 @@ var lightActivePorts = []int{
 // 32400 has no certificate yet), and that port then stays http:// for
 // the rest of the host probe.
 // Adding a port here makes the active probe, favicon fetch, and
-// detector URL emission all use https:// uniformly. Don't add a port
-// where plain HTTP also works — the probe would lose the option to
-// fall back.
+// detector URL emission all try https:// first. A port where plain HTTP
+// also works may be here too: the fallback above finds it.
 var tlsExpectedPorts = map[int]bool{
 	443:   true,
 	5001:  true, // Synology DSM

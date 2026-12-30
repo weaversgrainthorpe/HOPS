@@ -113,8 +113,8 @@ func TestBundledHashGolden(t *testing.T) {
 	// every customised built-in. Regenerate only on purpose. Re-pinned
 	// 2026-12-11 by the owner's ruling that a detector's icon is a pointer
 	// (sonarr's "sonarr" became "app:sonarr"): every built-in whose icon was
-	// a bare name has a new fingerprint, and a changed copy of one shows
-	// "out of date" once (accepted).
+	// a bare name has a new fingerprint. That marks no changed copy out of
+	// date: Hashes310 reads 3.1.0's bare names as the same pointers.
 	d := bundledByID(t, "core/sonarr")
 	if got, want := BundledHash(d), "e0648e90fa5fd932"; got != want {
 		t.Fatalf("BundledHash(core/sonarr) = %q, want %q (did DetectorView change?)", got, want)
