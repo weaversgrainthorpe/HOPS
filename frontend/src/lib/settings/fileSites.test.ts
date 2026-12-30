@@ -101,6 +101,14 @@ describe("a file check's rows", () => {
 		);
 		expect(certNote(shownResult(1))).toBe('');
 	});
+	it("a certificate HOPS couldn't check is never said to be not valid (Task 9.11, R13-1)", () => {
+		const told = [{ kind: 'names-missing' }, { kind: 'certs-not-checked' }];
+		expect(certNote(shownResult(1, { certNotValid: true }), told)).toBe(
+			"HOPS couldn't check its security certificate (the warnings above the results say why), so it didn't use its name or icon. Check the site before adding it."
+		);
+		expect(certNote(shownResult(1, { certNotValid: true }), [{ kind: 'names-missing' }])).toContain("isn't valid");
+		expect(certNote(shownResult(1), told)).toBe('');
+	});
 	it('Clear asks about the latest scan or check, says its results go and your tiles stay, and answers Clear', () => {
 		expect(clearScanQuestion({ source: 'network' })).toEqual({
 			title: 'Clear the latest scan?',

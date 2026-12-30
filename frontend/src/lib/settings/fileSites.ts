@@ -160,10 +160,14 @@ export function nameNoSiteNote(r: Pick<ShownResult, 'noSiteName'>): string {
 
 /**
  * For an internet site whose security certificate isn't valid (owner ruling N1, 2026-12-12): HOPS named it by its
- * address and took nothing from its page; says so, and what to do. Else ''.
+ * address and took nothing from its page; says so, and what to do. Couldn't check isn't "isn't valid": the check's
+ * warning certs-not-checked says HOPS's computer can't check any. Else ''.
  */
-export function certNote(r: Pick<ShownResult, 'certNotValid'>): string {
-	return r.certNotValid ? "Its security certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding it." : '';
+export function certNote(r: Pick<ShownResult, 'certNotValid'>, warnings: { kind: string }[] = []): string {
+	if (!r.certNotValid) return '';
+	if (warnings.some((w) => w.kind === 'certs-not-checked'))
+		return "HOPS couldn't check its security certificate (the warnings above the results say why), so it didn't use its name or icon. Check the site before adding it.";
+	return "Its security certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding it.";
 }
 
 /** Each group's heading and what its "why" column says, in the order the page shows them. */

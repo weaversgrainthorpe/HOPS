@@ -548,6 +548,12 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	scanfacts.WarnProgressNotSaved: func(_ Warning, c warningContext) string {
 		return "HOPS couldn't save this " + c.noun + "'s progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. " + plainerr.LogsHaveReason + "."
 	},
+	scanfacts.WarnCertsNotChecked: func(Warning, warningContext) string {
+		return "HOPS couldn't check the security certificate of any internet site in your file, because the computer HOPS runs on has no list " +
+			"of the certificate authorities it trusts. Those sites are named by their address and have no icon. To have them checked, " +
+			"install the ca-certificates package on that computer, restart HOPS (Settings › Global settings › Restart HOPS), then check " +
+			"your file again on Settings › Discovery › Sites from a file."
+	},
 	scanfacts.WarnFileEntriesNotSaved: func(Warning, warningContext) string {
 		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses, and the counts " +
 			"that come from those lists aren't known. Check the file again on Settings › Discovery › Sites from a file to see " +

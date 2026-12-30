@@ -20,6 +20,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Owner ruling N1 (2026-12-12): a file check verifies the security certificate of every internet site (this
@@ -298,5 +300,35 @@ func TestFetchInternetImageChecksTheCertificate(t *testing.T) {
 	}
 	if goodHits.Load() != 0 {
 		t.Errorf("the picture was fetched from a site whose certificate HOPS couldn't check")
+	}
+}
+
+// Task 9.11, R13-1: with no certificate authorities on HOPS's computer, HOPS can't tell whether any internet site's
+// certificate is valid: the check says so, once. "Couldn't check" is never "isn't valid": with its authorities, a site
+// whose certificate isn't valid gives no such warning.
+func TestFileCheckSaysWhenItCouldntCheckCertificates(t *testing.T) {
+	withInternetAt(t, "127.0.0.2")
+	ca := newTestCA(t)
+	withInternetRoots(t, ca)
+	good := tlsSiteAt(t, "127.0.0.2", leaf(t, ca, "cloud.example.com"), appPage("Example Cloud", new(atomic.Int32)))
+	bad := tlsSiteAt(t, "127.0.0.2", leaf(t, nil, "bank.example.com"), appPage("Your Bank", new(atomic.Int32)))
+	withFakeFileDNS(t, map[string][]string{"cloud.example.com": {"127.0.0.2"}, "bank.example.com": {"127.0.0.2"}})
+	for _, c := range []struct {
+		what     string
+		roots    *x509.CertPool
+		marked   int
+		warnings int
+	}{{"isn't valid", internetRoots, 1, 0}, {"couldn't check", x509.NewCertPool(), 2, 1}} {
+		internetRoots = c.roots // withInternetRoots puts it back
+		_, _, d, rows := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "cloud.example.com", Port: good}, {Scheme: "https", Host: "bank.example.com", Port: bad}}, nil)
+		marked := 0
+		for _, r := range rows {
+			if r.CertNotValid {
+				marked++
+			}
+		}
+		if n := countKind(d.warnings, scanfacts.WarnCertsNotChecked); len(rows) != 2 || marked != c.marked || n != c.warnings {
+			t.Errorf("%s: %d rows, %d marked (want %d), %d warnings (want %d)", c.what, len(rows), marked, c.marked, n, c.warnings)
+		}
 	}
 }

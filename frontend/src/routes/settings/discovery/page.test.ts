@@ -856,6 +856,18 @@ describe('a check of the addresses in your file', () => {
     expect(container.querySelector('tbody[data-result-id="2"] [data-testid="cert-note"]')).not.toBeNull();
   });
 
+  it("a certificate HOPS couldn't check says so in its row, and the warnings above say why (Task 9.11, R13-1)", async () => {
+    serve(fileScan({
+      results: [fileRow(2, 'bank.example.com', 'https://bank.example.com/', { certNotValid: true, name: 'bank (port 443)' })],
+      warnings: [{ kind: 'certs-not-checked', known: true, words: 'why it could not' }],
+    }));
+    render(Page);
+    expect((await screen.findByTestId('cert-note')).textContent).toBe(
+      "HOPS couldn't check its security certificate (the warnings above the results say why), so it didn't use its name or icon. Check the site before adding it.",
+    );
+    expect(screen.getByText('why it could not')).toBeTruthy();
+  });
+
   it('a name behind your proxy says the address it forwards to', async () => {
     render(Page);
     const notes = await screen.findAllByTestId('behind-note');

@@ -597,7 +597,8 @@ type fileAnswer struct {
 	// "not checked", never "didn't answer").
 	cut bool
 	// certNotValid: an internet site (or where it sent visitors) answered
-	// with a security certificate that isn't valid: the site is offered,
+	// with a security certificate that isn't valid, or that HOPS couldn't
+	// check (WarnCertsNotChecked says so): the site is offered,
 	// named by its address, and nothing of its page is used (owner ruling
 	// N1, 2026-12-12).
 	certNotValid bool
@@ -1561,7 +1562,11 @@ func (r *fileCheckRun) build(ctx context.Context, clients fileClients, t *fileTr
 	}
 	if ans.certNotValid {
 		// Its certificate isn't valid (owner ruling N1): named by its address
-		// (the name order with nothing from a page), no icon, no app.
+		// (the name order with nothing from a page), no icon, no app. With no
+		// authorities on this computer HOPS couldn't check it: the check says so.
+		if noAuthorities() {
+			r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnCertsNotChecked})
+		}
 		res.Name, res.NameSource, _ = TileName(NameInputs{Host: a.Host, Port: res.Port})
 		res.CertNotValid = true
 		return res, FoundIcon{}

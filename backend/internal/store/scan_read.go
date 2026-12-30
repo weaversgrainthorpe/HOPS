@@ -131,7 +131,7 @@ type ShownResult struct {
 	// (never sent to the browser).
 	Internet bool `json:"-"`
 	// CertNotValid: a file check's row of an internet site whose security certificate isn't valid (owner ruling
-	// N1, 2026-12-12): its name is from its address and nothing came from its page; the row says so.
+	// N1, 2026-12-12), or, when the check has the warning WarnCertsNotChecked, couldn't be checked: its name is from its address and nothing came from its page; the row says so.
 	CertNotValid bool `json:"certNotValid"`
 }
 
