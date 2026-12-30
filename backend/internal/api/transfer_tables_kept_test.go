@@ -194,7 +194,7 @@ func TestTablesTransferBigMoveIsBounded(t *testing.T) {
 }
 
 // What the Undo refuses before anything is written, each said: a body that isn't an undo, the same dashboard
-// twice, a dashboard whose id doesn't match, one that is gone, a page from before HOPS was updated, an address
+// twice, a dashboard whose id doesn't match, one that is gone, a page from before HOPS was upgraded, an address
 // planted on a new tile, a stored address changed, a tile on both dashboards, a field the wire form doesn't have;
 // and a second Undo of the same move.
 func TestTablesUndoRefusals(t *testing.T) {
@@ -244,7 +244,7 @@ func TestTablesUndoRefusals(t *testing.T) {
 			g["id"] = "gone"
 			return wireUndoBody(home, g, 2, 2, "")
 		}(), http.StatusNotFound, undoGone},
-		{"a page from before HOPS was updated", func() map[string]any {
+		{"a page from before HOPS was upgraded", func() map[string]any {
 			b := wireUndoBody(home, lab, 2, 2, "")
 			delete(b, "format")
 			return b

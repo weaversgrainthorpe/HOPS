@@ -96,7 +96,7 @@ func TestPutConfig_Gone(t *testing.T) {
 }
 
 // A dashboard PUT in the old document's shape (no format, a v2 dashboard) is refused visibly: as a page from before
-// HOPS was updated, saying to reload. The same dashboard sent with today's format is refused by the name of what
+// HOPS was upgraded, saying to reload. The same dashboard sent with today's format is refused by the name of what
 // HOPS doesn't know. Nothing changes either way.
 func TestPutDashboard_LegacyShapeRefused(t *testing.T) {
 	router, db := setupTestRouter(t)

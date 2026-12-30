@@ -56,7 +56,7 @@ describe('layoutFormProblem', () => {
     expect(layoutFormProblem(null)).toBe(PAGE_OUT_OF_DATE);
   });
   it('tells the user what happened and what to do', () => {
-    expect(PAGE_OUT_OF_DATE).toMatch(/HOPS was updated since this page was loaded/);
+    expect(PAGE_OUT_OF_DATE).toMatch(/HOPS was upgraded since this page was loaded/);
     expect(PAGE_OUT_OF_DATE).toMatch(/reload/i);
   });
 });
@@ -106,7 +106,7 @@ describe('the editor refuses to save into a document at another layout version',
 // The server refuses a write in another form than it reads, or none (a page loaded before the update).
 // The user sees the reason, and nothing is lost: the draft stays exactly as it was, still dirty.
 describe('the server refuses a write (409 page_out_of_date)', () => {
-  const REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
+  const REFUSED = 'HOPS was upgraded since this page was loaded, so this change was not saved; reload the page, then make the change again.';
   it('save(): the reload message is shown and the draft is kept', async () => {
     load(READ_FORMAT);
     edit();

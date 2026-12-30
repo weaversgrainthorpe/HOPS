@@ -263,7 +263,7 @@ func TestTablesSaveFailingPartWayChangesNothing(t *testing.T) {
 
 // A save the checks refuse says which part and why, and writes nothing; so does a picture that isn't there, a
 // field HOPS doesn't know, the signed-out view, an address another dashboard has, and a page from before HOPS
-// was updated (today's shape).
+// was upgraded (today's shape).
 func TestTablesSaveRefusals(t *testing.T) {
 	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
@@ -408,7 +408,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 		{"another dashboard's address", func(d map[string]any) any { d["path"] = "/other"; return nil }, http.StatusConflict, "path_taken"},
 		{"today's shape", func(d map[string]any) any {
 			return map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": 3}
-		}, http.StatusConflict, "HOPS was updated since this page was loaded, so this change was not saved; reload the page"},
+		}, http.StatusConflict, "HOPS was upgraded since this page was loaded, so this change was not saved; reload the page"},
 	}
 	for _, c := range cases {
 		d := wireOf(t, h, session, "d1")

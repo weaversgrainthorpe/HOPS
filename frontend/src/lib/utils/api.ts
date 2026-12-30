@@ -261,10 +261,10 @@ export function outcomeUnknown(e: unknown): boolean {
 }
 
 /**
- * The page is out of date: HOPS was updated since it was loaded. The fallback for a 409 page_out_of_date whose body
+ * The page is out of date: HOPS was upgraded since it was loaded. The fallback for a 409 page_out_of_date whose body
  * has no detail, and the refusal of a write into an answer not in this build's wire form (config.ts layoutFormProblem).
  */
-export const PAGE_OUT_OF_DATE = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
+export const PAGE_OUT_OF_DATE = 'HOPS was upgraded since this page was loaded, so this change was not saved; reload the page, then make the change again.';
 
 // Helper to make API requests. Session auth is handled via HttpOnly cookies,
 // CSRF protection via the double-submit cookie pattern.
@@ -367,7 +367,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         if (!(EDIT_LEASE_HEADER in headers) && !/\/edit-lease$/.test(endpoint) && !lease.takenOver) editLeaseRefused?.(lease);
         throw lease;
       }
-      // A save in another form than this HOPS reads (the page was loaded before HOPS was updated, so its
+      // A save in another form than this HOPS reads (the page was loaded before HOPS was upgraded, so its
       // format number differs or is missing) is refused; never a revision conflict, and always says to reload.
       if (response.status === 409 && parsedBody?.error === 'page_out_of_date') {
         throw new Error(typeof parsedBody.detail === 'string' && parsedBody.detail ? parsedBody.detail : PAGE_OUT_OF_DATE);

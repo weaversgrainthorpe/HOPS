@@ -163,7 +163,7 @@ func TestSave_StaleClientLayout2Refused(t *testing.T) {
 	d := v3Body(t, c, "d1")
 	before := tablesDump(t, db)
 	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": 2})
-	if code != 409 || resp["error"] != "page_out_of_date" || resp["detail"] != "HOPS was updated since this page was "+
+	if code != 409 || resp["error"] != "page_out_of_date" || resp["detail"] != "HOPS was upgraded since this page was "+
 		"loaded, so this change was not saved; reload the page, then make the change again." {
 		t.Fatalf("save with layoutVersion 2: %d %v", code, resp)
 	}
