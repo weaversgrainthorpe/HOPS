@@ -1313,6 +1313,19 @@ export async function importConfig(
   return postImport(file, fields, `?fileName=${encodeURIComponent(file.name)}`) as Promise<ImportResult>;
 }
 
+/**
+ * sendUpload, for each of the uploads below. A sign-in that ended while the page was open is said as it is for every
+ * other call (SIGNED_OUT_TEXT, and the page is told), never as the file refused with HOPS's bare "Unauthorized".
+ */
+async function askUpload(url: string, init: RequestInit): Promise<Response> {
+  const response = await sendUpload(url, init);
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
+  }
+  return response;
+}
+
 async function postImport(file: File, fields: Record<string, string>, query = ''): Promise<unknown> {
   // A file over the import limit is refused before it is sent, naming the limit and its size.
   // Marked 413, as HOPS would answer: a refusal, not a failure to reach HOPS (the Import dialog's
@@ -1323,7 +1336,7 @@ async function postImport(file: File, fields: Record<string, string>, query = ''
   formData.append('file', file);
   for (const [k, v] of Object.entries(fields)) formData.append(k, v);
 
-  const response = await sendUpload(`${API_BASE}/config/import${query}`, {
+  const response = await askUpload(`${API_BASE}/config/import${query}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'POST'),
@@ -1402,7 +1415,7 @@ export async function uploadPicture(kind: PictureKind, file: File, opts: { name?
   if (opts.name) formData.append('name', opts.name);
   if (opts.tileName) formData.append('tileName', opts.tileName);
   formData.append('file', file);
-  const response = await sendUpload(`${API_BASE}${PICTURES[kind].upload}`, {
+  const response = await askUpload(`${API_BASE}${PICTURES[kind].upload}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'POST'),
@@ -1457,7 +1470,7 @@ export async function replacePicture(kind: PictureKind, ref: string, file: File,
     if (edit.categoryName) formData.append('categoryName', edit.categoryName);
   }
   formData.append('file', file);
-  const response = await sendUpload(`${API_BASE}${PICTURES[kind].list}/replace-picture/${encodeURIComponent(ref)}`, {
+  const response = await askUpload(`${API_BASE}${PICTURES[kind].list}/replace-picture/${encodeURIComponent(ref)}`, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'PUT'),
@@ -1809,7 +1822,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
   if (refusal) throw new Error(refusal);
   const formData = new FormData();
   formData.append('file', file);
-  const response = await sendUpload(`${API_BASE}/backups/upload`, {
+  const response = await askUpload(`${API_BASE}/backups/upload`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'POST'),

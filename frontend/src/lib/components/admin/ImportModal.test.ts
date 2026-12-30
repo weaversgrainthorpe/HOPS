@@ -13,6 +13,7 @@ vi.mock('#lib/stores/toast.ts', () => ({
 import * as api from '#lib/utils/api.ts';
 import { toast } from '#lib/stores/toast.ts';
 import ImportModal from './ImportModal.svelte';
+import { SIGNED_OUT_TEXT } from '#lib/utils/answerText.ts';
 import { importFileDescription } from '#lib/utils/importResult.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -381,6 +382,19 @@ describe('ImportModal', () => {
     expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
     expect(screen.getByTestId('import-off-why')).toHaveTextContent("Import is off: HOPS can't import this file");
     expect(api.importConfig).not.toHaveBeenCalled();
+  });
+
+  // Task 9.30, A30-2: the sign-in ran out before the file was read. HOPS never looked at the file, so nothing says it is
+  // the file's fault, and nothing offers an import that can't work either.
+  it('a sign-in that ended is said as that, never as a file HOPS refused', async () => {
+    vi.mocked(api.previewImport).mockRejectedValue(httpError(SIGNED_OUT_TEXT, 401));
+    render(ImportModal, { props: { onClose: vi.fn() } });
+    await pickFile();
+    expect(await screen.findByTestId('import-error')).toHaveTextContent(SIGNED_OUT_TEXT);
+    expect(screen.queryByTestId('import-refused')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('import-off-why')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('import-preview-failed')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
   });
 
   it('a new dashboard can be skipped too, and skipping all of them imports nothing', async () => {

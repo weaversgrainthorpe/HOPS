@@ -84,9 +84,11 @@
       if (seq !== checkSeq) return;
       const status = httpStatusOf(err);
       const reason = err instanceof Error && err.message ? err.message : errorReason(err);
+      // The sign-in ended before HOPS looked at the file: not the file's fault, and importing it wouldn't work either.
+      if (status === 401) error = reason;
       // HOPS answered and refused the file: it can't be imported. Anything else (no answer, or HOPS
       // failed) is a preview that couldn't be made, never "nothing to import".
-      if (status !== undefined && status >= 400 && status < 500) refused = reason;
+      else if (status !== undefined && status >= 400 && status < 500) refused = reason;
       else previewFailed = reason;
     } finally {
       if (seq === checkSeq) checking = false;
