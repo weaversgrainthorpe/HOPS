@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { spawnSync } from 'node:child_process';
-import { oldBrowserFaults, builtCss } from '../../scripts/check-old-browsers.mjs';
+import { oldBrowserFaults, oldBrowserScriptFaults, builtFiles } from '../../scripts/check-old-browsers.mjs';
 
 const GOOD = '@media (max-width:480px){.a{color:red}}@media (min-width:720px) and (max-width:1024px){.b{color:red}}.c{min-height:100vh;min-height:100dvh}';
 const faults = (text: string): string[] => oldBrowserFaults([{ name: 'a.css', text }]);
@@ -37,17 +37,39 @@ describe('the built CSS works in older browsers', () => {
 		expect(faults('.a{color:red}')).toHaveLength(2);
 	});
 
-	it('reads every CSS file of a build, packed or not, and stops the build on a fault', () => {
+	const script = (text: string): string[] => oldBrowserScriptFaults([{ name: 'a.js', text }]);
+
+	it.each(['w.split(/(?<=[a-z])(?=[A-Z])/)', 'w.split(RegExp(`(?<=[a-z])(?=[A-Z])`,``))', 'new RegExp("(?<!a)b","u")'])(
+		'refuses a pattern that looks back, as itself or as text: %s', (js) => {
+			expect(script(js)).toEqual([expect.stringMatching(/^a\.js: ".*\(\?<[=!].*looks back/)]);
+		});
+
+	it('passes a named group, a look ahead, a check for such a pattern, and a question before a tag', () => {
+		expect(script(String.raw`/(?<year>\d+)(?=a)(?!b)/;/^\(\?(=|!|<=|<!)/;"Forgot password?</strong>"`)).toEqual([]);
+	});
+
+	it('refuses when there is no script to check', () => {
+		expect(oldBrowserScriptFaults([])).toEqual(['there is no script']);
+	});
+
+	it('reads every CSS file and script of a build, packed or not, and stops the build on a fault', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'hops-old-browsers-'));
 		try {
 			mkdirSync(join(dir, '_app'));
 			writeFileSync(join(dir, 'a.css'), GOOD);
 			writeFileSync(join(dir, '_app/b.css.gz'), gzipSync(GOOD));
-			expect(builtCss(dir).map((f: { text: string }) => f.text)).toEqual([GOOD, GOOD]);
+			expect(builtFiles(dir, 'css').map((f: { text: string }) => f.text)).toEqual([GOOD, GOOD]);
+			writeFileSync(join(dir, 'service-worker.js'), 'self.x=1');
+			writeFileSync(join(dir, '_app/c.js.gz'), gzipSync('let y=2'));
 			const run = () => spawnSync(process.execPath, ['scripts/check-old-browsers.mjs', dir], { encoding: 'utf8' });
-			expect(run()).toMatchObject({ status: 0, stdout: expect.stringContaining('2 CSS files read') });
+			expect(run()).toMatchObject({ status: 0, stdout: expect.stringContaining('2 CSS files and 2 scripts read') });
 			writeFileSync(join(dir, '_app/b.css.gz'), gzipSync('@media (width<=480px){.a{color:red}}'));
 			expect(run()).toMatchObject({ status: 1, stderr: expect.stringContaining('_app/b.css.gz: "@media (width<=480px)"') });
+			writeFileSync(join(dir, '_app/b.css.gz'), gzipSync(GOOD));
+			for (const [name, bytes] of [['service-worker.js', '/(?<=a)b/'], ['_app/c.js.gz', gzipSync('/(?<=a)b/')]] as const) {
+				writeFileSync(join(dir, name), bytes);
+				expect(run()).toMatchObject({ status: 1, stderr: expect.stringContaining(`${name}: "`) });
+			}
 		} finally {
 			rmSync(dir, { recursive: true });
 		}

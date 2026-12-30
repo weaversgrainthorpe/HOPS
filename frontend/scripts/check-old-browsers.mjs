@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks that the built CSS still works on the older iPads, iPhones and kiosk browsers HOPS is for (Safari 16.0,
+// Checks that the built CSS and scripts still work on the older iPads, iPhones and kiosk browsers HOPS is for (Safari 16.0,
 // Chrome 107). The last step of `npm run build`, so every build is checked: a release's, the container's, a trial one's.
 //       node scripts/check-old-browsers.mjs build
 //
@@ -7,6 +7,9 @@
 // "@media (max-width: 480px)" into "@media (width<=480px)", which Safari before 16.4 and Chrome before 104 skip whole:
 // the desktop layout, squeezed onto the phone. It also drops the 100vh line that a browser without dvh needs in front
 // of the 100dvh one. Vite 8's own list does both (Task 8.77).
+//
+// A pattern that looks back, "(?<=" or "(?<!", is not something Vite can rewrite: Safari before 16.4 refuses it, and
+// with it the script or the tile it is in (Task 8.80).
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -44,12 +47,27 @@ export function oldBrowserFaults(files) {
 }
 
 /**
- * Every CSS file of a build, as shipped: as it is, or packed (scripts/pack-gzip.mjs).
- * @param {string} dir
+ * What an older browser would refuse in these scripts, one line for each. Any "(?<=" or "(?<!" counts, inside a text
+ * too: Vite writes a pattern its target can't read as RegExp("…"), which fails when it runs. A named group, "(?<name>",
+ * is fine. Nothing HOPS shows on screen holds either; words that one day must can write them in 2 pieces.
+ * @param {{ name: string, text: string }[]} files
+ * @returns {string[]}
  */
-export function builtCss(dir) {
+export function oldBrowserScriptFaults(files) {
+	if (files.length === 0) return ['there is no script'];
+	return files.flatMap(({ name, text }) =>
+		[...text.matchAll(/.{0,30}\(\?<[=!].{0,30}/g)].map(([found]) => `${name}: "${found}" looks back`));
+}
+
+/**
+ * Every file of one kind in a build, as shipped: as it is, or packed (scripts/pack-gzip.mjs).
+ * @param {string} dir
+ * @param {'css' | 'js'} kind
+ */
+export function builtFiles(dir, kind) {
+	const ours = kind === 'css' ? /\.css(\.gz)?$/ : /\.m?js(\.gz)?$/;
 	return readdirSync(dir, { recursive: true, encoding: 'utf8' })
-		.filter((name) => /\.css(\.gz)?$/.test(name))
+		.filter((name) => ours.test(name))
 		.map((name) => {
 			const bytes = readFileSync(join(dir, name));
 			return { name, text: (name.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8') };
@@ -57,11 +75,13 @@ export function builtCss(dir) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	const files = builtCss(process.argv[2] ?? 'build');
-	const faults = oldBrowserFaults(files);
+	const dir = process.argv[2] ?? 'build';
+	const css = builtFiles(dir, 'css');
+	const scripts = builtFiles(dir, 'js');
+	const faults = [...oldBrowserFaults(css), ...oldBrowserScriptFaults(scripts)];
 	if (faults.length) {
-		console.error(`check-old-browsers: older iPads, iPhones and kiosk browsers would skip parts of this build's CSS:\n  ${faults.join('\n  ')}\nSee build.target in vite.config.ts.`);
+		console.error(`check-old-browsers: older iPads, iPhones and kiosk browsers can't use parts of this build:\n  ${faults.join('\n  ')}\nFor the CSS, see build.target in vite.config.ts; a pattern that looks back must be written another way.`);
 		process.exit(1);
 	}
-	console.log(`check-old-browsers: ${files.length} CSS files read, all in the form older browsers know`);
+	console.log(`check-old-browsers: ${css.length} CSS files and ${scripts.length} scripts read, all in the form older browsers know`);
 }
