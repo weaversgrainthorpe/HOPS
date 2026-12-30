@@ -24,7 +24,7 @@ describe('clipboard use', () => {
       .map((f) => f.slice(SRC.length + 1))
       .filter((rel) => rel !== join('lib', 'utils', 'clipboard.ts'))
       .filter((rel) => /navigator\s*(\.\s*clipboard|\[\s*['"`]clipboard['"`]\s*\])/.test(readFileSync(join(SRC, rel), 'utf8')));
-    expect(bad, `use copyText from $lib/utils/clipboard instead in: ${bad.join(', ')}`).toEqual([]);
+    expect(bad, `use copyText from #lib/utils/clipboard.ts instead in: ${bad.join(', ')}`).toEqual([]);
   });
 
   // UI rulebook 56 (Task 74): every copy is the shared CopyButton, with its one success toast,

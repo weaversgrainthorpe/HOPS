@@ -46,12 +46,12 @@ describe('dates and times: one module', () => {
 	it("no date or time is formatted by the browser's locale or by a Date's own text outside lib/utils/dateTime.ts", () => {
 		// toISOString().slice(0, 10) is the usual hand-made date; data stamps use nowStamp() instead.
 		const bad = offenders(/\.(toLocaleDateString|toLocaleTimeString|toISOString|toUTCString|toDateString|toTimeString|toGMTString)\s*\(/, [DATE_MODULE]);
-		expect(bad, `use formatDate from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+		expect(bad, `use formatDate from #lib/utils/dateTime.ts instead:\n${bad.join('\n')}`).toEqual([]);
 	});
 
 	it("no date or time is built from a Date's parts outside lib/utils/dateTime.ts", () => {
 		const bad = offenders(/\.(getHours|getMinutes|getSeconds|getMilliseconds|getMonth|getDate|getFullYear|getDay|getTimezoneOffset|getUTC[A-Za-z]+)\s*\(/, [DATE_MODULE]);
-		expect(bad, `use formatDate (or fileDateStamp for a file name) from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+		expect(bad, `use formatDate (or fileDateStamp for a file name) from #lib/utils/dateTime.ts instead:\n${bad.join('\n')}`).toEqual([]);
 	});
 
 	it("no Date built from parts in the browser's own zone (new Date(y, m, d…)) outside lib/utils/dateTime.ts", () => {
@@ -61,7 +61,7 @@ describe('dates and times: one module', () => {
 
 	it("no Date's own text (toString, String(date), a date in a template) outside lib/utils/dateTime.ts: it is in the browser's zone", () => {
 		const bad = offenders(/\bnew Date\([^()]*\)\s*\.toString\s*\(|\bString\(\s*new Date\(|\$\{\s*new Date\(|['"`]\s*\+\s*new Date\(/, [DATE_MODULE]);
-		expect(bad, `use formatDate (shown) or nowStamp (kept) from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+		expect(bad, `use formatDate (shown) or nowStamp (kept) from #lib/utils/dateTime.ts instead:\n${bad.join('\n')}`).toEqual([]);
 	});
 
 	it("no Date variable's own text (d.toString(), `${d}`, String(d), '' + d) outside lib/utils/dateTime.ts", () => {
@@ -86,12 +86,12 @@ describe('dates and times: one module', () => {
 				if (own.test(line)) bad.push(`${rel}:${i + 1}: ${line.trim()}`);
 			});
 		}
-		expect(bad, `use formatDate (shown) or nowStamp (kept) from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+		expect(bad, `use formatDate (shown) or nowStamp (kept) from #lib/utils/dateTime.ts instead:\n${bad.join('\n')}`).toEqual([]);
 	});
 
 	it('no "N minutes ago" of its own outside lib/utils/dateTime.ts', () => {
 		const bad = offenders(/\}\s+ago\b|\bago`|['"] ago\b|\bago['"]/, [DATE_MODULE]);
-		expect(bad, `use agoText from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+		expect(bad, `use agoText from #lib/utils/dateTime.ts instead:\n${bad.join('\n')}`).toEqual([]);
 	});
 
 	it('no Intl date or number formatter outside the two modules, even split over lines', () => {
@@ -115,7 +115,7 @@ describe('dates and times: one module', () => {
 	// backup's time goes through backupTime in the date module, so no screen picks a backup's shape itself.
 	it('seconds only in the log viewer (lib/logs/logView.ts) and through backupTime (the date module)', () => {
 		const bad = offenders(/['"`](dateTimeSeconds|timeSeconds)['"`]|\bformatTimeOrDateTime\([^)]*,\s*true\s*\)/, [DATE_MODULE, join('lib', 'logs', 'logView.ts')]);
-		expect(bad, `a moment is shown to the minute; a backup's time is backupTime from $lib/utils/dateTime:\n${bad.join('\n')}`).toEqual([]);
+		expect(bad, `a moment is shown to the minute; a backup's time is backupTime from #lib/utils/dateTime.ts:\n${bad.join('\n')}`).toEqual([]);
 	});
 
 	it('humanDate (the old browser-language helper) is gone', () => {
@@ -127,7 +127,7 @@ describe('dates and times: one module', () => {
 describe('numbers: one formatCount', () => {
 	it('toLocaleString (dates and numbers alike) appears only in lib/utils/formatCount.ts', () => {
 		const bad = offenders(/\.toLocaleString\s*\(|Intl\s*\.\s*NumberFormat\b/, [COUNT_MODULE]);
-		expect(bad, `use formatCount from $lib/utils/formatCount (a count) or formatDate from $lib/utils/dateTime (a date) instead:\n${bad.join('\n')}`).toEqual([]);
+		expect(bad, `use formatCount from #lib/utils/formatCount.ts (a count) or formatDate from #lib/utils/dateTime.ts (a date) instead:\n${bad.join('\n')}`).toEqual([]);
 	});
 });
 

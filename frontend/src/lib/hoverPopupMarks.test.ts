@@ -10,8 +10,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 const getBackendVersion = vi.fn(async () => ({ version: '3.2.0' }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts')),
   getBackendVersion: () => getBackendVersion()
 }));
 

@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+import { PICTURE_RIGHTS_HINT } from '#lib/icons/iconManage.ts';
 import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');

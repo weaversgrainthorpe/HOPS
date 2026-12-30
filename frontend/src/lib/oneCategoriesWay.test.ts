@@ -99,7 +99,7 @@ describe('one way to manage categories', () => {
 		// One shape of a category's icon, for every kind: the category tables' entry (rework 3.7, Discovery too).
 		expect(section.match(/\{@render catIcon\(c\)\}/g) ?? []).toHaveLength(2);
 		expect(section).toMatch(/\{#snippet catIcon\(c: Category\)\}[\s\S]*?c\.entry/);
-		expect(section).not.toMatch(/splitOneIcon|\$lib\/icons\/oneIcon/);
+		expect(section).not.toMatch(/splitOneIcon|#lib\/icons\/oneIcon/);
 		expect(section).toMatch(/<span class="cat-icon" aria-hidden="true" data-category-icon="" data-no-icon><\/span>/);
 		// A picture that won't load is still flagged, with the plain unavailable mark (never a folder).
 		expect(section).toMatch(/data-picture-unavailable>\s*<Icon icon="mdi:image-off-outline"/);

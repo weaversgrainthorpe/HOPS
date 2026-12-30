@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { tickInset, TICK_ROOM_PX, TICK_BADGE_PX } from '$lib/editor/handleFit';
+import { tickInset, TICK_ROOM_PX, TICK_BADGE_PX } from '#lib/editor/handleFit.ts';
 import { tickInsetPx } from '../../../tests/prerelease/tickInset';
 import { guardCoverage } from '../../test-support/guardCoverage';
 
