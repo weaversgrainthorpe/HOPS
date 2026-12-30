@@ -9,6 +9,7 @@ import (
 	"log/slog"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -131,7 +132,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 		if err := safety(); err != nil {
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ": " + cerr.Error() + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
-			return noSafetyBackup(fmt.Sprintf(unknownRecordText, plainerr.ReasonAtStart(err)), err), true
+			return noSafetyBackup(err, unknownRecordText), true
 		}
 	case c < 0:
 		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
@@ -139,8 +140,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 		if err := safety(); err != nil {
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ", this HOPS " + running + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
-			return noSafetyBackup(fmt.Sprintf(safetyBackupFailedText, version.Release(running),
-				version.Release(f.LastRunVersion), plainerr.ReasonAtStart(err)), err), true
+			return noSafetyBackup(err, safetyBackupFailedText, version.Release(running), version.Release(f.LastRunVersion)), true
 		}
 	}
 	return api.UpgradeOutcome{}, false
@@ -170,10 +170,16 @@ func newerDataOutcome(running, last, detail string) api.UpgradeOutcome {
 		ToDo: "Start the newer HOPS again"})
 }
 
-// noSafetyBackup is the refusal of data in the new form whose safety backup couldn't be made for err; what says so.
-func noSafetyBackup(what string, err error) api.UpgradeOutcome {
-	return refusedOutcome(&store.UpgradeFailure{Kind: store.UpgradeFailBackup, What: what,
-		ToDo: startCheck(err) + ", " + plainerr.ThenStartAgain, Err: err})
+// noSafetyBackup is the refusal of data in the new form whose safety backup couldn't be made for err: text says so, about
+// these HOPSes and last the reason. HOPS never backs up a damaged database, so with one the way on is to put a backup back.
+func noSafetyBackup(err error, text string, about ...any) api.UpgradeOutcome {
+	reason, toDo := plainerr.ReasonAtStart(err), startCheck(err)+", "+plainerr.ThenStartAgain
+	var damaged *store.DatabaseDamaged
+	if errors.As(err, &damaged) || dbcheck.MeansDamage(err) {
+		reason, toDo = "HOPS's database is damaged", store.DamagedToDoThisHOPS
+	}
+	return refusedOutcome(&store.UpgradeFailure{Kind: store.UpgradeFailBackup, What: fmt.Sprintf(text, append(about, reason)...),
+		ToDo: toDo, Err: err})
 }
 
 // refusedOutcome is a start refused for f, which the caller has logged.
