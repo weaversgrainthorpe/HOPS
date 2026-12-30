@@ -1187,7 +1187,7 @@
       <!-- After the edit handle's slot: the handle (drawn leftwards from it) never covers the notes or the arrows. -->
       {#each editing ? innerBarNotes : [] as n (n.kind)}
         <!-- A press shows its words over the page (revealNote makes it a button): its parent cuts off what is drawn inside it. -->
-        <span class="note-icon" class:danger={n.danger} title={n.text} {...n.attrs} use:revealNote={{ text: n.text, danger: n.danger }}
+        <span class="note-icon" class:danger={n.danger} {...n.attrs} use:revealNote={{ text: n.text, danger: n.danger }}
           ><Icon icon="mdi:alert-circle-outline" /></span
         >
       {/each}

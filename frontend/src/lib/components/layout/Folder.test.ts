@@ -1134,7 +1134,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
         const mark = bar.querySelector(sel) as HTMLElement;
         expect(mark.getAttribute('role'), sel).toBe('button');
         expect(mark.getAttribute('aria-label')).toBe(words);
-        expect(mark.getAttribute('title'), 'pointing at it still says it').toBe(words);
+        expect(mark.getAttribute('title'), 'one pop-up, not the browser\'s as well').toBeNull();
         await fireEvent.click(mark);
         const pop = document.querySelector('[data-reveal-note]') as HTMLElement;
         expect(pop.textContent).toBe(words);
