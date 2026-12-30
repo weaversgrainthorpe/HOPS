@@ -51,7 +51,7 @@ func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 		"ssdp-partial":  "Some smart TVs and media players may be missing: HOPS couldn't send 1,500 of its 2,000 questions for them.",
 		"ssdp-capped":   "Some smart TVs and media players may be missing: more than 1,500 devices answered, and HOPS asks only the first 1,500 what they are.",
 		"snmp-not-asked": "Printers, switches and UPSes may be missing: HOPS ran out of time, so it didn't ask 1,500 of the 2,000 addresses. " +
-			"To ask them all, click New scan on Settings › Discovery and scan a smaller range.",
+			"To ask them all, click New scan on Settings › Discovery and scan a smaller range at a time.",
 		"ssdp-unread": "Some smart TVs and media players may be missing: 2,000 devices answered, but HOPS couldn't find out what 1,500 of them " +
 			"are. If one you want isn't in the results, add its tile yourself while editing a dashboard.",
 	} {

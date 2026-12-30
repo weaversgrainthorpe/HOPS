@@ -512,7 +512,7 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	},
 	scanfacts.WarnSNMPNotAsked: func(w Warning, _ warningContext) string {
 		return "Printers, switches and UPSes may be missing: HOPS ran out of time, so it didn't ask " + counted.Text(w.Count) + " of the " +
-			counted.Words(w.Total, "address", "addresses") + ". To ask them all, " + discovery.NewScanHow + " and scan a smaller range."
+			counted.Words(w.Total, "address", "addresses") + ". To ask them all, " + discovery.NewScanHow + " and scan a smaller range at a time."
 	},
 	scanfacts.WarnDetectorsUnreadable: func(w Warning, _ warningContext) string {
 		// Shown for a scan and for the tile dialog's Look up alike, so it names neither (R29).
