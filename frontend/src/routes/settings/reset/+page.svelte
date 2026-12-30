@@ -43,6 +43,10 @@
       const msg = errorReasonInline(e);
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
       if (e instanceof EditLeaseError) return;
+      if (e instanceof Error && e.message === 'SESSION_EXPIRED') {
+        toast.error('You were signed out, so nothing was reset. Sign in, then click Factory reset again.', 0);
+        return;
+      }
       // No clear answer: HOPS may have done it, so that is said and the dashboards (and notices) are read again, as after a delete.
       if (saidOutcomeUnknown(e, 'the factory reset was done')) return;
       // The server's sentence may already say nothing was changed ("…so nothing was reset: …").

@@ -121,6 +121,21 @@ describe('/settings/reset', () => {
 		expect(api.getConfig).toHaveBeenCalledTimes(1);
 	});
 
+	// A33-9: the sign-in ended (the password was changed elsewhere): said in words, never as a code.
+	it('signed out since the page opened: says so and that nothing was reset, never "SESSION_EXPIRED"', async () => {
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(api.withHttpStatus(new Error('SESSION_EXPIRED'), 401));
+		const { seen, unsub } = watchToasts();
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+		await flush();
+		unsub();
+		expect(seen).toEqual(['error:You were signed out, so nothing was reset. Sign in, then click Factory reset again.']);
+		expect(api.getConfig).not.toHaveBeenCalled();
+	});
+
 	it('done: the toast names the dashboards it now has, Sample 3.2 and Admin tools 3.2 (owner, 2026-12-09)', async () => {
 		(api.getConfig as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] });
 		const { seen, unsub } = watchToasts();
