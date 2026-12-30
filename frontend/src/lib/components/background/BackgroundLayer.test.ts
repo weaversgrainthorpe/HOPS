@@ -407,6 +407,75 @@ describe('BackgroundLayer', () => {
     }
   });
 
+  // Task 9.39 (R39-2): HOPS away for a moment just as a background is first shown.
+  it('HOPS away as a slideshow is first shown: it shows after one interval without a reload, and goes on', async () => {
+    const onLoad = vi.fn();
+    const { container } = render(BackgroundLayer, {
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']), scope: 'viewport', animate: true, onLoad
+    });
+    await settle();
+    img('/pictures/a.jpg').fail();
+    img('/pictures/b.jpg').fail();
+    await settle();
+    expect(container.querySelector('.background-fallback')).not.toBeNull();
+    // HOPS is back.
+    for (const next of ['a', 'b', 'a']) {
+      FakeImage.all = [];
+      vi.advanceTimersByTime(10_000);
+      expect(FakeImage.all.map((i) => i.src)).toEqual([`/pictures/${next}.jpg`]);
+      img(`/pictures/${next}.jpg`).load();
+      await settle();
+      expect(container.querySelector('.background-fallback')).toBeNull();
+      expect(visibleImage(container)).toBe(`url("/pictures/${next}.jpg")`);
+    }
+    expect(onLoad).toHaveBeenCalledWith(pic('/pictures/a.jpg')); // so Edit mode's "couldn't be loaded" goes
+  });
+
+  it('a single background that failed is asked for once an interval, and shows when HOPS answers', async () => {
+    const { container } = render(BackgroundLayer, {
+      background: { kind: 'picture', picture: pic('/pictures/a.jpg') }, scope: 'viewport'
+    });
+    await settle();
+    img('/pictures/a.jpg').fail();
+    await settle();
+    for (let n = 0; n < 3; n++) {
+      FakeImage.all = [];
+      vi.advanceTimersByTime(29_999);
+      expect(FakeImage.all.length).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(FakeImage.all.length).toBe(1);
+      if (n < 2) img('/pictures/a.jpg').fail();
+      await settle();
+    }
+    img('/pictures/a.jpg').load();
+    await settle();
+    expect(visibleImage(container)).toBe('url("/pictures/a.jpg")');
+    expect(vi.getTimerCount()).toBe(0); // it shows: nothing more is asked for
+  });
+
+  it('nothing is asked for again while the page is hidden; it is asked for once when it is back, whatever else changes', async () => {
+    const props = { background: slideshow(['/pictures/a.jpg']), scope: 'viewport' as const, animate: true, paused: false };
+    const { rerender, unmount } = render(BackgroundLayer, props);
+    await settle();
+    img('/pictures/a.jpg').fail();
+    await settle();
+    FakeImage.all = [];
+    await rerender({ ...props, animate: false }); // the try that is waiting stays the only one
+    await settle();
+    expect(FakeImage.all.length).toBe(0);
+    await rerender({ ...props, paused: true });
+    vi.advanceTimersByTime(60_000);
+    expect(FakeImage.all.length).toBe(0);
+    await rerender({ ...props, paused: false });
+    await settle();
+    expect(FakeImage.all.length).toBe(1);
+    img('/pictures/a.jpg').fail();
+    await settle();
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('an invalid url calls onError and shows the fallback colour', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
@@ -556,7 +625,7 @@ describe('BackgroundLayer', () => {
     expect(container.querySelector<HTMLElement>('.background-fallback')?.style.backgroundColor).toBe('rgb(9, 9, 9)');
   });
 
-  it('every slide failing shows the fallback colour and stops the interval', async () => {
+  it('every slide failing shows the fallback colour, and asks again after one interval', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
       background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']),
@@ -572,7 +641,12 @@ describe('BackgroundLayer', () => {
     await settle();
     expect(onError).toHaveBeenCalledTimes(2);
     expect(container.querySelector<HTMLElement>('.background-fallback')?.style.backgroundColor).toBe('rgb(4, 4, 4)');
-    expect(vi.getTimerCount()).toBe(0);
+    // Task 9.39 (R39-2): this line held "no timer is left", so the plain colour stayed until a reload.
+    FakeImage.all = [];
+    vi.advanceTimersByTime(9_999);
+    expect(FakeImage.all.length).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(FakeImage.all.map((i) => i.src)).toEqual(['/pictures/a.jpg']);
   });
 
   it('the background\'s opacity applies to the layer root only', async () => {

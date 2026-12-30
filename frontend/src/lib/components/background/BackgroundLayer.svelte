@@ -101,6 +101,7 @@
   // ---- timers and preloads (plain variables: never reactive) ----
   let intervalId: ReturnType<typeof setInterval> | undefined;
   let coverId: ReturnType<typeof setTimeout> | undefined;
+  let retryId: ReturnType<typeof setTimeout> | undefined;
   let pending: HTMLImageElement | undefined;
   let generation = 0;
 
@@ -108,8 +109,10 @@
     generation++;
     if (intervalId !== undefined) clearInterval(intervalId);
     if (coverId !== undefined) clearTimeout(coverId);
+    if (retryId !== undefined) clearTimeout(retryId);
     intervalId = undefined;
     coverId = undefined;
+    retryId = undefined;
     if (pending) {
       pending.onload = null;
       pending.onerror = null;
@@ -198,12 +201,19 @@
         }
       };
 
+      /** None could be shown: the plain colour, until they are tried again after one interval (HOPS may only have been away). */
       const giveUp = () => {
         stopAll();
         firstLoading = false;
         layer1Image = '';
         layer2Image = '';
         allFailed = true;
+        if (usable.length > 0) {
+          retryId = setTimeout(() => {
+            retryId = undefined;
+            showFirst(0);
+          }, every);
+        }
       };
 
       /** Show the first usable image that loads, from index i on. */
@@ -211,7 +221,7 @@
         if (i >= usable.length) return giveUp();
         firstLoading = true;
         preload(usable[i], () => {
-          firstLoading = false;
+          firstLoading = allFailed = false;
           current = i;
           layer1Image = cssUrl(usable[i]);
           layer2Image = '';
@@ -283,14 +293,13 @@
       // not running: the current image, still. Resuming continues from the
       // current image, never from the first.
       sync = () => {
-        if (allFailed) return;
         if (paused) {
           stopAll();
           firstLoading = false;
           return;
         }
         if (current < 0) {
-          if (!firstLoading) showFirst(0);
+          if (!firstLoading && retryId === undefined) showFirst(0);
           return;
         }
         if (running()) {
