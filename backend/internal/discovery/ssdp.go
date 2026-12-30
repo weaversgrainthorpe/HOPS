@@ -278,14 +278,18 @@ func fetchSSDPDeviceDescription(ctx context.Context, location, expectedIP string
 	if err != nil || len(body) == 0 {
 		return ssdpDevice{}, false
 	}
-	dev := parseSSDPDeviceXML(body)
+	dev, err := parseSSDPDeviceXML(body)
+	if err != nil {
+		return ssdpDevice{}, false
+	}
 	dev.Host = expectedIP
 	return dev, true
 }
 
 // parseSSDPDeviceXML extracts the inner <device> block fields we care
-// about. Unknown elements are ignored; missing fields stay empty.
-func parseSSDPDeviceXML(body []byte) ssdpDevice {
+// about. Unknown elements are ignored; missing fields stay empty. An error:
+// it isn't a device description HOPS can read.
+func parseSSDPDeviceXML(body []byte) (ssdpDevice, error) {
 	type xmlDevice struct {
 		DeviceType   string `xml:"deviceType"`
 		FriendlyName string `xml:"friendlyName"`
@@ -300,14 +304,14 @@ func parseSSDPDeviceXML(body []byte) ssdpDevice {
 	dec := xml.NewDecoder(bytes.NewReader(body))
 	dec.Strict = false
 	if err := dec.Decode(&r); err != nil {
-		return ssdpDevice{}
+		return ssdpDevice{}, err
 	}
 	return ssdpDevice{
 		DeviceType:   r.Device.DeviceType,
 		FriendlyName: r.Device.FriendlyName,
 		Manufacturer: r.Device.Manufacturer,
 		ModelName:    r.Device.ModelName,
-	}
+	}, nil
 }
 
 // ssdpSuggest picks a tile name / icon / category from a discovered
