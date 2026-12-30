@@ -31,6 +31,8 @@ export interface PageIconChoice {
 
 export const isYoursIcon = (p: string | undefined): boolean => !!p && p.startsWith(YOURS);
 export const isAppIcon = (p: string | undefined): boolean => !!p && p.startsWith(APP);
+/** An app icon's name, from its pointer ("app:plex" → "plex"). */
+export const appIconName = (p: string): string => p.slice(APP.length);
 
 /**
  * How a pointer is drawn:
@@ -61,7 +63,7 @@ export function drawnIcon(pointer: string | undefined, lists: IconEntryLists = [
     for (const l of lists) if (!entry) entry = l?.find((e) => e.ref === p);
     if (entry) return entry.address ? { address: entry.address } : MISSING;
     // A built-in app icon is drawn by its key (one just picked is not in the entries until the next read).
-    if (p.startsWith(APP)) return { address: `${DASHBOARD_ICON_PREFIX}${p.slice(APP.length)}.svg` };
+    if (p.startsWith(APP)) return { address: `${DASHBOARD_ICON_PREFIX}${appIconName(p)}.svg` };
     return MISSING;
   }
   return { name: p };
