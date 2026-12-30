@@ -88,6 +88,7 @@ type Result struct {
 	HOPS      string   // the HOPS it is linked to
 	Replaced  string   // the version of the program this install replaced
 	MovedFrom string   // the HOPS address it was linked to before this line moved it
+	New       bool     // with MovedFrom: HOPS there didn't know it, so it is a new computer in it
 	Examples  []string // the example scripts this install put there
 	Warning   string   // something to tell although it worked
 	Later     bool     // Windows: the program is deleted once this one exits
@@ -733,7 +734,7 @@ func install(o Options, sys Sys) (Result, error) {
 		}
 		res.HOPS, paired = hops, true
 		if linked && hops != strings.TrimRight(prev.HOPS, "/") {
-			res.MovedFrom = prev.HOPS
+			res.MovedFrom, res.New = prev.HOPS, id != prev.HelperID
 		}
 	}
 
@@ -904,7 +905,11 @@ func installedText(goos string, r Result, version string) string {
 		fmt.Fprintf(&b, "The HOPS helper is updated (it was %s) and running", r.Replaced)
 	}
 	fmt.Fprintf(&b, " as %s. It starts when this computer starts, and is linked to HOPS at %s.\n", r.Account, r.HOPS)
-	if r.MovedFrom != "" {
+	switch {
+	case r.MovedFrom != "" && r.New:
+		fmt.Fprintf(&b, "It is a new computer in this HOPS. It was linked to HOPS at %s, where its tiles can't run scripts any more: "+
+			"if that HOPS still lists it, remove it there (Settings › HOPS helpers).\n", r.MovedFrom)
+	case r.MovedFrom != "":
 		fmt.Fprintf(&b, "It moved from HOPS at %s, and is the same computer in HOPS, with its tiles.\n", r.MovedFrom)
 	}
 	if goos != "windows" && r.Account == "root" {

@@ -630,13 +630,35 @@ func TestLineWithCodeForNewAddressMoves(t *testing.T) {
 	if s.HOPS != "http://other.example.lan:8080" || s.HelperID != first.HelperID || s.Secret != "new" || s.Folder != "/home/jo/HOPS actions" {
 		t.Errorf("settings %+v", s)
 	}
-	if res.MovedFrom != testHOPS || !strings.Contains(res.Text, "It moved from HOPS at "+testHOPS) {
+	if res.MovedFrom != testHOPS || !strings.Contains(res.Text, "It moved from HOPS at "+testHOPS+", and is the same computer in HOPS, with its tiles.") {
 		t.Errorf("result %+v", res)
 	}
 	_, err = Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
 	if err == nil || !strings.Contains(err.Error(), "linked to HOPS at http://other.example.lan:8080, not "+testHOPS) ||
 		!strings.Contains(err.Error(), "click Manage › HOPS has a new address on this computer, and run the command it gives") {
 		t.Errorf("err %v", err)
+	}
+}
+
+// A line from another HOPS, which doesn't know this computer: it is new
+// there (HOPS gives a new id), so the install never calls it the same
+// computer with its tiles, and says what to do about the first HOPS.
+func TestLineFromAnotherHOPSIsANewComputer(t *testing.T) {
+	f := linuxBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	f.pairID, f.pairSecret = "h-new", "new"
+	o := firstLine()
+	o.HOPS, o.Code = "http://other.example.lan:8080", "OTHER-CODE"
+	res, err := Install(o, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "It is a new computer in this HOPS. It was linked to HOPS at " + testHOPS + ", where its tiles can't run scripts any more: " +
+		"if that HOPS still lists it, remove it there (Settings › HOPS helpers).\n"
+	if strings.Contains(res.Text, "same computer") || !strings.Contains(res.Text, want) {
+		t.Errorf("text %q, want %q in it", res.Text, want)
 	}
 }
 
