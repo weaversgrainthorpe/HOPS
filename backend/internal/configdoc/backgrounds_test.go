@@ -40,7 +40,6 @@ func TestVerifyIDs_BackgroundShape(t *testing.T) {
 		"opacity string":   {Obj{"type": "color", "value": "#000", "opacity": "1"}, "opacity"},
 		"non-string image": {Obj{"type": "slideshow", "images": []any{"/a", 3.0}}, "images[1]"},
 		"images not array": {Obj{"type": "slideshow", "images": "/a"}, "images"},
-		"too many images":  {Obj{"type": "slideshow", "images": many}, "200"},
 		"unknown type":     {Obj{"type": "video", "value": "/x"}, "type"},
 		"no type":          {Obj{"value": "/x"}, "type"},
 		"inherit not bool": {Obj{"inherit": "yes", "type": "image"}, "inherit"},
@@ -61,7 +60,7 @@ func TestVerifyIDs_BackgroundShape(t *testing.T) {
 		good := map[string]any{
 			"image":                Obj{"type": "image", "value": "/x", "opacity": 0.5},
 			"colour opacity 0":     Obj{"type": "color", "value": "#000", "opacity": 0.0},
-			"slideshow 200":        Obj{"type": "slideshow", "images": many[:200], "opacity": 1},
+			"slideshow of 201":     Obj{"type": "slideshow", "images": many, "opacity": 1},
 			"bare inherit":         Obj{"inherit": true},
 			"inherit with picture": Obj{"inherit": true, "type": "image", "value": "/x", "fit": "cover"},
 			"explicit not inherit": Obj{"inherit": false, "type": "color", "value": "#fff"},

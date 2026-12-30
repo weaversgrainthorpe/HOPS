@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
@@ -281,6 +282,18 @@ func slideshowWords(c Change, s some) (string, bool) {
 	case ChangeBuiltInMissing:
 		return lineAt(c.Place, show+" had "+s.of("a", "built-in background", "built-in backgrounds")+" that HOPS 3.2.0 "+
 			"doesn't have"+gone+". "+another), true
+	case ChangeClamped: // more backgrounds than a slideshow can hold: the first MaxSlides kept (A17-1)
+		had, _ := configdoc.Number(c.Old)
+		kept, _ := configdoc.Number(c.New)
+		dialog := "Background…"
+		if owner.Kind == PlaceDashboard {
+			dialog = "Background"
+		}
+		left := some{int(had - kept)}
+		return lineAt(c.Place, show+" had "+counted.Text(int(had))+" backgrounds, more than the "+counted.Text(int(kept))+
+			" a slideshow can hold, so HOPS kept its first "+counted.Text(int(kept))+" and left out the last "+
+			left.pick("one, which is", counted.Text(left.n)+", which are")+" still on Settings › Backgrounds. To choose which "+
+			"backgrounds to show: "+editWords(c.Place)+", then "+dialog+", and look at Selected backgrounds"), true
 	case ChangeUnknownValue: // a picture of the slideshow left blank (the document's check refuses any other)
 		blank := show + " had " + s.of("a", "background left blank", "backgrounds left blank")
 		if c.ShowsNow == reasonSlideshowEmpty {
