@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,12 +116,17 @@ func restoredFolder(ctx context.Context, db *sql.DB, dataDir string) (*DataFolde
 		return nil, err
 	}
 	pictures := filepath.Join(dataDir, newPicturesDir)
+	// Not being able to look in the folder is never "the pictures are gone": the restore stops, and takes nothing out.
+	files, err := os.ReadDir(pictures)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, restoreRefused(causePicturesUnseen, err.Error())
+	}
 	for _, n := range names {
 		folder, file, ok := strings.Cut(n.path, "/")
 		if !ok || file == "" || strings.Contains(file, "/") || (folder != oldIconsDir && folder != oldBackgroundsDir) {
 			continue // not one of a released HOPS's picture folders: nothing points at it
 		}
-		f, err := pictureByPrint(pictures, n.sha)
+		f, err := pictureByPrint(pictures, files, n.sha)
 		if err != nil {
 			return nil, err
 		}
@@ -168,21 +174,20 @@ func readOldPictureNames(ctx context.Context, db *sql.DB) ([]pictureName, error)
 	return out, nil
 }
 
-// pictureByPrint is the picture file with fingerprint sha in HOPS's pictures folder, read and checked; nil when
-// there is none with those bytes.
-func pictureByPrint(pictures, sha string) (*oldFile, error) {
+// pictureByPrint is the picture file with fingerprint sha in HOPS's pictures folder (files: what is in it), read and
+// checked; nil when there is none with those bytes. One HOPS can't read stops the restore, as the folder does.
+func pictureByPrint(pictures string, files []fs.DirEntry, sha string) (*oldFile, error) {
 	if !isSHA256(sha) {
 		return nil, nil
 	}
-	matches, err := filepath.Glob(filepath.Join(pictures, sha+".*"))
-	if err != nil {
-		return nil, failure(restoreConvertFailed, "looking for a picture", err)
-	}
 	pf := &DataFolder{dir: pictures}
-	for _, m := range matches {
-		f, err := pf.fingerprint(filepath.Base(m))
+	for _, e := range files {
+		if !strings.HasPrefix(e.Name(), sha+".") {
+			continue
+		}
+		f, err := pf.fingerprint(e.Name())
 		if err != nil {
-			return nil, err
+			return nil, restoreRefused(causePicturesUnseen, err.Error())
 		}
 		if f.sha == sha {
 			return f, nil

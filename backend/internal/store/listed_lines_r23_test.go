@@ -122,6 +122,58 @@ func stageOldBackup(t *testing.T) *backupFixture {
 	return f
 }
 
+// Doubt 2 of the whole check's area 01: a pictures folder HOPS can't look in is not a folder without the pictures: the
+// restore of an older backup stops, says so with what to do, and takes nothing out. A folder that isn't there, or is
+// empty, still means the pictures are gone, and the restore goes on.
+func TestAnOlderBackupsRestoreStopsWhenThePicturesFolderCantBeLookedIn(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		make  func(folder string) error
+		stops bool
+	}{
+		{"can't be looked in", func(folder string) error { return os.WriteFile(folder, []byte("not a folder"), 0o600) }, true},
+		{"not there", func(string) error { return nil }, false},
+		{"empty", func(folder string) error { return os.Mkdir(folder, 0o700) }, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := stageOldBackup(t)
+			ctx := context.Background()
+			pdb := openRW(t, f.s.PendingRestorePath())
+			mustExec(t, pdb, `CREATE TABLE IF NOT EXISTS `+oldPictureNamesTable+` (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL)`)
+			mustExec(t, pdb, `INSERT OR REPLACE INTO `+oldPictureNamesTable+` VALUES ('icons/a.png', ?)`, strings.Repeat("a", 64))
+			_ = pdb.Close()
+			folder := filepath.Join(f.dir, newPicturesDir)
+			if err := os.RemoveAll(folder); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.make(folder); err != nil {
+				t.Fatal(err)
+			}
+			before := fileSum(t, filepath.Join(f.dir, "hops.db"))
+			applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+			if !c.stops {
+				if err != nil || !applied.Applied() {
+					t.Fatalf("applied %v: %v; want the restore done, its missing picture listed", applied.Applied(), err)
+				}
+				return
+			}
+			if err == nil || applied.Applied() {
+				t.Fatal("the restore went on without the pictures it couldn't look for")
+			}
+			if fileSum(t, filepath.Join(f.dir, "hops.db")) != before {
+				t.Error("today's database changed")
+			}
+			w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
+			want := "HOPS couldn't look in its pictures folder. HOPS is still running on the data it had before. " +
+				"Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where), then restart HOPS from " +
+				"Settings › Global settings, and on Settings › Backups click the circular-arrow button (Restore) on the backup's row again"
+			if !strings.HasPrefix(w, want) {
+				t.Errorf("words: %q", w)
+			}
+		})
+	}
+}
+
 // The restore's list as it stands in the restored data.
 func restoreListed(t *testing.T, dir string) []Change {
 	t.Helper()

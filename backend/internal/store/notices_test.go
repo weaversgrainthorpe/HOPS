@@ -256,7 +256,7 @@ func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
 // Phase 3.6c (owner's ruling): a restore the start couldn't apply is kept by its cause, one of a fixed list worded
 // from code; a cause this HOPS doesn't know is said plainly, with how to try again.
 func TestEveryRestoreCauseHasWords(t *testing.T) {
-	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, RestoreStepSwap, causeConvertNoAdmin, causeFileGone,
+	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, RestoreStepSwap, causeConvertNoAdmin, causePicturesUnseen, causeFileGone,
 		causeFileUnopenable, causeRecordsRefused, causeNotHOPS, causeDamaged, causeUnreadable, causeWrongForm, causeNoAdmin,
 		causeBrokenLinks, causeOlderHOPS} {
 		if why, _ := restoreCauseWords(c); why == "" {

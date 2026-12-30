@@ -647,7 +647,7 @@ func restoreFailedShown(t *testing.T, db *sql.DB, err error, madeAt int64) Shown
 func TestRestoreInstructionsNameTheRestoreButton(t *testing.T) {
 	// Round 9, item 3: the two causes that said "Restore it again on Settings › Backups" (the file gone, no admin
 	// account), and the converted backup with no admin account, name the button the same way.
-	for _, cause := range []string{RestoreStepCarry, RestoreStepSwap, causeOlderHOPS, causeFileGone, causeNoAdmin, causeConvertNoAdmin} {
+	for _, cause := range []string{RestoreStepCarry, RestoreStepSwap, causeOlderHOPS, causePicturesUnseen, causeFileGone, causeNoAdmin, causeConvertNoAdmin} {
 		why, todo := restoreCauseWords(cause)
 		if all := why + " " + todo; !strings.Contains(all, "the circular-arrow button (Restore)") || strings.Contains(all, "click Restore") ||
 			strings.Contains(all, "Restore it again") {

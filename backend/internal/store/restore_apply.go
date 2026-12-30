@@ -152,6 +152,7 @@ JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind NOT IN (?, ?) O
 // nothing more is known.
 const (
 	causeConvertNoAdmin = "convert-no-admin" // the backup's admin account couldn't be kept by its conversion
+	causePicturesUnseen = "pictures-unseen"  // HOPS couldn't look in its pictures folder for an older backup's pictures
 	causeFileGone       = "file-gone"        // the staged file isn't there any more
 	causeFileUnopenable = "file-unopenable"  // the staged file can't be opened
 	causeRecordsRefused = "records-refused"  // the staged file couldn't take HOPS's own records
@@ -183,6 +184,9 @@ func restoreCauseWords(cause string) (why, todo string) {
 		return "HOPS couldn't bring today's list of backups and notices into it", again
 	case RestoreStepSwap:
 		return "HOPS couldn't put it in place of today's data", again
+	case causePicturesUnseen:
+		return "HOPS couldn't look in its pictures folder", plainerr.DataFolderCheckSentence + ", then restart HOPS from " +
+			"Settings › Global settings, and on Settings › Backups click " + dbcheck.RestoreButton + " on the backup's row again"
 	case causeFileGone:
 		return "the backup's file to restore isn't there any more", restoreAgain
 	case causeFileUnopenable:
