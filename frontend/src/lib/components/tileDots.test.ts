@@ -1,5 +1,5 @@
-// A29-5 (R10, owner 2026-12-30): a tile's dot stands out from the disc it sits on, at least 3:1, in every theme
-// preset, for every state it can show. A link tile's dot and a remote script tile's share one disc and one set of colours.
+// A29-5, R29-4 (R10, owner 2026-12-30): a tile's dot stands out from the disc it sits on, at least 3:1, in every theme
+// preset, light and dark, and on a tile of any colour, for every state it can show. A link tile's dot and a remote script tile's share one disc and one set of colours.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -39,28 +39,28 @@ const DOTS = {
   "Out of date, can't reach HOPS": '--tile-dot-unsure'
 } as const;
 
-/** The owner's word is that dark themes stay exactly as they are; these 2 are the ones under 3:1 there. */
-const DARK_AS_IS: Record<string, number> = { 'ocean / Checking, not checked': 2.6, 'forest / Checking, not checked': 2.5 };
+/** Colours an admin may give a tile, the lightest (white) first: the lighter the tile, the lighter the disc over it. */
+const TILE_COLOURS = ['#ffffff', '#fde68a', '#f59e0b', '#22c55e', '#3b82f6'];
 
 describe("a tile's dot on its disc", () => {
   for (const mode of ['light', 'dark'] as const) {
-    for (const id of THEME_PRESET_IDS) {
-      it.each(Object.entries(DOTS))(`${id}, ${mode}: %s`, (state, name) => {
-        const disc = over(token('--tile-dot-backdrop', mode), themeTokens(id, mode)!['--bg-secondary']);
-        const least = (mode === 'dark' && DARK_AS_IS[`${id} / ${state}`]) || 3;
-        expect(contrastRatio(over(token(name, mode), disc), disc)).toBeGreaterThanOrEqual(least);
+    const tiles = [
+      ...THEME_PRESET_IDS.map((id) => [`${id}'s own tile`, themeTokens(id, mode)!['--bg-secondary']] as const),
+      ...TILE_COLOURS.map((c) => [`a ${c} tile`, c] as const)
+    ];
+    for (const [tile, colour] of tiles) {
+      it.each(Object.entries(DOTS))(`${mode} theme, ${tile}: %s`, (_state, name) => {
+        const disc = over(token('--tile-dot-backdrop', mode), colour);
+        expect(contrastRatio(over(token(name, mode), disc), disc)).toBeGreaterThanOrEqual(3);
       });
     }
   }
-  it.each(Object.entries(DOTS))('a white tile in a light theme: %s', (_state, name) => {
-    const disc = over(token('--tile-dot-backdrop', 'light'), '#ffffff');
-    expect(contrastRatio(over(token(name, 'light'), disc), disc)).toBeGreaterThanOrEqual(3);
-  });
 
-  it('dark themes keep the disc and the greys they have', () => {
-    expect(token('--tile-dot-backdrop', 'dark')).toBe('rgba(0, 0, 0, 0.4)');
-    expect(token('--tile-dot-grey', 'dark')).toBe('#6b7280');
-    expect(token('--tile-dot-unsure', 'dark')).toBe('rgba(148, 163, 184, 0.85)');
+  it('light and dark themes share one disc and one set of greys, written once', () => {
+    for (const name of ['--tile-dot-backdrop', '--tile-dot-grey', '--tile-dot-unsure']) {
+      expect(css.split(`${name}:`).length - 1, name).toBe(1);
+      expect(ROOT).toContain(`${name}:`);
+    }
   });
 
   it.each(['StatusIndicator', 'ScriptComputerDot'])('%s draws its disc and greys from the tokens, with no colour of its own', (file) => {
