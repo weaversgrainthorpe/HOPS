@@ -648,7 +648,7 @@ func installedLinuxSteps() []string {
 		stop:   "in the same terminal, type " + stop,
 		list:   "ls -ltr /var/lib/hops/backups",
 		unpack: "runuser -u hops -- /opt/hops/hops " + unpackBackupCommand + " /var/lib/hops/backups/<backup_name>.db.gz",
-		keep:   "mkdir /var/lib/hops-before, then mv /var/lib/hops/hops.db* /var/lib/hops-before/",
+		keep:   "mkdir -m 700 /var/lib/hops-before, then mv /var/lib/hops/hops.db* /var/lib/hops-before/",
 		put:    "mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db",
 		reset:  "/opt/hops/hops " + resetPasswordCommand + " --data /var/lib/hops",
 		start:  start,

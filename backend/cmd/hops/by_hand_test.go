@@ -131,7 +131,7 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 		start     = "systemctl start hops"
 		list      = "ls -ltr /var/lib/hops/backups"
 		unpack    = "runuser -u hops -- /opt/hops/hops unpack-backup /var/lib/hops/backups/<backup_name>.db.gz"
-		aside     = "mkdir /var/lib/hops-before"
+		aside     = "mkdir -m 700 /var/lib/hops-before" // closed, as the data folder is (Task 9.18, A18-4)
 		old       = "mv /var/lib/hops/hops.db* /var/lib/hops-before/"
 		put       = "mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db"
 		reset     = "/opt/hops/hops reset-password --data /var/lib/hops"
