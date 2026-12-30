@@ -4,7 +4,7 @@
   import type { Readable } from 'svelte/store';
   import ScriptComputerDot from './ScriptComputerDot.svelte';
   interface Props {
-    tile: Readable<{ id: string; signedInOnly?: boolean; computer?: string }>;
+    tile: Readable<{ id: string; script?: { signedInOnly?: boolean; computer?: string } }>;
   }
   let { tile }: Props = $props();
   // svelte-ignore state_referenced_locally
