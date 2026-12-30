@@ -25,8 +25,7 @@ import (
 // table it serves: the table is built here from the settings definitions (settings_schema.go), and
 // the key → column map, the refusal and failure types and the one-connection tests are here too, so
 // nothing is written twice. The definitions stay in package settings, the one source of each
-// setting's type, limits, default, words and "needs a restart" (R25, R28); today's app_settings
-// service there is untouched until the Settings pages switch over (phase 3.5).
+// setting's type, limits, default, words and "needs a restart" (R25, R28).
 //
 // Empty means "the default" (one spelling: NULL; an empty text is stored as NULL too); a value means
 // the admin chose it, even if it equals the default; Reset empties it. So a later release's better
@@ -252,7 +251,7 @@ func settingText(d settings.Definition, raw any) (string, error) {
 func settingArg(d settings.Definition, v string) (any, error) {
 	switch d.Type {
 	case "log_level":
-		// Its check takes a level in any case (today's Set keeps it as typed); the column holds it in
+		// Its check takes a level in any case; the column holds it in
 		// small letters, so what the check accepts is always saved.
 		return strings.ToLower(v), nil
 	case "bool":
@@ -287,7 +286,7 @@ func settingFor(key string) (string, settings.Definition, error) {
 	return col, d, nil
 }
 
-// SetSetting checks value with the setting's own check (the same plain words as today's Set) and
+// SetSetting checks value with the setting's own check (settings.CheckValue's plain words) and
 // stores it: chosen, even when it equals the default. An empty text is stored as empty: the default.
 func SetSetting(ctx context.Context, db *sql.DB, key, value string) error {
 	col, arg, err := checkedSetting(key, value)
