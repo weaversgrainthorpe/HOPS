@@ -25,6 +25,7 @@ func TestAnAppIsOfferedWhereItWasFound(t *testing.T) {
 	}
 	for _, a := range apps {
 		mark := page(a.name)
+		links := fxResp{body: html("Start page", `<a href="`+a.folder+`">`+a.name+`</a>`)}
 		if a.id == "core/viewpower" {
 			mark = fxResp{body: html("x", `<img src="/ViewPower/images/waiting.gif">`)}
 		}
@@ -37,6 +38,8 @@ func TestAnAppIsOfferedWhereItWasFound(t *testing.T) {
 			{"where its own address leads", fixture{root: fxResp{status: 302, headers: map[string]string{"Location": "/start"}},
 				paths: map[string]fxResp{"/start": mark}}, "/"},
 			{"in its folder", fixture{root: other, paths: map[string]fxResp{a.folder: mark}}, a.folder},
+			// A start page that names it is not its page (Task 9.10, R11-2).
+			{"in its folder, linked to from a start page", fixture{root: links, paths: map[string]fxResp{a.folder: mark}}, a.folder},
 		} {
 			c.f.port = a.port
 			_, hits := firing(t, c.f)

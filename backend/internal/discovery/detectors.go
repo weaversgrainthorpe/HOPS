@@ -496,6 +496,15 @@ func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit
 // (which leads to the page a redirect points at). certOnly is true when the
 // only rule that matched was a certificate-name rule.
 func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port int) (snap *HTTPSnapshot, at string, certOnly bool) {
+	paths := d.paths
+	if d.ownFolder {
+		// Its own pages first: a start page that only links to the app names it too. "/login" is many apps' page.
+		own := slices.DeleteFunc(slices.Clone(d.paths), func(path string) bool { return path == "/login" })
+		if snap, at, certOnly = d.matchPaths(ctx, p, port, own); snap != nil {
+			return snap, at, certOnly
+		}
+		paths = slices.DeleteFunc(slices.Clone(d.paths), func(path string) bool { return path != "/login" })
+	}
 	snap = p.HTTPResponses[port]
 	if c, k := d.matchKinds(snap); c || k {
 		return snap, "/", !c
@@ -509,10 +518,14 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 			return s, "/", !c
 		}
 	}
-	// Fall through to per-detector additional paths. A rejected status's
-	// body is never looked at, so it isn't waited for (Task 122).
+	return d.matchPaths(ctx, p, port, paths)
+}
+
+// matchPaths is matchPort for the detector's additional paths. A rejected
+// status's body is never looked at, so it isn't waited for (Task 122).
+func (d httpFingerprintDetector) matchPaths(ctx context.Context, p *Probe, port int, paths []string) (snap *HTTPSnapshot, at string, certOnly bool) {
 	pctx := withRejectedBodySkipped(ctx)
-	for _, path := range d.paths {
+	for _, path := range paths {
 		s, err := p.pathHTTP(pctx, port, path)
 		if err != nil || s == nil {
 			continue
