@@ -336,20 +336,16 @@ def same_options(ps1, files):
 
 
 def yes_only_when_typed(ps1, _):
-    """-Yes=no asks, as without -Yes, and -Yes with anything else after it is refused"""
+    """-Yes with anything after it, no included, is refused, as hops install does"""
     # What is done with a word, in the order of the script, up to where the option --yes is given to hops install.
     m = re.search(r"\$option, \$value = \$word -split '\[:=\]', 2\n(.*?)\$typed \+= '--yes'\n", ps1, re.S)
     if not m or ps1.count("'--yes'") != 1:
         yield "it isn't found where --yes is given to hops install, 1 time"
         return
-    at = 0
-    for what, step in (("goes on without --yes for no, false and 0", "if ($name -eq 'yes' -and $value -match '^(no|false|0)$') { continue }"),
-                       ("only then keeps it for the line to type", '$again += " $option"'),
-                       ("refuses anything else after it", 'if ($word -ne $option) { Stop-Mistyped "`"$option`" is typed by itself, without anything after it." }')):
-        at = m[1].find(step, at)
-        if at < 0:
-            yield f"it never {what}"
-            return
+    if 'if ($word -ne $option) { Stop-Mistyped "`"$option`" is typed by itself, without anything after it." }' not in m[1]:
+        yield "it never refuses what is typed after it"
+    if "continue" in m[1]:
+        yield "it goes on with some values after it, without refusing them"
 
 
 def a_script_of_your_own(ps1, files):
@@ -411,7 +407,7 @@ MISTAKES = (
     (an_older_windows, "if ($windows -and $windows.Major", "if ($windows.Major"),
     (an_older_windows, "type winver", "type ver"),
     (same_options, "port = 'a number'", "ports = 'a number'"),
-    (yes_only_when_typed, "-match '^(no|false|0)$'", "-match '^(no|false)$'"),
+    (yes_only_when_typed, '$again += " $option"', "if ($value -eq 'no') { continue }"),
     (yes_only_when_typed, "if ($word -ne $option) { Stop", "if ($false) { Stop"),
     (a_script_of_your_own, "otherwise it waits", "otherwise it stops"),
     (same_program, "'hops install [options]'", "'hops install'"),
