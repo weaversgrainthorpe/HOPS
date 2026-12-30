@@ -223,6 +223,13 @@ describe('EntryEditModal: a tile with an ssh:// address keeps both its addresses
     expect(await rename('ssh://nas.lan', 'ssh://nas.example.net/x')).toEqual({ shown: 'link', url: 'ssh://nas.lan', awayUrl: 'ssh://nas.example.net/x' });
   });
 
+  it('an address whose host or user the SSH fields refuse opens as a Link, and a new name is saved', async () => {
+    for (const url of ['ssh://pi@my_nas.lan', 'ssh://me%40corp.lan@nas.lan']) {
+      expect(await rename(url)).toEqual({ shown: 'link', url, awayUrl: undefined });
+    }
+    expect(await rename('ssh://pi@nas.lan', 'ssh://pi@my_nas.lan')).toEqual({ shown: 'link', url: 'ssh://pi@nas.lan', awayUrl: 'ssh://pi@my_nas.lan' });
+  });
+
   it('a tile the SSH fields hold in full still opens as SSH', async () => {
     expect(await rename('ssh://pi@nas.lan:2222', 'ssh://pi@nas.example.net')).toEqual({ shown: 'ssh', url: 'ssh://pi@nas.lan:2222', awayUrl: 'ssh://pi@nas.example.net' });
     expect(await rename('ssh://nas.lan')).toEqual({ shown: 'ssh', url: 'ssh://nas.lan', awayUrl: undefined });

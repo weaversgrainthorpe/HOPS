@@ -95,10 +95,13 @@ export function parseSshUrl(url: string): SshFields | null {
 	}
 }
 
-/** The fields behind an ssh:// URL that says nothing more than they do (no password, path, ? or #), or null. */
+/**
+ * The fields behind an ssh:// URL that says nothing more than they do (no password, path, ? or #) and holds nothing
+ * they refuse (validateSsh), or null.
+ */
 function wholeSshFields(url: string): SshFields | null {
 	const f = parseSshUrl(url);
-	if (!f) return null;
+	if (!f || Object.keys(validateSsh(f)).length > 0) return null;
 	const u = new URL(url.trim());
 	return u.password === '' && /^\/?$/.test(u.pathname) && u.search === '' && u.hash === '' ? f : null;
 }
