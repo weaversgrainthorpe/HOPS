@@ -75,9 +75,9 @@ func TestPiholeMatchesWithoutExactWording(t *testing.T) {
 func TestPiholeNotMatchedByMerelyMentioningIt(t *testing.T) {
 	d := coreByID(t, "core/pihole")
 	for name, body := range map[string]string{
-		"dashboard svg": `<html><head><title>Homepage</title></head><body><img src="/icons/pi-hole.svg"></body></html>`,
-		"dashboard png": `<html><head><title>Heimdall</title></head><body><img src="pi-hole.png"></body></html>`,
-		"link":          `<html><head><title>Notes</title></head><body><a href="http://dns.lan/admin">my pihole</a></body></html>`,
+		"dashboard svg": `<html><head><title>Homepage</title></head><body><a href="http://dns.lan/admin"><img src="/icons/pi-hole.svg" alt="Pi-hole">Pi-hole</a></body></html>`,
+		"dashboard png": `<html><head><title>Heimdall</title></head><body><a href="http://dns.lan/admin"><img src="pi-hole.png">Pi-hole</a></body></html>`,
+		"link":          `<html><head><title>Notes</title></head><body><a href="http://dns.lan/admin">my Pi-hole</a></body></html>`,
 	} {
 		if hits := runOn(d, 80, &HTTPSnapshot{Status: 200, Body: []byte(body)}); len(hits) != 0 {
 			t.Errorf("%s: matched core/pihole: %+v", name, hits)

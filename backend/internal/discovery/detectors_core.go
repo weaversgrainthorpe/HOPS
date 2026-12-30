@@ -55,13 +55,13 @@ func bundledDetectors() []Detector {
 			ports:         []int{80, 443},
 			paths:         []string{"/admin/"},
 			urlPath:       "/admin/",
-			bodyContains:  []string{"Pi-hole", "pi.hole"},
+			bodyContains:  []string{"pi.hole"},
 			titleContains: []string{"Pi-hole"},
 			headerKeys:    []string{"x-pi-hole"},
 			// 3.2: survives a retitle ("PiHole 7 admin") or a missing x-pi-hole
-			// header; the exact entries above stay. The body pattern is the
-			// licence banner Pi-hole's own web UI emits (real v6 capture), not a
-			// bare name, so dashboards linking to a Pi-hole do not match.
+			// header. The body pattern is the licence banner Pi-hole's own web UI
+			// emits (real v6 capture); its bare name in a page's body is no sign,
+			// so a dashboard with a tile named Pi-hole does not match.
 			bodyPatterns:  []string{`pi-?hole:\s*a black hole for internet advertisements`},
 			titlePatterns: []string{`^pi-?hole`},
 			confidence:    ConfidenceHigh,
