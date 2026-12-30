@@ -69,12 +69,7 @@ func (c *Checker) CheckFrame(ctx context.Context, rawURL, hopsOrigin string) Fra
 	if !webAddress(rawURL) {
 		return frameUnknown(frameNotWeb)
 	}
-	timeout := 10
-	if c.settings != nil {
-		if n := c.settings.Int(settings.KeyStatusCheckTimeoutSeconds); n > 0 {
-			timeout = n
-		}
-	}
+	timeout := c.settings.Int(settings.KeyStatusCheckTimeoutSeconds)
 	res := c.checkEntryCtx(ctx, Entry{URL: rawURL, TimeoutSeconds: timeout, FrameOrigin: hopsOrigin})
 	if raw := res.rawLog; raw != "" || (res.frame.State == FrameUnknown && res.status == "down" && res.detail != "") {
 		// Its technical cause, once: for no plain cause the reason points to Settings › Logs, and the line is there (as

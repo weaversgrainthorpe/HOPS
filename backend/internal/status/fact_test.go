@@ -424,7 +424,7 @@ func TestFact_WordsWrittenOut(t *testing.T) {
 			"Offline: no answer within 7 seconds; " + wait},
 		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, store.CheckedTile{TimeoutSeconds: 90}, "no answer within 1 minute 30 seconds; " + wait,
 			"no answer in time", "Offline: no answer within 1 minute 30 seconds; " + wait},
-		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, store.CheckedTile{}, "no answer within 10 seconds; " + wait, "no answer in time",
+		{Fact{Outcome: store.OutcomeTimeout, HTTPCode: 0}, store.CheckedTile{TimeoutSeconds: 10}, "no answer within 10 seconds; " + wait, "no answer in time",
 			"Offline: no answer within 10 seconds; " + wait},
 		{Fact{Outcome: store.OutcomeCode, HTTPCode: 404}, store.CheckedTile{}, "page not found (404); edit the tile and check its address",
 			"page not found (404)", "Answering with an error: page not found (404); edit the tile and check its address"},

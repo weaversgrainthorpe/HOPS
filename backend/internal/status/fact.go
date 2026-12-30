@@ -27,11 +27,11 @@ type Fact struct {
 }
 
 // sentToCause: a cause a redirect's target can have, so the words name where the tile's address sends visitors
-// (store's tile_status rule: sent_to only on these outcomes).
+// (store's tile_status rule: sent_to only on these outcomes, and on a page that broke off, which never has one).
 func sentToCause(c failCause) bool {
 	switch c {
 	case causeTimeout, causeRefused, causeReset, causeHostUnreachable, causeNetUnreachable, causeNameNotFound,
-		causeNameLookup, causeReadFailed, causeUnknown:
+		causeNameLookup, causeUnknown:
 		return true
 	}
 	return false
@@ -231,8 +231,6 @@ func (f Fact) sentOnCause() plainerr.SentOnCause {
 		return plainerr.SentOnNameNotFound
 	case store.OutcomeNameLookup:
 		return plainerr.SentOnNameNotLookedUp
-	case store.OutcomeReadFailed:
-		return plainerr.SentOnReadFailed
 	}
 	return plainerr.SentOnUnknown
 }
@@ -254,11 +252,7 @@ func (f Fact) causeWords(tile store.CheckedTile) string {
 	case store.OutcomeCode:
 		return codeWords(f.HTTPCode, custom)
 	case store.OutcomeTimeout:
-		wait := time.Duration(tile.TimeoutSeconds) * time.Second
-		if wait <= 0 {
-			wait = 10 * time.Second // the checker's own wait when none is in effect
-		}
-		return shownTimedOut(wait)
+		return shownTimedOut(time.Duration(tile.TimeoutSeconds) * time.Second)
 	case store.OutcomeRefused:
 		return shownRefused
 	case store.OutcomeReset:

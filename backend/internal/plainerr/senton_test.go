@@ -14,7 +14,6 @@ func TestSentOnWords(t *testing.T) {
 		SentOnUnreachable:     at + "didn't answer (HOPS can't reach that address from the computer it runs on); check that the computer at that address is switched on and connected",
 		SentOnNameNotFound:    at + "has a name that couldn't be found; check the address the site sends visitors to, in the site's own settings",
 		SentOnNameNotLookedUp: at + "has a name that couldn't be looked up; check that the computer HOPS runs on can look up names",
-		SentOnReadFailed:      at + "started to send the page, then the connection broke; check that the service at that address is running",
 		SentOnPlainHTTP:       at + "answers, but not over https; check the address the site sends visitors to, in the site's own settings",
 		SentOnNotSecure:       at + "answers, but HOPS couldn't set up a secure (https) connection to it; check the address the site sends visitors to, in the site's own settings",
 		SentOnUnknown:         at + "HOPS couldn't connect to. Settings › Logs has the technical reason, until HOPS next restarts",

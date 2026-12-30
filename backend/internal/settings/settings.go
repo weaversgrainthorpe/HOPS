@@ -54,7 +54,7 @@ type Definition struct {
 	// Description is shown in the admin UI next to the setting.
 	Description string
 
-	// Min / Max bound integer settings inclusively. Zero means "unbounded".
+	// Min / Max bound a number setting inclusively: every one has both.
 	Min int
 	Max int
 
@@ -445,7 +445,7 @@ func validate(def Definition, value string) error {
 	switch def.Type {
 	case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
 		v, err := strconv.Atoi(value)
-		if err != nil || v < def.Min || (def.Max != 0 && v > def.Max) {
+		if err != nil || v < def.Min || v > def.Max {
 			return errors.New(rangeText(def))
 		}
 	case "bool":
@@ -546,9 +546,6 @@ func rangeText(def Definition) string {
 	num := counted.Text
 	if def.Key == KeyServerPort || def.Key == KeySyslogPort {
 		num = strconv.Itoa
-	}
-	if hi == 0 {
-		return fmt.Sprintf("Use a whole number%s of at least %s%s.", unit, num(lo), off)
 	}
 	return fmt.Sprintf("Use a whole number%s from %s to %s%s.", unit, num(lo), num(hi), off)
 }

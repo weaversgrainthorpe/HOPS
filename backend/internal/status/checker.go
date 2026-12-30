@@ -71,25 +71,23 @@ const maxFallbackBody = 4 << 10
 // Entry is one tile to probe. Whether it is probed at all is decided by
 // store.CheckedTiles (entriesToCheck).
 type Entry struct {
-	ID   string `json:"id"`
-	Type string `json:"type"` // "link" (default), "note" or "sshScript" — notes and remote scripts are skipped
-	URL  string `json:"url"`
+	ID  string
+	URL string
 
-	// Effective settings of the owning dashboard when the pass started.
-	DashboardID     string `json:"-"`
-	IntervalMinutes int    `json:"-"`
-	TimeoutSeconds  int    `json:"-"`
+	// How often it is checked and how long HOPS waits for an answer, in effect when the pass started: never 0.
+	IntervalMinutes int
+	TimeoutSeconds  int
 
 	// Rules are the tile's optional status-check rules (timeout, counts-as-up
 	// codes, page-must-contain). Zero value = none.
-	Rules configdoc.StatusRules `json:"-"`
+	Rules configdoc.StatusRules
 
 	// FrameOrigin, when set, also asks whether the site lets the HOPS page at
 	// this origin show it Inside HOPS (frame.go): the probe is one GET (body
 	// not read) and its answer's headers decide statusCheckResult.frame. Only
 	// Check all links now (tiles set to Inside HOPS) and the tile dialog set
 	// it; the regular checker never does.
-	FrameOrigin string `json:"-"`
+	FrameOrigin string
 }
 
 // Checker handles HTTP status checks for entries, on the tables (store): which
@@ -316,18 +314,7 @@ func (c *Checker) entriesToCheck() ([]Entry, error) {
 // entryOf is the probe Entry for a tile as store.CheckedTiles read it (its wait in effect already has its own wait
 // winning over its dashboard's and the global one).
 func entryOf(t store.CheckedTile) Entry {
-	interval, timeout := t.IntervalMinutes, t.TimeoutSeconds
-	if interval <= 0 {
-		interval = 5
-	}
-	if timeout <= 0 {
-		timeout = 10
-	}
-	return Entry{
-		ID: t.ID, Type: "link", URL: t.URL,
-		DashboardID: t.DashboardID, IntervalMinutes: interval, TimeoutSeconds: timeout,
-		Rules: t.Rules,
-	}
+	return Entry{ID: t.ID, URL: t.URL, IntervalMinutes: t.IntervalMinutes, TimeoutSeconds: t.TimeoutSeconds, Rules: t.Rules}
 }
 
 // statusCheckResult holds the result of a single HTTP check
@@ -657,9 +644,6 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 	start := time.Now()
 
 	timeout := time.Duration(entry.TimeoutSeconds) * time.Second
-	if timeout <= 0 {
-		timeout = 10 * time.Second
-	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	var redirected atomic.Bool
@@ -860,9 +844,6 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 		return result
 	}
 	timeout := time.Duration(entry.TimeoutSeconds) * time.Second
-	if timeout <= 0 {
-		timeout = 10 * time.Second
-	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	start := time.Now()
