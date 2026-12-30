@@ -1,12 +1,13 @@
 // One folder model, consistent tile sizes: the span table, the folder page maths, the
 // minimised-folder footprint and the removal of free mode.
+import { minOpenFolderCells } from '../../test/minOpenFolder';
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import {
   sizeSpan, folderPage, minimisedPlacement, planCanvas, isRenderable, isPlaced,
   containerMetrics, previewChildren, ROOT_COLUMNS, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging,
   folderFlowMetrics, PAGE_BAR_PX, phoneColumns, phoneMetrics,
-  minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, folderMinCells, defaultFolderBox, tabSpan,
+  MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, folderMinCells, defaultFolderBox, tabSpan,
   NESTED_BAR_MIN_CELLS, FOLDER_SHAPES
 } from './geometry';
 import type { FolderItem, TreeItem } from '../types/layout';
@@ -212,7 +213,7 @@ describe('the pop-over / maximise sizing is gone (one component draws every fold
 // (REFERENCE_CELL_PX = 38, a 1920 screen) and every wider one; its width's padding at the narrowest
 // grid cell (MIN_GRID_CELL_PX). Narrower grids draw it at its stored size too (Task 38): what does not
 // fit pages, and an item that can't be drawn at its size is drawn smaller and named.
-describe('minOpenFolderCells: the smallest open folder', () => {
+describe('folderMinCells of an empty folder: the smallest open folder', () => {
   it('is title + tab allowance + padding + one item + page bar, in whole cells', () => {
     expect(MIN_GRID_CELL_PX).toBe(16);
     expect(REFERENCE_CELL_PX).toBe(38); // (1920 - 64) / 48 = 38.67, floored
@@ -308,39 +309,5 @@ describe('defaultFolderBox: never below the minimum', () => {
   it('tabSpan of a folder with no box (it comes from inside a folder) is that default box', () => {
     expect(tabSpan(f('medium', 'large') as unknown as TreeItem)).toEqual({ w: 12, h: 12 });
     expect(tabSpan(f('small', 'small') as unknown as TreeItem)).toEqual({ w: 6, h: 6 });
-  });
-});
-
-// Backstop: a box that cannot show one item (and the page bar it needs) says so,
-// never clips silently. Content boxes are in px; cells 16 px; a Medium item (4 cells) is 64 px.
-describe('folderPaging.tooSmall: an undersized box is flagged, never clipped silently', () => {
-  it('a box at its minimum is not too small at the reference cell, with or without a page bar', () => {
-    const min = minOpenFolderCells('medium');
-    const c = REFERENCE_CELL_PX;
-    const box = openFolderContentBox({ widthPx: min.w * c, heightPx: min.h * c });
-    expect(folderPaging(box, 'medium', c, 1, 0).tooSmall).toBe(false);
-    expect(folderPaging(box, 'medium', c, 50, 0).tooSmall).toBe(false);
-    // At a 16 px cell the same box is too small for the page bar at its items' size (it is still drawn at
-    // its stored size: pagedFolder draws them smaller and names them).
-    const narrow = openFolderContentBox({ widthPx: min.w * 16, heightPx: min.h * 16 });
-    expect(folderPaging(narrow, 'medium', 16, 50, 0).tooSmall).toBe(true);
-  });
-  it('48 x 8 at a 16 px cell: one row fits, but the page bar a full row needs does not', () => {
-    const box = openFolderContentBox({ widthPx: 48 * 16, heightPx: 8 * 16 });
-    expect(folderPaging(box, 'medium', 16, 3, 0).tooSmall).toBe(false);
-    const g = folderPaging(box, 'medium', 16, 12, 0);
-    expect(g.pageBar).toBe(true);
-    expect(g.tooSmall).toBe(true);
-  });
-  it('too narrow or too short for one item is too small', () => {
-    expect(folderPaging({ widthPx: 40, heightPx: 200 }, 'medium', 16, 1, 0).tooSmall).toBe(true);
-    expect(folderPaging({ widthPx: 200, heightPx: 40 }, 'medium', 16, 1, 0).tooSmall).toBe(true);
-  });
-  it('an empty folder is never too small (it shows its empty note)', () => {
-    expect(folderPaging({ widthPx: 10, heightPx: 10 }, 'medium', 16, 0, 0).tooSmall).toBe(false);
-  });
-  it('a phone box is never flagged: a Large fits its full width', () => {
-    const m = phoneMetrics(358);
-    expect(folderPaging(openFolderContentBox(nodeBox({ x: 0, y: 0, w: 12, h: 12 }, m), 'rounded', undefined), 'large', m.unitPx, 10, 0).tooSmall).toBe(false);
   });
 });

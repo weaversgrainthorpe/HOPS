@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { boxNotes, notesHeightPx, NOTE_STRIP } from './folderNotes';
-import { MIN_GRID_CELL_PX, FOLDER_CHROME, minOpenFolderCells } from './geometry';
+import { MIN_GRID_CELL_PX, FOLDER_CHROME } from './geometry';
+import { minOpenFolderCells } from '../../test/minOpenFolder';
 
 const tooBig = boxNotes({ editing: false, scaled: [{ name: 'Plex' } as any], belowMin: null });
 const belowMin = boxNotes({ editing: true, scaled: [], belowMin: { w: 6, h: 8 } });

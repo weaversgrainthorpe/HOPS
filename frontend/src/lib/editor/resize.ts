@@ -11,7 +11,7 @@
  *   target and trial-run here, so what the preview shows is exactly what the commit stores.
  * - Handles snap to whole cells (free resize is gone with free layout). An open folder is never
  *   smaller than its bar, padding, one item and the page bar (treeOps.resizedPlacement clamps to
- *   geometry.minOpenFolderCells); it pages its contents instead of growing to fit them.
+ *   geometry.folderMinCells); it pages its contents instead of growing to fit them.
  */
 import { get } from 'svelte/store';
 import type { MaxTiles, GridBox } from '#lib/types/layout.ts';

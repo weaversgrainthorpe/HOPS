@@ -278,23 +278,6 @@ export const FOLDER_CHROME = {
  * cases (decision 16).
  */
 /**
- * The smallest open folder on a tab, in whole cells: ONE item at its contents size plus, in height,
- * MIN_HEIGHT_CHROME_CELLS for its bar, the tab allowance, border, padding and page bar; in width, the
- * padding at the narrowest grid cell (MIN_GRID_CELL_PX), so one item never clips there: Small 4×6,
- * Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12. On a narrower grid a box at its minimum may be too
- * short for its items at their size: it is still drawn at its stored size, in view and edit mode alike (Task 38);
- * what does not fit pages, and an item that can't be drawn at its size is drawn smaller and named.
- * Twin of configdoc.FolderMinCells (Go, backend/internal/configdoc/layout.go) for an empty folder.
- * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
- */
-export function minOpenFolderCells(contentSize: unknown): { w: number; h: number } {
-  const span = sizeSpan(contentSize);
-  return {
-    w: span + Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX),
-    h: span + MIN_HEIGHT_CHROME_CELLS
-  };
-}
-/**
  * The largest item one level of `folder` shows (its page holds at least one of it): a one-size folder
  * (itemSizing missing or 'one') its contents size; an own-size folder its largest item's own size, or
  * its contents size when it is empty. The browser's alone: it words what sets a folder's minimum (folderFit.ts);
@@ -344,9 +327,13 @@ export function itemsMinCells(f: FolderItem, barCells: number = NESTED_BAR_MIN_C
 }
 
 /**
- * The smallest open box of `folder` on a tab: its bar, tab allowance, border, padding and page bar
- * (minOpenFolderCells' chrome) around the room its items need (itemsMinCells: one of its largest, and
- * a folder inside it open with one row of its tiles, at every depth). Twin of configdoc.FolderMinCells (Go,
+ * The smallest open box of `folder` on a tab, in whole cells: the room its items need (itemsMinCells: one of its
+ * largest, and a folder inside it open with one row of its tiles, at every depth), plus in height
+ * MIN_HEIGHT_CHROME_CELLS for its bar, the tab allowance, border, padding and page bar, and in width the padding at
+ * the narrowest grid cell (MIN_GRID_CELL_PX), so one item never clips there. An empty folder: Small 4×6, Small+ 5×7,
+ * Medium 6×8, Medium+ 8×10, Large 10×12. On a narrower grid a box at its minimum may be too short for its items at
+ * their size: it is still drawn at its stored size, in view and edit mode alike (Task 38); what does not fit pages,
+ * and an item that can't be drawn at its size is drawn smaller and named. Twin of configdoc.FolderMinCells (Go,
  * backend/internal/configdoc/layout.go: the one rule the store and an older file's folder both use).
  * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
@@ -546,11 +533,6 @@ export interface FolderPaging {
   /** Items [start, end) of the folder's order are on this page. */
   start: number;
   end: number;
-  /**
-   * The box cannot show one item, or the page bar its items need (a box below its minimum, which the
-   * server refuses). The folder then says so visibly; it never clips silently.
-   */
-  tooSmall: boolean;
 }
 
 /**
@@ -568,12 +550,7 @@ export function folderPaging(
   const pageBar = n > fit.perPage;
   if (pageBar) fit = folderPage({ widthPx: content.widthPx, heightPx: content.heightPx - PAGE_BAR_PX }, contentSize, cellPx);
   const itemPx = span * nonNeg(cellPx);
-  // folderPage shows at least one item a row and one row; this is when even that one does not fit.
-  const eps = 0.5;
-  const tooSmall =
-    n > 0 &&
-    (nonNeg(content.widthPx) + eps < itemPx || nonNeg(content.heightPx) - (pageBar ? PAGE_BAR_PX : 0) + eps < itemPx);
-  return { span, itemPx, ...fit, ...pageOf(n, fit.perPage, page), pageBar, tooSmall };
+  return { span, itemPx, ...fit, ...pageOf(n, fit.perPage, page), pageBar };
 }
 
 /** The page shown of `n` items at `perPage` a page: the asked-for page clamped, and its item range. */

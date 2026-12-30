@@ -393,7 +393,7 @@ describe('tab-level helpers', () => {
     expect(() => resizedPlacement(dash(), 'x', 4, 4)).toThrow(TreeOpError);
   });
   it('a folder is no longer grown to fit its contents: it resizes down to bar + padding + one item + page bar', () => {
-    // Medium contents (geometry.minOpenFolderCells): 4 cells + the 18 px padding at the narrowest cell
+    // Medium contents (geometry.folderMinCells): 4 cells + the 18 px padding at the narrowest cell
     // wide (6), and 4 cells + 4 rows for the 40 px bar, 24 px tab allowance, 18 px padding and 32 px
     // page bar high (8): 3.1's 3 x 4 doubled — plus one cell each way, as f1 holds a folder (ruling E:
     // room for it open with a row of its tiles) — and across, never narrower than that folder's title

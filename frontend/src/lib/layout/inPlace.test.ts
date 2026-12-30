@@ -1,7 +1,8 @@
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTilesLimits, maxTilesOf, tileUnitCells, itemSizingOf, itemSpan, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
-import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox } from './geometry';
+import { minOpenFolderCells } from '../../test/minOpenFolder';
+import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox } from './geometry';
 import { NAME_MIN_PX, PAGE_BAR_COMPACT, fitNav, innerArrowsFit, innerBarFreePx, innerFolderDrawable, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderItem, FolderShape, ItemSize, TreeItem } from '../types/layout';
@@ -79,7 +80,6 @@ describe('flowFolder', () => {
     const r = flowFolder(folder('f', mediums(7)), 12, none, CELL);
     expect(pos(r)).toEqual([[0, 0], [4, 0], [8, 0], [0, 4], [4, 4], [8, 4], [0, 8]]);
     expect(r.rows).toBe(12);
-    expect(r.squeezed).toBe(false);
   });
 
   it('own sizes flow first-fit', () => {
@@ -108,7 +108,6 @@ describe('flowFolder', () => {
     expect(after(slot(r, 'alight'))).toBe(true);
     expect(after(slot(r, 'mqtt'))).toBe(true);
     noOverlap(r);
-    expect(r.squeezed).toBe(false);
   });
 
   it('open shape: its contents at most its maximum across (4 Medium by default), shrunk to what they take (R2, R4)', () => {
@@ -128,15 +127,13 @@ describe('flowFolder', () => {
     expect(slot(flowFolder(holding(five), 48, openIn(five), CELL), 'f').w).toBe(16 + NESTED_CHROME_CELLS); // its items, and its chrome (one cell: ruling E)
   });
 
-  it('a squeezed open folder narrows to its parent and sets squeezed (R4: clamped to the parent)', () => {
+  it('an open folder wider than its parent narrows to it (R4: clamped to the parent)', () => {
     const f = folder('f', mediums(5));
     const r = flowFolder(holding(f), 10, openIn(f), CELL);
     const s = slot(r, 'f');
     expect(s.w).toBe(9); // two Mediums across and its chrome: what its contents take on the 9 cells left it
     expect(s.open!.cols).toBe(9);
     expect(new Set(s.open!.inner.slots.map((x) => x.x)).size).toBe(2);
-    expect(r.squeezed).toBe(true);
-    expect(flowFolder(holding(f), 48, openIn(f), CELL).squeezed).toBe(false);
   });
 
   it('tiles keep their size (R6): the block adds its bar and padding around them, at every cell size', () => {
@@ -199,14 +196,13 @@ describe('flowFolder', () => {
     const r = flowFolder(own('f', [tile('l', 'large'), tile('m', 'medium')]), 6, none, CELL);
     expect(r.slots.map((s) => [s.x, s.y, s.w, s.h])).toEqual([[0, 0, 6, 6], [0, 6, 4, 4]]);
     // An open folder of Large items on 6 columns (only a box below its minimum): it still opens, clamped
-    // to the room, its tiles as wide as it and named (never clipped silently); never "blocked".
+    // to the room, its tiles as wide as it and named (never clipped silently).
     const f = own('f', [tile('a', 'large'), tile('b', 'large')]);
     const o = flowFolder(holding(f), 6, openIn(f), CELL);
     const s = slot(o, 'f');
     expect(s.open).toBeDefined();
     expect(s.x + s.w).toBeLessThanOrEqual(6);
     expect(s.open!.inner.scaled!.map((n) => n.id)).toEqual(['a', 'b']);
-    expect(o.blocked).toBe(false);
     expect(flowFolder(holding(f), 24, openIn(f), CELL).slots[0].open!.inner.scaled).toBeUndefined();
     // A grid of one column or none still lays out.
     expect(flowFolder(folder('f', mediums(2)), 1, none, CELL).slots.map((x) => [x.x, x.y, x.w])).toEqual([[0, 0, 1], [0, 1, 1]]);
@@ -315,7 +311,6 @@ describe('tiles keep their size at every depth (R6)', () => {
           // shown as the dashboard shows it), fits, its tiles at their size.
           const { r } = followOpen(services(levels), cols, openOf, cell);
           noOverlap(r);
-          expect(r.blocked).toBe(false);
           expect(fitsAtEveryDepth(r, cell, `cols ${cols}`), `cols ${cols}`).toBe(levels);
         }
       });
@@ -402,7 +397,6 @@ describe('nested open levels: cost is linear in depth (Pi Zero)', () => {
         noOverlap(r);
         // Every level opens: each is clamped to its parent and pages (R4); its minimum holds the levels inside.
         expect(fitsAtEveryDepth(r, 25.33, `cols ${cols}`), `cols ${cols}`).toBe(levels);
-        expect(r.blocked).toBe(false);
         expect(ms, `${levels} levels, cols ${cols}`).toBeLessThan(20);
       }
     });
@@ -426,17 +420,15 @@ describe('nested open levels: cost is linear in depth (Pi Zero)', () => {
     for (const [cols, cell] of [[48, 38.67], [120, 38.67], [200, 52]] as const) {
       const { r, ms } = timed(root, openOf, cols, cell);
       noOverlap(r);
-      expect(r.blocked, `cols ${cols} cell ${cell}`).toBe(false);
       expect(fitsAtEveryDepth(r, cell, `cols ${cols}`)).toBe(MAX_NESTING_DEPTH);
       expect(ms, `cols ${cols} cell ${cell}`).toBeLessThan(20);
     }
   });
-  it('a deep want never forces squeezed in a roomy box', () => {
+  it('four levels open in a roomy box: each fits, its tiles at their size', () => {
     const { root, openOf } = chain(4, 4, false);
     for (const cell of [25.33, 38.67]) {
       const { r } = followOpen(root, 200, openOf, cell);
-      expect(r.squeezed, `cell ${cell}`).toBe(false);
-      expect(r.blocked).toBe(false);
+      expect(fitsAtEveryDepth(r, cell, `cell ${cell}`)).toBe(4);
     }
   });
 });
@@ -1042,7 +1034,6 @@ describe('a folder inside a folder: its maximum in its own tiles', () => {
     expect(b.cols).toBeLessThanOrEqual(10);
     expect(b.rows).toBeLessThanOrEqual(9);
     expect([b.innerCols, b.inner.rows, b.paged!.pages]).toEqual([9, 8, 3]);
-    expect(b.squeezed).toBe(true);
     // Every item reached exactly once over its pages.
     const seen: string[] = [];
     for (let p = 0; p < b.paged!.pages; p++) seen.push(...blockOf(f, 10, 9, C, () => p).inner.slots.map((s) => s.node.id));

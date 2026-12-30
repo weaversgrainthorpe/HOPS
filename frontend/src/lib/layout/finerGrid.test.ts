@@ -7,9 +7,10 @@ import { describe, it, expect } from 'vitest';
 import cases from '../../../../backend/internal/store/testdata/folder_min_cases.json';
 import {
   ITEM_SIZES, MIN_GRID_CELL_PX, REFERENCE_CELL_PX, phoneMetrics, ROOT_COLUMNS,
-  SIZE_LABELS, containerMetrics, folderMinCells, folderPaging, gridTrackStyle, minOpenFolderCells, minimisedPlacement, nodeBox, nodeFit,
+  SIZE_LABELS, containerMetrics, folderMinCells, folderPaging, gridTrackStyle, minimisedPlacement, nodeBox, nodeFit,
   openFolderContentBox, sizeSpan, spanFit, type ContainerMetrics
 } from './geometry';
+import { minOpenFolderCells } from '../../test/minOpenFolder';
 import { SIZE_SPANS } from '#lib/generated/layout.ts';
 import { blankFolder, blankTile } from '#lib/editor/editorActions.ts';
 import type { FolderItem, GridBox } from '#lib/types/layout.ts';
@@ -48,9 +49,7 @@ const v31 = (() => {
     let f = page(content, size, cell);
     const bar = count > f.perPage;
     if (bar) f = page({ widthPx: content.widthPx, heightPx: content.heightPx - 32 }, size, cell);
-    const itemPx = span(size) * cell;
-    const tooSmall = count > 0 && (nonNeg(content.widthPx) + 0.5 < itemPx || nonNeg(content.heightPx) - (bar ? 32 : 0) + 0.5 < itemPx);
-    return { ...f, pages: Math.max(1, Math.ceil(count / f.perPage)), pageBar: bar, tooSmall };
+    return { ...f, pages: Math.max(1, Math.ceil(count / f.perPage)), pageBar: bar };
   };
   /** 3.1's track CSS (ContainerView): floored columns, rounded rows. */
   const floor2 = (v: number) => Math.floor(v * 100) / 100;
@@ -102,8 +101,8 @@ describe('layout version 3: 48 columns and five square sizes', () => {
           const count = rnd(40);
           const old = v31.paging(v31.inset(v31.box(pl, v31.metrics(canvas)), 'folder-flat'), size, canvas / 24, count);
           const neu = folderPaging(openFolderContentBox(nodeBox(double(pl), m48(canvas)), 'folder-flat'), size, canvas / 48, count, 0);
-          expect({ perRow: neu.perRow, rowsPerPage: neu.rowsPerPage, pages: neu.pages, pageBar: neu.pageBar, tooSmall: neu.tooSmall })
-            .toEqual({ perRow: old.perRow, rowsPerPage: old.rowsPerPage, pages: old.pages, pageBar: old.pageBar, tooSmall: old.tooSmall });
+          expect({ perRow: neu.perRow, rowsPerPage: neu.rowsPerPage, pages: neu.pages, pageBar: neu.pageBar })
+            .toEqual({ perRow: old.perRow, rowsPerPage: old.rowsPerPage, pages: old.pages, pageBar: old.pageBar });
         }
       }
     }
