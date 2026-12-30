@@ -112,9 +112,13 @@ function wholeSshFields(url: string): SshFields | null {
  */
 export function sshFieldsHold(url: string | undefined, awayUrl: string | undefined): boolean {
 	const home = wholeSshFields(url ?? '');
-	if (!home) return false;
+	return home !== null && sshAwayFieldsHold(awayUrl, home.user);
+}
+
+/** The same for the away address alone, on an SSH tile that signs in as `user`. */
+export function sshAwayFieldsHold(awayUrl: string | undefined, user: string): boolean {
 	if (!awayUrl || awayUrl.trim() === '') return true;
-	return wholeSshFields(awayUrl)?.user === home.user;
+	return wholeSshFields(awayUrl)?.user === user.trim();
 }
 
 /**

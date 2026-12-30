@@ -238,6 +238,47 @@ describe('EntryEditModal: a tile with an ssh:// address keeps both its addresses
   });
 });
 
+// Task 9.31b: choosing SSH by hand on a tile whose away address the SSH fields can't hold says so before Save.
+describe("EntryEditModal: choosing SSH on a tile whose away address it can't keep", () => {
+  const LOST =
+    "An SSH tile can't keep this tile's away address as it is, so Save removes it. To use another, fill in Away host and Away port. To keep it, choose Link under Tile type.";
+  const note = () => screen.queryByTestId('ssh-away-lost')?.textContent ?? null;
+  const pick = (value: string) => fireEvent.change(document.querySelector('#entry-type')!, { target: { value } });
+
+  it('says so before Save, and choosing Link again keeps the address', async () => {
+    for (const away of ['https://guac.example.com', 'ssh://admin@nas.example.net', 'ssh://pi@nas.example.net/x', 'ssh://pi@my_nas.example.net']) {
+      const { onSave } = open({ ...entry, link: { url: 'ssh://pi@nas.lan', awayUrl: away, statusCheck: false } });
+      await tick();
+      expect(note(), away).toBeNull();
+      await pick('ssh');
+      expect(note(), away).toBe(LOST);
+      await pick('link');
+      expect(note(), away).toBeNull();
+      await save();
+      expect((onSave.mock.calls[0][0] as TileItem).link!.awayUrl).toBe(away);
+      cleanup();
+    }
+  });
+
+  it('says nothing when nothing is lost: no away address, one the fields hold, or an SSH tile given another user', async () => {
+    open({ ...entry, link: { url: 'https://nas.lan', statusCheck: false } });
+    await pick('ssh');
+    expect(note()).toBeNull();
+    cleanup();
+    // The address is a web page, the away address an SSH one: the user typed for the first is the away one's too.
+    open({ ...entry, link: { url: 'https://nas.lan', awayUrl: 'ssh://pi@nas.example.net', statusCheck: false } });
+    await pick('ssh');
+    expect(note()).toBe(LOST);
+    await fireEvent.input(screen.getByLabelText('User'), { target: { value: 'pi' } });
+    expect(note()).toBeNull();
+    cleanup();
+    open({ ...entry, link: { url: 'ssh://pi@nas.lan', awayUrl: 'ssh://pi@nas.example.net', statusCheck: false } });
+    await tick();
+    await fireEvent.input(screen.getByLabelText('User'), { target: { value: 'root' } });
+    expect(note()).toBeNull();
+  });
+});
+
 // Item 19: the tile dialog matches the folder dialog's sections, order and words; tiles get Text
 // colour (the same control and warning) and a Duplicate button.
 describe('EntryEditModal sections, words and Text colour', () => {
