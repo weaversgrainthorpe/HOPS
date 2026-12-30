@@ -22,7 +22,7 @@ import CheckAllLinks from './CheckAllLinks.svelte';
 const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
 const failure = (id: string, watched = false, stoppedBy?: api.LinkCheckFailure['stoppedBy']): api.LinkCheckFailure => ({
   id, name: `Tile ${id}`, url: `http://${id}.example.lan`, dashboardId: 'd', dashboardPath: '/home', dashboardName: 'Home',
-  tabId: 't', folderIds: [], path: ['Home', 'Main'], reason: 'connection refused', ssh: false, watched, stoppedBy
+  tabId: 't', folderIds: [], path: ['Home', 'Main'], reason: 'connection refused', kind: 'connect' as const, ssh: false, watched, stoppedBy
 });
 const check = (over: Partial<api.LinkCheck>): api.LinkCheck => ({
   id: 's1', state: 'done', total: 3, checked: 3, sshTotal: 0, answered: 1, failed: [], notChecked: { ...none, notes: 2 },
@@ -320,9 +320,9 @@ describe('Check all links now', () => {
 
   it('filters: reason and search narrow the list, Tick all ticks only the rows shown, hidden ticked rows are said', async () => {
     const rows = [
-      { ...failure('a'), reason: 'timed out after 10 s' },
-      { ...failure('b'), reason: 'HTTP 503' },
-      { ...failure('c'), reason: 'HTTP 404', name: 'Printer' }
+      { ...failure('a'), reason: 'timed out after 10 s', kind: 'timeout' as const },
+      { ...failure('b'), reason: 'HTTP 503', kind: 'http5' as const },
+      { ...failure('c'), reason: 'HTTP 404', kind: 'http4' as const, name: 'Printer' }
     ];
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: rows }));
     render(CheckAllLinks);
@@ -394,7 +394,7 @@ describe('Check all links now', () => {
   it('Delete for the ticked tiles: the ticked row\'s words, and its question says how many the filters hide', async () => {
     const { confirmModalState, closeConfirmModal } = await import('#lib/stores/confirmModal.ts');
     const { get } = await import('svelte/store');
-    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), { ...failure('b'), reason: 'HTTP 503' }] }));
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), { ...failure('b'), reason: 'HTTP 503', kind: 'http5' as const }] }));
     render(CheckAllLinks);
     await screen.findByText(/didn't answer/);
     // Nothing ticked: off. The rows have their own Delete, so this one's name says it is for the ticked ones.
@@ -429,7 +429,7 @@ describe('Check all links now', () => {
   });
 
   it('unticking "Tick all shown" keeps hidden ticks, and Watch these saves them too', async () => {
-    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), { ...failure('b'), reason: 'HTTP 503' }] }));
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), { ...failure('b'), reason: 'HTTP 503', kind: 'http5' as const }] }));
     vi.mocked(api.saveDashboard).mockImplementation(async (_id, dashboard) => ({
       revision: 2, layout: { dashboards: [{ ...dashboard, revision: 2 }] }
     }) as unknown as Awaited<ReturnType<typeof api.saveDashboard>>);
@@ -458,7 +458,7 @@ describe('Check all links now: tiles set to open Inside HOPS', () => {
   it('lists the tiles whose site refuses, with Locate, and those HOPS couldn\'t check, with why', async () => {
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({
       failed: [failure('b')],
-      insideHops: inside({ checked: 2, refused: [{ ...failure('a'), reason: '' }], unknown: [{ ...failure('c'), reason: "the site's answer couldn't be read" }], unanswered: 1 })
+      insideHops: inside({ checked: 2, refused: [{ ...failure('a'), reason: '', kind: undefined }], unknown: [{ ...failure('c'), reason: "the site's answer couldn't be read", kind: undefined }], unanswered: 1 })
     }));
     render(CheckAllLinks);
     const refused = await screen.findByText('Won’t open inside HOPS');

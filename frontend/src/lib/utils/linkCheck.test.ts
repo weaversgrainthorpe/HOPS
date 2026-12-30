@@ -9,7 +9,7 @@ import type { TreeDashboard } from '#lib/types/layout.ts';
 const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
 const fail = (id: string) => ({
   id, name: id, url: `http://${id}.example.lan`, dashboardId: 'd', dashboardPath: '/d', dashboardName: 'D',
-  tabId: 't', folderIds: [], path: ['D', 'Main'], reason: 'connection refused', ssh: false, watched: false
+  tabId: 't', folderIds: [], path: ['D', 'Main'], reason: 'connection refused', kind: 'connect' as const, ssh: false, watched: false
 });
 const check = (over: Partial<LinkCheck>): LinkCheck => ({
   id: 'x', state: 'done', total: 0, checked: 0, sshTotal: 0, answered: 0, failed: [], notChecked: none,
@@ -120,21 +120,10 @@ describe('watchTiles', () => {
 describe('the results list', () => {
   const row = (over: Partial<LinkCheckFailure>): LinkCheckFailure => ({ ...fail('x'), ...over });
 
-  it('groups reasons, keeping the exact text on the row', () => {
-    expect(reasonGroup({ reason: 'timed out after 10 s' })).toBe('timeout');
-    expect(reasonGroup({ reason: 'connection refused' })).toBe('connect');
-    expect(reasonGroup({ reason: 'name not found (DNS)' })).toBe('connect');
-    expect(reasonGroup({ reason: 'host unreachable' })).toBe('connect');
-    expect(reasonGroup({ reason: 'HTTP 404' })).toBe('http4');
-    expect(reasonGroup({ reason: 'HTTP 503' })).toBe('http5');
-    expect(reasonGroup({ reason: 'text not found in the first 256 KB' })).toBe('other');
-    expect(reasonGroup({ reason: 'tls: bad certificate' })).toBe('other');
-  });
-
   it('filters by place (a folder counts its sub-folders), reason, watchable and text', () => {
     const rows = [
       row({ id: 'a', name: 'NAS', folderIds: ['f1'], path: ['D', 'Main', 'Servers'] }),
-      row({ id: 'b', name: 'Cam', folderIds: ['f1', 'f2'], path: ['D', 'Main', 'Servers', 'Cams'], reason: 'HTTP 503' }),
+      row({ id: 'b', name: 'Cam', folderIds: ['f1', 'f2'], path: ['D', 'Main', 'Servers', 'Cams'], reason: 'HTTP 503', kind: 'http5' }),
       row({ id: 'c', name: 'Plug', tabId: 't2', watched: true }),
       row({ id: 'd', name: 'Gone', gone: true, url: 'http://printer.lan' })
     ];
@@ -149,7 +138,7 @@ describe('the results list', () => {
   });
 
   it('sorts; ties keep reading order', () => {
-    const rows = [row({ id: 'b', name: 'b', order: 2 }), row({ id: 'a', name: 'B', order: 1 }), row({ id: 'c', name: 'a', order: 3, reason: 'HTTP 404' })];
+    const rows = [row({ id: 'b', name: 'b', order: 2 }), row({ id: 'a', name: 'B', order: 1 }), row({ id: 'c', name: 'a', order: 3, reason: 'HTTP 404', kind: 'http4' })];
     expect(sortRows(rows, 'where').map((f) => f.id)).toEqual(['a', 'b', 'c']);
     expect(sortRows(rows, 'name').map((f) => f.id)).toEqual(['c', 'a', 'b']);
     expect(sortRows(rows, 'reason').map((f) => f.id)).toEqual(['a', 'b', 'c']);
@@ -199,9 +188,9 @@ describe('the results list', () => {
 });
 
 describe('reasonGroup (Task 72, plain words 3.2)', () => {
-  it("uses HOPS's group when it sends one, so a custom answer code groups by its code", () => {
-    expect(reasonGroup({ reason: `Answering with an error: it answered 404, which isn't in this tile's "Only these answer codes" list`, kind: 'http4' })).toBe('http4');
-    expect(reasonGroup({ reason: 'Offline: no answer in 10 s', kind: 'timeout' })).toBe('timeout');
+  it("is the group HOPS sent, so a custom answer code groups by its code", () => {
+    expect(reasonGroup({ kind: 'http4' })).toBe('http4');
+    expect(reasonGroup({ kind: 'timeout' })).toBe('timeout');
   });
   it('the Reason filter names the groups in plain words, never HTTP 4xx', () => {
     expect(REASON_GROUPS.map(([, l]) => l).join(' ')).not.toMatch(/HTTP [45]xx/);

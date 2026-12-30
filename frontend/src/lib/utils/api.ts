@@ -1227,8 +1227,8 @@ export interface EffectiveDashboardSettings {
 export interface DashboardSettingsResponse {
   overrides: DashboardSettings;
   effective: EffectiveDashboardSettings;
-  /** Each setting without this dashboard's override (the global values). Absent from an older server. */
-  inherited?: EffectiveDashboardSettings;
+  /** Each setting without this dashboard's override (the global values). */
+  inherited: EffectiveDashboardSettings;
   revision: number;
 }
 
@@ -2375,9 +2375,7 @@ export interface LinkCheckFailure {
   path: string[];
   /** The tile badge's words: "Offline: the site didn't answer, as nothing is listening at that address"… */
   reason: string;
-  /** Only in an older kept check: the full error. Never shown. */
-  detail?: string;
-  /** The Reason filter's group, from HOPS: timeout, connect, http4, http5 or other. */
+  /** The Reason filter's group, sent with every tile that didn't answer (an Inside HOPS row has none). */
   kind?: 'timeout' | 'connect' | 'http4' | 'http5' | 'other';
   /** An ssh:// address, tested by connecting to its port. */
   ssh: boolean;

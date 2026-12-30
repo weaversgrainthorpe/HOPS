@@ -106,20 +106,9 @@ export const REASON_GROUPS: ReadonlyArray<[ReasonGroup, string]> = [
   ['other', 'Other']
 ];
 
-/** The group a failure's reason falls in (the row keeps its exact reason text). */
-export function reasonGroup(f: Pick<LinkCheckFailure, 'reason' | 'detail' | 'kind'>): ReasonGroup {
-  // HOPS names the group (by answer code, or the failure's cause); the text match is for a check
-  // kept from before it did.
-  if (f.kind && REASON_GROUPS.some(([g]) => g === f.kind)) return f.kind;
-  const r = (f.reason || '').trim().toLowerCase();
-  const all = `${r} ${(f.detail || '').toLowerCase()}`;
-  if (/^http 4\d\d\b/.test(r)) return 'http4';
-  if (/^http 5\d\d\b/.test(r)) return 'http5';
-  if (r.startsWith('timed out') || /\btimeout\b|deadline exceeded/.test(all)) return 'timeout';
-  if (/connection refused|connection reset|host unreachable|network unreachable|no route to host|name not found|name lookup failed|no such host/.test(all)) {
-    return 'connect';
-  }
-  return 'other';
+/** The group a failure's reason falls in, as HOPS names it with every tile that didn't answer (the row keeps its exact reason text). */
+export function reasonGroup(f: Pick<LinkCheckFailure, 'kind'>): ReasonGroup {
+  return f.kind ?? 'other';
 }
 
 /** A row can be ticked for Turn on status checks: not watched, nothing above it Disabled, still exists. */

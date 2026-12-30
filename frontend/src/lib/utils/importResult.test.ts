@@ -79,8 +79,8 @@ describe('importProblems', () => {
 
 describe('import choices', () => {
   const rows: ImportPreviewRow[] = [
-    { index: 0, name: 'Home', path: '/home', tabs: 2, clash: { id: 'd1', name: 'Home', path: '/home' } },
-    { index: 1, name: 'Garage', path: '/garage', tabs: 1, clash: null }
+    { index: 0, name: 'Home', path: '/home', tabs: 2, copyBackgrounds: 0, copyIcons: 0, clash: { id: 'd1', name: 'Home', path: '/home' } },
+    { index: 1, name: 'Garage', path: '/garage', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null }
   ];
 
   it('starts with Add for a new dashboard and no choice for a clash', () => {
@@ -139,7 +139,7 @@ describe('copyInFor', () => {
 describe('previewReading', () => {
   it('quotes the dashboard names', () => {
     const p = { preview: true as const, kind: 'A HOPS 2 export', dashboards: [
-      { index: 0, name: 'Home', path: '/home', tabs: 1, clash: null }, { index: 1, name: 'Work', path: '/work', tabs: 1, clash: null }] };
+      { index: 0, name: 'Home', path: '/home', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null }, { index: 1, name: 'Work', path: '/work', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null }] };
     expect(previewReading(p).bringIn[0]).toBe('2 dashboards: "Home", "Work"');
     expect(previewReading({ ...p, dashboards: [p.dashboards[0]] }).bringIn[0]).toBe('1 dashboard: "Home"');
   });
@@ -182,7 +182,7 @@ describe('import on the tables', () => {
 
   // Task 5.A6: one icon is "it", never "they" (a Dashy file with one icon of its own read "1 icon brought in as they are").
   it('says one icon in the singular', () => {
-    const p = { preview: true as const, kind: 'A Dashy file', dashboards: [{ index: 0, name: 'Home', path: '/home', tabs: 1, clash: null }],
+    const p = { preview: true as const, kind: 'A Dashy file', dashboards: [{ index: 0, name: 'Home', path: '/home', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null }],
       counts: { dashboards: 1, tabs: 1, folders: 1, tiles: 2, notes: 0, fontAwesome: 1, otherIcons: 1, generic: 0, links: 0 } };
     expect(previewReading(p).icons).toEqual([
       '1 icon from Font Awesome, which is built into HOPS (it shows with no internet)',
@@ -197,8 +197,8 @@ describe('import on the tables', () => {
 
   it('says how many tiles Auto-match icons gives an icon, only when it is ticked', () => {
     const p = { preview: true as const, kind: 'A HOPS 3.2.0 export', dashboards: [
-      { index: 0, name: 'Home', path: '/home', tabs: 1, clash: null, iconsMatched: 2 },
-      { index: 1, name: 'Work', path: '/work', tabs: 1, clash: null, iconsMatched: 1 }] };
+      { index: 0, name: 'Home', path: '/home', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null, iconsMatched: 2 },
+      { index: 1, name: 'Work', path: '/work', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null, iconsMatched: 1 }] };
     expect(previewReading(p, true).icons).toEqual(['Auto-match icons gives 3 tiles an icon that matches their names when you import']);
     expect(previewReading(p, false).icons).toEqual([]);
     const one = { ...p, dashboards: [{ ...p.dashboards[1] }] };
@@ -208,7 +208,7 @@ describe('import on the tables', () => {
   it('with plain-icon tiles, says what Auto-match icons does once, in the plain-icon line (Task 5.A8c, S8)', () => {
     const base = { preview: true as const, kind: 'A HOPS 3.2.0 export',
       counts: { dashboards: 1, tabs: 1, folders: 0, tiles: 3, notes: 0, fontAwesome: 0, otherIcons: 0, generic: 1, links: 0 } };
-    const dash = (m: number) => [{ index: 0, name: 'Home', path: '/home', tabs: 1, clash: null, iconsMatched: m }];
+    const dash = (m: number) => [{ index: 0, name: 'Home', path: '/home', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null, iconsMatched: m }];
     expect(previewReading({ ...base, dashboards: dash(1) }, true).icons).toEqual(['1 tile with the plain icon; Auto-match icons gives it an icon that matches its name when you import']);
     expect(previewReading({ ...base, dashboards: dash(0) }, true).icons).toEqual(['1 tile with the plain icon (Auto-match icons looks for a better one by its name when you import)']);
     const three = { ...base, counts: { ...base.counts, generic: 3 } };
@@ -219,8 +219,8 @@ describe('import on the tables', () => {
 
   it('sends the revision of each dashboard a Replace replaces', () => {
     const rows: ImportPreviewRow[] = [
-      { index: 0, name: 'Home', path: '/home', tabs: 1, clash: { id: 'd1', name: 'Home', path: '/home', revision: 7 } },
-      { index: 1, name: 'Garage', path: '/garage', tabs: 1, clash: null }
+      { index: 0, name: 'Home', path: '/home', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: { id: 'd1', name: 'Home', path: '/home', revision: 7 } },
+      { index: 1, name: 'Garage', path: '/garage', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null }
     ];
     expect(importRevisions(rows)).toEqual([7, 0]);
     expect(importTargets(rows)).toEqual(['d1', '']);

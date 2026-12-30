@@ -66,6 +66,7 @@ beforeEach(() => {
   vi.mocked(api.getDashboardSettings).mockResolvedValue({
     overrides: noOverrides,
     effective: { statusChecksEnabled: true, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 10, editIdleTimeoutMinutes: 15, animatedFolderBackgrounds: false },
+    inherited: { statusChecksEnabled: true, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 10, editIdleTimeoutMinutes: 15, animatedFolderBackgrounds: false },
     revision: 6
   } as never);
   vi.mocked(api.listSettings).mockResolvedValue({ settings: [{ key: 'status.checks_enabled', value: 'true' }] } as never);

@@ -105,7 +105,7 @@
         [...ROWS.map((r) => r.key), 'statusChecksEnabled'].map((k) => [k, from[k] ?? null])
       ) as unknown as DashboardSettings;
       // A row without an override shows (and, ticked, starts from) the value it inherits.
-      effective = resp.inherited ?? resp.effective;
+      effective = resp.inherited;
       const en: Record<string, boolean> = {};
       const vals: Record<string, Value> = {};
       for (const r of ROWS) {

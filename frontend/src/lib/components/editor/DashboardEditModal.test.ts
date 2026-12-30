@@ -62,7 +62,7 @@ function saved(revision: number, settings: Record<string, unknown> = {}) {
 }
 
 function serverSettings(overrides = {}, eff = effective) {
-	return { overrides: { ...allNull, ...overrides }, effective: eff, revision: 4 };
+	return { overrides: { ...allNull, ...overrides }, effective: eff, inherited: eff, revision: 4 };
 }
 
 const draft = () => get(session)!.draft as TreeDashboard & { header?: unknown; background?: unknown };

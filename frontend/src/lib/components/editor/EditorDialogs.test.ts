@@ -294,6 +294,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
       Promise.resolve(new Response(JSON.stringify({
         overrides: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
         effective: { statusChecksEnabled: false, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 10, editIdleTimeoutMinutes: 15, animatedFolderBackgrounds: false },
+        inherited: { statusChecksEnabled: false, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 10, editIdleTimeoutMinutes: 15, animatedFolderBackgrounds: false },
         revision: 'r'
       }), { status: 200 })));
     await show({ kind: 'tile', id: 'x' });

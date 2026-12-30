@@ -31,8 +31,8 @@ const preview = {
   preview: true as const,
   kind: 'A HOPS 3.2.0 export',
   dashboards: [
-    { index: 0, name: 'Home', path: '/home', tabs: 2, clash: { id: 'd1', name: 'Home', path: '/home' } },
-    { index: 1, name: 'Garage', path: '/garage', tabs: 1, clash: null }
+    { index: 0, name: 'Home', path: '/home', tabs: 2, copyBackgrounds: 0, copyIcons: 0, clash: { id: 'd1', name: 'Home', path: '/home' } },
+    { index: 1, name: 'Garage', path: '/garage', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null }
   ]
 };
 
@@ -70,7 +70,7 @@ describe('ImportModal', () => {
     const many = Array.from({ length: 1500 }, (_, i) => ({ clash: i < 1200 ? { id: `x${i}` } : null }));
     expect(importFileDescription(many)).toContain('1,500 dashboards in this file. 1,200 have the same name as a dashboard you already have.');
     const dashboards = Array.from({ length: 3 }, (_, i) => ({
-      index: i, name: `D${i}`, path: `/d${i}`, tabs: i === 0 ? 1200 : 1, clash: i < 2 ? { id: `x${i}`, name: `D${i}`, path: `/d${i}` } : null
+      index: i, name: `D${i}`, path: `/d${i}`, tabs: i === 0 ? 1200 : 1, copyBackgrounds: 0, copyIcons: 0, clash: i < 2 ? { id: `x${i}`, name: `D${i}`, path: `/d${i}` } : null
     }));
     vi.mocked(api.previewImport).mockResolvedValue({ ...preview, dashboards });
     render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
@@ -454,7 +454,7 @@ describe('ImportModal preview', () => {
     preview: true as const,
     kind: 'A Homer file',
     counts: { dashboards: 1, tabs: 1, folders: 3, tiles: 8, notes: 1, fontAwesome: 7, otherIcons: 0, generic: 0, links: 2 },
-    dashboards: [{ index: 0, name: 'Demo dashboard', path: '/home', tabs: 1, clash: null }],
+    dashboards: [{ index: 0, name: 'Demo dashboard', path: '/home', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null }],
     notCarried: [
       'Not brought in: tags on 5 tiles: Get started, Configuration, Theming, Smart cards, Dashboard icons.',
       "Not brought in: Homer's theme and colours, footer and logo."
@@ -464,7 +464,7 @@ describe('ImportModal preview', () => {
     preview: true as const,
     kind: 'A Dashy file',
     counts: { dashboards: 1, tabs: 1, folders: 2, tiles: 8, notes: 0, fontAwesome: 4, otherIcons: 1, generic: 3, links: 2 },
-    dashboards: [{ index: 0, name: 'Dashy', path: '/home', tabs: 1, clash: null, addsAs: '/home is already taken by your dashboard "Home", so it will be "Dashy (2)" at /home-2.' }],
+    dashboards: [{ index: 0, name: 'Dashy', path: '/home', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null, addsAs: '/home is already taken by your dashboard "Home", so it will be "Dashy (2)" at /home-2.' }],
     notCarried: ['2 icons used the solid style: the regular style isn\'t in Font Awesome Free: Docs, Support.']
   };
 
@@ -543,7 +543,7 @@ describe('ImportModal preview', () => {
     vi.mocked(api.importConfig).mockReturnValue(new Promise((res) => (finish = res)) as never);
     vi.mocked(api.previewImport).mockResolvedValue({
       ...preview,
-      dashboards: [preview.dashboards[1]],
+      dashboards: [{ ...preview.dashboards[1], copyBackgrounds: 3, copyIcons: 5 }],
       counts: { tabs: 1, folders: 0, tiles: 2, notes: 0, fontAwesome: 0, otherIcons: 0, generic: 0, links: 0 },
       copyIn: { backgrounds: 3, icons: 5 }
     } as never);
