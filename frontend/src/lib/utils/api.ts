@@ -419,12 +419,16 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   // as text/plain even though the body is JSON. Try-parse is safer.
   const text = await readAnswer(() => response.text(), endpoint, options.signal);
   if (!text) return null;
+  let answer: any;
   try {
-    const answer = JSON.parse(text);
-    return response.headers?.get(KEPT_HEADER) ? noteKept(answer, momentStamp(response.headers.get('Date'))) : answer;
-  } catch {
-    return null;
+    answer = JSON.parse(text);
+  } catch (e) {
+    // Not HOPS's answer (a reverse proxy's own sign-in page, say): HOPS may never have seen the request, so it is
+    // never read as an empty answer, which a change with nothing to say back takes as done.
+    console.warn(`HOPS's answer isn't readable (${endpoint}):`, e);
+    throw new Error(ANSWER_UNREADABLE);
   }
+  return response.headers?.get(KEPT_HEADER) ? noteKept(answer, momentStamp(response.headers.get('Date'))) : answer;
 }
 
 // Public API calls
@@ -926,28 +930,37 @@ function warningOf(resp: { warning?: unknown } | null | undefined): { warning?: 
 export async function duplicateDashboard(
   id: string
 ): Promise<{ id: string; name: string; path: string; revision: number; warning?: string } & FreshLayout> {
-  const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/duplicate`, { method: 'POST' });
-  if (!resp || typeof resp.id !== 'string' || !resp.id || typeof resp.name !== 'string' || typeof resp.path !== 'string') {
-    throw new Error("HOPS didn't confirm the copy. Reload the page to check it's there.");
-  }
+  const resp = await confirmedAnswer(
+    fetchAPI(`/dashboards/${encodeURIComponent(id)}/duplicate`, { method: 'POST' }),
+    (r) => !!r && typeof r.id === 'string' && r.id !== '' && typeof r.name === 'string' && typeof r.path === 'string',
+    "HOPS didn't confirm the copy. Reload the page to check it's there."
+  );
   return { id: resp.id, name: resp.name, path: resp.path, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
 
 /**
- * HOPS's good answer to a dashboard write. One cut off on its way, or that isn't what `good` takes, doesn't mean the
- * write failed (HOPS had said yes): `maybe` says so, and what to do.
+ * HOPS's good answer to a write that must not simply be tried again. One cut off on its way, that isn't HOPS's, or that
+ * isn't what `good` takes, doesn't mean the write failed: `unsure` says so, and what to do.
  */
-async function writeAnswer(asked: Promise<any>, good: (r: any) => boolean, maybe: string): Promise<any> {
-  const unsure = () => new Error(`${maybe} Reload the page to check.`);
+async function confirmedAnswer(asked: Promise<any>, good: (r: any) => boolean, unsure: string): Promise<any> {
   let resp: any;
   try {
     resp = await asked;
   } catch (e) {
-    throw e instanceof Error && e.message === ANSWER_CUT_OFF ? unsure() : e;
+    throw e instanceof Error && (e.message === ANSWER_CUT_OFF || e.message === ANSWER_UNREADABLE) ? new Error(unsure) : e;
   }
-  if (!good(resp)) throw unsure();
+  if (!good(resp)) throw new Error(unsure);
   return resp;
 }
+
+/** confirmedAnswer for a dashboard write: `maybe` (MAYBE_SAVED, MAYBE_CREATED), and to reload the page to check. */
+const writeAnswer = (asked: Promise<any>, good: (r: any) => boolean, maybe: string) =>
+  confirmedAnswer(asked, good, `${maybe} Reload the page to check.`);
+
+/** A save (as a new dashboard, a move or copy to another, its Undo) whose answer says nothing this page can use. */
+const SAVE_NOT_CONFIRMED = "HOPS didn't confirm the save. Reload the page to check your change is there.";
+/** A move's, a copy's and an Undo's answer: both dashboards' new revisions. */
+const bothRevisions = (r: any) => typeof r?.sourceRevision === 'number' && typeof r.targetRevision === 'number';
 
 /** Create a dashboard: POST /api/dashboards {name, path} (409 path_taken when the path is used). */
 export async function createDashboard(
@@ -979,13 +992,11 @@ export async function saveDashboardAsNew(
       'Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings; reload the page while signed in, then make your change again.'
     );
   }
-  const resp = await fetchAPI('/dashboards', {
-    method: 'POST',
-    body: JSON.stringify({ format: READ_FORMAT, dashboard: savedDashboard(dashboard) })
-  });
-  if (!resp || typeof resp.id !== 'string' || !resp.id || typeof resp.name !== 'string' || typeof resp.path !== 'string') {
-    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
-  }
+  const resp = await confirmedAnswer(
+    fetchAPI('/dashboards', { method: 'POST', body: JSON.stringify({ format: READ_FORMAT, dashboard: savedDashboard(dashboard) }) }),
+    (r) => !!r && typeof r.id === 'string' && r.id !== '' && typeof r.name === 'string' && typeof r.path === 'string',
+    SAVE_NOT_CONFIRMED
+  );
   return { id: resp.id, name: resp.name, path: resp.path, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
 
@@ -1090,14 +1101,11 @@ export async function transferNodes(
     body = { ...rest, target };
   }
   // format: the wire form this page sends, as saveDashboard's; the server refuses another.
-  const resp = await fetchAPI('/dashboards/transfer', {
+  const resp = await confirmedAnswer(fetchAPI('/dashboards/transfer', {
     method: 'POST',
     headers: leaseHeaders(leaseToken),
     body: JSON.stringify({ ...body, format: READ_FORMAT }),
-  });
-  if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
-    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
-  }
+  }), bothRevisions, SAVE_NOT_CONFIRMED);
   // A copy's new ids (items or tabs, in the order sent): what the editor offers to show.
   const newIds = Array.isArray(resp.newIds) && resp.newIds.every((x: unknown) => typeof x === 'string') ? (resp.newIds as string[]) : undefined;
   return {
@@ -1125,15 +1133,12 @@ export async function undoTransfer(req: {
   /** 'tabs': the undo of a move of whole tabs (the tab strips differ by those tabs). Default: items. */
   kind?: 'tabs';
 }, leaseToken?: string): Promise<{ sourceRevision: number; targetRevision: number; warning?: string; newIds?: string[] } & FreshLayout> {
-  const resp = await fetchAPI('/dashboards/transfer/undo', {
+  const resp = await confirmedAnswer(fetchAPI('/dashboards/transfer/undo', {
     method: 'POST',
     headers: leaseHeaders(leaseToken),
     // format: as transferNodes's.
     body: JSON.stringify({ source: req.source, target: req.target, ...(req.kind ? { kind: req.kind } : {}), format: READ_FORMAT }),
-  });
-  if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
-    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
-  }
+  }), bothRevisions, SAVE_NOT_CONFIRMED);
   return { sourceRevision: resp.sourceRevision, targetRevision: resp.targetRevision, ...warningOf(resp), ...freshOf(resp) };
 }
 
@@ -1681,8 +1686,8 @@ export async function getDatabaseCheck(): Promise<CheckStatus> {
  * started, and the status says since when.
  */
 export async function startDatabaseCheck(): Promise<{ started: boolean; status: CheckStatus }> {
-  const resp = await fetchAPI('/backups/check', { method: 'POST' });
-  if (!resp || typeof resp.started !== 'boolean') throw new Error("HOPS didn't say whether the check started. Reload the page.");
+  const resp = await confirmedAnswer(fetchAPI('/backups/check', { method: 'POST' }), (r) => typeof r?.started === 'boolean',
+    "HOPS didn't say whether the check started. Reload the page.");
   return { started: resp.started, status: parseCheckStatus(resp.status) };
 }
 
@@ -1731,11 +1736,11 @@ export async function deleteOldFile(file: OldFile): Promise<void> {
  * take hundreds of requests). HOPS answers how many went, how many were already gone, and each it couldn't delete.
  */
 export async function deleteLeftoverPictures(files: BackupLeftover[]): Promise<LeftoversDeleted> {
-  const resp = await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind: LEFTOVER_KINDS.pictureFile, names: files.map((f) => f.name) }) });
-  if (!resp || typeof resp.deleted !== 'number' || typeof resp.gone !== 'number' || !Array.isArray(resp.failed)) {
-    throw new Error("HOPS didn't say which leftover pictures it deleted. Reload the page to check.");
-  }
-  return resp as LeftoversDeleted;
+  return confirmedAnswer(
+    fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind: LEFTOVER_KINDS.pictureFile, names: files.map((f) => f.name) }) }),
+    (r) => !!r && typeof r.deleted === 'number' && typeof r.gone === 'number' && Array.isArray(r.failed),
+    "HOPS didn't say which leftover pictures it deleted. Reload the page to check."
+  );
 }
 
 /** The pictures a backup uses whose files can't be found: its download would be without them. */
@@ -1796,8 +1801,8 @@ export async function previewBackupCleanup(): Promise<BackupCleanupPlan> {
  * failure is thrown with the server's reason, never reported as done.
  */
 export async function confirmBackupCleanup(names: string[]): Promise<BackupCleanupDone> {
-  const resp = await fetchAPI('/backups/cleanup', { method: 'POST', body: JSON.stringify({ names }) });
-  if (!resp || !Array.isArray(resp.deleted)) throw new Error("HOPS didn't confirm what was deleted. Reload the page to check.");
+  const resp = await confirmedAnswer(fetchAPI('/backups/cleanup', { method: 'POST', body: JSON.stringify({ names }) }),
+    (r) => Array.isArray(r?.deleted), "HOPS didn't confirm what was deleted. Reload the page to check.");
   if (Array.isArray(resp.failed) && resp.failed.length > 0) {
     // Each backup named as the page names one (its time to the second, what made it), never by its file name.
     const failed = resp.failed as BackupNotDeleted[];
@@ -2086,10 +2091,8 @@ export async function addResults(
   target: PromoteTarget,
   ids: number[]
 ): Promise<{ promoted: number; dashboardPath?: string; warning?: string } & FreshLayout> {
-  const resp = await fetchAPI('/discovery/scan/add', { method: 'POST', body: JSON.stringify({ target, ids }) });
-  if (!resp || typeof resp.promoted !== 'number') {
-    throw new Error("HOPS didn't confirm that the tiles were added. Reload the page to check.");
-  }
+  const resp = await confirmedAnswer(fetchAPI('/discovery/scan/add', { method: 'POST', body: JSON.stringify({ target, ids }) }),
+    (r) => typeof r?.promoted === 'number', "HOPS didn't confirm that the tiles were added. Reload the page to check.");
   return {
     promoted: resp.promoted,
     ...(typeof resp.dashboardPath === 'string' ? { dashboardPath: resp.dashboardPath } : {}),

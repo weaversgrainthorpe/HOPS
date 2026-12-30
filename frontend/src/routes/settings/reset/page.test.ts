@@ -12,6 +12,7 @@ vi.mock('#lib/utils/api.ts', async () => ({
 
 import * as api from '#lib/utils/api.ts';
 import { toast } from '#lib/stores/toast.ts';
+import { ANSWER_UNREADABLE } from '#lib/utils/errors.ts';
 import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import Page from './+page.svelte';
 
@@ -82,7 +83,7 @@ describe('/settings/reset', () => {
 	});
 
 	it('refused with no words from HOPS: one sentence, never a double full stop (Task 72 fix round 1, I-2)', async () => {
-		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error(''));
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(api.withHttpStatus(api.withHopsAnswer(new Error('')), 500));
 		const { seen, unsub } = watchToasts();
 		render(Page);
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
@@ -91,6 +92,20 @@ describe('/settings/reset', () => {
 		await waitFor(() => expect(seen.some((t) => t.startsWith('error:'))).toBe(true));
 		unsub();
 		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Couldn't do the factory reset: HOPS didn't say why. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts). Nothing was changed.");
+	});
+
+	// Task 9.30, A30-3: no answer of HOPS's own came back, so whether it reset them isn't known: never "Nothing was changed".
+	it("an answer that isn't HOPS's: a failure, that never says nothing was changed", async () => {
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error(ANSWER_UNREADABLE));
+		const { seen, unsub } = watchToasts();
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(seen.some((t) => t.startsWith('error:'))).toBe(true));
+		unsub();
+		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Couldn't do the factory reset: HOPS sent an answer this page can't read. Reload the page, then try again.");
+		expect(seen.some((t) => t.startsWith('success:'))).toBe(false);
 	});
 
 	it('done: the toast names the dashboards it now has, Sample 3.2 and Admin tools 3.2 (owner, 2026-12-09)', async () => {
