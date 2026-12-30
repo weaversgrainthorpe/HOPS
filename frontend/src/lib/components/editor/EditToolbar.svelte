@@ -334,7 +334,7 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   }
   .edit-toolbar :global(.tb:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
   .label-stack {

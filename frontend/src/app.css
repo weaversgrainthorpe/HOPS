@@ -354,10 +354,11 @@ select {
   border-radius: 0.375rem;
 }
 
+/* The ring is never drawn with --accent, a gradient on 3 themes: an outline made of a gradient is not drawn. */
 input:focus,
 textarea:focus,
 select:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-solid);
   outline-offset: 2px;
 }
 
@@ -370,7 +371,7 @@ select:focus {
    targeting the same property at the global layer + the same
    specificity at the element layer that the components don't reach. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-solid);
   outline-offset: 2px;
 }
 /* A field keeps its own corners and edge while focused (the ring is round it). */
@@ -466,7 +467,7 @@ a:focus-visible {
   margin: 0.75rem 0;
   padding: 0.6rem 0.8rem;
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent-solid);
   border-radius: 0.4rem;
   background: var(--bg-secondary);
   min-width: 0;

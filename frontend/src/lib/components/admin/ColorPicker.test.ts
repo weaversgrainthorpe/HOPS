@@ -115,6 +115,6 @@ describe('ColorPicker: a colour code typed into the box', () => {
 describe('ColorPicker: the Custom colour input shows its focus', () => {
   it('its swatch is outlined while the input has the focus', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/lib/components/admin/ColorPicker.svelte'), 'utf8').split('<style')[1] ?? '';
-    expect(css).toMatch(/\.custom-picker-input:focus-visible \+ \.custom-picker-swatch\s*\{[^}]*outline:\s*2px solid var\(--accent\)/);
+    expect(css).toMatch(/\.custom-picker-input:focus-visible \+ \.custom-picker-swatch\s*\{[^}]*outline:\s*2px solid var\(--accent-solid\)/);
   });
 });

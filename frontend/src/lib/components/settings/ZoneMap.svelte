@@ -474,7 +474,7 @@
     touch-action: manipulation;
   }
   .frame:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
   /* The hours along the bottom: one plain cell an hour, under its own column; the chosen one filled as its column is. */

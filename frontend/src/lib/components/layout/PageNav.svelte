@@ -152,7 +152,7 @@
   /* A drag holding here: it turns the page once the hold ripens (OPEN_DWELL_MS). */
   .page-bar button.holding {
     opacity: 1;
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 1px;
   }
 

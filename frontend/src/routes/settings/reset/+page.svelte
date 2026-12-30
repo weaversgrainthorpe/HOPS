@@ -117,7 +117,7 @@
   }
 
   .estop:focus-visible {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--accent-solid);
     outline-offset: 4px;
   }
 

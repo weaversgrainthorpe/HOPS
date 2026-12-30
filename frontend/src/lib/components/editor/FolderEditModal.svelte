@@ -524,7 +524,7 @@
     background: color-mix(in srgb, var(--accent-solid) 12%, transparent);
   }
   .shape-choice:focus-within {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
   /* The radio is the real control (keyboard, screen readers); the preview shows the choice. */

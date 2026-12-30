@@ -781,7 +781,7 @@
 
   .suggestions li.active {
     background: var(--bg-tertiary);
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: -2px;
   }
 

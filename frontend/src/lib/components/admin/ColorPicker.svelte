@@ -358,7 +358,7 @@
 
   /* The input is see-through, so its focus is drawn on the swatch it sits over. */
   .custom-picker-input:focus-visible + .custom-picker-swatch {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
 

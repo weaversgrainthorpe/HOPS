@@ -1754,7 +1754,7 @@
   }
 
   .group h3:focus-visible {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--accent-solid);
     outline-offset: 3px;
   }
 
@@ -1927,7 +1927,7 @@
     margin-bottom: 0.5rem;
   }
   .group-toggle:focus-visible {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--accent-solid);
     outline-offset: 2px;
   }
   .group-note {

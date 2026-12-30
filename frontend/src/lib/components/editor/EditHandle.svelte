@@ -138,7 +138,7 @@
     border-color: var(--accent-solid);
   }
   .edit-handle:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
   /* Shown on the host's hover or keyboard focus (the host is the handle's parent) — only the
