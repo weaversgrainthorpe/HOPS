@@ -384,16 +384,17 @@ func transportError(err error) string {
 	if errors.Is(err, netguard.ErrBlocked) {
 		return ErrTextBlocked
 	}
+	// Before the timeouts: a name server that doesn't answer is a timeout too, and GitHub was never asked.
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return ErrTextDNS
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return ErrTextTimeout
 	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
 		return ErrTextTimeout
-	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return ErrTextDNS
 	}
 	if plainerr.ConnRefused(err) {
 		return ErrTextRefused
