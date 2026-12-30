@@ -167,4 +167,26 @@ describe('withNameLabel', () => {
 			Number(parse(withNameLabel(qr, name)).documentElement.querySelector('text[data-qr-name]')!.getAttribute('font-size'));
 		expect(size('A very long dashboard name for the downstairs wall tablet')).toBeLessThan(size('Home'));
 	});
+
+	// Task 9.31 (A31-5): a letter's width depends on the font of whoever opens the picture, so a name that could be
+	// wider than the code is given a set width (textLength), which the browser fits it to in any font.
+	it('a name that could be wider than the code, in capitals above all, is fitted to the code width', async () => {
+		const qr = await buildQrSvg(URL_);
+		const label = (name: string) => {
+			const root = parse(withNameLabel(qr, name)).documentElement;
+			const text = root.querySelector('text[data-qr-name]')!;
+			const width = Number(root.getAttribute('viewBox')!.split(' ')[2]);
+			return { width, size: Number(text.getAttribute('font-size')), fitted: text.getAttribute('textLength'), adjust: text.getAttribute('lengthAdjust') };
+		};
+		for (const name of ['HOME NETWORK DASHBOARD', 'MEDIA AND DOWNLOADS', 'MEDIA SERVER', 'Home network and servers', '家庭网络服务器面板']) {
+			const l = label(name);
+			expect(Number(l.fitted), name).toBeGreaterThan(l.width * 0.8);
+			expect(Number(l.fitted), name).toBeLessThanOrEqual(l.width);
+			expect(l.adjust, name).toBe('spacingAndGlyphs');
+		}
+		// Capitals are wider, so they are drawn smaller to begin with rather than only squeezed.
+		expect(label('HOME NETWORK DASHBOARD').size).toBeLessThan(label('home network dashboard').size);
+		// A short name keeps its natural shape: it is never stretched across the code.
+		for (const name of ['Home', 'HOME', 'Living room']) expect(label(name).fitted, name).toBeNull();
+	});
 });
