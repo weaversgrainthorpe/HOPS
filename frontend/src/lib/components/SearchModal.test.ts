@@ -359,6 +359,27 @@ describe('SearchModal open vs show', () => {
     const selected = document.querySelector('.search-results li.selected');
     expect(selected).toBe(document.querySelectorAll('.search-results li')[1]);
   });
+  // A29-4: the highlight is what Enter opens, so it is always in sight.
+  it('an arrow key scrolls the highlighted result into view', async () => {
+    const scrolled: { row: Element; to: unknown }[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, to?: unknown) { scrolled.push({ row: this, to }); };
+    try {
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      await type('t');
+      const rows = document.querySelectorAll('.search-results li');
+      await key({ key: 'ArrowDown' });
+      await tick();
+      expect(scrolled).toEqual([{ row: rows[1], to: { block: 'nearest' } }]);
+      await key({ key: 'ArrowUp' });
+      await key({ key: 'ArrowUp' }); // from the first to the last
+      await tick();
+      expect(scrolled.at(-1)).toEqual({ row: rows[rows.length - 1], to: { block: 'nearest' } });
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
+  });
 });
 
 describe('SearchModal while the other dashboards are still arriving', () => {

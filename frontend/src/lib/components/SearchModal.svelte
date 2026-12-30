@@ -194,6 +194,13 @@
     onClose();
   }
 
+  /** ↑ and ↓: the highlight moves by one, round the ends, and stays in sight. */
+  function moveSelection(by: 1 | -1) {
+    if (results.length === 0) return;
+    selectedIndex = (selectedIndex + by + results.length) % results.length;
+    void tick().then(() => panelEl?.querySelector('.search-results li.selected')?.scrollIntoView?.({ block: 'nearest' }));
+  }
+
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -202,12 +209,12 @@
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (results.length > 0) selectedIndex = (selectedIndex + 1) % results.length;
+      moveSelection(1);
       return;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (results.length > 0) selectedIndex = (selectedIndex - 1 + results.length) % results.length;
+      moveSelection(-1);
       return;
     }
     if (e.key === 'Enter') {
