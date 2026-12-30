@@ -22,7 +22,7 @@
   // Which of these happens is asked on load and shown at the top before the form is filled in.
   // The default target is the dashboard you came from (resolveAddDefault). Cancel goes back where
   // you came from inside HOPS; opened by the bookmark in a new tab, it closes it (or says to).
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import { goto, afterNavigate } from '$app/navigation';
   import LoginDialog from '#lib/components/LoginDialog.svelte';
@@ -327,6 +327,9 @@
         iconEntry = saved.entry;
         found = '';
         suggested = { ...suggested, icon: saved.entry.ref };
+        // The new icon changes the form, which renews the id: let that happen before the id is made below, so a
+        // Retry sends the same one.
+        await tick();
       } catch (err) {
         const why = err instanceof Error && err.message ? errorReasonShort(err) : "the page's icon couldn't be added to your icons";
         error = `The tile was not added: ${why}. Choose another icon, or No icon, and click Add again.`;
