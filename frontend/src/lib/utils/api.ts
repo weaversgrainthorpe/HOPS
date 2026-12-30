@@ -1043,7 +1043,7 @@ export async function saveDashboard(
     // The edit session's own save carries its lease token (the server refuses anyone else's).
     headers: leaseHeaders(opts.leaseToken),
     // format: the wire form this page sends. The server refuses another, so a page loaded before HOPS
-    // was updated can never store an old form.
+    // was upgraded can never store an old form.
     body: JSON.stringify({ format: READ_FORMAT, dashboard: sent, revision, ...(opts.from ? { from: opts.from } : {}) }),
   }), (r) => typeof r?.revision === 'number', MAYBE_SAVED);
   // What the save left out is HOPS's own words (decision 4).
