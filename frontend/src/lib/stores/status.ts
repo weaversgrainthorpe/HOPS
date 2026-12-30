@@ -67,9 +67,9 @@ export function isStatusStale(info: StatusInfo, now: number = hopsNow()): boolea
   return now - checked > 2 * allowed * 60_000;
 }
 
-/** Whether there is a value from before the read that failed: the page's first read has none. */
+/** Whether there is a value from before the read that failed: the page's first read has none ('unknown' never has a reason). */
 export function hasLastKnown(info: StatusInfo): boolean {
-  return info.status !== 'unknown' || !!info.detail;
+  return info.status !== 'unknown';
 }
 
 /** What a stale status's tooltip says; why HOPS couldn't be asked only for a reader who is told why (`toldWhy`, stores/auth). */
