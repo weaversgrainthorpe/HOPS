@@ -20,22 +20,11 @@
 
 <style>
   .skeleton {
-    background: linear-gradient(
-      90deg,
-      var(--bg-tertiary) 0%,
-      var(--bg-secondary) 50%,
-      var(--bg-tertiary) 100%
-    );
-    background-size: 200% 100%;
+    background: var(--bg-tertiary);
     animation: skeleton-pulse 1.5s ease-in-out infinite;
   }
 
   @keyframes skeleton-pulse {
-    0% {
-      background-position: 200% 0;
-    }
-    100% {
-      background-position: -200% 0;
-    }
+    50% { opacity: 0.5; }
   }
 </style>
