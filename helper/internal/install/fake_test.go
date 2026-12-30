@@ -38,7 +38,6 @@ type fakeSys struct {
 	progressAtUnpair   []string // progressLog's last line at each Unpair
 
 	version      string   // what the installed program says it is
-	versionRan   []string // each program Version ran
 	rootDirs     []string // folders MakeRootDir made
 	atRestart    []string // what Windows is to delete at the next restart
 	atRestartErr error
@@ -391,7 +390,6 @@ func (f *fakeSys) Unpair(hops, id, secret string) error {
 	return f.unpairErr
 }
 func (f *fakeSys) Version(binary string) (string, error) {
-	f.versionRan = append(f.versionRan, binary)
 	return f.version, nil
 }
 

@@ -15,13 +15,11 @@
 //     account (StateDirectory) and the install never writes into; a systemd
 //     unit with User= the account (SUDO_USER).
 //   - macOS (run with sudo): the program in /Library/Application
-//     Support/HOPS helper, a folder only root may change (it was in
-//     /usr/local/bin, which the admin group may change: an update moves it
-//     and never runs the old one); as on Linux, the settings in
-//     /etc/hops-helper and the hops-helper group (made with dseditgroup);
-//     the log and lock in /Library/Logs/HOPS helper, which the install
-//     makes for the account; a LaunchDaemon (lan.hops.helper) with UserName
-//     the account (SUDO_USER) and GroupName hops-helper.
+//     Support/HOPS helper, a folder only root may change; as on Linux, the
+//     settings in /etc/hops-helper and the hops-helper group (made with
+//     dseditgroup); the log and lock in /Library/Logs/HOPS helper, which the
+//     install makes for the account; a LaunchDaemon (lan.hops.helper)
+//     with UserName the account (SUDO_USER) and GroupName hops-helper.
 //   - Windows (run as administrator): the program in %ProgramFiles%\HOPS
 //     helper; the settings in %ProgramData%\HOPS helper, owned by
 //     Administrators, which only SYSTEM and Administrators may change and
@@ -91,9 +89,6 @@ type Result struct {
 	New       bool     // with MovedFrom: HOPS there didn't know it, so it is a new computer in it
 	Examples  []string // the example scripts this install put there
 	Warning   string   // something to tell although it worked
-	// MovedBinary (macOS) is the old place of the program, when this
-	// install moved it from there.
-	MovedBinary string
 	// StillListed: after an uninstall, HOPS still lists this computer (it
 	// keeps one that has linked, or couldn't be asked).
 	StillListed bool
@@ -266,17 +261,8 @@ const (
 	macStderr   = macLogDir + "/" + launchdStderr
 )
 
-// macBinary is the program on macOS, in a folder only root may change;
-// oldMacBinary is where installs before 3.2 put it (in /usr/local/bin,
-// which anyone in the admin group may change).
-const (
-	macBinary    = "/Library/Application Support/HOPS helper/hops-helper"
-	oldMacBinary = "/usr/local/bin/hops-helper"
-)
-
-// movedBinaryText (macOS) follows an update that moved the program.
-const movedBinaryText = "The program moved from " + oldMacBinary + " to " + macBinary + ". If this computer's actions folder needed " +
-	"Full Disk Access, give it to the program at its new place (System Settings › Privacy & Security › Full Disk Access)."
+// macBinary is the program on macOS, in a folder only root may change.
+const macBinary = "/Library/Application Support/HOPS helper/hops-helper"
 
 // The folders install.sh's root stage checks the download in (a folder of
 // root's, never $TMPDIR or /tmp): removed at uninstall.
@@ -694,13 +680,6 @@ func install(o Options, sys Sys) (Result, error) {
 			v = "an unknown version"
 		}
 		res.Replaced = v
-	} else if goos == "darwin" {
-		// The program at its old place is never run: anyone in the admin
-		// group may have changed it, and this runs as root.
-		if _, err := os.Lstat(sys.Local(oldMacBinary)); err == nil {
-			hadBinary = true
-			res.Replaced = "an earlier version"
-		}
 	}
 
 	// Pair before anything is written.
@@ -799,9 +778,6 @@ func install(o Options, sys Sys) (Result, error) {
 			why = fmt.Sprintf("its state couldn't be read (%v)", rerr)
 		}
 		msg := fmt.Sprintf("The HOPS helper was installed and set to start at boot, but %s. %s", why, logHint(goos, lay))
-		if res.MovedBinary != "" {
-			msg += "\n" + movedBinaryText
-		}
 		if res.Warning != "" {
 			msg += "\n" + res.Warning
 		}
@@ -925,9 +901,6 @@ func installedText(goos string, r Result, version string) string {
 		fmt.Fprintf(&b, " (%d example scripts are in it to try)", len(r.Examples))
 	}
 	b.WriteString("\nCheck that this computer shows online in HOPS: Settings › HOPS helpers.")
-	if r.MovedBinary != "" {
-		b.WriteString("\n" + movedBinaryText)
-	}
 	if r.Warning != "" {
 		b.WriteString("\n" + r.Warning)
 	}
@@ -1100,9 +1073,6 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	if err := svc.Install(spec); err != nil {
 		return fmt.Errorf("setting up the service: %w", err)
 	}
-	if in.goos == "darwin" {
-		in.removeOldBinary(res)
-	}
 	return nil
 }
 
@@ -1124,22 +1094,6 @@ func (in *installer) rootBinDir() error {
 		return fmt.Errorf("%s: %w", dir, err)
 	}
 	return nil
-}
-
-// removeOldBinary (macOS): once the LaunchDaemon runs the program at its
-// new place, the one at the old place (a file, or a link: removed, never
-// followed) goes.
-func (in *installer) removeOldBinary(res *Result) {
-	old := in.local(oldMacBinary)
-	st, err := os.Lstat(old)
-	if err != nil || !(st.Mode().IsRegular() || st.Mode()&os.ModeSymlink != 0) {
-		return
-	}
-	res.MovedBinary = oldMacBinary
-	if err := os.Remove(old); err != nil {
-		res.Warning = joinLines(res.Warning, fmt.Sprintf("The old program %s couldn't be removed (%v): remove it yourself (sudo rm %s).",
-			oldMacBinary, err, oldMacBinary))
-	}
 }
 
 // macPrivacyWarning (macOS): its privacy protection keeps a service like
@@ -1343,13 +1297,6 @@ func Uninstall(sys Sys) (Result, error) {
 	_, berr := os.Stat(sys.Local(lay.Binary))
 	hasSettings, terr := sys.TrustedDir(lay.SettingsDir)
 	_, lerr := os.Stat(sys.Local(lay.logRoot()))
-	// macOS: a program left at the place installs before 3.2 used.
-	hasOld := false
-	if goos == "darwin" {
-		if st, err := os.Lstat(sys.Local(oldMacBinary)); err == nil && (st.Mode().IsRegular() || st.Mode()&os.ModeSymlink != 0) {
-			hasOld = true
-		}
-	}
 	if svc != nil {
 		// Removed even if its files are gone; nothing to do if it isn't there.
 		if err := svc.Remove(); err != nil {
@@ -1358,7 +1305,7 @@ func Uninstall(sys Sys) (Result, error) {
 	}
 	_, sterr := os.Lstat(sys.Local(lay.Stage))
 	hasStage := lay.Stage != "" && sterr == nil
-	if errors.Is(berr, os.ErrNotExist) && !hasOld && !hasStage && !hasSettings && terr == nil && errors.Is(lerr, os.ErrNotExist) && len(errs) == 0 {
+	if errors.Is(berr, os.ErrNotExist) && !hasStage && !hasSettings && terr == nil && errors.Is(lerr, os.ErrNotExist) && len(errs) == 0 {
 		res.StillListed = true
 		res.Text = notInstalledTxt + "\n" + fmt.Sprintf(notAskedText, "nothing of the HOPS helper is here to ask with")
 		return res, nil
@@ -1411,12 +1358,6 @@ func Uninstall(sys Sys) (Result, error) {
 	if rec.CreatedGroup {
 		if err := sys.RemoveServiceGroup(); err != nil {
 			errs = append(errs, fmt.Errorf("removing the %s group: %w", ServiceGroupName, err))
-		}
-	}
-	if hasOld {
-		// Removed, never followed (a link goes, not what it points to).
-		if err := os.Remove(sys.Local(oldMacBinary)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("removing %s: %w", oldMacBinary, err))
 		}
 	}
 	// install.sh's root folder for checking downloads (root's; a link in

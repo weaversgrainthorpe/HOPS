@@ -1888,70 +1888,8 @@ func TestMacLayoutRootOnlyBinary(t *testing.T) {
 	if _, err := Install(firstLine(), f); err != nil {
 		t.Fatal(err)
 	}
-	if !f.exists(macBinary) || f.exists(oldMacBinary) || !reflect.DeepEqual(f.rootDirs, []string{"/Library/Application Support/HOPS helper"}) {
+	if !f.exists(macBinary) || !reflect.DeepEqual(f.rootDirs, []string{"/Library/Application Support/HOPS helper"}) {
 		t.Errorf("files %v, root folders made %q", f.files(), f.rootDirs)
-	}
-}
-
-// macInstalledAtOldPlace is a Mac the helper was installed on before
-// L14: linked, with its program in /usr/local/bin.
-func macInstalledAtOldPlace(t *testing.T) *fakeSys {
-	f := macBox(t)
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	os.Remove(f.Local(macBinary))
-	os.Remove(f.Local(dirPath("darwin", macBinary)))
-	os.WriteFile(f.Local(oldMacBinary), []byte("helper 3.1.0"), 0o755)
-	f.versionRan, f.rootDirs = nil, nil
-	return f
-}
-
-// L14 (Review Focus 5): an update on a Mac installed at /usr/local/bin
-// never runs the old program (anyone in admin may have changed it), puts
-// the new one in the root-only folder, points the LaunchDaemon there and
-// removes the old one, and says so.
-func TestMacUpdateMovesBinaryWithoutRunningOldOne(t *testing.T) {
-	f := macInstalledAtOldPlace(t)
-	res, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, b := range f.versionRan {
-		if b == oldMacBinary {
-			t.Errorf("the old program was run: %q", f.versionRan)
-		}
-	}
-	if !f.exists(macBinary) || f.exists(oldMacBinary) {
-		t.Errorf("files %v", f.files())
-	}
-	spec := f.svc.installs[len(f.svc.installs)-1]
-	if spec.Binary != macBinary || !strings.Contains(plistText(spec), "<array>\n\t\t<string>"+macBinary+"</string>") {
-		t.Errorf("service %+v", spec)
-	}
-	if res.MovedBinary != oldMacBinary || res.Replaced != "an earlier version" {
-		t.Errorf("result %+v", res)
-	}
-	if !strings.Contains(res.Text, "The program moved from /usr/local/bin/hops-helper to /Library/Application Support/HOPS helper/hops-helper.") ||
-		!strings.Contains(res.Text, "Full Disk Access") {
-		t.Errorf("text:\n%s", res.Text)
-	}
-	// An old "program" that is a link is removed, never followed.
-	g := macInstalledAtOldPlace(t)
-	os.Remove(g.Local(oldMacBinary))
-	target := g.Local("/Users/jo/keep")
-	os.WriteFile(target, []byte("keep"), 0o600)
-	os.Symlink(target, g.Local(oldMacBinary))
-	if res, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, g); err != nil || res.MovedBinary != oldMacBinary {
-		t.Fatalf("%+v %v", res, err)
-	}
-	if _, err := os.Lstat(g.Local(oldMacBinary)); !os.IsNotExist(err) || !g.exists("/Users/jo/keep") {
-		t.Errorf("link %v, target kept %v", err, g.exists("/Users/jo/keep"))
-	}
-	// A fresh install says nothing of a move.
-	h := macBox(t)
-	if res, err := Install(firstLine(), h); err != nil || res.MovedBinary != "" || strings.Contains(res.Text, "moved") {
-		t.Errorf("fresh: %+v %v", res, err)
 	}
 }
 
@@ -1969,29 +1907,6 @@ func TestMacBinaryFolderMustBeTrusted(t *testing.T) {
 	}
 	if !reflect.DeepEqual(f.files(), before) || len(f.pairs) != 0 || len(f.svc.installs) != 0 {
 		t.Errorf("something was done: %v, pairs %d", f.files(), len(f.pairs))
-	}
-}
-
-// L14: uninstall also removes a program left at the old place.
-func TestMacUninstallRemovesOldBinaryToo(t *testing.T) {
-	f := macBox(t)
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	os.WriteFile(f.Local(oldMacBinary), []byte("helper 3.1.0"), 0o755)
-	if _, err := Uninstall(f); err != nil {
-		t.Fatal(err)
-	}
-	if f.exists(oldMacBinary) || f.exists(macBinary) || f.exists(dirPath("darwin", macBinary)) {
-		t.Errorf("left %v", f.files())
-	}
-	// Only the old program there (an install from before L14).
-	g := macInstalledAtOldPlace(t)
-	if _, err := Uninstall(g); err != nil {
-		t.Fatal(err)
-	}
-	if g.exists(oldMacBinary) {
-		t.Errorf("left %v", g.files())
 	}
 }
 
@@ -2150,17 +2065,6 @@ func TestMissingSystemToolStopsInstall(t *testing.T) {
 	}
 	if len(f.pairs) != 0 {
 		t.Error("paired")
-	}
-}
-
-// M5: a move whose service then doesn't start still says the program
-// moved (the old one is gone) and that Full Disk Access is needed again.
-func TestMacMoveSaidWhenServiceFails(t *testing.T) {
-	f := macInstalledAtOldPlace(t)
-	f.svc.neverRuns = true
-	_, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
-	if err == nil || !strings.Contains(err.Error(), "isn't running") || !strings.Contains(err.Error(), movedBinaryText) {
-		t.Errorf("err %v", err)
 	}
 }
 
