@@ -203,20 +203,6 @@ describe('Manage detectors', () => {
     expect(m.deleteDetector).not.toHaveBeenCalled();
   });
 
-  // Since 3.7b the list is read from the tables: a detector that can't be read fails the whole list (the last test
-  // here), so there is no list of damaged detectors to show. A copy of a built-in this HOPS no longer has is listed,
-  // said, and can only be deleted.
-  it('a copy of a built-in HOPS no longer has says so and its Delete removes the copy', async () => {
-    m.listDetectors.mockResolvedValue(answer([det({ ref: 'core/gone', name: 'Gone app', changed: true, unknown: true })]));
-    m.resetDetector.mockResolvedValue({ ok: true });
-    render(Page);
-    expect((await screen.findByTestId('unknown-built-in')).textContent).toContain('HOPS no longer has this built-in detector.');
-    expect(screen.queryByRole('button', { name: 'Edit Gone app' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Keep mine/ })).toBeNull();
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete detector Gone app' }));
-    await waitFor(() => expect(m.resetDetector).toHaveBeenCalledWith('core/gone'));
-  });
-
   it('a detector of yours is turned off, and deleted with its results, by its ref', async () => {
     m.listDetectors.mockResolvedValue(answer([det({ ref: 'yours:4', id: 4, builtIn: false, name: 'Lab app' })]));
     m.switchDetector.mockResolvedValue({ ok: true });

@@ -176,7 +176,6 @@
   // neither a built-in that is Off nor HOPS's own definition of it). Only On or Off changes (a built-in you never
   // changed stays HOPS's own, review F1 (a)), so the row changes in place and the button keeps the focus.
   async function handleToggle(d: ListedDetector) {
-    if (d.unknown) return;
     actionError = '';
     try {
       await switchDetector(d.ref, !d.enabled);
@@ -188,25 +187,18 @@
   }
 
   async function handleDelete(d: ListedDetector) {
-    if (d.builtIn && !d.unknown) return;
+    if (d.builtIn) return;
     const ok = await confirm({
       title: `Delete "${d.name}"?`,
-      message: d.unknown
-        ? "HOPS no longer has this built-in detector, so your copy of it is all there is. Scans stop using it, and any results it found in the latest scan are deleted with it (tiles you already added stay). This can't be undone."
-        : "Scans stop using it, and any results it found in the latest scan are deleted with it (tiles you already added stay). This can't be undone.",
+      message: "Scans stop using it, and any results it found in the latest scan are deleted with it (tiles you already added stay). This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
     if (!ok) return;
     actionError = '';
     try {
-      if (d.unknown) {
-        await resetDetector(d.ref);
-        toast.success(`Deleted "${d.name}"`);
-      } else {
-        const { results } = await deleteDetector(d.ref);
-        toast.success(results > 0 ? `Deleted "${d.name}" and ${countWords(results, 'result')} it found in the latest scan` : `Deleted "${d.name}"`);
-      }
+      const { results } = await deleteDetector(d.ref);
+      toast.success(results > 0 ? `Deleted "${d.name}" and ${countWords(results, 'result')} it found in the latest scan` : `Deleted "${d.name}"`);
       await refresh();
     } catch (e) {
       actionError = `Couldn't delete "${d.name}": ${errorReason(e)}`;
@@ -513,9 +505,6 @@
                 <ActionButton action={d.enabled ? 'turn-off' : 'turn-on'} small ariaLabel="{d.enabled ? 'Turn off' : 'Turn on'} detector {d.name}" onclick={() => handleToggle(d)} />
                 <ActionButton action="edit" small ariaLabel="Edit detector {d.name}" onclick={() => openEdit(d)} />
                 <ActionButton action="delete" small ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
-              {:else if d.unknown}
-                <!-- A copy of a built-in this HOPS no longer has: nothing to edit it against or reset it to. -->
-                <ActionButton action="delete" small ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
               {:else if d.changed}
                 <ActionButton action={d.enabled ? 'turn-off' : 'turn-on'} small ariaLabel="{d.enabled ? 'Turn off' : 'Turn on'} detector {d.name}" onclick={() => handleToggle(d)} />
                 <ActionButton action="edit" small ariaLabel="Edit {d.name}" onclick={() => openEdit(d)} />
@@ -527,16 +516,7 @@
               </div>
             </td>
           </tr>
-          {#if d.unknown}
-            <tr class="stale-row">
-              <td colspan="6">
-                <div class="stale-banner status-banner boxed" data-testid="unknown-built-in">
-                  <Icon icon="mdi:alert-outline" width="18" />
-                  <span class="stale-text"><b>HOPS no longer has this built-in detector.</b> Your customised copy of {d.name} still applies to scans. Nothing to do if you still want it; if not, click Delete just above.</span>
-                </div>
-              </td>
-            </tr>
-          {:else if d.outOfDate}
+          {#if d.outOfDate}
             <tr class="stale-row">
               <td colspan="6">
                 <div class="stale-banner status-banner boxed">
