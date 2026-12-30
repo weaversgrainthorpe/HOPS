@@ -116,7 +116,7 @@ describe('/settings/reset', () => {
 		await flush();
 		unsub();
 		expect(seen).toEqual([
-			`error:${lead} HOPS couldn't tell whether the factory reset was done. To find out, wait a minute, reload the page and open Settings › Dashboards: if only Sample 3.2 and Admin tools 3.2 are there, it was done, and the safety backup is on Settings › Backups.`
+			`error:${lead} HOPS couldn't tell whether the factory reset was done. To find out, wait a minute, reload the page and open Settings › Dashboards: if only Sample 3.2 and Admin tools 3.2 are there, it was done, and what you had before is listed on Settings › Backups.`
 		]);
 		expect(api.getConfig).toHaveBeenCalledTimes(1);
 	});

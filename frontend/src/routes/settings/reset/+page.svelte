@@ -50,7 +50,7 @@
       // No clear answer: HOPS may have done it, or still be at it, so how to find out is said (this page shows no
       // dashboards); the dashboards (and notices) are read again, as after a delete.
       if (saidOutcomeUnknown(e, 'the factory reset was done',
-        'To find out, wait a minute, reload the page and open Settings › Dashboards: if only Sample 3.2 and Admin tools 3.2 are there, it was done, and the safety backup is on Settings › Backups.')) return;
+        'To find out, wait a minute, reload the page and open Settings › Dashboards: if only Sample 3.2 and Admin tools 3.2 are there, it was done, and what you had before is listed on Settings › Backups.')) return;
       // The server's sentence may already say nothing was changed ("…so nothing was reset: …").
       toast.error(/nothing was (reset|changed)/i.test(msg) ? endSentence(msg) : `Couldn't do the factory reset: ${msg}. Nothing was changed.`, 0);
       // A failed safety backup is also a Settings notice until a backup works.
