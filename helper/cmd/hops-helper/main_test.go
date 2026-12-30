@@ -340,6 +340,25 @@ func TestQuitSaysWhatEndsTheScripts(t *testing.T) {
 	}
 }
 
+// Which scripts the helper stopped on a Mac as it quits, and which it
+// couldn't: with none stopped it doesn't say "0 scripts ()" (R22-3).
+func TestQuitSaysWhatWasStopped(t *testing.T) {
+	for _, c := range []struct {
+		stopped, left []string
+		want          string
+	}{
+		{nil, nil, "HOPS helper quitting"},
+		{[]string{"backup"}, nil, "HOPS helper quitting; it stopped the 1 script still running: backup"},
+		{[]string{"backup"}, []string{"sync"}, "HOPS helper quitting; it stopped 1 script (backup), but these still run: sync"},
+		{nil, []string{"sync"}, "HOPS helper quitting; it couldn't stop the 1 script still running: sync"},
+		{nil, []string{"backup", "sync"}, "HOPS helper quitting; it couldn't stop the 2 scripts still running: backup, sync"},
+	} {
+		if got := stoppedWords(c.stopped, c.left); got != c.want {
+			t.Errorf("stopped %q, left %q: %q, want %q", c.stopped, c.left, got, c.want)
+		}
+	}
+}
+
 // Removing the computer in HOPS while a script runs there cuts the script
 // off: helper.log names it (A22-4).
 func TestRemovedDuringARunNamesTheScript(t *testing.T) {

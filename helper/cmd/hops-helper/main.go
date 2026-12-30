@@ -336,16 +336,21 @@ const stopAllWait = 10 * time.Second
 // stopAll stops every script still running as the helper quits, and logs
 // which, and any it couldn't.
 func stopAll(rn *runner.Runner) {
-	stopped, left := rn.StopAll(stopAllWait)
+	log.Print(stoppedWords(rn.StopAll(stopAllWait)))
+}
+
+// stoppedWords says it, going by the names of the scripts.
+func stoppedWords(stopped, left []string) string {
 	switch {
+	case len(left) > 0 && len(stopped) == 0:
+		return fmt.Sprintf("HOPS helper quitting; it couldn't stop the %s still running: %s", scripts(len(left)), strings.Join(left, ", "))
 	case len(left) > 0:
-		log.Printf("HOPS helper quitting; it stopped %s (%s), but these still run: %s",
+		return fmt.Sprintf("HOPS helper quitting; it stopped %s (%s), but these still run: %s",
 			scripts(len(stopped)), strings.Join(stopped, ", "), strings.Join(left, ", "))
 	case len(stopped) > 0:
-		log.Printf("HOPS helper quitting; it stopped the %s still running: %s", scripts(len(stopped)), strings.Join(stopped, ", "))
-	default:
-		log.Print("HOPS helper quitting")
+		return fmt.Sprintf("HOPS helper quitting; it stopped the %s still running: %s", scripts(len(stopped)), strings.Join(stopped, ", "))
 	}
+	return "HOPS helper quitting"
 }
 
 // scripts is a count of scripts in words: "1 script", "2 scripts".
