@@ -715,7 +715,7 @@ func (c *Client) startRun(ctx context.Context, cmd command) {
 	if err != nil {
 		why := "The HOPS helper couldn't start the script. Try again; if it keeps happening, " + c.Runner.LogWords() + " says why."
 		if errors.Is(err, runner.ErrTooManyRuns) {
-			why = fmt.Sprintf("This computer is already running %d scripts for HOPS, so this one didn't start. Wait for one to finish, then try again.", runner.DefaultMaxRunning)
+			why = fmt.Sprintf("That computer is already running %d scripts for HOPS, so this one didn't start. Wait for one to finish, then try again.", runner.DefaultMaxRunning)
 		}
 		rs.failed = &runner.EndInfo{Status: runner.StatusCouldNotStart, Reason: why}
 		c.Logf("HOPS asked to run %q (run %s); it couldn't start: %v", cmd.Action, cmd.RunID, err)

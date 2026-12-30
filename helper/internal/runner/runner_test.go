@@ -1010,7 +1010,7 @@ func TestEveryEndsReasonIsPlainWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = `This computer's HOPS actions folder has no script called "backup".`
+	want = `That computer's HOPS actions folder has no script called "backup".`
 	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusMissingAction || end.Reason != want {
 		t.Errorf("missing: end %+v, want reason %q", end, want)
 	}

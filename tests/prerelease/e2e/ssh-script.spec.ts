@@ -301,7 +301,7 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 
 		await tileButton(page, 't-missing').click();
 		await expect(popup(page, 'Missing').getByTestId('run-state')).toHaveText(
-			'Couldn\'t start. This computer\'s HOPS actions folder has no script called "no-such-script".',
+			'Couldn\'t start. That computer\'s HOPS actions folder has no script called "no-such-script".',
 		);
 		await closePopup(page, 'Missing');
 
