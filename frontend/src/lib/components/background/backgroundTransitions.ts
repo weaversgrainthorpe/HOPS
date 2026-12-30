@@ -44,7 +44,8 @@ export function slideshowTransition(v: unknown): TransitionName {
   return aliasOf(v) ?? TRANSITION_DEFAULT;
 }
 
-/** A random concrete effect for 'random'. */
-export function randomTransition(): TransitionName {
-  return RANDOM_POOL[Math.floor(Math.random() * RANDOM_POOL.length)];
+/** A random concrete effect for 'random', never the one it used last. */
+export function randomTransition(last?: TransitionName): TransitionName {
+  const pool = RANDOM_POOL.filter((t) => t !== last);
+  return pool[Math.floor(Math.random() * pool.length)];
 }

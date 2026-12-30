@@ -4,7 +4,7 @@
   // parent box (scope="box"). Decorative only.
   //
   // Tenet 4: no per-frame JS. Transitions are CSS; an animating layer owns at
-  // most ONE setInterval plus the short curtain timeout, and both are cleared
+  // most ONE setInterval plus the short cover timeout, and both are cleared
   // when animate turns off, when the background changes and on unmount.
   //
   // No silent failures: every URL that is refused (validation) or fails to
@@ -14,7 +14,7 @@
   import { presetUrl } from '#lib/utils/presetUrl.ts';
   import { slideshowInterval, slideshowTransitionDuration } from './backgroundTiming';
   import { slideshowTransition, randomTransition } from './backgroundTransitions';
-  import { untrack } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
   import { isSafeBackgroundUrl, cssUrl } from './backgroundUrl';
   import { config } from '#lib/stores/config.ts';
   import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '#lib/backgrounds/backgroundPointer.ts';
@@ -52,8 +52,12 @@
   let layer1KenBurnsVariant = $state(0);
   let layer2KenBurnsVariant = $state(1);
   let curtainPreviousImage = $state('');
-  let curtainAnimating = $state(false);
+  /** Curtain's halves, or Fade black's black, are over the layers for the time of a change. */
+  let coverShown = $state(false);
   let currentRandomTransition = $state(randomTransition());
+  /** Random's new effect is being laid out at rest (swapTo): nothing moves or fades. */
+  let settling = $state(false);
+  let rootEl = $state<HTMLElement | null>(null);
   /** Every configured image was refused or failed to load. */
   let allFailed = $state(false);
 
@@ -96,23 +100,23 @@
 
   // ---- timers and preloads (plain variables: never reactive) ----
   let intervalId: ReturnType<typeof setInterval> | undefined;
-  let curtainId: ReturnType<typeof setTimeout> | undefined;
+  let coverId: ReturnType<typeof setTimeout> | undefined;
   let pending: HTMLImageElement | undefined;
   let generation = 0;
 
   function stopAll() {
     generation++;
     if (intervalId !== undefined) clearInterval(intervalId);
-    if (curtainId !== undefined) clearTimeout(curtainId);
+    if (coverId !== undefined) clearTimeout(coverId);
     intervalId = undefined;
-    curtainId = undefined;
+    coverId = undefined;
     if (pending) {
       pending.onload = null;
       pending.onerror = null;
       pending.src = ''; // cancel the in-flight download
       pending = undefined;
     }
-    curtainAnimating = false;
+    coverShown = false;
   }
 
   /** A picture that can't be shown, said by its pointer (backgroundErrors). */
@@ -243,7 +247,15 @@
       };
 
       const swapTo = (next: number) => {
-        if (configuredTransition === 'random') currentRandomTransition = randomTransition();
+        if (configuredTransition === 'random') {
+          // The browser moves a layer from the look it was last laid out with: both are laid out at rest in the new
+          // effect first (never seen, as nothing is painted in between), or the change would start from the old one.
+          currentRandomTransition = randomTransition(currentRandomTransition);
+          settling = true;
+          flushSync();
+          void rootEl?.offsetWidth;
+          settling = false;
+        }
         const previous = layer1Visible ? layer1Image : layer2Image;
         current = next;
         if (layer1Visible) {
@@ -253,13 +265,13 @@
           layer1Image = cssUrl(usable[next]);
           layer1KenBurnsVariant = (layer1KenBurnsVariant + 2) % 4;
         }
-        if (transitionEffect === 'curtain') {
-          if (curtainId !== undefined) clearTimeout(curtainId);
+        if (transitionEffect === 'curtain' || transitionEffect === 'fade-black') {
+          if (coverId !== undefined) clearTimeout(coverId);
           curtainPreviousImage = previous;
-          curtainAnimating = true;
-          curtainId = setTimeout(() => {
-            curtainId = undefined;
-            curtainAnimating = false;
+          coverShown = true;
+          coverId = setTimeout(() => {
+            coverId = undefined;
+            coverShown = false;
           }, transitionDuration * 1000);
         }
         layer1Visible = !layer1Visible;
@@ -311,6 +323,7 @@
     data-paused={String(paused)}
     style:opacity={layerOpacity}
     aria-hidden="true"
+    bind:this={rootEl}
   >
     {#if kind === 'colour'}
       <div class="background-color" style:background-color={background?.color || '#1e293b'}></div>
@@ -321,6 +334,7 @@
       <div
         class="background-layer layer-1 transition-{transitionEffect}"
         class:visible={layer1Visible}
+        class:settling
         class:kenburns-0={transitionEffect === 'kenburns' && layer1KenBurnsVariant === 0}
         class:kenburns-1={transitionEffect === 'kenburns' && layer1KenBurnsVariant === 1}
         class:kenburns-2={transitionEffect === 'kenburns' && layer1KenBurnsVariant === 2}
@@ -332,6 +346,7 @@
       <div
         class="background-layer layer-2 transition-{transitionEffect}"
         class:visible={!layer1Visible}
+        class:settling
         class:kenburns-0={transitionEffect === 'kenburns' && layer2KenBurnsVariant === 0}
         class:kenburns-1={transitionEffect === 'kenburns' && layer2KenBurnsVariant === 1}
         class:kenburns-2={transitionEffect === 'kenburns' && layer2KenBurnsVariant === 2}
@@ -341,7 +356,7 @@
         style:--transition-duration="{transitionDuration}s"
       ></div>
       <!-- Curtain overlay: shows the previous image splitting apart -->
-      {#if transitionEffect === 'curtain' && curtainAnimating}
+      {#if transitionEffect === 'curtain' && coverShown}
         <div class="curtain-overlay" style:--transition-duration="{transitionDuration}s">
           <div
             class="curtain-half curtain-left"
@@ -354,6 +369,12 @@
             style:background-size={backgroundSize}
           ></div>
         </div>
+      {/if}
+      <!-- Fade black: black over both layers, made anew for each change -->
+      {#if transitionEffect === 'fade-black' && coverShown}
+        {#key layer1Visible}
+          <div class="black-overlay" style:--transition-duration="{transitionDuration}s"></div>
+        {/key}
       {/if}
     {/if}
   </div>
@@ -399,6 +420,12 @@
     opacity: 0;
   }
 
+  /* Random's new effect at rest (swapTo): laid out once like this, so the change starts from it. */
+  .background-layer.settling {
+    transition: none !important;
+    animation: none !important;
+  }
+
   /* Crossfade transition (default) */
   .background-layer.transition-crossfade {
     transition: opacity var(--transition-duration, 1.5s) cubic-bezier(0.4, 0, 0.2, 1);
@@ -432,20 +459,30 @@
     transform: scale(1);
   }
 
-  /* Fade to black transition */
+  /* Fade through black: a black cover fades in and out again, and the layers change under it at half time. Its own
+     black, so it is black on a light page and over the dashboard's background too; only for the change, so what shows
+     beside a Contain picture stays as it is. */
   .background-layer.transition-fade-black {
-    transition: opacity calc(var(--transition-duration, 1.5s) / 2) ease-in-out;
+    transition: opacity 0s linear calc(var(--transition-duration, 1.5s) / 2);
   }
 
   .background-layer.transition-fade-black.visible {
     opacity: 1;
-    animation: fadeBlack var(--transition-duration, 1.5s) ease-in-out;
   }
 
-  @keyframes fadeBlack {
+  .black-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: #000;
+    opacity: 0;
+    animation: throughBlack var(--transition-duration, 1.5s) ease-in-out;
+  }
+
+  @keyframes throughBlack {
     0% { opacity: 0; }
-    40% { opacity: 0; }
-    100% { opacity: 1; }
+    50% { opacity: 1; }
+    100% { opacity: 0; }
   }
 
   /* Blur transition */
@@ -474,9 +511,8 @@
   }
 
   /* Ken Burns transition - slow pan and zoom with different directions */
-  /* Use a longer, slower crossfade for Ken Burns to feel more cinematic */
   .background-layer.transition-kenburns {
-    transition: opacity 2.5s ease-in-out;
+    transition: opacity var(--transition-duration, 1.5s) ease-in-out;
     transform-origin: center center;
   }
 
@@ -550,14 +586,17 @@
     opacity: 1;
   }
 
-  /* Wipe transition - horizontal wipe reveal */
+  /* Wipe transition - horizontal wipe reveal, over the old background: that one stays whole underneath, and goes when
+     the wipe is over */
   .background-layer.transition-wipe {
-    transition: opacity 0.01s ease-in-out;
-    clip-path: inset(0 100% 0 0);
+    z-index: -2;
+    transition: opacity 0s linear var(--transition-duration, 1.5s);
   }
 
   .background-layer.transition-wipe.visible {
+    z-index: -1;
     opacity: 1;
+    transition: none;
     animation: wipe var(--transition-duration, 1.5s) ease-in-out forwards;
   }
 

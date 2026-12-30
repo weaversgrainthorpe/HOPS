@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { BACKGROUND_TRANSITIONS } from '#lib/generated/lists.ts';
 import { isKnownTransition, isTransitionAlias, slideshowTransition, TRANSITION_ALIASES, randomTransition, RANDOM_POOL } from './backgroundTransitions';
 
@@ -40,5 +40,19 @@ describe('slideshow transitions', () => {
     expect(RANDOM_POOL).not.toContain('none');
     // Every other name the server knows is in it (the pool is made from the generated list).
     expect([...RANDOM_POOL].sort()).toEqual(BACKGROUND_TRANSITIONS.filter((t) => t !== 'random' && t !== 'none').sort());
+  });
+
+  // Task 9.39 (A39-8): the hint says "Random uses a different effect each time".
+  it('random never gives the effect it has just used, and may give every other', () => {
+    for (const now of RANDOM_POOL) {
+      const others = RANDOM_POOL.filter((t) => t !== now);
+      const roll = vi.spyOn(Math, 'random');
+      const given = RANDOM_POOL.map((_, i) => {
+        roll.mockReturnValue(i / RANDOM_POOL.length);
+        return randomTransition(now);
+      });
+      roll.mockRestore();
+      expect(new Set(given), now).toEqual(new Set(others));
+    }
   });
 });

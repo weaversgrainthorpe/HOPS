@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { presetUrl } from '#lib/utils/presetUrl.ts';
 import BackgroundLayer from './BackgroundLayer.svelte';
 import type { Background } from '#lib/types/index.ts';
+import { RANDOM_POOL } from './backgroundTransitions';
 import { config } from '#lib/stores/config.ts';
 
 // Phase 3.2b step 13: a background's pictures are pointers, drawn from the dashboard's entries. Each address a test
@@ -595,5 +598,107 @@ describe('BackgroundLayer', () => {
     img('/pictures/a.jpg').load();
     await settle();
     expect(container.querySelector<HTMLElement>('.background-layer.visible')?.style.backgroundSize).toBe('100% 100%');
+  });
+
+  // ---- how a change looks (Task 9.39) ----
+
+  const layers = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.background-layer')];
+  /** The effect each layer is drawn with, and whether it is the one shown. */
+  const states = (container: HTMLElement) =>
+    layers(container).map((l) => ({
+      effect: /transition-([a-z-]+)/.exec(l.className)?.[1],
+      visible: l.classList.contains('visible'),
+      settling: l.classList.contains('settling')
+    }));
+
+  /** A 2-background slideshow, its first shown, ready for the change. */
+  async function atChange(transition: Background['transition']) {
+    const r = render(BackgroundLayer, { background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg'], { transition }), scope: 'viewport', animate: true });
+    await settle();
+    img('/pictures/a.jpg').load();
+    await settle();
+    vi.advanceTimersByTime(10_000);
+    await settle();
+    return r.container;
+  }
+
+  // A39-4: the browser moves a layer from the look it was last laid out with. Random's new effect must be laid out at
+  // rest first (nothing moving), or the change starts from the effect before: a plain fade, or an instant cut.
+  it('Random: both layers are laid out at rest in the new effect before the change to the next background', async () => {
+    const container = await atChange('random');
+    const before = states(container)[0].effect;
+    const laidOut: ReturnType<typeof states>[] = [];
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => {
+      laidOut.push(states(container));
+      return 0;
+    });
+    img('/pictures/b.jpg').load();
+    width.mockRestore();
+    await settle();
+    const after = states(container);
+    const effect = after[0].effect;
+    expect(RANDOM_POOL).toContain(effect);
+    expect(effect).not.toBe(before);
+    expect(laidOut).toEqual([[{ effect, visible: true, settling: true }, { effect, visible: false, settling: true }]]);
+    expect(after).toEqual([{ effect, visible: false, settling: false }, { effect, visible: true, settling: false }]);
+  });
+
+  it('a chosen effect is already at rest: nothing is laid out twice', async () => {
+    const container = await atChange('circle');
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get');
+    img('/pictures/b.jpg').load();
+    expect(width).not.toHaveBeenCalled();
+    width.mockRestore();
+    await settle();
+    expect(states(container)).toEqual([{ effect: 'circle', visible: false, settling: false }, { effect: 'circle', visible: true, settling: false }]);
+  });
+
+  // A39-7: Fade black goes through black, whatever is behind the background (a light page, the dashboard's own).
+  it('Fade black: a black cover over both layers for the time of the change, and only then', async () => {
+    const container = await atChange('fade-black');
+    expect(container.querySelector('.black-overlay')).toBeNull();
+    img('/pictures/b.jpg').load();
+    await settle();
+    expect(container.querySelector<HTMLElement>('.black-overlay')?.style.getPropertyValue('--transition-duration')).toBe('1s');
+    vi.advanceTimersByTime(1_000);
+    await settle();
+    expect(container.querySelector('.black-overlay')).toBeNull();
+  });
+
+  // jsdom draws nothing, so what each effect's rules say is read from the component's own styles.
+  const css = (readFileSync(resolve(process.cwd(), 'src/lib/components/background/BackgroundLayer.svelte'), 'utf8').split('<style>')[1] ?? '')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = (selector: string): string => {
+    const at = css.indexOf(`${selector} {`);
+    if (at < 0) throw new Error(`no rule ${selector}`);
+    return css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at)).replace(/\s+/g, ' ').trim();
+  };
+
+  it('the styles: at rest nothing moves', () => {
+    expect(rule('.background-layer.settling')).toBe('transition: none !important; animation: none !important;');
+  });
+
+  it('the styles: Fade black changes the backgrounds at half time, when the cover is fully black', () => {
+    expect(rule('.background-layer.transition-fade-black')).toBe('transition: opacity 0s linear calc(var(--transition-duration, 1.5s) / 2);');
+    expect(rule('.background-layer.transition-fade-black.visible')).toBe('opacity: 1;');
+    expect(rule('.black-overlay')).toMatch(/background: #000;.*opacity: 0;.*animation: throughBlack var\(--transition-duration, 1\.5s\)/);
+    expect(css.replace(/\s+/g, ' ')).toContain('@keyframes throughBlack { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }');
+  });
+
+  it('the styles: Wipe keeps the old background whole, under the new one, until the wipe is over', () => {
+    const old = rule('.background-layer.transition-wipe');
+    expect(old).not.toMatch(/clip-path/);
+    expect(old).toMatch(/transition: opacity 0s linear var\(--transition-duration, 1\.5s\);/);
+    const zOf = (r: string) => Number(/z-index: (-?\d+)/.exec(r)?.[1]);
+    expect(zOf(rule('.background-layer.transition-wipe.visible'))).toBeGreaterThan(zOf(old));
+    expect(rule('.background-layer.transition-wipe.visible')).toMatch(/opacity: 1;.*transition: none;.*animation: wipe var\(--transition-duration, 1\.5s\)/);
+  });
+
+  // A39-6: the hint says the Transition duration applies to every effect but Instant.
+  it('the styles: every effect that takes time takes the Transition duration, Ken Burns too', () => {
+    expect(rule('.background-layer.transition-kenburns')).toMatch(/transition: opacity var\(--transition-duration, 1\.5s\) ease-in-out;/);
+    for (const t of RANDOM_POOL.filter((x) => x !== 'curtain')) {
+      expect(rule(`.background-layer.transition-${t}`) + rule(`.background-layer.transition-${t}.visible`), t).toContain('var(--transition-duration');
+    }
   });
 });
