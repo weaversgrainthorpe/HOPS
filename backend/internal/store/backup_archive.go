@@ -914,13 +914,12 @@ func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
 	if c, err := version.CompareRelease(f.LastRunVersion, version.String()); err == nil && c > 0 {
 		return "", &NotUsableBackup{Why: "it was made by a newer HOPS (" + trunc(f.LastRunVersion) + "); update this HOPS first"}
 	}
-	rows, err := db.QueryContext(ctx, `PRAGMA foreign_key_check`)
-	if err != nil {
-		return "", &NotUsableBackup{Why: "this backup is damaged", Err: err}
-	}
-	broken := rows.Next()
-	if err := rows.Close(); err != nil {
-		return "", &NotUsableBackup{Why: "this backup is damaged", Err: err}
+	broken := false
+	if err := eachRow(ctx, db, `PRAGMA foreign_key_check`, func(scanner) error { broken = true; return nil }); err != nil {
+		if dbcheck.MeansDamage(err) {
+			return "", &NotUsableBackup{Why: "this backup is damaged", Err: err}
+		}
+		return "", &BackupUnchecked{Err: err} // it stopped partway: couldn't check, never passed as sound
 	}
 	if broken {
 		return "", notUsable("this backup is damaged: parts of it point at things that aren't in it")
