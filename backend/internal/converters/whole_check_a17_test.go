@@ -30,3 +30,50 @@ func TestDashyOpeningAndBackgroundSayWhereToSetThem(t *testing.T) {
 		}
 	}
 }
+
+// R16-4: Dashy asked for a sign-in only when it had somebody to sign in, or another way of signing in switched on, and didn't let
+// guests see the page without one; and a folder is hidden from some people only when its setting names somebody or is on.
+func TestDashySignInOnlyWhenItAskedForOne(t *testing.T) {
+	const users = "users: [{user: sam, hash: abc}]"
+	for auth, asked := range map[string]bool{
+		"{" + users + "}":                           true,
+		"[{user: sam, hash: abc}]":                  true, // Dashy's older form: the users themselves
+		"{enableKeycloak: true}":                    true,
+		"{" + users + ", enableGuestAccess: false}": true,
+		"{users: []}":                               false,
+		"{users: [], enableGuestAccess: false, enableKeycloak: false, enableHeaderAuth: false}": false,
+		"{keycloak: {serverUrl: https://sso.example.lan}, enableKeycloak: false}":               false,
+		"{" + users + ", enableGuestAccess: true}":                                              false,
+	} {
+		_, notes, err := ConvertFromDashy([]byte("appConfig:\n  auth: " + auth + "\nsections:\n  - name: Media\n    items:\n      - title: Plex\n        url: https://plex.example.lan\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(strings.Join(texts(notes), "\n"), "asked for a sign-in"); got != asked {
+			t.Errorf("auth: %s: said a sign-in %v, want %v", auth, got, asked)
+		}
+		// A sign-in that guests didn't need is still something the import left out, and nothing to do about it.
+		if strings.Contains(auth, "enableGuestAccess: true") {
+			if n := a16Note(t, notes, "app settings"); n.Text != "Not brought in: Dashy's app settings (sign-in). Nothing to do." || !n.NothingToDo {
+				t.Errorf("auth: %s: %+v", auth, n)
+			}
+		} else if strings.Contains(strings.Join(texts(notes), "\n"), "app settings") {
+			t.Errorf("auth: %s: listed among the app settings too", auth)
+		}
+	}
+	for hides, hidden := range map[string]bool{
+		"hideForGuests: true":                   true,
+		"showForKeycloakUsers: {roles: [boss]}": true,
+		"hideForUsers: []":                      false,
+		"showForUsers: []":                      false,
+		"hideForGuests: false":                  false,
+	} {
+		_, notes, err := ConvertFromDashy([]byte("sections:\n  - name: Media\n    displayData: {" + hides + "}\n    items:\n      - title: Plex\n        url: https://plex.example.lan\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(strings.Join(texts(notes), "\n"), "from some people"); got != hidden {
+			t.Errorf("%s: said hidden %v, want %v", hides, got, hidden)
+		}
+	}
+}

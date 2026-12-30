@@ -676,6 +676,7 @@ var dashyAppSettings = map[string]string{
 	"language": "language", "hideComponents": "hidden parts of the page", "customCss": "custom styles",
 	"cssThemes": "extra themes", "colorPalette": "colours", "defaultOpeningMethod": "how tiles open",
 	"statusCheckInterval": "how often status checks run", "webSearch": "web search", "backgroundImg": "background",
+	"auth": "sign-in",
 }
 
 // dashyHides: a section's displayData setting that hid it from some people (hideForGuests, showForUsers, …).
@@ -683,12 +684,23 @@ func dashyHides(key string) bool {
 	return strings.HasPrefix(key, "hideFor") || strings.HasPrefix(key, "showFor")
 }
 
+// dashySignIn is whether Dashy's auth (appConfig's) had a sign-in: somebody in its users (the older form is the list of them), or
+// another way of signing in switched on (enableKeycloak, …); and whether guests saw the dashboard without it.
+func dashySignIn(auth any) (has, guests bool) {
+	settings := asMap(auth)
+	has = truthy(asList(auth)) || truthy(settings["users"])
+	for k, v := range settings {
+		has = has || strings.HasPrefix(k, "enable") && k != "enableGuestAccess" && truthy(v)
+	}
+	return has, truthy(settings["enableGuestAccess"])
+}
+
 // dashyAccessNote is the note of a Dashy dashboard people had to sign in to see (auth, appConfig's), or with folders
 // hidden from some of them: HOPS shows it to anyone, so it says how to keep it to yourself (A16-1; R17). None for
 // neither.
 func dashyAccessNote(auth any, hidden []string) []Note {
 	var had []string
-	if len(asMap(auth))+len(asList(auth)) > 0 {
+	if has, guests := dashySignIn(auth); has && !guests {
 		had = append(had, "asked for a sign-in before it showed this dashboard")
 	}
 	if len(hidden) > 0 {
@@ -962,11 +974,12 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 		}
 	}
 	// appConfig's statusCheck is brought in (each tile's check) and its auth has a note of its own (dashyAccessNote): only
-	// the rest of appConfig is listed.
+	// the rest of appConfig is listed, with a sign-in that guests didn't need.
 	if app != nil {
+		has, guests := dashySignIn(app["auth"])
 		rest := map[string]any{}
 		for k, v := range app {
-			if k != "statusCheck" && k != "auth" {
+			if k != "statusCheck" && (k != "auth" || has && guests) {
 				rest[k] = v
 			}
 		}

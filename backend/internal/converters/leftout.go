@@ -206,7 +206,7 @@ func pageNote(lines []string, advice ...string) []Note {
 // keysOf lists the field names of a map value.
 func keysOf(v any) []string { return sortedKeys(asMap(v)) }
 
-// truthy is false for false, 0 and "" (Dashy's statusCheck: false is a check that is off).
+// truthy is false for false, 0, "" and an empty list (Dashy's statusCheck: false is a check that is off).
 func truthy(v any) bool {
 	switch x := v.(type) {
 	case bool:
@@ -217,6 +217,8 @@ func truthy(v any) bool {
 		return x != 0
 	case string:
 		return x != "" && x != "false"
+	case []any:
+		return len(x) > 0
 	}
 	return v != nil
 }
