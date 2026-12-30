@@ -286,4 +286,17 @@ func TestFetchInternetImageChecksTheCertificate(t *testing.T) {
 	if badHits.Load() != 0 {
 		t.Errorf("the picture was fetched from a site whose certificate isn't valid")
 	}
+
+	// A computer with no list of trusted authorities can't check any certificate: said as that, never as one that isn't
+	// valid (R13s-1), and nothing is fetched.
+	internetRoots = x509.NewCertPool()
+	goodHits.Store(0)
+	img, err = fetch(fmt.Sprintf("https://cdn.example.com:%d/i.png", good))
+	want := "HOPS couldn't check the site's security certificate, because the computer HOPS runs on has no list of the certificate authorities it trusts"
+	if fe, ok := IsImageFetchError(err); img != nil || !ok || fe.Reason != want {
+		t.Errorf("a certificate HOPS couldn't check: %v, %v, want %q", img, err, want)
+	}
+	if goodHits.Load() != 0 {
+		t.Errorf("the picture was fetched from a site whose certificate HOPS couldn't check")
+	}
 }

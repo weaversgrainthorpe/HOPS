@@ -82,7 +82,8 @@ const OwnNetworksIconReason = "HOPS couldn't read the network addresses of the c
 // (never your home network, HOPS's own computer or the networks it is connected to: ownNetworks, read now), and
 // followed through one redirect at most, to the same name, its certificate verified (owner ruling N1). Add uses it
 // for an internet site's page icon HOPS no longer holds. Refused: an *ImageFetchError whose Reason is
-// NotInternetIconReason, OwnNetworksIconReason or CertNotValidIconReason.
+// NotInternetIconReason, OwnNetworksIconReason, CertNotValidIconReason or, when HOPS couldn't check the certificate, why
+// (ErrCertNotChecked).
 func FetchInternetImage(ctx context.Context, u *url.URL, max int64) (*FetchedImage, error) {
 	own, err := ownNetworks()
 	if err != nil {
@@ -102,6 +103,9 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 	if errors.Is(err, errNotInternet) {
 		slog.Info("icon from an internet site: not fetched, its address leads into the home network", "component", "icons", "host", u.Hostname())
 		return nil, &ImageFetchError{Reason: NotInternetIconReason, Words: NotInternetIconReason}
+	}
+	if certNotValid(err) && noAuthorities() {
+		err = fmt.Errorf("%w: no certificate authorities on this computer: %v", ErrCertNotChecked, err)
 	}
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)
