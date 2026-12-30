@@ -2,10 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import TabCanvas from './TabCanvas.svelte';
-import { layoutStale } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { isAuthenticated } from '$lib/stores/auth';
-import type { TreeDashboard, TreeTab } from '$lib/types/layout';
+import { layoutStale } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import type { TreeDashboard, TreeTab } from '#lib/types/layout.ts';
 
 let width = 1440;
 class FakeRO {

@@ -3,15 +3,15 @@ import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import { containerMetrics } from '$lib/layout/geometry';
-import { toggleNode } from '$lib/stores/nodeSelection';
-import { setLayout, resetEditor, startSession } from '$lib/components/editor/editorTestKit';
+import { containerMetrics } from '#lib/layout/geometry.ts';
+import { toggleNode } from '#lib/stores/nodeSelection.ts';
+import { setLayout, resetEditor, startSession } from '#lib/components/editor/editorTestKit.ts';
 import DragLayer from './DragLayer.svelte';
 import { drag, dragSource, resetDragForTests, setDragEnv } from './dragController';
 

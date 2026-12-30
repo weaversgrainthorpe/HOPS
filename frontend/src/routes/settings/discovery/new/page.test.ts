@@ -15,23 +15,23 @@ vi.mock('$app/state', () => ({
     },
   },
 }));
-vi.mock('$lib/stores/auth', () => ({
+vi.mock('#lib/stores/auth.ts', () => ({
   isAuthenticated: writable(true),
   waitForAuthChecked: vi.fn(async () => {}),
 }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   startScan: vi.fn(),
   suggestDiscoveryCIDR: vi.fn(),
   listSettings: vi.fn(),
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { goto } from '$app/navigation';
-import { DOMAIN_HELP } from '$lib/settings/domainLinks';
+import { DOMAIN_HELP } from '#lib/settings/domainLinks.ts';
 import Page from './+page.svelte';
 import { get } from 'svelte/store';
-import { pageUnsaved } from '$lib/stores/editSession';
+import { pageUnsaved } from '#lib/stores/editSession.ts';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 const remembered = (value: string) => ({
@@ -189,7 +189,7 @@ describe('New discovery scan: Your domain', () => {
 
   it('a domain the server could not remember is said after the scan starts', async () => {
     m.startScan.mockResolvedValue({ scan: { state: 'running' }, domainNotRemembered: "The scan started, but HOPS couldn't remember its domain." });
-    const { toast } = await import('$lib/stores/toast');
+    const { toast } = await import('#lib/stores/toast.ts');
     const warn = vi.spyOn(toast, 'warning');
     render(Page);
     await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
@@ -201,7 +201,7 @@ describe('New discovery scan: Your domain', () => {
   it("a scan that started but couldn't be read back says so, and its page is still opened", async () => {
     const why = "HOPS is scanning, but couldn't load the scan to show it here. Open Settings › Discovery to see it.";
     m.startScan.mockResolvedValue({ messages: [why] });
-    const { toast } = await import('$lib/stores/toast');
+    const { toast } = await import('#lib/stores/toast.ts');
     const warn = vi.spyOn(toast, 'warning');
     render(Page);
     await waitFor(() => expect(m.listSettings).toHaveBeenCalled());

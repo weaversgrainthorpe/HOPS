@@ -1,23 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { get } from 'svelte/store';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // Viewer pages load only the open dashboard first (GET /api/config?dashboard=), then the rest in
 // the background (GET /api/config). Nothing ever shows a partial set as complete, and answers at
 // different revisions are never shown together.
 
-const pageStore = vi.hoisted(() => ({ set: null as null | ((p: unknown) => void) }));
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/a'), params: { dashboard: 'a' }, route: { id: '/[dashboard]' } });
-  pageStore.set = page.set as (p: unknown) => void;
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return {
     ...actual,
     getConfig: vi.fn(),
@@ -30,13 +24,13 @@ vi.mock('$lib/utils/api', async () => {
   };
 });
 
-vi.mock('$lib/utils/swCache', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/swCache')),
+vi.mock('#lib/utils/swCache.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/swCache.ts')),
   dropKeptConfigReads: vi.fn(async () => {})
 }));
 
-import * as api from '$lib/utils/api';
-import { noteKept, dropKeptConfigReads } from '$lib/utils/swCache';
+import * as api from '#lib/utils/api.ts';
+import { noteKept, dropKeptConfigReads } from '#lib/utils/swCache.ts';
 import {
   config,
   configError,
@@ -117,7 +111,7 @@ beforeEach(() => {
   editMode.set(false);
   editEntry.set(null);
   isAuthenticated.set(false);
-  pageStore.set!({ url: new URL('http://localhost/a'), params: { dashboard: 'a' }, route: { id: '/[dashboard]' } });
+  setPage({ url: new URL('http://localhost/a'), params: { dashboard: 'a' }, route: { id: '/[dashboard]' } });
 });
 
 describe('first load of a dashboard page', () => {
@@ -281,7 +275,7 @@ describe('consistency', () => {
     vi.mocked(api.getConfig).mockImplementation(() => new Promise(() => {}));
     vi.mocked(api.getDashboard).mockResolvedValueOnce({ dashboard: full('b', 8), revision: 8, configRevision: 'r2' });
     await loadConfig({ dashboard: 'a' });
-    pageStore.set!({ url: new URL('http://localhost/b'), params: { dashboard: 'b' }, route: { id: '/[dashboard]' } });
+    setPage({ url: new URL('http://localhost/b'), params: { dashboard: 'b' }, route: { id: '/[dashboard]' } });
     const { seen, unsub } = watchShown();
     await fetchDashboard('b');
     await flush();
@@ -297,7 +291,7 @@ describe('consistency', () => {
     vi.mocked(api.getConfig).mockImplementation(() => new Promise(() => {}));
     vi.mocked(api.getDashboard).mockResolvedValue({ dashboard: full('b', 6), revision: 6, configRevision: 'r1' });
     await loadConfig({ dashboard: 'a' });
-    pageStore.set!({ url: new URL('http://localhost/b'), params: { dashboard: 'b' }, route: { id: '/[dashboard]' } });
+    setPage({ url: new URL('http://localhost/b'), params: { dashboard: 'b' }, route: { id: '/[dashboard]' } });
 
     await fetchDashboard('b');
     await flush();
@@ -386,7 +380,7 @@ describe('consistency: paths the first RED run missed', () => {
     // Same configRevision as the index, but B at 6 where the index says 7.
     vi.mocked(api.getDashboard).mockResolvedValue({ dashboard: full('b', 6), revision: 6, configRevision: 'r1' });
     await loadConfig({ dashboard: 'a' });
-    pageStore.set!({ url: new URL('http://localhost/b'), params: { dashboard: 'b' }, route: { id: '/[dashboard]' } });
+    setPage({ url: new URL('http://localhost/b'), params: { dashboard: 'b' }, route: { id: '/[dashboard]' } });
     await fetchDashboard('b');
     await flush();
     expect(api.getConfigFor).toHaveBeenCalledTimes(2); // reloaded instead of taken
@@ -578,7 +572,7 @@ describe('ensureFullConfig', () => {
     await loadConfig({ dashboard: 'a' });
     const entering = enableEditMode();
     await flush();
-    pageStore.set!({ url: new URL('http://localhost/b'), params: { dashboard: 'b' }, route: { id: '/[dashboard]' } });
+    setPage({ url: new URL('http://localhost/b'), params: { dashboard: 'b' }, route: { id: '/[dashboard]' } });
     rest.resolve(doc(full('a', 3), full('b', 7)));
     expect(await entering).toBe(false);
     expect(get(session)).toBeNull();

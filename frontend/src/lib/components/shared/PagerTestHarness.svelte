@@ -2,7 +2,7 @@
   // Test-only: a list of `total` numbered rows paged by the shared Pager (Pager.test.ts).
   import Pager from './Pager.svelte';
   import { untrack } from 'svelte';
-  import { paginate, readPageSize } from '$lib/utils/pager';
+  import { paginate, readPageSize } from '#lib/utils/pager.ts';
 
   let { total, listKey = 'test-list' }: { total: number; listKey?: string } = $props();
   let page = $state(1);

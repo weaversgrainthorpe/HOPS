@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { wireFixture } from '../../test/wireShape';
 import { backgroundOf, withOwnerBackground } from './editorActions';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // Task 48: a dashboard's, tab's or folder's background set from Settings › Backgrounds (outside edit
 // mode): only that background changes; a tab or folder that isn't there is refused, never added.

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { presetUrl, PRESETS_VERSION } from './presetUrl';
-import { cssUrl } from '$lib/components/background/backgroundUrl';
+import { cssUrl } from '#lib/components/background/backgroundUrl.ts';
 
 // Task 32 fix round 1 (I1): a preset's picture can change between releases (3.2: Orange glow, Raspberry
 // Pi) while its stored URL stays the same, so every drawn preset carries this build's version.

@@ -6,10 +6,10 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import PartyTime, { PARTY_HINT_KEYS, PARTY_HINT_TOUCH, FLICKER_PERIOD_S, FLICKER_FADE_S, FLICKER_MIN_OPACITY, FLICKER_MAX_LETTERS } from './PartyTime.svelte';
 import { PARTY_THEMES, themePictures, areaOnScreen, besideArea, pieceBase, BACKDROP_W, BACKDROP_H, CROSSING_MOVES, type PartyTheme } from './partyThemes';
-import { partyActive, partyTheme, startParty, endParty, pickPartyTheme, resetPartyCycleForTests, PARTY_CYCLE_KEY } from '$lib/stores/easterEggs';
-import { editMode } from '$lib/stores/editMode';
-import { config } from '$lib/stores/config';
-import type { Config } from '$lib/types';
+import { partyActive, partyTheme, startParty, endParty, pickPartyTheme, resetPartyCycleForTests, PARTY_CYCLE_KEY } from '#lib/stores/easterEggs.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { config } from '#lib/stores/config.ts';
+import type { Config } from '#lib/types/index.ts';
 
 // The party (triple-click the HOPS logo while editing): one of five themes, each a backdrop, the
 // owner's bunny in the middle, hops placed and moving to suit the scene, and the theme's tagline on

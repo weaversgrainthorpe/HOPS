@@ -4,7 +4,7 @@ import {
   folderOptions, viewFrom, hiddenTickedText, DEFAULT_VIEW
 } from './linkCheck';
 import type { LinkCheck, LinkCheckFailure } from './api';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
 const fail = (id: string) => ({

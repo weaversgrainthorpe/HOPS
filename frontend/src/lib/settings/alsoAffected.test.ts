@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
+import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import { alsoAffectedText, readAlsoAffected, confirmWithAlsoAffected, CHECKING_TEXT, UNKNOWN_TEXT, VIEWERS_TEXT } from './alsoAffected';
 
 const NOW = Date.parse('2026-11-18T10:00:00Z');

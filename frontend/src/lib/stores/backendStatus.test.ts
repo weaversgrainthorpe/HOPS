@@ -6,14 +6,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const getBackendVersion = vi.fn();
-vi.mock('$lib/utils/api', async () => ({
-  HttpStatusError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).HttpStatusError,
-  ProbeTimeoutError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).ProbeTimeoutError,
+vi.mock('#lib/utils/api.ts', async () => ({
+  HttpStatusError: (await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts')).HttpStatusError,
+  ProbeTimeoutError: (await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts')).ProbeTimeoutError,
   getBackendVersion: () => getBackendVersion()
 }));
 
 import { backendStatus } from './backendStatus';
-import { HttpStatusError, ProbeTimeoutError } from '$lib/utils/api';
+import { HttpStatusError, ProbeTimeoutError } from '#lib/utils/api.ts';
 import { isBackendOffline, DATABASE_UNREADABLE } from './backendStatus';
 
 beforeEach(() => {

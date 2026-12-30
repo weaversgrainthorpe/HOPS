@@ -1,19 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import cases from '../../../../backend/internal/api/testdata/read_cases.generated.json';
-import type { Header } from '$lib/generated/wire';
-import type { Background as TodaysBackground, DashboardSettings } from '$lib/types';
-import type { FolderItem, FolderPart, TreeDashboard, TreeItem, TreeTab, GridBox as TodaysPlacement, TileItem } from '$lib/types/layout';
-import { isFolderItem } from '$lib/types/views';
-import { blankFolder, blankTile } from '$lib/editor/editorActions';
-import { addTab, copyNodes, deleteNodes, duplicateNode, duplicateTab, extractFolder, firstFreeCell, groupIntoNewFolder, mergeIntoNewFolder, moveBetween, moveNodes, pasteSnapshot, pushAside, reorderTabs, resizeNode, setFolderOpen, updateTab } from '$lib/editor/treeOps';
-import { applyTabFields, insertNew, sizeFor, sizeTarget, withNodeEdit, withOwnerBackground } from '$lib/editor/editorActions';
-import type { GridBox } from '$lib/types/layout';
-import { WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
-import { savedDashboard } from '$lib/utils/api';
+import type { Header } from '#lib/generated/wire.ts';
+import type { Background as TodaysBackground, DashboardSettings } from '#lib/types/index.ts';
+import type { FolderItem, FolderPart, TreeDashboard, TreeItem, TreeTab, GridBox as TodaysPlacement, TileItem } from '#lib/types/layout.ts';
+import { isFolderItem } from '#lib/types/views.ts';
+import { blankFolder, blankTile } from '#lib/editor/editorActions.ts';
+import { addTab, copyNodes, deleteNodes, duplicateNode, duplicateTab, extractFolder, firstFreeCell, groupIntoNewFolder, mergeIntoNewFolder, moveBetween, moveNodes, pasteSnapshot, pushAside, reorderTabs, resizeNode, setFolderOpen, updateTab } from '#lib/editor/treeOps.ts';
+import { applyTabFields, insertNew, sizeFor, sizeTarget, withNodeEdit, withOwnerBackground } from '#lib/editor/editorActions.ts';
+import type { GridBox } from '#lib/types/layout.ts';
+import { WIRE_DASHBOARD_ANSWER_ONLY } from '#lib/generated/wire.ts';
+import { savedDashboard } from '#lib/utils/api.ts';
 
 // Every field a save sends is one the server knows (replaces known_fields.json and its test, data rework phase
 // 3.2; owner approval needed for the guard change). Since 3.2a a save is the design §4.1 tree, whose types are
-// GENERATED from the server's Go model ($lib/generated/wire, R28), and the server refuses any other field by name
+// GENERATED from the server's Go model (#lib/generated/wire, R28), and the server refuses any other field by name
 // (backend/internal/api/dashboards_tables.go, decodeWireDashboard). So:
 //   - each `Required<…>` below has EVERY field of its generated type: a field the Go model gains or loses fails
 //     svelte-check here, so these key lists are the server's, never typed out by hand;

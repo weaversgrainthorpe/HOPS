@@ -4,12 +4,12 @@ import { get } from 'svelte/store';
 // Task 113 fix round 1 (F5): signed out, a failed migration says only "Sign in to see why". After
 // signing in, the page reads the config again as the admin and shows the real reason, without a
 // manual reload.
-vi.mock('$lib/utils/api', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/utils/api')>();
+vi.mock('#lib/utils/api.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/utils/api.ts')>();
 	return { ...actual, getConfig: vi.fn(), checkAuth: vi.fn(), setSessionExpiredHandler: vi.fn() };
 });
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { isAuthenticated, mustChangePassword } from './auth';
 import { migrationFailure, migrationFailureKind, migrationFailureHint } from './config';
 

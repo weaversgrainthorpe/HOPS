@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import BackgroundConfigModal from './BackgroundConfigModal.svelte';
-import type { Background } from '$lib/types';
-import { config } from '$lib/stores/config';
+import type { Background } from '#lib/types/index.ts';
+import { config } from '#lib/stores/config.ts';
 import { pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 // Phase 3.2b step 13: a background's pictures are pointers. A built-in by its key ('preset:<file>'); one of yours
@@ -19,13 +19,13 @@ function pic(address: string): string {
 // One picker at every level, over the server's one list (rework 3.4). The fake server holds HOPS's built-in
 // backgrounds (the generated presets, as the server's catalogue has them) and `yours`; its search is the name, as
 // the server's is; `fail` makes the read fail.
-const server = vi.hoisted(() => ({ yours: [] as import('$lib/generated/wire').PictureRow[], fail: null as Error | null }));
+const server = vi.hoisted(() => ({ yours: [] as import('#lib/generated/wire.ts').PictureRow[], fail: null as Error | null }));
 const confirmMock = vi.hoisted(() => vi.fn());
-vi.mock('$lib/stores/confirmModal', async (orig) => ({ ...(await orig<object>()), confirm: (...a: unknown[]) => confirmMock(...a) }));
+vi.mock('#lib/stores/confirmModal.ts', async (orig) => ({ ...(await orig<object>()), confirm: (...a: unknown[]) => confirmMock(...a) }));
 
-vi.mock('$lib/utils/api', async (orig) => {
+vi.mock('#lib/utils/api.ts', async (orig) => {
   const f = await import('../../../test/pictureListFixture');
-  const { BACKGROUND_PRESETS } = await import('$lib/generated/backgrounds');
+  const { BACKGROUND_PRESETS } = await import('#lib/generated/backgrounds.ts');
   const builtIns = BACKGROUND_PRESETS.map((p) => {
     const ref = `preset:${p.url.split('/').pop()}`;
     return f.pictureRow(ref, p.name, { source: 'presets', category: p.category, categoryName: p.category, entry: { ref, address: p.url } });
@@ -398,7 +398,7 @@ describe('BackgroundConfigModal at every level', () => {
   // Rework 3.4 (the "until phase 3.4" refusal goes): an upload made in the picker is used, by its pointer
   // (yours:<id>): every uploaded background joins the slideshow, and its entry is held for drawing.
   it('every upload made in a slideshow picker joins it, by its pointer; the slideshow keeps what it had', async () => {
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     const added = (id: number) => {
       server.yours.push(mine(id, `u${id}`));
       return { entry: { ref: `yours:${id}`, name: `u${id}`, address: `/pictures/${id}.jpg` }, reused: false };
@@ -610,7 +610,7 @@ describe('folder background: backgrounds only', () => {
 // is used, read now, with Locate, and "Delete anyway"; never a generic warning that points elsewhere.
 describe('BackgroundConfigModal: deleting a background is the Backgrounds page delete', () => {
   it('a background in use lists its places first; Delete anyway deletes it and drops it from the gallery', async () => {
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     server.yours = [mine(7, 'Rack room')];
     const place = { kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
     vi.mocked(api.getPictureUsage).mockResolvedValue(pictureUsage({ 'yours:7': [place] }));
@@ -640,7 +640,7 @@ describe('BackgroundConfigModal: deleting a background is the Backgrounds page d
   // Task 68 (C1): where it is used couldn't be read. The question says so, the delete goes without
   // clear, the server refuses a background in use, and the in-use question opens with its places (as icons).
   it("a background whose use couldn't be checked is refused by the server when in use, and the places are shown", async () => {
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     server.yours = [mine(7, 'Rack room')];
     vi.mocked(api.getPictureUsage).mockRejectedValue(new Error('layout unreadable'));
     const place = { kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };

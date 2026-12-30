@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { NOTE_SHAPES, NOTE_PINS, NOTE_TAPES } from './geometry';
 import { NOTE_OVERHANG_PX, NOTE_TOP_GAP_PX, noteReachesAbove, noteShapeParts, type Pt } from './noteShapePaths';
 import { pinReach, PIN_LENGTH } from './notePins';
-import { cornerHandleFit, tickBadgeEnd } from '$lib/editor/handleFit';
+import { cornerHandleFit, tickBadgeEnd } from '#lib/editor/handleFit.ts';
 
 /** The box's top inset as a plain note has it: its own surface, at the tile's top edge (the edge line half a px in). */
 const TOP = 0.5;

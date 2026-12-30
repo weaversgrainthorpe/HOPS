@@ -4,7 +4,7 @@
 // minimum, so without this the copy could never be saved.
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { assertGridNoOverlap, copyNodes, duplicateNode, duplicateTab, pasteSnapshot } from './treeOps';
 import { grownCopyText, grownCopiesText } from './grownCopies';
 import { folderMinCells } from '../layout/geometry';

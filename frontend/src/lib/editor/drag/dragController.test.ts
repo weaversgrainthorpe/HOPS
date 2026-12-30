@@ -1,39 +1,39 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import { containerMetrics, type ContainerMetrics } from '$lib/layout/geometry';
-import { toast } from '$lib/stores/toast';
-import { session } from '$lib/stores/editSession';
-import { toggleNode, selectedNodes, ticking } from '$lib/stores/nodeSelection';
-import type { TreeDashboard } from '$lib/types/layout';
+import { containerMetrics, type ContainerMetrics } from '#lib/layout/geometry.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { session } from '#lib/stores/editSession.ts';
+import { toggleNode, selectedNodes, ticking } from '#lib/stores/nodeSelection.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 import type { ContainerRef } from '../treeOps';
 import type { HitResult } from './hitTest';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
+import TabCanvas from '#lib/components/layout/TabCanvas.svelte';
 import DragLayer from './DragLayer.svelte';
 import {
   drag, dragSource, resizeSource, tabSource, resolveDrop, setDragEnv, resetDragForTests, setActiveTab, setTabSwitcher, crumbAction, railEdgeStep, OPEN_DWELL_MS,
   type DragState
 } from './dragController';
-import * as api from '$lib/utils/api';
-import { save } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, folder, tile, p, FakeRO, at } from '$lib/components/editor/editorTestKit';
-import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests, setDragPage } from '$lib/stores/openInPlace';
-import { applyDragOut, folderNavFor, setFolderPage } from '$lib/stores/folderView';
+import * as api from '#lib/utils/api.ts';
+import { save } from '#lib/stores/editSession.ts';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, folder, tile, p, FakeRO, at } from '#lib/components/editor/editorTestKit.ts';
+import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests, setDragPage } from '#lib/stores/openInPlace.ts';
+import { applyDragOut, folderNavFor, setFolderPage } from '#lib/stores/folderView.ts';
 import { flowIndex } from './targets';
-import { revealNote } from '$lib/utils/revealNote';
-import type { FolderItem, TreeTab } from '$lib/types/layout';
+import { revealNote } from '#lib/utils/revealNote.ts';
+import type { FolderItem, TreeTab } from '#lib/types/layout.ts';
 import { FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS, REST_MS } from './dragController';
 import { everyLine } from '../../../test/everyLine';
-import { undo as undoEdit, redo as redoEdit } from '$lib/stores/editSession';
+import { undo as undoEdit, redo as redoEdit } from '#lib/stores/editSession.ts';
 
 // t1's root: 48 columns of 25 px (square rows; a Medium tile is 4 cells, 100 px). A folder's content
 // flows: Medium items (4 cells of 25 px), 3 to a row.
@@ -405,7 +405,7 @@ describe('drag engine — dropping', () => {
     startMouseDrag(el, 50, 50);
     moveTo(350, 50);
     flush();
-    const { apply } = await import('$lib/stores/editSession');
+    const { apply } = await import('#lib/stores/editSession.ts');
     apply('Other', (d: TreeDashboard) => ({ ...d, name: 'Renamed' }));
     expect(get(drag)).toBeNull();
     drop(350, 50);
@@ -544,7 +544,7 @@ describe('touch handling', () => {
   });
 
   it('a save landing mid-drag (nothing edited meanwhile) does not cancel the drag', async () => {
-    const { apply } = await import('$lib/stores/editSession');
+    const { apply } = await import('#lib/stores/editSession.ts');
     apply('Rename', (d: TreeDashboard) => ({ ...d, name: 'Renamed' }));
     const sent = draft();
     let land!: (v: unknown) => void;
@@ -571,7 +571,7 @@ describe('touch handling', () => {
     flush();
     drop(350, 50);
     const undoToast = get(toast).find((t) => t.action?.label === 'Undo')!;
-    const { apply } = await import('$lib/stores/editSession');
+    const { apply } = await import('#lib/stores/editSession.ts');
     apply('Other', (d: TreeDashboard) => ({ ...d, name: 'Renamed' }));
     undoToast.action!.onClick();
     expect(draft().name).toBe('Renamed');

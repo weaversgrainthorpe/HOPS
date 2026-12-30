@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
 
-vi.mock('$app/environment', () => ({ browser: true, dev: false }));
+vi.mock('$app/env', () => ({ browser: true, dev: false }));
 
 import { offlineCopy, offlineCopyLine, HTTPS_GUIDE_URL, startOfflineCopy, OFFLINE_COPY_FAILED, OFFLINE_COPY_UPDATE_FAILED } from './offlineCopy';
 import { toast } from './toast';
@@ -22,7 +22,7 @@ function registration(parts: { installing?: FakeWorker; active?: FakeWorker }) {
   return reg;
 }
 
-function stubRegister(register: () => Promise<unknown>) {
+function stubRegister(register: (url: string, options?: RegistrationOptions) => Promise<unknown>) {
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register } });
 }
 
@@ -49,6 +49,13 @@ describe('offline copy', () => {
     stubRegister(async () => registration({ active: new FakeWorker() }));
     await startOfflineCopy();
     expect(get(offlineCopy)).toBe('ready');
+  });
+
+  it('is registered as a module, the form it is built in', async () => {
+    const register = vi.fn(async () => registration({ active: new FakeWorker() }));
+    stubRegister(register);
+    await startOfflineCopy();
+    expect(register).toHaveBeenCalledExactlyOnceWith('/service-worker.js', { type: 'module' });
   });
 
   it('first install: ready once it activates', async () => {

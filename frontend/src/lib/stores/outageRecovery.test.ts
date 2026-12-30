@@ -1,23 +1,21 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   checkAuth: vi.fn(async () => ({ authenticated: true, mustChangePassword: false })),
   getConfig: vi.fn(async () => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] }))
 }));
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  return { page: writable({ url: new URL('http://localhost/settings'), params: {}, route: { id: '/settings' } }), navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/settings'), params: {}, route: { id: '/settings' } });
 
 import { get } from 'svelte/store';
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { authFailure, authUnknown, isAuthenticated } from './auth';
 import { config, configError, configLoading, loadConfig, migrationFailure, showingKept, resetPartialLoadingForTests } from './config';
 import { apply, begin, dirty, pageUnsaved, resetEditSessionForTests, session } from './editSession';
 import { recoverFromOutage } from './outageRecovery';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 const held = (): Config => ({
   format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',

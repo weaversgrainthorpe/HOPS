@@ -1,19 +1,19 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import { apply, undo, redo, save } from '$lib/stores/editSession';
-import * as api from '$lib/utils/api';
+import { apply, undo, redo, save } from '#lib/stores/editSession.ts';
+import * as api from '#lib/utils/api.ts';
 import { get } from 'svelte/store';
-import { session } from '$lib/stores/editSession';
-import { deleteNodes } from '$lib/editor/treeOps';
-import { extractAndDelete } from '$lib/editor/editorActions';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
-import { setLayout, resetEditor, startSession, home, other, tile, p, folder, at } from '$lib/components/editor/editorTestKit';
+import { session } from '#lib/stores/editSession.ts';
+import { deleteNodes } from '#lib/editor/treeOps.ts';
+import { extractAndDelete } from '#lib/editor/editorActions.ts';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
+import { setLayout, resetEditor, startSession, home, other, tile, p, folder, at } from '#lib/components/editor/editorTestKit.ts';
 import {
   setAnimationEnv, resetDropAnimationForTests, cancelDropAnimations, claimFlourish, type AnimationEnv, type AnimationsMode, type Box
 } from './dropAnimation';

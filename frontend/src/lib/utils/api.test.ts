@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError, getHelperActions, removeHelperComputer, ComputerInUseError } from './api';
 import { KEPT_HEADER, isKept, keptTime } from './swCache';
 
@@ -358,7 +358,7 @@ describe('picture writes say their warning', () => {
 	afterEach(() => vi.unstubAllGlobals());
 	it('upload, found icon, From address, Edit…, Delete and the category writes each show it', async () => {
 		const api = await import('./api');
-		const { toast } = await import('$lib/stores/toast');
+		const { toast } = await import('#lib/stores/toast.ts');
 		const warn = vi.spyOn(toast, 'warning');
 		const warning = 'HOPS made no backup before this change: this preview doesn\'t back up the new storage yet.';
 		const answer = { entry: { ref: 'yours:1', name: 'A' }, reused: false, ok: true, ref: 'yours:9', moved: 0, message: 'Deleted', changed: 0, warning };

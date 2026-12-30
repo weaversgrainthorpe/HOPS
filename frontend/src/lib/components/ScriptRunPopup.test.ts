@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ScriptRunPopup from './ScriptRunPopup.svelte';
-import { createRuns, tileInfo, type RunsDeps } from '$lib/helper/runs';
-import { RunError, type EndInfo, type RunEvent } from '$lib/helper/runApi';
-import type { TileItem } from '$lib/types';
-import type { Script } from '$lib/generated/wire';
+import { createRuns, tileInfo, type RunsDeps } from '#lib/helper/runs.ts';
+import { RunError, type EndInfo, type RunEvent } from '#lib/helper/runApi.ts';
+import type { TileItem } from '#lib/types/index.ts';
+import type { Script } from '#lib/generated/wire.ts';
 
 // The SSH script pop-up: live lines (errors marked), a running timer and Stop, the end line for each
 // status (HOPS's lost and offline too), and a refused start in its own words (an admin's link to

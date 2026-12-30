@@ -31,6 +31,22 @@ test('settings page loads and shows all expected groups', async ({ page }) => {
   await expect(page.getByText('server.port', { exact: true })).toHaveCount(0);
 });
 
+test('a group link beside a setting changed but not saved: goes to the group, keeps the change and asks nothing', async ({ page }) => {
+  await page.goto('/settings/global');
+  const box = page.locator(`[data-setting="backup.count"]`).getByLabel('Number of backups kept', { exact: true });
+  await box.fill('250');
+  await page.getByRole('list', { name: 'Global settings groups' }).getByRole('link', { name: 'Editing', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/global#editing$/);
+  await expect(page.getByRole('heading', { name: 'Editing', level: 3, exact: true })).toBeFocused();
+  await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0);
+  await expect(box).toHaveValue('250');
+  // Leaving the page still asks.
+  await page.getByRole('link', { name: 'Icons', exact: true }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stay', exact: true }).click();
+  await expect(box).toHaveValue('250');
+});
+
 // The setting the second test changes, and its stored value to put back. Restored in afterEach
 // (which runs even when the test fails midway): later specs share this server, and a raised
 // login limit would hide api/boundaries' rate-limit check.

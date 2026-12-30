@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BACKGROUND_TRANSITIONS } from '$lib/generated/lists';
+import { BACKGROUND_TRANSITIONS } from '#lib/generated/lists.ts';
 import { isKnownTransition, isTransitionAlias, slideshowTransition, TRANSITION_ALIASES, randomTransition, RANDOM_POOL } from './backgroundTransitions';
 
 describe('slideshow transitions', () => {

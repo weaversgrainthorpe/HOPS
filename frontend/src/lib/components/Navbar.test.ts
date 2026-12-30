@@ -49,19 +49,19 @@ describe('Navbar: no helper link (SSH script tiles run through HOPS)', () => {
 
 describe('Navbar version', () => {
 	afterEach(async () => {
-		const { serverVersion } = await import('$lib/stores/network');
+		const { serverVersion } = await import('#lib/stores/network.ts');
 		serverVersion.set(null);
 	});
 
 	it("shows a dev build's number from the server, without the commit code", async () => {
-		const { serverVersion } = await import('$lib/stores/network');
+		const { serverVersion } = await import('#lib/stores/network.ts');
 		serverVersion.set('test-dev.473.debdfd0c');
 		const { container } = render(Navbar, { onSearch: () => {} });
 		expect(container.querySelector('.version')?.textContent).toBe('vtest-dev.473');
 	});
 
 	it("shows the page's own version when the server is another release", async () => {
-		const { serverVersion } = await import('$lib/stores/network');
+		const { serverVersion } = await import('#lib/stores/network.ts');
 		serverVersion.set('9.9.9');
 		const { container } = render(Navbar, { onSearch: () => {} });
 		expect(container.querySelector('.version')?.textContent).toBe('vtest');
@@ -70,7 +70,7 @@ describe('Navbar version', () => {
 
 describe('Navbar: the dot on ⓘ for a newer HOPS', () => {
 	afterEach(async () => {
-		const { isAuthenticated } = await import('$lib/stores/auth');
+		const { isAuthenticated } = await import('#lib/stores/auth.ts');
 		isAuthenticated.set(false);
 		vi.unstubAllGlobals();
 	});
@@ -89,7 +89,7 @@ describe('Navbar: the dot on ⓘ for a newer HOPS', () => {
 
 	it('a signed-in admin sees it when a newer version exists, and the button says so', async () => {
 		serve('newer');
-		const { isAuthenticated } = await import('$lib/stores/auth');
+		const { isAuthenticated } = await import('#lib/stores/auth.ts');
 		isAuthenticated.set(true);
 		const { container } = render(Navbar, { onSearch: () => {} });
 		const btn = await screen.findByRole('button', { name: 'About HOPS — a newer version is available' });
@@ -99,7 +99,7 @@ describe('Navbar: the dot on ⓘ for a newer HOPS', () => {
 
 	it('no dot when this is the latest', async () => {
 		serve('current');
-		const { isAuthenticated } = await import('$lib/stores/auth');
+		const { isAuthenticated } = await import('#lib/stores/auth.ts');
 		isAuthenticated.set(true);
 		const { container } = render(Navbar, { onSearch: () => {} });
 		await new Promise((r) => setTimeout(r, 20));

@@ -5,13 +5,13 @@ import { get } from 'svelte/store';
 
 import EditorDialogs from './EditorDialogs.svelte';
 import TabEditModal from '../admin/TabEditModal.svelte';
-import { editorDialog } from '$lib/editor/editorUi';
-import { editMode } from '$lib/stores/editMode';
-import { undo, session } from '$lib/stores/editSession';
-import { editTab } from '$lib/editor/editorActions';
-import { resetStatusBaseCache, refreshStatusBase } from '$lib/stores/statusCheckBase';
+import { editorDialog } from '#lib/editor/editorUi.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { undo, session } from '#lib/stores/editSession.ts';
+import { editTab } from '#lib/editor/editorActions.ts';
+import { resetStatusBaseCache, refreshStatusBase } from '#lib/stores/statusCheckBase.ts';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, folder, tile, p } from './editorTestKit';
-import type { FolderItem, TileItem } from '$lib/types/layout';
+import type { FolderItem, TileItem } from '#lib/types/layout.ts';
 
 // A tile's status check is On / Off; a dashboard, tab or folder is a gate, Enabled / Disabled.
 // The row says when a Disabled gate above stops the level (or the tile) having any effect.

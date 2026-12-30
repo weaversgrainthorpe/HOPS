@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 
 // Task 93: someone not signed in is never sent an Admin only dashboard, so an address with no dashboard
@@ -7,27 +7,21 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/sv
 // and Sign in on a wider screen (none on a narrow one). A signed-in admin's unknown address is as before.
 // An admin who signs out on an Admin only dashboard goes to the first one a viewer may open.
 
-const pageStore = vi.hoisted(() => ({ set: null as null | ((p: unknown) => void) }));
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/lab'), params: { dashboard: 'lab' }, route: { id: '/[dashboard]' } });
-  pageStore.set = page.set as (p: unknown) => void;
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async (orig) => ({
-  ...(await orig<typeof import('$lib/utils/api')>()),
+vi.mock('#lib/utils/api.ts', async (orig) => ({
+  ...(await orig<typeof import('#lib/utils/api.ts')>()),
   getConfig: vi.fn(() => new Promise(() => {})),
   getConfigFor: vi.fn(() => new Promise(() => {})),
   getDashboard: vi.fn(() => new Promise(() => {}))
 }));
 
 import { goto } from '$app/navigation';
-import { config, configLoading, configError } from '$lib/stores/config';
-import { isAuthenticated, authChecked } from '$lib/stores/auth';
+import { config, configLoading, configError } from '#lib/stores/config.ts';
+import { isAuthenticated, authChecked } from '#lib/stores/auth.ts';
 import Page from './+page.svelte';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const NOT_HERE = "There's no dashboard at this address, or it's for the admin only.";
 
@@ -64,7 +58,7 @@ beforeEach(() => {
   narrow(false);
   configError.set(null);
   configLoading.set(false);
-  pageStore.set!({ url: new URL('http://localhost/lab'), params: { dashboard: 'lab' }, route: { id: '/[dashboard]' } });
+  setPage({ url: new URL('http://localhost/lab'), params: { dashboard: 'lab' }, route: { id: '/[dashboard]' } });
 });
 afterEach(() => {
   cleanup();
@@ -123,7 +117,7 @@ describe('an admin signing out on an Admin only dashboard', () => {
     config.set(null);
     config.set(doc([dash('home', 0)], true));
     configLoading.set(false);
-    await waitFor(() => expect(goto).toHaveBeenCalledWith('/home', { replaceState: true }));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/home', { replace: true }));
   });
 
   it('on a dashboard that is not Admin only, a vanished address is just the no-dashboard page (no jump)', async () => {
@@ -137,7 +131,7 @@ describe('an admin signing out on an Admin only dashboard', () => {
 
 describe('fix round 1', () => {
   const goToSeg = (seg: string) =>
-    pageStore.set!({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
+    setPage({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
 
   it('an admin who went on to a mistyped address and then signs out is not moved', async () => {
     config.set(doc([dash('home', 0), dash('lab', 1, { adminOnly: true })], false));
@@ -186,7 +180,7 @@ describe('fix round 2', () => {
     // The signed-out view (no "lab") arrives: straight to the first visible dashboard, never the notice.
     config.set(doc([dash('home', 1)], true));
     configLoading.set(false);
-    await waitFor(() => expect(goto).toHaveBeenCalledWith('/home', { replaceState: true }));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/home', { replace: true }));
     expect(goto).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(NOT_HERE)).toBeNull();
   });
@@ -220,7 +214,7 @@ describe('fix round 2: hidden while the admin view is still held', () => {
       expect(screen.queryByText(NOT_HERE)).toBeNull();
       isNarrow = true;
       for (const f of [...listeners]) f();
-      await waitFor(() => expect(goto).toHaveBeenCalledWith('/home', { replaceState: true }));
+      await waitFor(() => expect(goto).toHaveBeenCalledWith('/home', { replace: true }));
       expect(screen.queryByText(NOT_HERE)).toBeNull();
     } finally {
       window.matchMedia = real;

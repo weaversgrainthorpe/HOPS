@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render } from '@testing-library/svelte';
 import NoticesBanner from './NoticesBanner.svelte';
-import { config, noticesStale } from '$lib/stores/config';
-import { getConfig } from '$lib/utils/api';
+import { config, noticesStale } from '#lib/stores/config.ts';
+import { getConfig } from '#lib/utils/api.ts';
 
 // Task 169 (review I1): a notice HOPS sends with level "error" (a damaged database) goes through the
 // REAL GET /api/config parser and shows red, as an alert; a warning stays amber. Nothing is mocked

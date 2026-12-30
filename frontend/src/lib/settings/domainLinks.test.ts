@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DOMAIN_HELP, domainSwitch, domainSummary, normaliseDomain } from './domainLinks';
-import type { DomainCheck } from '$lib/generated/wire';
-import type { DomainCheckOutcome } from '$lib/generated/lists';
+import type { DomainCheck } from '#lib/generated/wire.ts';
+import type { DomainCheckOutcome } from '#lib/generated/lists.ts';
 
 const dc = (outcome: DomainCheckOutcome, extra: Partial<DomainCheck> = {}): DomainCheck => ({
   outcome,

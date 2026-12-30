@@ -1,18 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 
 import EditorDialogs from './EditorDialogs.svelte';
 import FolderEditModal from './FolderEditModal.svelte';
-import { editorDialog, editorMenu } from '$lib/editor/editorUi';
-import { editMode } from '$lib/stores/editMode';
-import { dirty, session, undo } from '$lib/stores/editSession';
+import { editorDialog, editorMenu } from '#lib/editor/editorUi.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { dirty, session, undo } from '#lib/stores/editSession.ts';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfirm, p, noRequestsButSettingsRead, folder, tile, at } from './editorTestKit';
-import type { FolderItem, TileItem } from '$lib/types/layout';
-import { folderMinCells } from '$lib/layout/geometry';
-import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
+import type { FolderItem, TileItem } from '#lib/types/layout.ts';
+import { folderMinCells } from '#lib/layout/geometry.ts';
+import { resetStatusBaseCache } from '#lib/stores/statusCheckBase.ts';
 import { pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 let fetchSpy: ReturnType<typeof vi.fn>;

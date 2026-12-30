@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BUILT_IN_COUNTS } from './builtInCounts';
 import { aboutCount, ICON_TOTAL_ABOUT } from './iconCountWords';
-import { formatCount } from '$lib/utils/formatCount';
+import { formatCount } from '#lib/utils/formatCount.ts';
 
 // Task 171 fix round (review M1, Ruling R20 "counts add up"): every count of the built-in icons comes
 // from the one count the generator makes of the sets, and the docs say the same numbers.

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import shared from '../../../../backend/internal/configdoc/testdata/max_tiles.json';
 import { DEFAULT_MAX_TILES, MAX_TILES_LIMIT } from './layout';
-import { maxTilesOf } from '$lib/layout/inPlace';
+import { maxTilesOf } from '#lib/layout/inPlace.ts';
 import type { FolderItem } from './layout';
 
 // THE maxTiles limit and default, shared with the Go verifier (configdoc.MaxTilesLimit,

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { get } from 'svelte/store';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 
@@ -10,8 +10,8 @@ vi.mock('./config', async () => {
 	route.v = writable<unknown>(undefined);
 	return { ...actual, currentRoute: route.v };
 });
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	saveDashboard: vi.fn(),
 	undoTransfer: vi.fn(),
 	getConfig: vi.fn(),
@@ -20,14 +20,14 @@ vi.mock('$lib/utils/api', async () => ({
 	logout: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
-import { ConflictError, withHopsAnswer, withHttpStatus } from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
+import { ConflictError, withHopsAnswer, withHttpStatus } from '#lib/utils/api.ts';
 import { config, layoutStale, layoutDoc, saveConflict } from './config';
 import { isAuthenticated, logout } from './auth';
 import { editMode, enableEditMode, disableEditMode } from './editMode';
 import { initEditModeIdleWatcher } from './editModeIdleWatcher';
 import { confirmModalState, closeConfirmModal } from './confirmModal';
-import type { FolderItem } from '$lib/types/layout';
+import type { FolderItem } from '#lib/types/layout.ts';
 import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict, addPictureEntry,
@@ -39,11 +39,11 @@ import { selectedNodes } from './nodeSelection';
 import {
 	TreeOpError, moveNodes, updateNode, resizeNode, addTab, reorderTabs, deleteNodes, insertNode,
 	updateTab, mergeIntoNewFolder
-} from '$lib/editor/treeOps';
-import ConflictBanner from '$lib/components/ConflictBanner.svelte';
-import ParkedDraftBanner from '$lib/components/ParkedDraftBanner.svelte';
-import type { Config } from '$lib/types';
-import type { TreeDashboard, TreeConfig, TreeItem, GridBox } from '$lib/types/layout';
+} from '#lib/editor/treeOps.ts';
+import ConflictBanner from '#lib/components/ConflictBanner.svelte';
+import ParkedDraftBanner from '#lib/components/ParkedDraftBanner.svelte';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard, TreeConfig, TreeItem, GridBox } from '#lib/types/layout.ts';
 
 // p() is a box (a folder's); a tile on a tab is placed by its corner (its box is its Size's square); folder
 // contents have no placements.
@@ -444,7 +444,7 @@ describe('save', () => {
 	it('HOPS said yes but its answer was cut off: never "Not saved"; the edits stay, and it says how to find out', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({ start(c) { c.error(new TypeError('network error')); } }), { status: 200 })));
-		vi.mocked(api.saveDashboard).mockImplementation((await vi.importActual<typeof api>('$lib/utils/api')).saveDashboard);
+		vi.mocked(api.saveDashboard).mockImplementation((await vi.importActual<typeof api>('#lib/utils/api.ts')).saveDashboard);
 		begin('d');
 		apply('1', setName('mine'));
 		const mine = draft();
@@ -461,7 +461,7 @@ describe('save', () => {
 	it('HOPS out of reach: the edits stay in place, unsaved, and the message says what is wrong and what to do, once', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-		vi.mocked(api.saveDashboard).mockImplementation((await vi.importActual<typeof api>('$lib/utils/api')).saveDashboard);
+		vi.mocked(api.saveDashboard).mockImplementation((await vi.importActual<typeof api>('#lib/utils/api.ts')).saveDashboard);
 		begin('d');
 		apply('1', setName('mine'));
 		const mine = draft();

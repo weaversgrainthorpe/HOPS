@@ -3,22 +3,22 @@
 // colour (the shared colour picker) for push, round and flat, Brass/Silver for a thumbtack. Every choice
 // renders, square and wide, inside the box and clear of the text; a missing field is the default.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import TabCanvas from './TabCanvas.svelte';
 import EntryEditModal from '../admin/EntryEditModal.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { NOTE_PINS, NOTE_TAPES, notePinOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
-import { NOTE_OVERHANG_PX, noteShapeParts } from '$lib/layout/noteShapePaths';
-import { pinPieces, pinShades, metalShades, lightness } from '$lib/layout/notePins';
-import { noteFitRows, NOTE_WIDE_PAD } from '$lib/layout/noteFit';
-import type { Pt } from '$lib/layout/noteShapePaths';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { NOTE_PINS, NOTE_TAPES, notePinOf, noteTapeOf, pinColourOf, pinMetalOf } from '#lib/layout/geometry.ts';
+import { NOTE_OVERHANG_PX, noteShapeParts } from '#lib/layout/noteShapePaths.ts';
+import { pinPieces, pinShades, metalShades, lightness } from '#lib/layout/notePins.ts';
+import { noteFitRows, NOTE_WIDE_PAD } from '#lib/layout/noteFit.ts';
+import type { Pt } from '#lib/layout/noteShapePaths.ts';
 
 const hexRgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-import type { TileItem } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TileItem } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 class FakeRO {
   cb: ResizeObserverCallback;

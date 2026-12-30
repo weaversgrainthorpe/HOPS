@@ -24,7 +24,7 @@ export function installConfigShapeCheck(): void {
   // Imported here, per test, not at the top: this setup file runs before a test file's vi.mock calls take effect,
   // so a top-level import would load the config store over the real modules the test file mocks.
   beforeEach(async () => {
-    const config = (await import('$lib/stores/config')).config as Readable<{ dashboards?: unknown[] } | null> | undefined;
+    const config = (await import('#lib/stores/config.ts')).config as Readable<{ dashboards?: unknown[] } | null> | undefined;
     if (!config || typeof config.subscribe !== 'function' || watched.has(config)) return;
     watched.add(config);
     // Noted, not thrown here: a throw inside a store subscriber would stop svelte's shared subscriber queue and

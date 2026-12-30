@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { withLook, sameSettings } from './dashboardLook';
-import type { TreeDashboard } from '$lib/types/layout';
-import type { DashSettings } from '$lib/generated/wire';
+import type { TreeDashboard } from '#lib/types/layout.ts';
+import type { DashSettings } from '#lib/generated/wire.ts';
 
 const d = (settings?: DashSettings): TreeDashboard =>
   ({ id: 'd1', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [], ...(settings ? { settings } : {}) }) as TreeDashboard;

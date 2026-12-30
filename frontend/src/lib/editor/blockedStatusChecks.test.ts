@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { findBlocked } from './blockedStatusChecks';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const tile = (id: string, enabled?: boolean, extra: Record<string, unknown> = {}) => ({
   kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, statusCheck: enabled === true }, ...extra

@@ -4,23 +4,19 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/'), params: {}, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../../test/mocks/app/page.svelte';
 
 import Dashboard from '../Dashboard.svelte';
 import TabCanvas from '../layout/TabCanvas.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { isAuthenticated } from '$lib/stores/auth';
-import { resetFolderViewsForTests } from '$lib/stores/folderView';
-import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { failedBackgroundPictures, clearBackgroundErrors } from '$lib/stores/backgroundErrors';
-import { begin, resetEditSessionForTests } from '$lib/stores/editSession';
-import type { Background } from '$lib/types';
-import type { TreeDashboard, TreeTab } from '$lib/types/layout';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { resetFolderViewsForTests } from '#lib/stores/folderView.ts';
+import { openInPlace, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import { failedBackgroundPictures, clearBackgroundErrors } from '#lib/stores/backgroundErrors.ts';
+import { begin, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import type { Background } from '#lib/types/index.ts';
+import type { TreeDashboard, TreeTab } from '#lib/types/layout.ts';
 
 // ---- fakes ----------------------------------------------------------------
 

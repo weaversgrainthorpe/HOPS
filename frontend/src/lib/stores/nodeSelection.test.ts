@@ -2,10 +2,10 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import { config } from './config';
 import { apply, begin, undo, resetEditSessionForTests } from './editSession';
-import { insertNode } from '$lib/editor/treeOps';
+import { insertNode } from '#lib/editor/treeOps.ts';
 import { selectedNodes, toggleNode, clearSelection, selectionInDraft, tickNode, selectOnly, liveSelection, ticking } from './nodeSelection';
-import type { Config } from '$lib/types';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
 const tile = (id: string, x: number): TreeItem =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, placement: { x, y: 0 } }) as unknown as TreeItem;

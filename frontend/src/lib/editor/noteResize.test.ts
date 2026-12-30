@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 import { GRID_TILE_HINT, IN_FOLDER_HINT, NARROW_HINT, commitResize, resizeBlocked, resizeBy, resizeTarget } from './resize';
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 import { duplicate, placementsFor, withNodeEdit } from './editorActions';
-import { session, undo, redo } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, other } from '$lib/components/editor/editorTestKit';
+import { session, undo, redo } from '#lib/stores/editSession.ts';
+import { setLayout, resetEditor, startSession, draft, nodeIn, other } from '#lib/components/editor/editorTestKit.ts';
 import { placeNode } from './treeOps';
-import { noteFitRows } from '$lib/layout/noteFit';
-import { resetCanvasWidthForTests } from '$lib/layout/canvasWidth';
+import { noteFitRows } from '#lib/layout/noteFit.ts';
+import { resetCanvasWidthForTests } from '#lib/layout/canvasWidth.ts';
 import { wireFixture } from '../../test/wireShape';
-import type { TreeDashboard, TreeItem, GridBox } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem, GridBox } from '#lib/types/layout.ts';
 
 // Task 108: a note on a tab is made wide by its width handle; its height follows its text. Other tiles keep
 // their Size's square, and a note inside a folder is a normal square tile.

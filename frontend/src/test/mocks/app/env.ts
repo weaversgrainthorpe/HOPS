@@ -1,4 +1,4 @@
-// Mock for $app/environment used in tests.
+// Mock for $app/env used in tests.
 // SvelteKit normally provides these flags via its virtual module system.
 export const browser = true;
 export const dev = true;

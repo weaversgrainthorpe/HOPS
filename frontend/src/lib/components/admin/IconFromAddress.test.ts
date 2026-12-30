@@ -11,13 +11,13 @@ const api = vi.hoisted(() => ({
 	previewBackgroundFromAddress: vi.fn(),
 	addBackgroundFromAddress: vi.fn()
 }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	...api
 }));
 
 import IconFromAddress from './IconFromAddress.svelte';
-import { HOVER_DELAY_MS } from '$lib/utils/hoverCard';
+import { HOVER_DELAY_MS } from '#lib/utils/hoverCard.ts';
 
 const DATA = 'data:image/png;base64,AAAA';
 const pop = () => document.querySelector('[data-preview-pop]') as HTMLElement | null;

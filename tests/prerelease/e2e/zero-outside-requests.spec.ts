@@ -17,7 +17,7 @@ import { refuseOutsideHops, watchPolicyRefusals } from './outsideHops';
 // import, never loaded).
 //
 // Not walked here: the service worker (the suite blocks it, playwright.config.ts). It passes every
-// request to another origin straight through untouched (service-worker.ts: `url.origin !==
+// request to another origin straight through untouched (service-worker/index.ts: `url.origin !==
 // sw.location.origin` returns early), so it adds no outside load of its own; covered by review.
 
 // One icon from each set HOPS ships (ICON_NAME_SETS, checked in the walk: a set added later fails until it is here).

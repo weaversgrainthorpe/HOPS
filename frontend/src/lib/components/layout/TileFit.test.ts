@@ -3,8 +3,8 @@ import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import TabCanvas from './TabCanvas.svelte';
 import Entry from '../Entry.svelte';
-import { COMPACT_TILE_PX, containerMetrics, sizeSpan } from '$lib/layout/geometry';
-import type { TreeDashboard, TreeTab } from '$lib/types/layout';
+import { COMPACT_TILE_PX, containerMetrics, sizeSpan } from '#lib/layout/geometry.ts';
+import type { TreeDashboard, TreeTab } from '#lib/types/layout.ts';
 
 // Inside the layout renderer a tile fills its grid cell exactly
 // (no v2 min-height spilling into the next row); a cell under ~110 px renders a

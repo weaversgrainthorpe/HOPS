@@ -6,9 +6,9 @@ import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import FolderEditModal from './FolderEditModal.svelte';
 import TabEditModal from '../admin/TabEditModal.svelte';
 import EntryEditModal from '../admin/EntryEditModal.svelte';
-import { editMode } from '$lib/stores/editMode';
-import type { FolderItem } from '$lib/types/layout';
-import type { TileItem } from '$lib/types';
+import { editMode } from '#lib/stores/editMode.ts';
+import type { FolderItem } from '#lib/types/layout.ts';
+import type { TileItem } from '#lib/types/index.ts';
 
 beforeEach(() => editMode.set(true));
 afterEach(() => editMode.set(false));

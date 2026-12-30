@@ -15,10 +15,10 @@ import CategoryEditDialog from './admin/CategoryEditDialog.svelte';
 import EditPictureDialog from './admin/EditPictureDialog.svelte';
 import DetectorEditModal from './admin/DetectorEditModal.svelte';
 import { createRawSnippet } from 'svelte';
-import { editMode } from '$lib/stores/editMode';
-import { editTitle } from '$lib/utils/editTitle';
-import type { TileItem } from '$lib/types';
-import type { FolderItem } from '$lib/types/layout';
+import { editMode } from '#lib/stores/editMode.ts';
+import { editTitle } from '#lib/utils/editTitle.ts';
+import type { TileItem } from '#lib/types/index.ts';
+import type { FolderItem } from '#lib/types/layout.ts';
 
 beforeEach(() => editMode.set(true));
 afterEach(() => editMode.set(false));

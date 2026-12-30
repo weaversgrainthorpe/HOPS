@@ -1,37 +1,34 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 
 // Add to HOPS writes a whole dashboard from the store: it must never save from the signed-out view
 // (loaded before signing in, without some tile settings), and a refusal to get past it is shown.
 
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  return {
-    page: writable({ url: new URL('http://localhost/add?url=https%3A%2F%2Fexample.lan%2F&title=Example&icon=https%3A%2F%2Fexample.lan%2Ffav.png'), params: {}, route: { id: '/add' } }),
-    navigating: writable(null),
-    updated: writable(false)
-  };
-});
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), afterNavigate: () => {}, beforeNavigate: () => {} }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/add?url=https%3A%2F%2Fexample.lan%2F&title=Example&icon=https%3A%2F%2Fexample.lan%2Ffav.png'), params: {}, route: { id: '/add' } });
+// `from`: the page /add was reached from inside HOPS (null: loaded fresh, as the bookmark's new tab is).
+const nav = vi.hoisted(() => ({ from: null as { url: URL } | null }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), afterNavigate: (cb: (n: typeof nav) => void) => cb(nav), beforeNavigate: () => {} }));
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   getConfig: vi.fn(),
   saveDashboard: vi.fn(),
   lookupAddress: vi.fn(),
   addFoundIcon: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
-import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SIGNED_OUT_VIEW } from '$lib/stores/config';
-import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
-import type { Config } from '$lib/types';
-import { FOUND_ICON_NOTE } from '$lib/utils/addressLookup';
-import type { PictureEntry } from '$lib/generated/wire';
-import { begin, holdBusy, resetEditSessionForTests, session } from '$lib/stores/editSession';
-import { toast } from '$lib/stores/toast';
-import { MAX_DASHBOARD_NODES } from '$lib/generated/layout';
-import { revealRequest } from '$lib/stores/reveal';
+import { goto } from '$app/navigation';
+import * as api from '#lib/utils/api.ts';
+import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SIGNED_OUT_VIEW } from '#lib/stores/config.ts';
+import { isAuthenticated, authChecked, mustChangePassword } from '#lib/stores/auth.ts';
+import type { Config } from '#lib/types/index.ts';
+import { FOUND_ICON_NOTE } from '#lib/utils/addressLookup.ts';
+import type { PictureEntry } from '#lib/generated/wire.ts';
+import { begin, holdBusy, resetEditSessionForTests, session } from '#lib/stores/editSession.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { MAX_DASHBOARD_NODES } from '#lib/generated/layout.ts';
+import { revealRequest } from '#lib/stores/reveal.ts';
 import { get } from 'svelte/store';
 import AddPage from './+page.svelte';
 import { everyLine } from '../../test/everyLine';
@@ -74,6 +71,25 @@ describe('Add to HOPS and the signed-out view', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(api.getConfig).toHaveBeenCalledTimes(1);
     expect(api.saveDashboard).not.toHaveBeenCalled();
+  });
+});
+
+describe('Add to HOPS, Cancel', () => {
+  it("back to an address that isn't one of HOPS's pages opens it as a full page load (goto refuses such an address)", async () => {
+    // Only its # differs from this page's address: the one full load jsdom can do.
+    const there = `${location.pathname}#came-from`;
+    nav.from = { url: new URL(there, location.origin) };
+    try {
+      vi.mocked(goto).mockImplementationOnce(async () => { throw new Error('no such route'); });
+      config.set(whole());
+      render(AddPage);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(location.hash).toBe('#came-from'));
+      expect(goto).toHaveBeenCalledWith(there);
+    } finally {
+      nav.from = null;
+      history.replaceState(null, '', location.pathname);
+    }
   });
 });
 

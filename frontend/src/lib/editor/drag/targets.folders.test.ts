@@ -7,33 +7,33 @@
 // - a sub-folder dragged out to the tab forgets this browser's memory of it (drawn minimised).
 import { wireFixture } from '../../../test/wireShape';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
-import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { ContainerMetrics } from '$lib/layout/geometry';
-import { containerMetrics } from '$lib/layout/geometry';
-import type { FolderItem, TreeDashboard } from '$lib/types/layout';
-import { toast } from '$lib/stores/toast';
+import type { ContainerMetrics } from '#lib/layout/geometry.ts';
+import { containerMetrics } from '#lib/layout/geometry.ts';
+import type { FolderItem, TreeDashboard } from '#lib/types/layout.ts';
+import { toast } from '#lib/stores/toast.ts';
 import {
   folderNavFor, folderViewFor, setFolderPage, setFolderView
-} from '$lib/stores/folderView';
+} from '#lib/stores/folderView.ts';
 import type { HitResult } from './hitTest';
 import DragLayer from './DragLayer.svelte';
 import { drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, OPEN_DWELL_MS, REST_MS } from './dragController';
 import { flowIndex } from './targets';
 import { moveOrCopyTo } from '../editorActions';
-import { undo } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, at } from '$lib/components/editor/editorTestKit';
-import { toggleNode } from '$lib/stores/nodeSelection';
+import { undo } from '#lib/stores/editSession.ts';
+import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, at } from '#lib/components/editor/editorTestKit.ts';
+import { toggleNode } from '#lib/stores/nodeSelection.ts';
 
 const GRID = containerMetrics(48, 1200);
 /** F's page: Medium items (100 px), 4 to a page here (2 a row, 2 rows). */

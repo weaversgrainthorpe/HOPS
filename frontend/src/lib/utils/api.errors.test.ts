@@ -2,9 +2,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   saveDashboard, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, downloadNoticeReport, createDashboard, reorderDashboards, addResults, ConflictError, MigrationFailedError
 } from './api';
-import type { TreeDashboard } from '$lib/types/layout';
-import { savedDashboard } from '$lib/utils/api';
-import { READ_FORMAT } from '$lib/generated/wire';
+import type { TreeDashboard } from '#lib/types/layout.ts';
+import { savedDashboard } from '#lib/utils/api.ts';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal(

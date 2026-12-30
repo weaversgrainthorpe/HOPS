@@ -3,27 +3,23 @@ import { render, cleanup, waitFor, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/'), params: {}, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
 
 import Dashboard from './Dashboard.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { isAuthenticated } from '$lib/stores/auth';
-import { revealRequest } from '$lib/stores/reveal';
-import { resetFolderViewsForTests } from '$lib/stores/folderView';
-import { resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { toast } from '$lib/stores/toast';
-import { begin, resetEditSessionForTests, session } from '$lib/stores/editSession';
-import { addNode, blankFolder, blankTile, duplicate, moveOrCopyTo } from '$lib/editor/editorActions';
-import { copySelection, pasteInto } from '$lib/stores/nodeClipboard';
-import { copyPlace, newItemWords } from '$lib/editor/showCopies';
-import { addHandedTile } from '$lib/utils/editPresence';
-import { duplicateTabs } from '$lib/editor/tabActions';
-import type { TreeDashboard } from '$lib/types/layout';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { revealRequest } from '#lib/stores/reveal.ts';
+import { resetFolderViewsForTests } from '#lib/stores/folderView.ts';
+import { resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { begin, resetEditSessionForTests, session } from '#lib/stores/editSession.ts';
+import { addNode, blankFolder, blankTile, duplicate, moveOrCopyTo } from '#lib/editor/editorActions.ts';
+import { copySelection, pasteInto } from '#lib/stores/nodeClipboard.ts';
+import { copyPlace, newItemWords } from '#lib/editor/showCopies.ts';
+import { addHandedTile } from '#lib/utils/editPresence.ts';
+import { duplicateTabs } from '#lib/editor/tabActions.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // Task 31: after Duplicate or Paste, the new copy is shown: focused, marked briefly; a copy in a
 // closed folder marks that folder; one on another tab gets a message with Show.

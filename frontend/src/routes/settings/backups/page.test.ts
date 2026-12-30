@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 
 // /settings/backups: the backups themselves are on the page; there is no button that opens a popup.
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	listBackups: vi.fn(async () => ({
 		backups: [{ name: 'hops-1.db', createdAt: '2026-10-01T10:00:00Z', size: 1024, kind: 'manual' }],
 		problems: []

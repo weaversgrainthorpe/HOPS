@@ -6,34 +6,30 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 // sidebar, no page behind it and no sign-in. Wider, the shell is unchanged.
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(async () => {}),
-	replaceState: vi.fn(),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
-vi.mock('$app/stores', async () => {
-	const { writable: w } = await import('svelte/store');
-	const page = w({ url: new URL('http://localhost/settings/global'), params: {}, route: { id: '/settings/global' } });
-	return { page, navigating: w(null), updated: w(false) };
-});
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/settings/global'), params: {}, route: { id: '/settings/global' } });
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	getConfig: vi.fn(() => new Promise(() => {})),
 	getBackendVersion: vi.fn(async () => ({ version: 'test' })),
 	login: vi.fn(async () => ({ mustChangePassword: false }))
 }));
 
-vi.mock('$lib/stores/config', async () => ({
-	...(await vi.importActual<object>('$lib/stores/config')),
+vi.mock('#lib/stores/config.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/config.ts')),
 	refreshServerNotices: vi.fn(async () => {}),
 	ensureFullConfig: vi.fn(async () => {})
 }));
 
 import { afterNavigate, goto } from '$app/navigation';
-import { refreshServerNotices, ensureFullConfig } from '$lib/stores/config';
-import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
-import { config, migrationFailure } from '$lib/stores/config';
+import { refreshServerNotices, ensureFullConfig } from '#lib/stores/config.ts';
+import { isAuthenticated, authChecked, mustChangePassword } from '#lib/stores/auth.ts';
+import { config, migrationFailure } from '#lib/stores/config.ts';
 import Layout from './+layout.svelte';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 const PANEL = 'Settings needs a bigger screen. Open HOPS on a tablet or computer to change things.';
 const child = createRawSnippet(() => ({ render: () => '<p data-testid="settings-child">the page</p>' }));

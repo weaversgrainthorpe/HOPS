@@ -3,8 +3,8 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return {
     ...actual,
     getDashboardSettings: vi.fn(),
@@ -16,18 +16,18 @@ vi.mock('$lib/utils/api', async () => {
   };
 });
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import cases from '../../../../../backend/internal/api/testdata/read_cases.generated.json';
-import { READ_FORMAT } from '$lib/generated/wire';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { addTabWith, editFolder, editNode, editTab, tabFields } from '$lib/editor/editorActions';
-import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
-import { savedDashboard } from '$lib/utils/api';
-import { firstFreeCell } from '$lib/editor/treeOps';
-import { isFolderItem } from '$lib/types/views';
-import type { TreeDashboard, TreeItem, TileItem, FolderItem } from '$lib/types/layout';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { addTabWith, editFolder, editNode, editTab, tabFields } from '#lib/editor/editorActions.ts';
+import { resetStatusBaseCache } from '#lib/stores/statusCheckBase.ts';
+import { savedDashboard } from '#lib/utils/api.ts';
+import { firstFreeCell } from '#lib/editor/treeOps.ts';
+import { isFolderItem } from '#lib/types/views.ts';
+import type { TreeDashboard, TreeItem, TileItem, FolderItem } from '#lib/types/layout.ts';
 import EntryEditModal from '../admin/EntryEditModal.svelte';
 import FolderEditModal from './FolderEditModal.svelte';
 import TabEditModal from '../admin/TabEditModal.svelte';

@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => {
-	const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+	const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
 	return {
 		...actual,
 		ConflictError: actual.ConflictError,
@@ -20,13 +20,13 @@ vi.mock('$lib/utils/api', async () => {
 	};
 });
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import DashboardEditModal from './DashboardEditModal.svelte';
-import { config, migrationFailure, saveConflict } from '$lib/stores/config';
-import { session, undo, redo, dirty, resetEditSessionForTests, save as saveDraft, park } from '$lib/stores/editSession';
+import { config, migrationFailure, saveConflict } from '#lib/stores/config.ts';
+import { session, undo, redo, dirty, resetEditSessionForTests, save as saveDraft, park } from '#lib/stores/editSession.ts';
 import { startSession } from './editorTestKit';
-import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
-import type { TreeDashboard } from '$lib/types/layout';
+import { resetStatusBaseCache } from '#lib/stores/statusCheckBase.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const allNull = {
 	statusChecksEnabled: null,
@@ -342,7 +342,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(settingsOfDraft()).toMatchObject({ statusCheckIntervalMinutes: 9, animatedFolderBackgrounds: false });
-		const { discard } = await import('$lib/stores/editSession');
+		const { discard } = await import('#lib/stores/editSession.ts');
 		expect(await discard({ confirm: false })).toBe(true);
 		expect(settingsOfDraft()).toBeUndefined();
 		expect(get(dirty)).toBe(false);
@@ -350,7 +350,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 	});
 
 	it('animated folder backgrounds changed in the draft show at once on its folders (and their picker); Undo takes it back', async () => {
-		const { editedAnimatedFolderBackgrounds } = await import('$lib/stores/editSession');
+		const { editedAnimatedFolderBackgrounds } = await import('#lib/stores/editSession.ts');
 		const shown = editedAnimatedFolderBackgrounds('d1');
 		expect(get(shown)).toBe(false);
 		const onClose = vi.fn();
@@ -368,7 +368,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 	});
 
 	it('opens with the draft\'s values (a setting changed earlier in this edit), not the stored ones; rows without one show the inherited value', async () => {
-		const { apply } = await import('$lib/stores/editSession');
+		const { apply } = await import('#lib/stores/editSession.ts');
 		apply('Change', (d) => ({ ...d, settings: { statusCheckTimeoutSeconds: 25 } }));
 		// The server still holds no override, and says what each one inherits.
 		vi.mocked(api.getDashboardSettings).mockResolvedValue({ ...serverSettings(), inherited: { ...effective, statusCheckIntervalMinutes: 6 } } as never);
@@ -380,7 +380,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 	});
 
 	it('a tab dialog\'s status row follows the dashboard gate in the draft (Disabled there before Save)', async () => {
-		const { apply } = await import('$lib/stores/editSession');
+		const { apply } = await import('#lib/stores/editSession.ts');
 		apply('Change', (d) => ({ ...d, settings: { statusChecksEnabled: false } }));
 		const { default: StatusCheckSetting } = await import('./StatusCheckSetting.svelte');
 		render(StatusCheckSetting, { props: { level: 'tab', value: 'enabled', context: { dashboardId: 'd1', dashboardName: 'D', tab: null, folders: [] } } });
@@ -838,7 +838,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 
 	it('refused the same way while the dashboard has a parked (signed-out) draft', async () => {
 		startSession('d1');
-		const { apply } = await import('$lib/stores/editSession');
+		const { apply } = await import('#lib/stores/editSession.ts');
 		apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
 		expect(park()).toBe(true);
 		openDirect();

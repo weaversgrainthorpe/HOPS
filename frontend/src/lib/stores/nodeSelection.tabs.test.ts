@@ -6,8 +6,8 @@ import {
   clearAllSelection, clearSelection, clearTabSelection, liveSelection, liveTabSelection, resetViewedTabForTests,
   selectOnly, selectTabsOnly, tabTicking, tickNode, tickTab, ticking, toggleNode, toggleTab, viewedTabChanged
 } from './nodeSelection';
-import type { Config } from '$lib/types';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
 const tile = (id: string, x: number): TreeItem =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, placement: { x, y: 0 } }) as unknown as TreeItem;

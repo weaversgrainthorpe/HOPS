@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { formatDuration, formatMinutes } from '$lib/utils/dateTime';
+import { formatDuration, formatMinutes } from '#lib/utils/dateTime.ts';
 import { createRuns, endText, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
 import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
-import type { TileItem } from '$lib/types';
-import type { Script } from '$lib/generated/wire';
+import type { TileItem } from '#lib/types/index.ts';
+import type { Script } from '#lib/generated/wire.ts';
 
 // The per-page state of SSH script runs (keyed by tileKey = <dashboardId>/<tileId>): runs go through
 // HOPS by tile id, one run per tile, the pop-up or the toasts, the end line for every status, each

@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // What HOPS answers for one tile; the batch read asks it for each.
 const { apiGetStatus } = vi.hoisted(() => ({ apiGetStatus: vi.fn() }));
-vi.mock('$lib/utils/api', () => {
+vi.mock('#lib/utils/api.ts', () => {
   const getStatuses = vi.fn(async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await apiGetStatus(id)]))));
   return { getStatuses, STATUS_BATCH_MAX: 200 };
 });
-vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
+vi.mock('#lib/utils/errors.ts', async (orig) => ({ ...(await orig<typeof import('#lib/utils/errors.ts')>()), logError: vi.fn() }));
 
 import { fetchStatuses, statusStore, isStatusStale, staleReason, parseServerTime, type StatusInfo } from './status';
 
@@ -167,7 +167,7 @@ describe('refreshAllStatuses (no 30 s badge lag after a save)', () => {
 
 describe('Task 34 fix round 1: one read for many tiles; a tile shown twice keeps polling', () => {
   it('tiles shown in the same turn are read in ONE batch request', async () => {
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     const { subscribeToStatus, getStatus } = await import('./status');
     apiGetStatus.mockResolvedValue({ status: 'up' });
     vi.mocked(api.getStatuses).mockClear();
@@ -179,7 +179,7 @@ describe('Task 34 fix round 1: one read for many tiles; a tile shown twice keeps
     subs.forEach((s) => s.unsubscribe());
   });
   it('a failed batch marks every tile in it as old data, never as current', async () => {
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     const { fetchStatuses } = await import('./status');
     vi.mocked(api.getStatuses).mockRejectedValueOnce(new Error('offline'));
     const r = await fetchStatuses(['x1', 'x2']);
@@ -192,7 +192,7 @@ describe('Task 34 fix round 1: one read for many tiles; a tile shown twice keeps
     expect(r2.get('x2')?.fetchError).toMatch(/no answer/);
   });
   it('a refused batch (too many checks) shows the server\'s words on each dot, marked as old data', async () => {
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     const { fetchStatuses } = await import('./status');
     const words = "Too many status checks from here in the last minute, so the status dots aren't up to date. They update again within a minute.";
     vi.mocked(api.getStatuses).mockRejectedValueOnce(new Error(words));
@@ -237,7 +237,7 @@ describe('fix round 2 (I-B): a batch read stays short enough for a proxy', () =>
 
 describe('fix round 2 (M-D): a slower, older read never overwrites a newer one', () => {
   it('the newest read sent wins, whatever order they come back in', async () => {
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     const { subscribeToStatus, refreshAllStatuses, getStatus } = await import('./status');
     let releaseOld: (v: Record<string, any>) => void = () => {};
     vi.mocked(api.getStatuses)

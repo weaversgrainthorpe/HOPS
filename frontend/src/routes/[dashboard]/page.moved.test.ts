@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
@@ -7,21 +7,15 @@ import { tick } from 'svelte';
 // mode or elsewhere): the page keeps showing it and the browser moves to the new address, built with
 // dashboardHref. Nothing is left on an address that no longer exists.
 
-const pageStore = vi.hoisted(() => ({ set: null as null | ((p: unknown) => void) }));
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/den'), params: { dashboard: 'den' }, route: { id: '/[dashboard]' } });
-  pageStore.set = page.set as (p: unknown) => void;
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 
 import { goto } from '$app/navigation';
-import { config, configError, configLoading, resetPartialLoadingForTests, resolveDashboardRoute } from '$lib/stores/config';
+import { config, configError, configLoading, resetPartialLoadingForTests, resolveDashboardRoute } from '#lib/stores/config.ts';
 import { get } from 'svelte/store';
-import { editEntry } from '$lib/stores/editMode';
+import { editEntry } from '#lib/stores/editMode.ts';
 import Page from './+page.svelte';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 class FakeRO {
   cb: ResizeObserverCallback;
@@ -41,7 +35,7 @@ const docWith = (name: string, path: string, extra: Record<string, unknown>[] = 
   ]
 }) as unknown as Config;
 const goTo = (seg: string, search = '') =>
-  pageStore.set!({ url: new URL(`http://localhost/${seg}${search}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
+  setPage({ url: new URL(`http://localhost/${seg}${search}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', FakeRO);
@@ -68,7 +62,7 @@ describe('dashboard page: its address changed while open', () => {
     config.set(docWith('Media Room', '/media room'));
     await tick();
     expect(screen.queryByText('Dashboard not found')).toBeNull();
-    expect(goto).toHaveBeenCalledWith('/media%20room?x=1', { replaceState: true, keepFocus: true, noScroll: true });
+    expect(goto).toHaveBeenCalledWith('/media%20room?x=1', { replace: true, reset: false });
   });
 
   it('one use: once the browser is at the new address, the old one is "not found" again', async () => {

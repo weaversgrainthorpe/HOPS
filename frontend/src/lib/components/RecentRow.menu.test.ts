@@ -4,9 +4,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import RecentRow from './RecentRow.svelte';
-import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
-import { loadRecent, recordTileOpen, setRecentOn } from '$lib/utils/recentTiles';
-import type { TreeDashboard } from '$lib/types/layout';
+import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
+import { loadRecent, recordTileOpen, setRecentOn } from '#lib/utils/recentTiles.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const dashboard = {
 	id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false,

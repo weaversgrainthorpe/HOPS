@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildSearchIndex, rankSearch, hostOf } from './searchIndex';
-import type { TreeConfig } from '$lib/types/layout';
+import type { TreeConfig } from '#lib/types/layout.ts';
 
 const tile = (id: string, name: string, extra: any = {}): any => ({ kind: 'link', id, name, link: { url: 'http://x.test/' + id, statusCheck: false }, ...extra });
 const folder = (id: string, name: string, children: any[], extra: any = {}): any => ({

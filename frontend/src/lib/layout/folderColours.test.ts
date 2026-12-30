@@ -3,8 +3,8 @@
 // explicit light/dark text choice fails 4.5:1 on the panels it sits on.
 import { describe, it, expect } from 'vitest';
 import { deriveFolderColours, contrastRatio, MIN_TEXT_CONTRAST } from './folderColours';
-import { textColourOn } from '$lib/utils/colorContrast';
-import { THEME_PRESET_IDS, TEXT_PRIMARY, themeTokens } from '$lib/stores/theme';
+import { textColourOn } from '#lib/utils/colorContrast.ts';
+import { THEME_PRESET_IDS, TEXT_PRIMARY, themeTokens } from '#lib/stores/theme.ts';
 
 const lum = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);

@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
-import { editMode } from '$lib/stores/editMode';
-import type { TileItem } from '$lib/types';
+import { editMode } from '#lib/stores/editMode.ts';
+import type { TileItem } from '#lib/types/index.ts';
 
 // Batch T part 1: the tile dialog's field order (Jonathan, 2026-11-07). The focus order is the
 // document order, so checking the document order checks both.

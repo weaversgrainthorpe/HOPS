@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isHopsPicture, cleanAddress } from './hopsPicture';
-import { isDrawableBackground, isSafeBackgroundUrl } from '$lib/components/background/backgroundUrl';
+import { isDrawableBackground, isSafeBackgroundUrl } from '#lib/components/background/backgroundUrl.ts';
 
 // Task 166 (owner, NE17): only HOPS's own pictures are ever drawn.
 describe('isHopsPicture', () => {

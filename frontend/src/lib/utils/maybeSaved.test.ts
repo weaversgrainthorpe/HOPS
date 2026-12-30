@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createDashboard, outcomeUnknown, reorderDashboards, saveDashboard } from './api';
 import { HOPS_UNREACHABLE, notSaved, writeFailed } from './errors';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // HOPS said yes to a save, but its answer was cut off or can't be read: it may be saved, so it is never called "not
 // saved". A HOPS that never answered stays "couldn't be reached", and a refusal stays a refusal.

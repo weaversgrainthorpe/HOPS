@@ -2,9 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { render, waitFor } from '@testing-library/svelte';
 import { FA_PREFIXES, HOPS_ICON_PREFIXES, hopsIconsUrl, loadHopsIcons, hopsIconsLoader, failedIcons } from './hopsIcons';
-import ColoredIcon from '$lib/components/ColoredIcon.svelte';
+import ColoredIcon from '#lib/components/ColoredIcon.svelte';
 import './offline-bundle';
-import { ICON_NAME_SETS } from '$lib/generated/lists';
+import { ICON_NAME_SETS } from '#lib/generated/lists.ts';
 import { registerHopsIcons } from './hopsIcons';
 
 describe('the built-in icon sets (built in, sent by HOPS)', () => {

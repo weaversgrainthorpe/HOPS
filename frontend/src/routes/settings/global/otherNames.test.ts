@@ -4,26 +4,26 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 // Settings › Global settings › Sign-in & security › Other names for HOPS (Task 5.A5c): the names HOPS answers to
 // besides those it always knows, as a list like the trusted proxies'; the names it always knows, said on the row;
 // and the names it turned away lately, each with Add (then Save, as any entry).
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), replaceState: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	listSettings: vi.fn(),
 	checkHostName: vi.fn(),
 	getConfig: vi.fn(() => new Promise(() => {}))
 }));
-vi.mock('$lib/stores/config', async () => ({
-	...(await vi.importActual<object>('$lib/stores/config')),
+vi.mock('#lib/stores/config.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/config.ts')),
 	saveGlobalSetting: vi.fn(async () => ({ success: true })),
 	saveGlobalSettingList: vi.fn(async () => ({ success: true })),
 	resetGlobalSetting: vi.fn(async () => ({ success: true }))
 }));
 
-import * as api from '$lib/utils/api';
-import { saveGlobalSettingList } from '$lib/stores/config';
-import { resetGlobalNavForTests } from '$lib/settings/globalNav';
-import { globalSettingsPath } from '$lib/settings/globalGroups';
-import { formatDate } from '$lib/utils/dateTime';
-import { toast } from '$lib/stores/toast';
+import * as api from '#lib/utils/api.ts';
+import { saveGlobalSettingList } from '#lib/stores/config.ts';
+import { resetGlobalNavForTests } from '#lib/settings/globalNav.ts';
+import { globalSettingsPath } from '#lib/settings/globalGroups.ts';
+import { formatDate } from '#lib/utils/dateTime.ts';
+import { toast } from '#lib/stores/toast.ts';
 import Page from './+page.svelte';
 import { answering } from '../../../test/settingsAnswer';
 

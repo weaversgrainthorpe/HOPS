@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 
 // Mock the API module BEFORE importing the auth store, so the store
 // picks up our mocks rather than the real fetch implementations.
-vi.mock('$lib/utils/api', () => ({
+vi.mock('#lib/utils/api.ts', () => ({
 	login: vi.fn(),
 	logout: vi.fn(),
 	checkAuth: vi.fn(),
@@ -42,7 +42,7 @@ import {
 	clearMustChangePassword
 } from './auth';
 import { toast } from './toast';
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 
 const mockApi = api as unknown as {
 	login: ReturnType<typeof vi.fn>;

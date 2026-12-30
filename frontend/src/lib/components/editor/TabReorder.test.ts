@@ -3,23 +3,19 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/'), params: {}, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../../test/mocks/app/page.svelte';
 
 import Dashboard from '../Dashboard.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { isAuthenticated } from '$lib/stores/auth';
-import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { clearSelection } from '$lib/stores/nodeSelection';
-import { drag, setDragEnv, resetDragForTests } from '$lib/editor/drag/dragController';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { clearSelection } from '#lib/stores/nodeSelection.ts';
+import { drag, setDragEnv, resetDragForTests } from '#lib/editor/drag/dragController.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 import { FakeRO } from './editorTestKit';
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 
 const entry = (id: string, name: string) => ({ id, name, link: { url: 'http://x.test', openMode: 'newtab' as const, statusCheck: false }, icon: '', size: 'medium' as const });
 const tile = (id: string, name: string): any => ({ kind: 'link', ...entry(id, name), placement: { x: 0, y: 0 } });

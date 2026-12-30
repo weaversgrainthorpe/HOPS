@@ -7,20 +7,20 @@ import { writable } from 'svelte/store';
 // jsdom, so a stub shows every Icon drawn.
 vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/IconStub.svelte')).default }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/auth', () => ({
+vi.mock('#lib/stores/auth.ts', () => ({
   isAuthenticated: writable(true),
   waitForAuthChecked: vi.fn(async () => {}),
 }));
-vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/stores/confirmModal.ts', () => ({ confirm: vi.fn(async () => true) }));
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   getDiscoveryCategories: vi.fn(),
   getLatestScan: vi.fn(),
   setResult: vi.fn(),
   addResults: vi.fn(),
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { categoryList } from '../../../test/discoveryCategoryFixture';
 import Page from './+page.svelte';
 import { latestScan, scanAnswer, shownResult } from '../../../test/latestScanFixture';

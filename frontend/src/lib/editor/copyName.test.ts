@@ -145,7 +145,7 @@ describe('the naming rule in the editor', () => {
 describe('showSafely (Task 31 fix round 1)', () => {
   it('a failure to show a copy is said in its own words every time, never as an animation notice', async () => {
     const { showSafely } = await import('./showCopies');
-    const { toast } = await import('$lib/stores/toast');
+    const { toast } = await import('#lib/stores/toast.ts');
     const { get } = await import('svelte/store');
     toast.clear();
     for (let i = 0; i < 2; i++) expect(showSafely(() => { throw new Error('boom'); })).toBeNull();

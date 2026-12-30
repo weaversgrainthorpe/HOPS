@@ -3,14 +3,14 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { SMALL_TWO_LINES_MIN_PX } from '$lib/layout/folderShapePaths';
+import { SMALL_TWO_LINES_MIN_PX } from '#lib/layout/folderShapePaths.ts';
 import Entry from './Entry.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import type { TileItem as EntryType } from '$lib/types';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import type { TileItem as EntryType } from '#lib/types/index.ts';
 import HoverCard from './shared/HoverCard.svelte';
-import { resetHoverCard } from '$lib/utils/hoverCard';
-import { awayMode } from '$lib/stores/awayMode';
+import { resetHoverCard } from '#lib/utils/hoverCard.ts';
+import { awayMode } from '#lib/stores/awayMode.ts';
 
 const entry: EntryType = {
   id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium'

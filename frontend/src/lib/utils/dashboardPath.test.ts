@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import addressCases from '../../../../backend/internal/configdoc/testdata/address_from_name_cases.json';
 import { addressFromName, suggestDashboardPath, dashboardNameProblem, dashboardPathProblem, RESERVED, MAX_DASHBOARD_NAME } from './dashboardPath';
-import { ADDRESS_LETTER_FOLDS, ADDRESS_FROM_NAME_MAX_CHARS } from '$lib/generated/addresses';
+import { ADDRESS_LETTER_FOLDS, ADDRESS_FROM_NAME_MAX_CHARS } from '#lib/generated/addresses.ts';
 
 // The address made from a new dashboard's name: the same cases as the server's copy (configdoc.AddressFromName,
 // backend/internal/configdoc/address_from_name_test.go), so the New dashboard dialog suggests what the server makes.

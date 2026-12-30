@@ -1,7 +1,7 @@
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { inReadingOrder, topLevel, selectionTargets, tickedParts, tabsTickedParts, counted } from './selection';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
 // The ticked row's whole count as one line, as the row shows its two parts.
 const tickedWords = (dd: TreeDashboard, ids: string[]) => {

@@ -1,26 +1,26 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   transferNodes: vi.fn(),
   undoTransfer: vi.fn(),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import MoveCopyDialog from './MoveCopyDialog.svelte';
-import { apply, dirty, holdBusy, session, setOtherTabsEditing, undo } from '$lib/stores/editSession';
-import { describeTabDelete, deleteTabs, duplicateTabs, transferTabs } from '$lib/editor/tabActions';
-import { liveTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
-import { updateNode } from '$lib/editor/treeOps';
-import { toast } from '$lib/stores/toast';
-import { MAX_TABS } from '$lib/editor/bounds';
+import { apply, dirty, holdBusy, session, setOtherTabsEditing, undo } from '#lib/stores/editSession.ts';
+import { describeTabDelete, deleteTabs, duplicateTabs, transferTabs } from '#lib/editor/tabActions.ts';
+import { liveTabSelection, selectTabsOnly } from '#lib/stores/nodeSelection.ts';
+import { updateNode } from '#lib/editor/treeOps.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { MAX_TABS } from '#lib/editor/bounds.ts';
 import { setLayout, resetEditor, startSession, draft, answerConfirm, home, other, tile, at } from './editorTestKit';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
 // Task 18: ticked tabs, Delete N tabs, Duplicate, and Move or copy for whole tabs (the one dialog).
 

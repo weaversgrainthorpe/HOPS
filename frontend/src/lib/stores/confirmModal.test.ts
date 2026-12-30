@@ -95,7 +95,7 @@ describe('confirmModal store', () => {
 
 	it('Enter never picks the destructive button of a danger-style dialog', async () => {
 		const { render } = await import('@testing-library/svelte');
-		const ConfirmModal = (await import('$lib/components/ConfirmModal.svelte')).default;
+		const ConfirmModal = (await import('#lib/components/ConfirmModal.svelte')).default;
 		render(ConfirmModal);
 		const danger = confirm({ title: 'Delete', message: 'm', confirmStyle: 'danger' });
 		await Promise.resolve();
@@ -112,7 +112,7 @@ describe('confirmModal store', () => {
 
 	it('Enter with Cancel (or the alternate) focused does not pick the main action (Task 74 fix round 1)', async () => {
 		const { render, screen } = await import('@testing-library/svelte');
-		const ConfirmModal = (await import('$lib/components/ConfirmModal.svelte')).default;
+		const ConfirmModal = (await import('#lib/components/ConfirmModal.svelte')).default;
 		render(ConfirmModal);
 		const asked = confirmChoice({ title: 'Leave?', message: 'm', confirmText: 'Save', alternateText: 'Discard', cancelText: 'Cancel' });
 		await Promise.resolve();
@@ -129,7 +129,7 @@ describe('confirmModal store', () => {
 	for (const [style, focusedName] of [[undefined, 'Go ahead'], ['danger', 'Cancel'], ['warning', 'Cancel']] as const) {
 		it(`opening focus: ${style ?? 'plain'} question → ${focusedName}`, async () => {
 			const { render, screen, waitFor } = await import('@testing-library/svelte');
-			const ConfirmModal = (await import('$lib/components/ConfirmModal.svelte')).default;
+			const ConfirmModal = (await import('#lib/components/ConfirmModal.svelte')).default;
 			render(ConfirmModal);
 			const asked = confirm({ title: 'Sure?', message: 'm', confirmText: 'Go ahead', ...(style ? { confirmStyle: style } : {}) });
 			await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: focusedName })));
@@ -140,7 +140,7 @@ describe('confirmModal store', () => {
 
 	it('Enter on the question\'s link follows the link and does not confirm', async () => {
 		const { render, screen } = await import('@testing-library/svelte');
-		const ConfirmModal = (await import('$lib/components/ConfirmModal.svelte')).default;
+		const ConfirmModal = (await import('#lib/components/ConfirmModal.svelte')).default;
 		render(ConfirmModal);
 		const asked = confirm({ title: 'Sure?', message: 'm', link: { href: '#backups', text: 'Which backups HOPS keeps' } });
 		const link = await screen.findByRole('link', { name: 'Which backups HOPS keeps' });

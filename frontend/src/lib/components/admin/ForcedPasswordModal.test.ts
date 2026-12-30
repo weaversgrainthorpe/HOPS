@@ -4,13 +4,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async (orig) => ({
+vi.mock('#lib/utils/api.ts', async (orig) => ({
 	...(await orig<object>()),
 	changePassword: async () => {}
 }));
 
 import ForcedPasswordModal from './ForcedPasswordModal.svelte';
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 
 beforeEach(() => toast.clear());
 

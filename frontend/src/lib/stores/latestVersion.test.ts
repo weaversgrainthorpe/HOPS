@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('$lib/utils/api', () => ({
+vi.mock('#lib/utils/api.ts', () => ({
 	getLatestVersion: vi.fn(),
 	checkLatestVersionNow: vi.fn()
 }));
 
 import { get } from 'svelte/store';
-import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '$lib/utils/api';
+import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '#lib/utils/api.ts';
 import {
 	latestVersion,
 	latestLine,

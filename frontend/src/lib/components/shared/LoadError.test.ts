@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import LoadError from './LoadError.svelte';
-import { endSentence, errorReason, errorReasonInline, NO_REASON, withLead } from '$lib/utils/errors';
+import { endSentence, errorReason, errorReasonInline, NO_REASON, withLead } from '#lib/utils/errors.ts';
 
 describe('LoadError (the one "couldn\'t load" look, audit E1)', () => {
   it('says what failed and why, as an alert with Retry', async () => {

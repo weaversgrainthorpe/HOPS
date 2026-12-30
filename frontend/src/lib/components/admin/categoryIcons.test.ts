@@ -16,17 +16,17 @@ const api = vi.hoisted(() => ({
 	getPictureUsage: vi.fn(),
 	uploadPicture: vi.fn()
 }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	...api
 }));
 const names = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
+vi.mock('#lib/icons/iconNames.ts', () => ({ loadIconNames: names.load }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
-vi.mock('$lib/stores/toast', () => ({ toast: toastMock }));
+vi.mock('#lib/stores/toast.ts', () => ({ toast: toastMock }));
 
 import CategoryManagerDialog from './CategoryManagerDialog.svelte';
-import type { CategoryKind } from '$lib/icons/categoryIcon';
+import type { CategoryKind } from '#lib/icons/categoryIcon.ts';
 import { pictureList, pictureUsage } from '../../../test/pictureListFixture';
 
 beforeEach(() => {

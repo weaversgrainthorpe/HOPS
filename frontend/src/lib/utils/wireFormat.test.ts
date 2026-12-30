@@ -2,10 +2,10 @@
 // form, or none, with a 409 page_out_of_date that says to reload.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { saveDashboard, transferNodes, undoTransfer, getConfig, ConflictError, PAGE_OUT_OF_DATE } from './api';
-import { layoutFormProblem } from '$lib/stores/config';
-import type { TreeDashboard } from '$lib/types/layout';
-import { READ_FORMAT } from '$lib/generated/wire';
-import { savedDashboard } from '$lib/utils/api';
+import { layoutFormProblem } from '#lib/stores/config.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
+import { savedDashboard } from '#lib/utils/api.ts';
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: status < 400, status, text: async () => JSON.stringify(body) }));

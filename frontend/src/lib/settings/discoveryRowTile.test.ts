@@ -1,17 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   getHeldPageIcon: vi.fn(),
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import {
   titleWords, rowIcon, rowIconWords, rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor, detectorCreatedText,
   SITE_NO_ICON, SITE_ICON_NOT_HELD, SITE_ICON_NOT_LOADED, ROW_NO_ICON, CHOOSE_DETECTOR_ICON
 } from './discoveryRowTile';
 import { shownResult, noEdits } from '../../test/latestScanFixture';
-import type { TileItem } from '$lib/types';
+import type { TileItem } from '#lib/types/index.ts';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 beforeEach(() => {

@@ -2,15 +2,15 @@ import { onTab } from '../../../test/wireShape';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
-import { config, SIGNED_OUT_VIEW } from '$lib/stores/config';
+import * as api from '#lib/utils/api.ts';
+import { config, SIGNED_OUT_VIEW } from '#lib/stores/config.ts';
 import Duplicates from './Duplicates.svelte';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 // A big setup can have thousands of duplicate groups. Drawing them all at once froze the browser
 // with no sign of work; the report says it is working, then shows a page of groups at a time.

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
@@ -9,8 +9,8 @@ import { tick } from 'svelte';
 const gotoMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock('$app/navigation', () => ({ goto: gotoMock }));
 
-vi.mock('$lib/editor/treeOps', async () => {
-  const real = await vi.importActual<typeof import('$lib/editor/treeOps')>('$lib/editor/treeOps');
+vi.mock('#lib/editor/treeOps.ts', async () => {
+  const real = await vi.importActual<typeof import('#lib/editor/treeOps.ts')>('#lib/editor/treeOps.ts');
   const spy = <K extends keyof typeof real>(k: K) => vi.fn(real[k] as (...a: unknown[]) => unknown);
   return {
     ...real,
@@ -25,23 +25,23 @@ vi.mock('$lib/editor/treeOps', async () => {
   };
 });
 
-import * as ops from '$lib/editor/treeOps';
+import * as ops from '#lib/editor/treeOps.ts';
 import NodeContextMenu from './NodeContextMenu.svelte';
-import { resetDragForTests, setActiveTab } from '$lib/editor/drag/dragController';
-import { editorDialog, showTabRequest, type MenuRequest } from '$lib/editor/editorUi';
-import { nodeClipboard } from '$lib/stores/nodeClipboard';
-import { liveTabSelection, selectTabsOnly, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
-import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, folderNavFor } from '$lib/stores/folderView';
-import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { holdBusy, undo, session, parkedDraft } from '$lib/stores/editSession';
+import { resetDragForTests, setActiveTab } from '#lib/editor/drag/dragController.ts';
+import { editorDialog, showTabRequest, type MenuRequest } from '#lib/editor/editorUi.ts';
+import { nodeClipboard } from '#lib/stores/nodeClipboard.ts';
+import { liveTabSelection, selectTabsOnly, selectedNodes, tickNode, ticking, toggleNode } from '#lib/stores/nodeSelection.ts';
+import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, folderNavFor } from '#lib/stores/folderView.ts';
+import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import { holdBusy, undo, session, parkedDraft } from '#lib/stores/editSession.ts';
 import SelectionBar from './SelectionBar.svelte';
-import { PASTE_ON_CUT, SELECTION_ACTION_IDS, FOLDER_SELECTION_ACTION_IDS, ONE_TAB_ACTION_IDS, TAB_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
-import { editMode } from '$lib/stores/editMode';
+import { PASTE_ON_CUT, SELECTION_ACTION_IDS, FOLDER_SELECTION_ACTION_IDS, ONE_TAB_ACTION_IDS, TAB_ACTION_IDS, pasteState } from '#lib/editor/selectionActions.ts';
+import { editMode } from '#lib/stores/editMode.ts';
 import EditorDialogs from './EditorDialogs.svelte';
 import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p } from './editorTestKit';
-import { toast } from '$lib/stores/toast';
-import { confirmModalState } from '$lib/stores/confirmModal';
-import type { FolderItem } from '$lib/types/layout';
+import { toast } from '#lib/stores/toast.ts';
+import { confirmModalState } from '#lib/stores/confirmModal.ts';
+import type { FolderItem } from '#lib/types/layout.ts';
 
 function open(target: MenuRequest['target']) {
   const onClose = vi.fn();
@@ -271,7 +271,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
   });
 
   it('the menu names one ticked tab in the singular, and two in the plural', async () => {
-    const { theTickedTabs } = await import('$lib/editor/selection');
+    const { theTickedTabs } = await import('#lib/editor/selection.ts');
     expect(theTickedTabs(1)).toBe('the 1 ticked tab');
     expect(theTickedTabs(2)).toBe('the 2 ticked tabs');
   });
@@ -311,7 +311,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
   });
 
   it('Copy in the item\'s section copies just it; Untick all unticks; Tick adds it', async () => {
-    const { nodeClipboard } = await import('$lib/stores/nodeClipboard');
+    const { nodeClipboard } = await import('#lib/stores/nodeClipboard.ts');
     tickNode('a');
     open({ kind: 'node', id: 'b' });
     await fireEvent.click(item('Copy B'));
@@ -337,7 +337,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
   });
 
   it('Task 130 fix round 1 (review M2): Tick on a folder from its menu says what it now includes', async () => {
-    const { selectionNotice } = await import('$lib/stores/nodeSelection');
+    const { selectionNotice } = await import('#lib/stores/nodeSelection.ts');
     tickNode('x');
     tickNode('a');
     open({ kind: 'node', id: 'f1' });
@@ -456,7 +456,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(get(editorDialog)).toEqual({ kind: 'folder', to: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
     r.unmount();
     toggleNode('a', false);
-    const { copySelection } = await import('$lib/stores/nodeClipboard');
+    const { copySelection } = await import('#lib/stores/nodeClipboard.ts');
     copySelection();
     open({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 36, y: 0 } });
     await fireEvent.click(item('Paste here'));

@@ -3,9 +3,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import ZoneMap from './ZoneMap.svelte';
-import { hourBands, loadedZoneMap, loadZoneMap, readPath, readZoneMap, type ZoneHours, type ZoneMapData } from '$lib/settings/zoneMap';
-import { hoverCardState, resetHoverCard, HOVER_DELAY_MS } from '$lib/utils/hoverCard';
-import { forgetServerClock, noteServerClock } from '$lib/utils/dateTime';
+import { hourBands, loadedZoneMap, loadZoneMap, readPath, readZoneMap, type ZoneHours, type ZoneMapData } from '#lib/settings/zoneMap.ts';
+import { hoverCardState, resetHoverCard, HOVER_DELAY_MS } from '#lib/utils/hoverCard.ts';
+import { forgetServerClock, noteServerClock } from '#lib/utils/dateTime.ts';
 
 // jsdom has no canvas: ZoneMap measures its hour words without one (its own fallback), so getContext answers null
 // here rather than printing jsdom's "Not implemented" line for every map drawn (branch review W4).

@@ -42,7 +42,7 @@ describe('the software named in THIRD_PARTY_NOTICES.md', () => {
       const text = readFileSync(`src/${file}`, 'utf-8');
       for (const m of text.matchAll(/^\s*(?:import|export)\s(?!type\s)[^'";]*?from\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]/gm)) {
         const from = m[1] ?? m[2] ?? m[3];
-        if (/^[.$/]/.test(from) || from === 'vitest') continue; // HOPS's own, SvelteKit's names for its own parts, or a test's helper
+        if (/^[.$#/]/.test(from) || from === 'vitest') continue; // HOPS's own, SvelteKit's names for its own parts, or a test's helper
         imported.set(from.split('/').slice(0, from.startsWith('@') ? 2 : 1).join('/'), file);
       }
     }

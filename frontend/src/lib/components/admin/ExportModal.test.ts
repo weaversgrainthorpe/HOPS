@@ -1,14 +1,14 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
-vi.mock('$lib/utils/api', async (orig) => ({
-  ...(await orig<typeof import('$lib/utils/api')>()),
+import { READ_FORMAT } from '#lib/generated/wire.ts';
+vi.mock('#lib/utils/api.ts', async (orig) => ({
+  ...(await orig<typeof import('#lib/utils/api.ts')>()),
   getConfig: vi.fn(),
   exportConfig: vi.fn()
 }));
 import { render, screen } from '@testing-library/svelte';
 import ExportModal from './ExportModal.svelte';
-import { config } from '$lib/stores/config';
-import type { Config } from '$lib/types';
+import { config } from '#lib/stores/config.ts';
+import type { Config } from '#lib/types/index.ts';
 
 afterEach(() => config.set(null));
 
@@ -36,9 +36,9 @@ describe('ExportModal (m7)', () => {
 
 describe('ExportModal with only the index of the other dashboards', () => {
   it('a failed load of every dashboard is said, and nothing is exported', async () => {
-    const api = await import('$lib/utils/api');
-    const { config, resetPartialLoadingForTests } = await import('$lib/stores/config');
-    const { toast } = await import('$lib/stores/toast');
+    const api = await import('#lib/utils/api.ts');
+    const { config, resetPartialLoadingForTests } = await import('#lib/stores/config.ts');
+    const { toast } = await import('#lib/stores/toast.ts');
     const { render, screen, fireEvent, waitFor } = await import('@testing-library/svelte');
     const { default: ExportModal } = await import('./ExportModal.svelte');
     const err = vi.spyOn(toast, 'error');
@@ -61,8 +61,8 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
   const home = () => ({ id: 'd1', name: 'Home', path: '/home', position: 0, revision: 4, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] });
 
   it('a failed export shows its reason in the dialog (and the toast), never only "Couldn\'t export"', async () => {
-    const api = await import('$lib/utils/api');
-    const { toast } = await import('$lib/stores/toast');
+    const api = await import('#lib/utils/api.ts');
+    const { toast } = await import('#lib/stores/toast.ts');
     const { fireEvent, waitFor } = await import('@testing-library/svelte');
     const err = vi.spyOn(toast, 'error');
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home()] } as never);
@@ -79,8 +79,8 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
   });
 
   it('HOPS\'s refusal that already says "Couldn\'t export" is said once, not "Couldn\'t export: Couldn\'t export"', async () => {
-    const api = await import('$lib/utils/api');
-    const { toast } = await import('$lib/stores/toast');
+    const api = await import('#lib/utils/api.ts');
+    const { toast } = await import('#lib/stores/toast.ts');
     const { fireEvent, waitFor } = await import('@testing-library/svelte');
     const err = vi.spyOn(toast, 'error');
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home()] } as never);
@@ -91,9 +91,9 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
   });
 
   it('the unsaved-changes note shows only while the edit session has changes, and its Save saves the draft', async () => {
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     const { fireEvent, waitFor } = await import('@testing-library/svelte');
-    const { begin, apply, resetEditSessionForTests } = await import('$lib/stores/editSession');
+    const { begin, apply, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
     config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home()] } as never);
     try {
       // No session: no note.

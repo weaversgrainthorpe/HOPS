@@ -3,7 +3,7 @@
 // 24-column cells and doubled by `p`, as 3.2 converts every 3.1 layout.
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import {
   TreeOpError, groupIntoNewFolder, assertGridNoOverlap, moveBetween, moveNodes, copyNodes, mergeIntoNewFolder,
   duplicateNode, pasteSnapshot, insertNode, extractFolder, resolveContainer, resizedPlacement, firstFreeCell, fitFolderMinimum

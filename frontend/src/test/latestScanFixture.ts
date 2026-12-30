@@ -1,6 +1,6 @@
 // The latest scan as the server sends it (GET /api/discovery/scan, the wire's ScanAnswer), for the Discovery pages'
 // tests: whole, with every list present ([] for none), as the wire promises.
-import type { LatestScan, ShownResult, Edits, ScanAnswer } from '$lib/utils/api';
+import type { LatestScan, ShownResult, Edits, ScanAnswer } from '#lib/utils/api.ts';
 
 /** A row's Edits with nothing changed. */
 export function noEdits(over: Partial<Edits> = {}): Edits {

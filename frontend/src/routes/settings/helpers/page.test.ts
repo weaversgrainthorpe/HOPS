@@ -1,6 +1,6 @@
 import { onTab } from '../../../test/wireShape';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 // /settings/helpers: how it works, the computers paired with this HOPS (each with its scripts and a
@@ -16,18 +16,18 @@ const api = vi.hoisted(() => ({
 	listSettings: vi.fn(),
 	getConfig: vi.fn()
 }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	...api
 }));
 const copyText = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
+vi.mock('#lib/utils/clipboard.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/clipboard.ts')), copyText }));
 
-vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+vi.mock('#lib/utils/showIt.ts', () => ({ showOnDashboard: vi.fn() }));
 // The page's Save for the leave prompt, as registered (the prompt itself is editSession's, tested there).
 const leaveSave = vi.hoisted(() => ({ fn: null as null | (() => Promise<boolean>) }));
-vi.mock('$lib/stores/editSession', async () => {
-	const actual = await vi.importActual<typeof import('$lib/stores/editSession')>('$lib/stores/editSession');
+vi.mock('#lib/stores/editSession.ts', async () => {
+	const actual = await vi.importActual<typeof import('#lib/stores/editSession.ts')>('#lib/stores/editSession.ts');
 	return {
 		...actual,
 		setPageSave: (fn: (() => Promise<boolean>) | null) => {
@@ -38,19 +38,19 @@ vi.mock('$lib/stores/editSession', async () => {
 });
 
 import Page from './+page.svelte';
-import { showOnDashboard } from '$lib/utils/showIt';
-import { config, configError } from '$lib/stores/config';
-import type { Config } from '$lib/types';
-import { globalAnimations } from '$lib/settings/globalAnimations';
-import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
-import { SOFT_PULSE_MS, APPEAR_MS, PULSE_RING_GAP_MS } from '$lib/editor/drag/flourishes';
-import type { Computer, InstallInfo } from '$lib/helper/computers';
-import { whereToRun } from '$lib/helper/computers';
-import { formatDate } from '$lib/utils/dateTime';
+import { showOnDashboard } from '#lib/utils/showIt.ts';
+import { config, configError } from '#lib/stores/config.ts';
+import type { Config } from '#lib/types/index.ts';
+import { globalAnimations } from '#lib/settings/globalAnimations.ts';
+import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '#lib/editor/drag/dropAnimation.ts';
+import { SOFT_PULSE_MS, APPEAR_MS, PULSE_RING_GAP_MS } from '#lib/editor/drag/flourishes.ts';
+import type { Computer, InstallInfo } from '#lib/helper/computers.ts';
+import { whereToRun } from '#lib/helper/computers.ts';
+import { formatDate } from '#lib/utils/dateTime.ts';
 import { get } from 'svelte/store';
-import { pageUnsaved } from '$lib/stores/editSession';
-import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
-import { ComputerInUseError } from '$lib/utils/api';
+import { pageUnsaved } from '#lib/stores/editSession.ts';
+import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
+import { ComputerInUseError } from '#lib/utils/api.ts';
 
 const hour = 3600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -761,7 +761,7 @@ describe('/settings/helpers: your computers', () => {
 	});
 
 	it('a rename here is what the run window calls that computer', async () => {
-		const { knownComputerName } = await import('$lib/helper/runs');
+		const { knownComputerName } = await import('#lib/helper/runs.ts');
 		api.renameHelperComputer.mockResolvedValueOnce(computer({ name: 'database' }));
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');

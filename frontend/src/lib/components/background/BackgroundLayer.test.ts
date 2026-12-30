@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { presetUrl } from '$lib/utils/presetUrl';
+import { presetUrl } from '#lib/utils/presetUrl.ts';
 import BackgroundLayer from './BackgroundLayer.svelte';
-import type { Background } from '$lib/types';
-import { config } from '$lib/stores/config';
+import type { Background } from '#lib/types/index.ts';
+import { config } from '#lib/stores/config.ts';
 
 // Phase 3.2b step 13: a background's pictures are pointers, drawn from the dashboard's entries. Each address a test
 // uses is one of yours (`pic`), its entry held with a stored dashboard (the layer falls back to those entries).

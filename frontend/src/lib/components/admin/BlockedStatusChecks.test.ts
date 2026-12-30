@@ -1,20 +1,20 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, within, fireEvent } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return { ...actual, listSettings: vi.fn() };
 });
 
-vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+vi.mock('#lib/utils/showIt.ts', () => ({ showOnDashboard: vi.fn() }));
 
-import * as api from '$lib/utils/api';
-import { showOnDashboard } from '$lib/utils/showIt';
+import * as api from '#lib/utils/api.ts';
+import { showOnDashboard } from '#lib/utils/showIt.ts';
 import BlockedStatusChecks from './BlockedStatusChecks.svelte';
-import { config, configError } from '$lib/stores/config';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import { config, configError } from '#lib/stores/config.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 import { onTab } from '../../../test/wireShape';
 
 const tile = (id: string, enabled?: boolean) => ({

@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { get } from 'svelte/store';
 import TickBox from './TickBox.svelte';
-import { selectedNodes, clearSelection, toggleNode } from '$lib/stores/nodeSelection';
+import { selectedNodes, clearSelection, toggleNode } from '#lib/stores/nodeSelection.ts';
 
 beforeEach(() => clearSelection());
 

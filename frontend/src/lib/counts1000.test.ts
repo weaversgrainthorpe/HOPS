@@ -1,15 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 
 // Review round 3 of Task 179: counts over 999 in these messages are in the one number style (formatCount,
 // rulebook 55), never "1500" beside "1,500".
-vi.mock('$lib/stores/confirmModal', async (orig) => ({ ...(await orig<object>()), confirm: vi.fn(async () => false) }));
-import { confirm } from '$lib/stores/confirmModal';
-import { config } from '$lib/stores/config';
-import { deleteReportTiles, type ReportTile } from '$lib/editor/reportActions';
-import { deleteDashboardsLabel, describeDashboardsDelete } from '$lib/settings/deleteDashboards';
-import { summaryLine } from '$lib/pictures/removedPictures';
-import type { Config } from '$lib/types';
+vi.mock('#lib/stores/confirmModal.ts', async (orig) => ({ ...(await orig<object>()), confirm: vi.fn(async () => false) }));
+import { confirm } from '#lib/stores/confirmModal.ts';
+import { config } from '#lib/stores/config.ts';
+import { deleteReportTiles, type ReportTile } from '#lib/editor/reportActions.ts';
+import { deleteDashboardsLabel, describeDashboardsDelete } from '#lib/settings/deleteDashboards.ts';
+import { summaryLine } from '#lib/pictures/removedPictures.ts';
+import type { Config } from '#lib/types/index.ts';
 
 describe('counts over 999', () => {
   it('Settings › Dashboards: the delete question, its "and N more", its button and the hidden note', () => {

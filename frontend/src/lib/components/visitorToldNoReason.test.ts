@@ -7,12 +7,10 @@ import { get, writable } from 'svelte/store';
 // show such a reason is here (a dashboard that couldn't load at all: DashboardLoadFailed.test.ts).
 const nav = vi.hoisted(() => ({ goto: vi.fn(async () => {}) }));
 vi.mock('$app/navigation', () => ({ goto: nav.goto, beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$app/stores', () => {
-	const page = writable({ url: new URL('http://localhost/home'), params: { dashboard: 'home' }, route: { id: '/[dashboard]' } });
-	return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/home'), params: { dashboard: 'home' }, route: { id: '/[dashboard]' } });
 const { getBackendVersion } = vi.hoisted(() => ({ getBackendVersion: vi.fn(async () => ({ version: '3.2.0' }) as unknown) }));
-vi.mock('$lib/utils/api', async (orig) => ({ ...(await orig<object>()), getBackendVersion }));
+vi.mock('#lib/utils/api.ts', async (orig) => ({ ...(await orig<object>()), getBackendVersion }));
 
 import OtherDashboardsStatus from './OtherDashboardsStatus.svelte';
 import SearchModal from './SearchModal.svelte';
@@ -20,18 +18,18 @@ import OfflineBanner from './OfflineBanner.svelte';
 import BackendStatus from './BackendStatus.svelte';
 import AboutModal from './AboutModal.svelte';
 import Dashboard from './Dashboard.svelte';
-import { isAuthenticated, mustChangePassword } from '$lib/stores/auth';
-import { config, configError, dashboardFetches, keptFailure, otherDashboards, showingKept } from '$lib/stores/config';
-import { backendStatus } from '$lib/stores/backendStatus';
-import { staleReason } from '$lib/stores/status';
-import { toast } from '$lib/stores/toast';
-import { showOnDashboard } from '$lib/utils/showIt';
-import { HttpStatusError } from '$lib/utils/api';
-import { shownFor } from '$lib/helper/runs';
-import { dotFor } from '$lib/helper/computerDots';
-import { RunError } from '$lib/helper/runApi';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import { isAuthenticated, mustChangePassword } from '#lib/stores/auth.ts';
+import { config, configError, dashboardFetches, keptFailure, otherDashboards, showingKept } from '#lib/stores/config.ts';
+import { backendStatus } from '#lib/stores/backendStatus.ts';
+import { staleReason } from '#lib/stores/status.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { showOnDashboard } from '#lib/utils/showIt.ts';
+import { HttpStatusError } from '#lib/utils/api.ts';
+import { shownFor } from '#lib/helper/runs.ts';
+import { dotFor } from '#lib/helper/computerDots.ts';
+import { RunError } from '#lib/helper/runApi.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const WHY = 'the database is locked';
 const home = { id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] } as unknown as TreeDashboard;

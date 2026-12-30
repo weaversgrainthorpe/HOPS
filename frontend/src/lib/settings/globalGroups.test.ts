@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { SETTING_KEYS } from '$lib/generated/settings';
+import { SETTING_KEYS } from '#lib/generated/settings.ts';
 
 // Every setting the server has, in its order: generated from the server's own list (npm run twins).
 const registry = { keys: SETTING_KEYS };

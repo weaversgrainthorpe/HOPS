@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/svelte';
-import { resetCanvasWidthForTests } from '$lib/layout/canvasWidth';
+import { resetCanvasWidthForTests } from '#lib/layout/canvasWidth.ts';
 
 // Reset DOM between tests so components from one test don't leak into the next
 afterEach(() => {

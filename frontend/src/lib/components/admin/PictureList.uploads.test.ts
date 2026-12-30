@@ -4,11 +4,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
-const server = vi.hoisted(() => ({ rows: [] as import('$lib/generated/wire').PictureRow[], atFails: false }));
+const server = vi.hoisted(() => ({ rows: [] as import('#lib/generated/wire.ts').PictureRow[], atFails: false }));
 const api = vi.hoisted(() => ({ getPictureList: vi.fn(), getPictureUsage: vi.fn(), uploadPicture: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({ ...(await vi.importActual<object>('$lib/utils/api')), ...api }));
+vi.mock('#lib/utils/api.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/api.ts')), ...api }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
-vi.mock('$lib/stores/toast', () => ({ toast: toastMock }));
+vi.mock('#lib/stores/toast.ts', () => ({ toast: toastMock }));
 
 import PictureList from './PictureList.svelte';
 

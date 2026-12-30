@@ -4,7 +4,7 @@ import { render } from '@testing-library/svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 
 import UsagePlaces from './UsagePlaces.svelte';
-import type { UsagePlace } from '$lib/usage/places';
+import type { UsagePlace } from '#lib/usage/places.ts';
 import { everyLine } from '../../../test/everyLine';
 
 // The place line (THE report row in its detail form) reads "path › name" with a space each side of the ›, on every

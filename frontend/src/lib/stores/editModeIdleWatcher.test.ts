@@ -7,13 +7,13 @@ vi.mock('./config', async () => {
 	current.v = writable<unknown>(undefined);
 	return { ...actual, currentRoute: current.v };
 });
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	listSettings: vi.fn(),
 	getDashboardSettings: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { refreshTimeoutFromSettings, getIdleTimeoutMs, initEditModeIdleWatcher, idleTimeoutWords } from './editModeIdleWatcher';
 import { toast } from './toast';
 import { editMode } from './editMode';

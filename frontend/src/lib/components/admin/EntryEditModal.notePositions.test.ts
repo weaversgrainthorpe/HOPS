@@ -6,8 +6,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
-import { editMode } from '$lib/stores/editMode';
-import type { TileItem } from '$lib/types';
+import { editMode } from '#lib/stores/editMode.ts';
+import type { TileItem } from '#lib/types/index.ts';
 
 const note: TileItem = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium' };
 

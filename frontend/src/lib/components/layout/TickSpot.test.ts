@@ -5,18 +5,18 @@
 // and wide), a minimised folder and a folder open on the tab all use it, as the item's own child (so nothing
 // inside the item moves it), never inside its title bar.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
-import { tickBadgeSpot } from '$lib/editor/handleFit';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { clearSelection } from '$lib/stores/nodeSelection';
-import { NOTE_SHAPES } from '$lib/layout/geometry';
-import type { TreeDashboard } from '$lib/types/layout';
+import { tickBadgeSpot } from '#lib/editor/handleFit.ts';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { clearSelection } from '#lib/stores/nodeSelection.ts';
+import { NOTE_SHAPES } from '#lib/layout/geometry.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 class FakeRO {
   cb: ResizeObserverCallback;

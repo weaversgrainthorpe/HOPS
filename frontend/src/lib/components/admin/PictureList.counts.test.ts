@@ -10,11 +10,11 @@
 // Source's first choice is "All icons (n)" / "All backgrounds (n)" (the server's label is "All").
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import type { ListCategory, ListSetCategory, PictureList as PictureListAnswer } from '$lib/generated/wire';
+import type { ListCategory, ListSetCategory, PictureList as PictureListAnswer } from '#lib/generated/wire.ts';
 import { listCategory, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 const api = vi.hoisted(() => ({ getPictureList: vi.fn(), getPictureUsage: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({ ...(await vi.importActual<object>('$lib/utils/api')), ...api }));
+vi.mock('#lib/utils/api.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/api.ts')), ...api }));
 
 import PictureList from './PictureList.svelte';
 

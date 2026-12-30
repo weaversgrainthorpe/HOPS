@@ -2,14 +2,14 @@
 // every frame (Tenet 4, 47cdeb4). Counts the calls of applyDragOut while a drag holding a folder open moves.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 const calls = vi.hoisted(() => ({ n: 0 }));
-vi.mock('$lib/stores/folderView', async () => {
-  const actual = await vi.importActual<typeof import('$lib/stores/folderView')>('$lib/stores/folderView');
+vi.mock('#lib/stores/folderView.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/stores/folderView.ts')>('#lib/stores/folderView.ts');
   return {
     ...actual,
     applyDragOut: (...a: Parameters<typeof actual.applyDragOut>) => {
@@ -22,9 +22,9 @@ vi.mock('$lib/stores/folderView', async () => {
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import TabCanvas from './TabCanvas.svelte';
-import { dragSource, resetDragForTests, setActiveTab, setDragEnv } from '$lib/editor/drag/dragController';
-import { resetOpenInPlaceForTests, setDragOpens } from '$lib/stores/openInPlace';
-import { setLayout, resetEditor, startSession, draft, folder, tile, p, FakeRO } from '$lib/components/editor/editorTestKit';
+import { dragSource, resetDragForTests, setActiveTab, setDragEnv } from '#lib/editor/drag/dragController.ts';
+import { resetOpenInPlaceForTests, setDragOpens } from '#lib/stores/openInPlace.ts';
+import { setLayout, resetEditor, startSession, draft, folder, tile, p, FakeRO } from '#lib/components/editor/editorTestKit.ts';
 
 let frames: FrameRequestCallback[] = [];
 const flush = () => {

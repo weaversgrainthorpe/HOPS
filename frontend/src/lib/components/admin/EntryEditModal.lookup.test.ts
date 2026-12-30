@@ -2,23 +2,23 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   lookupAddress: vi.fn(),
   addFoundIcon: vi.fn()
 }));
-vi.mock('$lib/stores/editSession', async () => ({
-  ...(await vi.importActual<object>('$lib/stores/editSession')),
+vi.mock('#lib/stores/editSession.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/stores/editSession.ts')),
   addPictureEntry: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import EntryEditModal from './EntryEditModal.svelte';
-import { editMode } from '$lib/stores/editMode';
-import { FOUND_ICON_NOTE, PAGE_ICON_NOT_FOR_ROW } from '$lib/utils/addressLookup';
-import * as editSession from '$lib/stores/editSession';
-import type { PictureEntry } from '$lib/generated/wire';
-import type { TileItem } from '$lib/types';
+import { editMode } from '#lib/stores/editMode.ts';
+import { FOUND_ICON_NOTE, PAGE_ICON_NOT_FOR_ROW } from '#lib/utils/addressLookup.ts';
+import * as editSession from '#lib/stores/editSession.ts';
+import type { PictureEntry } from '#lib/generated/wire.ts';
+import type { TileItem } from '#lib/types/index.ts';
 
 // Batch T part 2: leaving the Address fills in Name and Icon (never over the admin's), and says so.
 const blank: TileItem = { id: '', name: '', link: { url: '', statusCheck: false }, icon: '', size: 'medium' } as TileItem;

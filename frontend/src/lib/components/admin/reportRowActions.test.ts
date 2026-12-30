@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
 
 // Every Settings › Dashboards report offers the same row actions on a tile, in one order (Locate,
@@ -7,8 +7,8 @@ import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-li
 // tile and its dashboard › tab › folder, saves through the revision-checked report save, and the row
 // goes. A refusal (another browser's edit lease, an edit session here) is said on the row.
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return {
     ...actual,
     saveDashboard: vi.fn(),
@@ -20,12 +20,12 @@ vi.mock('$lib/utils/api', async () => {
     listSettings: vi.fn()
   };
 });
-vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn() }));
-vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+vi.mock('#lib/stores/confirmModal.ts', () => ({ confirm: vi.fn() }));
+vi.mock('#lib/utils/showIt.ts', () => ({ showOnDashboard: vi.fn() }));
 // A conflict reloads the dashboards: here the "server" hands back `serverDoc` (set per test).
 let serverDoc: unknown = null;
-vi.mock('$lib/stores/config', async () => {
-  const actual = await vi.importActual<typeof import('$lib/stores/config')>('$lib/stores/config');
+vi.mock('#lib/stores/config.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/stores/config.ts')>('#lib/stores/config.ts');
   return {
     ...actual,
     loadConfig: vi.fn(async () => {
@@ -33,21 +33,21 @@ vi.mock('$lib/stores/config', async () => {
     })
   };
 });
-vi.mock('$lib/stores/editSession', async () => {
-  const actual = await vi.importActual<typeof import('$lib/stores/editSession')>('$lib/stores/editSession');
+vi.mock('#lib/stores/editSession.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/stores/editSession.ts')>('#lib/stores/editSession.ts');
   return { ...actual, dashboardsBeingEdited: vi.fn(() => new Set<string>()) };
 });
 
-import * as api from '$lib/utils/api';
-import { confirm } from '$lib/stores/confirmModal';
-import { showOnDashboard } from '$lib/utils/showIt';
-import { dashboardsBeingEdited } from '$lib/stores/editSession';
-import { config, configError } from '$lib/stores/config';
-import { toast } from '$lib/stores/toast';
-import { EDIT_CONFLICT_CLOSED } from '$lib/editor/reportActions';
-import { editMode } from '$lib/stores/editMode';
-import type { Config } from '$lib/types';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import * as api from '#lib/utils/api.ts';
+import { confirm } from '#lib/stores/confirmModal.ts';
+import { showOnDashboard } from '#lib/utils/showIt.ts';
+import { dashboardsBeingEdited } from '#lib/stores/editSession.ts';
+import { config, configError } from '#lib/stores/config.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { EDIT_CONFLICT_CLOSED } from '#lib/editor/reportActions.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 import DeadLinks from './DeadLinks.svelte';
 import Duplicates from './Duplicates.svelte';
 import CheckAllLinks from './CheckAllLinks.svelte';
@@ -422,7 +422,7 @@ describe('Delete after a conflict: the list really is brought up to date', () =>
   it('a reload that fails says so instead of claiming the list is up to date', async () => {
     vi.mocked(confirm).mockResolvedValue(true);
     vi.mocked(api.saveDashboard).mockRejectedValue(conflict());
-    const { loadConfig } = await import('$lib/stores/config');
+    const { loadConfig } = await import('#lib/stores/config.ts');
     vi.mocked(loadConfig).mockImplementationOnce(async () => configError.set('HOPS is unreachable'));
     render(Duplicates);
     const row = await found('[data-dup-tile="plex"]', 2000);

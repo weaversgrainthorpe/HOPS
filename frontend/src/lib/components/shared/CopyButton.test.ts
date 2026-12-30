@@ -5,14 +5,14 @@ import { get } from 'svelte/store';
 // A Copy button for a line to paste: a copy that worked shows a tick for a moment (with a small
 // turn-and-pop when motion is allowed) and a success toast; a failed copy shows no tick and the error toast.
 const copyText = vi.hoisted(() => vi.fn(async (_t: string) => {}));
-vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
+vi.mock('#lib/utils/clipboard.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/clipboard.ts')), copyText }));
 
-import '$lib/icons/offline-bundle'; // the icons drawn as in the app (the tick's svg is what turns)
+import '#lib/icons/offline-bundle.ts'; // the icons drawn as in the app (the tick's svg is what turns)
 import CopyButton from './CopyButton.svelte';
-import { toast } from '$lib/stores/toast';
-import { globalAnimations } from '$lib/settings/globalAnimations';
-import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
-import { COPIED_SHOW_MS, COPIED_MORPH_MS } from '$lib/editor/drag/flourishes';
+import { toast } from '#lib/stores/toast.ts';
+import { globalAnimations } from '#lib/settings/globalAnimations.ts';
+import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '#lib/editor/drag/dropAnimation.ts';
+import { COPIED_SHOW_MS, COPIED_MORPH_MS } from '#lib/editor/drag/flourishes.ts';
 
 let anims: { el: Element; opts: KeyframeAnimationOptions }[] = [];
 let reduced = false;

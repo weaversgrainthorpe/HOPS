@@ -5,21 +5,21 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 // /settings/global: the global settings, on their own page. The shell only shows a page
 // once signed in (with no pending password change), so the page loads its settings when it opens.
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), replaceState: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	listSettings: vi.fn(),
 	restartHops: vi.fn(),
 	getConfig: vi.fn(() => new Promise(() => {}))
 }));
-vi.mock('$lib/settings/restartHops', async () => ({
-	...(await vi.importActual<object>('$lib/settings/restartHops')),
+vi.mock('#lib/settings/restartHops.ts', async () => ({
+	...(await vi.importActual<object>('#lib/settings/restartHops.ts')),
 	waitForRestart: vi.fn(),
 	waitForAddress: vi.fn()
 }));
 // The Time zone map's data: HOPS's real built-in map, unless a test makes it fail.
-vi.mock('$lib/settings/zoneMap', async () => {
-	const actual = await vi.importActual<typeof import('$lib/settings/zoneMap')>('$lib/settings/zoneMap');
+vi.mock('#lib/settings/zoneMap.ts', async () => {
+	const actual = await vi.importActual<typeof import('#lib/settings/zoneMap.ts')>('#lib/settings/zoneMap.ts');
 	const { readMapFileFromDisk } = await import('../../../test/zoneMapFiles');
 	return {
 		...actual,
@@ -27,26 +27,26 @@ vi.mock('$lib/settings/zoneMap', async () => {
 		loadZoneHours: vi.fn(() => actual.loadZoneHours(readMapFileFromDisk))
 	};
 });
-vi.mock('$lib/stores/config', async () => ({
-	...(await vi.importActual<object>('$lib/stores/config')),
+vi.mock('#lib/stores/config.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/config.ts')),
 	saveGlobalSetting: vi.fn(async () => ({ success: true })),
 	saveGlobalSettingList: vi.fn(async () => ({ success: true })),
 	resetGlobalSetting: vi.fn(async () => ({ success: true }))
 }));
 
-import * as api from '$lib/utils/api';
-import { resetGlobalSetting, saveGlobalSetting, settingsReturn } from '$lib/stores/config';
+import * as api from '#lib/utils/api.ts';
+import { resetGlobalSetting, saveGlobalSetting, settingsReturn } from '#lib/stores/config.ts';
 import { get } from 'svelte/store';
-import { replaceState } from '$app/navigation';
-import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
-import { globalAnimations } from '$lib/settings/globalAnimations';
+import { goto } from '$app/navigation';
+import { globalNav, resetGlobalNavForTests } from '#lib/settings/globalNav.ts';
+import { globalAnimations } from '#lib/settings/globalAnimations.ts';
 import Page from './+page.svelte';
 import { answering } from '../../../test/settingsAnswer';
-import { waitForRestart, waitForAddress, forgetPortAtLoad } from '$lib/settings/restartHops';
-import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '$lib/stores/editSession';
-import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
-import { loadZoneMap } from '$lib/settings/zoneMap';
-import { forgetServerClock, noteServerClock } from '$lib/utils/dateTime';
+import { waitForRestart, waitForAddress, forgetPortAtLoad } from '#lib/settings/restartHops.ts';
+import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
+import { loadZoneMap } from '#lib/settings/zoneMap.ts';
+import { forgetServerClock, noteServerClock } from '#lib/utils/dateTime.ts';
 // The map's own projection (a plain node build script), so a click lands where the map draws a place.
 import { HEIGHT, project } from '../../../../scripts/generate-zone-map.mjs';
 
@@ -456,7 +456,7 @@ describe('/settings/global groups', () => {
 		expect(get(globalNav).active).toBe('look-motion');
 		await waitFor(() => expect(links[1].getAttribute('aria-current')).toBe('location'));
 		expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Look & motion', level: 3 }));
-		expect(replaceState).toHaveBeenCalledWith('#look-motion', {});
+		expect(goto).toHaveBeenCalledWith('#look-motion', { shallow: true, replace: true });
 	});
 
 	it('a failed load lists no groups (never a sidebar of groups with nothing behind them)', async () => {

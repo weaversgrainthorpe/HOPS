@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import ConfirmModal from './ConfirmModal.svelte';
-import { confirm, confirmChoice, closeConfirmModal } from '$lib/stores/confirmModal';
+import { confirm, confirmChoice, closeConfirmModal } from '#lib/stores/confirmModal.ts';
 
 afterEach(() => closeConfirmModal(false));
 
@@ -28,7 +28,7 @@ describe('ConfirmModal buttons', () => {
 // Owner (Task 30 fix round 1): a delete question is formatted, not one dense paragraph.
 describe('ConfirmModal formatted parts', () => {
   it('shows the list, the notes and the link on their own lines', async () => {
-    const { confirm } = await import('$lib/stores/confirmModal');
+    const { confirm } = await import('#lib/stores/confirmModal.ts');
     render(ConfirmModal);
     void confirm({
       title: 'Delete these 2 tiles?', message: '',

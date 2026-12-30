@@ -2,25 +2,25 @@
 // another backend). This build writes the current form, so it must REFUSE to save into it — visibly — rather than
 // mix forms. Never silent: a toast says why and what to do.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   transferNodes: vi.fn(),
   getConfig: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
-import { PAGE_OUT_OF_DATE } from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
+import { PAGE_OUT_OF_DATE } from '#lib/utils/api.ts';
 import { config, layoutFormProblem, applySavedLayout, saveDashboardDetails } from './config';
 import { apply, begin, save, resetEditSessionForTests, session, dirty } from './editSession';
 import { toast } from './toast';
-import { updateNode } from '$lib/editor/treeOps';
-import { transferAndRebase } from '$lib/editor/editorActions';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import { updateNode } from '#lib/editor/treeOps.ts';
+import { transferAndRebase } from '#lib/editor/editorActions.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 function dash(): TreeDashboard {
   return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],

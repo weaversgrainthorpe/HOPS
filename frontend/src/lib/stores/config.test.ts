@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { get } from 'svelte/store';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return {
     ConflictError: actual.ConflictError,
     EditLeaseError: actual.EditLeaseError,
@@ -21,7 +21,7 @@ vi.mock('$lib/utils/api', async () => {
   };
 });
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import {
   config,
   dashboards,
@@ -556,7 +556,7 @@ describe('saveDashboardDetails applies the dialog as the draft does (withLook)',
 
 // Task 166 re-review S1: the port waiting when the app's page loads is noted at the first fresh admin read
 // of the config (not when Settings › Global first opens); a later read never changes it.
-import { forgetPortAtLoad, policyCoversPort } from '$lib/settings/restartHops';
+import { forgetPortAtLoad, policyCoversPort } from '#lib/settings/restartHops.ts';
 describe('the port waiting when the app loads', () => {
   it('is noted from the first read, and kept', async () => {
     forgetPortAtLoad();

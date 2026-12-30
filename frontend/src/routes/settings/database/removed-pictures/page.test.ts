@@ -1,18 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('$lib/utils/api', async (orig) => ({
-	...(await orig<typeof import('$lib/utils/api')>()),
+vi.mock('#lib/utils/api.ts', async (orig) => ({
+	...(await orig<typeof import('#lib/utils/api.ts')>()),
 	getRemovedPictures: vi.fn(),
 	deleteRemovedPictures: vi.fn()
 }));
-vi.mock('$lib/stores/confirmModal', async (orig) => ({ ...(await orig<object>()), confirm: vi.fn(async () => true) }));
-vi.mock('$lib/utils/download', async (orig) => ({ ...(await orig<object>()), downloadBlob: vi.fn() }));
+vi.mock('#lib/stores/confirmModal.ts', async (orig) => ({ ...(await orig<object>()), confirm: vi.fn(async () => true) }));
+vi.mock('#lib/utils/download.ts', async (orig) => ({ ...(await orig<object>()), downloadBlob: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import Page from './+page.svelte';
-import { getRemovedPictures, deleteRemovedPictures, type RemovedRecord } from '$lib/utils/api';
-import { confirm } from '$lib/stores/confirmModal';
-import { downloadBlob } from '$lib/utils/download';
+import { getRemovedPictures, deleteRemovedPictures, type RemovedRecord } from '#lib/utils/api.ts';
+import { confirm } from '#lib/stores/confirmModal.ts';
+import { downloadBlob } from '#lib/utils/download.ts';
 
 // Task 195: Settings › Database › Removed pictures. Each pass's list: when and what brought it, each
 // picture with why and where it was used; Delete (the shared question); Download text and CSV; a list

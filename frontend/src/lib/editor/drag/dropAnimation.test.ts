@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import { containerMetrics } from '$lib/layout/geometry';
-import { toast } from '$lib/stores/toast';
-import { undo } from '$lib/stores/editSession';
-import type { FolderItem, TreeDashboard } from '$lib/types/layout';
+import { containerMetrics } from '#lib/layout/geometry.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { undo } from '#lib/stores/editSession.ts';
+import type { FolderItem, TreeDashboard } from '#lib/types/layout.ts';
 import type { HitResult } from './hitTest';
 import { drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, MERGE_DWELL_MS } from './dragController';
 import {
@@ -21,9 +21,9 @@ import {
   type AnimationEnv, type AnimationsMode
 } from './dropAnimation';
 import { moveOrCopyTo } from '../editorActions';
-import { toggleNode } from '$lib/stores/nodeSelection';
+import { toggleNode } from '#lib/stores/nodeSelection.ts';
 import { editorDialog } from '../editorUi';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, other } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, other } from '#lib/components/editor/editorTestKit.ts';
 
 // Drop and merge animations. Decoration only: the draft changes at once. Clearly
 // visible (~500 ms): a drop flies along a curve into the folder, which gulps; a merge draws both tiles

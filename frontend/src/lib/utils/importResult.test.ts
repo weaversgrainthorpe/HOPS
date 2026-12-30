@@ -159,7 +159,7 @@ describe('previewReading', () => {
 // Review R27-3: a line that only says where the reason is says it the one way (LOGS_HAVE_REASON).
 describe('ICON_MATCH_FAILED (review R27-3)', () => {
   it('points at the log the one way', async () => {
-    const { LOGS_HAVE_REASON } = await import('$lib/utils/reportWhere');
+    const { LOGS_HAVE_REASON } = await import('#lib/utils/reportWhere.ts');
     expect(ICON_MATCH_FAILED.endsWith(`click Edit icon. ${LOGS_HAVE_REASON}.`)).toBe(true);
     expect(ICON_MATCH_FAILED).not.toContain('says why');
   });

@@ -10,9 +10,9 @@ import {
   SIZE_LABELS, containerMetrics, folderMinCells, folderPaging, gridTrackStyle, minOpenFolderCells, minimisedPlacement, nodeBox, nodeFit,
   openFolderContentBox, sizeSpan, spanFit, type ContainerMetrics
 } from './geometry';
-import { SIZE_SPANS } from '$lib/generated/layout';
-import { blankFolder, blankTile } from '$lib/editor/editorActions';
-import type { FolderItem, GridBox } from '$lib/types/layout';
+import { SIZE_SPANS } from '#lib/generated/layout.ts';
+import { blankFolder, blankTile } from '#lib/editor/editorActions.ts';
+import type { FolderItem, GridBox } from '#lib/types/layout.ts';
 
 // ------------------------------------------------------------------ frozen 3.1 (24 columns)
 const v31 = (() => {

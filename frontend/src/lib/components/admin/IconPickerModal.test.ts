@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 // anyway) and From address. No category choice for uploads and no add-a-category form (owner rulings Tasks 90 and 95): an
 // upload there always goes into Uploads. Adding, renaming and deleting categories happen on Settings ›
 // Icons only. Every failure is shown; no toast sends the admin to Settings › Icons instead.
-const server = vi.hoisted(() => ({ rows: [] as import('$lib/generated/wire').PictureRow[] }));
+const server = vi.hoisted(() => ({ rows: [] as import('#lib/generated/wire.ts').PictureRow[] }));
 const api = vi.hoisted(() => ({
 	getPictureList: vi.fn(),
 	getPictureUsage: vi.fn(),
@@ -19,22 +19,22 @@ const api = vi.hoisted(() => ({
 	previewIconFromAddress: vi.fn(),
 	addPictureFromAddress: vi.fn()
 }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	...api
 }));
 const confirmMock = vi.hoisted(() => vi.fn());
-vi.mock('$lib/stores/confirmModal', async () => ({
-	...(await vi.importActual<object>('$lib/stores/confirmModal')),
+vi.mock('#lib/stores/confirmModal.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/confirmModal.ts')),
 	confirm: confirmMock
 }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
-vi.mock('$lib/stores/toast', () => ({ toast: toastMock }));
+vi.mock('#lib/stores/toast.ts', () => ({ toast: toastMock }));
 
 import IconPickerModal from './IconPickerModal.svelte';
-import { PictureInUseError } from '$lib/utils/api';
-import { uploadsHint, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
-import type { PictureRow } from '$lib/generated/wire';
+import { PictureInUseError } from '#lib/utils/api.ts';
+import { uploadsHint, PICTURE_RIGHTS_HINT } from '#lib/icons/iconManage.ts';
+import type { PictureRow } from '#lib/generated/wire.ts';
 import { listCategory, narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 // The Category list as the server counts it (store.ListIcons; the counting is the server's).

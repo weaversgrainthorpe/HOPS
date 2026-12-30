@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { get } from 'svelte/store';
 import { config } from './config';
-import { dateStyle } from '$lib/utils/dateTime';
+import { dateStyle } from '#lib/utils/dateTime.ts';
 
 // The style HOPS sent is applied only when it changes: an unrelated config update carrying the old
 // copy never puts back a style Global settings has just saved (review DT2, scenario C).

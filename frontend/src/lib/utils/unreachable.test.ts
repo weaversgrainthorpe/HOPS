@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { getConfig, downloadNoticeReport, exportConfig, getHeldPageIcon, uploadPicture, uploadFileCheck, outcomeUnknown, httpStatusOf, getHelperComputers, FILE_CHECK_OUTCOME_UNKNOWN, login } from './api';
 import { ANSWER_CUT_OFF, HOPS_UNREACHABLE, HopsUnreachableError, UNREACHABLE_SHORT, UPLOAD_CUT_OFF, errorReason, errorReasonInline, errorReasonShort, notSaved } from './errors';
-import { isServerDown } from '$lib/stores/backendStatus';
+import { isServerDown } from '#lib/stores/backendStatus.ts';
 import { sendUpload } from './uploadLimits';
 
 const caught = (p: Promise<unknown>) => p.then(() => { throw new Error('it worked'); }, (e: unknown) => e as Error);

@@ -1,11 +1,11 @@
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { leaseRefusalText, takeOverQuestion } from './editLeaseText';
 import {
 	EditLeaseError, saveDashboard, deleteDashboard, addResults, transferNodes, undoTransfer,
 	restoreBackup, resetConfig, importConfig, EDIT_LEASE_HEADER
 } from './api';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // The server's refusal body for a write to a dashboard being edited in another browser.
 const SINCE = '2026-11-13T09:42:00Z';

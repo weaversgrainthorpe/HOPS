@@ -1,16 +1,16 @@
 // ContainerView's tile cells in edit mode: the cell's capture-phase click selects only that tile, and must
 // let a tick box's click through so ticking keeps the rest of the selection (multi-select Task 1).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { selectedNodes, clearSelection, toggleNode, ticking } from '$lib/stores/nodeSelection';
-import type { TreeDashboard } from '$lib/types/layout';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { selectedNodes, clearSelection, toggleNode, ticking } from '#lib/stores/nodeSelection.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 class FakeRO {
   cb: ResizeObserverCallback;

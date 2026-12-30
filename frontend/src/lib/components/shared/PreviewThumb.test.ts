@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import PreviewThumb from './PreviewThumb.svelte';
-import { FOCUS_SCROLL_MS, HOVER_DELAY_MS } from '$lib/utils/hoverCard';
+import { FOCUS_SCROLL_MS, HOVER_DELAY_MS } from '#lib/utils/hoverCard.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 

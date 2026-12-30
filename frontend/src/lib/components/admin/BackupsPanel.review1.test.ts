@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 
-vi.mock('$lib/utils/api', async (orig) => ({
-  ...(await orig<typeof import('$lib/utils/api')>()),
+vi.mock('#lib/utils/api.ts', async (orig) => ({
+  ...(await orig<typeof import('#lib/utils/api.ts')>()),
   EditLeaseError: class EditLeaseError extends Error {},
   listBackups: vi.fn(),
   createBackup: vi.fn(),
@@ -17,14 +17,14 @@ vi.mock('$lib/utils/api', async (orig) => ({
   getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] })),
   getDatabaseCheck: vi.fn(async () => ({ running: false, last: null }))
 }));
-vi.mock('$lib/stores/config', async (orig) => ({ ...(await orig<typeof import('$lib/stores/config')>()), refreshServerNotices: vi.fn(async () => {}) }));
-vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof import('$lib/stores/editSession')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
+vi.mock('#lib/stores/config.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/config.ts')>()), refreshServerNotices: vi.fn(async () => {}) }));
+vi.mock('#lib/stores/editSession.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/editSession.ts')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import BackupsPanel from './BackupsPanel.svelte';
-import { listBackups, createBackup, previewBackupCleanup, pinBackup, checkBackupImages, withHttpStatus, type BackupRow, type BackupsAnswer } from '$lib/utils/api';
-import { toast } from '$lib/stores/toast';
-import { formatDate, backupTime } from '$lib/utils/dateTime';
-import type { BackupReason } from '$lib/generated/lists';
+import { listBackups, createBackup, previewBackupCleanup, pinBackup, checkBackupImages, withHttpStatus, type BackupRow, type BackupsAnswer } from '#lib/utils/api.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { formatDate, backupTime } from '#lib/utils/dateTime.ts';
+import type { BackupReason } from '#lib/generated/lists.ts';
 
 // Task 187, review 1: the fixes, each named by its finding.
 

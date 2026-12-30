@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { NOTE_SHAPES, isNoteShape, isWideNote, noteShapeOf, tabSpan } from './geometry';
 import { NOTE_BASE_PX, NOTE_FIT_SCREEN_CELL_PX, NOTE_MIN_ROWS, NOTE_TEXT, noteFitRows, noteTextHeightPx, wrappedLines } from './noteFit';
 import { noteRules, noteShapeParts, notePaperColour } from './noteShapePaths';
-import type { TreeItem } from '$lib/types/layout';
+import type { TreeItem } from '#lib/types/layout.ts';
 
 // Task 108: wide notes (a note on a tab wider than its Size, its height following its text) and note shapes.
 

@@ -4,31 +4,25 @@ import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-const pageStore = vi.hoisted(() => ({ set: null as null | ((p: any) => void) }));
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/'), params: {}, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
-  pageStore.set = page.set;
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage as movePage } from '../../test/mocks/app/page.svelte';
 const setPage = (params: Record<string, string>) =>
-  pageStore.set!({ url: new URL('http://localhost/'), params, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
+  movePage({ url: new URL('http://localhost/'), params, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
 
-vi.mock('$lib/utils/api', async (orig) => ({ ...(await orig<typeof import('$lib/utils/api')>()), getConfig: vi.fn(), getDashboard: vi.fn() }));
-vi.mock('$lib/utils/url', async (orig) => ({ ...(await orig<typeof import('$lib/utils/url')>()), safeOpenUrl: vi.fn() }));
-import { safeOpenUrl } from '$lib/utils/url';
+vi.mock('#lib/utils/api.ts', async (orig) => ({ ...(await orig<typeof import('#lib/utils/api.ts')>()), getConfig: vi.fn(), getDashboard: vi.fn() }));
+vi.mock('#lib/utils/url.ts', async (orig) => ({ ...(await orig<typeof import('#lib/utils/url.ts')>()), safeOpenUrl: vi.fn() }));
+import { safeOpenUrl } from '#lib/utils/url.ts';
 import { goto } from '$app/navigation';
 import SearchModal from './SearchModal.svelte';
 import Dashboard from './Dashboard.svelte';
-import { config, otherDashboards, dashboardFetches, resetPartialLoadingForTests } from '$lib/stores/config';
-import * as api from '$lib/utils/api';
-import { isAuthenticated } from '$lib/stores/auth';
-import { editMode } from '$lib/stores/editMode';
-import { revealRequest } from '$lib/stores/reveal';
-import { folderViewFor, resetFolderViewsForTests } from '$lib/stores/folderView';
-import { openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import { config, otherDashboards, dashboardFetches, resetPartialLoadingForTests } from '#lib/stores/config.ts';
+import * as api from '#lib/utils/api.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { revealRequest } from '#lib/stores/reveal.ts';
+import { folderViewFor, resetFolderViewsForTests } from '#lib/stores/folderView.ts';
+import { openInPlaceFor, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 class FakeRO {
   cb: ResizeObserverCallback;
@@ -862,7 +856,7 @@ describe('SearchModal and Admin only dashboards', () => {
   });
   afterEach(async () => {
     window.matchMedia = real;
-    const { isAuthenticated } = await import('$lib/stores/auth');
+    const { isAuthenticated } = await import('#lib/stores/auth.ts');
     isAuthenticated.set(false);
   });
 
@@ -878,7 +872,7 @@ describe('SearchModal and Admin only dashboards', () => {
 
   it('signed in on a narrow screen: not found either', async () => {
     narrow(true);
-    const { isAuthenticated } = await import('$lib/stores/auth');
+    const { isAuthenticated } = await import('#lib/stores/auth.ts');
     isAuthenticated.set(true);
     render(SearchModal, { onClose: () => {} });
     await tick();
@@ -888,7 +882,7 @@ describe('SearchModal and Admin only dashboards', () => {
 
   it('signed in on a wider screen: found', async () => {
     narrow(false);
-    const { isAuthenticated } = await import('$lib/stores/auth');
+    const { isAuthenticated } = await import('#lib/stores/auth.ts');
     isAuthenticated.set(true);
     render(SearchModal, { onClose: () => {} });
     await tick();

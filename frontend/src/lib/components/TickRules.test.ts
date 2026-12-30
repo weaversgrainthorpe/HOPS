@@ -8,25 +8,21 @@ import { get } from 'svelte/store';
 // kind unticks the other, and that is said); a ticked folder carries what is inside it, which shows no tick box of
 // its own while it is ticked and can't be ticked on its own.
 
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/'), params: {}, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
 
 import Dashboard from './Dashboard.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { isAuthenticated } from '$lib/stores/auth';
-import { resetFolderViewsForTests } from '$lib/stores/folderView';
-import { resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { begin, resetEditSessionForTests } from '$lib/stores/editSession';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { resetFolderViewsForTests } from '#lib/stores/folderView.ts';
+import { resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import { begin, resetEditSessionForTests } from '#lib/stores/editSession.ts';
 import {
   clearAllSelection, liveTabSelection, selectedNodes, selectOnly, tickNode, tickTab, toggleNode
-} from '$lib/stores/nodeSelection';
-import { toast } from '$lib/stores/toast';
-import type { Config } from '$lib/types';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+} from '#lib/stores/nodeSelection.ts';
+import { toast } from '#lib/stores/toast.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
 class FakeRO {
   cb: ResizeObserverCallback;

@@ -1,27 +1,27 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { containerMetrics, readingOrder, type ContainerMetrics } from '$lib/layout/geometry';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import { containerMetrics, readingOrder, type ContainerMetrics } from '#lib/layout/geometry.ts';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 import type { ContainerRef } from '../treeOps';
 import { hitTest, registerContainer, unregisterContainer, type HitResult } from './hitTest';
 import {
   drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, setTabSwitcher, crumbAction, MERGE_DWELL_MS
 } from './dragController';
-import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
-import EditToolbar from '$lib/components/editor/EditToolbar.svelte';
-import { session } from '$lib/stores/editSession';
-import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
-import { setLayout, resetEditor, startSession, draft, nodeIn, folder, tile, p, at } from '$lib/components/editor/editorTestKit';
+import TabCanvas from '#lib/components/layout/TabCanvas.svelte';
+import EditToolbar from '#lib/components/editor/EditToolbar.svelte';
+import { session } from '#lib/stores/editSession.ts';
+import { selectedNodes, toggleNode } from '#lib/stores/nodeSelection.ts';
+import { setLayout, resetEditor, startSession, draft, nodeIn, folder, tile, p, at } from '#lib/components/editor/editorTestKit.ts';
 
 // A phone: 3 stacked columns of 120 px. Stacked metrics are not used for positions.
 const STACK = containerMetrics(24, 0);
@@ -162,8 +162,8 @@ describe('stacked (phone) drag: reorder in reading order', () => {
   });
 
   it('the first phone reorder in a session says it also moves items in the wide layout; once per session', async () => {
-    const { toast } = await import('$lib/stores/toast');
-    const { resetEditSessionForTests } = await import('$lib/stores/editSession');
+    const { toast } = await import('#lib/stores/toast.ts');
+    const { resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
     const NOTICE = 'Reordering on a narrow screen also changes the order on wide screens';
     const spy = vi.spyOn(toast, 'info');
     dragTo('a', [60, 60], [330, 60]);
@@ -307,9 +307,9 @@ describe('switching tab clears the selection (M1): actions only act on what you 
 describe('an Undo that re-ticks items on another tab shows their tab (R2)', () => {
   it('Delete on t1, switch to t2, Undo: the items come back ticked and t1 is shown, keeping them', async () => {
     const { deleteSelection } = await import('../selectionActions');
-    const { undo } = await import('$lib/stores/editSession');
+    const { undo } = await import('#lib/stores/editSession.ts');
     const { showTabRequest } = await import('../editorUi');
-    const { confirmModalState, closeConfirmModal } = await import('$lib/stores/confirmModal');
+    const { confirmModalState, closeConfirmModal } = await import('#lib/stores/confirmModal.ts');
     toggleNode('a', true);
     toggleNode('b', true);
     const done = deleteSelection(['a', 'b']);
@@ -329,7 +329,7 @@ describe('an Undo that re-ticks items on another tab shows their tab (R2)', () =
 
   it('when they are on the tab in view, no switch is asked for', async () => {
     const { makeFolderFromSelection } = await import('../selectionActions');
-    const { undo } = await import('$lib/stores/editSession');
+    const { undo } = await import('#lib/stores/editSession.ts');
     const { showTabRequest } = await import('../editorUi');
     toggleNode('a', true);
     toggleNode('b', true);

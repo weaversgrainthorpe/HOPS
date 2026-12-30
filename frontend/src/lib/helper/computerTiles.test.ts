@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { tilesUsingComputer } from './computerTiles';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const ssh = (id: string, computer: string, name = id.toUpperCase()) => ({ kind: 'script', id, name, script: { computer, action: 'backup', showOutput: true, whenClicked: 'run', signedInOnly: true } });
 const link = (id: string) => ({ kind: 'link', id, name: id, link: { url: 'https://x.lan', statusCheck: false }, computer: 'pc1' });

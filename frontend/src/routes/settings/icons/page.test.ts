@@ -1,6 +1,6 @@
-import { PICTURE_RIGHTS_HINT, uploadsHint } from '$lib/icons/iconManage';
-import { READ_FORMAT } from '$lib/generated/wire';
-import type { ListCategory, ListSource, PictureList, PictureRow } from '$lib/generated/wire';
+import { PICTURE_RIGHTS_HINT, uploadsHint } from '#lib/icons/iconManage.ts';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
+import type { ListCategory, ListSource, PictureList, PictureRow } from '#lib/generated/wire.ts';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
@@ -17,10 +17,10 @@ import { resolve } from 'node:path';
 // asked `at` a row, it answers the page holding it, or says the filters hide it and which category it is in.
 // The real ordering, counting, search and paging are store.ListIcons's (backend/internal/store/picture_list_test.go).
 const server = vi.hoisted(() => ({
-	rows: [] as import('$lib/generated/wire').PictureRow[],
-	cats: [] as import('$lib/generated/wire').ListCategory[],
+	rows: [] as import('#lib/generated/wire.ts').PictureRow[],
+	cats: [] as import('#lib/generated/wire.ts').ListCategory[],
 	/** The Source list's counts, when a test gives the server's own (else counted from `rows`). */
-	sources: null as import('$lib/generated/wire').ListSource[] | null,
+	sources: null as import('#lib/generated/wire.ts').ListSource[] | null,
 	/** Said by the server with a set's list (its own categories couldn't be read). */
 	problem: ''
 }));
@@ -38,13 +38,13 @@ const api = vi.hoisted(() => ({
 	addPictureFromAddress: vi.fn(),
 	saveDashboard: vi.fn()
 }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	...api
 }));
 const confirmMock = vi.hoisted(() => vi.fn());
-vi.mock('$lib/stores/confirmModal', async () => ({
-	...(await vi.importActual<object>('$lib/stores/confirmModal')),
+vi.mock('#lib/stores/confirmModal.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/confirmModal.ts')),
 	confirm: confirmMock
 }));
 
@@ -55,8 +55,8 @@ vi.mock('@iconify/svelte', async () => ({
 }));
 
 const names = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
-vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+vi.mock('#lib/icons/iconNames.ts', () => ({ loadIconNames: names.load }));
+vi.mock('#lib/utils/showIt.ts', () => ({ showOnDashboard: vi.fn() }));
 // afterNavigate's callbacks are kept, so a test can play a later visit to this page (?manage=categories).
 const navigated = vi.hoisted(() => ({ cbs: [] as Array<(n: { to: { url: URL } }) => void> }));
 vi.mock('$app/navigation', () => ({
@@ -66,13 +66,13 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import Page from './+page.svelte';
-import { PictureInUseError, CategoryNotEmptyError } from '$lib/utils/api';
-import { showOnDashboard } from '$lib/utils/showIt';
+import { PictureInUseError, CategoryNotEmptyError } from '#lib/utils/api.ts';
+import { showOnDashboard } from '#lib/utils/showIt.ts';
 import { goto } from '$app/navigation';
-import { page } from '$app/state';
-// The page address (the stand-in $app/state; svelte-check types it as the real one's).
-const setUrl = (u: string) => ((page as unknown as { url: URL }).url = new URL(u));
-import { config } from '$lib/stores/config';
+import { setPage } from '../../../test/mocks/app/page.svelte';
+// The page address (the stand-in $app/state).
+const setUrl = (u: string) => setPage({ url: new URL(u) });
+import { config } from '#lib/stores/config.ts';
 import { listCategory, narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 const cats: ListCategory[] = [
@@ -413,7 +413,7 @@ describe('/settings/icons', () => {
 	});
 
 	it('a failed re-read after a saved Edit… is said on the row and in a toast, and every heading is marked out of date', async () => {
-		const { toast } = await import('$lib/stores/toast');
+		const { toast } = await import('#lib/stores/toast.ts');
 		const spy = vi.spyOn(toast, 'error');
 		api.getPictureUsage.mockResolvedValueOnce(structuredClone(usage)).mockRejectedValue(new Error('timed out'));
 		const plex = await changePlexIcon();
@@ -521,7 +521,7 @@ describe('/settings/icons', () => {
 	});
 
 	it("a delete whose file couldn't be removed is said as a warning, not a plain success (R3.4 review S2)", async () => {
-		const { toast } = await import('$lib/stores/toast');
+		const { toast } = await import('#lib/stores/toast.ts');
 		const warn = vi.spyOn(toast, 'warning');
 		const ok = vi.spyOn(toast, 'success');
 		const message = 'The icon was deleted. But its file couldn\'t be removed: HOPS isn\'t allowed to change its pictures folder.';
@@ -659,7 +659,7 @@ describe('/settings/icons', () => {
 
 	it('a failed delete is a visible error', async () => {
 		api.deletePicture.mockRejectedValue(new Error('disk full'));
-		const { toast } = await import('$lib/stores/toast');
+		const { toast } = await import('#lib/stores/toast.ts');
 		const spy = vi.spyOn(toast, 'error');
 		render(Page);
 		await screen.findByRole('list', { name: 'Icons' });
@@ -1399,7 +1399,7 @@ describe('Settings › Icons: Manage categories', () => {
 		});
 		expect(row.textContent).toContain('Spare');
 		await fireEvent.click(within(dlg).getByRole('button', { name: /close/i }));
-		expect(goto).toHaveBeenCalledWith('/settings/icons', { replaceState: true, noScroll: true, keepFocus: true });
+		expect(goto).toHaveBeenCalledWith('/settings/icons', { replace: true, reset: false });
 	});
 
 	it('Escape closes it and focus goes back to the Manage categories button; Escape in Edit… closes only Edit category', async () => {

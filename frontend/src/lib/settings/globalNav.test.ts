@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('$app/navigation', () => ({ replaceState: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 
 import { get } from 'svelte/store';
 import { globalNav, holdDeepLink, resetGlobalNavForTests } from './globalNav';

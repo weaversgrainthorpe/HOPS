@@ -6,24 +6,23 @@ import { writable } from 'svelte/store';
 // keeps) in one answer, GET /api/discovery/scan/diagnostics (the wire's DiagnosticsAnswer).
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/auth', () => ({
+vi.mock('#lib/stores/auth.ts', () => ({
   isAuthenticated: writable(true),
   waitForAuthChecked: vi.fn(async () => {}),
 }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   getDiagnostics: vi.fn(),
   listDetectors: vi.fn(),
   getHeldPageIcon: vi.fn(),
 }));
 
-import * as api from '$lib/utils/api';
-import type { DiagnosticsAnswer, LatestScan, ShownResult, LeftOut } from '$lib/utils/api';
-import { page } from '$app/state';
+import * as api from '#lib/utils/api.ts';
+import type { DiagnosticsAnswer, LatestScan, ShownResult, LeftOut } from '#lib/utils/api.ts';
+import { setPage } from '../../../../test/mocks/app/page.svelte';
 // The test stand-in's page (a plain object): its url is swapped per test.
-const statePage = page as unknown as { url: URL };
 import Page from './+page.svelte';
-import { ROW_NO_ICON, SITE_NO_ICON } from '$lib/settings/discoveryRowTile';
+import { ROW_NO_ICON, SITE_NO_ICON } from '#lib/settings/discoveryRowTile.ts';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
@@ -56,12 +55,12 @@ beforeEach(() => {
   m.getDiagnostics.mockReset();
   m.listDetectors.mockReset();
   m.getHeldPageIcon.mockReset();
-  statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
+  setPage({ url: new URL('http://localhost/settings/discovery/diagnostics') });
 });
 
 describe('Diagnostics: one read of the latest scan', () => {
   it("asks for the latest scan's diagnostics only (no scan of its own, no detectors list)", async () => {
-    statePage.url = new URL('http://localhost/settings/discovery/diagnostics?scan=s2');
+    setPage({ url: new URL('http://localhost/settings/discovery/diagnostics?scan=s2') });
     m.getDiagnostics.mockResolvedValue(answer());
     render(Page);
     await screen.findByTestId('not-listed');
@@ -435,7 +434,7 @@ describe('Diagnostics › Not listed (Task 114)', () => {
   });
 
   it('opened at #not-listed, the section starts open', async () => {
-    statePage.url = new URL('http://localhost/settings/discovery/diagnostics#not-listed');
+    setPage({ url: new URL('http://localhost/settings/discovery/diagnostics#not-listed') });
     Element.prototype.scrollIntoView = vi.fn();
     m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ leftOut: [left('192.168.1.11', 8000, 'x')] }) }));
     render(Page);

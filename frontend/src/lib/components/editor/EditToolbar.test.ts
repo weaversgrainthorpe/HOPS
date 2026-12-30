@@ -3,28 +3,28 @@ import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   transferNodes: vi.fn(),
   undoTransfer: vi.fn(),
   getConfig: vi.fn(() => new Promise(() => {})) // a background reload never lands in these tests
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import EditToolbar from './EditToolbar.svelte';
 import NodeContextMenu from './NodeContextMenu.svelte';
-import { apply, dirty, recordCrossMove } from '$lib/stores/editSession';
-import { moveBetween, updateNode } from '$lib/editor/treeOps';
-import { editorDialog } from '$lib/editor/editorUi';
-import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
-import { nodeClipboard } from '$lib/stores/nodeClipboard';
-import { confirmModalState } from '$lib/stores/confirmModal';
+import { apply, dirty, recordCrossMove } from '#lib/stores/editSession.ts';
+import { moveBetween, updateNode } from '#lib/editor/treeOps.ts';
+import { editorDialog } from '#lib/editor/editorUi.ts';
+import { selectedNodes, toggleNode } from '#lib/stores/nodeSelection.ts';
+import { nodeClipboard } from '#lib/stores/nodeClipboard.ts';
+import { confirmModalState } from '#lib/stores/confirmModal.ts';
 import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm } from './editorTestKit';
 import * as kit from './editorTestKit';
-import type { FolderItem, TreeItem } from '$lib/types/layout';
-import type { Background } from '$lib/types';
-import { reportBackgroundError, clearBackgroundErrors } from '$lib/stores/backgroundErrors';
+import type { FolderItem, TreeItem } from '#lib/types/layout.ts';
+import type { Background } from '#lib/types/index.ts';
+import { reportBackgroundError, clearBackgroundErrors } from '#lib/stores/backgroundErrors.ts';
 
 const rename = (id: string, name: string) =>
   apply('Rename', (d) => updateNode(d, id, { name } as Partial<TreeItem>));
@@ -40,7 +40,7 @@ beforeEach(() => {
 
 describe('EditToolbar', () => {
   it('Task 130: one bar; the ticked row shows inside it, above the usual row, only while something is ticked; Tab reaches it first', async () => {
-    const { tickNode, clearSelection, toggleTab } = await import('$lib/stores/nodeSelection');
+    const { tickNode, clearSelection, toggleTab } = await import('#lib/stores/nodeSelection.ts');
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     const bar = screen.getByRole('toolbar', { name: 'Editing' });
     const row = () => within(bar).queryByRole('toolbar', { name: 'Ticked items' });
@@ -156,7 +156,7 @@ describe('EditToolbar', () => {
   });
 
   it('a ticked folder with its own ticked item counts once for the keys too (Shift+Arrow, Ctrl+C), as in the bar', async () => {
-    const { toast } = await import('$lib/stores/toast');
+    const { toast } = await import('#lib/stores/toast.ts');
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     toggleNode('f1', true);
     toggleNode('x', true);
@@ -388,7 +388,7 @@ describe('saved tick', () => {
   const animated: { el: Element; kind: string | null }[] = [];
   beforeEach(async () => {
     animated.length = 0;
-    const { setAnimationEnv } = await import('$lib/editor/drag/dropAnimation');
+    const { setAnimationEnv } = await import('#lib/editor/drag/dropAnimation.ts');
     setAnimationEnv({
       reducedMotion: () => false,
       animate: (el) => {
@@ -442,8 +442,8 @@ describe('saved tick', () => {
 
 describe('EditToolbar keys with ticked tabs (Task 18)', () => {
   it('Delete deletes the ticked tabs (after the confirm); Ctrl+C says the clipboard is for tiles and folders; Escape clears them', async () => {
-    const { selectTabsOnly, liveTabSelection } = await import('$lib/stores/nodeSelection');
-    const { toast } = await import('$lib/stores/toast');
+    const { selectTabsOnly, liveTabSelection } = await import('#lib/stores/nodeSelection.ts');
+    const { toast } = await import('#lib/stores/toast.ts');
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     selectTabsOnly(['t2']);
     await key('c', { ctrlKey: true });

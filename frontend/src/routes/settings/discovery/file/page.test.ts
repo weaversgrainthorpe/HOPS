@@ -3,23 +3,23 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/auth', () => ({
+vi.mock('#lib/stores/auth.ts', () => ({
   isAuthenticated: writable(true),
   waitForAuthChecked: vi.fn(async () => {}),
 }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   uploadFileCheck: vi.fn(),
 }));
 
-import * as api from '$lib/utils/api';
-import type { FileCheckAnswer, LatestScan } from '$lib/utils/api';
-import type { FileFacts } from '$lib/generated/wire';
+import * as api from '#lib/utils/api.ts';
+import type { FileCheckAnswer, LatestScan } from '#lib/utils/api.ts';
+import type { FileFacts } from '#lib/generated/wire.ts';
 import { goto } from '$app/navigation';
 import Page from './+page.svelte';
 import { get } from 'svelte/store';
-import { guardNavigation, pageUnsaved } from '$lib/stores/editSession';
-import { closeConfirmModal, confirmModalState } from '$lib/stores/confirmModal';
+import { guardNavigation, pageUnsaved } from '#lib/stores/editSession.ts';
+import { closeConfirmModal, confirmModalState } from '#lib/stores/confirmModal.ts';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;

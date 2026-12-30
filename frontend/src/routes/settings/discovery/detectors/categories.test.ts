@@ -8,21 +8,21 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 import { writable } from 'svelte/store';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-import { page } from '$app/state';
-// The page address (the stand-in $app/state; svelte-check types it as the real one's).
-const setUrl = (u: string) => ((page as unknown as { url: URL }).url = new URL(u));
+import { setPage } from '../../../../test/mocks/app/page.svelte';
+// The page address (the stand-in $app/state).
+const setUrl = (u: string) => setPage({ url: new URL(u) });
 import { goto } from '$app/navigation';
-vi.mock('$lib/stores/auth', () => ({
+vi.mock('#lib/stores/auth.ts', () => ({
   isAuthenticated: writable(true),
   waitForAuthChecked: vi.fn(async () => {}),
 }));
 const confirmMock = vi.hoisted(() => vi.fn());
-vi.mock('$lib/stores/confirmModal', async () => ({
-  ...(await vi.importActual<object>('$lib/stores/confirmModal')),
+vi.mock('#lib/stores/confirmModal.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/stores/confirmModal.ts')),
   confirm: confirmMock,
 }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   listDetectors: vi.fn(),
   getDiscoveryCategories: vi.fn(),
   createDiscoveryCategory: vi.fn(),
@@ -30,8 +30,8 @@ vi.mock('$lib/utils/api', async () => ({
   deleteDiscoveryCategory: vi.fn(),
 }));
 
-import * as api from '$lib/utils/api';
-import { toast } from '$lib/stores/toast';
+import * as api from '#lib/utils/api.ts';
+import { toast } from '#lib/stores/toast.ts';
 import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import Page from './+page.svelte';
 
@@ -322,6 +322,6 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     const dlg = await screen.findByRole('dialog', { name: 'Discovery categories' });
     await waitFor(() => expect(dlg.querySelector('[data-category-row="yours:2"]')?.hasAttribute('data-revealed')).toBe(true));
     await closeManager();
-    expect(goto).toHaveBeenCalledWith('/settings/discovery/detectors', { replaceState: true, noScroll: true, keepFocus: true });
+    expect(goto).toHaveBeenCalledWith('/settings/discovery/detectors', { replace: true, reset: false });
   });
 });

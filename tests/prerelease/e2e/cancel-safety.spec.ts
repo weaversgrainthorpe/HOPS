@@ -69,6 +69,28 @@ test('cancel-safe: editing a tile name and cancelling discards the change', asyn
   await expect(tileNamed(page, typed)).toHaveCount(0);
 });
 
+test('cancel-safe: clicking the link of the dashboard you are on keeps the unsaved changes and asks nothing', async ({ page }) => {
+  await scaffold(page);
+  await toolbar(page).getByRole('button', { name: 'Add tile' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New tile' });
+  await dlg.locator('input#name').fill('Not saved yet');
+  await dlg.locator('input#url').fill('https://unsaved.example.lan/');
+  await dlg.getByRole('button', { name: 'Create' }).click();
+  await expect(tileNamed(page, 'Not saved yet')).toBeVisible();
+  await expect(unsaved(page)).toBeVisible();
+
+  const address = page.url();
+  await page.getByRole('button', { name: /switch dashboard/ }).click();
+  await page.locator('.switcher-item[aria-current="page"]').click();
+  await expect(page.locator('.switcher-menu')).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  expect(page.url()).toBe(address);
+  await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0);
+  await expect(tileNamed(page, 'Not saved yet')).toBeVisible();
+  await expect(unsaved(page)).toBeVisible();
+  await saveDraft(page);
+});
+
 test('cancel-safe: cancelling "Add tile" creates nothing', async ({ page }) => {
   const ghost = 'Ghost Tile';
 
