@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"strings"
@@ -41,9 +42,7 @@ func guessFaviconContentType(b []byte) string {
 	if len(b) >= 6 && (string(b[:6]) == "GIF87a" || string(b[:6]) == "GIF89a") {
 		return "image/gif"
 	}
-	// SVG: leading whitespace then "<?xml" or "<svg"
-	trimmed := strings.TrimLeft(string(b[:min(len(b), 64)]), " \t\r\n")
-	if strings.HasPrefix(trimmed, "<?xml") || strings.HasPrefix(trimmed, "<svg") {
+	if IsSVG(b) {
 		return "image/svg+xml"
 	}
 	if len(b) >= 3 && b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff {
@@ -53,4 +52,36 @@ func guessFaviconContentType(b []byte) string {
 		return "image/webp"
 	}
 	return ""
+}
+
+// IsSVG: an SVG picture's text starts (after a byte-order mark, an XML declaration, a DOCTYPE, comments and white
+// space) with <svg. The one rule for it: a picture fetched from an address and one uploaded (store) are told alike.
+func IsSVG(b []byte) bool {
+	s := bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	for {
+		s = bytes.TrimLeft(s, " \t\r\n")
+		switch {
+		case bytes.HasPrefix(s, []byte("<?xml")), bytes.HasPrefix(s, []byte("<!--")), bytes.HasPrefix(s, []byte("<!DOCTYPE svg")):
+			end := []byte(">")
+			if bytes.HasPrefix(s, []byte("<!--")) {
+				end = []byte("-->")
+			} else if open, close := bytes.IndexByte(s, '['), bytes.IndexByte(s, '>'); bytes.HasPrefix(s, []byte("<!DOCTYPE")) && open >= 0 && open < close {
+				// A DOCTYPE with declarations of its own ([…]): still an SVG, so svgReadable can say why it is refused.
+				end = []byte("]")
+			}
+			i := bytes.Index(s, end)
+			if i < 0 {
+				return false
+			}
+			s = s[i+len(end):]
+			if bytes.Equal(end, []byte("]")) {
+				if s = bytes.TrimLeft(s, " \t\r\n"); !bytes.HasPrefix(s, []byte(">")) {
+					return false
+				}
+				s = s[1:]
+			}
+		default:
+			return bytes.HasPrefix(s, []byte("<svg")) && len(s) > 4 && strings.ContainsRune(" \t\r\n>", rune(s[4]))
+		}
+	}
 }

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
@@ -614,48 +615,17 @@ func pictureKind(b []byte) string {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm":
 		return t
 	}
-	if isSVG(b) {
+	if discovery.IsSVG(b) {
 		return "image/svg+xml"
 	}
 	return ""
-}
-
-// isSVG: an SVG picture's text starts (after an XML declaration, comments and white space) with <svg.
-func isSVG(b []byte) bool {
-	s := bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
-	for {
-		s = bytes.TrimLeft(s, " \t\r\n")
-		switch {
-		case bytes.HasPrefix(s, []byte("<?xml")), bytes.HasPrefix(s, []byte("<!--")), bytes.HasPrefix(s, []byte("<!DOCTYPE svg")):
-			end := []byte(">")
-			if bytes.HasPrefix(s, []byte("<!--")) {
-				end = []byte("-->")
-			} else if open, close := bytes.IndexByte(s, '['), bytes.IndexByte(s, '>'); bytes.HasPrefix(s, []byte("<!DOCTYPE")) && open >= 0 && open < close {
-				// A DOCTYPE with declarations of its own ([…]): still an SVG, so svgReadable can say why it is refused.
-				end = []byte("]")
-			}
-			i := bytes.Index(s, end)
-			if i < 0 {
-				return false
-			}
-			s = s[i+len(end):]
-			if bytes.Equal(end, []byte("]")) {
-				if s = bytes.TrimLeft(s, " \t\r\n"); !bytes.HasPrefix(s, []byte(">")) {
-					return false
-				}
-				s = s[1:]
-			}
-		default:
-			return bytes.HasPrefix(s, []byte("<svg")) && len(s) > 4 && strings.ContainsRune(" \t\r\n>", rune(s[4]))
-		}
-	}
 }
 
 // errSVGEntities: the SVG declares entities of its own (HOPS doesn't accept them; the words say what to do).
 var errSVGEntities = errors.New("the SVG declares its own entities")
 
 // svgReadable: an SVG's text is one well-formed <svg> picture (strict XML, no entity HOPS doesn't know, nothing
-// but comments and white space after it), so a browser can draw it. isSVG only looked at its start.
+// but comments and white space after it), so a browser can draw it. discovery.IsSVG only looked at its start.
 func svgReadable(b []byte) error {
 	d := xml.NewDecoder(bytes.NewReader(b))
 	d.Strict = true

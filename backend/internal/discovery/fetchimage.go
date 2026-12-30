@@ -130,7 +130,7 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 	if len(snap.Body) == 0 {
 		return nil, &ImageFetchError{NotPicture: true, Reason: "the site returned nothing", Words: "That address returned nothing (an empty answer), not a picture. " + copyImageAddress}
 	}
-	if ct := guessFaviconContentType(snap.Body); ct != "" && (ct != "image/svg+xml" || strings.Contains(string(snap.Body[:min(len(snap.Body), 4096)]), "<svg")) {
+	if ct := guessFaviconContentType(snap.Body); ct != "" {
 		return &FetchedImage{ContentType: ct, Data: snap.Body}, nil
 	}
 	declared := strings.ToLower(strings.TrimSpace(snap.Headers["content-type"]))
