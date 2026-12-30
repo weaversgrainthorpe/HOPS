@@ -269,6 +269,33 @@ func linked(t *testing.T) (*fakeHOPS, *harness) {
 
 // ---- tests -------------------------------------------------------------------
 
+// A refusal is shown in HOPS's own words, with no web status and no code of
+// HOPS's; an answer without a message (something else answering) keeps them.
+func TestRefusalIsHOPSsWords(t *testing.T) {
+	const words = "This computer's pairing doesn't match what HOPS has for it. Remove the computer in HOPS (Settings › HOPS helpers), then run a new command from Add a computer."
+	for _, c := range []struct {
+		status     int
+		body, want string
+	}{
+		{http.StatusUnauthorized, `{"error":"repair-refused","message":"` + words + `"}`, words},
+		{http.StatusBadGateway, "<html>nginx</html>", "HOPS answered 502 Bad Gateway"},
+		{http.StatusMethodNotAllowed, `{"error":"method-not-allowed"}`, "HOPS answered 405 Method Not Allowed: method-not-allowed"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(c.status)
+			io.WriteString(w, c.body)
+		}))
+		_, _, err := Pair(context.Background(), srv.URL, "code", Hello{Name: "nas"})
+		srv.Close()
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%d %s: %v, want %q", c.status, c.body, err, c.want)
+		}
+	}
+	if strings.Contains(ErrNotKnown.Error(), "helper-removed") {
+		t.Errorf("not known: %q", ErrNotKnown)
+	}
+}
+
 // Unpair sends the helper's own credential to POST /api/helpers/unpair;
 // 204 is done, anything else is an error with HOPS's words.
 func TestUnpair(t *testing.T) {
@@ -298,7 +325,7 @@ func TestUnpair(t *testing.T) {
 		t.Errorf("Unpair: %v", err)
 	}
 	if err := Unpair(context.Background(), srv.URL, "h-1", "gone"); err == nil || errors.Is(err, ErrRemoved) ||
-		!strings.Contains(err.Error(), "helper-removed") {
+		!errors.Is(err, ErrNotKnown) {
 		t.Errorf("refused: %v", err)
 	}
 	if err := Unpair(context.Background(), srv.URL, "h-1", "used"); !errors.Is(err, ErrEstablished) || err.Error() != "HOPS keeps a computer that has already linked to it" {

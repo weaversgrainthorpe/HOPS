@@ -69,7 +69,7 @@ var (
 	// pairing (helper-removed). Not the ErrRemoved wording: after a failed
 	// first install the helper was just paired, so this is a refusal to
 	// tell; at uninstall it means HOPS no longer takes that pairing.
-	ErrNotKnown = errors.New("HOPS didn't accept this computer's pairing (helper-removed)")
+	ErrNotKnown = errors.New("HOPS didn't accept this computer's pairing")
 )
 
 // untrustedError carries the certificate error under the spec wording.
@@ -175,7 +175,8 @@ func statusErr(resp *http.Response) error {
 	return err
 }
 
-// refusal reads HOPS's error code ("" if none) and words the refusal.
+// refusal reads HOPS's error code ("" if none) and words the refusal: HOPS's
+// own message when it sent one, else the web status and any code.
 func refusal(resp *http.Response) (code string, err error) {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	var e struct {
@@ -186,11 +187,11 @@ func refusal(resp *http.Response) (code string, err error) {
 	if resp.StatusCode == http.StatusUnauthorized && e.Error == "helper-removed" {
 		return e.Error, ErrRemoved
 	}
-	msg := fmt.Sprintf("HOPS answered %s", resp.Status)
-	if e.Error != "" {
-		msg += ": " + e.Error
-		if e.Message != "" {
-			msg += " (" + e.Message + ")"
+	msg := e.Message
+	if msg == "" {
+		msg = "HOPS answered " + resp.Status
+		if e.Error != "" {
+			msg += ": " + e.Error
 		}
 	}
 	return e.Error, errors.New(msg)
