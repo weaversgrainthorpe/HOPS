@@ -594,7 +594,7 @@ func fieldsUpTo(s string, n int) (fields []string, more int) {
 // FindAllStringSubmatchIndex lists them, but one at a time: a file built to hold millions of matches never holds a
 // list of them (c2c). at says whether a match may start at i where the search resumed; it is for a pattern that
 // starts with ^ (the start of s, or with (?m) of a line), which the resumed search would otherwise take as the start
-// of s. nil: any match. f returns false to stop.
+// of s. nil: any match. f returns false to stop; it may move m[1], where the search goes on.
 func eachMatch(re *regexp.Regexp, s string, at func(s string, i int) bool, f func(m []int) bool) {
 	for pos := 0; pos <= len(s); {
 		m := re.FindStringSubmatchIndex(s[pos:])
@@ -623,6 +623,47 @@ func atLineStart(s string, i int) bool { return i == 0 || s[i-1] == '\n' }
 // atNginxWordStart: an nginx pattern "(?:^|[\s{;])word" may match at i, past the start, only on its \s, "{" or ";".
 func atNginxWordStart(s string, i int) bool {
 	return i == 0 || strings.IndexByte(" \t\n\r\f{;", s[i]) >= 0
+}
+
+// eachNginxSetting is eachMatch for a setting of an nginx block, without those that start in a comment. The block is
+// read where it is: a copy without its comments could be as big as the file (c2c).
+func eachNginxSetting(re *regexp.Regexp, block string, f func(m []int) bool) {
+	from, to := 0, 0 // the comment last found, up to its line's end
+	eachMatch(re, block, atNginxWordStart, func(m []int) bool {
+		word := m[0]
+		if strings.IndexByte(" \t\n\r\f{;", block[word]) >= 0 {
+			word++ // what stands before the setting's own word
+		}
+		for to <= word {
+			k := strings.IndexByte(block[to:], '#')
+			if k < 0 {
+				from, to = len(block)+1, len(block)+1 // no more comments
+				break
+			}
+			from = to + k
+			if to = len(block); strings.IndexByte(block[from:], '\n') >= 0 {
+				to = from + strings.IndexByte(block[from:], '\n')
+			}
+		}
+		if word >= from {
+			m[1] = to
+			return true
+		}
+		return f(m)
+	})
+}
+
+// nginxWords are the words of a setting's value, which may go on over several lines, without their comments.
+func nginxWords(value string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for line := range strings.Lines(value) {
+			for w := range strings.FieldsSeq(stripComment(line)) {
+				if !yield(w) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // stripComment cuts a "#" comment off a line.
@@ -1092,6 +1133,10 @@ func nginxOwnPath(block string) func(at int) bool {
 	return func(at int) bool {
 		for ; i < at; i++ {
 			switch block[i] {
+			case '#':
+				if nl := strings.IndexByte(block[i:], '\n'); nl >= 0 {
+					i += nl
+				}
 			case '{':
 				if open < 0 && isLocationOpen(block, i) {
 					f := strings.Fields(block[strings.LastIndexByte(block[:i], '\n')+1 : i])
@@ -1114,8 +1159,8 @@ func nginxOwnPath(block string) func(at int) bool {
 // every port it listens on that isn't the usual one (80, or 443 with ssl), with https when that port has ssl.
 func nginxOwnSites(block string, c *pairCollector) {
 	var ports []FileAddress
-	eachMatch(nginxListenRe, block, atNginxWordStart, func(m []int) bool {
-		f := strings.Fields(block[m[2]:m[3]])
+	eachNginxSetting(nginxListenRe, block, func(m []int) bool {
+		f := slices.Collect(nginxWords(block[m[2]:m[3]]))
 		if len(f) == 0 || len(ports) >= maxProxyPerBlock {
 			return true
 		}
@@ -1144,8 +1189,8 @@ func nginxOwnSites(block string, c *pairCollector) {
 		return
 	}
 	n := 0
-	eachMatch(nginxServerNameRe, block, atNginxWordStart, func(m []int) bool {
-		for name := range strings.FieldsSeq(block[m[2]:m[3]]) {
+	eachNginxSetting(nginxServerNameRe, block, func(m []int) bool {
+		for name := range nginxWords(block[m[2]:m[3]]) {
 			name = strings.TrimSuffix(strings.ToLower(name), ".")
 			if n >= maxProxyPerBlock || !validFileHost(name) {
 				continue // a pattern (*.example.com, ~regex), "_", or past the most HOPS reads for one site
@@ -1189,15 +1234,6 @@ func nginxTarget(target string, vars map[string]string) (string, bool) {
 }
 
 func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairCollector) {
-	if strings.Contains(block, "#") {
-		// Its comments cut, line by line: a setting in one isn't a setting.
-		var b strings.Builder
-		for line := range strings.Lines(block) {
-			b.WriteString(strings.TrimSuffix(stripComment(line), "\n"))
-			b.WriteByte('\n')
-		}
-		block = b.String()
-	}
 	// At most maxProxyPerBlock targets, "set" values and names in one block (c2c): more targets and names are
 	// counted; a "set" past them stays unread, as a long one does (a target using it can't be read).
 	type target struct {
@@ -1206,7 +1242,7 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 	}
 	var targets []target
 	inOwnPath := nginxOwnPath(block)
-	eachMatch(nginxProxyPassRe, block, atNginxWordStart, func(m []int) bool {
+	eachNginxSetting(nginxProxyPassRe, block, func(m []int) bool {
 		if len(targets) >= maxProxyPerBlock {
 			c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
 		} else {
@@ -1215,7 +1251,7 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		return true
 	})
 	vars := map[string]string{}
-	eachMatch(nginxSetRe, block, atNginxWordStart, func(m []int) bool {
+	eachNginxSetting(nginxSetRe, block, func(m []int) bool {
 		if v := strings.Trim(block[m[4]:m[5]], `"'`); len(v) <= maxNginxSetBytes {
 			name := block[m[2]:m[3]]
 			if _, ok := vars[name]; ok || len(vars) < maxProxyPerBlock {
@@ -1240,8 +1276,8 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		return
 	}
 	var names []string
-	eachMatch(nginxServerNameRe, block, atNginxWordStart, func(m []int) bool {
-		for n := range strings.FieldsSeq(block[m[2]:m[3]]) {
+	eachNginxSetting(nginxServerNameRe, block, func(m []int) bool {
+		for n := range nginxWords(block[m[2]:m[3]]) {
 			if len(names) >= maxProxyPerBlock {
 				c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
 			} else {

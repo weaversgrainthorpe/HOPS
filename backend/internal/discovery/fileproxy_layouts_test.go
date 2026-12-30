@@ -378,3 +378,33 @@ server {
 		t.Errorf("pairs %q, want %q", got, want)
 	}
 }
+
+// The same, for comments of other shapes: one that ends in the setting's own word, one between a setting's names, one
+// with a brace of its own, and a "#" inside quotes.
+func TestNginxCommentsOfOtherShapes(t *testing.T) {
+	ex := ExtractAddresses(`server {
+	# the server_name
+	server_name films.example.lan # the main one
+		series.example.lan;
+	# location /old {
+	location / {
+		proxy_pass http://192.0.2.10:5000; # proxy_pass http://192.0.2.9:5000;
+		set $note "a # b";
+	}
+}
+server {
+	server_name last.example.lan;
+	proxy_pass http://192.0.2.11:5000;
+	# }
+}
+`)
+	want := []string{"films.example.lan -> http://192.0.2.10:5000", "series.example.lan -> http://192.0.2.10:5000", "last.example.lan -> http://192.0.2.11:5000"}
+	if got := pairTexts(ex.Proxies); !slices.Equal(got, want) {
+		t.Errorf("pairs %q, want %q", got, want)
+	}
+	for _, p := range ex.Proxies {
+		if p.PathOnly {
+			t.Errorf("%+v is said to be forwarded from a path only", p)
+		}
+	}
+}
