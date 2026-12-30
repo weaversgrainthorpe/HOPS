@@ -1,4 +1,4 @@
-import { contrastRatio } from './colorContrast';
+import { parseHex, rgbHex, standOutOn } from './colorContrast';
 
 // Brand colors for Simple Icons
 // These are the official brand colors from https://simpleicons.org/
@@ -149,12 +149,11 @@ export const ICON_COLORS: Record<string, string> = {
 const MIN_ICON_CONTRAST = 3;
 
 /**
- * The brand colour an icon is drawn in on `behind`, or undefined: no brand colour, or one that is lost there
- * (under 3:1) while `ordinary`, the colour of the icons beside it, stands out better.
+ * The colour a brand's icon is drawn in on `behind`: its brand's own, made lighter or darker only as far as it needs
+ * to stand out there. Undefined: an icon with no brand colour.
  */
-export function brandColourOn(iconName: string, behind: string, ordinary: string): string | undefined {
+export function brandColourOn(iconName: string, behind: string): string | undefined {
   const brand = ICON_COLORS[iconName];
-  if (!brand) return undefined;
-  const its = contrastRatio(brand, behind);
-  return its >= MIN_ICON_CONTRAST || its >= contrastRatio(ordinary, behind) ? brand : undefined;
+  const its = parseHex(brand), on = parseHex(behind);
+  return its && on ? rgbHex(standOutOn(its, on, MIN_ICON_CONTRAST)) : brand;
 }

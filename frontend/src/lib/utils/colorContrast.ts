@@ -106,18 +106,37 @@ export function autoTextFor(c: Rgb): 'light' | 'dark' {
 }
 
 /**
+ * `c` moved toward `to` (black or white) in 1% steps (per-channel mix, rounded as drawn, which keeps its
+ * hue), only as far as it needs to reach `min` against `against`, and how many steps that took. `c` itself
+ * (0 steps) when it already does; null when even `to` doesn't.
+ */
+function movedToward(c: Rgb, to: Rgb, against: Rgb, min: number): { colour: Rgb; steps: number } | null {
+  for (let steps = 0; steps <= 100; steps++) {
+    const colour = c.map((x, i) => Math.round(x + (to[i] - x) * (steps / 100))) as Rgb;
+    if (ratio(colour, against) >= min) return { colour, steps };
+  }
+  return null;
+}
+
+/**
  * The colour `c` is DRAWN in under Auto's pick `pick`: moved toward black (light text) or white (dark
- * text) in 1% steps (per-channel mix, rounded as drawn), only as far as that text needs to reach
- * MIN_TEXT_CONTRAST. `c` itself when it already does.
+ * text), only as far as that text needs to reach MIN_TEXT_CONTRAST. `c` itself when it already does.
  */
 export function drawnColourFor(c: Rgb, pick: 'light' | 'dark'): Rgb {
   const text = pick === 'light' ? WHITE_RGB : BLACK_RGB;
   const to = pick === 'light' ? BLACK_RGB : WHITE_RGB;
-  for (let s = 0; s <= 100; s++) {
-    const d = c.map((x, i) => Math.round(x + (to[i] - x) * (s / 100))) as Rgb;
-    if (ratio(d, text) >= MIN_TEXT_CONTRAST) return d;
-  }
-  return to; // unreachable: pure black / white is 21:1 with the other
+  return movedToward(c, to, text, MIN_TEXT_CONTRAST)?.colour ?? to; // always reached: pure black / white is 21:1 with the other
+}
+
+/**
+ * The colour `c` is drawn in on `behind` so that it stands out at least `min` (up to 4.5) from it: moved
+ * toward white or toward black, whichever gets there in fewer steps. `c` itself when it already does.
+ */
+export function standOutOn(c: Rgb, behind: Rgb, min: number): Rgb {
+  const lighter = movedToward(c, WHITE_RGB, behind, min);
+  const darker = movedToward(c, BLACK_RGB, behind, min);
+  if (lighter && darker) return (lighter.steps <= darker.steps ? lighter : darker).colour;
+  return (lighter ?? darker)?.colour ?? c; // one always gets there: every colour is 4.5:1 or more from black or from white
 }
 
 /** #rrggbb of a colour. */

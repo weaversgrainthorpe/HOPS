@@ -9,6 +9,8 @@ import { resetShownChainsForTests, shownChainKeysForTests } from './Folder.svelt
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { addIcon } from '@iconify/svelte';
+import { brandColourOn } from '#lib/utils/iconColors.ts';
+import { parseHex } from '#lib/utils/colorContrast.ts';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
 import { config, layoutDoc } from '#lib/stores/config.ts';
@@ -766,9 +768,12 @@ describe('a minimised folder can show its own icon', () => {
     expect(own.style.backgroundColor).toBe('rgb(51, 102, 153)');
     expect(own.classList.contains('has-bg')).toBe(true);
   });
-  it('a brand icon keeps its brand colour only where it stands out from the folder or its icon background (A30-6)', async () => {
+  it('the own colour of a brand icon is shifted only where it is lost on the folder or its icon background (A30-6, R29-6)', async () => {
     addIcon('simple-icons:github', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 });
-    for (const [extra, colour] of [[{}, ''], [{ color: '#ffffff' }, 'rgb(24, 23, 23)'], [{ iconBgColor: '#ffffff' }, 'rgb(24, 23, 23)']] as const) {
+    const [r, g, b] = parseHex(brandColourOn('simple-icons:github', '#1e293b')!)!; // the dark theme's surface
+    const SHIFTED = `rgb(${r}, ${g}, ${b})`;
+    expect(SHIFTED).not.toBe('rgb(24, 23, 23)');
+    for (const [extra, colour] of [[{}, SHIFTED], [{ color: '#ffffff' }, 'rgb(24, 23, 23)'], [{ iconBgColor: '#ffffff' }, 'rgb(24, 23, 23)']] as const) {
       const { container, unmount } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'simple-icons:github', ...extra })]);
       expect((tileOf(container).querySelector('[data-own-icon] svg') as SVGElement).style.color, JSON.stringify(extra)).toBe(colour);
       unmount();

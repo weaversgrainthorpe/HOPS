@@ -76,11 +76,11 @@
   });
 </script>
 
-{#snippet glyph(g: { name?: string; address?: string }, on: IconSurface, ordinary: string | null)}
+{#snippet glyph(g: { name?: string; address?: string }, on: IconSurface)}
   {#if g.address}
     <img use:chosenIconOnError={g.address} src={iconSrc(g.address, iconBackdrop(on, $themeBackdrop))} alt="" />
   {:else if g.name}
-    <ColoredIcon icon={g.name} width="100%" behind={colourBehind(on)} {ordinary} />
+    <ColoredIcon icon={g.name} width="100%" behind={colourBehind(on)} />
   {/if}
 {/snippet}
 
@@ -100,7 +100,7 @@
       <span class="mini-bg" data-mini-bg style:background-color={m.fill ?? undefined} style:opacity={m.bgOpacity}></span>
       {#if m.glyph}
         <span class="mini-icon" data-mini-icon class:has-bg={m.iconBgColor} style:background-color={m.iconBgColor} style:opacity={m.iconOpacity}>
-          {@render glyph(m.glyph, { color: m.fill, opacity: Number(m.bgOpacity), iconBgColor: m.iconBgColor, iconBgOpacity: Number(m.iconOpacity) }, m.text)}
+          {@render glyph(m.glyph, { color: m.fill, opacity: Number(m.bgOpacity), iconBgColor: m.iconBgColor, iconBgOpacity: Number(m.iconOpacity) })}
         </span>
       {/if}
     </span>
@@ -128,10 +128,10 @@
       <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} edge /></span>
       <span class="mini-inside" style:opacity={m.iconOpacity}>
         {#if m.inside.kind === 'own'}
-          <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon, { ...folderSurface(m), iconBgColor: m.inside.iconBgColor, iconBgOpacity: Number(m.iconOpacity) }, m.text)}</span>
+          <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon, { ...folderSurface(m), iconBgColor: m.inside.iconBgColor, iconBgOpacity: Number(m.iconOpacity) })}</span>
         {:else}
           <span class="mini-items" data-mini-items={m.inside.items.length}>
-            {#each m.inside.items as it (it.id)}<span class="mini-item">{@render glyph(it, folderSurface(m), m.text)}</span>{/each}
+            {#each m.inside.items as it (it.id)}<span class="mini-item">{@render glyph(it, folderSurface(m))}</span>{/each}
           </span>
         {/if}
       </span>

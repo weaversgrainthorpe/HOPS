@@ -986,7 +986,7 @@
     {:else if d.address}
       <img src={iconSrc(d.address, iconOnOf(f, true))} alt="" class={o.imgClass} onerror={(e) => { if (showChosenIcon(e.currentTarget as HTMLImageElement, d.address)) return; if (o.own) ownIconFailed = d.address ?? null; }} />
     {:else if d.name}
-      {#if o.own}<ColoredIcon icon={d.name} width={o.width} behind={colourBehind(iconSurfaceOf(f, true))} ordinary={tabText(f)} />{:else}<Icon icon={drawnIconName(d.name)} width={o.width} />{/if}
+      {#if o.own}<ColoredIcon icon={d.name} width={o.width} behind={colourBehind(iconSurfaceOf(f, true))} />{:else}<Icon icon={drawnIconName(d.name)} width={o.width} />{/if}
     {/if}
   </span>
 {/snippet}

@@ -7,7 +7,7 @@
 import { readable } from 'svelte/store';
 import { browser } from '$app/env';
 import type { Backdrop } from '#lib/icons/iconVariant.ts';
-import { themeTokens } from './themeColours';
+import { themePresets } from './themeColours';
 
 const read = (): Backdrop => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 
@@ -19,31 +19,13 @@ export const themeBackdrop = readable<Backdrop>('dark', (set) => {
 	return () => mo.disconnect();
 });
 
-/** The colours an icon on the theme's own surface has: the surface's, and the ordinary icon colour on it. */
-export interface ThemeIconColours {
-	surface: string;
-	ordinary: string;
-}
+const readSurface = (): string => document.documentElement.style.getPropertyValue('--bg-secondary').trim() || themePresets.default[read()].secondary;
 
-const readColours = (): ThemeIconColours => {
-	const { style } = document.documentElement;
-	const shared = themeTokens('default', read())!; // until the theme store has set the preset's own
-	return {
-		surface: style.getPropertyValue('--bg-secondary').trim() || shared['--bg-secondary'],
-		ordinary: style.getPropertyValue('--accent-text').trim() || shared['--accent-text']
-	};
-};
-
-/** The same watch for the colours themselves, which a preset changes too (theme.ts sets them on <html>). */
-export const themeIconColours = readable<ThemeIconColours>({ surface: '#1e293b', ordinary: '#bfdbfe' }, (set) => {
+/** The theme's own tile surface (--bg-secondary), as the page shows it now: every preset has its own, light and dark. */
+export const themeSurface = readable<string>(themePresets.default.dark.secondary, (set) => {
 	if (!browser) return;
-	let last = readColours();
-	set(last);
-	const mo = new MutationObserver(() => {
-		const next = readColours();
-		// Anything else set on <html> redraws no icon.
-		if (next.surface !== last.surface || next.ordinary !== last.ordinary) set((last = next));
-	});
+	set(readSurface());
+	const mo = new MutationObserver(() => set(readSurface()));
 	mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
 	return () => mo.disconnect();
 });
