@@ -147,6 +147,14 @@ func TestTileName_Order(t *testing.T) {
 		{"3b. reverse DNS", NameInputs{Page: untitled, Host: "192.0.2.5", ReverseNames: rdns("printer.home.lan.")}, "printer", NameFromHost, "printer.home.lan"},
 		{"3c. a certificate name", NameInputs{Page: untitled, Host: "192.0.2.5"}, "nas", NameFromHost, "nas.example.lan"},
 		{"3c. junk names skipped; a wildcard names no device", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertCN: "*.home.lan", TLSCertSANs: []string{"*.home.lan", "printer.home.lan"}}, Host: "192.0.2.5", ReverseNames: rdns("localhost", "192.0.2.5")}, "printer", NameFromHost, "printer.home.lan"},
+		// Task 9.13, A13-14: Traefik's own certificate names itself, not the machine: neither of its names is used. A
+		// certificate's name that isn't a host name is passed over for one that is.
+		{"Traefik's own certificate: the address", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertCN: "TRAEFIK DEFAULT CERT",
+			TLSCertSANs: []string{"0123456789abcdef0123456789abcdef.0123456789abcdef0123456789abcdef.traefik.default"}}, Host: "192.0.2.5", Port: 443},
+			"192.0.2.5 (port 443)", NameFromAddress, ""},
+		{"a certificate named in words, then a host name", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertCN: "Sample Corp Device", TLSCertSANs: []string{"nas.example.lan"}},
+			Host: "192.0.2.5"}, "nas", NameFromHost, "nas.example.lan"},
+		{"a reverse name keeps its underscore", NameInputs{Host: "192.0.2.5", ReverseNames: rdns("home_assistant.internal")}, "home_assistant", NameFromHost, "home_assistant.internal"},
 		{"a wildcard certificate alone: the address", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertCN: "*.home.lan", TLSCertSANs: []string{"*.home.lan"}}, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
 		{"an error page's title is no name", NameInputs{Page: errPage, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
 		{"4. the address", NameInputs{Page: &HTTPSnapshot{Status: 200}, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
