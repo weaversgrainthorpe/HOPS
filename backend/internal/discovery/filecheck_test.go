@@ -698,6 +698,49 @@ func TestFileCheckDetectorRecognises(t *testing.T) {
 // Every address is sorted into its zone and checked there: a home name, an internet name and an internet
 // address each become a row; a name with no address and one leading only to addresses HOPS never opens are
 // listed with why (phase 3.7c c1: no public group, every address is checked).
+// A check stopped while it looks names up lists each name it had no answer about as not looked up, never as one that
+// couldn't be looked up.
+func TestFileCheckStoppedBeforeItsNamesWereLookedUp(t *testing.T) {
+	withFastFilePacer(t)
+	oldQ := fileQuery
+	t.Cleanup(func() { fileQuery = oldQ })
+	asking := make(chan struct{}, 1)
+	fileQuery = func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+		select {
+		case asking <- struct{}{}:
+		default:
+		}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	var addrs []FileAddress
+	for _, n := range manyNames(40) {
+		addrs = append(addrs, FileAddress{Host: strings.Replace(n, "home.example", "example.com", 1)})
+	}
+	o, _ := newLimitsOrchestrator(t)
+	plan := &FilePlan{Addresses: addrs}
+	countUpload(plan)
+	run, err := o.StartFileCheck(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-asking
+	if !o.CancelRun(run.Token) {
+		t.Fatal("Cancel found no worker for the running check")
+	}
+	o.wg.Wait() // its worker has ended
+	n := notesOf(t, o)
+	if g := n.Groups[FileGroupLookup]; len(g) != 40 || n.Summary.LookupFailed != 40 || !n.Summary.Stopped {
+		t.Fatalf("%d listed, summary %+v, want all 40", len(g), n.Summary)
+	}
+	for _, e := range n.Groups[FileGroupLookup] {
+		if e.Reason != scanfacts.FileNotLookedUp {
+			t.Errorf("%s: %q, want %q", e.Address, e.Reason, scanfacts.FileNotLookedUp)
+		}
+	}
+	addsUp(t, n.Summary)
+}
+
 func TestFileCheckClassifiesThenChecks(t *testing.T) {
 	withInternetAt(t, "127.0.0.2")
 	var hits atomic.Int32
