@@ -128,4 +128,39 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
       resetEditSessionForTests();
     }
   });
+
+  it('one export at a time: the others and Save wait for it, and it is what holds the dialog open', async () => {
+    const api = await import('#lib/utils/api.ts');
+    const { fireEvent, waitFor } = await import('@testing-library/svelte');
+    const { begin, apply, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
+    const work = { ...home(), id: 'd2', name: 'Work', path: '/work', position: 1 };
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home(), work] } as never);
+    const end: (() => void)[] = [];
+    vi.mocked(api.exportConfig).mockReset().mockImplementation(() => new Promise((_, no) => end.push(() => no(new Error('stopped by the test')))));
+    const saveDashboard = vi.spyOn(api, 'saveDashboard').mockReset();
+    const onClose = vi.fn();
+    try {
+      begin('d1');
+      apply('Rename', (d) => ({ ...d, name: 'Home 2' }));
+      render(ExportModal, { onClose });
+      await fireEvent.click(screen.getByRole('button', { name: 'Export Home' }));
+      await waitFor(() => expect(end).toHaveLength(1));
+      for (const name of ['Export Work', /^Export all/, 'Save']) {
+        expect(screen.getByRole('button', { name })).toBeDisabled();
+        await fireEvent.click(screen.getByRole('button', { name }));
+      }
+      await new Promise((r) => setTimeout(r));
+      expect(api.exportConfig).toHaveBeenCalledTimes(1);
+      expect(saveDashboard).not.toHaveBeenCalled();
+      await fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(onClose).not.toHaveBeenCalled();
+      end[0]();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Export Work' })).toBeEnabled());
+      await fireEvent.click(screen.getByRole('button', { name: 'Export Work' }));
+      await waitFor(() => expect(api.exportConfig).toHaveBeenCalledTimes(2));
+      end[1]();
+    } finally {
+      resetEditSessionForTests();
+    }
+  });
 });
