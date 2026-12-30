@@ -11,6 +11,7 @@ vi.mock('#lib/utils/api.ts', async () => ({
 }));
 
 import * as api from '#lib/utils/api.ts';
+import { ANSWER_CUT_OFF, HopsUnreachableError } from '#lib/utils/errors.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import Page from './+page.svelte';
@@ -26,6 +27,9 @@ function watchToasts() {
 	});
 	return { seen, unsub };
 }
+
+/** HOPS's own refusal, as fetchAPI throws it: its status, and its own error body. */
+const refusal = (words: string) => api.withHopsAnswer(api.withHttpStatus(new Error(words), 500));
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -70,7 +74,7 @@ describe('/settings/reset', () => {
 	});
 
 	it('refused by the server: the error says why', async () => {
-		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('database is locked'));
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(refusal('database is locked'));
 		const { seen, unsub } = watchToasts();
 		render(Page);
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
@@ -82,7 +86,7 @@ describe('/settings/reset', () => {
 	});
 
 	it('refused with no words from HOPS: one sentence, never a double full stop (Task 72 fix round 1, I-2)', async () => {
-		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error(''));
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(refusal(''));
 		const { seen, unsub } = watchToasts();
 		render(Page);
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
@@ -91,6 +95,28 @@ describe('/settings/reset', () => {
 		await waitFor(() => expect(seen.some((t) => t.startsWith('error:'))).toBe(true));
 		unsub();
 		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Couldn't do the factory reset: HOPS didn't say why. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts). Nothing was changed.");
+	});
+
+	// A33-2: HOPS may have done the reset when its answer never came: never "Nothing was changed", and the dashboards are
+	// read again, as after a delete with no answer.
+	it.each([
+		['no answer (a dropped connection)', () => new HopsUnreachableError(), 'No clear answer came back from HOPS.'],
+		['an answer cut off on its way', () => new Error(ANSWER_CUT_OFF), 'No clear answer came back from HOPS.'],
+		["a proxy's error", () => api.withHttpStatus(new HopsUnreachableError(), 504), 'An error (504) came from between this browser and HOPS, not from HOPS itself.']
+	])("%s: it says HOPS couldn't tell whether the reset was done, and reads the dashboards again", async (_why, thrown, lead) => {
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(thrown());
+		const { seen, unsub } = watchToasts();
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+		await flush();
+		unsub();
+		expect(seen).toEqual([
+			`error:${lead} HOPS couldn't tell whether the factory reset was done, so the dashboards are being reloaded to show what is there now.`
+		]);
+		expect(api.getConfig).toHaveBeenCalledTimes(1);
 	});
 
 	it('done: the toast names the dashboards it now has, Sample 3.2 and Admin tools 3.2 (owner, 2026-12-09)', async () => {

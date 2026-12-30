@@ -1110,26 +1110,26 @@ export async function deleteDashboard(id: string): Promise<void> {
     } catch (error) {
       logError('Dashboard delete', error);
       noteSaveFailure(error);
-      if (!saidDeleteUnknown(error, `"${named(d.name)}" was`)) toastWriteFailure('Not deleted', error);
+      if (!saidOutcomeUnknown(error, `"${named(d.name)}" was deleted`)) toastWriteFailure('Not deleted', error);
       throw error;
     }
   });
 }
 
 /**
- * A delete that failed with an UNKNOWN outcome (no answer from HOPS, or an error from a proxy between
- * the browser and HOPS: outcomeUnknown): HOPS may have deleted it all the same. Says so (never "not
- * deleted") and reads the dashboards again so the list shows what is really there. False for a clear
- * refusal (the caller says it). `what` ends with its verb: '"Home" was', 'the 3 dashboards were'.
+ * A delete or a factory reset that failed with an UNKNOWN outcome (no answer from HOPS, or an error from a
+ * proxy between the browser and HOPS: outcomeUnknown): HOPS may have done it all the same. Says so (never
+ * "not deleted" or "nothing was changed") and reads the dashboards again so the page shows what is really
+ * there. False for a clear refusal (the caller says it). `whatWasDone` is what may have been done: '"Home" was deleted'.
  */
-function saidDeleteUnknown(error: unknown, what: string): boolean {
+export function saidOutcomeUnknown(error: unknown, whatWasDone: string): boolean {
   if (error instanceof EditLeaseError || error instanceof ConflictError || error instanceof MigrationFailedError) return false;
   if ((error instanceof Error && error.message === 'SESSION_EXPIRED') || !outcomeUnknown(error)) return false;
   const status = httpStatusOf(error);
   const why = status === undefined
     ? 'No clear answer came back from HOPS.'
     : `An error (${status}) came from between this browser and HOPS, not from HOPS itself.`;
-  toast.error(`${why} HOPS couldn't tell whether ${what} deleted, so the dashboards are being reloaded to show what is there now.`, 0);
+  toast.error(`${why} HOPS couldn't tell whether ${whatWasDone}, so the dashboards are being reloaded to show what is there now.`, 0);
   void loadConfig({ background: true });
   return true;
 }
@@ -1153,7 +1153,7 @@ export async function deleteDashboards(ids: string[]): Promise<void> {
     } catch (error) {
       logError('Dashboards delete', error);
       noteSaveFailure(error);
-      if (saidDeleteUnknown(error, `the ${formatCount(held.length)} dashboards were`)) {
+      if (saidOutcomeUnknown(error, `the ${formatCount(held.length)} dashboards were deleted`)) {
         // Said, and the list is being read again: never "none were deleted" when that isn't known.
       } else if (error instanceof Error && !(error instanceof EditLeaseError) && /^Nothing was deleted/.test(error.message)) {
         // The server's own refusals already say "Nothing was deleted".
